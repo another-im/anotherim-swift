@@ -17,7 +17,7 @@ actor XMPPRuntime {
     private var states: [BareJID: XMPPConnectionState] = [:]
     private var lastConnectionErrors: [BareJID: XMPPError] = [:]
     private var subscriptionRequests: [BareJID: [BareJID: String]] = [:]
-    private var subscribers: [UUID: AsyncStream<XMPPEvent>.Continuation] = [:]
+    private var subscribers: [UUID: Subscriber] = [:]
     private var pumpTask: Task<Void, Never>?
     private var started = false
 
@@ -91,19 +91,30 @@ actor XMPPRuntime {
         pumpTask = nil
         states.removeAll()
         subscriptionRequests.removeAll()
-        for continuation in subscribers.values {
-            continuation.finish()
+        for subscriber in subscribers.values {
+            subscriber.continuation.finish()
         }
         subscribers.removeAll()
     }
 
     // MARK: - Events
 
-    /// Every backend event from now on, folded into `XMPPEvent`, in order.
-    func events() -> AsyncStream<XMPPEvent> {
+    /// A stream and what it asked for.
+    private struct Subscriber {
+        let continuation: AsyncStream<XMPPEvent>.Continuation
+        let wants: @Sendable (XMPPEvent) -> Bool
+    }
+
+    /// Every backend event from now on, folded into `XMPPEvent`, in order;
+    /// with `wants`, only the ones it accepts. The test runs here, on the
+    /// runtime, before the event is queued: a screen on the main actor that
+    /// handles a few kinds is not woken for every other one, and its queue
+    /// does not fill with them while the main actor is busy (a catch-up is
+    /// thousands of `message` events, most of them for other chats).
+    func events(where wants: @escaping @Sendable (XMPPEvent) -> Bool = { _ in true }) -> AsyncStream<XMPPEvent> {
         let id = UUID()
         let (stream, continuation) = AsyncStream<XMPPEvent>.makeStream(bufferingPolicy: .unbounded)
-        subscribers[id] = continuation
+        subscribers[id] = Subscriber(continuation: continuation, wants: wants)
         continuation.onTermination = { [weak self] _ in
             Task { await self?.removeSubscriber(id) }
         }
@@ -163,8 +174,8 @@ actor XMPPRuntime {
         if case .storageDestroyed = event.kind {
             subscriptionRequests.removeAll()
         }
-        for continuation in subscribers.values {
-            continuation.yield(event)
+        for subscriber in subscribers.values where subscriber.wants(event) {
+            subscriber.continuation.yield(event)
         }
     }
 

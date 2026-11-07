@@ -1,0 +1,160 @@
+import Foundation
+import XCTest
+@testable import AnotherIM
+
+/// The open chat's window kept up to date row by row (WP C): what a patch
+/// or an append draws is what a rebuild would, `message Cleared` reads the
+/// window again in place, and the events are picked before the main actor.
+@MainActor
+final class ChatWindowTests: XCTestCase {
+    private let owner = try! BareJID("me@example.org") // swiftlint:disable:this force_try
+    private let peer = try! BareJID("ann@example.org") // swiftlint:disable:this force_try
+    private let base: Int64 = 1_780_000_000_000_000
+    private let hour: Int64 = 3_600_000_000
+
+    private func row(_ timestamp: Int64, outgoing: Bool = false, nick: String = "", body: String = "hi") -> JSONValue {
+        [
+            "timestamp": .number(Double(timestamp)), "is_outgoing": .bool(outgoing), "jid": "ann@example.org",
+            "from_jid": outgoing ? "me@example.org" : "ann@example.org", "nick": .string(nick),
+            "server_status": "sent", "content": ["type": "text", "body": .string(body)]
+        ]
+    }
+
+    // MARK: Layout
+
+    func testAppendAndPatchDrawWhatARebuildDraws() {
+        // Runs of one author, a day turning, a group chat's avatars.
+        // Hours, and the author's nick; none for our own.
+        let stamps: [(Int64, String)] = [(0, "a"), (1, "a"), (2, ""), (30, "b"), (31, "b"), (32, "a")]
+        var messages: [TackyMessage] = []
+        var items: [ChatScreenItem] = []
+        for (hours, nick) in stamps {
+            messages.append(TackyMessage(row(base + hours * hour, outgoing: nick.isEmpty, nick: nick)))
+            if !ChatScreenLayout.appendLast(of: messages, to: &items, isGroupChat: true, highlightedTimestamp: nil) {
+                items = ChatScreenLayout.buildItems(messages, isGroupChat: true)
+            }
+            XCTAssertEqual(items, ChatScreenLayout.buildItems(messages, isGroupChat: true))
+        }
+        for index in messages.indices {
+            let patched = ChatScreenLayout.item(at: index, in: messages, isGroupChat: true, highlightedTimestamp: nil)
+            XCTAssertTrue(ChatScreenLayout.buildItems(messages, isGroupChat: true).contains(patched))
+        }
+    }
+
+    func testInsertKeysByStampAndKeepsAnEqualRow() {
+        var messages = [TackyMessage(row(base)), TackyMessage(row(base + 2))]
+        XCTAssertEqual(ChatScreenLayout.insert(TackyMessage(row(base + 1)), into: &messages), .inserted)
+        XCTAssertEqual(messages.map(\.timestamp), [base, base + 1, base + 2])
+        XCTAssertEqual(ChatScreenLayout.insert(TackyMessage(row(base + 1)), into: &messages), .unchanged)
+        XCTAssertEqual(ChatScreenLayout.insert(TackyMessage(row(base + 1, body: "edited")), into: &messages), .replaced)
+        XCTAssertEqual(messages[1].body, "edited")
+        XCTAssertEqual(ChatScreenLayout.index(of: base + 2, in: messages), 2)
+        XCTAssertNil(ChatScreenLayout.index(of: base + 3, in: messages))
+    }
+
+    func testEqualityIgnoresTheWireTreesOnly() {
+        var fields = row(base).objectValue
+        let plain = TackyMessage(.object(fields))
+        fields["styled"] = [["type": "p"]]
+        XCTAssertEqual(plain, TackyMessage(.object(fields)), "the styled tree is not compared")
+        fields["server_status"] = "delivered"
+        XCTAssertNotEqual(plain, TackyMessage(.object(fields)))
+        fields["server_status"] = "sent"
+        fields["moderated_by"] = "room/mod"
+        XCTAssertNotEqual(plain, TackyMessage(.object(fields)), "what is read from raw alone still counts")
+    }
+
+    // MARK: The view model
+
+    private func makeModel(store: @escaping @Sendable (String) -> [JSONValue]) async throws -> (ChatViewModel, FakeTransport) {
+        let transport = FakeTransport()
+        let env = AppEnvironment.makeForTesting(transport: transport)
+        try await env.xmppRuntime().start()
+        transport.answerRequests { frame in
+            switch (frame.module, frame.method) {
+            case ("message", "history"):
+                // The tag's direction, and the cursor, as the store would read them.
+                let rows = store(frame.args["tag"].stringValue.components(separatedBy: "/").last ?? "")
+                let limit = frame.args["limit"].intValue
+                if let before = frame.args["before"].int64 {
+                    return .array(Array(rows.filter { $0["timestamp"].int64Value < before }.suffix(limit)))
+                }
+                if let after = frame.args["after"].int64 {
+                    return .array(Array(rows.filter { $0["timestamp"].int64Value > after }.prefix(limit)))
+                }
+                return .array(Array(rows.suffix(limit)))
+
+            case ("blocking", _):
+                return .array([])
+
+            default:
+                return .null
+            }
+        }
+        let model = ChatViewModel(appEnv: env, owner: owner, peer: peer)
+        Task { await model.start() }
+        return (model, transport)
+    }
+
+    func testClearedKeepsThePagesLoadedAboveTheNewest() async throws {
+        let all = (0 ..< 80).map { row(base + Int64($0) * hour) }
+        let cleared = Locked(false)
+        let (model, transport) = try await makeModel { _ in cleared.value ? [] : all }
+        await waitUntil { await MainActor.run { model.messages.count == 50 } }
+        model.loadOlder()
+        await waitUntil { await MainActor.run { model.messages.count == 80 } }
+
+        // A Cleared the store did not act on (another chat's, an echo): every row stays.
+        transport.emit("message", "Cleared", ["acc": "me@example.org", "jid": "ann@example.org"])
+        await waitUntil { await MainActor.run { transport.calls("message", "history").contains { $0.args["tag"].stringValue.hasSuffix("/fresh") } } }
+        await settle()
+        await waitUntil { await MainActor.run { model.messages.count == 80 } }
+        XCTAssertEqual(model.messages.first?.timestamp, base)
+
+        // The history really cleared: the window goes.
+        cleared.value = true
+        transport.emit("message", "Cleared", ["acc": "me@example.org", "jid": "ann@example.org"])
+        await waitUntil { await MainActor.run { model.messages.isEmpty && model.items.isEmpty } }
+        model.stop()
+    }
+
+    func testAStatusRedrawsItsRowAlone() async throws {
+        let all = (0 ..< 10).map { row(base + Int64($0) * hour, outgoing: true) }
+        let (model, transport) = try await makeModel { _ in all }
+        await waitUntil { await MainActor.run { model.messages.count == 10 } }
+        let before = model.items
+        let stamp = base + 4 * hour
+        transport.emit("message", "Status", ["acc": "me@example.org", "jid": "ann@example.org", "timestamp": .number(Double(stamp)), "server_status": "delivered"])
+        await waitUntil { await MainActor.run { model.messages[4].serverStatus == "delivered" } }
+        XCTAssertEqual(model.items, ChatScreenLayout.buildItems(model.messages))
+        XCTAssertEqual(zip(before, model.items).filter { $0 != $1 }.map(\.1.rowTimestamp), [stamp])
+
+        transport.emit("message", "New", ["acc": "me@example.org", "jid": "ann@example.org", "message": row(base + 40 * hour)])
+        await waitUntil { await MainActor.run { model.messages.count == 11 } }
+        XCTAssertEqual(model.items, ChatScreenLayout.buildItems(model.messages))
+        model.stop()
+    }
+
+    func testOnlyThisChatsEventsAreQueued() {
+        func event(_ module: String, _ name: String, _ args: TackyArgs) -> XMPPEvent {
+            XMPPEvent(TackyEvent(module: module, name: name, args: .object(args)))
+        }
+        let wants = { (event: XMPPEvent) in ChatViewModel.wants(event, owner: self.owner, chatJID: "ann@example.org") }
+        XCTAssertTrue(wants(event("message", "New", ["acc": "me@example.org", "jid": "ann@example.org", "message": row(base)])))
+        XCTAssertFalse(wants(event("message", "New", ["acc": "me@example.org", "jid": "bob@example.org", "message": row(base)])))
+        XCTAssertFalse(wants(event("message", "New", ["acc": "other@example.org", "jid": "ann@example.org", "message": row(base)])))
+        XCTAssertTrue(wants(event("message", "CatchupDone", ["acc": "me@example.org", "jid": "", "count": 3])))
+        XCTAssertFalse(wants(event("presence", "Changed", ["acc": "me@example.org", "jid": "ann@example.org"])))
+    }
+}
+
+/// A value the store closure reads while the test changes it.
+private final class Locked<Value>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: Value
+    init(_ value: Value) { stored = value }
+    var value: Value {
+        get { lock.lock(); defer { lock.unlock() }; return stored }
+        set { lock.lock(); stored = newValue; lock.unlock() }
+    }
+}

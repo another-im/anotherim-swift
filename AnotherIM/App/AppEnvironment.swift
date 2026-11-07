@@ -1249,11 +1249,25 @@ extension AppEnvironment {
     private func startRuntimeEventConsumer(runtime: XMPPRuntime) {
         guard runtimeEventTask == nil else { return }
         runtimeEventTask = Task { @MainActor [weak self] in
-            let events = await runtime.events()
+            let events = await runtime.events(where: AppEnvironment.handlesRuntimeEvent)
             for await event in events {
                 guard let self else { return }
                 await handleRuntimeEvent(event)
             }
+        }
+    }
+
+    /// The kinds `handleRuntimeEvent` acts on, picked on the runtime.
+    nonisolated static func handlesRuntimeEvent(_ event: XMPPEvent) -> Bool {
+        switch event.kind {
+        case .storageLocked, .storageUnlocked, .storageDestroyed, .accountAdded, .accountRemoved, .accountEnabled, .accountDisabled:
+            return true
+
+        case .chatListItem, .notifySettings, .certificateUntrusted, .backendDead:
+            return true
+
+        default:
+            return false
         }
     }
 
@@ -1312,6 +1326,8 @@ extension AppEnvironment {
     /// NOTIFY.md §2: the extension cannot ask the backend, so the app keeps
     /// the mute list in the app-group container, from every chat row it sees.
     private func noteMute(account: BareJID, entry: ChatEntry) {
+        // Most rows change nothing here: the copy and compare are skipped.
+        guard entry.isMuted() || muteMirror.accounts[account.rawValue.lowercased()]?[entry.bareJID.lowercased()] != nil else { return }
         var mirror = muteMirror
         mirror.set(account: account.rawValue, jid: entry.bareJID, until: entry.isMuted() ? entry.mutedUntil : nil)
         saveMuteMirror(mirror)

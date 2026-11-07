@@ -4,7 +4,7 @@ import Foundation
     import OSLog
 #endif
 
-enum AppLogLevel: Sendable {
+enum AppLogLevel: Int, Comparable, Sendable {
     case trace
     case debug
     case info
@@ -29,12 +29,55 @@ enum AppLogLevel: Sendable {
             "ERROR"
         }
     }
+
+    static func < (lhs: AppLogLevel, rhs: AppLogLevel) -> Bool {
+        lhs.rawValue < rhs.rawValue
+    }
 }
 
 struct AppLogger: Sendable {
     #if DEBUG
         private static let subsystem = "im.narayana.anotherim.ios"
     #endif
+
+    /// The lowest level written: everything in a debug build, unless the
+    /// `AnotherIMLogLevel` default (`debug`, `info`, `warn`, `error`; a
+    /// launch argument `-AnotherIMLogLevel info` sets it) says otherwise.
+    /// A message below it is never built.
+    static let minimumLevel: AppLogLevel = {
+        #if DEBUG
+            switch UserDefaults.standard.string(forKey: "AnotherIMLogLevel")?.lowercased() {
+            case "debug": return .debug
+            case "info": return .info
+            case "warn": return .warn
+            case "error": return .error
+            default: return .trace
+            }
+        #else
+            return .error
+        #endif
+    }()
+
+    /// Whether the backend's frames are logged whole (`AnotherIMLogFrames`
+    /// default, or the launch argument `-AnotherIMLogFrames YES`). Off, only
+    /// the module and method of each is: a catch-up is thousands of frames,
+    /// and serializing every one of them on the backend's actor and writing
+    /// it out was a good part of the lag.
+    static let logsFrames: Bool = {
+        #if DEBUG
+            return UserDefaults.standard.bool(forKey: "AnotherIMLogFrames")
+        #else
+            return false
+        #endif
+    }()
+
+    func isEnabled(_ level: AppLogLevel) -> Bool {
+        #if DEBUG
+            return level >= Self.minimumLevel
+        #else
+            return false
+        #endif
+    }
 
     func log(
         _ path: String,
@@ -44,6 +87,7 @@ struct AppLogger: Sendable {
         _ context: @autoclosure () -> (String, Any)? = nil
     ) {
         #if DEBUG
+            guard level >= Self.minimumLevel else { return }
             let category = Self.category(path)
             let line = Self.line(
                 message: message(),
@@ -87,6 +131,8 @@ struct AppLogger: Sendable {
         #endif
     }
 
+    /// Write out what is buffered: a process about to end (the notification
+    /// extension) calls this.
     func flush() {
         #if DEBUG
             DebugLogStore.shared.flush()
@@ -126,12 +172,28 @@ struct AppLogger: Sendable {
 }
 
 #if DEBUG
+    /// The diagnostics file. Lines are gathered and written at most once a
+    /// second (or every 64 KiB) through one open handle, where every line
+    /// used to open, seek and write the file on its own; at 2 MiB the file
+    /// moves to `<name>.1.log`, replacing the one there, so the two together
+    /// stay under 4 MiB and the export reads both.
     private final class DebugLogStore: @unchecked Sendable {
         static let shared = DebugLogStore()
+
+        private static let flushDelay: DispatchTimeInterval = .seconds(1)
+        private static let flushBytes = 64 * 1024
+        private static let rotateBytes: UInt64 = 2 * 1024 * 1024
 
         private let queue = DispatchQueue(label: "im.narayana.anotherim.debug-log")
         private let fileManager = FileManager.default
         private let timestampFormatter: ISO8601DateFormatter
+        private let process = Bundle.main.bundleIdentifier ?? "process"
+
+        // Owned by `queue`.
+        private var pending = Data()
+        private var flushScheduled = false
+        private var handle: FileHandle?
+        private var fileSize: UInt64 = 0
 
         private init() {
             timestampFormatter = ISO8601DateFormatter()
@@ -140,18 +202,32 @@ struct AppLogger: Sendable {
         }
 
         func append(_ line: String) {
+            let now = Date()
             queue.async {
-                _ = try? self.appendNow(line)
+                let timestamp = self.timestampFormatter.string(from: now)
+                self.pending.append(contentsOf: Array("\(timestamp) [\(self.process)] \(line)\n".utf8))
+                if self.pending.count >= Self.flushBytes {
+                    self.writePending()
+                } else if !self.flushScheduled {
+                    self.flushScheduled = true
+                    self.queue.asyncAfter(deadline: .now() + Self.flushDelay) {
+                        self.flushScheduled = false
+                        self.writePending()
+                    }
+                }
             }
         }
 
         func flush() {
-            queue.sync {}
+            queue.sync {
+                writePending()
+            }
         }
 
         func export() async throws -> URL? {
             try await withCheckedThrowingContinuation { continuation in
                 queue.async {
+                    self.writePending()
                     continuation.resume(with: Result { try self.exportNow() })
                 }
             }
@@ -160,6 +236,8 @@ struct AppLogger: Sendable {
         func clear() async throws {
             try await withCheckedThrowingContinuation { continuation in
                 queue.async {
+                    self.pending.removeAll()
+                    self.closeHandle()
                     continuation.resume(with: Result { try self.clearNow() })
                 }
             }
@@ -202,26 +280,65 @@ struct AppLogger: Sendable {
             }
         }
 
-        private func appendNow(_ line: String) throws {
+        private func writePending() {
+            guard !pending.isEmpty else { return }
+            let data = pending
+            pending.removeAll(keepingCapacity: true)
+            do {
+                let handle = try openHandle()
+                try handle.write(contentsOf: data)
+                fileSize += UInt64(data.count)
+                if fileSize >= Self.rotateBytes {
+                    try rotate()
+                }
+            } catch {
+                // A file that cannot be written (the device locked before
+                // first unlock, a full disk) is tried again with the next lines.
+                closeHandle()
+            }
+        }
+
+        private func openHandle() throws -> FileHandle {
+            if let handle { return handle }
             let fileURL = try processLogURL()
             if !fileManager.fileExists(atPath: fileURL.path) {
                 _ = fileManager.createFile(atPath: fileURL.path, contents: nil)
                 try protectItem(at: fileURL)
             }
+            let opened = try FileHandle(forWritingTo: fileURL)
+            fileSize = try opened.seekToEnd()
+            handle = opened
+            // A file from before the cap, which grew without one.
+            if fileSize >= Self.rotateBytes {
+                try rotate()
+                return try openHandle()
+            }
+            return opened
+        }
 
-            let timestamp = timestampFormatter.string(from: Date())
-            let process = Bundle.main.bundleIdentifier ?? "process"
-            guard let data = "\(timestamp) [\(process)] \(line)\n".data(using: .utf8) else { return }
+        private func closeHandle() {
+            try? handle?.close()
+            handle = nil
+            fileSize = 0
+        }
 
-            let handle = try FileHandle(forWritingTo: fileURL)
-            defer { try? handle.close() }
-            try handle.seekToEnd()
-            try handle.write(contentsOf: data)
+        private func rotate() throws {
+            let oversized = fileSize > 2 * Self.rotateBytes
+            closeHandle()
+            let fileURL = try processLogURL()
+            let previousURL = try logsDirectoryURL().appendingPathComponent("\(process).1.log")
+            if fileManager.fileExists(atPath: previousURL.path) {
+                try fileManager.removeItem(at: previousURL)
+            }
+            if oversized {
+                try fileManager.removeItem(at: fileURL)
+            } else {
+                try fileManager.moveItem(at: fileURL, to: previousURL)
+            }
         }
 
         private func processLogURL() throws -> URL {
-            let identifier = Bundle.main.bundleIdentifier ?? "process"
-            return try logsDirectoryURL().appendingPathComponent("\(identifier).log")
+            try logsDirectoryURL().appendingPathComponent("\(process).log")
         }
 
         private func logsDirectoryURL() throws -> URL {

@@ -152,7 +152,7 @@ actor TackyBackend {
         let token = nextToken
         nextToken += 1
         let frame = JSONValue.array([.string(module), .string(method), .object(args), .number(Double(token))]).serialized()
-        logger.log("[tacky]", .trace, "request", ["frame": Self.loggable(module, method, args, token: token)])
+        logRequest("request", module, method, args, token: token)
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 let timeoutTask = Task { [weak self] in
@@ -177,8 +177,19 @@ actor TackyBackend {
     func notify(_ module: String, _ method: String, _ args: TackyArgs = [:]) {
         guard running, deadReason == nil else { return }
         let frame = JSONValue.array([.string(module), .string(method), .object(args)]).serialized()
-        logger.log("[tacky]", .trace, "notify", ["frame": Self.loggable(module, method, args, token: nil)])
+        logRequest("notify", module, method, args, token: nil)
         transport.send(frame)
+    }
+
+    /// A frame going out, as the log has it: its module and method, and the
+    /// whole frame (secrets scrubbed) only when frames are logged at all.
+    private func logRequest(_ kind: String, _ module: String, _ method: String, _ args: TackyArgs, token: Int?) {
+        guard logger.isEnabled(.trace) else { return }
+        if AppLogger.logsFrames {
+            logger.log("[tacky]", .trace, kind, ["frame": Self.loggable(module, method, args, token: token)])
+        } else {
+            logger.log("[tacky]", .trace, kind, ["method": "\(module) \(method)", "token": token.map(String.init) ?? "-"])
+        }
     }
 
     // MARK: Events
@@ -293,8 +304,10 @@ actor TackyBackend {
             failAllPending(with: .dead(deadReason ?? ""))
         } else if event.module == "error" {
             logger.log("[tacky]", .warn, "backend error event", ["frame": raw])
-        } else {
+        } else if AppLogger.logsFrames {
             logger.log("[tacky]", .trace, "event", ["frame": Self.withoutTurnCredentials(raw)])
+        } else {
+            logger.log("[tacky]", .trace, "event", ["event": "\(event.module) \(event.name)"])
         }
         for continuation in subscribers.values {
             continuation.yield(event)

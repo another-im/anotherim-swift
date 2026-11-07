@@ -83,7 +83,11 @@ final class SettingsViewModel: ObservableObject {
 private extension SettingsViewModel {
     func startEventsIfNeeded(runtime: XMPPRuntime) async {
         guard eventsTask == nil else { return }
-        let events = await runtime.events()
+        // Only what `handle` reads, picked before the main actor is woken.
+        let events = await runtime.events { event in
+            if case .nickChanged = event.kind { return true }
+            return event.kind.affectsConnectionState
+        }
         eventsTask = Task { [weak self] in
             for await event in events {
                 guard !Task.isCancelled else { return }

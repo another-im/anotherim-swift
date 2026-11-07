@@ -113,6 +113,22 @@ struct ConversationModelTests {
         #expect(model.lastOwnEditable?.key == sent.key)
     }
 
+    /// The screen's task cancelled as it settles (#25): the header and the
+    /// first page still load, as the live client gives a stranger's header
+    /// and no page to a cancelled task.
+    @Test func aRunCancelledAtOnceStillLoads() async {
+        var client = ConversationClient.fixture()
+        let header = client.header, history = client.history
+        client.header = { Task.isCancelled ? ChatHeader(title: "stranger") : await header($0) }
+        client.history = { try Task.checkCancellation(); return try await history($0, $1, $2) }
+        let model = ConversationModel(chat: chat, client: client)
+        let run = Task { await model.run() }
+        run.cancel()
+        await run.value
+        #expect(model.header.title == "Alice Smith")
+        #expect(!model.window.messages.isEmpty)
+    }
+
     @Test func aFailedSendGivesTheWordsBack() async {
         var client = ConversationClient.fixture()
         client.send = { _, _ in throw URLError(.notConnectedToInternet) }

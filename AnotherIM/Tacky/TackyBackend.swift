@@ -311,6 +311,8 @@ actor TackyBackend {
 
     private func cancel(_ token: Int) {
         guard let request = pending.removeValue(forKey: token) else { return }
+        // Its reply, should one come, is then "reply to an unknown token" (#25).
+        logger.log("[tacky]", .debug, "request cancelled by its task", ["module": request.module, "method": request.method, "token": String(token)])
         request.timeoutTask.cancel()
         // What `catch is CancellationError` expects of a cancelled task.
         request.continuation.resume(throwing: CancellationError())

@@ -246,7 +246,7 @@ struct RegistrationModelTests {
         #expect(model.problem == .mismatch)
     }
 
-    @Test func theValuesKeepHiddenFieldsLeaveOutTheRepeatAndTheCreatedAccountSignsIn() async {
+    @Test func theValuesLeaveOutHiddenFieldsAndTheRepeatAndTheCreatedAccountSignsIn() async {
         var client = OnboardingClient.fixture()
         var sent: [String: [String]] = [:]
         client.registerSubmit = { _, values in sent = values }
@@ -254,7 +254,7 @@ struct RegistrationModelTests {
         await model.handle(.form(challenges: [], challenge: ""))
         model.answers = ["username": ["newbie"], "password": ["secret"], RegistrationModel.repeatVariable: ["secret"], "ocr": ["x7k2"]]
         await model.submit()
-        #expect(sent == ["FORM_TYPE": ["jabber:iq:register"], "username": ["newbie"], "password": ["secret"], "ocr": ["x7k2"]])
+        #expect(sent == ["username": ["newbie"], "password": ["secret"], "ocr": ["x7k2"]])
 
         await model.handle(.success)
         #expect(model.state == .registered)
@@ -262,24 +262,25 @@ struct RegistrationModelTests {
         #expect(model.created?.password == "secret")
     }
 
-    @Test func aRetryAnswersTheNewChallengeNotTheOld() async {
+    /// libtacky solves the proof of work only when `SHA-256` is not among
+    /// the values, and keeps the form's own `challenge` and `sid`.
+    @Test func noHiddenFieldIsSentSoLibtackySolvesTheProofOfWork() async {
         var client = OnboardingClient.fixture()
-        var round = 0
         var sent: [String: [String]] = [:]
         client.registerForm = { _ in
-            round += 1
-            return DataForm(fields: [
-                FormField(variable: "challenge", kind: .hidden, values: ["c\(round)"]),
-                FormField(variable: "ocr", kind: .text, label: "Enter the text you see", required: true)
+            DataForm(fields: [
+                FormField(variable: "FORM_TYPE", kind: .hidden, values: ["jabber:iq:register"]),
+                FormField(variable: "challenge", kind: .hidden, values: ["c1"]),
+                FormField(variable: "SHA-256", kind: .hidden),
+                FormField(variable: "username", kind: .text, label: "User", required: true)
             ])
         }
         client.registerSubmit = { _, values in sent = values }
         let model = RegistrationModel(client: client)
-        await model.handle(.form(challenges: ["captcha"], challenge: "captcha"))
-        await model.handle(.form(challenges: ["captcha"], challenge: "captcha"))
-        model.answers["ocr"] = ["af552d"]
+        await model.handle(.form(challenges: ["pow"], challenge: "pow"))
+        model.answers["username"] = ["newbie"]
         await model.submit()
-        #expect(sent["challenge"] == ["c2"])
+        #expect(sent == ["username": ["newbie"]])
     }
 
     @Test func aNewPictureClearsTheOldAnswer() async {

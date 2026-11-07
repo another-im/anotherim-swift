@@ -110,14 +110,15 @@ public final class RegistrationModel {
         guard let form else { return }
         problem = nil
         state = .submitting
-        // Every field but the fixed ones, hidden ones too: a CAPTCHA's
-        // `challenge` and `sid` (XEP-0158) are hidden, and without them the
-        // server cannot tell which picture was answered.
+        // What the person answers, never a hidden or fixed field, as
+        // anotherim-js sends it: libtacky keeps the latest form's own values
+        // for those (a CAPTCHA's `challenge` and `sid`), and it solves the
+        // proof of work only when `SHA-256`, which it hands out as hidden,
+        // is not among the values; sent empty, the server refuses it as
+        // "The CAPTCHA verification has failed".
         var values: [String: [String]] = [:]
-        for field in form.fields where field.kind != .fixed {
-            // A hidden field is the server's, from the latest form: a retry
-            // brings a new challenge, and the old one would fail it.
-            values[field.variable] = field.kind == .hidden ? field.values : answers[field.variable] ?? []
+        for field in form.fields where field.kind != .fixed && field.kind != .hidden {
+            values[field.variable] = answers[field.variable] ?? []
         }
         await client.registerSubmit(token, values)
     }

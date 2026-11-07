@@ -45,22 +45,18 @@ final class LiveRegistrationUITests: XCTestCase {
         print("LiveRegistrationUITests: \(user)@another.im / \(password)")
         username.tap()
         username.typeText(user)
-        let secure = app.secureTextFields
-        XCTAssertGreaterThanOrEqual(secure.count, 2, "the password and its confirmation")
-        // Typed into the app once the field has the keyboard.
-        for index in 0..<2 {
-            secure.element(boundBy: index).tap()
-            _ = app.keyboards.firstMatch.waitForExistence(timeout: 5)
-            sleep(1)
-            app.typeText(password)
-        }
+        UIFlow.fillPasswords(app) { field in field.typeText(password) }
         attachScreenshot(app, "registration-filled")
+        for index in 0..<2 {
+            let value = app.secureTextFields.element(boundBy: index).value as? String ?? ""
+            XCTAssertEqual(value.count, password.count, "password field \(index) holds the whole password")
+        }
 
         let register = app.buttons["Register"]
         XCTAssertTrue(register.waitForExistence(timeout: 5))
-        // On 2026-11-07 this failed: the password field kept only the last
-        // character typed (the confirmation kept them all), so the two did
-        // not match and Register stayed disabled.
+        // On 2026-11-07 this failed: the keys went in under iOS's strong
+        // password card, which kept only the last one in the password field
+        // (PasswordFieldUITests); fillPasswords closes the card first.
         XCTAssertTrue(register.isEnabled, "a filled form can be sent")
         register.tap()
 

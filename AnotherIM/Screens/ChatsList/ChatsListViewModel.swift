@@ -218,9 +218,18 @@ final class ChatsListViewModel: ObservableObject {
         await MuteActions.unmute(api: api, owner: item.owner, jid: item.entry.jid)
     }
 
+    /// Close a chat (web's `chatActions.close`): hidden at once, kept out by
+    /// `chatlist close` until a new message or a reopen (`ChatViewModel`).
+    func close(_ item: ChatListItem) async {
+        guard item.isClosable, let api = try? appEnv.api() else { return }
+        hideClosed(item)
+        await api.chatClose(item.owner.rawValue, jid: item.entry.jid)
+    }
+
     /// Leave a group and hide its row (web's "Leave and close", GROUPCHATS-SPEC.md §3.2).
     func leaveRoom(_ item: ChatListItem) async {
         guard item.entry.isRoom, let peer = item.peer, let api = try? appEnv.api() else { return }
+        hideClosed(item)
         let service = RoomService(api: api, account: item.owner.rawValue, room: peer.rawValue)
         let followed = (try? await api.mucsubSubscribed(item.owner.rawValue, jid: peer.rawValue)) ?? false
         await service.leave(unsubscribe: followed)
@@ -245,6 +254,13 @@ final class ChatsListViewModel: ObservableObject {
         } else {
             await api.chatClose(item.owner.rawValue, jid: item.entry.jid)
         }
+    }
+
+    /// The row as closed, now, on the ordered path (an answer out meanwhile cannot undo it).
+    func hideClosed(_ item: ChatListItem) {
+        guard let current = allChats[item.owner]?[item.entry.jid], !current.closed else { return }
+        pendingChanges.append((item.owner, .item(ChatsListViewModel.closedRow(current))))
+        flushChanges()
     }
 
     func setPinned(_ item: ChatListItem, pinned: Bool) async {
@@ -727,7 +743,7 @@ private extension ChatsListViewModel {
         var result: [BareJID: [ChatListItem]] = [:]
         for (owner, rows) in allChats {
             let items = rows.values
-                .filter { ChatsListViewModel.isListed($0) && !isBlocked($0.bareJID, owner: owner) }
+                .filter { ChatsListViewModel.isShown($0, searching: !query.isEmpty) && !isBlocked($0.bareJID, owner: owner) }
                 .map { ChatListItem(owner: owner, entry: $0) }
                 .filter { item in
                     guard !query.isEmpty else { return true }

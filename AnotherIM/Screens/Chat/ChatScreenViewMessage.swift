@@ -134,7 +134,7 @@ private extension ChatScreenViewMessage {
                     )
                 )
         }
-        .frame(maxWidth: maxWidth, alignment: isOwn ? .trailing : .leading)
+        .modifier(ChatBubbleWidth(isOwn: isOwn))
         .sensoryFeedback(.selection, trigger: replySwipeArmed) { previousValue, currentValue in
             !previousValue && currentValue
         }
@@ -529,10 +529,6 @@ private extension ChatScreenViewMessage {
         message.isOutgoing
     }
 
-    var maxWidth: CGFloat {
-        UIScreen.main.bounds.width * 0.70
-    }
-
     var metaColor: Color {
         isOwn ? SharedStyle.Colors.Chat.outboundAttr : SharedStyle.Colors.Chat.inboundAttr
     }
@@ -727,5 +723,47 @@ private struct ChatMessageBubble: Shape {
                 )
             ).cgPath
         )
+    }
+}
+
+// MARK: - Bubble width
+/// The bubble's column: at most `fraction` of the width the row offers it
+/// (the list's width less the row's padding and the avatar), as
+/// `frame(maxWidth:alignment:)` would be with that maximum. The list's own
+/// width, not the screen's: a narrow phone, a resized window on a Mac.
+private struct ChatBubbleWidthLayout: Layout {
+    /// About 70% of the screen before, now of the room the row leaves.
+    static let fraction: CGFloat = 0.75
+
+    let alignment: HorizontalAlignment
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
+        guard let subview = subviews.first else { return .zero }
+        guard let width = proposal.width, width.isFinite else {
+            return subview.sizeThatFits(proposal)
+        }
+        let maxWidth = width * Self.fraction
+        let size = subview.sizeThatFits(ProposedViewSize(width: maxWidth, height: proposal.height))
+        return CGSize(width: max(maxWidth, size.width), height: size.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
+        guard let subview = subviews.first else { return }
+        let childProposal = ProposedViewSize(width: bounds.width, height: bounds.height)
+        if alignment == .trailing {
+            subview.place(at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing, proposal: childProposal)
+        } else {
+            subview.place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading, proposal: childProposal)
+        }
+    }
+}
+
+private struct ChatBubbleWidth: ViewModifier {
+    let isOwn: Bool
+
+    func body(content: Content) -> some View {
+        ChatBubbleWidthLayout(alignment: isOwn ? .trailing : .leading) {
+            content
+        }
     }
 }

@@ -11,6 +11,9 @@ struct CallScreen: View {
     @State private var controlsVisible = true
     @State private var localFullscreen = false
     @State private var photoBackground: SharedStyle.Avatar.PhotoBackground?
+    @State private var screenHeight: CGFloat = 0
+    @State private var controlsHeight: CGFloat = 0
+    @State private var identityHeight: CGFloat = 0
 
     var body: some View {
         ZStack {
@@ -27,6 +30,11 @@ struct CallScreen: View {
                 Spacer()
                 if controlsVisible || !call.isVideo || call.isEndingOrFinished {
                     controls
+                        .onGeometryChange(for: CGFloat.self) { geometry in
+                            geometry.size.height
+                        } action: { height in
+                            controlsHeight = height
+                        }
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
@@ -45,6 +53,11 @@ struct CallScreen: View {
         }
         .background(callBackground)
         .ignoresSafeArea()
+        .onGeometryChange(for: CGFloat.self) { geometry in
+            geometry.size.height
+        } action: { height in
+            screenHeight = height
+        }
         .contentShape(Rectangle())
         .task(id: call.id) {
             await avatars.request(call.peer, account: call.account)
@@ -114,8 +127,23 @@ private extension CallScreen {
         callBackground
             .ignoresSafeArea()
             .overlay {
-                identity(size: 156)
+                identity(size: avatarSize(156))
             }
+    }
+
+    /// The avatar's size on a tall screen, two thirds of it on a short one
+    /// (a 4" or 4.7" phone), where the name and the controls need the room.
+    func avatarSize(_ size: CGFloat) -> CGFloat {
+        screenHeight > 0 && screenHeight < 700 ? (size * 2 / 3).rounded() : size
+    }
+
+    /// How far the centred name and avatar move up to clear the controls;
+    /// none where the screen has the room.
+    var identityLift: CGFloat {
+        guard screenHeight > 0 else { return 0 }
+        let identityBottom = (screenHeight + identityHeight) / 2
+        let controlsTop = screenHeight - controlsHeight - 18
+        return max(0, identityBottom - controlsTop + SharedStyle.Spacing.big)
     }
 
     func identity(size: CGFloat) -> some View {
@@ -142,6 +170,12 @@ private extension CallScreen {
         }
         .padding(.horizontal, 36)
         .foregroundStyle(SharedStyle.Colors.Text.main)
+        .onGeometryChange(for: CGFloat.self) { geometry in
+            geometry.size.height
+        } action: { height in
+            identityHeight = height
+        }
+        .offset(y: -identityLift)
     }
 
     @ViewBuilder
@@ -333,7 +367,7 @@ private extension CallScreen {
     var videoPlaceholder: some View {
         callBackground
             .overlay {
-                identity(size: 128)
+                identity(size: avatarSize(128))
             }
     }
 
@@ -405,8 +439,17 @@ private extension CallScreen {
         .padding(.bottom, 34)
     }
 
+    /// Four 58 pt buttons 24 pt apart are wider than a 320 pt screen: there
+    /// they close up.
     func secondaryControls(includeFlip: Bool) -> some View {
-        HStack(spacing: 24) {
+        ViewThatFits(in: .horizontal) {
+            secondaryControlsRow(includeFlip: includeFlip, spacing: 24)
+            secondaryControlsRow(includeFlip: includeFlip, spacing: SharedStyle.Spacing.halfBig)
+        }
+    }
+
+    func secondaryControlsRow(includeFlip: Bool, spacing: CGFloat) -> some View {
+        HStack(spacing: spacing) {
             control(
                 icon: call.isSpeakerEnabled ? "speaker.wave.3.fill" : "speaker.wave.2.fill",
                 title: String(localized: .callActionSpeaker),

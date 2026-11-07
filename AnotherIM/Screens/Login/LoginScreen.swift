@@ -113,7 +113,9 @@ struct LoginScreen: View {
                 Spacer()
             }
             .padding(.horizontal, SharedStyle.Padding.default)
-            .padding(.top, SharedStyle.TopBar.height)
+            // The top bar is a safe-area inset already: the scroll view
+            // starts under it.
+            .padding(.top, SharedStyle.Spacing.halfBig)
         }
         .scrollDismissesKeyboard(.interactively)
         .skeleton { viewModel.isLoading }

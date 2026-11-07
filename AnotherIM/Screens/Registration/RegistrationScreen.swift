@@ -42,14 +42,16 @@ struct RegistrationScreen: View {
                         }
                         Spacer()
                     }
-                    .padding(.top, SharedStyle.TopBar.height)
+                    // The top bar is a safe-area inset already: the scroll
+                    // view starts under it.
+                    .padding(.top, SharedStyle.Spacing.halfBig)
                 }
                 .padding(.horizontal, SharedStyle.Padding.default)
                 .scrollTargetLayout()
             }
             .scrollPosition(id: $scrollTarget)
             .scrollDismissesKeyboard(.interactively)
-            .safeAreaInset(edge: .bottom) { Color.clear.frame(height: 50) }
+            .safeAreaInset(edge: .bottom) { Color.clear.frame(height: SharedStyle.Padding.default) }
             .onChange(of: focus) { _, field in
                 guard let field else { return }
                 var transaction = Transaction()
@@ -103,7 +105,8 @@ private extension RegistrationScreen {
             Text(.registrationTitle)
                 .font(SharedStyle.Fonts.head1semibold)
                 .foregroundStyle(SharedStyle.Colors.Text.main)
-                .fixedSize(horizontal: true, vertical: false)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
 
             Text(viewModel.form == nil ? String(localized: .registrationSubtitle) : formSubtitle)
                 .font(SharedStyle.Fonts.body2)

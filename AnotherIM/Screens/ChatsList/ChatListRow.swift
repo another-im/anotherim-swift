@@ -2,7 +2,8 @@ import SwiftUI
 
 /// One chat row: avatar, name, the last message (or the draft, NOTIFY.md §3),
 /// the unread badge with the crossed bell of a muted chat (NOTIFY.md §2), and
-/// the context menu with Mute / Unmute, Pin, Block / Unblock.
+/// the context menu with Mute / Unmute, Pin, Block / Unblock and Close, and
+/// the swipe to the left that closes the chat (`ChatListSwipe`).
 struct ChatListRow: View {
     @EnvironmentObject private var env: AppEnvironment
     @Environment(\.router) private var router
@@ -16,7 +17,13 @@ struct ChatListRow: View {
     let onPin: (Bool) -> Void
     let onBlock: (() -> Void)?
     let onUnblock: (() -> Void)?
-    var onLeaveRoom: (() -> Void)?
+    /// The row's close (web's `closeEntry`): nil where there is none (the
+    /// self chat); a room we are in asks first (`closeLeavesRoom`).
+    var onClose: (() -> Void)?
+    /// This row's swipe is open on its button, and whether any row's is.
+    var isSwipeOpen = false
+    var isAnySwipeOpen = false
+    var onSwipeOpenChange: (Bool) -> Void = { _ in }
     var onAcceptInvite: (() -> Void)?
     var onDeclineInvite: (() -> Void)?
 
@@ -32,6 +39,22 @@ struct ChatListRow: View {
     }
 
     var body: some View {
+        ChatListSwipeToClose(
+            isEnabled: onClose != nil,
+            isOpen: isSwipeOpen,
+            asks: item.closeLeavesRoom,
+            onOpenChange: onSwipeOpenChange,
+            onClose: { onClose?() },
+            content: { row }
+        )
+        .accessibilityActions {
+            if let onClose {
+                Button(closeTitle, action: onClose)
+            }
+        }
+    }
+
+    private var row: some View {
         HStack(spacing: SharedStyle.Spacing.default) {
             SharedAvatarView(
                 iconType: iconType,
@@ -132,7 +155,7 @@ struct ChatListRow: View {
         .padding(.vertical, SharedStyle.Spacing.default)
         .background(SharedStyle.Colors.Background.light)
         .contentShape(Rectangle())
-        .onTapGesture(perform: openChat)
+        .onTapGesture(perform: tapped)
         .task {
             if let peer = item.peer {
                 await avatars.request(peer, account: item.owner)
@@ -164,22 +187,14 @@ struct ChatListRow: View {
             MuteMenuContent(isMuted: isMuted, roomLevel: roomLevel, onMute: onMute, onUnmute: onUnmute)
         }
 
-        if entry.isRoom {
-            if let onLeaveRoom {
-                Button(
-                    String(localized: "Rooms.leave", defaultValue: "Leave group"),
-                    systemImage: "rectangle.portrait.and.arrow.right",
-                    role: .destructive,
-                    action: onLeaveRoom
-                )
-            }
-        } else if let onUnblock, isBlocked {
+        // A room's leave is its close (web's "Leave and close…"), below.
+        if !entry.isRoom, let onUnblock, isBlocked {
             Button(
                 String(localized: "ChatsList.actions.unblock", defaultValue: "Unblock contact"),
                 systemImage: "hand.raised.slash",
                 action: onUnblock
             )
-        } else if let onBlock {
+        } else if !entry.isRoom, let onBlock {
             Button(
                 String(localized: "ChatsList.actions.block"),
                 systemImage: "hand.raised.fill",
@@ -187,6 +202,22 @@ struct ChatListRow: View {
                 action: onBlock
             )
         }
+
+        if let onClose {
+            Button(
+                closeTitle,
+                systemImage: item.closeLeavesRoom ? "rectangle.portrait.and.arrow.right" : "xmark",
+                role: item.closeLeavesRoom ? .destructive : nil,
+                action: onClose
+            )
+        }
+    }
+
+    /// Web's `closeEntry`: "Leave and close…" for a room we are in, "Close chat" for anything else.
+    private var closeTitle: String {
+        item.closeLeavesRoom
+            ? String(localized: "ChatsList.actions.leaveAndClose", defaultValue: "Leave and close…")
+            : String(localized: "ChatsList.actions.close", defaultValue: "Close chat")
     }
 
     @ViewBuilder private var deliveryStatus: some View {
@@ -252,6 +283,15 @@ struct ChatListRow: View {
         }
         let text = ChatMessagePreview.text(for: entry)
         return text.isEmpty ? String(localized: .chatsListLastMsgMessage) : text
+    }
+
+    /// A tap while a row's swipe is open shuts it; otherwise it opens the chat.
+    private func tapped() {
+        if isAnySwipeOpen {
+            withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) { onSwipeOpenChange(false) }
+            return
+        }
+        openChat()
     }
 
     private func openChat() {

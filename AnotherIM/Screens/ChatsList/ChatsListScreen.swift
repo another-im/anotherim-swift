@@ -8,6 +8,8 @@ struct ChatsListScreen: View {
     private let onNewChat: () -> Void
     @State private var showsNewGroup = false
     @State private var showsJoinGroup = false
+    /// The row whose swipe is open on its "Close" button: one at a time.
+    @State private var swipedRowID: String?
 
     init(viewModel: ChatsListViewModel, onNewChat: @escaping () -> Void) {
         self.viewModel = viewModel
@@ -40,6 +42,11 @@ struct ChatsListScreen: View {
                 }
             }
         )
+        .onScrollPhaseChange { _, phase in
+            // Scrolling the list shuts an open row.
+            guard swipedRowID != nil, phase == .tracking || phase == .interacting else { return }
+            withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) { swipedRowID = nil }
+        }
         .refreshable {
             await viewModel.refresh()
         }
@@ -129,8 +136,11 @@ struct ChatsListScreen: View {
                             // Typed: inside the ternary the Task initialisers are ambiguous.
                             Task<Void, Never> { await viewModel.unblock(item) }
                         },
-                        onLeaveRoom: {
-                            confirmLeave(item)
+                        onClose: item.isClosable ? { close(item) } : nil,
+                        isSwipeOpen: swipedRowID == item.id,
+                        isAnySwipeOpen: swipedRowID != nil,
+                        onSwipeOpenChange: { open in
+                            swipedRowID = open ? item.id : nil
                         },
                         onAcceptInvite: {
                             Task { await viewModel.acceptRoomInvite(item) }
@@ -145,12 +155,27 @@ struct ChatsListScreen: View {
         .background(SharedStyle.Colors.Background.light)
     }
 
-    /// Leaving a group from its row (web's "Leave and close"): confirmed.
+    /// The row's close, from its menu or its swipe (web's `closeEntry`):
+    /// a room we are in is left and closed once confirmed; anything else
+    /// closes at once.
+    private func close(_ item: ChatListItem) {
+        if item.closeLeavesRoom {
+            confirmLeave(item)
+        } else {
+            Task { await viewModel.close(item) }
+        }
+    }
+
+    /// Leaving a group from its row (web's "Leave and close…"): confirmed.
     private func confirmLeave(_ item: ChatListItem) {
+        let room = viewModel.displayName(for: item)
         router.showAlert(
             .alert,
-            title: String(localized: "Rooms.leave", defaultValue: "Leave group"),
-            subtitle: String(localized: "Rooms.leave.message", defaultValue: "You will stop getting messages from this group. Its history stays on this device.")
+            title: String(localized: "ChatsList.leaveAndClose.title", defaultValue: "Leave and close \(room)?"),
+            subtitle: String(
+                localized: "ChatsList.leaveAndClose.message",
+                defaultValue: "You leave the group and its chat leaves your list; the history is kept. The bookmark stays, with automatic joining turned off, so you can join it again."
+            )
         ) {
             Button(role: .cancel) {} label: {
                 Text(String(localized: .globalCancel))
@@ -158,7 +183,7 @@ struct ChatsListScreen: View {
             Button(role: .destructive) {
                 Task { await viewModel.leaveRoom(item) }
             } label: {
-                Text(String(localized: "Rooms.leave", defaultValue: "Leave group"))
+                Text(String(localized: "ChatsList.leaveAndClose.confirm", defaultValue: "Leave and close"))
             }
         }
     }

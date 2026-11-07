@@ -248,6 +248,7 @@ final class ChatViewModel: ObservableObject {
             await refreshBlocking()
             open()
             await refreshEntryIfNeeded()
+            await reopenIfClosed()
             await refreshOMEMO()
             await refreshPeerDisplayName()
         } catch {
@@ -1241,6 +1242,13 @@ final class ChatViewModel: ObservableObject {
             applyEntry(row)
         }
         updateCanSend()
+    }
+
+    /// Opened again -- from the contacts, a search hit, a member list -- a
+    /// closed chat is a conversation again (web's `Store.openChat`).
+    private func reopenIfClosed() async {
+        guard let entry, entry.closed, let api = try? appEnv.api() else { return }
+        await api.chatReopen(owner.rawValue, jid: entry.jid)
     }
 
     private func applyEntry(_ row: ChatEntry) {

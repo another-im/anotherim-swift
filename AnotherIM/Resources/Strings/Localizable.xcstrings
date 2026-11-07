@@ -2431,6 +2431,28 @@
         }
       }
     },
+    "ChatsList.actions.close" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close chat"
+          }
+        }
+      }
+    },
+    "ChatsList.actions.leaveAndClose" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leave and close…"
+          }
+        }
+      }
+    },
     "ChatsList.actions.pin" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2614,6 +2636,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Encrypted message for another device"
+          }
+        }
+      }
+    },
+    "ChatsList.leaveAndClose.confirm" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leave and close"
+          }
+        }
+      }
+    },
+    "ChatsList.leaveAndClose.message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You leave the group and its chat leaves your list; the history is kept. The bookmark stays, with automatic joining turned off, so you can join it again."
+          }
+        }
+      }
+    },
+    "ChatsList.leaveAndClose.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leave and close %@?"
           }
         }
       }
@@ -2856,6 +2911,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Unencrypted message"
+          }
+        }
+      }
+    },
+    "ChatsList.swipe.close" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close"
           }
         }
       }

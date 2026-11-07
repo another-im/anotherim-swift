@@ -13,7 +13,7 @@
 # tests the app (`make app`, `make archive`, `make test`).
 #
 # Everything but `help` and `deps` needs a Mac with Xcode (README.md, "Building
-# from a clean clone"); none of it has run on one yet.
+# from a clean clone"). Use GNU make 4.3 or later: `gmake` from Homebrew.
 
 # The backend checkout: the nested one, or another named on the command line
 # (TACKY=../another-tacky in the another-im workspace). Only read: every tree
@@ -25,6 +25,18 @@ TACKY_ABS  := $(abspath $(TACKY))
 
 XCODEGEN   ?= xcodegen
 XCODEBUILD ?= xcodebuild
+
+# Homebrew's rustup is keg-only: its cargo and rustc are not on PATH unless
+# put there, and the backend's Rust archives need them (with the targets
+# aarch64-apple-ios and aarch64-apple-ios-sim, README.md). Prepended when
+# present; ~/.cargo/bin (the rustup.rs installer's) too.
+RUSTUP_BIN ?= $(firstword $(wildcard /opt/homebrew/opt/rustup/bin /usr/local/opt/rustup/bin))
+empty :=
+space := $(empty) $(empty)
+RUST_PATH := $(strip $(RUSTUP_BIN) $(wildcard $(HOME)/.cargo/bin))
+ifneq ($(RUST_PATH),)
+export PATH := $(subst $(space),:,$(RUST_PATH)):$(PATH)
+endif
 
 # ---------------------------------------------------------------------------
 # The backend.
@@ -101,8 +113,17 @@ IOS_DESTINATION   ?= generic/platform=iOS Simulator
 MACOS_DESTINATION ?= platform=macOS,arch=arm64,variant=Designed for iPad
 # The device archive.
 ARCHIVE_DESTINATION ?= generic/platform=iOS
-# The tests: a named simulator (xcodebuild test wants a concrete one).
-TEST_DESTINATION  ?= platform=iOS Simulator,name=iPhone 16
+# The simulator the run, test and ui-test targets use: SIM, a simulator's
+# name or UDID (`xcrun simctl list devices`). iOS 27's smallest is the
+# iPhone 17e; there is no SE-class simulator on it.
+SIM               ?= iPhone 17
+SIM_DESTINATION   ?= platform=iOS Simulator,$(if $(shell printf '%s' '$(SIM)' | grep -E '^[0-9A-F-]{36}$$'),id,name)=$(SIM)
+# The tests: a concrete simulator (xcodebuild test wants one).
+TEST_DESTINATION  ?= $(SIM_DESTINATION)
+# The physical iPhone for app-device/run-device: its UDID (`xcrun devicectl
+# list devices`); unset, app-device builds for any iOS device.
+DEVICE_ID         ?=
+DEVICE_DESTINATION ?= $(if $(DEVICE_ID),platform=iOS$(comma)id=$(DEVICE_ID),generic/platform=iOS)
 
 # Signing. BUILD_SIGNING for app-ios/app-macos, TEST_SIGNING for test,
 # ARCHIVE_SIGNING for the
@@ -115,12 +136,28 @@ BUILD_SIGNING    ?= CODE_SIGNING_ALLOWED=NO
 # so the device key's tests could not run.
 TEST_SIGNING     ?= CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER=
 ARCHIVE_SIGNING  ?=
+# Ad hoc for a simulator build that runs (run-sim, ui-test): the unsigned
+# app-ios build has no entitlements, so the Keychain refuses it and the app
+# stops at its first key ("KeyError error 0").
+SIM_SIGNING      ?= CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=NO
+# A device build signs automatically with project.yml's DEVELOPMENT_TEAM
+# (K78H7BT98L); Xcode makes or updates the profiles (-allowProvisioningUpdates
+# in DEVICE_FLAGS), with an account for that team signed in to Xcode.
+DEVICE_SIGNING   ?=
+DEVICE_FLAGS     ?= -allowProvisioningUpdates -allowProvisioningDeviceRegistration
 XCODEBUILD_FLAGS ?=
+
+comma := ,
+BUNDLE_ID := im.narayana.anotherim.ios
+# Where a build leaves the app (DerivedData's Products).
+SIM_APP    = $(DERIVED)/Build/Products/$(CONFIG)-iphonesimulator/AnotherIM.app
+DEVICE_APP = $(DERIVED)/Build/Products/$(CONFIG)-iphoneos/AnotherIM.app
 
 XCB = $(XCODEBUILD) -project $(PROJECT) -scheme $(SCHEME) -derivedDataPath $(DERIVED) $(XCODEBUILD_FLAGS)
 
 .PHONY: help all deps tacky-checkout check-make backend xcframework project \
-        app app-ios app-macos archive test clean clean-backend distclean
+        app app-ios app-macos app-sim run-sim app-device run-device archive \
+        test ui-test clean clean-backend distclean
 
 .DEFAULT_GOAL := help
 
@@ -185,6 +222,34 @@ app: app-ios app-macos
 app-ios: $(PACKAGE) project
 	$(XCB) -configuration $(CONFIG) -destination '$(IOS_DESTINATION)' $(BUILD_SIGNING) build
 
+## app-sim: an ad hoc signed build for the simulator SIM (SIM_SIGNING, CONFIG),
+##   one that runs: e.g. gmake app-sim SIM=F9467A41-5550-4C1D-A6B2-11B7D7E6EE2C
+app-sim: $(PACKAGE) project
+	$(XCB) -configuration $(CONFIG) -destination '$(SIM_DESTINATION)' $(SIM_SIGNING) build
+
+## run-sim: app-sim, then boot SIM, install the app and launch it. A Debug
+##   simulator build takes a software presence key (AppPresenceKey), so the
+##   PIN screen opens without a passcode the simulator cannot give.
+run-sim: app-sim
+	xcrun simctl boot '$(SIM)' 2>/dev/null || true
+	-open -a Simulator 2>/dev/null || open "$$(xcode-select -p)/Applications/Simulator.app"
+	xcrun simctl install '$(SIM)' '$(SIM_APP)'
+	xcrun simctl launch '$(SIM)' $(BUNDLE_ID)
+
+## app-device: a build for the physical iPhone DEVICE_ID (or any iOS device
+##   when unset), signed automatically for project.yml's team with
+##   -allowProvisioningUpdates (DEVICE_FLAGS, DEVICE_SIGNING, CONFIG)
+app-device: $(PACKAGE) project
+	$(XCB) -configuration $(CONFIG) -destination '$(DEVICE_DESTINATION)' \
+	    $(DEVICE_FLAGS) $(DEVICE_SIGNING) build
+
+## run-device: app-device, then install on DEVICE_ID and launch it there
+##   (xcrun devicectl; the iPhone unlocked, in Developer Mode, trusting the Mac)
+run-device: app-device
+	@if [ -z "$(DEVICE_ID)" ]; then echo "run-device needs DEVICE_ID=<UDID> (xcrun devicectl list devices)" >&2; exit 1; fi
+	xcrun devicectl device install app --device $(DEVICE_ID) '$(DEVICE_APP)'
+	xcrun devicectl device process launch --device $(DEVICE_ID) $(BUNDLE_ID)
+
 ## app-macos: the app on an Apple-silicon Mac, "Designed for iPad"
 ##   (MACOS_DESTINATION, BUILD_SIGNING, CONFIG)
 app-macos: $(PACKAGE) project
@@ -197,16 +262,29 @@ archive: $(PACKAGE) project
 	$(XCB) -configuration Release -destination '$(ARCHIVE_DESTINATION)' \
 	    -archivePath $(ARCHIVE) $(ARCHIVE_SIGNING) archive
 
-## test: AnotherIMTests on a simulator (TEST_DESTINATION), results in
-##   build/AnotherIM.xcresult
+## test: AnotherIMTests on a simulator (TEST_DESTINATION, from SIM), results
+##   in build/AnotherIM.xcresult
 test: $(PACKAGE) project
 	rm -rf $(RESULTS)
 	$(XCB) -configuration Debug -destination '$(TEST_DESTINATION)' \
-	    -resultBundlePath $(RESULTS) $(TEST_SIGNING) test
+	    -resultBundlePath $(RESULTS) -only-testing:AnotherIMTests $(TEST_SIGNING) test
+
+## ui-test: AnotherIMUITests (XCUITest) on SIM, results in
+##   build/AnotherIMUI.xcresult. The tests that register a live account on
+##   another.im run only with ANOTHERIM_LIVE_REGISTRATION=1 in the
+##   environment (the server lets one IP register once per 600 s); xcodebuild
+##   hands the runner a TEST_RUNNER_-prefixed variable without the prefix.
+UI_RESULTS ?= build/AnotherIMUI.xcresult
+ANOTHERIM_LIVE_REGISTRATION ?=
+ui-test: $(PACKAGE) project
+	rm -rf $(UI_RESULTS)
+	TEST_RUNNER_ANOTHERIM_LIVE_REGISTRATION='$(ANOTHERIM_LIVE_REGISTRATION)' \
+	$(XCB) -configuration Debug -destination '$(SIM_DESTINATION)' \
+	    -resultBundlePath $(UI_RESULTS) -only-testing:AnotherIMUITests $(SIM_SIGNING) test
 
 ## clean: the generated Xcode project, DerivedData, the archive and results
 clean:
-	rm -rf $(PROJECT) $(DERIVED) $(ARCHIVE) $(RESULTS)
+	rm -rf $(PROJECT) $(DERIVED) $(ARCHIVE) $(RESULTS) $(UI_RESULTS)
 
 ## clean-backend: build/backend, every tree the backend's make wrote for this client
 clean-backend:

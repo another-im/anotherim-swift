@@ -34,6 +34,28 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         )
     }
 
+    /// A background push. The only one acted on is a read push (apushd sends
+    /// it as a silent `background` push with the sealed summary): the chat
+    /// was read or answered on another device, so its delivered notices are
+    /// withdrawn. A wake has nothing to show and needs nothing here.
+    func application(
+        _: UIApplication,
+        didReceiveRemoteNotification userInfo: [AnyHashable: Any]
+    ) async -> UIBackgroundFetchResult {
+        guard let envelope = userInfo["apushEncrypted"] as? String,
+              case .read(let account, let chat) = try? AppPushEncryption.decryptPayload(envelope),
+              let account = try? BareJID(account)
+        else {
+            if userInfo["apushKind"] as? String == "read" {
+                logger.log("[push]", .warn, "read push whose envelope names no chat")
+            }
+            return .noData
+        }
+        logger.log("[push]", .trace, "read push", ["chat": AppPushThread.bareJID(chat)])
+        await ChatNotificationWithdrawal.withdraw(account: account, chat: chat)
+        return .newData
+    }
+
     private func configureVoIPPushRegistry() {
         guard voIPPushRegistry == nil else { return }
 

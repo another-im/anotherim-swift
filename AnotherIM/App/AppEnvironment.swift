@@ -1396,7 +1396,7 @@ extension AppEnvironment {
         case .messageOwnRead(let jid, _):
             // The read point moved, here or on another device: that chat's notices go.
             if let account = event.account {
-                ChatNotificationWithdrawal.withdraw(account: account, chat: ChatEntry.stripJoin(jid))
+                Task { await ChatNotificationWithdrawal.withdraw(account: account, chat: ChatEntry.stripJoin(jid)) }
             }
 
         case .certificateUntrusted(let certificate):

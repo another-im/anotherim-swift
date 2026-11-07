@@ -25,8 +25,15 @@ enum RegistrationPhase: Equatable {
 /// `cancel` goes whenever the screen goes away.
 ///
 /// Registering does not add the account: on `Success` the JID is the
-/// `username` answer (with the host added when it has no `@`) and
-/// `AppEnvironment.addAccount` stores and enables it.
+/// `username` answer (with the host added when it has no `@`) and it signs
+/// in as any account does (`AppEnvironment.login`): added, enabled, and
+/// waited for until it is connected, or removed again with the reason.
+///
+/// A server may ask for a proof of work, a picture to read, or both
+/// (ejabberd's `captcha_pow` beside `captcha_cmd`). The backend answers the
+/// proof itself and, where both are offered, the proof by default: `Form`
+/// names the challenges offered and the one answered, and `usePicture`
+/// switches (`register set_challenge`, then a new `Form`).
 @MainActor
 final class RegistrationViewModel: ObservableObject {
     @Published var selectedServer: RegistrationServer?
@@ -43,6 +50,9 @@ final class RegistrationViewModel: ObservableObject {
     /// CAPTCHA pictures by field var.
     @Published private(set) var media: [String: UIImage] = [:]
     @Published var confirmPassword = ""
+    /// `Form`'s word: the XEP-0158 challenges offered (`pow`, `captcha`) and the one answered.
+    @Published private(set) var challenges: [String] = []
+    @Published private(set) var challenge = ""
 
     let availableServers: [RegistrationServer] = [.anotherIM, .conversationsIM, .manual]
     /// Unique per sign-up: `another-ios-<random>-<n>`.
@@ -50,6 +60,11 @@ final class RegistrationViewModel: ObservableObject {
 
     private let appEnv: AppEnvironment
     private var eventsTask: Task<Void, Never>?
+    /// Done once the runtime has this model as a subscriber: `register
+    /// connect` waits for it, or a quick `Form` could come before anyone listens.
+    private var subscribed: Task<Void, Never>?
+    /// The picture chosen over the proof of work, asked again on a retry.
+    private var wantsPicture = false
     private var formAsked: UInt64 = 0
     private var host = ""
     private var started = false
@@ -71,6 +86,7 @@ final class RegistrationViewModel: ObservableObject {
     }
 
     deinit {
+        subscribed?.cancel()
         eventsTask?.cancel()
     }
 
@@ -141,6 +157,27 @@ final class RegistrationViewModel: ObservableObject {
             return name.contains("captcha") || name.contains("ocr")
         }?.variable
     }
+
+    /// The vars of the fields that carry a picture (XEP-0221 media): their
+    /// answers belong to the CAPTCHA they were read from.
+    var mediaVariables: Set<String> {
+        var out = Set(media.keys)
+        guard let form else { return out }
+        for (field, raw) in zip(form.fields, form.raw["fields"].arrayValue)
+            where !field.mediaCID.isEmpty || raw["media"] != .null {
+            out.insert(field.variable)
+        }
+        return out
+    }
+
+    /// The form offers both a proof of work and a picture, so the person may choose.
+    var canChooseChallenge: Bool {
+        challenges.contains("pow") && challenges.contains("captcha") && phase == .ready
+    }
+
+    var usesPicture: Bool {
+        challenge == "captcha"
+    }
 }
 
 // MARK: - Actions
@@ -188,21 +225,29 @@ extension RegistrationViewModel {
         }
     }
 
+    /// Answer with the picture instead of the proof of work, or back; a new
+    /// `Form` follows with the form rebuilt.
+    func usePicture(_ on: Bool) {
+        guard started, canChooseChallenge else { return }
+        wantsPicture = on
+        Task { [appEnv, token] in
+            guard let api = try? appEnv.api() else { return }
+            await api.registerSetChallenge(token: token, challenge: on ? "captcha" : "pow")
+        }
+    }
+
     /// End the session, if there is one, and forget everything but the server choice.
     func cancel() {
-        if started {
-            started = false
-            Task { [appEnv, token] in
-                guard let api = try? appEnv.api() else { return }
-                await api.registerCancel(token: token)
-            }
-        }
+        endSession()
         formAsked &+= 1
         formSpent = false
+        wantsPicture = false
         form = nil
         media = [:]
         values = [:]
         confirmPassword = ""
+        challenges = []
+        challenge = ""
         phase = .idle
     }
 
@@ -243,32 +288,51 @@ private extension RegistrationViewModel {
             phase = .error(XMPPError.notRunning.message)
             return
         }
-        startEventsIfNeeded(runtime: runtime)
+        let subscribed = subscribeIfNeeded(runtime: runtime)
         started = true
         formSpent = false
         formAsked &+= 1
+        // A picture's answer belongs to the challenge going away.
+        for variable in mediaVariables {
+            values[variable] = nil
+        }
         media = [:]
         phase = .connecting
         let endpoint = websocketURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        let challenge = wantsPicture ? "captcha" : nil
         Task { [host, token] in
-            await runtime.api.registerConnect(token: token, host: host, url: endpoint.isEmpty ? nil : endpoint)
+            await subscribed.value
+            await runtime.api.registerConnect(
+                token: token,
+                domain: host,
+                url: endpoint.isEmpty ? nil : endpoint,
+                challenge: challenge
+            )
         }
     }
 
-    func startEventsIfNeeded(runtime: XMPPRuntime) {
-        guard eventsTask == nil else { return }
-        eventsTask = Task { [weak self] in
+    /// Subscribe once; the task is done when the runtime has the stream.
+    func subscribeIfNeeded(runtime: XMPPRuntime) -> Task<Void, Never> {
+        if let subscribed { return subscribed }
+        let task = Task { [weak self] in
             let events = await runtime.events()
-            for await event in events {
-                guard !Task.isCancelled, let self else { return }
-                await self.handle(event, runtime: runtime)
+            guard let self, !Task.isCancelled else { return }
+            self.eventsTask = Task { [weak self] in
+                for await event in events {
+                    guard !Task.isCancelled, let self else { return }
+                    await self.handle(event, runtime: runtime)
+                }
             }
         }
+        subscribed = task
+        return task
     }
 
     func handle(_ event: XMPPEvent, runtime: XMPPRuntime) async {
         switch event.kind {
-        case .registerForm(let token) where token == self.token:
+        case .registerForm(let token, let challenges, let challenge) where token == self.token:
+            self.challenges = challenges
+            self.challenge = challenge
             await askForm(runtime: runtime)
 
         case .registerMediaReady(let token, let variable) where token == self.token:
@@ -322,13 +386,17 @@ private extension RegistrationViewModel {
     }
 
     /// The account that was made: the `username` answer, with the host added
-    /// when the server asked for the node only.
+    /// when the server asked for the node only. It signs in as any account
+    /// does (`AppEnvironment.login`), so the screen moves on only once it is
+    /// connected; one that cannot sign in is removed again and the reason
+    /// shown, rather than left behind dead.
     func registered() async {
-        started = false
+        // The session's work is done: its connection goes now.
+        endSession()
         let user = value(for: "username").trimmingCharacters(in: .whitespacesAndNewlines)
         let jidText = user.contains("@") ? user : (user.isEmpty || host.isEmpty ? "" : "\(user)@\(host)")
         guard let jid = try? BareJID(jidText) else {
-            phase = .error(String(
+            finishWithError(String(
                 localized: "Registration.success.noUsername",
                 defaultValue: "The account was created. Sign in with it from the welcome screen."
             ))
@@ -336,11 +404,36 @@ private extension RegistrationViewModel {
         }
         let endpoint = websocketURL.trimmingCharacters(in: .whitespacesAndNewlines)
         do {
-            try await appEnv.addAccount(jid, password: value(for: "password"), websocketURL: endpoint.isEmpty ? nil : endpoint)
+            try await appEnv.login(jid, password: value(for: "password"), websocketURL: endpoint.isEmpty ? nil : endpoint)
             phase = .completed(jid)
         } catch {
-            phase = .error(LoginViewModel.message(for: error))
+            let reason = LoginViewModel.message(for: error)
+            finishWithError(String(
+                localized: "Registration.success.signInFailed",
+                defaultValue: "The account \(jid.rawValue) was created, but signing in failed: \(reason) Sign in with it from the welcome screen."
+            ))
         }
+    }
+
+    func endSession() {
+        guard started else { return }
+        started = false
+        Task { [appEnv, token] in
+            guard let api = try? appEnv.api() else { return }
+            await api.registerCancel(token: token)
+        }
+    }
+
+    /// An error after the account was made: there is no form left to send
+    /// again, so OK goes back to the server choice.
+    func finishWithError(_ message: String) {
+        formAsked &+= 1
+        formSpent = false
+        form = nil
+        media = [:]
+        challenges = []
+        challenge = ""
+        phase = .error(message)
     }
 }
 

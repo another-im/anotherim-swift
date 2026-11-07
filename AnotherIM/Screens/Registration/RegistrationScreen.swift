@@ -260,6 +260,24 @@ private extension RegistrationScreen {
                     confirmPasswordField
                 }
             }
+            if viewModel.canChooseChallenge {
+                challengeSwitch
+            }
+        }
+    }
+
+    /// A server offering both a proof of work and a picture: this phone does
+    /// the work unless the person would rather read the picture.
+    var challengeSwitch: some View {
+        Button {
+            focus = nil
+            viewModel.usePicture(!viewModel.usesPicture)
+        } label: {
+            Text(viewModel.usesPicture
+                ? String(localized: "Registration.challenge.pow", defaultValue: "Skip the picture")
+                : String(localized: "Registration.challenge.picture", defaultValue: "Solve a picture instead"))
+                .font(SharedStyle.Fonts.body2)
+                .foregroundStyle(SharedStyle.Colors.Elements.active)
         }
     }
 

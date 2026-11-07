@@ -50,6 +50,18 @@ final class PushEnvelopeTests: XCTestCase {
         XCTAssertEqual(try AppPushEncryption.decryptPayload(seal(#"{"v":2,"kind":"wake","account":"ann@example.org"}"#, version: 2)), .wake)
     }
 
+    func testAReadPushNamesTheChatToWithdraw() throws {
+        XCTAssertEqual(
+            try AppPushEncryption.decryptPayload(seal(#"{"v":2,"kind":"read","account":"ann@example.org","chat":"bob@example.org"}"#, version: 2)),
+            .read(account: "ann@example.org", chat: "bob@example.org")
+        )
+        XCTAssertEqual(
+            try AppPushEncryption.decryptPayload(seal(#"{"v":2,"kind":"message","account":"ann@x","chat":"bob@x","count":0}"#, version: 2)),
+            .read(account: "ann@x", chat: "bob@x")
+        )
+        XCTAssertThrowsError(try AppPushEncryption.decryptPayload(seal(#"{"v":2,"kind":"read","account":"ann@x"}"#, version: 2)))
+    }
+
     func testAnEnvelopeUnderAnotherLabelOrForgedDoesNotOpen() throws {
         let json = #"{"v":2,"kind":"wake"}"#
         var bytes = try XCTUnwrap(Data(base64Encoded: seal(json)))
@@ -74,6 +86,11 @@ final class PushEnvelopeTests: XCTestCase {
         XCTAssertEqual(AppPushConfiguration.registrationOptions(voIP: true, encryptionPublicKey: "K")["apushCalls"], "only")
         XCTAssertNil(AppPushConfiguration.registrationOptions(voIP: false, encryptionPublicKey: "K")["apushCalls"])
         XCTAssertEqual(AppPushConfiguration.registrationOptions(voIP: false, encryptionPublicKey: "K")["apushEncryptionPublicKey"], "K")
+    }
+
+    func testOnlyTheAPNsTokenAsksForReadPushes() {
+        XCTAssertEqual(AppPushConfiguration.registrationOptions(voIP: false, encryptionPublicKey: "K")["apushRead"], "1")
+        XCTAssertNil(AppPushConfiguration.registrationOptions(voIP: true, encryptionPublicKey: "K")["apushRead"])
     }
 
     func testTheModuleFollowsTheProfilesAPSEnvironment() {

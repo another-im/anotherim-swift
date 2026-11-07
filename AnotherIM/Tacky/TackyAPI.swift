@@ -1150,8 +1150,27 @@ extension TackyAPI {
 // MARK: - Registration (XEP-0077, keyed by a client-chosen token)
 
 extension TackyAPI {
-    func registerConnect(token: String, host: String, port: Int? = nil, url: String? = nil) async {
-        await backend.notify(TackyWire.Register.connect(host: host, port: port, token: token, url: url))
+    /// `domain` is the server asked for an account; `host`, beside it, only
+    /// where to dial (register.tcl: `-host` alone is the old spelling of the
+    /// domain, kept for one release).
+    /// `challenge` (`pow` or `captcha`) is the one to answer when the form
+    /// offers both; the backend's default is `pow`.
+    func registerConnect(
+        token: String,
+        domain: String,
+        host: String? = nil,
+        port: Int? = nil,
+        url: String? = nil,
+        challenge: String? = nil
+    ) async {
+        await backend.notify(TackyWire.Register.connect(
+            challenge: challenge,
+            domain: domain,
+            host: host,
+            port: port,
+            token: token,
+            url: url
+        ))
     }
 
     func registerForm(token: String) async throws -> DataForm {
@@ -1173,6 +1192,12 @@ extension TackyAPI {
 
     func registerCancel(token: String) async {
         await backend.notify(TackyWire.Register.cancel(token: token))
+    }
+
+    /// Answer the other XEP-0158 challenge (`pow` or `captcha`) of a form
+    /// that offers both: `Form` fires again with the form rebuilt.
+    func registerSetChallenge(token: String, challenge: String) async {
+        await backend.notify(TackyWire.Register.setChallenge(challenge: challenge, token: token))
     }
 }
 

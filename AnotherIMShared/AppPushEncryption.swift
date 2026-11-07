@@ -99,11 +99,16 @@ enum AppPushEncryption {
 }
 
 /// What a push says (mod_apush's summary, `"v": 2`): a message, a call,
-/// or a wake with nothing to show. Never a message's text.
+/// a wake with nothing to show, or a read push (the chat was read or
+/// answered on another device, so its notices are withdrawn). Never a
+/// message's text.
 enum AppPushPayload: Equatable {
     case summary(AppPushSummary)
     case call(AppCallPush)
     case wake
+    /// `kind: "read"`, or a message summary with an explicit `count: 0`
+    /// (anotherim-js docs/push.md, "Read elsewhere").
+    case read(account: String, chat: String)
 
     init(json: Data) throws {
         guard let object = try? JSONSerialization.jsonObject(with: json) as? [String: Any],
@@ -117,6 +122,10 @@ enum AppPushPayload: Equatable {
         switch kind {
         case "message":
             let count = (object["count"] as? NSNumber)?.intValue ?? 1
+            if count == 0, object["count"] != nil, !chat.isEmpty {
+                self = .read(account: account, chat: chat)
+                return
+            }
             self = .summary(AppPushSummary(
                 account: account,
                 chat: chat,
@@ -134,6 +143,12 @@ enum AppPushPayload: Equatable {
 
         case "wake":
             self = .wake
+
+        case "read":
+            guard !chat.isEmpty else {
+                throw AppPushEncryptionError.invalidPayload
+            }
+            self = .read(account: account, chat: chat)
 
         default:
             throw AppPushEncryptionError.invalidPayload

@@ -41,8 +41,11 @@ struct ChatScreen: View {
             items: viewModel.items,
             cellContent: cellContent,
             isLoadingOlder: viewModel.isLoadingOlder,
+            // On top of the device's own safe area, which the collection
+            // view adds itself (it ignores SwiftUI's): the bar and its
+            // banners, the composer.
             contentInsets: .init(
-                top: SharedStyle.TopBar.height + securityStatusHeight,
+                top: SharedStyle.TopBar.barHeight + securityStatusHeight,
                 left: 0,
                 bottom: inputHeight,
                 right: 0
@@ -62,7 +65,7 @@ struct ChatScreen: View {
         .gradientBackground()
         .overlay(alignment: .top) {
             historyPill
-                .padding(.top, SharedStyle.TopBar.height + securityStatusHeight + SharedStyle.Padding.small)
+                .padding(.top, SharedStyle.TopBar.barHeight + securityStatusHeight + SharedStyle.Padding.small)
         }
         .overlay {
             if showsJumpButton {

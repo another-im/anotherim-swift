@@ -10,6 +10,8 @@ struct WelcomeScreen: View {
     let availability: AccountsAvailability
 
     @State private var enabling: BareJID?
+    @State private var viewportHeight: CGFloat = 0
+    @State private var contentHeight: CGFloat = 0
 
     var body: some View {
         ZStack {
@@ -17,17 +19,18 @@ struct WelcomeScreen: View {
                 .ignoresSafeArea()
 
             ScrollView {
-                VStack(spacing: 32) {
+                VStack(spacing: isShort ? 24 : 32) {
                     Image(.logo)
                         .resizable()
                         .scaledToFit()
-                        .frame(width: 120, height: 120)
+                        .frame(width: isShort ? 88 : 120, height: isShort ? 88 : 120)
 
                     VStack(spacing: 10) {
                         Text(.globalName)
                             .font(SharedStyle.Fonts.head1semibold)
                             .foregroundStyle(SharedStyle.Colors.Text.main)
-                            .fixedSize(horizontal: true, vertical: false)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
 
                         Text(availability == .allDisabled ? String(localized: .accountsDisabledTitle) : String(localized: .startSubtitle))
                             .font(SharedStyle.Fonts.body2)
@@ -88,9 +91,20 @@ struct WelcomeScreen: View {
                         .buttonStyle(PrimaryButtonStyle())
                     }
                 }
+                .onGeometryChange(for: CGFloat.self) { geometry in
+                    geometry.size.height
+                } action: { height in
+                    contentHeight = height
+                }
                 .padding(.horizontal, SharedStyle.Padding.default)
-                .padding(.top, 80)
+                .padding(.top, topPadding)
                 .padding(.bottom, SharedStyle.Padding.default)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .onGeometryChange(for: CGFloat.self) { geometry in
+                geometry.size.height
+            } action: { height in
+                viewportHeight = height
             }
         }
         // Over the scroll view, which fills the screen: under it, the gear
@@ -116,6 +130,18 @@ struct WelcomeScreen: View {
             }
         }
         .navigationBarHidden(true)
+    }
+
+    /// A 4" screen: a smaller logo and closer blocks keep the buttons on it.
+    private var isShort: Bool {
+        viewportHeight > 0 && viewportHeight < 600
+    }
+
+    /// 80 pt above the logo when the screen has the room; a short one
+    /// gives it to the buttons, and what still does not fit scrolls.
+    private var topPadding: CGFloat {
+        let spare = viewportHeight - contentHeight - 2 * SharedStyle.Padding.default
+        return min(80, max(SharedStyle.Padding.default, spare))
     }
 
     /// The accounts this install has, all of them turned off: each one is

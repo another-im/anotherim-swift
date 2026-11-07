@@ -16,16 +16,17 @@ enum ChatNotificationWithdrawal {
         delivered.filter { $0.thread == thread }.map(\.identifier)
     }
 
-    static func withdraw(account: BareJID, chat: String) {
+    /// Async so that a background push's handler can wait for it before
+    /// iOS suspends the app again.
+    static func withdraw(account: BareJID, chat: String) async {
         let chatThread = Self.thread(account: account, chat: chat)
         let center = UNUserNotificationCenter.current()
-        center.getDeliveredNotifications { delivered in
-            let withdrawn = Self.identifiers(
-                in: chatThread,
-                of: delivered.map { (identifier: $0.request.identifier, thread: $0.request.content.threadIdentifier) }
-            )
-            guard !withdrawn.isEmpty else { return }
-            center.removeDeliveredNotifications(withIdentifiers: withdrawn)
-        }
+        let delivered = await center.deliveredNotifications()
+        let withdrawn = Self.identifiers(
+            in: chatThread,
+            of: delivered.map { (identifier: $0.request.identifier, thread: $0.request.content.threadIdentifier) }
+        )
+        guard !withdrawn.isEmpty else { return }
+        center.removeDeliveredNotifications(withIdentifiers: withdrawn)
     }
 }

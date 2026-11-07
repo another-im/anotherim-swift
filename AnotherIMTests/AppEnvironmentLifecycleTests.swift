@@ -325,7 +325,7 @@ final class AppEnvironmentLifecycleTests: XCTestCase {
         XCTAssertEqual(ChatNotificationWithdrawal.identifiers(in: thread, of: delivered), ["n1", "n3"])
 
         transport.emit("message", "OwnRead", acc: me, ["jid": "bob@example.org", "timestamp": 5])
-        ChatNotificationWithdrawal.withdraw(account: account, chat: "bob@example.org")
+        await ChatNotificationWithdrawal.withdraw(account: account, chat: "bob@example.org")
         await settle()
         XCTAssertNotEqual(env.rootState, .loading)
     }

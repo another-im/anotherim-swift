@@ -446,6 +446,26 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
     var moderationReason: String {
         raw["moderation_reason"].stringValue
     }
+
+    /// Every field a row is drawn from, but not the wire trees (`raw`,
+    /// `styled`) they were read from: the chat list's diff compares the rows
+    /// on every change, and walking both JSON trees of every row made that
+    /// the costliest thing an event did. The two fields drawn from `raw`
+    /// alone are compared on their own.
+    static func == (lhs: TackyMessage, rhs: TackyMessage) -> Bool {
+        lhs.timestamp == rhs.timestamp && lhs.newTimestamp == rhs.newTimestamp && lhs.isOutgoing == rhs.isOutgoing
+            && lhs.edited == rhs.edited && lhs.editedTimestamp == rhs.editedTimestamp && lhs.retracted == rhs.retracted
+            && lhs.hasHistory == rhs.hasHistory && lhs.replyToTimestamp == rhs.replyToTimestamp
+            && lhs.serverStatus == rhs.serverStatus && lhs.remoteStatus == rhs.remoteStatus && lhs.failReason == rhs.failReason
+            && lhs.error == rhs.error && lhs.encryption == rhs.encryption && lhs.unreadable == rhs.unreadable
+            && lhs.jid == rhs.jid && lhs.fromJID == rhs.fromJID && lhs.nick == rhs.nick && lhs.ownID == rhs.ownID
+            && lhs.serverID == rhs.serverID && lhs.originID == rhs.originID && lhs.thread == rhs.thread
+            && lhs.replyBody == rhs.replyBody && lhs.replyKind == rhs.replyKind && lhs.replyAuthorJID == rhs.replyAuthorJID
+            && lhs.replyID == rhs.replyID && lhs.replyTo == rhs.replyTo && lhs.forwardAuthor == rhs.forwardAuthor
+            && lhs.forwardDate == rhs.forwardDate && lhs.forwardFrom == rhs.forwardFrom && lhs.occupantID == rhs.occupantID
+            && lhs.mentionsMe == rhs.mentionsMe && lhs.reactions == rhs.reactions && lhs.content == rhs.content
+            && lhs.mentions == rhs.mentions && lhs.moderatedBy == rhs.moderatedBy && lhs.moderationReason == rhs.moderationReason
+    }
 }
 
 struct TackyReaction: Equatable, Sendable {

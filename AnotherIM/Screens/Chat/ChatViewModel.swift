@@ -30,6 +30,8 @@ final class ChatViewModel: ObservableObject {
         case new
         case catchup
         case goto
+        /// The window read again in place (`message Cleared`).
+        case fresh
     }
 
     static let pageSize = 50
@@ -38,7 +40,9 @@ final class ChatViewModel: ObservableObject {
 
     // MARK: Published state
 
-    @Published private(set) var messages: [TackyMessage] = []
+    /// The window, oldest first. Not published: the list draws `items`,
+    /// which every change here rebuilds or patches.
+    private(set) var messages: [TackyMessage] = []
     @Published private(set) var items: [ChatScreenItem] = []
     /// The chat row, when the list had it or the backend gave it since.
     @Published private(set) var entry: ChatEntry?
@@ -95,6 +99,10 @@ final class ChatViewModel: ObservableObject {
     private var generation: UInt64 = 0
     private var failed: Set<HistoryDirection> = []
     private var catchupBusy = false
+    /// The `fresh` read's limit, and the rows that landed live while it was
+    /// out: the read may have been answered before them.
+    private var freshLimit = 0
+    private var landedDuringFresh: Set<Int64> = []
     private var tailTimestamp: Int64 = 0
     /// The newest row the window holds that the store vouches for: from a
     /// page, or live with no catch-up bracket open. A reconcile pages from
@@ -231,7 +239,9 @@ final class ChatViewModel: ObservableObject {
             isOnline = await runtime.state(for: owner).permitsOnlineActions
             updateCanSend()
 
-            let events = await runtime.events()
+            let owner = owner
+            let chatJID = chatJID
+            let events = await runtime.events { ChatViewModel.wants($0, owner: owner, chatJID: chatJID) }
             eventsTask = Task { [weak self] in
                 for await event in events {
                     guard !Task.isCancelled else { return }
@@ -378,7 +388,7 @@ final class ChatViewModel: ObservableObject {
     func gotoReply(_ message: TackyMessage) {
         guard !message.replyID.isEmpty else { return }
         // A quoted row already in the window needs no page.
-        if message.replyToTimestamp > 0, messages.contains(where: { $0.timestamp == message.replyToTimestamp }) {
+        if message.replyToTimestamp > 0, ChatScreenLayout.index(of: message.replyToTimestamp, in: messages) != nil {
             announce(anchor: message.replyToTimestamp)
             return
         }
@@ -396,7 +406,7 @@ final class ChatViewModel: ObservableObject {
                 guard inflight[.goto] == gen else { return }
                 finish(.goto)
                 let anchor = result.anchor
-                if anchor > 0, !messages.contains(where: { $0.timestamp == anchor }) {
+                if anchor > 0, ChatScreenLayout.index(of: anchor, in: messages) == nil {
                     // A goto slice may not reach the tail, so it is not claimed.
                     messages = []
                     synced = 0
@@ -422,6 +432,7 @@ final class ChatViewModel: ObservableObject {
         clearFailure(direction)
         var before: Int64?
         var after: Int64?
+        var limit = ChatViewModel.pageSize
         switch direction {
         case .old:
             before = messages.first?.timestamp
@@ -432,6 +443,14 @@ final class ChatViewModel: ObservableObject {
         case .catchup:
             after = synced
 
+        case .fresh:
+            guard let oldest = messages.first?.timestamp else { return }
+            after = oldest - 1
+            // The whole window, and a page more for what came since.
+            limit = messages.count + ChatViewModel.pageSize
+            freshLimit = limit
+            landedDuringFresh.removeAll()
+
         default:
             break
         }
@@ -441,7 +460,7 @@ final class ChatViewModel: ObservableObject {
             guard let self else { return }
             do {
                 let page = try await api.messageHistory(
-                    owner.rawValue, chat: chatJID, limit: ChatViewModel.pageSize, tag: tag, before: before, after: after
+                    owner.rawValue, chat: chatJID, limit: limit, tag: tag, before: before, after: after
                 )
                 guard inflight[direction] == gen else { return } // cancelled, or another open
                 finish(direction)
@@ -454,6 +473,10 @@ final class ChatViewModel: ObservableObject {
     }
 
     private func landed(_ direction: HistoryDirection, page: [TackyMessage]) {
+        if direction == .fresh {
+            swapIn(page)
+            return
+        }
         let before = messages.count
         if direction == .catchup {
             // A reconcile page that stops short of the tail has a hole after
@@ -587,13 +610,42 @@ final class ChatViewModel: ObservableObject {
     /// either moves `synced`. A live row during a bracket is neither.
     private func apply(_ batch: [TackyMessage], vouched: Bool = true) {
         guard !batch.isEmpty else { return }
+        // One row already shown, reported again (`Edited`, a page racing a
+        // `New`): patched in place.
+        if batch.count == 1, let message = batch.first, let at = ChatScreenLayout.index(of: message.timestamp, in: messages) {
+            if replaceRow(at: at, with: message) { autoFetch(batch) }
+            return
+        }
+        // One row newer than all: the live `New`, appended with only the row before it redrawn.
+        if batch.count == 1, let message = batch.first, let last = messages.last, message.timestamp > last.timestamp {
+            messages.append(message)
+            if vouched { synced = max(synced, message.timestamp) }
+            if inflight[.fresh] != nil { landedDuringFresh.insert(message.timestamp) }
+            var rows = items
+            if ChatScreenLayout.appendLast(of: messages, to: &rows, isGroupChat: isGroupChat, highlightedTimestamp: highlightedTimestamp) {
+                items = rows
+            } else {
+                rebuildItems()
+            }
+            autoFetch(batch)
+            return
+        }
         var rows = messages
         var changed = false
+        let freshOut = inflight[.fresh] != nil
         for message in batch where message.timestamp > 0 {
-            if ChatScreenLayout.insert(message, into: &rows), vouched {
-                synced = max(synced, message.timestamp)
+            switch ChatScreenLayout.insert(message, into: &rows) {
+            case .inserted:
+                if vouched { synced = max(synced, message.timestamp) }
+                if freshOut { landedDuringFresh.insert(message.timestamp) }
+                changed = true
+
+            case .replaced:
+                changed = true
+
+            case .unchanged:
+                break
             }
-            changed = true
         }
         guard changed else { return }
         messages = rows
@@ -627,7 +679,7 @@ final class ChatViewModel: ObservableObject {
     /// Every other row passes (anotherim-js state/history.ts `#runFits`).
     private func runFits(_ message: TackyMessage) -> Bool {
         guard message.isUnreadableRun else { return true }
-        if messages.contains(where: { $0.timestamp == message.timestamp }) { return true }
+        if ChatScreenLayout.index(of: message.timestamp, in: messages) != nil { return true }
         guard let oldest = messages.first?.timestamp else { return atTail }
         if message.timestamp < oldest { return false }
         return message.timestamp <= newestTimestamp || atTail
@@ -635,22 +687,56 @@ final class ChatViewModel: ObservableObject {
 
     /// A row gone with no tombstone (`message Removed`).
     private func removeRow(_ timestamp: Int64) {
-        guard let at = messages.firstIndex(where: { $0.timestamp == timestamp }) else { return }
+        guard let at = ChatScreenLayout.index(of: timestamp, in: messages) else { return }
         messages.remove(at: at)
         rebuildItems()
     }
 
     private func patchRow(_ timestamp: Int64, _ mutate: (inout [String: JSONValue]) -> Void) {
-        guard let at = messages.firstIndex(where: { $0.timestamp == timestamp }) else { return }
-        messages[at] = messages[at].patched(mutate)
-        rebuildItems()
+        guard let at = ChatScreenLayout.index(of: timestamp, in: messages) else { return }
+        replaceRow(at: at, with: messages[at].patched(mutate))
+    }
+
+    /// A row's new report, in its place. A status, a reaction, a retraction
+    /// or an edit leaves the rows around it as they were drawn, so only its
+    /// own list row is redrawn, not the window; anything that could move
+    /// the day or the author's run rebuilds the list. Answers whether
+    /// anything changed.
+    @discardableResult
+    private func replaceRow(at index: Int, with message: TackyMessage) -> Bool {
+        let old = messages[index]
+        guard old != message else { return false }
+        messages[index] = message
+        guard ChatScreenLayout.drawsAlone(old, message, isGroupChat: isGroupChat),
+              let itemIndex = itemIndex(of: message.timestamp, from: index)
+        else {
+            rebuildItems()
+            return true
+        }
+        var rows = items
+        rows[itemIndex] = ChatScreenLayout.item(
+            at: index, in: messages, isGroupChat: isGroupChat, highlightedTimestamp: highlightedTimestamp
+        )
+        items = rows
+        return true
+    }
+
+    /// Where the row of `timestamp`, `messages[index]`, is in `items`: at
+    /// `index` plus the day separators above it, so a short walk from there.
+    private func itemIndex(of timestamp: Int64, from index: Int) -> Int? {
+        var at = index
+        while at < items.endIndex {
+            if items[at].rowTimestamp == timestamp { return at }
+            at += 1
+        }
+        return nil
     }
 
     /// The server acknowledged a pending send. When it stored the message
     /// under a new stamp the row is re-keyed and re-sorted, the only event
     /// that moves one.
     private func confirmed(_ timestamp: Int64, moved: Int64, serverStatus: String) {
-        guard let at = messages.firstIndex(where: { $0.timestamp == timestamp }) else { return }
+        guard let at = ChatScreenLayout.index(of: timestamp, in: messages) else { return }
         if moved == 0 || moved == timestamp {
             patchRow(timestamp) { $0["server_status"] = .string(serverStatus) }
             return
@@ -667,7 +753,51 @@ final class ChatViewModel: ObservableObject {
     }
 
     private func rebuildItems() {
-        items = ChatScreenLayout.buildItems(messages, isGroupChat: isGroupChat, highlightedTimestamp: highlightedTimestamp)
+        let rows = ChatScreenLayout.buildItems(messages, isGroupChat: isGroupChat, highlightedTimestamp: highlightedTimestamp)
+        if rows != items { items = rows }
+    }
+
+    /// The window read again where it stands, for `message Cleared`: the
+    /// rows the store no longer has leave, the rest stay -- the pages loaded
+    /// above the newest one included, which reopening the chat used to
+    /// drop. An empty window is simply opened again.
+    private func refreshWindow() {
+        guard !messages.isEmpty else {
+            open()
+            return
+        }
+        cancel(.fresh)
+        markedRead = 0
+        issue(.fresh)
+    }
+
+    /// The `fresh` read: from the oldest row up, as much as the window held
+    /// and more. A row it did not bring is gone from the store -- unless it
+    /// sits past a full read's end, where the read did not look, or it
+    /// landed live while the read was out.
+    private func swapIn(_ page: [TackyMessage]) {
+        let rows = page.filter { $0.timestamp > 0 }.sorted { $0.timestamp < $1.timestamp }
+        let full = page.count >= freshLimit
+        let top = rows.last?.timestamp ?? 0
+        let read = Set(rows.map(\.timestamp))
+        let landed = landedDuringFresh
+        landedDuringFresh.removeAll()
+        var window = rows
+        for message in messages where !read.contains(message.timestamp) {
+            if (full && message.timestamp > top) || landed.contains(message.timestamp) {
+                window.append(message)
+            }
+        }
+        window.sort { $0.timestamp < $1.timestamp }
+        guard !window.isEmpty else {
+            open()
+            return
+        }
+        if window.first?.timestamp != messages.first?.timestamp { olderExhausted = false }
+        messages = window
+        synced = rows.isEmpty ? 0 : top
+        rebuildItems()
+        markReadIfReading()
     }
 
     // MARK: - Read markers (C12)
@@ -1287,6 +1417,40 @@ final class ChatViewModel: ObservableObject {
         RoomAddress.sameChat(jid, chatJID)
     }
 
+    /// The events `handle` acts on, picked on the runtime before they are
+    /// queued for the main actor: this account's, and of those only what
+    /// names this chat or every chat. A catch-up of other chats no longer
+    /// wakes the open one for each of its rows.
+    nonisolated static func wants(_ event: XMPPEvent, owner: BareJID, chatJID: String) -> Bool {
+        guard event.account == owner else { return false }
+        let ours = { (jid: String) in RoomAddress.sameChat(jid, chatJID) }
+        switch event.kind {
+        case .connectionState, .blockingChanged, .vcardUpdate, .rosterChanged:
+            return true
+
+        case .messageCatchupStarted(let jid), .messageCatchupDone(let jid, _), .messageCleared(let jid):
+            return jid.isEmpty || ours(jid)
+
+        case .messageNew(let jid, _), .messageEdited(let jid, _), .messageRemoved(let jid, _), .messageTail(let jid, _):
+            return ours(jid)
+
+        case .messageStatus(let jid, _, _, _, _, _, _), .messageReactions(let jid, _, _), .messageConfirmed(let jid, _, _, _), .messageRetracted(let jid, _, _, _):
+            return ours(jid)
+
+        case .messageChatState(let jid, _, _), .messageOwnRead(let jid, _), .chatListRemove(let jid), .draft(let jid, _, _), .nickChanged(let jid):
+            return ours(jid)
+
+        case .omemoEnabled(let jid, _), .omemoTrustList(let jid, _), .omemoTrustChanged(let jid, _), .omemoFingerprintChanged(let jid, _):
+            return ours(jid)
+
+        case .chatListItem(let row):
+            return ours(row.jid)
+
+        default:
+            return false
+        }
+    }
+
     // swiftlint:disable:next cyclomatic_complexity
     private func handle(_ event: XMPPEvent) async {
         guard event.account == owner else { return }
@@ -1396,7 +1560,7 @@ final class ChatViewModel: ObservableObject {
 
         case .messageCleared(let jid):
             guard jid.isEmpty || isThisChat(jid) else { return }
-            open()
+            refreshWindow()
 
         case .messageOwnRead(let jid, let timestamp):
             guard isThisChat(jid) else { return }

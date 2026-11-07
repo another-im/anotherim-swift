@@ -93,10 +93,6 @@ extension TackyAPI {
         _ = try await backend.request(TackyWire.Muc.setConfig(acc: acc, form: form, jid: jid))
     }
 
-    func mucCancelConfig(_ acc: String, jid: String) async throws {
-        _ = try await backend.request(TackyWire.Muc.cancelConfig(acc: acc, jid: jid))
-    }
-
     func mucDestroyRoom(_ acc: String, jid: String, reason: String? = nil, altRoom: String? = nil) async throws {
         _ = try await backend.request(TackyWire.Muc.destroyRoom(
             acc: acc, jid: jid, altRoom: altRoom.flatMap { $0.isEmpty ? nil : $0 }, reason: reason.flatMap { $0.isEmpty ? nil : $0 }
@@ -124,7 +120,7 @@ extension TackyAPI {
     }
 
     func mucDeclineInvite(_ acc: String, chat: String, timestamp: Int64, reason: String? = nil) async throws {
-        _ = try await backend.request(TackyWire.Muc.declineInvite(acc: acc, chat: chat, timestamp: timestamp, reason: reason.flatMap { $0.isEmpty ? nil : $0 }))
+        _ = try await backend.request(TackyWire.Muc.declineInvite(acc: acc, chat: chat, reason: reason.flatMap { $0.isEmpty ? nil : $0 }, timestamp: timestamp))
     }
 
     /// `affiliation`: `owner`, `admin`, `member`, `outcast` or `none`, on the bare JID `target`.
@@ -142,16 +138,6 @@ extension TackyAPI {
 
     func mucKick(_ acc: String, jid: String, nick: String, reason: String? = nil) async throws {
         _ = try await backend.request(TackyWire.Muc.kick(acc: acc, jid: jid, nick: nick, reason: reason.flatMap { $0.isEmpty ? nil : $0 }))
-    }
-
-    func mucRequestVoice(_ acc: String, jid: String) async {
-        await backend.notify(TackyWire.Muc.requestVoice(acc: acc, jid: jid))
-    }
-
-    func mucAnswerVoiceRequest(_ acc: String, jid: String, nick: String, requester: String?, allow: Bool) async {
-        await backend.notify(TackyWire.Muc.answerVoiceRequest(
-            acc: acc, allow: allow, jid: jid, nick: nick, requester: requester.flatMap { $0.isEmpty ? nil : $0 }
-        ))
     }
 
     /// The rooms a MUC service lists, in its order.
@@ -175,11 +161,6 @@ extension TackyAPI {
     func bookmarksDefaultNick(_ acc: String) async throws -> String {
         try await backend.call(TackyWire.Bookmarks.defaultNick(acc: acc))
     }
-
-    /// Join a bookmarked room again with its stored nick and password.
-    func bookmarksForceJoin(_ acc: String, jid: String) async {
-        await backend.tell(TackyWire.Bookmarks.forceJoin(acc: acc, jid: jid))
-    }
 }
 
 // MARK: - mucsub (ejabberd)
@@ -199,10 +180,6 @@ extension TackyAPI {
 
     func mucsubSubscribed(_ acc: String, jid: String) async throws -> Bool {
         try await backend.call(TackyWire.Mucsub.subscribed(acc: acc, jid: jid))
-    }
-
-    func mucsubSubscribers(_ acc: String, jid: String) async throws -> [TackyTypes.MucSubscriber] {
-        try await backend.call(TackyWire.Mucsub.subscribers(acc: acc, jid: jid))
     }
 }
 
@@ -235,16 +212,6 @@ extension TackyAPI {
 // MARK: - groupcall
 
 extension TackyAPI {
-    /// Start a call from a chat (a room of its own is made for it); joins an existing one instead.
-    func groupcallStart(_ acc: String, chat: String, video: Bool) async throws {
-        _ = try await backend.request(TackyWire.Groupcall.start(acc: acc, chat: chat, video: video))
-    }
-
-    /// Join the call held in `room`.
-    func groupcallJoin(_ acc: String, room: String, video: Bool) async throws {
-        _ = try await backend.request(TackyWire.Groupcall.join(acc: acc, jid: room, video: video))
-    }
-
     /// Join the call a stored `call_invite` row points at, which also settles the row.
     func groupcallJoin(_ acc: String, chat: String, timestamp: Int64, video: Bool) async throws {
         _ = try await backend.request(TackyWire.Groupcall.join(acc: acc, chat: chat, timestamp: timestamp, video: video))
@@ -265,29 +232,11 @@ extension TackyAPI {
     func groupcallParticipants(_ acc: String, room: String) async throws -> [TackyTypes.GroupcallParticipant] {
         try await backend.call(TackyWire.Groupcall.participants(acc: acc, jid: room))
     }
-
-    func groupcallStatus(_ acc: String, room: String) async throws -> TackyTypes.GroupcallStatus {
-        try await backend.call(TackyWire.Groupcall.status(acc: acc, jid: room))
-    }
 }
 
 // MARK: - Moderation, CAPTCHA, discovery, the chat list
 
 extension TackyAPI {
-    /// Retract someone's message as a room moderator (XEP-0425).
-    func messageModerate(_ acc: String, chat: String, timestamp: Int64, reason: String? = nil) async throws {
-        _ = try await backend.request(TackyWire.Message.moderate(acc: acc, chat: chat, timestamp: timestamp, reason: reason.flatMap { $0.isEmpty ? nil : $0 }))
-    }
-
-    /// Answer a challenge; a wrong answer is an error with the challenger's text.
-    func captchaAnswer(_ acc: String, id: String, values: TackyArgs) async throws {
-        _ = try await backend.request(TackyWire.Captcha.answer(acc: acc, id: id, values: values))
-    }
-
-    func captchaCancel(_ acc: String, id: String) async {
-        await backend.notify(TackyWire.Captcha.cancel(acc: acc, id: id))
-    }
-
     func discoInfo(_ acc: String, jid: String) async throws -> TackyTypes.DiscoInfo {
         try await backend.call(TackyWire.Disco.info(acc: acc, jid: jid))
     }

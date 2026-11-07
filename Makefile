@@ -44,10 +44,12 @@ PACKAGE_DIR := $(BACKEND_ABS)/AnotherTacky
 PACKAGE     := $(PACKAGE_DIR)/Package.swift
 XCFRAMEWORK := $(PACKAGE_DIR)/AnotherTacky.xcframework
 
-# The slices and the deployment target. project.yml's deploymentTarget is the
-# same 18.1; the simulator slice is arm64 only (project.yml's EXCLUDED_ARCHS).
-IOS_SDKS ?= iphoneos iphonesimulator
-IOS_MIN  ?= 18.1
+# The slices and the deployment targets, project.yml's deploymentTarget: iOS
+# 18.1, macOS 15.0. The simulator slice is arm64 only (project.yml's
+# EXCLUDED_ARCHS), and so is the macOS one (Apple silicon).
+IOS_SDKS  ?= iphoneos iphonesimulator
+IOS_MIN   ?= 18.1
+MACOS_MIN ?= 15.0
 
 # What platforms/ios.mk is told, on the command line: its XC_DIR is assigned
 # with := and only a command-line value outranks that, and command-line values
@@ -85,20 +87,24 @@ IOS_MK = $(MAKE) -C $(TACKY_ABS) -f platforms/ios.mk \
 # DEVELOPMENT_TEAM of project.yml) unless told otherwise.
 PROJECT   := AnotherIM.xcodeproj
 SCHEME    ?= AnotherIM
+# The Mac app, a target of its own (bundle id im.narayana.anotherim.mac).
+MACOS_SCHEME ?= AnotherIMMac
 CONFIG    ?= Debug
 # DerivedData, archives and test results under build/, beside the backend.
 DERIVED   ?= build/DerivedData
 ARCHIVE   ?= build/AnotherIM.xcarchive
 RESULTS   ?= build/AnotherIM.xcresult
+COVERAGE  ?= build/coverage.json
+# The tests `make test` runs: the unit tests unless a filter says otherwise.
+ONLY      ?= -only-testing:AnotherIMTests
+UI_ONLY   ?= -only-testing:AnotherIMUITests
+E2E_ONLY  ?= -only-testing:AnotherIME2ETests
 
 # iOS: any simulator, so no device or signing is needed.
 IOS_DESTINATION   ?= generic/platform=iOS Simulator
-# macOS: the iPhone/iPad app on an Apple-silicon Mac ("Designed for iPad"),
-# which runs the device slice; a Mac Catalyst or native macOS build would need
-# a slice the backend's platforms/ios.mk does not build. CHECK ON THE MAC:
-# `xcodebuild -project AnotherIM.xcodeproj -scheme AnotherIM -showdestinations`
-# prints the spelling the installed Xcode takes.
-MACOS_DESTINATION ?= platform=macOS,arch=arm64,variant=Designed for iPad
+# macOS: the native app (project.yml's supportedDestinations) on an
+# Apple-silicon Mac, the xcframework's macOS slice being arm64 only.
+MACOS_DESTINATION ?= platform=macOS,arch=arm64
 # The device archive.
 ARCHIVE_DESTINATION ?= generic/platform=iOS
 # The tests: a named simulator (xcodebuild test wants a concrete one).
@@ -115,12 +121,15 @@ BUILD_SIGNING    ?= CODE_SIGNING_ALLOWED=NO
 # so the device key's tests could not run.
 TEST_SIGNING     ?= CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER=
 ARCHIVE_SIGNING  ?=
+# The Mac signs with the team, automatically: open the project in Xcode once
+# so it fetches the profile and registers the Mac.
+MACOS_SIGNING    ?= -allowProvisioningUpdates
 XCODEBUILD_FLAGS ?=
 
 XCB = $(XCODEBUILD) -project $(PROJECT) -scheme $(SCHEME) -derivedDataPath $(DERIVED) $(XCODEBUILD_FLAGS)
 
 .PHONY: help all deps tacky-checkout check-make backend xcframework project \
-        app app-ios app-macos archive test clean clean-backend distclean
+        app app-ios app-macos archive test uitest e2e test-packages coverage clean clean-backend distclean
 
 .DEFAULT_GOAL := help
 
@@ -154,9 +163,10 @@ check-make:
 	    echo "GNU make $(MAKE_VERSION) is too old: the backend's platforms/ios.mk needs 4.3 or later;" >&2; \
 	    echo "  brew install make, then run gmake instead of make" >&2; exit 1;; esac
 
-## backend: the backend's iOS archive, as build/backend/AnotherTacky -- the
-##   xcframework (a device and a simulator slice) and the Swift package
-##   project.yml links -- through the backend's platforms/ios.mk libtacky-ios.
+## backend: the backend's archives, as build/backend/AnotherTacky -- the
+##   xcframework (device, simulator and macOS slices) and the Swift package
+##   project.yml links -- through the backend's platforms/ios.mk libtacky-ios
+##   and its native `lib` for macOS (MACOS_MK).
 ##   Every build tree is under build/backend. Needs a Mac with Xcode, cmake,
 ##   ninja and a Rust with the two iOS targets; the tclsh9.0 is built here
 ##   when PATH has none (HOST_TCLSH above).
@@ -164,9 +174,38 @@ check-make:
 ##   `make app` asks only when the package is missing.
 backend: check-make tacky-checkout $(filter $(HOST_TCL_DIR)/%,$(HOST_TCLSH))
 	+$(IOS_MK) libtacky-ios
+	# The LibreSSL tarball is shared (dl/), so the backend's fetch, which
+	# would make LIBRESSL_BUILD, never runs for the macOS tree.
+	mkdir -p $(BACKEND_ABS)/macos/libressl
+	+$(MACOS_MK) lib
+	rm -rf $(XCFRAMEWORK)
+	xcodebuild -create-xcframework \
+	    $(foreach s,$(IOS_SDKS),-library $(BACKEND_ABS)/lib/libtacky-$(s).a -headers $(BACKEND_ABS)/ios/dist/headers) \
+	    -library $(MACOS_LIB) -headers $(BACKEND_ABS)/ios/dist/headers \
+	    -output $(XCFRAMEWORK)
+	cp -f AnotherTacky.Package.swift $(PACKAGE)
 
 $(HOST_TCL_DIR)/_build/local/bin/tclsh9.0: | tacky-checkout
 	+$(MAKE) -C $(TACKY_ABS) BASEDIR=$(HOST_TCL_DIR) DEPSDIR=$(HOST_TCL_DIR)/deps $@
+
+# macOS: the backend's native archive, its tcl.mk `lib` -- what anotherim-js's
+# `make libtacky` builds on a Mac for its Tauri shell -- under
+# build/backend/macos, at MACOS_MIN. The backend's ios.mk knows only iOS, so
+# `backend` folds this archive into the xcframework as a third slice after
+# ios.mk has made its two, and puts this repository's AnotherTacky.Package.swift
+# (both platforms, macOS's frameworks) in place of the iOS-only one it wrote.
+# The desktop archive registers the a/v binding as a shim with nothing linked
+# behind it (-DTACKYMEDIA_NO_LINKED); the app runs `-media-backend host` on
+# macOS as on iOS. CHECK ON THE MAC: the first run.
+MACOS_LIB := $(BACKEND_ABS)/lib/libtacky-macosx.a
+MACOS_MK = MACOSX_DEPLOYMENT_TARGET=$(MACOS_MIN) $(MAKE) -C $(TACKY_ABS) \
+    BUILDDIR=$(BACKEND_ABS)/macos/tacky DEPSDIR=$(BACKEND_ABS)/macos/deps \
+    LIBRESSL_BUILD=$(BACKEND_ABS)/macos/libressl SQLCIPHER_BUILD=$(BACKEND_ABS)/macos/sqlcipher \
+    'LIBRESSL_TAR=$(BACKEND_ABS)/dl/libressl-$$(LIBRESSL_VER).tar.gz' \
+    TACKY_MEDIA_BUILD=$(BACKEND_ABS)/macos/media TACKY_MEDIA_DL=$(BACKEND_ABS)/dl \
+    CARGO_TARGET_DIR=$(BACKEND_ABS)/macos/target CARGO_PROFILE=release \
+    LIBOUT=$(MACOS_LIB) \
+    $(if $(JOBS),JOBS=$(JOBS))
 
 ## xcframework: the same as backend
 xcframework: backend
@@ -185,10 +224,11 @@ app: app-ios app-macos
 app-ios: $(PACKAGE) project
 	$(XCB) -configuration $(CONFIG) -destination '$(IOS_DESTINATION)' $(BUILD_SIGNING) build
 
-## app-macos: the app on an Apple-silicon Mac, "Designed for iPad"
-##   (MACOS_DESTINATION, BUILD_SIGNING, CONFIG)
+## app-macos: the native macOS app on an Apple-silicon Mac, signed with the
+##   team (its keys live in the data-protection keychain, which wants the
+##   entitlement an ad hoc build lacks)  (MACOS_DESTINATION, MACOS_SIGNING, CONFIG)
 app-macos: $(PACKAGE) project
-	$(XCB) -configuration $(CONFIG) -destination '$(MACOS_DESTINATION)' $(BUILD_SIGNING) build
+	$(XCODEBUILD) -project $(PROJECT) -scheme $(MACOS_SCHEME) -derivedDataPath $(DERIVED) $(XCODEBUILD_FLAGS) -configuration $(CONFIG) -destination '$(MACOS_DESTINATION)' $(MACOS_SIGNING) build
 
 ## archive: a Release device archive at build/AnotherIM.xcarchive, signed as
 ##   project.yml says unless ARCHIVE_SIGNING says otherwise (ARCHIVE,
@@ -198,11 +238,41 @@ archive: $(PACKAGE) project
 	    -archivePath $(ARCHIVE) $(ARCHIVE_SIGNING) archive
 
 ## test: AnotherIMTests on a simulator (TEST_DESTINATION), results in
-##   build/AnotherIM.xcresult
+##   build/AnotherIM.xcresult, line coverage in build/coverage.json; ONLY
+##   narrows them (`-only-testing:` flags)
 test: $(PACKAGE) project
-	rm -rf $(RESULTS)
+	rm -rf $(RESULTS) $(COVERAGE)
 	$(XCB) -configuration Debug -destination '$(TEST_DESTINATION)' \
-	    -resultBundlePath $(RESULTS) $(TEST_SIGNING) test
+	    -enableCodeCoverage YES -resultBundlePath $(RESULTS) $(TEST_SIGNING) $(ONLY) test
+	xcrun xccov view --report --json $(RESULTS) > $(COVERAGE)
+	@# xccov leaves a random few package targets out of a report: keep every
+	@# run's, and `make coverage` takes each file's best (clear after big changes).
+	mkdir -p build/coverage-runs && cp $(COVERAGE) build/coverage-runs/$$(date +%Y%m%d-%H%M%S)-$(notdir $(COVERAGE))
+
+## uitest: the UI scenarios (AnotherIMUITests, the app on fixtures), slow;
+##   results in build/AnotherIMUITests.xcresult, coverage in build/coverage-ui.json
+uitest:
+	$(MAKE) test ONLY="$(UI_ONLY)" RESULTS=build/AnotherIMUITests.xcresult COVERAGE=build/coverage-ui.json
+
+## e2e: the end-to-end tests (AnotherIME2ETests) against the live server with
+##   the two test accounts of AnotherIME2ETests/credentials.json, opt-in;
+##   results in build/AnotherIME2ETests.xcresult, coverage in build/coverage-e2e.json
+e2e:
+	$(MAKE) test ONLY="$(E2E_ONLY)" RESULTS=build/AnotherIME2ETests.xcresult COVERAGE=build/coverage-e2e.json
+
+## test-packages: `swift test` in every package under Packages/ (on Linux,
+##   their Core targets alone: the manifests leave the SwiftUI ones out there)
+test-packages:
+	@set -e; for p in Packages/*/Package.swift; do \
+	    d=$${p%/Package.swift}; echo "==> $$d"; swift test --package-path $$d; done
+
+## coverage: the packages' tests with coverage, then the table per target
+##   (coverage.py), with the app's from every `make test`/`uitest` kept in build/coverage-runs
+coverage:
+	@set -e; for p in Packages/*/Package.swift; do \
+	    d=$${p%/Package.swift}; echo "==> $$d"; swift test --package-path $$d --enable-code-coverage --quiet; done
+	@python3 coverage.py $$(for p in Packages/*/Package.swift; do \
+	    swift test --package-path $${p%/Package.swift} --show-codecov-path; done) $$(ls build/coverage-runs/*.json 2>/dev/null)
 
 ## clean: the generated Xcode project, DerivedData, the archive and results
 clean:

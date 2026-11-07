@@ -39,11 +39,6 @@ enum RoomPreset: String, CaseIterable, Sendable {
         }
         return out
     }
-
-    /// Whether a room made this way can carry OMEMO.
-    var supportsEncryption: Bool {
-        self == .privateGroup
-    }
 }
 
 /// Filling in a room's owner form (`muc get_config` → `muc set_config`), as
@@ -83,87 +78,5 @@ enum RoomConfigForm {
 
     static func booleanWord(_ value: String) -> String {
         ["1", "true", "yes", "on"].contains(value.lowercased()) ? "1" : "0"
-    }
-
-    /// The current value of a field, `nil` when the form has no such field.
-    static func value(_ form: DataForm, _ variable: String) -> [String]? {
-        form.fields.first { $0.variable == variable }?.values
-    }
-}
-
-/// The owner's settings as the "Edit group" screen shows them: the
-/// human-sized subset of `muc#roomconfig`, each `nil` where the server's form
-/// has no such field (and the row is hidden).
-struct RoomSettings: Equatable, Sendable {
-    var name: String?
-    var description: String?
-    var membersOnly: Bool?
-    var publicRoom: Bool?
-    /// `moderators` or `anyone`: who sees the occupants' real JIDs.
-    var whois: String?
-    var moderated: Bool?
-    var allowInvites: Bool?
-    var changeSubject: Bool?
-    var persistent: Bool?
-    var passwordProtected: Bool?
-    var password: String?
-
-    static var fieldNames: [WritableKeyPath<RoomSettings, String?>: String] { [
-        \.name: "muc#roomconfig_roomname",
-        \.description: "muc#roomconfig_roomdesc",
-        \.whois: "muc#roomconfig_whois",
-        \.password: "muc#roomconfig_roomsecret"
-    ] }
-
-    static var flagNames: [WritableKeyPath<RoomSettings, Bool?>: String] { [
-        \.membersOnly: "muc#roomconfig_membersonly",
-        \.publicRoom: "muc#roomconfig_publicroom",
-        \.moderated: "muc#roomconfig_moderatedroom",
-        \.allowInvites: "muc#roomconfig_allowinvites",
-        \.changeSubject: "muc#roomconfig_changesubject",
-        \.persistent: "muc#roomconfig_persistentroom",
-        \.passwordProtected: "muc#roomconfig_passwordprotectedroom"
-    ] }
-
-    init() {}
-
-    init(form: DataForm) {
-        for (path, variable) in Self.fieldNames {
-            if let values = RoomConfigForm.value(form, variable) {
-                self[keyPath: path] = values.first ?? ""
-            }
-        }
-        for (path, variable) in Self.flagNames {
-            if let values = RoomConfigForm.value(form, variable) {
-                self[keyPath: path] = RoomConfigForm.booleanWord(values.first ?? "0") == "1"
-            }
-        }
-    }
-
-    /// The answers that differ from `original`, as `RoomConfigForm.submission` takes them.
-    func changes(from original: RoomSettings) -> [String: [String]] {
-        var out: [String: [String]] = [:]
-        for (path, variable) in Self.fieldNames {
-            if let value = self[keyPath: path], value != original[keyPath: path] {
-                out[variable] = [value]
-            }
-        }
-        for (path, variable) in Self.flagNames {
-            if let value = self[keyPath: path], value != original[keyPath: path] {
-                out[variable] = [value ? "1" : "0"]
-            }
-        }
-        return out
-    }
-
-    /// OMEMO needs members-only and non-anonymous (XEP-0384 §5.7): whether
-    /// these settings keep a room eligible, as far as they say.
-    var allowsEncryption: Bool {
-        membersOnly != false && (whois.map { $0 == "anyone" } ?? true)
-    }
-
-    /// The edit takes an encrypted room out of OMEMO's reach: the screen warns first.
-    func disablesEncryption(comparedTo original: RoomSettings) -> Bool {
-        original.allowsEncryption && !allowsEncryption
     }
 }

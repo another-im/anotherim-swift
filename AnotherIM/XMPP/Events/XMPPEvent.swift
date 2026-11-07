@@ -1,5 +1,3 @@
-import Foundation
-
 /// The events the screens switch on, read off the backend's frames.
 ///
 /// Every backend event reaches the app: the ones a screen needs are typed
@@ -47,18 +45,28 @@ enum XMPPEventKind: Equatable, Sendable {
     case chatListChanged
     /// `chats Updated {jid}`: a genuinely new message arrived in the chat.
     case chatUpdated(jid: String)
+    /// `chats PinnedMessages {jid, pins}`: the chat's pinned messages changed, here or on another device.
+    case chatPins(jid: String)
+    /// `ephemeral TimerChanged {jid, seconds, by}`: a chat's disappearing-messages timer changed.
+    case ephemeralTimer(jid: String)
+    /// `schedule Changed {chat, count}`: the chat's scheduled messages changed, here or on another device.
+    case scheduleChanged(jid: String)
+    /// `tags Changed`: the tags or the one in front changed, here or on another device.
+    case tagsChanged
+    /// `account XmlConsole {dir, ts, xml}`: an element of the stream while the console is on.
+    case xmlConsole(dir: String, ts: Int64, xml: String)
     /// `chats Draft {jid, text, ts}` (NOTIFY.md §3); `text` empty when the draft went.
     case draft(jid: String, text: String, stamp: String)
     /// `notify Settings {jid, muted, mentions, until}` (NOTIFY.md §2).
     case notifySettings(jid: String, muted: Bool, mentions: Bool, until: String)
     /// `notify Notify {jid, timestamp, nick, body, unread, mention}`: a message worth an alert.
-    case notify(jid: String, timestamp: Int64, nick: String, body: String, unread: Int, mention: Bool)
+    case notify(jid: String, timestamp: Int64, nick: String, body: String, unread: Int, mention: Bool, silent: Bool)
 
     // -- messages (all keyed by `jid` = the chat) --
     case messageNew(jid: String, message: TackyMessage)
     case messageEdited(jid: String, message: TackyMessage)
     /// A key that is present wins even when empty: `nil` means "not in the event".
-    case messageStatus(jid: String, timestamp: Int64, serverStatus: String?, remoteStatus: String?, failReason: String?, encryption: String?, error: String?)
+    case messageStatus(jid: String, timestamp: Int64, serverStatus: String?, remoteStatus: String?, failReason: String?, encryption: String?, error: String?, leftOut: [String]? = nil)
     case messageReactions(jid: String, timestamp: Int64, reactions: [String: TackyReaction])
     /// Re-key the row when `newTimestamp` differs.
     case messageConfirmed(jid: String, timestamp: Int64, newTimestamp: Int64, serverStatus: String)
@@ -117,7 +125,8 @@ enum XMPPEventKind: Equatable, Sendable {
     case omemoIdentityReady(device: Int, fingerprint: String)
 
     // -- registration (keyed by the client's token) --
-    case registerForm(token: String)
+    /// `challenges` the server offers (`captcha`, `pow`), `challenge` the one in force.
+    case registerForm(token: String, challenges: [String], challenge: String)
     case registerMediaReady(token: String, variable: String)
     case registerSuccess(token: String)
     case registerError(token: String, message: String)
@@ -213,6 +222,11 @@ struct XMPPEvent: Equatable, Sendable {
         case ("chatlist", "Remove"): return .chatListRemove(jid: jid)
         case ("chatlist", "Changed"): return .chatListChanged
         case ("chats", "Updated"): return .chatUpdated(jid: jid)
+        case ("chats", "PinnedMessages"): return .chatPins(jid: jid)
+        case ("ephemeral", "TimerChanged"): return .ephemeralTimer(jid: jid)
+        case ("schedule", "Changed"): return .scheduleChanged(jid: args["chat"].stringValue)
+        case ("tags", "Changed"): return .tagsChanged
+        case ("account", "XmlConsole"): return .xmlConsole(dir: args["dir"].stringValue, ts: args["ts"].int64Value, xml: args["xml"].stringValue)
 
         case ("chats", "Draft"):
             return .draft(jid: jid, text: args["text"].stringValue, stamp: args["ts"].stringValue)
@@ -223,7 +237,8 @@ struct XMPPEvent: Equatable, Sendable {
         case ("notify", "Notify"):
             return .notify(
                 jid: jid, timestamp: args["timestamp"].int64Value, nick: args["nick"].stringValue,
-                body: args["body"].stringValue, unread: args["unread"].intValue, mention: args["mention"].boolValue
+                body: args["body"].stringValue, unread: args["unread"].intValue, mention: args["mention"].boolValue,
+                silent: args["silent"].boolValue
             )
 
         case ("message", "New"): return .messageNew(jid: jid, message: TackyMessage(args["message"]))
@@ -237,7 +252,8 @@ struct XMPPEvent: Equatable, Sendable {
                 remoteStatus: fields["remote_status"]?.stringValue,
                 failReason: fields["fail_reason"]?.stringValue,
                 encryption: fields["encryption"]?.stringValue,
-                error: fields["error"]?.stringValue
+                error: fields["error"]?.stringValue,
+                leftOut: fields["omemo_left_out"].map(\.stringArray)
             )
 
         case ("message", "Reactions"):
@@ -298,7 +314,11 @@ struct XMPPEvent: Equatable, Sendable {
         case ("omemo", "IdentityReady"):
             return .omemoIdentityReady(device: args["device"].intValue, fingerprint: args["fingerprint"].stringValue)
 
-        case ("register", "Form"): return .registerForm(token: args["token"].stringValue)
+        case ("register", "Form"):
+            // A list, or one space-separated string.
+            let offered = args["challenges"].arrayValue.map(\.stringValue)
+            let challenges = offered.isEmpty ? args["challenges"].stringValue.split(separator: " ").map(String.init) : offered
+            return .registerForm(token: args["token"].stringValue, challenges: challenges, challenge: args["challenge"].stringValue)
         case ("register", "MediaReady"): return .registerMediaReady(token: args["token"].stringValue, variable: args["var"].stringValue)
         case ("register", "Success"): return .registerSuccess(token: args["token"].stringValue)
         case ("register", "Error"): return .registerError(token: args["token"].stringValue, message: args["message"].stringValue)

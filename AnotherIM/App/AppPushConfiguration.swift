@@ -59,8 +59,11 @@ enum AppPushConfiguration {
     /// (`apushEncryptionPublicKey`, TACKY-MIGRATION.md D7), the token's
     /// module, and on the PushKit token `apushCalls: only` -- calls and
     /// nothing else, since iOS ends an app that gets a VoIP push and reports
-    /// no call. The APNs token has none: messages only, as a call rings
-    /// through PushKit.
+    /// no call. The APNs token takes messages, as a call rings through
+    /// PushKit, and asks for read pushes (`apushRead: 1`): a silent
+    /// background push when the chat was read on another device, on which
+    /// the app withdraws the chat's notices (AppDelegate). A server that does
+    /// not know the field keeps it and ignores it.
     static func registrationOptions(voIP: Bool, encryptionPublicKey: String) -> [String: String] {
         var options = [
             "apushEncryptionPublicKey": encryptionPublicKey,
@@ -68,6 +71,8 @@ enum AppPushConfiguration {
         ]
         if voIP {
             options["apushCalls"] = "only"
+        } else {
+            options["apushRead"] = "1"
         }
         return options
     }

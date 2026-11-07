@@ -1,5 +1,3 @@
-import Foundation
-
 /// One event about a XEP-0045 room, from the `muc`, `bookmarks`, `mucsub`
 /// and room-scoped `omemo` modules, read through the schema's generated
 /// argument types. `room` is always the room's bare JID, lowercased, so a
@@ -229,22 +227,6 @@ enum GroupCallEvent: Equatable, Sendable {
 
         default:
             return nil
-        }
-    }
-
-    /// Whether the event is about the conversation `chat` (a room's bare JID or a contact's).
-    func concerns(chat: String) -> Bool {
-        let chat = RoomAddress.room(chat)
-        switch self {
-        case .changed(let room, let own, _, _, _), .invited(let room, let own, _, _, _), .started(let room, let own),
-             .joined(let room, let own), .left(let room, let own, _), .videoPreview(let room, let own, _, _):
-            return room == chat || own == chat
-
-        case .startFailed(let own, _):
-            return own == chat
-
-        case .peerJoined(let room, _, _, _, _), .peerLeft(let room, _, _, _, _), .warning(let room, _):
-            return room == chat
         }
     }
 }

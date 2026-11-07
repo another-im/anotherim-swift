@@ -177,17 +177,5 @@ final class RoomRolesTests: XCTestCase {
                 XCTAssertEqual(change.kind == .role, isRole, "\(action)")
             }
         }
-        XCTAssertEqual(OccupantAction.allCases.filter(\.isDestructive), [.kick, .ban, .revokeMembership])
-    }
-
-    func testLastOwner() {
-        let members = [
-            TackyTypes.MucMember(affiliation: "owner", jid: "me@example.org", nick: nil),
-            TackyTypes.MucMember(affiliation: "admin", jid: "a@example.org", nick: nil)
-        ]
-        XCTAssertTrue(RoomOwnership.isLastOwner("ME@example.org", members: members))
-        XCTAssertFalse(RoomOwnership.isLastOwner("a@example.org", members: members))
-        XCTAssertFalse(RoomOwnership.isLastOwner("me@example.org", members: members + [TackyTypes.MucMember(affiliation: "OWNER", jid: "b@example.org", nick: nil)]))
-        XCTAssertFalse(RoomOwnership.isLastOwner("me@example.org", members: nil), "unknown: no warning")
     }
 }

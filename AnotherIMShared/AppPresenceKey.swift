@@ -47,7 +47,7 @@ import Security
 enum AppPresenceKey {
     static let size = 32
 
-    private static let service = "im.narayana.anotherim.tacky"
+    private static let service = AppSharedKeychain.storeKeyService
     private static let keyAccount = "presence-key-v1.key"
     private static let sealedAccount = "presence-key-v1.sealed"
     private static let label = Data("another.im presence key v1".utf8)
@@ -214,7 +214,7 @@ enum AppPresenceKey {
             kSecAttrService as String: service,
             kSecAttrAccount as String: account,
             kSecAttrSynchronizable as String: kCFBooleanFalse as Any,
-            kSecUseDataProtectionKeychain as String: true
+            kSecUseDataProtectionKeychain as String: AppSharedKeychain.usesDataProtection
         ]
     }
 
@@ -250,6 +250,8 @@ enum AppPresenceKey {
 @MainActor
 struct PresenceKeys {
     var isAvailable: @MainActor () -> Bool
+    /// Face ID, Touch ID or Optic ID is set up and this app may use it.
+    var hasBiometrics: @MainActor () -> Bool
     var isHardwareBacked: @MainActor () -> Bool
     var authenticate: @MainActor (LAContext, LAPolicy, String) async throws -> Void
     var load: @MainActor (LAContext) throws -> Data?
@@ -258,6 +260,7 @@ struct PresenceKeys {
 
     static let system = PresenceKeys(
         isAvailable: { AppPresenceKey.isAvailable },
+        hasBiometrics: { LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil) },
         isHardwareBacked: { AppPresenceKey.isHardwareBacked },
         authenticate: { context, policy, reason in
             try await AppPresenceKey.authenticate(context, policy: policy, reason: reason)

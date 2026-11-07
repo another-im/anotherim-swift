@@ -4,7 +4,7 @@ import XCTest
 
 /// What came over from anotherim-js on libtacky 1.1.5: sending without
 /// sound, a file's caption edited, a message's edit history, and a
-/// contact's last seen (XEP-0012).
+/// contact's last seen (XEP-0012), as the API sends them.
 @MainActor
 final class MessageExtrasTests: XCTestCase {
     private let account = "me@example.org"
@@ -38,38 +38,9 @@ final class MessageExtrasTests: XCTestCase {
 
         let revisions = try await api.messageRevisions(account, chat: "bob@x", timestamp: 7)
         XCTAssertEqual(revisions.map(\.body), ["helo", "hello"])
-        XCTAssertEqual(MessageHistorySheet.label(revisions[0], first: true), "Original")
-        XCTAssertEqual(MessageHistorySheet.label(revisions[1], first: false), "Edited")
 
         let last = try await api.rosterLastActivity(account, jid: "bob@x")
         XCTAssertEqual(last.seconds, 90)
         XCTAssertEqual(transport.last("roster", "last_activity")?.args, ["acc": .string(account), "jid": "bob@x"])
-    }
-
-    func testARetractionReadsAsOneAndAFileFormByItsNames() {
-        let retract = TackyTypes.MessageRevision(attachments: [], body: "", encryption: "", kind: "retract", timestamp: 3)
-        XCTAssertEqual(MessageHistorySheet.label(retract, first: false), "Retracted")
-        XCTAssertEqual(MessageHistorySheet.text(retract), "Message retracted")
-        let file = TackyTypes.MessageRevision(attachments: [["name": "a.jpg"], ["name": "b.png"]], body: "", encryption: "", kind: "original", timestamp: 1)
-        XCTAssertEqual(MessageHistorySheet.text(file), "a.jpg, b.png")
-    }
-
-    func testAFileIsCaptionedAndASticker() {
-        func media(kind: String) -> TackyMessage {
-            TackyMessage(["timestamp": 1, "is_outgoing": true,
-                          "content": ["type": "media", "caption": "", "attachments": [["url": "https://x/a", "kind": .string(kind)]]]])
-        }
-        XCTAssertTrue(media(kind: "").isCaptioned)
-        XCTAssertFalse(media(kind: "sticker").isCaptioned)
-        XCTAssertFalse(TackyMessage(["timestamp": 1, "content": ["type": "text", "body": "hi"]]).isCaptioned)
-        XCTAssertTrue(TackyMessage(["timestamp": 1, "has_history": true]).hasHistory)
-    }
-
-    func testLastSeenIsRelativeWithinADay() {
-        let now = Date(timeIntervalSince1970: 1_800_000_000)
-        let hourAgo = ContactInfoViewModel.seenText(now.addingTimeInterval(-3600), now: now)
-        let weekAgo = ContactInfoViewModel.seenText(now.addingTimeInterval(-7 * 86400), now: now)
-        XCTAssertNotEqual(hourAgo, weekAgo)
-        XCTAssertEqual(weekAgo, now.addingTimeInterval(-7 * 86400).formatted(date: .abbreviated, time: .shortened))
     }
 }

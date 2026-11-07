@@ -40,7 +40,7 @@ import Security
 enum AppDeviceKey {
     static let size = 32
 
-    private static let service = "im.narayana.anotherim.tacky"
+    private static let service = AppSharedKeychain.storeKeyService
     private static let legacyAccount = "device-key-v1"
     private static let keyAccount = "device-key-v2.key"
     private static let sealedAccount = "device-key-v2.sealed"
@@ -175,7 +175,7 @@ enum AppDeviceKey {
             kSecAttrService as String: service,
             kSecAttrAccount as String: account,
             kSecAttrSynchronizable as String: kCFBooleanFalse as Any,
-            kSecUseDataProtectionKeychain as String: true
+            kSecUseDataProtectionKeychain as String: AppSharedKeychain.usesDataProtection
         ]
     }
 

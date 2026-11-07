@@ -1,41 +1,4 @@
 import Foundation
-import SwiftUI
-
-enum AppAppearance: String, CaseIterable, Identifiable {
-    case system
-    case light
-    case dark
-
-    var id: String {
-        rawValue
-    }
-
-    var colorScheme: ColorScheme? {
-        switch self {
-        case .system:
-            nil
-
-        case .light:
-            .light
-
-        case .dark:
-            .dark
-        }
-    }
-
-    var title: String {
-        switch self {
-        case .system:
-            String(localized: .preferencesInterfaceAppearanceOptionsSystem)
-
-        case .light:
-            String(localized: .preferencesInterfaceAppearanceOptionsLight)
-
-        case .dark:
-            String(localized: .preferencesInterfaceAppearanceOptionsDark)
-        }
-    }
-}
 
 struct AppInterfaceSettings: Equatable {
     var chatAutofocus: Bool

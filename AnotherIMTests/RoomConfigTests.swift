@@ -38,7 +38,6 @@ final class RoomConfigTests: XCTestCase {
         XCTAssertEqual(values["muc#roomconfig_roomdesc"], ["Ours"])
         XCTAssertEqual(values["muc#roomconfig_passwordprotectedroom"], ["0"])
         XCTAssertNil(values["muc#roomconfig_roomsecret"])
-        XCTAssertTrue(RoomPreset.privateGroup.supportsEncryption)
     }
 
     func testPublicChannelIsOpenListedAndModerated() {
@@ -50,7 +49,6 @@ final class RoomConfigTests: XCTestCase {
         XCTAssertEqual(values["muc#roomconfig_allowinvites"], ["1"])
         XCTAssertEqual(values["muc#roomconfig_passwordprotectedroom"], ["1"])
         XCTAssertEqual(values["muc#roomconfig_roomsecret"], ["pw"], "trimmed")
-        XCTAssertFalse(RoomPreset.publicChannel.supportsEncryption)
     }
 
     // MARK: Submission
@@ -103,55 +101,6 @@ final class RoomConfigTests: XCTestCase {
         XCTAssertEqual(submission.form["fields"]?.arrayValue.first?["value"], ["keep"])
     }
 
-    // MARK: Settings
-
-    func testSettingsReadTheFieldsThereAndLeaveTheRestNil() {
-        let settings = RoomSettings(form: form(prosodyLike))
-        XCTAssertEqual(settings.name, "")
-        XCTAssertEqual(settings.description, "")
-        XCTAssertEqual(settings.membersOnly, false)
-        XCTAssertEqual(settings.publicRoom, true, "true reads as on")
-        XCTAssertEqual(settings.persistent, false)
-        XCTAssertEqual(settings.whois, "moderators")
-        XCTAssertNil(settings.moderated, "the server has no such field")
-        XCTAssertNil(settings.password)
-        XCTAssertFalse(settings.allowsEncryption)
-    }
-
-    func testChangesListOnlyWhatMoved() {
-        let original = RoomSettings(form: form(prosodyLike))
-        var edited = original
-        XCTAssertEqual(edited.changes(from: original), [:])
-        edited.name = "New"
-        edited.membersOnly = true
-        edited.whois = "anyone"
-        edited.moderated = true // absent from the server: still sent; the submission will skip it
-        XCTAssertEqual(edited.changes(from: original), [
-            "muc#roomconfig_roomname": ["New"],
-            "muc#roomconfig_membersonly": ["1"],
-            "muc#roomconfig_whois": ["anyone"],
-            "muc#roomconfig_moderatedroom": ["1"]
-        ])
-    }
-
-    func testEncryptionWarning() {
-        var encrypted = RoomSettings()
-        encrypted.membersOnly = true
-        encrypted.whois = "anyone"
-        XCTAssertTrue(encrypted.allowsEncryption)
-        var opened = encrypted
-        opened.membersOnly = false
-        XCTAssertTrue(opened.disablesEncryption(comparedTo: encrypted))
-        var anonymous = encrypted
-        anonymous.whois = "moderators"
-        XCTAssertTrue(anonymous.disablesEncryption(comparedTo: encrypted))
-        var renamed = encrypted
-        renamed.name = "x"
-        XCTAssertFalse(renamed.disablesEncryption(comparedTo: encrypted))
-        XCTAssertFalse(opened.disablesEncryption(comparedTo: opened), "already open: nothing to lose")
-        XCTAssertTrue(RoomSettings().allowsEncryption, "unknown fields do not raise a false alarm")
-    }
-
     // MARK: Join errors
 
     func testJoinErrorsAreReadFromTheConditionOrThePhrase() {
@@ -177,24 +126,10 @@ final class RoomConfigTests: XCTestCase {
         XCTAssertEqual(RoomJoinError("undergone maintenance"), .other("undergone maintenance"), "'gone' inside a word")
     }
 
-    func testJoinErrorMessagesAndRetry() {
-        XCTAssertFalse(RoomJoinError.passwordRequired.message.isEmpty)
+    func testJoinErrorMessages() {
+        let named: [RoomJoinError] = [.passwordRequired, .nickConflict, .membersOnly, .banned, .notFound, .unavailable, .timeout, .notAllowed]
+        XCTAssertEqual(Set(named.map(\.message)).count, named.count, "each refusal in its own words")
         XCTAssertTrue(RoomJoinError.other("boom").message.contains("boom"))
         XCTAssertFalse(RoomJoinError.other("").message.isEmpty)
-        XCTAssertTrue(RoomJoinError.timeout.isRetryable)
-        XCTAssertTrue(RoomJoinError.other("x").isRetryable)
-        XCTAssertFalse(RoomJoinError.banned.isRetryable)
-        XCTAssertFalse(RoomJoinError.passwordRequired.isRetryable)
-    }
-
-    func testSuggestedNick() {
-        XCTAssertEqual(RoomJoinError.suggestedNick(after: "anna"), "anna_")
-        XCTAssertEqual(RoomJoinError.suggestedNick(after: "anna_"), "anna2")
-        XCTAssertEqual(RoomJoinError.suggestedNick(after: "anna2"), "anna3")
-        XCTAssertEqual(RoomJoinError.suggestedNick(after: "anna9"), "anna10")
-        XCTAssertEqual(RoomJoinError.suggestedNick(after: "2024"), "2024_", "all digits: no stem to count on")
-        XCTAssertEqual(RoomJoinError.suggestedNick(after: "  "), "guest")
-        XCTAssertEqual(RoomJoinError.suggestedNick(after: "x99999999999999999999"), "x99999999999999999999_", "too big to count")
-        XCTAssertEqual(RoomJoinError.suggestedNick(after: "Борис٣"), "Борис٣_", "non-ASCII digits are letters here")
     }
 }

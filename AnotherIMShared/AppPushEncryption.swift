@@ -31,18 +31,6 @@ enum AppPushEncryption {
             .base64EncodedString()
     }
 
-    static func publicKeyFingerprint() throws -> String {
-        keyLock.lock()
-        defer { keyLock.unlock() }
-
-        let data = try privateKey(createIfMissing: false)
-            .publicKey
-            .rawRepresentation
-        return SHA256.hash(data: data)
-            .map { String(format: "%02x", $0) }
-            .joined()
-    }
-
     static func decryptPayload(_ encodedEnvelope: String) throws -> AppPushPayload {
         guard let envelope = Data(base64Encoded: encodedEnvelope), envelope.count >= 61 else {
             throw AppPushEncryptionError.invalidEnvelope
@@ -99,11 +87,17 @@ enum AppPushEncryption {
 }
 
 /// What a push says (mod_apush's summary, `"v": 2`): a message, a call,
-/// or a wake with nothing to show. Never a message's text.
+/// a wake with nothing to show, or a read push (the chat was read or
+/// answered on another device, so its notices are withdrawn). Never a
+/// message's text.
 enum AppPushPayload: Equatable {
     case summary(AppPushSummary)
     case call(AppCallPush)
     case wake
+    /// `kind: "read"`, sent only to a token that asked for it (`apushRead`).
+    /// A message summary with `count: 0` stays a message: it comes as an
+    /// alert, through the notification service extension.
+    case read(account: String, chat: String)
 
     init(json: Data) throws {
         guard let object = try? JSONSerialization.jsonObject(with: json) as? [String: Any],
@@ -134,6 +128,12 @@ enum AppPushPayload: Equatable {
 
         case "wake":
             self = .wake
+
+        case "read":
+            guard !chat.isEmpty else {
+                throw AppPushEncryptionError.invalidPayload
+            }
+            self = .read(account: account, chat: chat)
 
         default:
             throw AppPushEncryptionError.invalidPayload

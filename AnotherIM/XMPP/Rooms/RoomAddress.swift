@@ -28,58 +28,11 @@ enum RoomAddress {
         Self.room(room) + joinSuffix
     }
 
-    /// `room@service/nick`: the occupant, for a private message through the room.
-    static func occupant(room: String, nick: String) -> String {
-        "\(Self.room(room))/\(nick)"
-    }
-
     /// The nick of an occupant JID (everything after the first `/`); `nil` for a bare JID.
     static func nick(ofOccupant jid: String) -> String? {
         guard let slash = jid.firstIndex(of: "/") else { return nil }
         let nick = String(jid[jid.index(after: slash)...])
         return nick.isEmpty ? nil : nick
-    }
-
-    /// A user's input naming a room: `room@service`, `xmpp:room@service?join`,
-    /// `xmpp:room@service?join;password=secret`, percent-escapes undone.
-    struct Parsed: Equatable, Sendable {
-        let room: String
-        let password: String?
-    }
-
-    static func parse(_ input: String) -> Parsed? {
-        var text = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return nil }
-        var password: String?
-        if text.lowercased().hasPrefix("xmpp:") {
-            text = String(text.dropFirst("xmpp:".count))
-            if text.hasPrefix("//") {
-                // RFC 5122's authority form (`xmpp://acc/room?join`): the account is not ours to pick.
-                let rest = text.dropFirst(2)
-                guard let slash = rest.firstIndex(of: "/") else { return nil }
-                text = String(rest[rest.index(after: slash)...])
-            }
-            if let question = text.firstIndex(of: "?") {
-                let query = text[text.index(after: question)...]
-                text = String(text[..<question])
-                let parts = query.split(separator: ";").map(String.init)
-                // Only a `join` action names a room; `message`, `subscribe`, … do not.
-                guard let action = parts.first?.lowercased(), action == "join" else { return nil }
-                for part in parts.dropFirst() {
-                    let pair = part.split(separator: "=", maxSplits: 1).map(String.init)
-                    if pair.count == 2, pair[0].lowercased() == "password" {
-                        password = pair[1].removingPercentEncoding ?? pair[1]
-                    }
-                }
-            }
-            text = text.removingPercentEncoding ?? text
-        } else if text.hasSuffix(joinSuffix) {
-            text = String(text.dropLast(joinSuffix.count))
-        }
-        guard !text.contains("/"), let jid = try? BareJID(text), let local = jid.localpart, isValidLocalpart(local) else {
-            return nil
-        }
-        return Parsed(room: jid.rawValue, password: password?.isEmpty == true ? nil : password)
     }
 
     /// RFC 7622's localpart, as far as a room name goes: not empty, no
@@ -100,11 +53,5 @@ enum RoomAddress {
     static func randomLocalpart(length: Int = 12) -> String {
         var generator = SystemRandomNumberGenerator()
         return randomLocalpart(length: length, using: &generator)
-    }
-
-    /// The share link of a room: `xmpp:room@service?join`. It admits only
-    /// where the room lets anyone in (XEP-0488 token links are reserved).
-    static func shareURI(_ room: String) -> String {
-        "xmpp:\(Self.room(room))?join"
     }
 }

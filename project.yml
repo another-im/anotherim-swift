@@ -1,23 +1,12 @@
 ---
 name: AnotherIM
 
-# postGenCommand: xcodebuild -resolvePackageDependencies -project AnotherIM.xcodeproj -scheme AnotherIM
-#
-#  postGenCommand: |
-#    rm ./AnotherIM.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
-#    derivedData=$(xcodebuild -project AnotherIM.xcodeproj -scheme AnotherIM -showBuildSettings | grep BUILD_ROOT | cut -d "=" -f 2 - | rev | cut -d/ -f3- | rev)/SourcePackages/checkouts
-#    xcodebuild -resolvePackageDependencies -disablePackageRepositoryCache -project AnotherIM.xcodeproj -scheme AnotherIM
-# cd $derivedData/another-tca-swift/ && swift package update && ls
-# cd $derivedData/another-xmpp-swift/ && swift package update && ls
-# 
-# cd $derivedData/another-tca-swift && git checkout -
-# cd $derivedData/another-xmpp-swift && git checkout -
-
 # Very dirty hack, but no other way
 # check: 
 #   https://forums.swift.org/t/dependency-on-very-active-branch-doesnt-pull-new-commits/33204
 #   https://stackoverflow.com/questions/58755069/how-to-trigger-xcodes-update-to-latest-package-versions-from-command-line
 options:
+  developmentLanguage: en
   preGenCommand: |
     rm -rf $(xcodebuild -project AnotherIM.xcodeproj -scheme AnotherIM -showBuildSettings | grep BUILD_ROOT | cut -d "=" -f 2 - | rev | cut -d/ -f3- | rev)
     rm -rf ./AnotherIM.xcodeproj/project.xcworkspace/xcshareddata/swiftpm
@@ -31,21 +20,38 @@ packages:
   # package lands at the same place.
   AnotherTacky:
     path: build/backend/AnotherTacky
-  SwiftfulRouting:
-    url: https://github.com/SwiftfulThinking/SwiftfulRouting
-    majorVersion: 5.3.5
-  Collections:
-    url: "https://github.com/apple/swift-collections.git"
-    majorVersion: 1.3.0
+  # The UI's local packages, Packages/<name>.
+  AnotherDesign:
+    path: Packages/AnotherDesign
+  AnotherComponents:
+    path: Packages/AnotherComponents
+  AnotherModels:
+    path: Packages/AnotherModels
+  FeatureLock:
+    path: Packages/FeatureLock
+  FeatureSettings:
+    path: Packages/FeatureSettings
+  FeatureOnboarding:
+    path: Packages/FeatureOnboarding
+  FeatureChatList:
+    path: Packages/FeatureChatList
+  FeatureCompose:
+    path: Packages/FeatureCompose
+  FeatureConversation:
+    path: Packages/FeatureConversation
+  FeatureChatDetails:
+    path: Packages/FeatureChatDetails
+  FeatureMedia:
+    path: Packages/FeatureMedia
+  FeatureSecurity:
+    path: Packages/FeatureSecurity
+  FeatureCalls:
+    path: Packages/FeatureCalls
+  FeatureContacts:
+    path: Packages/FeatureContacts
   WebRTC:
     url: https://github.com/stasel/WebRTC.git
     majorVersion: 140.0.0
-  ChatLayout:
-    url: http://github.com/ekazaev/ChatLayout.git
-    majorVersion: 2.4.2
-  DifferenceKit:
-    url: https://github.com/ra1028/DifferenceKit
-    majorVersion: 1.3.0
 
 settings:
   DEVELOPMENT_TEAM: K78H7BT98L
@@ -57,56 +63,62 @@ settingGroups:
   sharedVersioning:
     base:
       PROJECT_NAME: another.im
-      MARKETING_VERSION: "1.0.2"
-      CURRENT_PROJECT_VERSION: 92
+      MARKETING_VERSION: "1.1.0"
+      CURRENT_PROJECT_VERSION: 96
+  # The Mac app counts its own versions.
+  macVersioning:
+    base:
+      PROJECT_NAME: another.im
+      MARKETING_VERSION: "0.6.0"
+      CURRENT_PROJECT_VERSION: 1
 
 
 targets:
-  # iOS App
+  # The iOS app. The Mac is AnotherIMMac below, a target of its own with its
+  # own bundle id (im.narayana.anotherim.mac), signed with the team.
   AnotherIM:
     type: application
     platform: iOS
-    deploymentTarget: 18.1
+    deploymentTarget: "18.1"
     scheme:
       testTargets:
         - AnotherIMTests
+        - AnotherIMUITests
+        - AnotherIME2ETests
 
     info:
-      path: Info.plist
+      path: AnotherIM/iOS/Info.plist
       properties:
+        CFBundleURLTypes:
+          - CFBundleURLName: im.narayana.anotherim.xmpp
+            CFBundleURLSchemes: [xmpp]
+        CFBundleLocalizations: [en, ru, uk, et, es]
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UILaunchStoryboardName: launchscreen.storyboard
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
         NSPhotoLibraryUsageDescription: Allow another.im to access photos and videos you choose to send as attachments
         PHPhotoLibraryPreventAutomaticLimitedAccessAlert: true
-        NSCameraUsageDescription: Allow another.im to use the camera for attachment photos, videos, video calls and scanning a sign-in code
+        NSCameraUsageDescription: Allow another.im to use the camera for attachment photos, videos and video calls
         NSMicrophoneUsageDescription: Allow another.im to use the microphone for audio and video calls
         NSLocalNetworkUsageDescription: Allow another.im to reach devices on your local network, so a call between two phones on the same Wi-Fi connects directly
-        NSLocationWhenInUseUsageDescription: Allow app to take your geo to send it in attachment
-        NSLocationAlwaysAndWhenInUseUsageDescription: Allow app to take your geo to send it in attachment
         UISupportsDocumentBrowser: true
-        # UIViewControllerBasedStatusBarAppearance: NO
-        # UIStatusBarStyle: UIStatusBarStyleLightContent
-        # NSFaceIDUsageDescription: Required for accessing to account info
-        # UIUserInterfaceStyle: Light
         UIBackgroundModes:
           - audio
           # Required for PushKit VoIP delivery.
           - voip
+          # Silent background pushes: a read push withdraws a chat's notices.
+          - remote-notification
         CFBundleDisplayName: $(PROJECT_NAME)
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         ANOTHERIM_APP_GROUP_IDENTIFIER: group.im.narayana.anotherim.ios
         ANOTHERIM_KEYCHAIN_ACCESS_GROUP: $(AppIdentifierPrefix)im.narayana.anotherim.shared
-        # The broker the "Sign in via SSO" button suggests (ONE-CLIENT.md
-        # 0.3; the sso_broker_url setting wins once set).
-        SSO_BROKER_URL: https://sso.gosplan.ee
         NSFaceIDUsageDescription: Open your messages with Face ID, alone or with the PIN
         NSPhotoLibraryAddUsageDescription: Allow another.im to save pictures you receive
 
     entitlements:
-      path: AnotherIM/AnotherIM.entitlements
+      path: AnotherIM/iOS/AnotherIM.entitlements
       properties:
         aps-environment: development
         com.apple.security.application-groups:
@@ -119,8 +131,7 @@ targets:
     sources:
       - path: AnotherIM
         excludes:
-          - local
-          - .nvim
+          - Mac
       - path: AnotherIMShared
     settings:
       groups:
@@ -129,7 +140,7 @@ targets:
         TARGETED_DEVICE_FAMILY: 1
         DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
         PRODUCT_BUNDLE_IDENTIFIER: im.narayana.anotherim.ios
-        CODE_SIGN_ENTITLEMENTS: AnotherIM/AnotherIM.entitlements
+        CODE_SIGN_ENTITLEMENTS: AnotherIM/iOS/AnotherIM.entitlements
         DEAD_CODE_STRIPPING: true
         SWIFT_VERSION: "6"
         ASSETCATALOG_COMPILER_GENERATE_ASSET_SYMBOLS: true
@@ -139,30 +150,99 @@ targets:
     dependencies:
       - sdk: Security.framework
       - sdk: CryptoKit.framework
-      - sdk: PhotosUI.framework
-      - sdk: AVFoundation.framework
-      - sdk: CallKit.framework
       - package: AnotherTacky
         product: AnotherTacky
         link: true
+      - package: AnotherDesign
+        product: AnotherDesign
+        link: true
+      - package: AnotherComponents
+        product: AnotherComponents
+        link: true
+      - package: AnotherModels
+        product: AnotherModels
+        link: true
+      - package: AnotherModels
+        product: AnotherModelsFixtures
+        link: true
+      - package: FeatureLock
+        product: LockCore
+        link: true
+      - package: FeatureLock
+        product: LockUI
+        link: true
+      - package: FeatureSettings
+        product: SettingsCore
+        link: true
+      - package: FeatureSettings
+        product: SettingsUI
+        link: true
+      - package: FeatureOnboarding
+        product: OnboardingCore
+        link: true
+      - package: FeatureOnboarding
+        product: OnboardingUI
+        link: true
+      - package: FeatureChatList
+        product: ChatListCore
+        link: true
+      - package: FeatureChatList
+        product: ChatListUI
+        link: true
+      - package: FeatureCompose
+        product: ComposeCore
+        link: true
+      - package: FeatureCompose
+        product: ComposeUI
+        link: true
+      - package: FeatureConversation
+        product: ConversationCore
+        link: true
+      - package: FeatureConversation
+        product: ConversationUI
+        link: true
+      - package: FeatureChatDetails
+        product: ChatDetailsCore
+        link: true
+      - package: FeatureChatDetails
+        product: ChatDetailsUI
+        link: true
+      - package: FeatureMedia
+        product: MediaCore
+        link: true
+      - package: FeatureMedia
+        product: MediaUI
+        link: true
+      - package: FeatureSecurity
+        product: SecurityCore
+        link: true
+      - package: FeatureSecurity
+        product: SecurityUI
+        link: true
+      - package: FeatureCalls
+        product: CallsCore
+        link: true
+      - package: FeatureCalls
+        product: CallsUI
+        link: true
+      - package: FeatureContacts
+        product: ContactsCore
+        link: true
+      - package: FeatureContacts
+        product: ContactsUI
+        link: true
+      - sdk: AVFoundation.framework
+      - sdk: CallKit.framework
       - sdk: LocalAuthentication.framework
-      - sdk: WebKit.framework
       - sdk: Network.framework
       - sdk: PushKit.framework
       - target: AnotherIMNotificationService
         embed: true
-      - package: SwiftfulRouting
-        link: true
-      - package: Collections
-        link: true
       - package: WebRTC
         link: true
-      - package: ChatLayout
-        link: true
-      - package: DifferenceKit
-        link: true
     preBuildScripts:
-      - script: |
+      - &swiftlint
+        script: |
           export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
 
           if command -v swiftlint >/dev/null 2>&1; then
@@ -175,7 +255,8 @@ targets:
 
     # insert git branch name and commit hash
     postBuildScripts:
-      - name: Inject Git info
+      - &gitinfo
+        name: Inject Git info
         shell: /bin/sh
         script: |
           set -eu
@@ -214,13 +295,133 @@ targets:
         domains:
           - webcredentials:another.im
 
+
+  # The Mac app. Its own bundle id so it has its own profile; signed with the team, so the
+  # store's keys live in the data-protection keychain. Calls run on WebRTC
+  # without CallKit (AnotherIM/Mac/Calls+Mac.swift); push is off until its
+  # push work.
+  AnotherIMMac:
+    type: application
+    platform: macOS
+    deploymentTarget: "15.0"
+    # A shared scheme of its own: one Xcode autocreated stops being made
+    # once Xcode has marked it suppressed, and `make app-macos` needs it.
+    scheme: {}
+    info:
+      path: AnotherIM/Mac/Info.plist
+      properties:
+        CFBundleURLTypes:
+          - CFBundleURLName: im.narayana.anotherim.xmpp
+            CFBundleURLSchemes: [xmpp]
+        CFBundleLocalizations: [en, ru, uk, et, es]
+        CFBundleDisplayName: $(PROJECT_NAME)
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSApplicationCategoryType: public.app-category.social-networking
+        NSCameraUsageDescription: Allow another.im to use the camera for video calls
+        NSMicrophoneUsageDescription: Allow another.im to use the microphone for audio and video calls
+        NSLocalNetworkUsageDescription: Allow another.im to reach devices on your local network, so a call between two devices on the same network connects directly
+        NSPhotoLibraryUsageDescription: Allow another.im to access photos you choose to send or to use as your picture
+        ANOTHERIM_KEYCHAIN_ACCESS_GROUP: $(AppIdentifierPrefix)im.narayana.anotherim.mac
+    entitlements:
+      path: AnotherIM/Mac/AnotherIM-mac.entitlements
+      properties:
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)im.narayana.anotherim.mac
+        # The hardened runtime's own: calls (not sandboxed, so no network client).
+        com.apple.security.device.audio-input: true
+        com.apple.security.device.camera: true
+    sources:
+      - path: AnotherIM
+        excludes:
+          - iOS
+      - path: AnotherIMShared
+    settings:
+      groups:
+        - macVersioning
+      base:
+        PRODUCT_NAME: AnotherIM
+        PRODUCT_BUNDLE_IDENTIFIER: im.narayana.anotherim.mac
+        CODE_SIGN_STYLE: Automatic
+        DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
+        DEAD_CODE_STRIPPING: true
+        SWIFT_VERSION: "6"
+        ASSETCATALOG_COMPILER_GENERATE_ASSET_SYMBOLS: true
+        ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: false
+        STRING_CATALOG_GENERATE_SYMBOLS: true
+        SWIFT_EMIT_LOC_STRINGS: true
+        ENABLE_HARDENED_RUNTIME: true
+    dependencies:
+      - sdk: Security.framework
+      - sdk: CryptoKit.framework
+      - package: AnotherTacky
+        product: AnotherTacky
+      - package: AnotherDesign
+        product: AnotherDesign
+      - package: AnotherComponents
+        product: AnotherComponents
+      - package: AnotherModels
+        product: AnotherModels
+      - package: AnotherModels
+        product: AnotherModelsFixtures
+      - package: FeatureLock
+        product: LockCore
+      - package: FeatureLock
+        product: LockUI
+      - package: FeatureSettings
+        product: SettingsCore
+      - package: FeatureSettings
+        product: SettingsUI
+      - package: FeatureOnboarding
+        product: OnboardingCore
+      - package: FeatureOnboarding
+        product: OnboardingUI
+      - package: FeatureChatList
+        product: ChatListCore
+      - package: FeatureChatList
+        product: ChatListUI
+      - package: FeatureCompose
+        product: ComposeCore
+      - package: FeatureCompose
+        product: ComposeUI
+      - package: FeatureConversation
+        product: ConversationCore
+      - package: FeatureConversation
+        product: ConversationUI
+      - package: FeatureChatDetails
+        product: ChatDetailsCore
+      - package: FeatureChatDetails
+        product: ChatDetailsUI
+      - package: FeatureMedia
+        product: MediaCore
+      - package: FeatureMedia
+        product: MediaUI
+      - package: FeatureSecurity
+        product: SecurityCore
+      - package: FeatureSecurity
+        product: SecurityUI
+      - package: FeatureCalls
+        product: CallsCore
+      - package: FeatureCalls
+        product: CallsUI
+      - package: FeatureContacts
+        product: ContactsCore
+      - package: FeatureContacts
+        product: ContactsUI
+      - package: WebRTC
+    preBuildScripts:
+      - *swiftlint
+    postBuildScripts:
+      - *gitinfo
+
   AnotherIMNotificationService:
     type: app-extension
     platform: iOS
-    deploymentTarget: 18.1
+    deploymentTarget: "18.1"
     info:
       path: AnotherIMNotificationService/Info.plist
       properties:
+        CFBundleLocalizations: [en, ru, uk, et, es]
         CFBundleDisplayName: $(PROJECT_NAME)
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
@@ -265,7 +466,7 @@ targets:
   AnotherIMTests:
     type: bundle.unit-test
     platform: iOS
-    deploymentTarget: 18.1
+    deploymentTarget: "18.1"
     sources:
       - path: AnotherIMTests
     dependencies:
@@ -277,5 +478,46 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: im.narayana.anotherim.ios.tests
         SWIFT_VERSION: "6"
         GENERATE_INFOPLIST_FILE: true
+
+  # End-to-end tests against the live another.im with two test accounts
+  # (`make e2e`, opt-in): libtacky on a temporary directory, never the
+  # app's store. Credentials in AnotherIME2ETests/credentials.json, which
+  # is never committed; without it every test is skipped.
+  AnotherIME2ETests:
+    type: bundle.unit-test
+    platform: iOS
+    deploymentTarget: "18.1"
+    sources:
+      - path: AnotherIME2ETests
+        excludes:
+          - credentials.json
+    dependencies:
+      - target: AnotherIM
+    settings:
+      groups:
+        - sharedVersioning
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: im.narayana.anotherim.ios.e2etests
+        SWIFT_VERSION: "6"
+        GENERATE_INFOPLIST_FILE: true
+
+  # XCUITest over the app on fixtures (`-UITestFixtures`, FixtureRoot.swift):
+  # no store, network or push, so every run sees the same screens.
+  AnotherIMUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "18.1"
+    sources:
+      - path: AnotherIMUITests
+    dependencies:
+      - target: AnotherIM
+    settings:
+      groups:
+        - sharedVersioning
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: im.narayana.anotherim.ios.uitests
+        SWIFT_VERSION: "6"
+        GENERATE_INFOPLIST_FILE: true
+        TEST_TARGET_NAME: AnotherIM
 
 parallelizeBuild: true

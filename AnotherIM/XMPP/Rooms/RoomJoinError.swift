@@ -1,3 +1,4 @@
+import AnotherModels
 import Foundation
 
 /// Why a room did not take us in (GROUPCHATS-SPEC.md §3.2), read off the
@@ -24,27 +25,18 @@ enum RoomJoinError: Equatable, Sendable {
     /// Anything else, in the backend's words.
     case other(String)
 
+    /// The words read as `RoomRefusal` reads them (one list of phrasings).
     init(_ text: String) {
-        // Whole words only: "full" is not in "successfully", "gone" not in "undergone".
-        func has(_ words: String...) -> Bool { words.contains { RoomMentions.containsWord($0, in: text) } }
-        if has("not-authorized", "password") {
-            self = .passwordRequired
-        } else if has("conflict", "nickname is in use", "nick is in use", "already in use") {
-            self = .nickConflict
-        } else if has("registration-required", "members-only", "members only", "membership") {
-            self = .membersOnly
-        } else if has("forbidden", "banned", "outcast") {
-            self = .banned
-        } else if has("item-not-found", "gone", "does not exist", "not found") {
-            self = .notFound
-        } else if has("remote-server-timeout", "remote-server-not-found", "timeout", "timed out") {
-            self = .timeout
-        } else if has("service-unavailable", "maximum number", "full") {
-            self = .unavailable
-        } else if has("not-allowed") {
-            self = .notAllowed
-        } else {
-            self = .other(text.trimmingCharacters(in: .whitespacesAndNewlines))
+        switch RoomRefusal(text) {
+        case .password: self = .passwordRequired
+        case .nickTaken: self = .nickConflict
+        case .membersOnly: self = .membersOnly
+        case .banned: self = .banned
+        case .notFound: self = .notFound
+        case .unavailable: self = .unavailable
+        case .timeout: self = .timeout
+        case .notAllowed: self = .notAllowed
+        case .other(let words): self = .other(words)
         }
     }
 
@@ -80,28 +72,5 @@ enum RoomJoinError: Equatable, Sendable {
                 ? String(localized: "Rooms.join.error.generic", defaultValue: "Could not join the group.")
                 : String(localized: "Rooms.join.error.withReason", defaultValue: "Could not join: \(text)")
         }
-    }
-
-    /// Worth a plain "Try again" (`bookmarks force_join`): the cause may pass.
-    var isRetryable: Bool {
-        switch self {
-        case .timeout, .unavailable, .other: return true
-        default: return false
-        }
-    }
-
-    /// A free nick to try after a conflict: `anna` → `anna_`, `anna_` → `anna2`,
-    /// `anna2` → `anna3`; never empty.
-    static func suggestedNick(after nick: String) -> String {
-        let trimmed = nick.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return "guest" }
-        let digits = trimmed.reversed().prefix { $0.isASCII && $0.isNumber }
-        if !digits.isEmpty, let number = Int(String(digits.reversed())), digits.count < trimmed.count {
-            return String(trimmed.dropLast(digits.count)) + String(number + 1)
-        }
-        if trimmed.hasSuffix("_") {
-            return String(trimmed.dropLast()) + "2"
-        }
-        return trimmed + "_"
     }
 }

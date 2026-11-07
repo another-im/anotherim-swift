@@ -5,6 +5,8 @@ struct AppPrivacySettings: Equatable {
     var typingStatus: Bool
     var callsFromUnknown: Bool
     var messagesFromUnknown: Bool
+    /// libtacky's `link_previews`: `never`, `sender` or `always`.
+    var linkPreviews = "sender"
 
     static func load(from defaults: UserDefaults = .standard) -> AppPrivacySettings {
         AppPrivacySettings(
@@ -27,7 +29,8 @@ struct AppPrivacySettings: Equatable {
                 forKey: Keys.messagesFromUnknown,
                 defaultValue: true,
                 defaults: defaults
-            )
+            ),
+            linkPreviews: AppSettingsDefaults.value(forKey: Keys.linkPreviews, defaultValue: "sender", defaults: defaults)
         )
     }
 
@@ -36,6 +39,7 @@ struct AppPrivacySettings: Equatable {
         defaults.set(typingStatus, forKey: Keys.typingStatus)
         defaults.set(callsFromUnknown, forKey: Keys.callsFromUnknown)
         defaults.set(messagesFromUnknown, forKey: Keys.messagesFromUnknown)
+        defaults.set(linkPreviews, forKey: Keys.linkPreviews)
     }
 }
 
@@ -45,5 +49,6 @@ private extension AppPrivacySettings {
         static let typingStatus = "typingStatus"
         static let callsFromUnknown = "callsFromUnknown"
         static let messagesFromUnknown = "messagesFromUnknown"
+        static let linkPreviews = "linkPreviews"
     }
 }

@@ -116,26 +116,5 @@ final class AttachmentRoomSendTests: XCTestCase {
         XCTAssertEqual(files.first?["url"], "https://up.example.org/get/a.txt")
         XCTAssertEqual(files.first?["hash"], "LPJNul+wow4m6DsqxbninhsWHlwfp0JecwQzYpOLmCQ=")
         XCTAssertNil(fixture.transport.last("message", "send_file"))
-        let left = await fixture.service.pendingUploads(account: account, chat: Self.room)
-        XCTAssertTrue(left.isEmpty)
-    }
-
-    func testAFailedUploadIsListedUnderTheRoomsChatNotItsBareJID() async throws {
-        // An http slot is refused before anything is PUT.
-        let fixture = try await makeService { frame in
-            frame.method == "upload_slot" ? ["put_url": "http://insecure.example.org/", "get_url": "", "headers": .array([])] : nil
-        }
-        let account = try BareJID("ann@example.org")
-
-        do {
-            try await fixture.service.send(try PickedAttachment.file(fixture.file, temporary: false), account: account, chat: Self.room)
-            XCTFail("an insecure slot fails the upload")
-        } catch {}
-
-        let inRoom = await fixture.service.pendingUploads(account: account, chat: Self.room)
-        XCTAssertEqual(inRoom.map(\.chat), [Self.room])
-        let bare = await fixture.service.pendingUploads(account: account, chat: "team@conference.example.org")
-        XCTAssertTrue(bare.isEmpty)
-        XCTAssertNil(fixture.transport.last("message", "send_file"))
     }
 }

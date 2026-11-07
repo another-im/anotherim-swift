@@ -3,6 +3,36 @@ import Security
 
 // MARK: - Shared keychain
 enum AppSharedKeychain {
+    /// The service of the store's keys (`AppDeviceKey`, `AppPresenceKey`).
+    /// The app's tests run inside the app on a simulator that may hold a
+    /// real store, and reset these keys; under XCTest (Debug only) they get
+    /// a service of their own, or every test run left that store unopenable.
+    /// The data-protection keychain needs the app's keychain entitlement. A
+    /// Mac build signed ad hoc has none and is answered
+    /// errSecMissingEntitlement; it keeps the store's keys in the file
+    /// keychain instead (each build asks for the login password then). One
+    /// signed with the team uses the data-protection keychain like iOS.
+    static let usesDataProtection: Bool = {
+        #if os(macOS)
+        let probe: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: "im.narayana.anotherim.probe",
+            kSecUseDataProtectionKeychain as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne
+        ]
+        return SecItemCopyMatching(probe as CFDictionary, nil) != errSecMissingEntitlement
+        #else
+        return true
+        #endif
+    }()
+
+    static let storeKeyService: String = {
+        #if DEBUG
+        if NSClassFromString("XCTestCase") != nil { return "im.narayana.anotherim.tacky.tests" }
+        #endif
+        return "im.narayana.anotherim.tacky"
+    }()
+
     static func loadData(service: String, account: String, accessGroup: String? = nil) throws -> Data? {
         var query = itemQuery(service: service, account: account, accessGroup: accessGroup)
         query[kSecReturnData as String] = kCFBooleanTrue

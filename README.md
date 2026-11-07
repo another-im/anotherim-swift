@@ -1,6 +1,34 @@
-# Another.im XMPP iOS client
+# Another.im XMPP client for iOS and macOS
 
-This is the source code for the another.im XMPP iOS app.
+This is the source code for the another.im XMPP app: one SwiftUI app for
+the iPhone and a native one for the Mac, over the same backend.
+
+## Layout
+
+| path | what it is |
+|---|---|
+| `AnotherIM/iOS` | the iOS app: entry point, the delegate for push, app icon and launch screen |
+| `AnotherIM/Mac` | the macOS app: entry point, the Settings window, calls without CallKit |
+| `AnotherIM/App` | `AppEnvironment` (the backend, the PIN gate, push, the scene phase) and the app's settings |
+| `AnotherIM/Shell` | the UI's root: the gate (lock, welcome) and `AppShell`, which joins the features |
+| `AnotherIM/Live` | the features' clients over the backend (`*Client+Live.swift`) |
+| `AnotherIM/Calls` | calls: `CallsModel`, WebRTC, CallKit |
+| `AnotherIM/Tacky`, `AnotherIM/XMPP` | the backend's protocol (`TackyAPI`, the generated `TackyWire`) and the app's XMPP layer |
+| `AnotherIMShared` | what the app and the notification service extension share: keys, paths, push |
+| `AnotherIMNotificationService` | the notification service extension |
+| `Packages/` | the UI, as local Swift packages (below) |
+
+The UI is in `Packages/`. `AnotherDesign` holds the colours, type roles,
+metrics and the glass; `AnotherComponents` the views more than one screen
+shows (and `AnotherFormat`, their text); `AnotherModels` the values the
+screens show and the features' clients, closures with fixtures beside them.
+Each `Feature*` package (Lock, Onboarding, Settings, ChatList, Compose,
+Conversation, ChatDetails, Media, Security, Calls) has a `…Core` target,
+the screens' logic in Foundation and Observation, tested with Swift Testing
+on Linux too, and a `…UI` target with the SwiftUI views. Features never
+import each other: what one asks of another is a callback `AppShell`
+answers. The live clients are in `AnotherIM/Live`, the fixtures in
+`AnotherModelsFixtures` (previews and tests).
 
 ## Building from a clean clone (on a Mac)
 
@@ -13,7 +41,8 @@ has everything the build reads, and the build writes only under `build/`.
 
 What the Mac needs:
 
-- Xcode 16.1 or later (the first with the iOS 18.1 SDK), simulator runtime included
+- Xcode 26 or later (the iOS 26 and macOS 26 SDKs; the app runs from iOS 18.1
+  and macOS 15), with the iOS 18, 26 and 27 simulator runtimes
   (`xcode-select -p` pointing at it; the project is Swift 6, the backend's
   `Package.swift` swift-tools 6.0);
 - Homebrew: `brew install make cmake ninja xcodegen swiftlint`
@@ -22,7 +51,8 @@ What the Mac needs:
   that bundles the backend's script image is one on PATH or, failing that,
   built by `gmake backend` from the backend's pinned Tcl 9.0 under
   `build/backend/host` (Homebrew's `tcl-tk` is 9.1);
-- Rust through rustup, with the two iOS targets:
+- Rust through rustup, with the two iOS targets (the macOS slice is the
+  host's own, aarch64-apple-darwin):
   `rustup target add aarch64-apple-ios aarch64-apple-ios-sim`;
 - the network on the first build: the backend's make fetches the Tcl,
   tcllib and LibreSSL source tarballs (pinned by checksum), and xcodebuild
@@ -35,6 +65,7 @@ gmake deps        # only if the clone was not recursive: the nested backend
 gmake backend     # build/backend/AnotherTacky: the xcframework + Package.swift
 gmake app-ios     # xcodegen, then an unsigned simulator build
 gmake test        # AnotherIMTests on a simulator
+gmake test-packages  # swift test in every package (on Linux too)
 gmake archive     # a Release device archive, signed as project.yml says
 ```
 
@@ -42,13 +73,14 @@ gmake archive     # a Release device archive, signed as project.yml says
 
 | target | what it does |
 |---|---|
-| `backend` (`xcframework`) | `make -C tacky -f platforms/ios.mk libtacky-ios` with every tree under `build/backend`: per slice LibreSSL and the Rust archives -- tacky-core, tacky-crypto, tacky-omemo (`ios/`), the interpreter, its Tcl sources and the merged archive (`tacky/ios-<sdk>`), the LibreSSL tarball (`dl/`), and the package `project.yml` links (`AnotherTacky/`) |
+| `backend` (`xcframework`) | `make -C tacky -f platforms/ios.mk libtacky-ios` with every tree under `build/backend`: per slice LibreSSL and the Rust archives -- tacky-core, tacky-crypto, tacky-omemo (`ios/`), the interpreter, its Tcl sources and the merged archive (`tacky/ios-<sdk>`), the LibreSSL tarball (`dl/`), and the package `project.yml` links (`AnotherTacky/`); then the backend's native `lib` for macOS (`macos/`), folded into the xcframework as a third slice, with `AnotherTacky.Package.swift` as the package |
 | `project` | `xcodegen generate` from `project.yml` |
 | `app-ios` | simulator build (`IOS_DESTINATION`, `BUILD_SIGNING=CODE_SIGNING_ALLOWED=NO`, `CONFIG=Debug`) |
-| `app-macos` | the app on an Apple-silicon Mac, "Designed for iPad" (`MACOS_DESTINATION`); it runs the device slice, so it needs no macOS slice of the backend |
+| `app-macos` | the native macOS app on an Apple-silicon Mac (`MACOS_DESTINATION`), against the backend's macOS slice |
 | `app` | both of the above |
 | `archive` | `build/AnotherIM.xcarchive` (`ARCHIVE_DESTINATION=generic/platform=iOS`, `ARCHIVE_SIGNING`, e.g. `DEVELOPMENT_TEAM=…`) |
 | `test` | `xcodebuild test` on `TEST_DESTINATION` (`platform=iOS Simulator,name=iPhone 16`), results in `build/AnotherIM.xcresult` |
+| `test-packages` | `swift test` in every package under `Packages/` (on Linux, their `…Core` targets alone) |
 | `clean`, `clean-backend`, `distclean` | the Xcode project and DerivedData; `build/backend`; both |
 
 `XCODEBUILD_FLAGS` goes on every xcodebuild line (`-allowProvisioningUpdates`,
@@ -76,6 +108,18 @@ or, with libtacky cloned beside this repository,
 From a Linux machine the workspace's `mac/run.sh` (`MAC_HOST=user@mac`)
 syncs the tree to a Mac and runs a command there, e.g.
 `mac/run.sh gmake -C anotherim-swift backend app-ios TACKY=../another-tacky`.
+
+### From a machine without Xcode (`remote.sh`)
+
+`remote.sh` lets an editor without Xcode (a Linux container that mounts
+this checkout) build, test and drive the app on a Mac. On the Mac, in the
+checkout: `./remote.sh serve` (the watchman). Elsewhere:
+`./remote.sh [@18|@26|@27] <verb>`, e.g. `build ios|mac`, `test`,
+`pkgtest <Package>`, `analyze ios|mac` (swiftlint's unused code and
+imports), `run [mac]`, `shot [mac]`, `tap-id <id>`, `logs [mac]`; `@NN`
+picks the simulator's iOS. `./remote.sh --help` lists every verb. The two
+sides talk through `.remote/` (ignored by git); a build's full log is
+`.remote/out/<job>.log`.
 
 ### What has run, and what has not
 

@@ -18,8 +18,6 @@ final class RoomMentionsTests: XCTestCase {
         XCTAssertEqual(mention.begin, 6, "2 + 2 scalars, a space, the @")
         XCTAssertEqual(mention.end, 10)
         XCTAssertEqual(body.utf16.count, 14, "UTF-16 would have said 9..13")
-        let range = try XCTUnwrap(RoomMentions.range(begin: mention.begin, end: mention.end, in: body))
-        XCTAssertEqual(String(body[range]), "Anna")
     }
 
     func testOffsetsCountCyrillicAndCombiningMarksPerScalar() throws {
@@ -28,17 +26,6 @@ final class RoomMentionsTests: XCTestCase {
         let mention = try XCTUnwrap(mentions.first)
         XCTAssertEqual(mention.begin, 11)
         XCTAssertEqual(mention.end, 16)
-        XCTAssertEqual(RoomMentions.range(begin: mention.begin, end: mention.end, in: body).map { String(body[$0]) }, "Борис")
-    }
-
-    func testRangeRefusesOffsetsThatDoNotFit() {
-        let body = "e\u{301}x" // é as two scalars
-        XCTAssertNil(RoomMentions.range(begin: -1, end: 1, in: body))
-        XCTAssertNil(RoomMentions.range(begin: 2, end: 2, in: body), "empty")
-        XCTAssertNil(RoomMentions.range(begin: 2, end: 1, in: body), "reversed")
-        XCTAssertNil(RoomMentions.range(begin: 0, end: 4, in: body), "past the end")
-        XCTAssertNil(RoomMentions.range(begin: 1, end: 3, in: body), "splits é")
-        XCTAssertEqual(RoomMentions.range(begin: 0, end: 2, in: body).map { String(body[$0]) }, "e\u{301}")
     }
 
     func testXMLSafeDropsWhatTheBackendDrops() throws {
@@ -85,82 +72,15 @@ final class RoomMentionsTests: XCTestCase {
         XCTAssertEqual(mentions.first?.begin, 8)
     }
 
-    func testURIEncodingRoundTrips() {
+    func testURIEncodingKeepsTheNickInOneSegment() {
         for nick in ["Anna", "Anna Smith", "a/b", "x?y#z", "Борис", "50%", "a&b=c"] {
             let uri = RoomMentions.uri(room: "Room@Conf.Example?join", nick: nick)
             XCTAssertTrue(uri.hasPrefix("xmpp:room@conf.example/"), uri)
             XCTAssertFalse(uri.dropFirst("xmpp:room@conf.example/".count).contains(where: { " ?#/&=".contains($0) }), uri)
-            XCTAssertEqual(RoomMentions.nick(fromURI: uri, room: room), nick, uri)
         }
-        XCTAssertNil(RoomMentions.nick(fromURI: "xmpp:other@conf.example/Anna", room: room), "another room")
-        XCTAssertNil(RoomMentions.nick(fromURI: "https://room@conf.example/Anna", room: room))
-        XCTAssertNil(RoomMentions.nick(fromURI: "xmpp:room@conf.example", room: room))
-    }
-
-    // MARK: The composer
-
-    func testActiveQueryIsTheLastAtOfTheLine() {
-        XCTAssertEqual(RoomMentions.activeQuery(in: "hello @an")?.text, "an")
-        XCTAssertEqual(RoomMentions.activeQuery(in: "@")?.text, "")
-        XCTAssertEqual(RoomMentions.activeQuery(in: "hi @Anna S")?.text, "Anna S", "a nick may have a space")
-        XCTAssertNil(RoomMentions.activeQuery(in: "mail me@home"), "not at a word start")
-        XCTAssertNil(RoomMentions.activeQuery(in: "@an\nnext"), "the line ended")
-        XCTAssertNil(RoomMentions.activeQuery(in: "@Anna  x"), "two spaces end it")
-        XCTAssertNil(RoomMentions.activeQuery(in: "@Anna Smith "), "a finished second word")
-        XCTAssertNil(RoomMentions.activeQuery(in: "@" + String(repeating: "a", count: 65)))
-        XCTAssertNil(RoomMentions.activeQuery(in: "no at"))
-    }
-
-    func testSuggestionsOrderAndFilter() {
-        let candidates = [
-            MentionCandidate(nick: "anton", jid: "", rank: .participant, isPresent: false),
-            MentionCandidate(nick: "Anna", jid: "", rank: .participant, isPresent: true),
-            MentionCandidate(nick: "Andrés", jid: "", rank: .owner, isPresent: true),
-            MentionCandidate(nick: "Joanna", jid: "", rank: .admin, isPresent: true),
-            MentionCandidate(nick: "me", jid: "", rank: .owner, isPresent: true),
-            MentionCandidate(nick: "Anna", jid: "", rank: .visitor, isPresent: true)
-        ]
-        let anNames = RoomMentions.suggestions(for: "an", candidates: candidates, excluding: "me").map(\.nick)
-        XCTAssertEqual(anNames, ["Andrés", "Anna", "anton", "Joanna"], "prefix (present, rank, name) before contains; duplicates once")
-        XCTAssertEqual(RoomMentions.suggestions(for: "andres", candidates: candidates, excluding: "me").map(\.nick), ["Andrés"], "diacritics")
-        XCTAssertFalse(RoomMentions.suggestions(for: "", candidates: candidates, excluding: "me").contains { $0.nick == "me" })
-        XCTAssertEqual(RoomMentions.suggestions(for: "", candidates: candidates, excluding: "me", limit: 2).count, 2)
-        XCTAssertTrue(RoomMentions.suggestions(for: "zz", candidates: candidates, excluding: "me").isEmpty)
-    }
-
-    func testCompleteReplacesTheQuery() throws {
-        let text = "hey @an"
-        let query = try XCTUnwrap(RoomMentions.activeQuery(in: text))
-        XCTAssertEqual(RoomMentions.complete(text, query: query, nick: "Anna Smith"), "hey @Anna Smith ")
-        let bogus = RoomMentions.Query(at: "x".endIndex, text: "")
-        XCTAssertEqual(RoomMentions.complete("", query: bogus, nick: "A"), "", "a query from another text changes nothing")
-    }
-
-    func testBackspaceIntoAMentionTakesTheWholeToken() {
-        XCTAssertEqual(RoomMentions.collapsePartialMention(old: "hi @Anna Smith ok", new: "hi @Anna Smth ok", nicks: ["Anna Smith"]), "hi ok")
-        XCTAssertEqual(RoomMentions.collapsePartialMention(old: "@Anna", new: "@Ann", nicks: ["Anna"]), "")
-        XCTAssertEqual(RoomMentions.collapsePartialMention(old: "x @Anna y", new: "x @nna y", nicks: ["Anna"]), "x y")
-        XCTAssertNil(RoomMentions.collapsePartialMention(old: "x @Anna", new: "x Anna", nicks: ["Anna"]), "the @ alone is an ordinary deletion")
-        XCTAssertNil(RoomMentions.collapsePartialMention(old: "x @Anna y", new: "x @Anna ", nicks: ["Anna"]), "outside the token")
-        XCTAssertNil(RoomMentions.collapsePartialMention(old: "@Anna", new: "@Annax", nicks: ["Anna"]), "typing, not deleting")
-        XCTAssertNil(RoomMentions.collapsePartialMention(old: "@Anna", new: "@An", nicks: ["Anna"]), "two at once: a selection")
-        XCTAssertNil(RoomMentions.collapsePartialMention(old: "@Annabel", new: "@Annabe", nicks: ["Anna"]), "not a token")
-        XCTAssertNil(RoomMentions.collapsePartialMention(old: "mail@Anna", new: "mail@Ann", nicks: ["Anna"]))
-        XCTAssertNil(RoomMentions.collapsePartialMention(old: "", new: "", nicks: ["Anna"]))
     }
 
     // MARK: Showing
-
-    func testHighlightRangesSkipWhatDoesNotFitAndSort() {
-        let body = "@Ben and @Anna"
-        let mentions = [
-            TackyTypes.Mention(begin: 10, end: 14, uri: "xmpp:room@conf.example/Anna"),
-            TackyTypes.Mention(begin: 1, end: 4, uri: "xmpp:room@conf.example/Ben"),
-            TackyTypes.Mention(begin: 12, end: 40, uri: "xmpp:room@conf.example/X")
-        ]
-        let ranges = RoomMentions.highlightRanges(in: body, mentions: mentions)
-        XCTAssertEqual(ranges.map { String(body[$0]) }, ["Ben", "Anna"])
-    }
 
     func testMentionsMeIsLibtackysWord() {
         // The body names "bob", but only libtacky's mentions_me decides (noping, roles).

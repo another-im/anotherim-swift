@@ -1,7 +1,21 @@
 import LocalAuthentication
+import LockCore
 import SwiftUI
+#if os(iOS)
 import UIKit
+#endif
 import UserNotifications
+
+/// Where the app stands: the storage gate, the welcome, or the main screen.
+enum RootState: Equatable {
+    case loading
+    /// A fresh install: the store is encrypted before anything else.
+    case setUp
+    case locked
+    case welcome(AccountsAvailability)
+    case main
+    case failed(String)
+}
 
 // MARK: - Environment
 /// The app's one object over the backend: starts it, keeps the root state
@@ -12,10 +26,13 @@ import UserNotifications
 ///
 /// The backend is Tacky (TACKY-MIGRATION.md §2): one process-wide store that
 /// holds every account, its history and its keys. The app's own SQLCipher
-/// vault of before is gone; the PIN drives the backend's keyring instead
-/// (`storage encrypt -pin`, `set_pin -deviceKey`, `unlock`), with the 32
-/// bytes of `AppDeviceKey` as the second factor and as the `device` slot a
-/// biometric prompt or a VoIP wake opens the store with.
+/// vault of before is gone; the device's keys drive the backend's keyring
+/// instead (`storage encrypt -key`, `split -mainKey`, `unlock -key -mainKey`):
+/// the 32 bytes of `AppDeviceKey` are the `device` slot a VoIP wake opens
+/// the store with, and the system's prompt (Face ID, Touch ID, the
+/// passcode, the Mac's password) releases the main tier's. A PIN of the
+/// app's own is an extra the person turns on in Settings (`set_pin
+/// -deviceKey`), and the only lock of a device without a passcode.
 ///
 /// Since libtacky 1.0.4 the store is split in two tiers (`storage split`):
 /// the call tier, accounts.db, under the keyring `AppDeviceKey` (K1) opens
@@ -27,7 +44,11 @@ import UserNotifications
 /// split is moved on the person's first unlock after the update.
 @MainActor
 final class AppEnvironment: ObservableObject {
-    @Published private(set) var rootState: RootState
+    @Published private(set) var rootState: RootState {
+        // The system's notification question waits for the chats: at
+        // launch it came over the PIN setup of a fresh install.
+        didSet { if rootState == .main { requestNotificationAuthorization() } }
+    }
     @Published private(set) var accountsRevision: UInt64 = 0
     @Published private(set) var clientScopeRevision: UInt64 = 0
     @Published private(set) var privacySettings: AppPrivacySettings
@@ -49,6 +70,7 @@ final class AppEnvironment: ObservableObject {
     private var bootstrapTask: Task<Void, Never>?
     private var runtimeEventTask: Task<Void, Never>?
     private var regularPushTokenHex: String?
+    private var notificationAuthorizationRequested = false
     private var voIPPushTokenHex: String?
 
     private let runtime: XMPPRuntime?
@@ -60,6 +82,8 @@ final class AppEnvironment: ObservableObject {
     private var networkChangeMonitor: NetworkChangeMonitor?
     private var isForeground = false
     private var muteMirror = AppMuteMirror.load()
+    /// The chat list's names by chat thread (`AppPushThread`), for the Mac's message notices.
+    private var chatNames: [String: String] = [:]
     /// K2, the key that needs the person (`AppPresenceKey`; a test's fake).
     let presence: PresenceKeys
     /// Whether the person has passed the PIN (or Face ID) since the store
@@ -144,15 +168,6 @@ final class AppEnvironment: ObservableObject {
 
     static func makeDefault() -> AppEnvironment {
         let logger = AppEnvironment.makeLogger()
-        if ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PLAYGROUNDS"] == "1" {
-            let error = XMPPError.notRunning
-            return AppEnvironment(
-                rootState: .failed("Preview"),
-                runtime: nil,
-                runtimeCreationError: error,
-                logger: logger
-            )
-        }
         do {
             let didReset = try AppSharedPaths.prepareCurrentStorage()
             if didReset {
@@ -236,10 +251,19 @@ extension AppEnvironment {
         await runtime?.api.settingSet("messages_from_strangers", value: enabled ? "1" : "0")
     }
 
-    func setCallsFromUnknownEnabled(_ enabled: Bool) {
+    func setLinkPreviews(_ mode: String) async {
+        privacySettings.linkPreviews = mode
+        privacySettings.save()
+        await runtime?.api.settingSet("link_previews", value: mode)
+    }
+
+    func setCallsFromUnknownEnabled(_ enabled: Bool) async {
         privacySettings.callsFromUnknown = enabled
         privacySettings.save()
         calls?.setCallsFromUnknownEnabled(enabled)
+        // The backend drops a stranger's propose before it rings back; the
+        // check in CallsModel stays for the call tier, which has no roster.
+        await runtime?.api.settingSet("calls_from_strangers", value: enabled ? "1" : "0")
     }
 }
 
@@ -343,7 +367,7 @@ extension AppEnvironment {
     /// Read the storage gate and the accounts, and choose the root screen.
     func refreshAppState() async {
         let wasOpen = isStoreOpen
-        let wasWhole = storageStatus?.isOpen == true
+        let wasWhole = storageStatus == .unlocked
         do {
             rootState = try await resolveRootState()
         } catch {
@@ -351,7 +375,7 @@ extension AppEnvironment {
         }
         // Again from `call` to `unlocked`: libtacky built the accounts'
         // full sessions beside the call's, and they want the same.
-        if (!wasOpen && isStoreOpen) || (!wasWhole && storageStatus?.isOpen == true) {
+        if (!wasOpen && isStoreOpen) || (!wasWhole && storageStatus == .unlocked) {
             await storeOpened()
         }
     }
@@ -361,8 +385,13 @@ extension AppEnvironment {
     /// ("delegates method ... to undefined component"), and is lost. They
     /// are there in `call` too (accounts.db is open; only the per-account
     /// stores are not), so a wake's call can take the settings and `conn`.
+    ///
+    /// A plaintext store is not open in this sense: it is one before its
+    /// PIN (a fresh install, or what `storage destroy` leaves, where libtacky
+    /// does not build those modules again), with no account to speak of; the
+    /// PIN setup opens it.
     var isStoreOpen: Bool {
-        storageStatus?.isReadable == true
+        storageStatus == .unlocked || storageStatus == .call
     }
 
     /// What a closed store could not take: the backend's log level, the
@@ -378,10 +407,22 @@ extension AppEnvironment {
         await runtime.api.settingSet("send_chat_states", value: privacySettings.typingStatus ? "1" : "0")
         await runtime.api.settingSet("send_chat_markers", value: privacySettings.deliveryReceipts ? "1" : "0")
         await runtime.api.settingSet("messages_from_strangers", value: privacySettings.messagesFromUnknown ? "1" : "0")
+        await runtime.api.settingSet("calls_from_strangers", value: privacySettings.callsFromUnknown ? "1" : "0")
+        await runtime.api.settingSet("link_previews", value: privacySettings.linkPreviews)
         // libtacky's OTR secret chats (1.1.0) are on unless turned off, and
         // this app has no UI for them: an offer would be a chat row it cannot
         // open. Off, an OTR message is the foreign-encryption notice.
         await runtime.api.settingSet("otr_enabled", value: "0")
+        // Nothing is kept behind what the user sees (#19): a correction
+        // overwrites, a retraction or an expired message leaves only its
+        // tombstone, a cleared history is deleted. The first write purges
+        // what earlier builds kept, for good.
+        await runtime.api.settingSet("preserve_history", value: "0")
+        // No direct file transfers in this app (#17): an incoming offer is
+        // never accepted by itself (no size passes a cap of 0), and none of
+        // ours offers the device's own address.
+        await runtime.api.settingSet("file_transfer_p2p", value: "0")
+        await runtime.api.settingSet("attachment_autofetch_max", value: "0")
         if isForeground {
             await runtime.resumeAccounts()
             await runtime.setApplicationActive(true)
@@ -401,9 +442,9 @@ extension AppEnvironment {
         storageStatus = status
         switch status {
         case .plaintext:
-            // A fresh install: the PIN is set first, and it encrypts the store.
+            // A fresh install: the store is encrypted first.
             lockInfo = nil
-            return .setupPin
+            return .setUp
 
         case .locked:
             lockInfo = try? await runtime.api.storageLockInfo()
@@ -442,7 +483,7 @@ extension AppEnvironment {
     enum PinUnlockResult: Equatable {
         case opened
         /// The backend refused, in its words ("incorrect pin"): a miss,
-        /// which `AppPinPolicy` counts.
+        /// which `PinAttempts` counts.
         case refused(String)
         /// Face ID, Touch ID or the passcode did not confirm the person, or
         /// the key behind them did not open: not a PIN miss. Empty when the
@@ -460,6 +501,68 @@ extension AppEnvironment {
         String(localized: "PinCode.biometrics.reason", defaultValue: "Unlock another.im")
     }
 
+    /// The person turned the app's PIN on (Settings), or chose one at the
+    /// setup of a device without a passcode. The PIN slot of a store from
+    /// before the PIN was optional is not this: it is cleared at the first
+    /// unlock (`unlockWithSystem`). Kept beside the store, in the defaults
+    /// that go with the app as the store does.
+    static let pinChosenKey = "app_lock_pin_chosen"
+
+    private var pinChosen: Bool {
+        get { UserDefaults.standard.bool(forKey: Self.pinChosenKey) }
+        set { UserDefaults.standard.set(newValue, forKey: Self.pinChosenKey) }
+    }
+
+    /// Whether the unlock takes the app's PIN: one the person chose, or the
+    /// only slot that opens the main tier.
+    var unlockNeedsPin: Bool {
+        guard let info = lockInfo, info.slots.contains("pin") else { return false }
+        return pinChosen || !info.deviceSlotOpensEverything
+    }
+
+    /// A fresh install with no PIN: the store goes under K1 (`encrypt
+    /// -key`), and is split right away with K2 for the main tier, which the
+    /// system's one prompt releases (`.deviceOwnerAuthentication`). On a
+    /// device without a passcode there is nobody to ask for: K1 alone, one
+    /// tier, as before 1.0.4 -- the setup offered a PIN first. With a PIN,
+    /// the setup of before (`setupPin`).
+    func setUpStore(pin: String?) async -> String? {
+        if let pin { return await setupPin(pin) }
+        personUnlocking = true
+        defer { personUnlocking = false }
+        do {
+            let runtime = try xmppRuntime()
+            let deviceKey = try AppDeviceKey.loadOrCreate()
+            var presenceKey: Data?
+            if presence.isAvailable() {
+                let context = LAContext()
+                do {
+                    try await askForThePerson(context, policy: .deviceOwnerAuthentication)
+                } catch let declined as PresenceDeclined {
+                    return declined.text.isEmpty ? "" : declined.text
+                }
+                do {
+                    presenceKey = try presence.loadOrCreate(context)
+                } catch {
+                    logger.log("[storage]", .error, "no presence key: the store stays one tier", ["error": error.localizedDescription])
+                }
+            }
+            try await runtime.api.storageEncrypt(key: deviceKey)
+            if let presenceKey {
+                try await runtime.api.storageSplit(mainKey: presenceKey)
+            }
+            try? await runtime.api.storageSetAutolock(seconds: 0)
+            pinChosen = false
+            pinGatePassed = true
+            await onUnlocked()
+            return nil
+        } catch {
+            logger.log("[storage]", .error, "store setup failed", ["error": error.localizedDescription])
+            await refreshAppState()
+            return XMPPError.from(error).message
+        }
+    }
+
     /// A fresh install: encrypt the store under the PIN and split it in two
     /// tiers. accounts.db keeps the key K1 opens -- the PIN bound to
     /// `AppDeviceKey`, and its device slot, which a call answered on the
@@ -472,6 +575,12 @@ extension AppEnvironment {
     /// passcode is set splits it. Returns the error text, or nil.
     @discardableResult
     func setupPin(_ pin: String) async -> String? {
+        // The passcode sheet sends the app inactive and back; coming back to
+        // the front must not lock the store this setup has just opened
+        // (`relockAfterBackgroundWake`), as it did between set_pin and
+        // set_device_key.
+        personUnlocking = true
+        defer { personUnlocking = false }
         do {
             let runtime = try xmppRuntime()
             let deviceKey = try AppDeviceKey.loadOrCreate()
@@ -486,7 +595,14 @@ extension AppEnvironment {
                         defaultValue: "Your messages are kept for Face ID, Touch ID or your iPhone passcode beside the PIN. Try again, and confirm it when asked."
                     )
                 }
-                presenceKey = try presence.loadOrCreate(context)
+                // As at the unlock of an unsplit store (`presenceKey`): a key
+                // the device will not make leaves the store one tier, and the
+                // next unlock tries the split again.
+                do {
+                    presenceKey = try presence.loadOrCreate(context)
+                } catch {
+                    logger.log("[storage]", .error, "no presence key: the store stays one tier", ["error": error.localizedDescription])
+                }
             }
             try await runtime.api.storageEncrypt(pin: pin)
             if let presenceKey {
@@ -497,6 +613,7 @@ extension AppEnvironment {
             try await runtime.api.storageSetPin(pin, deviceKey: deviceKey, mainDeviceKey: presenceKey)
             try await runtime.api.storageSetDeviceKey(deviceKey, mainKey: presenceKey)
             try? await runtime.api.storageSetAutolock(seconds: 0)
+            pinChosen = true
             pinGatePassed = true
             await onUnlocked()
             return nil
@@ -534,12 +651,24 @@ extension AppEnvironment {
             // opened the app and counted as a right PIN; and with no call
             // on the store was locked first, dropping the call tier's
             // sessions, only to have the PIN checked.
+            let deviceKey = info.hardware.contains("pin") ? try AppDeviceKey.load() : nil
+            if info.hardware.contains("pin"), deviceKey == nil {
+                // The PIN slot is bound to a key this device no longer has
+                // (a restore onto another phone, a wiped Keychain): no PIN
+                // opens it here, so it is no miss, and "Wrong PIN" would lie.
+                return .notPresent(String(
+                    localized: "PinCode.deviceKeyGone",
+                    defaultValue: "This device no longer has the key your PIN was bound to, so the PIN cannot open your messages here. Use “Forgot PIN?” to start over."
+                ))
+            }
+            // The PIN is the second factor here: Face ID or Touch ID goes
+            // without the passcode sheet, which comes only where there is
+            // no biometry (or the person asks for it from the prompt).
             let context = LAContext()
             if info.split || presence.isAvailable() {
-                try await askForThePerson(context, policy: .deviceOwnerAuthentication)
+                try await askForThePerson(context, policy: biometricsOrPasscode)
             }
             let presenceKey = try presenceKey(context, split: info.split)
-            let deviceKey = info.hardware.contains("pin") ? try AppDeviceKey.load() : nil
             try await runtime.api.storageUnlock(pin: pin, deviceKey: deviceKey, mainDeviceKey: presenceKey, mainKey: presenceKey)
             if !info.split, let presenceKey {
                 await splitAfterUnlock(runtime, onSplitting: onSplitting) {
@@ -557,37 +686,48 @@ extension AppEnvironment {
         }
     }
 
-    /// Whether the device slot opens everything and the device can prompt
-    /// for biometrics.
-    var canUnlockWithBiometrics: Bool {
-        guard lockInfo?.deviceSlotOpensEverything == true else { return false }
-        var error: NSError?
-        return LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error)
-    }
-
-    /// Face ID / Touch ID, then the device slots: K1 for the call tier (not
-    /// asked again from `call`) and K2 from the same context for the main
-    /// tier. An unsplit store is split right after with K2 alone; its main
-    /// PIN slot is added at the next PIN unlock. Returns the error text, nil
-    /// on success, empty when the person cancelled the sheet.
+    /// The unlock without the PIN: the system's prompt -- Face ID, Touch ID,
+    /// the passcode or the Mac's password, one sheet -- then the device
+    /// slots: K1 for the call tier (not asked again from `call`) and K2
+    /// from the same context for the main tier. A device with no passcode
+    /// asks nobody (its store has no K2). An unsplit store is split right
+    /// after with K2 alone. A PIN slot the person did not choose -- the
+    /// mandatory PIN of before -- is cleared once the store is open. Returns
+    /// the error text, nil on success, empty when the person cancelled.
     @discardableResult
-    func unlockWithBiometrics(onSplitting: (() -> Void)? = nil) async -> String? {
+    func unlockWithSystem(onSplitting: (() -> Void)? = nil) async -> String? {
         let context = LAContext()
         personUnlocking = true
         defer { personUnlocking = false }
         do {
-            try await askForThePerson(context, policy: .deviceOwnerAuthenticationWithBiometrics)
             let runtime = try xmppRuntime()
-            guard let deviceKey = try AppDeviceKey.load() else { return String(localized: .pinCodeWrong) }
+            let info = try await runtime.api.storageLockInfo()
+            if info.split || presence.isAvailable() {
+                try await askForThePerson(context, policy: .deviceOwnerAuthentication)
+            }
+            guard let deviceKey = try AppDeviceKey.load() else {
+                return String(
+                    localized: "PinCode.deviceKeyMissing",
+                    defaultValue: "This device no longer has the key that opens your messages here. “Start Over” deletes them and signs you out on this device."
+                )
+            }
             if let refusal = try await relockForThePerson(runtime) {
                 return refusal
             }
-            let info = try await runtime.api.storageLockInfo()
             let presenceKey = try presenceKey(context, split: info.split)
             try await runtime.api.storageUnlock(deviceKey: deviceKey, mainKey: presenceKey)
             if !info.split, let presenceKey {
                 await splitAfterUnlock(runtime, onSplitting: onSplitting) {
                     try await runtime.api.storageSplit(mainKey: presenceKey)
+                }
+            }
+            if info.slots.contains("pin"), !pinChosen {
+                do {
+                    try await runtime.api.storageClearPin()
+                    PinAttempts().recordSuccess()
+                    logger.log("[storage]", .info, "the PIN nobody chose is cleared")
+                } catch {
+                    logger.log("[storage]", .error, "clearing the PIN failed", ["error": error.localizedDescription])
                 }
             }
             pinGatePassed = true
@@ -596,9 +736,75 @@ extension AppEnvironment {
         } catch let declined as PresenceDeclined {
             return declined.text
         } catch {
-            logger.log("[storage]", .warn, "biometric unlock failed", ["error": error.localizedDescription])
+            logger.log("[storage]", .warn, "system unlock failed", ["error": error.localizedDescription])
             return XMPPError.from(error).message
         }
+    }
+
+    /// Turn the app's PIN on, or change it, on an open store (Settings):
+    /// the PIN slot of each tier, bound to K1 and, on a split store, to K2,
+    /// which the system's prompt releases. Returns the error text, or nil.
+    func setPin(_ pin: String) async -> String? {
+        personUnlocking = true
+        defer { personUnlocking = false }
+        do {
+            let runtime = try xmppRuntime()
+            let info = try await runtime.api.storageLockInfo()
+            guard let deviceKey = try AppDeviceKey.load() else { throw XMPPError(.notFound, "No device key.") }
+            var presenceKey: Data?
+            if info.split {
+                let context = LAContext()
+                try await askForThePerson(context, policy: .deviceOwnerAuthentication)
+                presenceKey = try self.presenceKey(context, split: true)
+            }
+            try await runtime.api.storageSetPin(pin, deviceKey: deviceKey, mainDeviceKey: presenceKey)
+            pinChosen = true
+            PinAttempts().recordSuccess()
+            return nil
+        } catch let declined as PresenceDeclined {
+            return declined.text
+        } catch {
+            logger.log("[storage]", .error, "setting the PIN failed", ["error": error.localizedDescription])
+            return XMPPError.from(error).message
+        }
+    }
+
+    /// Turn the app's PIN off (Settings), once the system's prompt has
+    /// confirmed the person: the device's own lock is what opens the app
+    /// then. Not on a device without a passcode, where it is the only lock.
+    func clearPin() async -> String? {
+        personUnlocking = true
+        defer { personUnlocking = false }
+        do {
+            let runtime = try xmppRuntime()
+            guard presence.isAvailable() else {
+                return String(
+                    localized: "PinCode.onlyLock",
+                    defaultValue: "This device has no passcode, so the PIN is the only lock on your messages. Turn the passcode on in Settings first."
+                )
+            }
+            try await askForThePerson(LAContext(), policy: .deviceOwnerAuthentication)
+            try await runtime.api.storageClearPin()
+            pinChosen = false
+            return nil
+        } catch let declined as PresenceDeclined {
+            return declined.text
+        } catch {
+            logger.log("[storage]", .error, "clearing the PIN failed", ["error": error.localizedDescription])
+            return XMPPError.from(error).message
+        }
+    }
+
+    /// Whether the open store has the PIN slot the person chose.
+    func hasChosenPin() async -> Bool {
+        guard pinChosen, let info = try? await runtime?.api.storageLockInfo() else { return false }
+        return info.slots.contains("pin")
+    }
+
+    /// Face ID or Touch ID where the device has them, with the passcode
+    /// only behind the prompt's own fallback button; the passcode where not.
+    private var biometricsOrPasscode: LAPolicy {
+        presence.hasBiometrics() ? .deviceOwnerAuthenticationWithBiometrics : .deviceOwnerAuthentication
     }
 
     /// The one prompt of a person's unlock. Throws `PresenceDeclined` with
@@ -606,6 +812,9 @@ extension AppEnvironment {
     private func askForThePerson(_ context: LAContext, policy: LAPolicy) async throws {
         do {
             try await presence.authenticate(context, policy, Self.presenceReason)
+        } catch let refusal as LAError where refusal.code == .userFallback && policy == .deviceOwnerAuthenticationWithBiometrics {
+            // "Enter Passcode" on the biometric prompt: the passcode, then.
+            try await askForThePerson(context, policy: .deviceOwnerAuthentication)
         } catch {
             if let refusal = error as? LAError {
                 switch refusal.code {
@@ -615,7 +824,7 @@ extension AppEnvironment {
                 case .passcodeNotSet:
                     throw PresenceDeclined(text: String(
                         localized: "PinCode.presence.noPasscode",
-                        defaultValue: "Your messages open with Face ID, Touch ID or the iPhone passcode beside the PIN. Turn the passcode on in Settings."
+                        defaultValue: "Your messages open with Face ID, Touch ID or the passcode. Turn the passcode on in Settings."
                     ))
 
                 default:
@@ -771,7 +980,7 @@ extension AppEnvironment {
             try await runtime.api.storageDestroy()
             AppDeviceKey.reset()
             presence.reset()
-            AppPinPolicy.recordSuccess()
+            PinAttempts().recordSuccess()
             pinGatePassed = false
             accounts = []
             avatars.removeAll()
@@ -817,35 +1026,8 @@ extension AppEnvironment {
         return accounts
     }
 
-    func ensureAccountCanBeAdded(_ bareJID: BareJID) async throws {
-        let runtime = try xmppRuntime()
-        guard try await runtime.containsAccount(bareJID) == false else {
-            throw AccountManagementError.alreadyExists(bareJID)
-        }
-    }
-
-    /// Sign in: add and enable, wait for the first verdict. Throws the
-    /// backend's reason; the account is removed again on failure.
-    func login(_ bareJID: BareJID, password: String, websocketURL: String? = nil) async throws {
-        let runtime = try xmppRuntime()
-        try await runtime.login(bareJID, password: password, websocketURL: websocketURL)
-        await accountsDidChange(bareJID)
-    }
-
-    /// Sign in with a device-link code (`xmpp:…?login`); answers the JID.
-    func loginFromUri(_ uri: String) async throws -> BareJID {
-        let runtime = try xmppRuntime()
-        let jid = try await runtime.loginFromUri(uri)
-        await accountsDidChange(jid)
-        return jid
-    }
-
-    /// An account that just signed up or was handed over by a broker: stored
-    /// and enabled without waiting (a bad password comes back as an event).
-    func addAccount(_ bareJID: BareJID, password: String, websocketURL: String? = nil) async throws {
-        let runtime = try xmppRuntime()
-        try await ensureAccountCanBeAdded(bareJID)
-        await runtime.addAccount(bareJID, password: password, websocketURL: websocketURL)
+    /// A sign-in the new onboarding watched has connected: show the account.
+    func accountSignedIn(_ bareJID: BareJID) async {
         await accountsDidChange(bareJID)
     }
 
@@ -909,17 +1091,29 @@ extension AppEnvironment {
 
 // MARK: - Push notifications
 extension AppEnvironment {
+    /// The APNs token, at launch: it needs no permission. Showing
+    /// notifications is asked for once the chats show
+    /// (`requestNotificationAuthorization`).
     func bootstrapPushNotifications() async {
-        do {
-            let granted = try await UNUserNotificationCenter.current().requestAuthorization(
-                options: [.alert, .sound, .badge]
-            )
-            logger.log("[push]", .trace, "notification authorization completed", ["granted": String(granted)])
-        } catch {
-            logger.log("[push]", .error, "notification authorization failed", ["error": String(describing: error)])
-        }
+        #if os(iOS)
         UIApplication.shared.registerForRemoteNotifications()
+        #endif
         logger.log("[push]", .trace, "APNs registration requested")
+    }
+
+    /// Once a run, when the root first becomes the chats; the system asks
+    /// only the first time, after a sign-in rather than over the PIN setup.
+    func requestNotificationAuthorization() {
+        guard !notificationAuthorizationRequested else { return }
+        notificationAuthorizationRequested = true
+        Task {
+            do {
+                let granted = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
+                logger.log("[push]", .trace, "notification authorization completed", ["granted": String(granted)])
+            } catch {
+                logger.log("[push]", .error, "notification authorization failed", ["error": String(describing: error)])
+            }
+        }
     }
 
     func registerPushToken(_ token: Data) async {
@@ -928,9 +1122,6 @@ extension AppEnvironment {
             return
         }
         logger.log("[push]", .trace, "APNs token changed", ["token": tokenHex])
-        #if DEBUG
-            AppPushDiagnosticsStore.clearRegistration(.regular)
-        #endif
         regularPushTokenHex = tokenHex
         await syncPushRegistrations()
     }
@@ -941,9 +1132,6 @@ extension AppEnvironment {
             return
         }
         logger.log("[push]", .trace, "VoIP token changed", ["token": tokenHex])
-        #if DEBUG
-            AppPushDiagnosticsStore.clearRegistration(.voIP)
-        #endif
         voIPPushTokenHex = tokenHex
         await syncPushRegistrations()
     }
@@ -951,9 +1139,6 @@ extension AppEnvironment {
     func invalidateVoIPPushToken() async {
         guard let voIPPushTokenHex else { return }
         logger.log("[push]", .warn, "VoIP token invalidated", ["token": voIPPushTokenHex])
-        #if DEBUG
-            AppPushDiagnosticsStore.clearRegistration(.voIP)
-        #endif
         self.voIPPushTokenHex = nil
         await removePushTarget(voIPPushTokenHex)
     }
@@ -967,9 +1152,6 @@ extension AppEnvironment {
         }
 
         guard let encryptedEnvelope else {
-            #if DEBUG
-                AppPushDiagnosticsStore.recordVoIPDecrypt("missing envelope")
-            #endif
             logger.log("[push]", .error, "VoIP push missing encrypted envelope")
             await reportFailedIncomingVoIPPush()
             await prepareForIncomingVoIPPush()
@@ -979,9 +1161,6 @@ extension AppEnvironment {
         do {
             let payload = try AppPushEncryption.decryptPayload(encryptedEnvelope)
             guard case .call(let callPush) = payload else {
-                #if DEBUG
-                    AppPushDiagnosticsStore.recordVoIPDecrypt("wrong payload kind=\(payload)")
-                #endif
                 logger.log("[push]", .error, "summary payload received on VoIP push channel")
                 await reportFailedIncomingVoIPPush()
                 await prepareForIncomingVoIPPush()
@@ -989,13 +1168,7 @@ extension AppEnvironment {
             }
 
             let media = callPush.media.map(\.rawValue).sorted().joined(separator: ",")
-            #if DEBUG
-                AppPushDiagnosticsStore.recordVoIPDecrypt("success kind=call id=\(callPush.sessionID) media=\(media)")
-            #endif
             let reported = await calls.reportIncomingVoIPPush(callPush)
-            #if DEBUG
-                AppPushDiagnosticsStore.recordVoIPCallKit("\(reported ? "reported" : "rejected") id=\(callPush.sessionID)")
-            #endif
             logger.log(
                 "[push]",
                 .trace,
@@ -1006,9 +1179,6 @@ extension AppEnvironment {
                 await reportFailedIncomingVoIPPush(name: callPush.name ?? callPush.sender, video: callPush.media.contains(.video))
             }
         } catch {
-            #if DEBUG
-                AppPushDiagnosticsStore.recordVoIPDecrypt("failed error=\(error)")
-            #endif
             logger.log("[push]", .error, "VoIP push payload decryption or parsing failed", ["error": String(describing: error)])
             await reportFailedIncomingVoIPPush()
         }
@@ -1135,9 +1305,6 @@ extension AppEnvironment {
                 node: registration.token,
                 options: options
             )
-            #if DEBUG
-                AppPushDiagnosticsStore.recordRegistration(registration.isVoIP ? .voIP : .regular, account: account.rawValue, success: true)
-            #endif
             logger.log(
                 "[push]",
                 .trace,
@@ -1157,92 +1324,8 @@ extension AppEnvironment {
         for node in [regularPushTokenHex, voIPPushTokenHex].compactMap({ $0 }) {
             await runtime.api.pushRemoveTarget(account.rawValue, serviceJID: AppPushConfiguration.serviceJID, node: node)
         }
-        #if DEBUG
-            AppPushDiagnosticsStore.clearRegistration(.regular)
-            AppPushDiagnosticsStore.clearRegistration(.voIP)
-        #endif
     }
-
-    #if DEBUG
-        func pushDiagnosticsSnapshot() async -> AppPushDiagnosticsSnapshot {
-            let settings = await UNUserNotificationCenter.current().notificationSettings()
-            let stored = AppPushDiagnosticsStore.snapshot()
-            return AppPushDiagnosticsSnapshot(
-                apsEnvironment: "development",
-                authorization: Self.authorizationLabel(settings.authorizationStatus),
-                alerts: Self.notificationSettingLabel(settings.alertSetting),
-                sounds: Self.notificationSettingLabel(settings.soundSetting),
-                regularToken: Self.shortPushToken(regularPushTokenHex),
-                voIPToken: Self.shortPushToken(voIPPushTokenHex),
-                serviceJID: AppPushConfiguration.serviceJID,
-                pushModule: AppPushConfiguration.pushModule,
-                voipPushModule: AppPushConfiguration.voipPushModule,
-                regularCallPush: "<none> (normal-only)",
-                voIPCallPush: "exclusive (call-only)",
-                publicKeyFingerprint: (try? AppPushEncryption.publicKeyFingerprint()) ?? "unavailable",
-                regularRegistration: stored.regularRegistration,
-                voIPRegistration: stored.voIPRegistration,
-                regularPush: stored.regularPush,
-                regularDecrypt: stored.regularDecrypt,
-                voIPPush: stored.voIPPush,
-                voIPDecrypt: stored.voIPDecrypt,
-                voIPCallKit: stored.voIPCallKit,
-                voIPJMI: stored.voIPJMI
-            )
-        }
-
-        private static func shortPushToken(_ value: String?) -> String {
-            guard let value else { return "unavailable" }
-            guard value.count > 24 else { return value }
-            return "\(value.prefix(12))…\(value.suffix(8))"
-        }
-
-        private static func authorizationLabel(_ status: UNAuthorizationStatus) -> String {
-            switch status {
-            case .notDetermined: "not determined"
-            case .denied: "denied"
-            case .authorized: "authorized"
-            case .provisional: "provisional"
-            case .ephemeral: "ephemeral"
-            @unknown default: "unknown"
-            }
-        }
-
-        private static func notificationSettingLabel(_ setting: UNNotificationSetting) -> String {
-            switch setting {
-            case .notSupported: "not supported"
-            case .disabled: "disabled"
-            case .enabled: "enabled"
-            @unknown default: "unknown"
-            }
-        }
-    #endif
 }
-
-#if DEBUG
-    struct AppPushDiagnosticsSnapshot {
-        let apsEnvironment: String
-        let authorization: String
-        let alerts: String
-        let sounds: String
-        let regularToken: String
-        let voIPToken: String
-        let serviceJID: String
-        let pushModule: String
-        let voipPushModule: String
-        let regularCallPush: String
-        let voIPCallPush: String
-        let publicKeyFingerprint: String
-        let regularRegistration: String
-        let voIPRegistration: String
-        let regularPush: String
-        let regularDecrypt: String
-        let voIPPush: String
-        let voIPDecrypt: String
-        let voIPCallKit: String
-        let voIPJMI: String
-    }
-#endif
 
 // MARK: - Runtime events
 extension AppEnvironment {
@@ -1298,6 +1381,24 @@ extension AppEnvironment {
                 saveMuteMirror(mirror)
             }
 
+        #if os(macOS)
+        case .notify(let jid, _, let nick, let body, _, _, let silent):
+            // iOS hears of messages by push; the Mac app runs on, and says so itself.
+            if let account = event.account {
+                let chat = ChatEntry.stripJoin(jid)
+                let thread = AppPushThread.identifier(account: account.rawValue, chat: chat)
+                let isRoom = muteMirror.isRoom(chat)
+                let name = chatNames[thread].flatMap { $0.isEmpty ? nil : $0 } ?? (isRoom || nick.isEmpty ? String(chat.split(separator: "@").first ?? "") : nick)
+                MessageNotices.post(thread: thread, title: name, body: isRoom && !nick.isEmpty ? "\(nick): \(body)" : body, silent: silent)
+            }
+        #endif
+
+        case .messageOwnRead(let jid, _):
+            // The read point moved, here or on another device: that chat's notices go.
+            if let account = event.account {
+                Task { await ChatNotificationWithdrawal.withdraw(account: account, chat: ChatEntry.stripJoin(jid)) }
+            }
+
         case .certificateUntrusted(let certificate):
             noteUntrustedCertificate(certificate)
 
@@ -1312,6 +1413,7 @@ extension AppEnvironment {
     /// NOTIFY.md §2: the extension cannot ask the backend, so the app keeps
     /// the mute list in the app-group container, from every chat row it sees.
     private func noteMute(account: BareJID, entry: ChatEntry) {
+        chatNames[AppPushThread.identifier(account: account.rawValue, chat: entry.bareJID)] = entry.name
         var mirror = muteMirror
         mirror.set(account: account.rawValue, jid: entry.bareJID, until: entry.isMuted() ? entry.mutedUntil : nil)
         saveMuteMirror(mirror)
@@ -1321,8 +1423,9 @@ extension AppEnvironment {
     func noteMutes(account: BareJID, entries: [ChatEntry]) {
         var mirror = muteMirror
         mirror.accounts[account.rawValue.lowercased()] = nil
-        for entry in entries where entry.isMuted() {
-            mirror.set(account: account.rawValue, jid: entry.bareJID, until: entry.mutedUntil)
+        for entry in entries {
+            chatNames[AppPushThread.identifier(account: account.rawValue, chat: entry.bareJID)] = entry.name
+            if entry.isMuted() { mirror.set(account: account.rawValue, jid: entry.bareJID, until: entry.mutedUntil) }
         }
         mirror.setRooms(account: account.rawValue, entries.filter(\.isRoom).map(\.bareJID))
         saveMuteMirror(mirror)
@@ -1336,11 +1439,6 @@ extension AppEnvironment {
         } catch {
             logger.log("[notify]", .error, "mute mirror save failed", ["error": error.localizedDescription])
         }
-    }
-
-    /// Whether a chat is muted, as the app last saw it.
-    func isMuted(account: BareJID, jid: String) -> Bool {
-        muteMirror.isMuted(account: account.rawValue, jid: ChatEntry.stripJoin(jid))
     }
 }
 
@@ -1392,13 +1490,13 @@ extension AppEnvironment {
         finishAnsweredCertificate(certificate)
     }
 
-    /// "Ignore for 7 days": any failing certificate on the pending host, for a week.
+    /// "Ignore for 7 days": the certificate shown, on the pending host, for a week.
     func ignorePendingCertificate() async throws {
         guard let certificate = pendingCertificate else { return }
         if certificate.scope == .app {
-            _ = try await api().settingIgnoreCertificateErrors(host: certificate.host)
+            _ = try await api().settingIgnoreCertificateErrors(host: certificate.host, sha256: certificate.sha256)
         } else {
-            _ = try await api().accountIgnoreCertificateErrors(certificate.account, host: certificate.host)
+            _ = try await api().accountIgnoreCertificateErrors(certificate.account, host: certificate.host, sha256: certificate.sha256)
         }
         finishAnsweredCertificate(certificate)
     }
@@ -1426,10 +1524,14 @@ extension AppEnvironment {
             await relockAfterBackgroundWake()
             if let runtime, isStoreOpen {
                 await runtime.setApplicationActive(false)
+                // A Mac app hidden or minimised keeps running and keeps its
+                // accounts: messages and calls still come in.
+                #if os(iOS)
                 let activeAccount = calls?.activeAccount
                 if calls?.hasLiveCall != true || activeAccount != nil {
                     await runtime.suspendAccounts(excluding: activeAccount)
                 }
+                #endif
             }
 
         case .inactive:
@@ -1467,19 +1569,6 @@ extension AppEnvironment {
 
 // MARK: - Logs
 extension AppEnvironment {
-    func logChatError(operation: String, owner: BareJID, dialog: BareJID, error: any Error) {
-        var metadata = [
-            "dialog": dialog.rawValue,
-            "operation": operation,
-            "owner": owner.rawValue
-        ]
-        if let error = error as? XMPPError {
-            metadata["kind"] = String(describing: error.kind)
-        }
-        metadata["error"] = error.localizedDescription
-        logger.log("[chat]", .error, "operation failed", metadata, nil)
-    }
-
     private static func makeLogger() -> AppLogger {
         AppLogger()
     }

@@ -1,4 +1,3 @@
-import Foundation
 import Network
 
 struct NetworkPathState: Equatable, CustomStringConvertible {

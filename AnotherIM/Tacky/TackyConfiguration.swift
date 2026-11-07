@@ -1,5 +1,9 @@
 import Foundation
+#if os(iOS)
+#if os(iOS)
 import UIKit
+#endif
+#endif
 
 /// How the app starts the backend: the arguments every host passes
 /// (TACKY-MIGRATION.md §3, Phase 0 step 7) and where the profile lives.
@@ -24,13 +28,22 @@ import UIKit
 /// broker's token through `http request`). It is the taco's default; named
 /// so the app does not depend on that, since it has no HTTP client left.
 enum TackyConfiguration {
+    #if os(iOS)
     static let appName = "another-im-ios"
     static let clientName = "another.im (iOS)"
+    #else
+    static let appName = "another-im-macos"
+    static let clientName = "another.im (macOS)"
+    #endif
 
-    /// The XEP-0030 identity type the caps advertise: `phone` or `tablet`.
+    /// The XEP-0030 identity type the caps advertise: `phone`, `tablet` or `pc`.
     @MainActor
     static var clientForm: String {
+        #if os(iOS)
         UIDevice.current.userInterfaceIdiom == .pad ? "tablet" : "phone"
+        #else
+        "pc"
+        #endif
     }
 
     struct Directories: Sendable {

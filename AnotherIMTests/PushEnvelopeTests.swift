@@ -50,6 +50,14 @@ final class PushEnvelopeTests: XCTestCase {
         XCTAssertEqual(try AppPushEncryption.decryptPayload(seal(#"{"v":2,"kind":"wake","account":"ann@example.org"}"#, version: 2)), .wake)
     }
 
+    func testAReadPushNamesTheChatToWithdraw() throws {
+        XCTAssertEqual(
+            try AppPushEncryption.decryptPayload(seal(#"{"v":2,"kind":"read","account":"ann@example.org","chat":"bob@example.org"}"#, version: 2)),
+            .read(account: "ann@example.org", chat: "bob@example.org")
+        )
+        XCTAssertThrowsError(try AppPushEncryption.decryptPayload(seal(#"{"v":2,"kind":"read","account":"ann@x"}"#, version: 2)))
+    }
+
     func testAnEnvelopeUnderAnotherLabelOrForgedDoesNotOpen() throws {
         let json = #"{"v":2,"kind":"wake"}"#
         var bytes = try XCTUnwrap(Data(base64Encoded: seal(json)))
@@ -59,6 +67,23 @@ final class PushEnvelopeTests: XCTestCase {
         XCTAssertThrowsError(try AppPushEncryption.decryptPayload(seal(json, version: 3)))
     }
 
+    func testWhatIsNotAnEnvelopeOrHoldsNoSummaryIsRefused() throws {
+        XCTAssertThrowsError(try AppPushEncryption.decryptPayload("not base64")) {
+            XCTAssertEqual($0 as? AppPushEncryptionError, .invalidEnvelope)
+        }
+        XCTAssertThrowsError(try AppPushEncryption.decryptPayload(Data(repeating: 1, count: 60).base64EncodedString()), "shorter than its header") {
+            XCTAssertEqual($0 as? AppPushEncryptionError, .invalidEnvelope)
+        }
+        XCTAssertThrowsError(try AppPushEncryption.decryptPayload(seal("[1, 2]"))) {
+            XCTAssertEqual($0 as? AppPushEncryptionError, .invalidPayload, "JSON, but no kind")
+        }
+        XCTAssertThrowsError(try AppPushEncryption.decryptPayload(seal(#"{"kind":"call","chat":"bob@example.org"}"#))) {
+            XCTAssertEqual($0 as? AppPushEncryptionError, .invalidPayload, "a call with no session")
+        }
+        let quiet = try AppPushEncryption.decryptPayload(seal(#"{"kind":"message","chat":"bob@example.org","count":0,"name":"","nick":""}"#))
+        XCTAssertEqual(quiet, .summary(AppPushSummary(account: "", chat: "bob@example.org", name: nil, nick: nil, count: 1)), "at least one, and empty names are none")
+    }
+
     func testTheNoticeSaysWhoAndHowManyNeverWhat() {
         let contact = AppPushSummary(account: "ann@x", chat: "bob@x", name: "Bob", nick: nil, count: 1)
         XCTAssertEqual(AppPushTitle.title(for: contact, isRoom: { _ in false }), "Bob")
@@ -66,14 +91,23 @@ final class PushEnvelopeTests: XCTestCase {
         XCTAssertEqual(AppPushTitle.title(for: unnamed, isRoom: { _ in false }), "bob")
         let room = AppPushSummary(account: "ann@x", chat: "room@conf.x", name: "Team", nick: "carol", count: 2)
         XCTAssertEqual(AppPushTitle.title(for: room, isRoom: { _ in true }), "carol · Team")
-        XCTAssertEqual(AppPushTitle.body(count: 1), "1 new message")
-        XCTAssertEqual(AppPushTitle.body(count: 3), "3 new messages")
+        XCTAssertTrue(AppPushTitle.body(count: 3).contains("3"))
+        // The words are the device's language's: the English only where it is English.
+        if Bundle.main.preferredLocalizations.first == "en" {
+            XCTAssertEqual(AppPushTitle.body(count: 1), "1 new message")
+            XCTAssertEqual(AppPushTitle.body(count: 3), "3 new messages")
+        }
     }
 
     func testTheRegistrationAsksMod_apushForCallsOnlyOnPushKit() {
         XCTAssertEqual(AppPushConfiguration.registrationOptions(voIP: true, encryptionPublicKey: "K")["apushCalls"], "only")
         XCTAssertNil(AppPushConfiguration.registrationOptions(voIP: false, encryptionPublicKey: "K")["apushCalls"])
         XCTAssertEqual(AppPushConfiguration.registrationOptions(voIP: false, encryptionPublicKey: "K")["apushEncryptionPublicKey"], "K")
+    }
+
+    func testOnlyTheAPNsTokenAsksForReadPushes() {
+        XCTAssertEqual(AppPushConfiguration.registrationOptions(voIP: false, encryptionPublicKey: "K")["apushRead"], "1")
+        XCTAssertNil(AppPushConfiguration.registrationOptions(voIP: true, encryptionPublicKey: "K")["apushRead"])
     }
 
     func testTheModuleFollowsTheProfilesAPSEnvironment() {

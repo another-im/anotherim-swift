@@ -83,20 +83,6 @@ actor XMPPRuntime {
         }
     }
 
-    func stop() async {
-        guard started else { return }
-        started = false
-        await backend.stop()
-        pumpTask?.cancel()
-        pumpTask = nil
-        states.removeAll()
-        subscriptionRequests.removeAll()
-        for continuation in subscribers.values {
-            continuation.finish()
-        }
-        subscribers.removeAll()
-    }
-
     // MARK: - Events
 
     /// Every backend event from now on, folded into `XMPPEvent`, in order.
@@ -144,7 +130,7 @@ actor XMPPRuntime {
                 lastConnectionErrors[account] = XMPPError(.authenticationFailed, message.isEmpty ? "Sign-in failed." : message)
 
             case .connError(let message), .disconnected(let message):
-                lastConnectionErrors[account] = XMPPError(.connectionFailed, message.isEmpty ? "Connection failed." : message)
+                lastConnectionErrors[account] = XMPPError(.connectionFailed, message.isEmpty ? String(localized: "Connection failed.") : message)
 
             case .rosterSubscribe(let jidText, let type, let nick, _, let preauth):
                 noteSubscription(account: account, jidText: jidText, type: type, nick: nick, preauth: preauth)
@@ -185,10 +171,6 @@ actor XMPPRuntime {
         return .stopped
     }
 
-    func lastConnectionError(for account: BareJID) -> XMPPError? {
-        lastConnectionErrors[account]
-    }
-
     /// The open requests to see an account's presence, contact -> the nick
     /// they gave. The backend keeps no list of them and says each once per
     /// login, right after the unlock and before a screen may listen (BUG_84:
@@ -202,11 +184,6 @@ actor XMPPRuntime {
     /// elsewhere, as a roster item now `from` or `both` says.
     func forgetSubscriptionRequest(_ jid: BareJID, account: BareJID) {
         subscriptionRequests[account]?.removeValue(forKey: jid)
-    }
-
-    /// The accounts the session has reported a state for.
-    func activeAccounts() -> [BareJID] {
-        states.keys.sorted()
     }
 
     /// Ask every known account to repeat its `State` and `ConnError`, as a
@@ -232,22 +209,6 @@ actor XMPPRuntime {
         return out.sorted { $0.bareJID < $1.bareJID }
     }
 
-    func account(_ jid: BareJID) async throws -> AccountRecord? {
-        guard try await api.accountExists(jid.rawValue) else { return nil }
-        return AccountRecord(try await api.accountGet(jid.rawValue))
-    }
-
-    func containsAccount(_ jid: BareJID) async throws -> Bool {
-        try await api.accountExists(jid.rawValue)
-    }
-
-    /// Store and enable an account. A bad password is reported as
-    /// `conn AuthError` later; `login` is the version that waits for it.
-    func addAccount(_ jid: BareJID, password: String, websocketURL: String? = nil) async {
-        await api.accountAdd(jid.rawValue, password: password, websocketURL: websocketURL)
-        await api.accountEnable(jid.rawValue)
-    }
-
     func setAccountEnabled(_ enabled: Bool, for jid: BareJID) async {
         if enabled {
             await api.accountEnable(jid.rawValue)
@@ -263,131 +224,6 @@ actor XMPPRuntime {
         await api.accountRemove(jid.rawValue)
         states.removeValue(forKey: jid)
         lastConnectionErrors.removeValue(forKey: jid)
-    }
-
-    /// The outcome of a `login`.
-    enum LoginOutcome: Equatable, Sendable {
-        case connected
-    }
-
-    /// Add and enable an account and wait for the first verdict: `ready`, or
-    /// `conn AuthError` / `ConnError` / `Disconnected`. On failure the
-    /// account is removed again (the FFI crate's throwaway login client, as
-    /// `account add` + `enable` + a wait; TACKY-MIGRATION.md §3, Phase 2).
-    /// An account that already exists is refused before anything is sent.
-    func login(_ jid: BareJID, password: String, websocketURL: String? = nil, timeout: Duration = .seconds(45)) async throws {
-        if try await api.accountExists(jid.rawValue) {
-            throw XMPPError.alreadyExists(jid.rawValue)
-        }
-        let stream = events()
-        await addAccount(jid, password: password, websocketURL: websocketURL)
-        do {
-            try await waitForConnection(jid, stream: stream, timeout: timeout)
-        } catch {
-            await removeAccount(jid)
-            throw error
-        }
-    }
-
-    /// Sign in with the token an `xmpp:…?login` URI carries (the other side
-    /// of `account link_device`); answers the bare JID once connected.
-    ///
-    /// A link for an account this install already has is refused before
-    /// anything is sent, as `login` refuses one (review 2026-09-29, M2):
-    /// `account add_from_uri` writes the link's token over the existing row,
-    /// and a sign-in that then failed or timed out -- the account disabled,
-    /// a bad network -- removed the account, history and keys and all. A
-    /// link whose account cannot be read here is checked against the list
-    /// instead, and only an account this call created is removed again.
-    func loginFromUri(_ uri: String, timeout: Duration = .seconds(45)) async throws -> BareJID {
-        if let named = Self.accountInLoginUri(uri), try await api.accountExists(named.rawValue) {
-            throw XMPPError.alreadyExists(named.rawValue)
-        }
-        let before = Set(try await api.accountList().map { $0.lowercased() })
-        let stream = events()
-        let jidText = try await api.accountAddFromUri(uri)
-        let jid = try BareJID(jidText)
-        let created = !before.contains(jid.rawValue.lowercased())
-        await api.accountEnable(jid.rawValue)
-        do {
-            try await waitForConnection(jid, stream: stream, timeout: timeout)
-        } catch {
-            if created {
-                await removeAccount(jid)
-            }
-            throw error
-        }
-        return jid
-    }
-
-    /// The account an `xmpp:…?login` link names (account.tcl's `LoginUri
-    /// parse`, the address part only), or nil when it names none this can
-    /// read.
-    static func accountInLoginUri(_ uri: String) -> BareJID? {
-        var rest = uri.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let hash = rest.firstIndex(of: "#") {
-            rest = String(rest[..<hash])
-        }
-        guard rest.lowercased().hasPrefix("xmpp:") else { return nil }
-        rest = String(rest.dropFirst(5))
-        if rest.hasPrefix("//") {
-            let path = rest.dropFirst(2)
-            guard let slash = path.firstIndex(of: "/") else { return nil }
-            rest = String(path[path.index(after: slash)...])
-        }
-        let address = rest.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? ""
-        guard let decoded = address.removingPercentEncoding else { return nil }
-        let bare = decoded.split(separator: "/", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? ""
-        return try? BareJID(bare.lowercased())
-    }
-
-    /// Wait until the account is `ready`, or throw the error the session
-    /// reported. `stream` must have been opened before the trigger was sent.
-    func waitForConnection(_ jid: BareJID, stream: AsyncStream<XMPPEvent>? = nil, timeout: Duration = .seconds(45)) async throws {
-        if case .ready = state(for: jid) { return }
-        let events = stream ?? self.events()
-        let waiter = Task { () throws in
-            for await event in events {
-                guard event.account == jid else { continue }
-                // `account add` and `enable` are notifies: a refusal comes
-                // back as `error <MethodError>` for the account, and waiting
-                // out the whole timeout for it helped nobody (review
-                // 2026-09-29, L13).
-                if case .backendError(let message) = event.kind, event.raw.args["module"].stringValue == "account" {
-                    throw XMPPError(.invalidArgument, message)
-                }
-                switch event.kind {
-                case .connectionState(.ready):
-                    return
-
-                case .authError(let message):
-                    throw XMPPError(.authenticationFailed, message.isEmpty ? "Sign-in failed." : message)
-
-                case .connError(let message), .disconnected(let message):
-                    throw XMPPError(.connectionFailed, message.isEmpty ? "Connection failed." : message)
-
-                case .connectionState(.failed(let error)):
-                    throw error
-
-                default:
-                    continue
-                }
-            }
-            // A cancelled task's `for await` ends with nil rather than
-            // throwing, so the timeout is told apart from a stopped backend here.
-            try Task.checkCancellation()
-            throw XMPPError.notRunning
-        }
-        let timer = Task {
-            try await Task.sleep(for: timeout)
-            waiter.cancel()
-        }
-        defer { timer.cancel() }
-        do {
-            try await waiter.value
-        } catch is CancellationError {
-            throw XMPPError.timeout("Connecting to \(jid.domain)")
-        }
     }
 
     // MARK: - Application lifecycle (porting guide §O)

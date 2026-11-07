@@ -83,8 +83,14 @@ final class PinGateTests: XCTestCase {
 
         status.value = "unlocked"
         await env.refreshAppState()
-        XCTAssertEqual(Set(transport.calls("setting", "set").map { $0.args["key"].stringValue }),
-                       ["send_chat_states", "send_chat_markers", "messages_from_strangers"])
+        XCTAssertEqual(Set(transport.calls("setting", "set").map { $0.args["key"].stringValue }), [
+            "send_chat_states", "send_chat_markers", "messages_from_strangers", "calls_from_strangers", "otr_enabled", "link_previews",
+            "preserve_history", "file_transfer_p2p", "attachment_autofetch_max"
+        ])
+        let values = Dictionary(transport.calls("setting", "set").map { ($0.args["key"].stringValue, $0.args["value"].stringValue) }) { $1 }
+        XCTAssertEqual(values["preserve_history"], "0", "#19: nothing kept behind a correction, retraction or expiry")
+        XCTAssertEqual(values["file_transfer_p2p"], "0", "#17: no direct candidate of ours")
+        XCTAssertEqual(values["attachment_autofetch_max"], "0", "#17: no direct offer accepted by itself")
         XCTAssertEqual(transport.calls("conn", "resume").count, 1)
         XCTAssertEqual(transport.calls("conn", "set_active").last?.args["active"], .number(1))
         XCTAssertEqual(transport.calls("log", "set_level").count, 1)
@@ -111,7 +117,7 @@ final class PinGateTests: XCTestCase {
         let resetError = await env.resetStore()
         XCTAssertNil(resetError)
         XCTAssertEqual(transport.calls("storage", "destroy").count, 1)
-        XCTAssertEqual(env.rootState, .setupPin)
+        XCTAssertEqual(env.rootState, .setUp)
     }
 }
 
@@ -201,12 +207,16 @@ private final class TieredStore: @unchecked Sendable {
 private final class FakePresence {
     var key: Data?
     var available = true
+    var biometrics = false
     var refusal: Error?
+    /// The device will not make the key (the simulator with a passcode).
+    var cannotMake = false
     private(set) var prompts: [LAPolicy] = []
 
     var keys: PresenceKeys {
         PresenceKeys(
             isAvailable: { self.available },
+            hasBiometrics: { self.biometrics },
             isHardwareBacked: { false },
             authenticate: { _, policy, _ in
                 self.prompts.append(policy)
@@ -215,6 +225,7 @@ private final class FakePresence {
             load: { _ in self.key },
             loadOrCreate: { _ in
                 if let key = self.key { return key }
+                if self.cannotMake { throw CocoaError(.userCancelled) }
                 let made = Data(repeating: 0xA2, count: 32)
                 self.key = made
                 return made
@@ -236,10 +247,12 @@ final class TieredPinGateTests: XCTestCase {
         try await super.setUp()
         AppDeviceKey.reset()
         deviceKey = try AppDeviceKey.loadOrCreate()
+        UserDefaults.standard.removeObject(forKey: AppEnvironment.pinChosenKey)
     }
 
     override func tearDown() async throws {
         AppDeviceKey.reset()
+        UserDefaults.standard.removeObject(forKey: AppEnvironment.pinChosenKey)
         try await super.tearDown()
     }
 
@@ -371,7 +384,7 @@ final class TieredPinGateTests: XCTestCase {
     // The person unlocks while a call answered on the lock screen is on:
     // the main tier opens beside it, nothing is locked first (which would
     // drop the call), and "A call is on" is no longer the answer.
-    func testABiometricUnlockFromCallSendsBothDeviceKeysAndNoLock() async throws {
+    func testASystemUnlockFromCallSendsBothDeviceKeysAndNoLock() async throws {
         let store = TieredStore(status: "call", split: true)
         let presence = FakePresence()
         presence.key = Data(repeating: 0x42, count: 32)
@@ -380,9 +393,9 @@ final class TieredPinGateTests: XCTestCase {
         XCTAssertEqual(env.rootState, .locked)
         transport.clear()
 
-        let error = await env.unlockWithBiometrics()
+        let error = await env.unlockWithSystem()
         XCTAssertNil(error)
-        XCTAssertEqual(presence.prompts, [.deviceOwnerAuthenticationWithBiometrics])
+        XCTAssertEqual(presence.prompts, [.deviceOwnerAuthentication], "one sheet: Face ID with the passcode as fallback")
         XCTAssertEqual(transport.last("storage", "unlock")?.args, [
             "key": base64(deviceKey),
             "mainKey": base64(Data(repeating: 0x42, count: 32))
@@ -390,16 +403,36 @@ final class TieredPinGateTests: XCTestCase {
         XCTAssertEqual(transport.calls("storage", "lock").count, 0)
         XCTAssertEqual(transport.calls("storage", "split").count, 0)
         XCTAssertTrue(env.pinGatePassed)
-        XCTAssertEqual(transport.calls("setting", "set").count, 3, "the full sessions get the settings too")
+        XCTAssertEqual(transport.calls("setting", "set").count, 9, "the full sessions get the settings too")
     }
 
-    func testABiometricUnlockSplitsAnUnsplitStoreWithK2Alone() async throws {
+    // The PIN slot is bound to the device key; with that key gone (a
+    // restore, a wiped Keychain) no PIN opens the store, and the backend's
+    // refusal used to read as "Wrong PIN" and count as a miss.
+    func testAPinBoundToADeviceKeyThatIsGoneIsNoMissAndSendsNothing() async throws {
+        let store = TieredStore(status: "locked", split: true)
+        let presence = FakePresence()
+        presence.key = Data(repeating: 0x42, count: 32)
+        let (env, transport) = environment(store, presence)
+        await env.bootstrap()
+        AppDeviceKey.reset()
+        transport.clear()
+
+        guard case .notPresent(let text) = await env.unlock(pin: "135790") else {
+            return XCTFail("a lost device key is not a wrong PIN")
+        }
+        XCTAssertFalse(text.isEmpty)
+        XCTAssertEqual(transport.calls("storage", "unlock").count, 0)
+        XCTAssertEqual(env.rootState, .locked)
+    }
+
+    func testASystemUnlockSplitsAnUnsplitStoreWithK2Alone() async throws {
         let store = TieredStore(status: "locked", split: false)
         let presence = FakePresence()
         let (env, transport) = environment(store, presence)
         await env.bootstrap()
 
-        let error = await env.unlockWithBiometrics()
+        let error = await env.unlockWithSystem()
         XCTAssertNil(error)
         let made = try XCTUnwrap(presence.key)
         XCTAssertEqual(transport.last("storage", "unlock")?.args, ["key": base64(deviceKey), "mainKey": base64(made)])
@@ -460,7 +493,7 @@ final class TieredPinGateTests: XCTestCase {
         let presence = FakePresence()
         let (env, transport) = environment(store, presence)
         await env.bootstrap()
-        XCTAssertEqual(env.rootState, .setupPin)
+        XCTAssertEqual(env.rootState, .setUp)
 
         let error = await env.setupPin("135790")
         XCTAssertNil(error)
@@ -473,5 +506,186 @@ final class TieredPinGateTests: XCTestCase {
             "pin": "135790", "deviceKey": base64(deviceKey), "mainDeviceKey": base64(made)
         ])
         XCTAssertEqual(transport.last("storage", "set_device_key")?.args, ["key": base64(deviceKey), "mainKey": base64(made)])
+    }
+
+    // The person confirmed, but the device would not make K2: the store is
+    // set up in one tier, as at the unlock of an unsplit store, where it
+    // used to fail the setup and leave no way in.
+    func testAPresenceKeyTheDeviceWillNotMakeLeavesTheNewStoreOneTier() async throws {
+        let store = TieredStore(status: "plaintext", split: false)
+        let presence = FakePresence()
+        presence.cannotMake = true
+        let (env, transport) = environment(store, presence)
+        await env.bootstrap()
+
+        let error = await env.setupPin("135790")
+        XCTAssertNil(error)
+        let order = transport.sentMethods.filter { $0.hasPrefix("storage ") && $0 != "storage status" && $0 != "storage info" }
+        XCTAssertEqual(order, ["storage encrypt", "storage set_pin", "storage set_device_key", "storage set_autolock"])
+        XCTAssertTrue(env.pinGatePassed)
+    }
+
+    // A plaintext store is one before its PIN: a fresh install, or what
+    // `storage destroy` leaves, where libtacky has not built the log,
+    // setting and account modules again (a frame for them was a bgerror).
+    // Nothing goes to them then; the PIN setup opens the store, and the
+    // settings go out there, where they were missed until the next start.
+    func testNothingGoesToAPlaintextStoreAndTheSetupSendsTheSettings() async throws {
+        let store = TieredStore(status: "plaintext", split: false)
+        let presence = FakePresence()
+        let (env, transport) = environment(store, presence)
+        await env.bootstrap()
+        await env.handleScenePhase(.active)
+        XCTAssertEqual(env.rootState, .setUp)
+        XCTAssertEqual(transport.calls("setting", "set").count, 0)
+        XCTAssertEqual(transport.calls("log", "set_level").count, 0)
+        XCTAssertEqual(transport.calls("conn", "resume").count, 0)
+
+        let error = await env.setupPin("135790")
+        XCTAssertNil(error)
+        XCTAssertEqual(transport.calls("setting", "set").count, 9)
+    }
+
+    // The passcode sheet sends the app inactive and back; the "back to the
+    // front" relock is for a store a wake opened, and it locked the store
+    // the setup had just encrypted, between set_pin and set_device_key.
+    func testComingBackFromThePasscodeSheetDoesNotLockTheStoreBeingSetUp() async throws {
+        let store = TieredStore(status: "plaintext", split: false)
+        let presence = FakePresence()
+        let (env, transport) = environment(store, presence)
+        let answer = transport.onSend
+        transport.onSend = { [weak transport] frame in
+            guard frame.module == "storage", frame.method == "set_pin", let token = frame.token else {
+                answer?(frame)
+                return
+            }
+            Task { @MainActor in
+                await env.handleScenePhase(.active)
+                transport?.answer(token, "")
+            }
+        }
+        await env.bootstrap()
+
+        let error = await env.setupPin("135790")
+        XCTAssertNil(error)
+        XCTAssertEqual(transport.calls("storage", "lock").count, 0)
+        XCTAssertEqual(store.status, "unlocked")
+    }
+
+    // MARK: The PIN is optional (2026-11-03)
+
+    func testANewStoreGoesUnderTheDeviceKeysBehindOnePromptAndNoPin() async throws {
+        let store = TieredStore(status: "plaintext", split: false)
+        let presence = FakePresence()
+        let (env, transport) = environment(store, presence)
+        await env.bootstrap()
+        XCTAssertEqual(env.rootState, .setUp)
+
+        let error = await env.setUpStore(pin: nil)
+        XCTAssertNil(error)
+        let made = try XCTUnwrap(presence.key)
+        XCTAssertEqual(presence.prompts, [.deviceOwnerAuthentication])
+        let order = transport.sentMethods.filter { $0.hasPrefix("storage ") && $0 != "storage status" && $0 != "storage info" }
+        XCTAssertEqual(order, ["storage encrypt", "storage split", "storage set_autolock"])
+        XCTAssertEqual(transport.last("storage", "encrypt")?.args, ["key": base64(deviceKey)])
+        XCTAssertEqual(transport.last("storage", "split")?.args, ["mainKey": base64(made)])
+        XCTAssertTrue(env.pinGatePassed)
+        XCTAssertEqual(transport.calls("setting", "set").count, 9)
+    }
+
+    func testWithoutAPasscodeTheNewStoreIsUnderK1AloneAndNobodyIsAsked() async throws {
+        let store = TieredStore(status: "plaintext", split: false)
+        let presence = FakePresence()
+        presence.available = false
+        let (env, transport) = environment(store, presence)
+        await env.bootstrap()
+
+        let error = await env.setUpStore(pin: nil)
+        XCTAssertNil(error)
+        XCTAssertTrue(presence.prompts.isEmpty)
+        let order = transport.sentMethods.filter { $0.hasPrefix("storage ") && $0 != "storage status" && $0 != "storage info" }
+        XCTAssertEqual(order, ["storage encrypt", "storage set_autolock"])
+    }
+
+    func testACancelledSetupPromptEncryptsNothing() async throws {
+        let store = TieredStore(status: "plaintext", split: false)
+        let presence = FakePresence()
+        presence.refusal = LAError(.userCancel)
+        let (env, transport) = environment(store, presence)
+        await env.bootstrap()
+
+        let error = await env.setUpStore(pin: nil)
+        XCTAssertEqual(error, "")
+        XCTAssertEqual(transport.calls("storage", "encrypt").count, 0)
+        XCTAssertFalse(env.pinGatePassed)
+    }
+
+    // The PIN every install had to make before is nobody's choice: the
+    // lock screen asks for the system's prompt alone, and the slot goes.
+    func testThePinOfBeforeIsNotAskedForAndIsClearedAtTheFirstUnlock() async throws {
+        let store = TieredStore(status: "locked", split: true)
+        let presence = FakePresence()
+        presence.key = Data(repeating: 0x42, count: 32)
+        let (env, transport) = environment(store, presence)
+        await env.bootstrap()
+        XCTAssertFalse(env.unlockNeedsPin)
+
+        let error = await env.unlockWithSystem()
+        XCTAssertNil(error)
+        XCTAssertEqual(transport.calls("storage", "clear_pin").count, 1)
+        let order = transport.sentMethods.filter { $0 == "storage unlock" || $0 == "storage clear_pin" }
+        XCTAssertEqual(order, ["storage unlock", "storage clear_pin"])
+    }
+
+    func testAChosenPinIsAskedForAndKept() async throws {
+        UserDefaults.standard.set(true, forKey: AppEnvironment.pinChosenKey)
+        let store = TieredStore(status: "locked", split: true)
+        let presence = FakePresence()
+        presence.key = Data(repeating: 0x42, count: 32)
+        presence.biometrics = true
+        let (env, transport) = environment(store, presence)
+        await env.bootstrap()
+        XCTAssertTrue(env.unlockNeedsPin)
+
+        let result = await env.unlock(pin: "135790")
+        XCTAssertEqual(result, .opened)
+        XCTAssertEqual(presence.prompts, [.deviceOwnerAuthenticationWithBiometrics], "Face ID without the passcode sheet, then the PIN")
+        XCTAssertEqual(transport.calls("storage", "clear_pin").count, 0)
+    }
+
+    func testTurningThePinOnBindsItToBothTiersAfterThePrompt() async throws {
+        let store = TieredStore(status: "unlocked", split: true, mainPinSlot: false)
+        let presence = FakePresence()
+        presence.key = Data(repeating: 0x42, count: 32)
+        let (env, transport) = environment(store, presence)
+        await env.bootstrap()
+
+        let error = await env.setPin("135790")
+        XCTAssertNil(error)
+        XCTAssertEqual(presence.prompts, [.deviceOwnerAuthentication])
+        XCTAssertEqual(transport.last("storage", "set_pin")?.args, [
+            "pin": "135790", "deviceKey": base64(deviceKey), "mainDeviceKey": base64(Data(repeating: 0x42, count: 32))
+        ])
+        XCTAssertTrue(UserDefaults.standard.bool(forKey: AppEnvironment.pinChosenKey))
+    }
+
+    func testTurningThePinOffAsksThePersonFirst() async throws {
+        UserDefaults.standard.set(true, forKey: AppEnvironment.pinChosenKey)
+        let store = TieredStore(status: "unlocked", split: true)
+        let presence = FakePresence()
+        presence.key = Data(repeating: 0x42, count: 32)
+        presence.refusal = LAError(.userCancel)
+        let (env, transport) = environment(store, presence)
+        await env.bootstrap()
+
+        let cancelled = await env.clearPin()
+        XCTAssertEqual(cancelled, "")
+        XCTAssertEqual(transport.calls("storage", "clear_pin").count, 0)
+
+        presence.refusal = nil
+        let error = await env.clearPin()
+        XCTAssertNil(error)
+        XCTAssertEqual(transport.calls("storage", "clear_pin").count, 1)
+        XCTAssertFalse(UserDefaults.standard.bool(forKey: AppEnvironment.pinChosenKey))
     }
 }

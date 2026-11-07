@@ -168,15 +168,6 @@ final class RoomEventTests: XCTestCase {
         XCTAssertEqual(call("VideoPreview", ["jid": "call@conf.x", "id": "v"]), .videoPreview(room: "call@conf.x", chat: "", id: "v", name: ""))
     }
 
-    func testGroupCallConcernsTheCallsRoomOrItsChat() {
-        let changed = GroupCallEvent.changed(room: "call@conf.x", chat: "room@conf.x", active: true, count: 1, joined: false)
-        XCTAssertTrue(changed.concerns(chat: "room@conf.x?join"))
-        XCTAssertTrue(changed.concerns(chat: "Call@conf.x"))
-        XCTAssertFalse(changed.concerns(chat: "other@conf.x"))
-        XCTAssertTrue(GroupCallEvent.startFailed(chat: "room@conf.x", reason: "").concerns(chat: "room@conf.x"))
-        XCTAssertFalse(GroupCallEvent.peerLeft(room: "call@conf.x", nick: "", peer: "", sid: "", reason: "").concerns(chat: "room@conf.x"), "a leg only names the call's room")
-    }
-
     func testMessageFieldsRoomsNeed() {
         XCTAssertEqual(
             kind("message", "Retracted", ["jid": "room@conf.x?join", "timestamp": 5, "moderated_by": "room@conf.x/mod", "reason": "spam"]),
@@ -221,38 +212,22 @@ final class RoomEventTests: XCTestCase {
         XCTAssertFalse(ChatEntry(["jid": "a@b"]).isRoom)
     }
 
-    func testMessageReadsMentionsOccupantIDAndInvites() throws {
+    func testMessageReadsMentionsAndOccupantID() {
         let message = TackyMessage([
             "timestamp": 10, "occupant_id": "occ", "mentions": [["begin": 0, "end": 3, "uri": "xmpp:r@c/ann"]],
             "content": ["type": "invite", "body": "Join us", "room": "r@c", "inviter": "a@b", "reason": "pls", "state": "declined"]
         ])
         XCTAssertEqual(message.occupantID, "occ")
         XCTAssertEqual(message.mentions.first?.uri, "xmpp:r@c/ann")
-        let invite = try XCTUnwrap(message.invite)
-        XCTAssertEqual(invite, TackyRoomInvite(TackyMessageContent(["room": "r@c", "inviter": "a@b", "reason": "pls", "state": "declined"])))
-        XCTAssertEqual(invite.state, .declined)
         XCTAssertEqual(message.body, "Join us", "the invitation text is the preview")
-        XCTAssertNil(message.callInvite)
-        XCTAssertEqual(TackyRoomInvite(TackyMessageContent(["state": "weird"])).state, .pending)
-    }
-
-    func testCallInvites() throws {
-        let row = TackyMessage(["timestamp": 1, "content": ["type": "call_invite", "room": "c@conf", "video": true, "state": "pending", "active": false, "live": true]])
-        let invite = try XCTUnwrap(row.callInvite)
-        XCTAssertTrue(invite.video)
-        XCTAssertEqual(invite.live, true)
-        XCTAssertTrue(invite.isJoinable)
-        XCTAssertFalse(TackyCallInvite(TackyMessageContent(["state": "declined"])).isJoinable)
-        XCTAssertFalse(TackyCallInvite(TackyMessageContent(["state": "pending", "live": false])).isJoinable, "the call ended")
-        XCTAssertTrue(TackyCallInvite(TackyMessageContent(["state": "pending"])).isJoinable, "unknown liveness: offer it")
-        XCTAssertFalse(TackyCallInvite(TackyMessageContent(["state": "joined", "active": true])).isJoinable, "already in")
-        XCTAssertEqual(TackyCallInvite(TackyMessageContent(["state": "ended"])).state, .other)
-        XCTAssertNil(TackyMessage(["timestamp": 1, "retracted": true, "content": ["type": "call_invite"]]).callInvite)
     }
 
     func testContentKindsAndTheReasonField() {
-        XCTAssertEqual(TackyMessageContent(["type": "location", "body": "Here"]).type, .other)
-        XCTAssertEqual(TackyMessage(["timestamp": 1, "content": ["type": "location", "body": "Here"]]).body, "Here", "unknown kinds keep their text")
+        XCTAssertEqual(TackyMessageContent(["type": "service", "body": "Here"]).type, .other)
+        XCTAssertEqual(TackyMessage(["timestamp": 1, "content": ["type": "service", "body": "Here"]]).body, "Here", "unknown kinds keep their text")
+        let place = TackyMessageContent(["type": "location", "lat": 49.5, "lon": "18.25", "name": "Hut"])
+        XCTAssertEqual([place.latitude, place.longitude], [49.5, 18.25])
+        XCTAssertEqual(TackyMessageContent(["type": "contact", "jid": "bob@x", "tel": ["+1"]]).phones, ["+1"])
         XCTAssertEqual(TackyMessageContent([:]).type, .text)
         XCTAssertEqual(TackyMessageContent(["type": "call", "reason": "busy"]).reason, "busy")
         XCTAssertEqual(TackyMessage(["timestamp": 1, "content": ["type": "call", "state": "missed"]]).body, "")

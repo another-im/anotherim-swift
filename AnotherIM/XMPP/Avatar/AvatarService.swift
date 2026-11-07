@@ -1,6 +1,13 @@
 import Foundation
-import SwiftUI
+import ImageIO
+import UniformTypeIdentifiers
+#if canImport(UIKit)
 import UIKit
+typealias PlatformImage = UIImage
+#else
+import AppKit
+typealias PlatformImage = NSImage
+#endif
 
 /// The avatar layer: the Qt client's `AvatarController` and the JS client's
 /// `state/avatars.ts`, rule for rule (porting guide I1).
@@ -27,7 +34,7 @@ final class AvatarService: ObservableObject {
         let jid: BareJID
     }
 
-    @Published private var images: [Key: UIImage] = [:]
+    @Published private var images: [Key: PlatformImage] = [:]
     @Published private var hashes: [Key: String] = [:]
     @Published private var updatingAccounts = Set<BareJID>()
     @Published private(set) var progressMessages: [BareJID: String] = [:]
@@ -36,7 +43,7 @@ final class AvatarService: ObservableObject {
     private let logger: AppLogger
     private var eventTask: Task<Void, Never>?
     private var visible = Set<Key>()
-    private var byHash: [String: UIImage] = [:]
+    private var byHash: [String: PlatformImage] = [:]
     private var fetches: [String: Task<Data?, Never>] = [:]
 
     init(runtime: XMPPRuntime?, logger: AppLogger) {
@@ -75,52 +82,28 @@ final class AvatarService: ObservableObject {
         await runtime.api.avatarVisible(account.rawValue, jid: jid.rawValue)
     }
 
-    func iconType(for jid: BareJID, account: BareJID) -> SharedListRowIconType {
-        guard let image = images[Key(account: account, jid: jid)] else {
-            return .charCircle(jid)
-        }
-        return .image(Image(uiImage: image), .clear)
+    /// The picture's bytes as published, from the disk cache.
+    func imageData(for jid: BareJID, account: BareJID) -> Data? {
+        hashes[Key(account: account, jid: jid)].flatMap { Self.readCache(hash: $0) }
     }
 
-    func image(for jid: BareJID, account: BareJID) -> UIImage? {
+    func image(for jid: BareJID, account: BareJID) -> PlatformImage? {
         images[Key(account: account, jid: jid)]
-    }
-
-    /// Whether a picture is on record: the hash is the truth, so the answer
-    /// does not blink while the bytes are fetched.
-    func hasAvatar(for jid: BareJID, account: BareJID) -> Bool {
-        hashes[Key(account: account, jid: jid)] != nil
-    }
-
-    func isUpdating(_ account: BareJID) -> Bool {
-        updatingAccounts.contains(account)
-    }
-
-    /// The last `avatar Progress` line for the account, while a publish is out.
-    func progressMessage(for account: BareJID) -> String? {
-        progressMessages[account]
-    }
-
-    /// Ask the server again, ignoring the cached hash ("Refresh avatar").
-    func refresh(_ jid: BareJID, account: BareJID) async {
-        guard let runtime else { return }
-        visible.insert(Key(account: account, jid: jid))
-        await runtime.api.avatarRefresh(account.rawValue, jid: jid.rawValue)
     }
 
     // MARK: - Publishing (own picture)
 
-    /// Centre-crop to 128×128, encode as PNG and publish (XEP-0084). The
-    /// new picture arrives as an ordinary `Update`; there is no other
-    /// confirmation.
-    func publishAvatar(_ image: UIImage, account: BareJID) async throws {
+    /// Centre-crop the picture's bytes (what a photo picker hands over) to
+    /// 128×128, encode as PNG and publish (XEP-0084). The new picture
+    /// arrives as an ordinary `Update`; there is no other confirmation.
+    func publish(_ sourceData: Data, account: BareJID) async throws {
         guard let runtime else { throw XMPPError.notRunning }
         guard updatingAccounts.insert(account).inserted else {
             throw XMPPError(.internalError, "An avatar update is already running.")
         }
         defer { updatingAccounts.remove(account) }
 
-        guard let png = Self.encode(image, edge: Self.publishEdge) else {
+        guard let png = Self.encode(sourceData, edge: Self.publishEdge) else {
             throw XMPPError.invalidArgument("The picture could not be read.")
         }
         progressMessages.removeValue(forKey: account)
@@ -155,18 +138,6 @@ final class AvatarService: ObservableObject {
         hashes.removeValue(forKey: key)
         images.removeValue(forKey: key)
         progressMessages.removeValue(forKey: account)
-    }
-
-    /// The bytes a photo picker hands over; the same as `publishAvatar`.
-    func publish(_ sourceData: Data, account: BareJID) async throws {
-        guard let image = UIImage(data: sourceData) else {
-            throw XMPPError.invalidArgument("The picture could not be read.")
-        }
-        try await publishAvatar(image, account: account)
-    }
-
-    func clear(account: BareJID) async throws {
-        try await clearAvatar(account: account)
     }
 
     // MARK: - Forgetting
@@ -269,7 +240,7 @@ private extension AvatarService {
     func finishFetch(hash: String, data: Data?) {
         fetches.removeValue(forKey: hash)
         guard let data else { return }
-        guard let image = UIImage(data: data) else {
+        guard let image = PlatformImage(data: data) else {
             logger.log("[avatar]", .warn, "undecodable avatar", ["hash": hash, "type": Self.sniff(data)])
             return
         }
@@ -281,30 +252,40 @@ private extension AvatarService {
 }
 
 // MARK: - Encoding and the disk cache
-private extension AvatarService {
+extension AvatarService {
     /// The published shape: a centre crop scaled to `edge` × `edge`, PNG,
     /// drawn with the picture's orientation applied.
-    static func encode(_ image: UIImage, edge: Int) -> Data? {
-        let width = image.size.width
-        let height = image.size.height
+    nonisolated static func encode(_ sourceData: Data, edge: Int) -> Data? {
+        let options = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true
+        ] as CFDictionary
+        guard edge > 0, let source = CGImageSourceCreateWithData(sourceData as CFData, nil) else { return nil }
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options) else { return nil }
+        let width = CGFloat(image.width)
+        let height = CGFloat(image.height)
         let side = min(width, height)
-        guard side > 0, edge > 0 else { return nil }
-
+        let context = CGContext(
+            data: nil, width: edge, height: edge, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        )
+        guard side > 0, let context else { return nil }
         let scale = CGFloat(edge) / side
-        let origin = CGPoint(x: (width - side) / 2, y: (height - side) / 2)
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        format.opaque = false
-        let renderer = UIGraphicsImageRenderer(size: CGSize(width: edge, height: edge), format: format)
-        let output = renderer.image { _ in
-            image.draw(in: CGRect(
-                x: -origin.x * scale,
-                y: -origin.y * scale,
-                width: width * scale,
-                height: height * scale
-            ))
+        context.interpolationQuality = .high
+        context.draw(image, in: CGRect(
+            x: -(width - side) / 2 * scale,
+            y: -(height - side) / 2 * scale,
+            width: width * scale,
+            height: height * scale
+        ))
+        guard let output = context.makeImage() else { return nil }
+        let png = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(png, UTType.png.identifier as CFString, 1, nil) else {
+            return nil
         }
-        return output.pngData()
+        CGImageDestinationAddImage(destination, output, nil)
+        return CGImageDestinationFinalize(destination) ? png as Data : nil
     }
 
     /// The image type by its magic, for the log when a decode fails; the

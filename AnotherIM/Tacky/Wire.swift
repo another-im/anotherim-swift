@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 // The rows the backend sends, read off `JSONValue`s. The field names are the
 // wire's, transcribed from tackywire's typed table (`-types`, `-schemas`)
@@ -326,10 +327,17 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
     let mentionsMe: Bool
     let styled: JSONValue
     let raw: JSONValue
+    /// Which reading of the wire this is: a copy of the same one has the
+    /// same, and every field is a `let`, so equal revisions are equal rows
+    /// without a field compared (`==`).
+    private let revision: UInt64
 
     var id: Int64 { timestamp }
 
+    private static let revisions = Atomic<UInt64>(0)
+
     init(_ value: JSONValue) {
+        revision = Self.revisions.add(1, ordering: .relaxed).newValue
         timestamp = value["timestamp"].int64Value
         newTimestamp = value["newtimestamp"].int64Value
         isOutgoing = value["is_outgoing"].boolValue
@@ -451,9 +459,12 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
     /// `styled`) they were read from: the chat list's diff compares the rows
     /// on every change, and walking both JSON trees of every row made that
     /// the costliest thing an event did. The two fields drawn from `raw`
-    /// alone are compared on their own.
+    /// alone are compared on their own. Two copies of one reading are equal
+    /// at once.
     static func == (lhs: TackyMessage, rhs: TackyMessage) -> Bool {
-        lhs.timestamp == rhs.timestamp && lhs.newTimestamp == rhs.newTimestamp && lhs.isOutgoing == rhs.isOutgoing
+        // A row the window still holds as it was read: the diff's common case.
+        if lhs.revision == rhs.revision { return true }
+        return lhs.timestamp == rhs.timestamp && lhs.newTimestamp == rhs.newTimestamp && lhs.isOutgoing == rhs.isOutgoing
             && lhs.edited == rhs.edited && lhs.editedTimestamp == rhs.editedTimestamp && lhs.retracted == rhs.retracted
             && lhs.hasHistory == rhs.hasHistory && lhs.replyToTimestamp == rhs.replyToTimestamp
             && lhs.serverStatus == rhs.serverStatus && lhs.remoteStatus == rhs.remoteStatus && lhs.failReason == rhs.failReason

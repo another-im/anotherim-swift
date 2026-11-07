@@ -441,9 +441,11 @@ private extension ChatsListViewModel {
         let generation = accountScopeGeneration
         nameTasks[owner] = Task { [weak self] in
             await self?.resolveNames(for: owner, runtime: runtime, generation: generation)
-            guard let self else { return }
+            // A cancelled run was taken off `nameTasks` by whoever cancelled
+            // it (`stop`, `pruneOwners`), and a newer run may hold its place.
+            guard let self, !Task.isCancelled else { return }
             nameTasks[owner] = nil
-            if namesAgain.remove(owner) != nil, !Task.isCancelled {
+            if namesAgain.remove(owner) != nil {
                 resolveNamesSoon(for: owner, runtime: runtime)
             }
         }

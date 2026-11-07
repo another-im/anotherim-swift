@@ -35,6 +35,28 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         )
     }
 
+    /// A background push. The only one acted on is a read push (apushd sends
+    /// it as a silent `background` push with the sealed summary; `apushKind`
+    /// is read too should it come in the clear): the chat was read or
+    /// answered on another device, so its delivered notices are withdrawn.
+    /// A wake has nothing to show and needs nothing here.
+    func application(
+        _: UIApplication,
+        didReceiveRemoteNotification userInfo: [AnyHashable: Any]
+    ) async -> UIBackgroundFetchResult {
+        guard let envelope = userInfo["apushEncrypted"] as? String,
+              case .read(let account, let chat) = try? AppPushEncryption.decryptPayload(envelope)
+        else {
+            if userInfo["apushKind"] as? String == "read" {
+                logger.log("[push]", .warn, "read push whose envelope names no chat")
+            }
+            return .noData
+        }
+        logger.log("[push]", .trace, "read push", ["chat": AppPushThread.bareJID(chat)])
+        await AppPushReadWithdrawal.withdraw(account: account, chat: chat)
+        return .newData
+    }
+
     private func configureVoIPPushRegistry() {
         guard voIPPushRegistry == nil else { return }
 
@@ -86,5 +108,21 @@ extension AppDelegate: @preconcurrency PKPushRegistryDelegate {
         await env.handleIncomingVoIPPush(
             payload.dictionaryPayload["apushEncrypted"] as? String
         )
+    }
+}
+
+/// Takes a chat's delivered notices off the lock screen on a read push, by
+/// the thread the notification service extension filed them under
+/// (`AppPushThread`), as ChatNotificationWithdrawal does when the chat's
+/// read point moves in the app.
+enum AppPushReadWithdrawal {
+    static func withdraw(account: String, chat: String) async {
+        let thread = AppPushThread.identifier(account: account, chat: chat)
+        let center = UNUserNotificationCenter.current()
+        let withdrawn = await center.deliveredNotifications()
+            .filter { $0.request.content.threadIdentifier == thread }
+            .map(\.request.identifier)
+        guard !withdrawn.isEmpty else { return }
+        center.removeDeliveredNotifications(withIdentifiers: withdrawn)
     }
 }

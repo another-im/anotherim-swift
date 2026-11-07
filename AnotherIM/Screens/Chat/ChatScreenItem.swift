@@ -1,4 +1,3 @@
-import ChatLayout
 import Foundation
 
 // MARK: - Item
@@ -48,17 +47,21 @@ enum ChatScreenItem: Identifiable, Equatable, Sendable {
     }
 }
 
-extension ChatScreenItem: ScrollEngineItemAlignment {
-    /// Every row spans the list; the row's own layout puts its bubble at
-    /// the side it belongs. ChatLayout keeps a `.leading`/`.trailing`
-    /// item's width from its first measurement until its height changes,
-    /// and the first one happens before the list is in a window, at a
-    /// width that is not the screen's: an own row measured wider than a
-    /// narrow phone was then hung off its right edge, with the bubble
-    /// drawn from the left edge. A `.fullWidth` row is as wide as the
-    /// list is now, whatever was measured.
-    var alignment: ChatItemAlignment {
-        .fullWidth
+extension ChatScreenItem: ScrollEngineRow {
+    /// Rows of a kind are about one height until measured: a day separator
+    /// is always the same, a message is as tall as the ones before it.
+    var estimateClass: Int {
+        switch self {
+        case .message: return 0
+        case .daySeparator: return 1
+        case .notice: return 2
+        case .unreadableRun: return 3
+        }
+    }
+
+    var isPassedOver: Bool {
+        if case .daySeparator = self { return true }
+        return false
     }
 }
 

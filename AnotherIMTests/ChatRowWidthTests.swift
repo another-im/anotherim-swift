@@ -3,11 +3,10 @@ import XCTest
 @testable import AnotherIM
 
 /// The chat list's rows are as wide as the list, and their heights are
-/// measured at that width. ChatLayout keeps a row's size from its first
-/// measurement, which happens before the list is in a window, at a width
-/// that is not the screen's: a long own message was then hung off the
-/// right edge of a narrow phone and drawn from its left edge, and its text
-/// cut where the wider measurement ended.
+/// measured at that width. The first measurement happens before the list
+/// is in a window, at a width that is not the screen's: a long own
+/// message was once hung off the right edge of a narrow phone and drawn
+/// from its left edge, its text cut where the wider measurement ended.
 @MainActor
 final class ChatRowWidthTests: XCTestCase {
     private static let long = "This is a rather long outgoing message that certainly wraps over several lines on a phone, to see where the bubble lands."

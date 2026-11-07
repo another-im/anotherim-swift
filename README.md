@@ -29,13 +29,68 @@ What the Mac needs:
   resolves the app's other Swift packages.
 
 ```sh
-git clone --recurse-submodules ssh://git@dev.another.im:3022/another-im/anotherim-swift.git
+git clone ssh://git@dev.another.im:3022/another-im/anotherim-swift.git
 cd anotherim-swift
-gmake deps        # only if the clone was not recursive: the nested backend
-gmake backend     # build/backend/AnotherTacky: the xcframework + Package.swift
-gmake app-ios     # xcodegen, then an unsigned simulator build
-gmake test        # AnotherIMTests on a simulator
-gmake archive     # a Release device archive, signed as project.yml says
+# the nested backend, over ssh as .gitmodules says (`gmake deps` does this):
+git submodule update --init tacky
+# or over https, without an ssh key for dev.another.im:
+git -c submodule.tacky.url=https://dev.another.im/another-im/libtacky.git submodule update --init tacky
+
+export PATH="$(brew --prefix rustup)/bin:$PATH"   # Homebrew's rustup is keg-only
+rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+gmake backend     # build/backend/AnotherTacky: the xcframework + Package.swift (~25 min)
+gmake app-ios     # xcodegen, then an unsigned simulator build (compiles; does not run)
+gmake test        # AnotherIMTests on the simulator SIM (default "iPhone 17")
+```
+
+The Makefile puts Homebrew's rustup (`/opt/homebrew/opt/rustup/bin`) and
+`~/.cargo/bin` on PATH itself when they exist, so `gmake backend` finds
+cargo without the `export`; rustup itself needs it once for the targets.
+
+#### On the simulator
+
+An unsigned build compiles but stops at its first Keychain key, so the
+simulator gets an ad hoc signed one (`SIM_SIGNING`: `CODE_SIGN_IDENTITY=-
+CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=NO`). `SIM` is a simulator's
+name or UDID (`xcrun simctl list devices`):
+
+```sh
+gmake run-sim SIM='iPhone 17'     # build, boot, install, launch
+gmake ui-test SIM='iPhone 17'     # AnotherIMUITests (XCUITest)
+ANOTHERIM_LIVE_REGISTRATION=1 gmake ui-test   # also register a live ztest- account
+```
+
+A Debug simulator build takes a software key in place of the Secure
+Enclave's `.userPresence` one (`AppPresenceKey.softwareKeyForTests`), which
+a simulator has no passcode to answer; so the PIN screen can be passed
+there. Launch with `-SystemPresenceKey` to try the real sheet instead. A
+device build, Debug or Release, always uses the enclave. The live
+registration UI test is skipped unless `ANOTHERIM_LIVE_REGISTRATION=1`:
+another.im lets one IP register once per 600 s.
+
+#### On an iPhone
+
+The project signs automatically for team `K78H7BT98L` (project.yml's
+`DEVELOPMENT_TEAM`); Xcode needs an Apple ID of that team signed in
+(Settings > Accounts), and the iPhone in Developer Mode, unlocked and
+trusting the Mac. `DEVICE_ID` is its UDID (`xcrun devicectl list devices`):
+
+```sh
+gmake app-device DEVICE_ID=<UDID>   # build, -allowProvisioningUpdates
+gmake run-device DEVICE_ID=<UDID>   # and install + launch (xcrun devicectl)
+gmake app-device                    # any iOS device (generic/platform=iOS)
+gmake archive                       # a Release device archive, signed as project.yml says
+```
+
+`app-device` is, spelled out:
+
+```sh
+xcodebuild -project AnotherIM.xcodeproj -scheme AnotherIM \
+    -derivedDataPath build/DerivedData -configuration Debug \
+    -destination 'platform=iOS,id=<UDID>' \
+    -allowProvisioningUpdates -allowProvisioningDeviceRegistration build
+xcrun devicectl device install app --device <UDID> \
+    build/DerivedData/Build/Products/Debug-iphoneos/AnotherIM.app
 ```
 
 `gmake help` lists every target. What they are:
@@ -44,11 +99,14 @@ gmake archive     # a Release device archive, signed as project.yml says
 |---|---|
 | `backend` (`xcframework`) | `make -C tacky -f platforms/ios.mk libtacky-ios` with every tree under `build/backend`: per slice LibreSSL and the Rust archives -- tacky-core, tacky-crypto, tacky-omemo (`ios/`), the interpreter, its Tcl sources and the merged archive (`tacky/ios-<sdk>`), the LibreSSL tarball (`dl/`), and the package `project.yml` links (`AnotherTacky/`) |
 | `project` | `xcodegen generate` from `project.yml` |
-| `app-ios` | simulator build (`IOS_DESTINATION`, `BUILD_SIGNING=CODE_SIGNING_ALLOWED=NO`, `CONFIG=Debug`) |
+| `app-ios` | unsigned simulator build (`IOS_DESTINATION`, `BUILD_SIGNING=CODE_SIGNING_ALLOWED=NO`, `CONFIG=Debug`): compiles, does not run |
+| `app-sim`, `run-sim` | ad hoc signed build for the simulator `SIM` (`SIM_SIGNING`); `run-sim` also boots, installs and launches |
+| `app-device`, `run-device` | build for the iPhone `DEVICE_ID` (any iOS device when unset), automatic signing with `DEVICE_FLAGS=-allowProvisioningUpdates -allowProvisioningDeviceRegistration`; `run-device` also installs and launches |
 | `app-macos` | the app on an Apple-silicon Mac, "Designed for iPad" (`MACOS_DESTINATION`); it runs the device slice, so it needs no macOS slice of the backend |
 | `app` | both of the above |
 | `archive` | `build/AnotherIM.xcarchive` (`ARCHIVE_DESTINATION=generic/platform=iOS`, `ARCHIVE_SIGNING`, e.g. `DEVELOPMENT_TEAM=…`) |
-| `test` | `xcodebuild test` on `TEST_DESTINATION` (`platform=iOS Simulator,name=iPhone 16`), results in `build/AnotherIM.xcresult` |
+| `test` | `xcodebuild test -only-testing:AnotherIMTests` on `TEST_DESTINATION` (the simulator `SIM`, default `iPhone 17`), results in `build/AnotherIM.xcresult` |
+| `ui-test` | `AnotherIMUITests` on `SIM`, ad hoc signed, results in `build/AnotherIMUI.xcresult`; `ANOTHERIM_LIVE_REGISTRATION=1` adds the live registration |
 | `clean`, `clean-backend`, `distclean` | the Xcode project and DerivedData; `build/backend`; both |
 
 `XCODEBUILD_FLAGS` goes on every xcodebuild line (`-allowProvisioningUpdates`,
@@ -90,6 +148,14 @@ signed `app-macos` (both need the team's signing identities), the app on a
 device, and the app past its PIN screen. The user's rule behind the layout
 (2026-09-24): a module's repository is cloned and built with `make` from
 it, without the superproject's contents.
+
+On 2026-11-07, Xcode 27.1 (iOS 27 simulators), with the backend built
+before: `gmake test` -- 397 tests, no failure, on an iPhone 17 simulator;
+`gmake ui-test` -- the PIN set and the welcome screen reached, the live
+registration skipped; `gmake run-sim` -- the app installed, launched and on
+its PIN screen; `gmake app-device` -- BUILD SUCCEEDED, signed "Apple
+Development" with the team's provisioning profile (Xcode signed in to team
+K78H7BT98L). Not run: `run-device` (the install on an iPhone).
 
 ## The store and the PIN
 

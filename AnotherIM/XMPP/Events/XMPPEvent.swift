@@ -117,7 +117,9 @@ enum XMPPEventKind: Equatable, Sendable {
     case omemoIdentityReady(device: Int, fingerprint: String)
 
     // -- registration (keyed by the client's token) --
-    case registerForm(token: String)
+    /// `challenges`: the XEP-0158 challenges the server's form offers
+    /// (`pow`, `captcha`, both or none); `challenge`: the one answered.
+    case registerForm(token: String, challenges: [String], challenge: String)
     case registerMediaReady(token: String, variable: String)
     case registerSuccess(token: String)
     case registerError(token: String, message: String)
@@ -162,6 +164,13 @@ struct XMPPEvent: Equatable, Sendable {
         account = raw.acc.flatMap { try? BareJID($0) }
         kind = XMPPEvent.kind(of: raw)
         self.raw = raw
+    }
+
+    /// A Tcl list as the backend sends one: an array, or one string of words.
+    private static func words(_ value: JSONValue) -> [String] {
+        value.arrayValue.isEmpty
+            ? value.stringValue.split(whereSeparator: \.isWhitespace).map(String.init)
+            : value.stringArray
     }
 
     // swiftlint:disable:next cyclomatic_complexity
@@ -298,7 +307,8 @@ struct XMPPEvent: Equatable, Sendable {
         case ("omemo", "IdentityReady"):
             return .omemoIdentityReady(device: args["device"].intValue, fingerprint: args["fingerprint"].stringValue)
 
-        case ("register", "Form"): return .registerForm(token: args["token"].stringValue)
+        case ("register", "Form"): return .registerForm(token: args["token"].stringValue, challenges: Self.words(args["challenges"]), challenge: args["challenge"].stringValue)
+
         case ("register", "MediaReady"): return .registerMediaReady(token: args["token"].stringValue, variable: args["var"].stringValue)
         case ("register", "Success"): return .registerSuccess(token: args["token"].stringValue)
         case ("register", "Error"): return .registerError(token: args["token"].stringValue, message: args["message"].stringValue)

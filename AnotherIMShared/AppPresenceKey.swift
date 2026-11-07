@@ -78,10 +78,23 @@ enum AppPresenceKey {
     }
 
     #if DEBUG
-        /// XCTest's way to the software path on a simulator that has an
-        /// enclave: the enclave's key would want a person the test cannot
-        /// be. Debug builds only; a Release build has no such switch.
-        static var softwareKeyForTests = false
+        /// The software path on a simulator that has an enclave: the
+        /// enclave's `.userPresence` key wants a person a simulator cannot
+        /// be (it has no passcode to give), so a simulator run would stop
+        /// at the PIN screen. Set, the key is a software one, `isAvailable`
+        /// is true and `authenticate` asks nobody. On by default in a Debug
+        /// simulator build, unless launched with `-SystemPresenceKey` (to
+        /// try the real sheet); XCTest sets it too. Off by default on a device,
+        /// and a Release build has no such switch at all.
+        static var softwareKeyForTests = simulatorDefault
+
+        private static var simulatorDefault: Bool {
+            #if targetEnvironment(simulator)
+                return !ProcessInfo.processInfo.arguments.contains("-SystemPresenceKey")
+            #else
+                return false
+            #endif
+        }
     #endif
 
     /// Whether this device can ask for the person at all: a passcode is set
@@ -89,6 +102,9 @@ enum AppPresenceKey {
     /// passcode answer). False on a phone without a passcode, and on a
     /// simulator with no enrolled Face ID.
     static var isAvailable: Bool {
+        #if DEBUG
+            if softwareKeyForTests { return true }
+        #endif
         var error: NSError?
         return LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: &error)
     }
@@ -99,6 +115,12 @@ enum AppPresenceKey {
     /// `.deviceOwnerAuthenticationWithBiometrics` for the biometric button.
     /// Throws the system's `LAError` when the person cancels or fails.
     static func authenticate(_ context: LAContext, policy: LAPolicy = .deviceOwnerAuthentication, reason: String) async throws {
+        #if DEBUG
+            if softwareKeyForTests {
+                vouch(for: context)
+                return
+            }
+        #endif
         let granted = try await context.evaluatePolicy(policy, localizedReason: reason)
         guard granted else { throw KeyError.notAuthenticated }
         vouch(for: context)

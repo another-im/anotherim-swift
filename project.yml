@@ -70,6 +70,7 @@ targets:
     scheme:
       testTargets:
         - AnotherIMTests
+        - AnotherIMUITests
 
     info:
       path: Info.plist
@@ -167,8 +168,11 @@ targets:
       - script: |
           export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
 
+          # From the project's root with its .swiftlint.yml, whose excluded
+          # list keeps build/ (DerivedData's SPM checkouts, the backend) and
+          # tacky/ out, whatever directory Xcode runs the phase from.
           if command -v swiftlint >/dev/null 2>&1; then
-            swiftlint
+            cd "${SRCROOT}" && swiftlint lint --config "${SRCROOT}/.swiftlint.yml"
           else
             echo "warning: swiftlint command not found"
           fi
@@ -264,6 +268,9 @@ targets:
   # shapes, the runtime's login and state, the two NOTIFY rules
   # (TACKY-MIGRATION.md 8.5). Runs inside the app (TEST_HOST) so
   # `@testable import AnotherIM` reaches the internal types.
+  #
+  # The sources are the folder: a test file added under AnotherIMTests/ is
+  # in the target at the next `make project`.
   AnotherIMTests:
     type: bundle.unit-test
     platform: iOS
@@ -279,5 +286,27 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: im.narayana.anotherim.ios.tests
         SWIFT_VERSION: "6"
         GENERATE_INFOPLIST_FILE: true
+
+  # XCUITest: the app as a person drives it, on a simulator (`make
+  # ui-test`). A Debug simulator build takes the software presence key
+  # (AppPresenceKey), so the PIN screen can be passed. The tests that
+  # register on the live server run only when asked
+  # (ANOTHERIM_LIVE_REGISTRATION=1): it lets one IP register once per 600 s.
+  AnotherIMUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: 18.1
+    sources:
+      - path: AnotherIMUITests
+    dependencies:
+      - target: AnotherIM
+    settings:
+      groups:
+        - sharedVersioning
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: im.narayana.anotherim.ios.uitests
+        SWIFT_VERSION: "6"
+        GENERATE_INFOPLIST_FILE: true
+        TEST_TARGET_NAME: AnotherIM
 
 parallelizeBuild: true

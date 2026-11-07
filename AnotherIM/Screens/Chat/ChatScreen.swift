@@ -712,6 +712,7 @@ private extension ChatScreen {
                         .frame(width: 44, height: 44)
                         .materialBackground(cornerRadius: SharedStyle.CornerRadius.big)
                 }
+                .accessibilityIdentifier("chat.jumpToLatest")
                 .padding(.trailing, SharedStyle.Padding.medium)
                 .padding(.bottom, inputHeight + SharedStyle.Padding.small)
             }

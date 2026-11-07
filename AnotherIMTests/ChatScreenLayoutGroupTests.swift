@@ -88,15 +88,14 @@ final class ChatScreenLayoutGroupTests: XCTestCase {
         let page = [row(10, nick: "a"), row(11, nick: "b")]
         let older = [row(5, nick: "c")] + page
         let newer = page + [row(12, nick: "d")]
-        let source = ChatScreenLayout.buildItems(page, isGroupChat: true).map(\.id)
-        let prepended = ScrollEngineDataUpdatePolicy.resolve(
-            sourceIDs: source, targetIDs: ChatScreenLayout.buildItems(older, isGroupChat: true).map(\.id), wasAtBottom: true, isUserScrolling: false
-        )
-        XCTAssertFalse(prepended.didPrependAtTop, "same day: the separator stays first, so a page above reads as growth below it")
-        let appended = ScrollEngineDataUpdatePolicy.resolve(
-            sourceIDs: source, targetIDs: ChatScreenLayout.buildItems(newer, isGroupChat: true).map(\.id), wasAtBottom: true, isUserScrolling: false
-        )
-        XCTAssertTrue(appended.shouldStickToBottom)
+        let source = ChatScreenLayout.buildItems(page, isGroupChat: true)
+        let prepended = ScrollEngineDiff.compute(old: source, new: ChatScreenLayout.buildItems(older, isGroupChat: true))
+        XCTAssertEqual(prepended.inserts, [1], "same day: the separator stays first, the page goes in under it")
+        XCTAssertEqual(prepended.deletes, [])
+        XCTAssertEqual(prepended.reconfigures, [], "the rows of the page are drawn as they were")
+        let appended = ScrollEngineDiff.compute(old: source, new: ChatScreenLayout.buildItems(newer, isGroupChat: true))
+        XCTAssertEqual(appended.inserts, [3])
+        XCTAssertTrue(appended.isAppendOnly)
     }
 }
 

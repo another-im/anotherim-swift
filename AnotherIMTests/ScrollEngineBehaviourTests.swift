@@ -1,0 +1,265 @@
+import UIKit
+import XCTest
+@testable import AnotherIM
+
+/// The chat list in a window, with the real rows: what it guarantees the
+/// reader. It opens at the newest row and sticks there as rows land; a
+/// reader in the middle is not moved by rows landing below, above, or
+/// growing above them; a page prepended keeps the row they read where it
+/// was; the composer and the keyboard push the end up with them; a jump
+/// lands on its row; a short chat hangs from the composer.
+@MainActor
+final class ScrollEngineBehaviourTests: XCTestCase {
+    private var host: ScrollEngineHost?
+
+    override func tearDown() {
+        host?.close()
+        host = nil
+        super.tearDown()
+    }
+
+    private func open(count: Int, width: CGFloat = 390) -> ScrollEngineHost {
+        let host = ScrollEngineHost(width: width)
+        self.host = host
+        host.pump(0.1)
+        host.model.items = ChatScreenLayout.buildItems(ScrollEngineFixtures.messages(count: count))
+        host.pump(0.2)
+        return host
+    }
+
+    private func append(_ host: ScrollEngineHost, _ messages: inout [TackyMessage], index: Int) {
+        messages.append(ScrollEngineFixtures.message(index: index))
+        var rows = host.model.items
+        if !ChatScreenLayout.appendLast(of: messages, to: &rows, isGroupChat: false, highlightedTimestamp: nil) {
+            rows = ChatScreenLayout.buildItems(messages)
+        }
+        host.model.items = rows
+        host.pump(0.03)
+    }
+
+    /// The bottom edge of the newest row, relative to the viewport's bottom edge over the composer.
+    private func lastRowOverhang(_ host: ScrollEngineHost) -> CGFloat {
+        let view = host.collectionView
+        guard let last = host.visibleRows().last else { return .nan }
+        return last.frame.maxY - (view.contentOffset.y + view.bounds.height - view.adjustedContentInset.bottom)
+    }
+
+    // MARK: Opening
+
+    func testOpensAtTheNewestRowWithRealHeights() {
+        let host = open(count: 200)
+        XCTAssertTrue(host.isAtBottom, host.geometry)
+        XCTAssertEqual(host.visibleRows().last?.id, host.model.items.last?.id)
+        XCTAssertEqual(lastRowOverhang(host), 0, accuracy: 1, "the newest row ends at the composer")
+        XCTAssertEqual(host.model.atBottom, true)
+        // Rows on screen are measured, not the 60-pt estimate: a long one wraps.
+        let heights = Set(host.visibleRows().map(\.frame.height))
+        XCTAssertGreaterThan(heights.count, 2, "\(heights)")
+    }
+
+    func testAShortChatHangsFromTheComposer() {
+        let host = open(count: 3)
+        XCTAssertTrue(host.isAtBottom)
+        XCTAssertTrue(host.isAtTop, "nothing to scroll")
+        XCTAssertEqual(lastRowOverhang(host), 0, accuracy: 1, "the rows end at the composer, with the room above them")
+        XCTAssertGreaterThan(host.visibleRows().first?.frame.minY ?? 0, 200)
+    }
+
+    func testAnEmptiedListFillsAgainAtTheBottom() {
+        let host = open(count: 100)
+        host.model.items = []
+        host.pump(0.05)
+        XCTAssertEqual(host.collectionView.numberOfItems(inSection: 0), 0)
+        host.model.items = ChatScreenLayout.buildItems(ScrollEngineFixtures.messages(count: 60, from: 1000))
+        host.pump(0.1)
+        XCTAssertTrue(host.isAtBottom, host.geometry)
+        XCTAssertEqual(host.visibleRows().last?.id, host.model.items.last?.id)
+    }
+
+    // MARK: Rows landing
+
+    func testLiveRowsStickToTheBottom() {
+        let host = open(count: 40)
+        var messages = ScrollEngineFixtures.messages(count: 40)
+        for index in 40 ..< 46 {
+            append(host, &messages, index: index)
+            XCTAssertTrue(host.isAtBottom, "after row \(index): \(host.geometry)")
+            XCTAssertEqual(host.visibleRows().last?.id, host.model.items.last?.id)
+            XCTAssertEqual(lastRowOverhang(host), 0, accuracy: 1)
+        }
+    }
+
+    func testAReaderInTheMiddleIsNotMovedByRowsBelow() {
+        let host = open(count: 100)
+        var messages = ScrollEngineFixtures.messages(count: 100)
+        let view = host.collectionView
+        view.contentOffset.y -= 1500
+        host.pump(0.05)
+        let anchor = try! XCTUnwrap(host.visibleRows().first) // swiftlint:disable:this force_try
+        let anchorY = host.screenY(of: anchor.id)
+        for index in 100 ..< 104 {
+            append(host, &messages, index: index)
+            XCTAssertEqual(host.screenY(of: anchor.id), anchorY)
+        }
+        XCTAssertFalse(host.isAtBottom)
+        XCTAssertEqual(host.model.atBottom, false)
+    }
+
+    func testAnOlderPageKeepsTheRowReadInPlace() {
+        let host = open(count: 50)
+        host.scrollToTop()
+        host.pump(0.05)
+        for page in 1 ... 3 {
+            // The first message in view (the day separator over it moves up with the page).
+            let anchor = try! XCTUnwrap(host.visibleRows().first { $0.id.hasPrefix("m:") }) // swiftlint:disable:this force_try
+            let anchorY = try! XCTUnwrap(host.screenY(of: anchor.id)) // swiftlint:disable:this force_try
+            host.model.items = ChatScreenLayout.buildItems(ScrollEngineFixtures.messages(count: 50 + 50 * page, from: -50 * page))
+            host.pump(0.05)
+            XCTAssertEqual(host.screenY(of: anchor.id) ?? 0, anchorY, accuracy: 0.5, "page \(page)")
+            XCTAssertFalse(host.isAtTop, "the page is above the reader")
+            // The rows of the page are real once scrolled to: the way up is as long as they are.
+            XCTAssertGreaterThan(host.collectionView.contentOffset.y, 1000)
+        }
+    }
+
+    func testARowAboveGrowingDoesNotMoveTheRowsRead() {
+        let host = open(count: 100)
+        var messages = ScrollEngineFixtures.messages(count: 100)
+        let anchor = try! XCTUnwrap(host.visibleRows().first) // swiftlint:disable:this force_try
+        let anchorY = host.screenY(of: anchor.id)
+        // A reaction lands on a row far above (measured already): its height changes, the reader does not move.
+        messages[10] = ScrollEngineFixtures.message(index: 10, reactions: ["🎉": 3])
+        patch(host, messages, 10)
+        XCTAssertEqual(host.screenY(of: anchor.id), anchorY)
+        XCTAssertTrue(host.isAtBottom)
+        // And one on the newest row, on screen: the row grows and stays at the composer.
+        let before = host.visibleRows().last?.frame.height ?? 0
+        messages[99] = ScrollEngineFixtures.message(index: 99, reactions: ["🎉": 3])
+        patch(host, messages, 99)
+        let after = host.visibleRows().last?.frame.height ?? 0
+        XCTAssertGreaterThan(after, before + 10, "the reaction strip is drawn under the bubble")
+        XCTAssertEqual(lastRowOverhang(host), 0, accuracy: 1)
+    }
+
+    private func patch(_ host: ScrollEngineHost, _ messages: [TackyMessage], _ index: Int) {
+        var rows = host.model.items
+        guard let at = rows.firstIndex(where: { $0.rowTimestamp == messages[index].timestamp }) else { return XCTFail("row \(index) not drawn") }
+        rows[at] = ChatScreenLayout.item(at: index, in: messages, isGroupChat: false, highlightedTimestamp: nil)
+        host.model.items = rows
+        host.pump(0.03)
+    }
+
+    // MARK: The viewport
+
+    func testTheComposerGrowingPushesTheEndUp() {
+        let host = open(count: 100)
+        host.model.insets.bottom += 120
+        host.pump(0.05)
+        XCTAssertTrue(host.isAtBottom, host.geometry)
+        XCTAssertEqual(lastRowOverhang(host), 0, accuracy: 1)
+        host.model.insets.bottom -= 120
+        host.pump(0.05)
+        XCTAssertEqual(lastRowOverhang(host), 0, accuracy: 1)
+    }
+
+    func testTheBarGrowingKeepsTheRowReadUnderIt() {
+        let host = open(count: 100)
+        host.collectionView.contentOffset.y -= 1000
+        host.pump(0.05)
+        let anchor = try! XCTUnwrap(host.visibleRows().first) // swiftlint:disable:this force_try
+        let anchorY = try! XCTUnwrap(host.screenY(of: anchor.id)) // swiftlint:disable:this force_try
+        host.model.insets.top += 44
+        host.pump(0.05)
+        XCTAssertEqual(host.screenY(of: anchor.id) ?? 0, anchorY + 44, accuracy: 1, "the row keeps its distance under the bar")
+    }
+
+    func testTheKeyboardShrinkingTheListKeepsTheEnd() {
+        let host = open(count: 100)
+        host.window.rootViewController?.view.frame.size.height -= 300
+        host.pump(0.1)
+        XCTAssertTrue(host.isAtBottom, host.geometry)
+        XCTAssertEqual(lastRowOverhang(host), 0, accuracy: 1)
+        host.window.rootViewController?.view.frame.size.height += 300
+        host.pump(0.1)
+        XCTAssertTrue(host.isAtBottom, host.geometry)
+        XCTAssertEqual(lastRowOverhang(host), 0, accuracy: 1)
+    }
+
+    func testAResizedWindowMeasuresTheRowsAgain() {
+        let host = open(count: 100)
+        let before = host.visibleRows()
+        host.window.frame.size.width = 320
+        host.pump(0.3)
+        XCTAssertTrue(host.isAtBottom, host.geometry)
+        XCTAssertEqual(lastRowOverhang(host), 0, accuracy: 1)
+        let after = host.visibleRows()
+        XCTAssertTrue(after.allSatisfy { $0.frame.width == 320 })
+        // The long rows wrap into more lines on the narrow list.
+        let grown = after.filter { row in before.contains { $0.id == row.id && $0.frame.height + 10 < row.frame.height } }
+        XCTAssertFalse(grown.isEmpty, "\(before.map(\.frame.height)) -> \(after.map(\.frame.height))")
+    }
+
+    func testALargerTypeSizeMeasuresTheRowsAgain() {
+        let host = open(count: 100)
+        let before = host.visibleRows()
+        host.window.traitOverrides.preferredContentSizeCategory = .accessibilityLarge
+        host.pump(0.3)
+        XCTAssertTrue(host.isAtBottom, host.geometry)
+        XCTAssertEqual(lastRowOverhang(host), 0, accuracy: 1)
+        let after = host.visibleRows()
+        let grown = after.filter { row in before.contains { $0.id == row.id && $0.frame.height + 10 < row.frame.height } }
+        XCTAssertFalse(grown.isEmpty, "\(before.map(\.frame.height)) -> \(after.map(\.frame.height))")
+    }
+
+    // MARK: Commands and signals
+
+    func testJumpToARowCentersItEvenAcrossUnmeasuredRows() {
+        let host = open(count: 400)
+        let target = host.model.items[40].id
+        host.model.scroll(.scrollToItem(id: target, position: .center, animated: true))
+        host.pump(1.0)
+        let view = host.collectionView
+        let frame = try! XCTUnwrap(view.layoutAttributesForItem(at: IndexPath(item: 40, section: 0))?.frame) // swiftlint:disable:this force_try
+        let visibleMid = view.contentOffset.y + view.adjustedContentInset.top + (view.bounds.height - view.adjustedContentInset.top - view.adjustedContentInset.bottom) / 2
+        XCTAssertEqual(frame.midY, visibleMid, accuracy: 2)
+        XCTAssertFalse(host.isAtBottom)
+
+        host.model.scroll(.scrollToBottom(animated: true))
+        host.pump(1.0)
+        XCTAssertTrue(host.isAtBottom, host.geometry)
+        XCTAssertEqual(lastRowOverhang(host), 0, accuracy: 1)
+        host.model.scroll(.scrollToItem(id: target, position: .top, animated: false))
+        host.pump(0.1)
+        XCTAssertEqual(host.screenY(of: target) ?? 0, view.adjustedContentInset.top, accuracy: 1)
+    }
+
+    func testReachingTheTopAsksForOlderRowsOnce() {
+        let host = open(count: 50)
+        XCTAssertEqual(host.model.reachedTop, 0)
+        host.scrollToTop()
+        host.pump(0.05)
+        XCTAssertEqual(host.model.reachedTop, 1)
+        host.collectionView.contentOffset.y += 5
+        host.pump(0.02)
+        XCTAssertEqual(host.model.reachedTop, 1, "still in the zone: not again")
+        // A page too short to leave the zone asks for the next one by itself.
+        host.model.items = ChatScreenLayout.buildItems(ScrollEngineFixtures.messages(count: 51, from: -1))
+        host.pump(0.05)
+        XCTAssertEqual(host.model.reachedTop, 1, "one row fills the zone")
+        host.scrollToTop()
+        host.pump(0.05)
+        XCTAssertEqual(host.model.reachedTop, 2)
+    }
+
+    func testAtBottomIsToldOnlyWhenItChanges() {
+        let host = open(count: 100)
+        host.model.atBottomChanges.removeAll()
+        host.collectionView.contentOffset.y -= 400
+        host.pump(0.05)
+        host.collectionView.contentOffset.y -= 400
+        host.pump(0.05)
+        host.model.scroll(.scrollToBottom(animated: false))
+        host.pump(0.05)
+        XCTAssertEqual(host.model.atBottomChanges, [false, true])
+    }
+}

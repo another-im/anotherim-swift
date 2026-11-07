@@ -73,8 +73,13 @@ enum ScrollEngineContentUpdate {
 
     var willViewportHeightChangeBlock: (() -> Void)?
     var didViewportHeightChangeBlock: (() -> Void)?
+    /// The list is another width than at its last layout: its first real
+    /// one (a controller not yet in a window is laid out at a stock size),
+    /// a rotation, a resized window.
+    var didViewportWidthChangeBlock: (() -> Void)?
 
     private var lastBoundsHeight: CGFloat = 0
+    private var lastBoundsWidth: CGFloat = 0
     private var isHandlingViewportHeightChange = false
 
     override func viewDidLoad() {
@@ -104,6 +109,12 @@ enum ScrollEngineContentUpdate {
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
+
+        let newWidth = view.bounds.width
+        if lastBoundsWidth != newWidth {
+            lastBoundsWidth = newWidth
+            didViewportWidthChangeBlock?()
+        }
 
         defer { lastBoundsHeight = view.bounds.height }
         guard isHandlingViewportHeightChange else { return }
@@ -184,6 +195,13 @@ private struct ScrollEngineDiffItem<Base: Identifiable & Equatable>: Differentia
     private var lastAppliedScrollCommandToken: UInt64 = 0
     private var isApplyingUpdate = false
     private var isChangingSize = false
+    /// The list's width when the rows were last measured (`reloadData`),
+    /// and whether a width since then waits for a quiet moment. ChatLayout
+    /// keeps a row's size from its first measurement, so a list measured
+    /// at one width and shown at another (the first layout most of all)
+    /// reads its rows again.
+    private var renderedWidth: CGFloat = 0
+    private var pendingWidthRemeasure = false
     private var isInterruptingScroll = false
     private var isScrollingToTop = false
     private var hasTriggeredTopLoad = false
@@ -362,6 +380,24 @@ private extension ScrollEngineCoordinator {
             self.drainPendingUpdate()
             self.publishViewportSignals(controller.collectionView)
         }
+
+        controller.didViewportWidthChangeBlock = { [weak self, weak controller] in
+            guard let self, let controller else { return }
+            self.remeasureIfWidthChanged(controller)
+        }
+    }
+
+    /// Rows measured at another width than the list has now are read
+    /// again, in place: a row's text wraps at the list's width, and
+    /// ChatLayout takes a height only from a reload.
+    func remeasureIfWidthChanged(_ controller: ScrollEngineController) {
+        guard !renderedItems.isEmpty, controller.collectionView.bounds.width != renderedWidth else { return }
+        guard !isApplyingUpdate, !isChangingSize else {
+            pendingWidthRemeasure = true
+            return
+        }
+        pendingWidthRemeasure = false
+        reloadAll(controller)
     }
 
     func update(controller: ScrollEngineController) {
@@ -494,6 +530,7 @@ private extension ScrollEngineCoordinator {
     func initialLoad(_ controller: ScrollEngineController) {
         renderedItems = parent.items
         renderedContentVersions = parent.contentVersions
+        renderedWidth = controller.collectionView.bounds.width
         controller.collectionView.reloadData()
         controller.collectionView.layoutIfNeeded()
         controller.collectionView.contentOffset = bottomContentOffset(
@@ -526,6 +563,7 @@ private extension ScrollEngineCoordinator {
 
         renderedItems = parent.items
         renderedContentVersions = parent.contentVersions
+        renderedWidth = controller.collectionView.bounds.width
         controller.collectionView.reloadData()
         controller.collectionView.layoutIfNeeded()
 
@@ -669,7 +707,11 @@ private extension ScrollEngineCoordinator {
 
 private extension ScrollEngineCoordinator {
     func drainPendingUpdate() {
-        guard let controller, let pendingParent else { return }
+        guard let controller else { return }
+        if pendingWidthRemeasure {
+            remeasureIfWidthChanged(controller)
+        }
+        guard let pendingParent else { return }
         self.pendingParent = nil
         parent = pendingParent
         update(controller: controller)
@@ -797,10 +839,10 @@ private extension Array {
         // swiftlint:disable:next force_cast
         let fittedAttributes = layoutAttributes.copy() as! UICollectionViewLayoutAttributes
 
+        let availableWidth = collectionView?.bounds.width ?? layoutAttributes.size.width
+
         setNeedsLayout()
         layoutIfNeeded()
-
-        let availableWidth = collectionView?.bounds.width ?? layoutAttributes.size.width
 
         let targetSize = CGSize(
             width: availableWidth,

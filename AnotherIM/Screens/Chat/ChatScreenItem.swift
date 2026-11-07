@@ -49,14 +49,16 @@ enum ChatScreenItem: Identifiable, Equatable, Sendable {
 }
 
 extension ChatScreenItem: ScrollEngineItemAlignment {
+    /// Every row spans the list; the row's own layout puts its bubble at
+    /// the side it belongs. ChatLayout keeps a `.leading`/`.trailing`
+    /// item's width from its first measurement until its height changes,
+    /// and the first one happens before the list is in a window, at a
+    /// width that is not the screen's: an own row measured wider than a
+    /// narrow phone was then hung off its right edge, with the bubble
+    /// drawn from the left edge. A `.fullWidth` row is as wide as the
+    /// list is now, whatever was measured.
     var alignment: ChatItemAlignment {
-        switch self {
-        case .message(let container):
-            return container.message.isOutgoing ? .trailing : .leading
-
-        case .unreadableRun, .notice, .daySeparator:
-            return .fullWidth
-        }
+        .fullWidth
     }
 }
 

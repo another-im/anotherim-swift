@@ -184,7 +184,15 @@ final class CallsListViewModel: ObservableObject {
 private extension CallsListViewModel {
     func startEventsIfNeeded(runtime: XMPPRuntime) async {
         guard eventsTask == nil else { return }
-        let events = await runtime.events()
+        // Only what `handle` reads, picked before the main actor is woken:
+        // a catch-up's thousands of rows are not calls.
+        let events = await runtime.events { event in
+            switch event.kind {
+            case .messageNew(_, let message): return message.call != nil
+            case .connectionState(.ready), .rosterChanged: return true
+            default: return false
+            }
+        }
         eventsTask = Task { [weak self] in
             for await event in events {
                 guard !Task.isCancelled else { return }

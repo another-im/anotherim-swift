@@ -65,7 +65,16 @@ final class ContactsListViewModel: ObservableObject {
         if eventsTask == nil {
             do {
                 let runtime = try appEnv.xmppRuntime()
-                let events = await runtime.events()
+                // Only what `handle` reads, picked before the main actor is woken.
+                let events = await runtime.events { event in
+                    switch event.kind {
+                    case .connectionState(.ready), .rosterChanged, .rosterSubscribe, .presenceChanged, .nickChanged, .vcardUpdate, .blockingChanged, .backendError:
+                        return true
+
+                    default:
+                        return false
+                    }
+                }
                 eventsTask = Task { @MainActor [weak self] in
                     for await event in events {
                         guard !Task.isCancelled, let self else { return }
@@ -80,6 +89,13 @@ final class ContactsListViewModel: ObservableObject {
         }
 
         await refresh()
+    }
+
+    /// The tab was left: its events stop until `activate`, which reads
+    /// everything again.
+    func deactivate() {
+        eventsTask?.cancel()
+        eventsTask = nil
     }
 
     func accountsDidChange() async {

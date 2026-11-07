@@ -32,6 +32,16 @@ enum ChatScreenItem: Identifiable, Equatable, Sendable {
         return container.message
     }
 
+    /// The stamp of the message a row draws; `nil` for a day separator.
+    var rowTimestamp: Int64? {
+        switch self {
+        case .message(let container): return container.message.timestamp
+        case .unreadableRun(let run): return run.message.timestamp
+        case .notice(let notice): return notice.message.timestamp
+        case .daySeparator: return nil
+        }
+    }
+
     /// The list id of a message row, for scroll commands.
     static func messageID(_ timestamp: Int64) -> String {
         "m:\(timestamp)"

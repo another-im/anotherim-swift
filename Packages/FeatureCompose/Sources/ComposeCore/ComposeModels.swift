@@ -133,6 +133,8 @@ public final class AddContactModel {
     public private(set) var check = Check.none
     public private(set) var isSaving = false
     public var error: String?
+    /// A scanned or pasted invitation waiting for the user's word.
+    public var invitation: Invitation?
 
     public init(client: ComposeClient, account: String, address: String = "", name: String = "") {
         (self.client, self.account, self.address, self.name) = (client, account, address, name)
@@ -184,8 +186,10 @@ public final class AddContactModel {
         }
     }
 
-    /// A code scanned or a link pasted: an invitation is followed at once
-    /// (the chat to open), a plain contact link fills the fields.
+    /// A code scanned or a link pasted: an invitation waits for the user's
+    /// word (`invitation`, then `accept`), since accepted it makes us mutual
+    /// contacts at once (#26, as a link from outside, #18); a plain contact
+    /// link fills the fields.
     public func use(_ code: String) async -> ChatID? {
         guard let link = XMPPLink(code) else {
             address = code
@@ -193,14 +197,7 @@ public final class AddContactModel {
         }
         switch link.action {
         case .invitation:
-            isSaving = true
-            defer { isSaving = false }
-            do {
-                return ChatID(account: account, jid: try await client.acceptInvite(account, code))
-            } catch {
-                self.error = error.localizedDescription
-                return nil
-            }
+            invitation = Invitation(account: account, inviter: link.jid, uri: code)
         case .addContact(let name):
             address = link.jid
             if let name { self.name = name }
@@ -208,6 +205,20 @@ public final class AddContactModel {
             address = link.jid
         }
         return nil
+    }
+
+    /// The invitation the user said Add to: the chat to open, nil when
+    /// refused (`error` says why).
+    public func accept(_ invitation: Invitation) async -> ChatID? {
+        self.invitation = nil
+        isSaving = true
+        defer { isSaving = false }
+        do {
+            return ChatID(account: invitation.account, jid: try await client.acceptInvite(invitation.account, invitation.uri))
+        } catch {
+            self.error = error.localizedDescription
+            return nil
+        }
     }
 
     /// The chat to open once added; nil when refused (`error` says why).
@@ -477,5 +488,16 @@ public final class ContactRequestsModel {
     public func answer(_ request: ContactRequest, accept: Bool) async {
         requests.removeAll { $0 == request }
         await client.answer(request, accept)
+    }
+}
+
+/// A pre-authorized `?roster;preauth=` link or code waiting for the user's word.
+public struct Invitation: Equatable, Sendable {
+    public let account: String
+    public let inviter: String
+    public let uri: String
+
+    public init(account: String, inviter: String, uri: String) {
+        (self.account, self.inviter, self.uri) = (account, inviter, uri)
     }
 }

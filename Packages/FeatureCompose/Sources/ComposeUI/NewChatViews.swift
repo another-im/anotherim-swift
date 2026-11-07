@@ -223,6 +223,9 @@ struct AddContactView: View {
             guard !Task.isCancelled else { return }
             await model.lookUp()
         }
+        .invitationPrompt($model.invitation) { invitation in
+            Task { if let chat = await model.accept(invitation) { onDone(chat) } }
+        }
         .alert(Text("Not added", bundle: .module), isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })) {
             Button(role: .cancel) {} label: { Text("OK", bundle: .module) }
         } message: {
@@ -643,5 +646,24 @@ private struct FindPeopleView: View {
         .searchable(text: $model.query, prompt: Text("Name, phone or personal code", bundle: .module))
         .onSubmit(of: .search) { Task { await model.search() } }
         .navigationTitle(Text("Find People", bundle: .module))
+    }
+}
+
+extension View {
+    /// The question an invitation link or code waits on (#18, #26), and
+    /// what Add sends: a request to see their status, and the approval of
+    /// theirs to see ours should it come within libtacky's `EXPECT_TTL`
+    /// (roster.tcl, 7 days) of it, without asking again (#28).
+    public func invitationPrompt(_ invitation: Binding<Invitation?>, onAdd: @escaping (Invitation) -> Void) -> some View {
+        alert(
+            Text("Add \(invitation.wrappedValue?.inviter ?? "") to your contacts?", bundle: .module),
+            isPresented: Binding(get: { invitation.wrappedValue != nil }, set: { if !$0 { invitation.wrappedValue = nil } }),
+            presenting: invitation.wrappedValue
+        ) { pending in
+            Button(role: .cancel) {} label: { Text("Cancel", bundle: .module) }
+            Button { onAdd(pending) } label: { Text("Add", bundle: .module) }
+        } message: { _ in
+            Text("They are asked to share their status with you, and if they ask to see yours within 7 days, that is approved without asking you again. They can message and call you.", bundle: .module)
+        }
     }
 }

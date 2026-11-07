@@ -82,9 +82,26 @@ struct AddContactTests {
         #expect(model.check == .none, "a new address is looked up anew")
     }
 
-    @Test func aScannedInvitationIsFollowedAndAContactLinkFillsTheFields() async {
-        let model = AddContactModel(client: .fixture(), account: Fixtures.account)
-        #expect(await model.use("xmpp:carol@example.org?roster;preauth=t0k") == ChatID(account: Fixtures.account, jid: "carol@example.org"))
+    /// Accepted, an invitation makes us mutual contacts at once: a scanned
+    /// one waits for Add as a link does (#26), and Cancel accepts nothing.
+    @Test func aScannedInvitationWaitsForAddAndAContactLinkFillsTheFields() async throws {
+        var client = ComposeClient.fixture()
+        let accepted = Box(0)
+        let accept = client.acceptInvite
+        client.acceptInvite = { account, uri in accepted.value += 1; return try await accept(account, uri) }
+        let model = AddContactModel(client: client, account: Fixtures.account)
+        let uri = "xmpp:carol@example.org?roster;preauth=t0k"
+        #expect(await model.use(uri) == nil)
+        #expect(model.invitation == Invitation(account: Fixtures.account, inviter: "carol@example.org", uri: uri))
+        #expect(accepted.value == 0, "nothing accepted before Add")
+        model.invitation = nil
+        #expect(accepted.value == 0, "Cancel accepts nothing")
+
+        _ = await model.use(uri)
+        #expect(await model.accept(try #require(model.invitation)) == ChatID(account: Fixtures.account, jid: "carol@example.org"))
+        #expect(accepted.value == 1)
+        #expect(model.invitation == nil)
+
         #expect(await model.use("xmpp:dan@example.org?roster;name=Dan") == nil)
         #expect(model.address == "dan@example.org" && model.name == "Dan")
     }
@@ -251,11 +268,12 @@ struct ComposeFailureTests {
         #expect(model.address == "dan@example.org")
     }
 
-    @Test func aRefusedInvitationIsSaid() async {
+    @Test func aRefusedInvitationIsSaid() async throws {
         var client = ComposeClient.fixture()
         client.acceptInvite = { _, _ in throw Refusal() }
         let model = AddContactModel(client: client, account: Fixtures.account)
-        #expect(await model.use("xmpp:carol@example.org?roster;preauth=t0k") == nil)
+        _ = await model.use("xmpp:carol@example.org?roster;preauth=t0k")
+        #expect(await model.accept(try #require(model.invitation)) == nil)
         #expect(model.error == "refused")
         #expect(!model.isSaving)
     }

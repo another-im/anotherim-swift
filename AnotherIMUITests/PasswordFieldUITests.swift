@@ -78,6 +78,29 @@ final class PasswordFieldUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Register"].isEnabled, "a filled form can be sent")
     }
 
+    /// The sign-in screen's one password field (textContentType .password,
+    /// so no strong-password offer) keeps what is typed.
+    func testLoginPasswordIsKept() throws {
+        let app = XCUIApplication()
+        app.launch()
+        try UIFlow.passPinScreen(app)
+        let login = app.buttons["Log in with Jabber"]
+        XCTAssertTrue(login.waitForExistence(timeout: 20), "the welcome screen after the PIN")
+        login.tap()
+        let jid = app.textFields.firstMatch
+        XCTAssertTrue(jid.waitForExistence(timeout: 10), "the sign-in form")
+        attachScreenshot(app, "login")
+        jid.tap()
+        jid.typeText("ztest-ui@another.im")
+        let password = "Zt-ui-login-55rt-pw"
+        let field = app.secureTextFields.firstMatch
+        field.tap()
+        UIFlow.closeStrongPasswordOffer(app)
+        field.typeText(password)
+        attachScreenshot(app, "login-filled")
+        XCTAssertEqual((field.value as? String ?? "").count, password.count, "the password field holds the whole password")
+    }
+
     /// Both fields hold the whole password: as many dots as characters, no
     /// mismatch, Register enabled; shown (the eye), the text is the password.
     private func assertPasswords(_ app: XCUIApplication, _ password: String, _ name: String) throws {

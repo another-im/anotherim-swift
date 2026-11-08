@@ -47,7 +47,7 @@ import Security
 enum AppPresenceKey {
     static let size = 32
 
-    private static let service = "im.narayana.anotherim.tacky"
+    private static let service = AppSharedKeychain.storeKeyService
     private static let keyAccount = "presence-key-v1.key"
     private static let sealedAccount = "presence-key-v1.sealed"
     private static let label = Data("another.im presence key v1".utf8)

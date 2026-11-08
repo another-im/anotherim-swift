@@ -331,12 +331,13 @@ actor AttachmentService {
             }
             try Task.checkCancellation()
 
-            let name = AttachmentNaming.displayName(for: attachment)
             let mediaType = AttachmentMediaInspector.mediaType(
                 forFileAt: plainURL,
-                declared: AttachmentNaming.mediaType(for: attachment),
-                name: name
+                // Only the share's own: one guessed from the kind would beat the bytes.
+                declared: attachment.mime,
+                name: AttachmentNaming.displayName(for: attachment)
             )
+            let name = AttachmentNaming.displayName(for: attachment, mediaType: mediaType)
             let fileURL = try await store.install(
                 fileAt: plainURL,
                 key: key.storeKey,
@@ -566,7 +567,11 @@ actor AttachmentService {
         let chat = entry.pending.chat
         let api = runtime.api
 
-        let slot = try await api.messageUploadSlot(acc, chat: chat, name: picked.name, size: picked.size, mime: picked.mime)
+        // The slot's name lands in the storage URL and the server's logs:
+        // a fresh one with only the extension kept; the share says the real one.
+        let fileExtension = (picked.name as NSString).pathExtension
+        let slotName = UUID().uuidString + (fileExtension.isEmpty ? "" : "." + fileExtension)
+        let slot = try await api.messageUploadSlot(acc, chat: chat, name: slotName, size: picked.size, mime: picked.mime)
         guard
             let putURL = Self.secureURL(slot.putURL),
             Self.secureURL(slot.getURL) != nil

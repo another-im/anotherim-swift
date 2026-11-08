@@ -343,7 +343,7 @@ extension AppEnvironment {
     /// Read the storage gate and the accounts, and choose the root screen.
     func refreshAppState() async {
         let wasOpen = isStoreOpen
-        let wasWhole = storageStatus?.isOpen == true
+        let wasWhole = storageStatus == .unlocked
         do {
             rootState = try await resolveRootState()
         } catch {
@@ -351,7 +351,7 @@ extension AppEnvironment {
         }
         // Again from `call` to `unlocked`: libtacky built the accounts'
         // full sessions beside the call's, and they want the same.
-        if (!wasOpen && isStoreOpen) || (!wasWhole && storageStatus?.isOpen == true) {
+        if (!wasOpen && isStoreOpen) || (!wasWhole && storageStatus == .unlocked) {
             await storeOpened()
         }
     }
@@ -361,8 +361,13 @@ extension AppEnvironment {
     /// ("delegates method ... to undefined component"), and is lost. They
     /// are there in `call` too (accounts.db is open; only the per-account
     /// stores are not), so a wake's call can take the settings and `conn`.
+    ///
+    /// A plaintext store is not open in this sense: it is one before its
+    /// PIN (a fresh install, or what `storage destroy` leaves, where libtacky
+    /// does not build those modules again), with no account to speak of; the
+    /// PIN setup opens it.
     var isStoreOpen: Bool {
-        storageStatus?.isReadable == true
+        storageStatus == .unlocked || storageStatus == .call
     }
 
     /// What a closed store could not take: the backend's log level, the
@@ -382,6 +387,11 @@ extension AppEnvironment {
         // this app has no UI for them: an offer would be a chat row it cannot
         // open. Off, an OTR message is the foreign-encryption notice.
         await runtime.api.settingSet("otr_enabled", value: "0")
+        // No direct file transfers in this app: an incoming offer is never
+        // accepted by itself (no size passes a cap of 0), and none of ours
+        // offers the device's own address.
+        await runtime.api.settingSet("file_transfer_p2p", value: "0")
+        await runtime.api.settingSet("attachment_autofetch_max", value: "0")
         if isForeground {
             await runtime.resumeAccounts()
             await runtime.setApplicationActive(true)
@@ -472,6 +482,12 @@ extension AppEnvironment {
     /// passcode is set splits it. Returns the error text, or nil.
     @discardableResult
     func setupPin(_ pin: String) async -> String? {
+        // The passcode sheet sends the app inactive and back; coming back to
+        // the front must not lock the store this setup has just opened
+        // (`relockAfterBackgroundWake`), as it did between set_pin and
+        // set_device_key.
+        personUnlocking = true
+        defer { personUnlocking = false }
         do {
             let runtime = try xmppRuntime()
             let deviceKey = try AppDeviceKey.loadOrCreate()
@@ -486,7 +502,14 @@ extension AppEnvironment {
                         defaultValue: "Your messages are kept for Face ID, Touch ID or your iPhone passcode beside the PIN. Try again, and confirm it when asked."
                     )
                 }
-                presenceKey = try presence.loadOrCreate(context)
+                // As at the unlock of an unsplit store (`presenceKey`): a key
+                // the device will not make leaves the store one tier, and the
+                // next unlock tries the split again.
+                do {
+                    presenceKey = try presence.loadOrCreate(context)
+                } catch {
+                    logger.log("[storage]", .error, "no presence key: the store stays one tier", ["error": error.localizedDescription])
+                }
             }
             try await runtime.api.storageEncrypt(pin: pin)
             if let presenceKey {
@@ -534,12 +557,21 @@ extension AppEnvironment {
             // opened the app and counted as a right PIN; and with no call
             // on the store was locked first, dropping the call tier's
             // sessions, only to have the PIN checked.
+            let deviceKey = info.hardware.contains("pin") ? try AppDeviceKey.load() : nil
+            if info.hardware.contains("pin"), deviceKey == nil {
+                // The PIN slot is bound to a key this device no longer has
+                // (a restore onto another phone, a wiped Keychain): no PIN
+                // opens it here, so it is no miss, and "Wrong PIN" would lie.
+                return .notPresent(String(
+                    localized: "PinCode.deviceKeyGone",
+                    defaultValue: "This device no longer has the key your PIN was bound to, so the PIN cannot open your messages here. Use “Forgot PIN?” to start over."
+                ))
+            }
             let context = LAContext()
             if info.split || presence.isAvailable() {
                 try await askForThePerson(context, policy: .deviceOwnerAuthentication)
             }
             let presenceKey = try presenceKey(context, split: info.split)
-            let deviceKey = info.hardware.contains("pin") ? try AppDeviceKey.load() : nil
             try await runtime.api.storageUnlock(pin: pin, deviceKey: deviceKey, mainDeviceKey: presenceKey, mainKey: presenceKey)
             if !info.split, let presenceKey {
                 await splitAfterUnlock(runtime, onSplitting: onSplitting) {

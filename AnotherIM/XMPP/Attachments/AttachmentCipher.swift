@@ -99,9 +99,8 @@ enum AttachmentCipher {
         } catch {
             throw CipherError.unsupportedNonce
         }
-        let tagStart = bytes.count - AttachmentShareSecret.tagByteCount
-        let ciphertext = bytes.prefix(tagStart)
-        let tag = bytes.suffix(from: tagStart)
+        let ciphertext = bytes.dropLast(AttachmentShareSecret.tagByteCount)
+        let tag = bytes.suffix(AttachmentShareSecret.tagByteCount)
         let box: AES.GCM.SealedBox
         do {
             box = try AES.GCM.SealedBox(nonce: nonce, ciphertext: ciphertext, tag: tag)

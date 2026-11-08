@@ -83,8 +83,13 @@ final class PinGateTests: XCTestCase {
 
         status.value = "unlocked"
         await env.refreshAppState()
-        XCTAssertEqual(Set(transport.calls("setting", "set").map { $0.args["key"].stringValue }),
-                       ["send_chat_states", "send_chat_markers", "messages_from_strangers", "otr_enabled"])
+        XCTAssertEqual(Set(transport.calls("setting", "set").map { $0.args["key"].stringValue }), [
+            "send_chat_states", "send_chat_markers", "messages_from_strangers", "otr_enabled",
+            "file_transfer_p2p", "attachment_autofetch_max"
+        ])
+        let values = Dictionary(transport.calls("setting", "set").map { ($0.args["key"].stringValue, $0.args["value"].stringValue) }) { $1 }
+        XCTAssertEqual(values["file_transfer_p2p"], "0", "no direct candidate of ours")
+        XCTAssertEqual(values["attachment_autofetch_max"], "0", "no direct offer accepted by itself")
         XCTAssertEqual(transport.calls("conn", "resume").count, 1)
         XCTAssertEqual(transport.calls("conn", "set_active").last?.args["active"], .number(1))
         XCTAssertEqual(transport.calls("log", "set_level").count, 1)
@@ -393,7 +398,7 @@ final class TieredPinGateTests: XCTestCase {
         XCTAssertEqual(transport.calls("storage", "lock").count, 0)
         XCTAssertEqual(transport.calls("storage", "split").count, 0)
         XCTAssertTrue(env.pinGatePassed)
-        XCTAssertEqual(transport.calls("setting", "set").count, 4, "the full sessions get the settings too")
+        XCTAssertEqual(transport.calls("setting", "set").count, 6, "the full sessions get the settings too")
     }
 
     // The PIN slot is bound to the device key; with that key gone (a
@@ -533,7 +538,7 @@ final class TieredPinGateTests: XCTestCase {
 
         let error = await env.setupPin("135790")
         XCTAssertNil(error)
-        XCTAssertEqual(transport.calls("setting", "set").count, 4)
+        XCTAssertEqual(transport.calls("setting", "set").count, 6)
     }
 
     // The passcode sheet sends the app inactive and back; the "back to the

@@ -387,6 +387,11 @@ extension AppEnvironment {
         // this app has no UI for them: an offer would be a chat row it cannot
         // open. Off, an OTR message is the foreign-encryption notice.
         await runtime.api.settingSet("otr_enabled", value: "0")
+        // No direct file transfers in this app: an incoming offer is never
+        // accepted by itself (no size passes a cap of 0), and none of ours
+        // offers the device's own address.
+        await runtime.api.settingSet("file_transfer_p2p", value: "0")
+        await runtime.api.settingSet("attachment_autofetch_max", value: "0")
         if isForeground {
             await runtime.resumeAccounts()
             await runtime.setApplicationActive(true)

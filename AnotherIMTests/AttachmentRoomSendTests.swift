@@ -70,7 +70,11 @@ final class AttachmentRoomSendTests: XCTestCase {
 
         let slot = try XCTUnwrap(fixture.transport.last("message", "upload_slot"))
         XCTAssertEqual(slot.args["chat"], .string(Self.room))
+        let asked = slot.args["name"].stringValue
+        XCTAssertNotEqual(asked, "a.txt", "the slot is asked under a name of its own")
+        XCTAssertTrue(asked.hasSuffix(".txt"))
         let sent = try XCTUnwrap(fixture.transport.last("message", "send_file"))
+        XCTAssertEqual(sent.args["name"], "a.txt", "the share says the real one")
         XCTAssertEqual(sent.args["acc"], "ann@example.org")
         XCTAssertEqual(sent.args["chat"], .string(Self.room))
         XCTAssertEqual(sent.args["url"], "https://up.example.org/get/a.txt")

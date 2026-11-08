@@ -536,11 +536,48 @@ public final class ConversationModel {
     /// A retracted message has nothing to pin, nor a logged call or a notice.
     public func canPin(_ message: MessageItem) -> Bool { isSaid(message) }
 
-    public func isPinned(_ key: Int64) -> Bool { header.pinned.contains { $0.key == key } }
+    public func isPinned(_ key: Int64) -> Bool { header.pinned.contains { $0.key == key && $0.own } }
 
     public func setPinned(_ key: Int64, _ pinned: Bool) async {
         do {
             try await client.setPinned(chat, key, pinned)
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    /// Pinned for everyone: in a 1:1 chat either of us while we see each
+    /// other's status (libtacky refuses otherwise, and says why), in a room
+    /// a moderator, an admin or the owner. Not in the chat with ourselves.
+    public func canPinForEveryone(_ message: MessageItem) -> Bool {
+        canPin(message) && !message.rowID.isEmpty && mayPinForEveryone
+    }
+
+    /// The same rule for unpinning, whoever pinned it.
+    public var mayPinForEveryone: Bool {
+        guard !header.isSelf, header.lock == nil else { return false }
+        if header.isRoom { return header.members.first(where: \.isMe).map { $0.rank <= .moderator } ?? false }
+        return !header.stranger
+    }
+
+    public func isPinnedForEveryone(_ key: Int64) -> Bool { header.pinned.contains { $0.key == key && $0.shared } }
+
+    public func setPinnedForEveryone(_ rowID: String, _ pinned: Bool) async {
+        do {
+            try await client.setSharedPin(chat, rowID, pinned)
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    /// A stored row can go from this device; a send still on its way is stopped.
+    public func canDeleteForMe(_ message: MessageItem) -> Bool { !message.rowID.isEmpty }
+
+    public func deleteForMe(_ messages: [MessageItem]) async {
+        let rows = messages.filter(canDeleteForMe)
+        guard !rows.isEmpty else { return }
+        do {
+            try await client.deleteForMe(chat, rows)
         } catch {
             self.error = error.localizedDescription
         }
@@ -607,6 +644,12 @@ public final class ConversationModel {
         for message in selectedMessages where canRetract(message) {
             await client.retract(chat, message)
         }
+        selection = nil
+    }
+
+    /// Delete the selection from this device.
+    public func deleteSelectedForMe() async {
+        await deleteForMe(selectedMessages)
         selection = nil
     }
 

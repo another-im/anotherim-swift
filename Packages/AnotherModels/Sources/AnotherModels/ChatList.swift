@@ -93,6 +93,8 @@ public struct ChatListClient: Sendable {
     /// Write a tag (a new one when its id is ""), or take it away.
     public var saveTag: @MainActor @Sendable (_ tag: ChatTag) async throws -> Void
     public var removeTag: @MainActor @Sendable (_ id: String) async throws -> Void
+    /// A pinned chat to another place among its account's pins (1-based, as `pinned`), the others shifting.
+    public var movePinned: @MainActor @Sendable (_ chat: ChatSummary, _ place: Int) async -> Void
 
     public init(
         load: @escaping @MainActor @Sendable () async throws -> [ChatSummary],
@@ -115,7 +117,8 @@ public struct ChatListClient: Sendable {
         tags: @escaping @MainActor @Sendable () async -> [ChatTag] = { [] },
         tagChanges: @escaping @MainActor @Sendable () -> AsyncStream<Void> = { AsyncStream { $0.finish() } },
         saveTag: @escaping @MainActor @Sendable (ChatTag) async throws -> Void = { _ in },
-        removeTag: @escaping @MainActor @Sendable (String) async throws -> Void = { _ in }
+        removeTag: @escaping @MainActor @Sendable (String) async throws -> Void = { _ in },
+        movePinned: @escaping @MainActor @Sendable (ChatSummary, Int) async -> Void = { _, _ in }
     ) {
         self.load = load
         self.changes = changes
@@ -136,5 +139,6 @@ public struct ChatListClient: Sendable {
         self.tagChanges = tagChanges
         self.saveTag = saveTag
         self.removeTag = removeTag
+        self.movePinned = movePinned
     }
 }

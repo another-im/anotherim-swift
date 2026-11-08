@@ -354,6 +354,22 @@ public final class ChatListModel {
 
     public func markRead(_ chat: ChatSummary) async { await client.markRead(chat) }
     public func setPinned(_ chat: ChatSummary, _ pinned: Bool) async { await client.setPinned(chat, pinned) }
+
+    /// The pinned chat's neighbour up (-1) or down (+1) among its account's
+    /// pins, as the list draws them; nil at either end, or for one unpinned.
+    public func pinnedNeighbour(of chat: ChatSummary, _ step: Int) -> ChatSummary? {
+        // The chat with ourselves goes first whatever its place: it does not move, nor do others past it.
+        guard chat.pinned > 0, !chat.isSelf else { return nil }
+        let pins = Self.ordered(rows.values.filter { $0.id.account == chat.id.account && $0.pinned > 0 && !$0.isSelf })
+        guard let index = pins.firstIndex(where: { $0.id == chat.id }), pins.indices.contains(index + step) else { return nil }
+        return pins[index + step]
+    }
+
+    /// Swap places with the neighbour up or down.
+    public func movePinned(_ chat: ChatSummary, _ step: Int) async {
+        guard let other = pinnedNeighbour(of: chat, step) else { return }
+        await client.movePinned(chat, other.pinned)
+    }
     public func mute(_ chat: ChatSummary, for duration: MuteDuration) async { await client.mute(chat, duration) }
     public func setNotify(_ chat: ChatSummary, _ level: NotifyLevel) async { await client.setNotify(chat, level) }
     public func close(_ chat: ChatSummary) async { await client.close(chat) }

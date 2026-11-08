@@ -185,6 +185,10 @@ extension ChatListClient {
             },
             removeTag: { id in
                 do { _ = try await env.api().backend.request(TackyWire.Tags.remove(id: id)) } catch { throw XMPPError.from(error) }
+            },
+            movePinned: { chat, place in
+                // Every pinned row comes back as an `Item` with its new place.
+                await (try? api())?.backend.tell(TackyWire.Chatlist.move(acc: chat.id.account, jid: chat.wireJID, place: place))
             }
         )
     }

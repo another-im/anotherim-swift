@@ -349,6 +349,10 @@ public final class TranscriptWindow {
         case .removed(let key):
             remove { $0.key == key }
 
+        case .deleted(let ids):
+            let ids = Set(ids)
+            remove { ids.contains($0.rowID) }
+
         case .delivery(let key, let delivery):
             if isCatchingUp, delivery.server == nil, delivery.failReason == nil {
                 heldDeliveries[key] = delivery

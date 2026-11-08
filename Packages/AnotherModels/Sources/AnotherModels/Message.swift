@@ -40,6 +40,9 @@ public struct MessageItem: Identifiable, Hashable, Sendable {
     public var hasHistory = false
     /// A failed send OMEMO could not encrypt: it may go out in the clear.
     public var encryptFailed = false
+    /// The backend's own id for the row (`Message.id`), what `delete` and
+    /// the shared pins name; empty for a row that is not stored.
+    public var rowID = ""
 
     public init(
         key: Int64, ownID: String = "", sender: Sender, kind: Kind = .text, body: String = "",

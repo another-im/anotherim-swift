@@ -272,6 +272,17 @@ struct TranscriptWindowTests {
         #expect(window.messages.first { $0.key == key(199) }?.kind == .retracted)
         await window.handle(.removed(key(197)))
         #expect(!window.messages.contains { $0.key == key(197) })
+
+        // Deleted from this device: by the rows' own ids.
+        for var row in window.messages.suffix(2) {
+            row.rowID = "row \(row.key)"
+            await window.handle(.edited(row))
+        }
+        let gone = window.messages.suffix(2).map(\.rowID)
+        let count = window.messages.count
+        await window.handle(.deleted(gone + ["not here"]))
+        #expect(window.messages.count == count - 2)
+        #expect(!window.messages.contains { gone.contains($0.rowID) })
     }
 
     @Test func anUnreadableRunAboveTheWindowIsLeftOut() async {

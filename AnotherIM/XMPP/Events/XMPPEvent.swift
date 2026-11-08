@@ -45,7 +45,7 @@ enum XMPPEventKind: Equatable, Sendable {
     case chatListChanged
     /// `chats Updated {jid}`: a genuinely new message arrived in the chat.
     case chatUpdated(jid: String)
-    /// `chats PinnedMessages {jid, pins}`: the chat's pinned messages changed, here or on another device.
+    /// `chats PinnedMessages {jid, pins}` or `SharedPins`: the chat's pinned messages changed, ours or everyone's.
     case chatPins(jid: String)
     /// `ephemeral TimerChanged {jid, seconds, by}`: a chat's disappearing-messages timer changed.
     case ephemeralTimer(jid: String)
@@ -79,6 +79,8 @@ enum XMPPEventKind: Equatable, Sendable {
     /// A row leaves the chat with no tombstone: a day's unreadable run moved
     /// to a newer stamp (its `New` follows), or a placeholder folded into it.
     case messageRemoved(jid: String, timestamp: Int64)
+    /// `message Deleted {jid, ids}`: rows deleted from this device, by their row ids.
+    case messageDeleted(jid: String, ids: [String])
     /// An empty `jid` is the account-wide bracket.
     case messageCatchupStarted(jid: String)
     case messageCatchupDone(jid: String, count: Int)
@@ -222,7 +224,7 @@ struct XMPPEvent: Equatable, Sendable {
         case ("chatlist", "Remove"): return .chatListRemove(jid: jid)
         case ("chatlist", "Changed"): return .chatListChanged
         case ("chats", "Updated"): return .chatUpdated(jid: jid)
-        case ("chats", "PinnedMessages"): return .chatPins(jid: jid)
+        case ("chats", "PinnedMessages"), ("chats", "SharedPins"): return .chatPins(jid: jid)
         case ("ephemeral", "TimerChanged"): return .ephemeralTimer(jid: jid)
         case ("schedule", "Changed"): return .scheduleChanged(jid: args["chat"].stringValue)
         case ("tags", "Changed"): return .tagsChanged
@@ -278,6 +280,7 @@ struct XMPPEvent: Equatable, Sendable {
         // and says so as `Expired`, to be handled as `Removed` (#27).
         case ("message", "Removed"), ("message", "Expired"):
             return .messageRemoved(jid: jid, timestamp: args["timestamp"].int64Value)
+        case ("message", "Deleted"): return .messageDeleted(jid: jid, ids: args["ids"].stringArray)
         case ("message", "CatchupStarted"): return .messageCatchupStarted(jid: jid)
         case ("message", "CatchupDone"): return .messageCatchupDone(jid: jid, count: args["count"].intValue)
 

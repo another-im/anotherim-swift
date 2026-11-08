@@ -74,6 +74,8 @@ extension ConversationClient {
             }
 
             func put(_ row: MessageItem) {
+                var row = row
+                if row.rowID.isEmpty { row.rowID = "row-\(row.key)" }
                 rows.append(row)
                 events.continuation.yield(.new(row))
                 events.continuation.yield(.tail(row.key))
@@ -93,7 +95,12 @@ extension ConversationClient {
                 }
             }
         }
-        let store = Store(rows: rows)
+        // Every row stored, as the backend's are: an id to delete or pin it by.
+        let store = Store(rows: rows.map { row in
+            var row = row
+            if row.rowID.isEmpty { row.rowID = "row-\(row.key)" }
+            return row
+        })
         store.pinned = header.pinned
         return ConversationClient(
             header: { _ in header },
@@ -156,9 +163,10 @@ extension ConversationClient {
                     .map { MessageHit(chat: chat, key: $0.key, isRoom: false, preview: MessagePreview($0)) }
             },
             setPinned: { _, key, pinned in
+                let sharedID = store.pinned.first { $0.key == key }?.sharedID
                 store.pinned.removeAll { $0.key == key }
-                if pinned, let message = store.rows.first(where: { $0.key == key }) {
-                    store.pinned.insert(PinnedMessage(key: key, preview: MessagePreview(message)), at: 0)
+                if pinned || sharedID != nil, let message = store.rows.first(where: { $0.key == key }) {
+                    store.pinned.insert(PinnedMessage(key: key, preview: MessagePreview(message), sharedID: sharedID, own: pinned), at: 0)
                 }
                 var next = header
                 next.pinned = store.pinned
@@ -168,7 +176,23 @@ extension ConversationClient {
             block: { _ in store.events.continuation.yield(.header({ var next = header; next.lock = .blocked; return next }())) },
             unblock: { _ in store.events.continuation.yield(.header({ var next = header; next.lock = nil; return next }())) },
             rejoin: { _, _, _ in store.events.continuation.yield(.header({ var next = header; next.lock = nil; next.roomExit = nil; return next }())) },
-            sendPlaintext: { _, message in store.change(message.key) { $0.delivery = .sent; $0.failReason = nil; $0.encryptFailed = false; $0.encryption = .none } }
+            sendPlaintext: { _, message in store.change(message.key) { $0.delivery = .sent; $0.failReason = nil; $0.encryptFailed = false; $0.encryption = .none } },
+            deleteForMe: { _, messages in
+                let ids = messages.map(\.rowID)
+                store.rows.removeAll { ids.contains($0.rowID) }
+                store.events.continuation.yield(.deleted(ids))
+            },
+            setSharedPin: { _, rowID, pinned in
+                guard let message = store.rows.first(where: { $0.rowID == rowID }) else { return }
+                let own = store.pinned.first { $0.key == message.key }?.own ?? false
+                store.pinned.removeAll { $0.key == message.key }
+                if pinned || own {
+                    store.pinned.insert(PinnedMessage(key: message.key, preview: MessagePreview(message), sharedID: pinned ? rowID : nil, own: own), at: 0)
+                }
+                var next = header
+                next.pinned = store.pinned
+                store.events.continuation.yield(.header(next))
+            }
         )
     }
 }

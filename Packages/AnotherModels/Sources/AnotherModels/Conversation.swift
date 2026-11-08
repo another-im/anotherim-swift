@@ -264,9 +264,15 @@ public enum RoomNotice: Hashable, Sendable {
 public struct PinnedMessage: Hashable, Sendable {
     public var key: Int64
     public var preview: MessagePreview
+    /// Pinned for everyone in the chat (urn:tacky:pin:0), not only for us:
+    /// the row's id, what unpinning it names; nil for our own pin alone.
+    public var sharedID: String?
+    public var shared: Bool { sharedID != nil }
+    /// Pinned by us for ourselves (and our other devices).
+    public var own: Bool
 
-    public init(key: Int64, preview: MessagePreview) {
-        (self.key, self.preview) = (key, preview)
+    public init(key: Int64, preview: MessagePreview, sharedID: String? = nil, own: Bool = true) {
+        (self.key, self.preview, self.sharedID, self.own) = (key, preview, sharedID, own)
     }
 }
 
@@ -354,6 +360,8 @@ public enum ConversationEvent: Hashable, Sendable {
     /// The whole row again (an edit, a caption, a file's source arriving).
     case edited(MessageItem)
     case removed(Int64)
+    /// Rows deleted from this device (`message delete`), by their row ids.
+    case deleted([String])
     case delivery(Int64, DeliveryChange)
     case reactions(Int64, [Reaction])
     /// A pending send stored under a new stamp.
@@ -545,6 +553,10 @@ public struct ConversationClient: Sendable {
     public var attachesLinkPreviews: @MainActor @Sendable () -> Bool
     /// The preview a send of this link would attach; fetching it tells the site, as opening it would.
     public var previewLink: @MainActor @Sendable (_ chat: ChatID, _ url: URL) async throws -> LinkPreview
+    /// Delete rows from this device only; the others in the chat keep them. A `deleted` event follows.
+    public var deleteForMe: @MainActor @Sendable (_ chat: ChatID, _ messages: [MessageItem]) async throws -> Void
+    /// Pin a message for everyone in the chat, or unpin it (whoever pinned it), by its row id.
+    public var setSharedPin: @MainActor @Sendable (_ chat: ChatID, _ rowID: String, _ pinned: Bool) async throws -> Void
 
     public init(
         header: @escaping @MainActor @Sendable (ChatID) async -> ChatHeader,
@@ -596,7 +608,9 @@ public struct ConversationClient: Sendable {
         cancelScheduled: @escaping @MainActor @Sendable (ChatID, Int64) async throws -> Void = { _, _ in },
         selectAction: @escaping @MainActor @Sendable (ChatID, MessageItem, String) async throws -> Void = { _, _, _ in },
         attachesLinkPreviews: @escaping @MainActor @Sendable () -> Bool = { false },
-        previewLink: @escaping @MainActor @Sendable (ChatID, URL) async throws -> LinkPreview = { _, url in LinkPreview(url: url) }
+        previewLink: @escaping @MainActor @Sendable (ChatID, URL) async throws -> LinkPreview = { _, url in LinkPreview(url: url) },
+        deleteForMe: @escaping @MainActor @Sendable (ChatID, [MessageItem]) async throws -> Void = { _, _ in },
+        setSharedPin: @escaping @MainActor @Sendable (ChatID, String, Bool) async throws -> Void = { _, _, _ in }
     ) {
         self.header = header
         self.history = history
@@ -648,5 +662,7 @@ public struct ConversationClient: Sendable {
         self.sendScheduledNow = sendScheduledNow
         self.cancelScheduled = cancelScheduled
         self.previewLink = previewLink
+        self.deleteForMe = deleteForMe
+        self.setSharedPin = setSharedPin
     }
 }

@@ -388,6 +388,19 @@ final class AccountsLiveTests: XCTestCase {
         try await client.saveProfile(me, Profile())
         XCTAssertEqual(transport.args("vcard", "set")["access"].stringValue, "contacts")
 
+        // A level chosen is read back; a change goes to set_visibility, the card's access as contacts for basic.
+        answers["vcard visibility"] = "basic"
+        let chosen = try await client.profile(me)
+        XCTAssertEqual(chosen.visibility, .basic)
+        var everyone = profile
+        everyone.visibility = .everyone
+        try await client.saveProfile(me, everyone)
+        XCTAssertEqual(transport.args("vcard", "set_visibility")["level"].stringValue, "public")
+        var basic = profile
+        basic.visibility = .basic
+        try await client.saveProfile(me, basic)
+        XCTAssertEqual(transport.args("vcard", "set")["access"].stringValue, "contacts")
+
         answers.refuse("vcard get", "item-not-found")
         let error = await expectError { try await client.profile(me) }
         XCTAssertEqual(error, XMPPError(.backend, "item-not-found"))

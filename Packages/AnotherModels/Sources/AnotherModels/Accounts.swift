@@ -77,8 +77,19 @@ public struct Profile: Equatable, Sendable {
     public var country = ""
     /// YYYY-MM-DD, or --MM-DD without the year.
     public var birthday = ""
-    /// Anyone may read it; else only contacts.
-    public var everyone = false
+    /// Who sees it (`vcard visibility`, modern XMPP's three levels).
+    public var visibility = Visibility.contacts
+    /// Anyone may read all of it.
+    public var everyone: Bool { visibility == .everyone }
+
+    public enum Visibility: String, CaseIterable, Hashable, Sendable {
+        /// All of it for contacts only.
+        case contacts
+        /// The picture and the nickname for anyone, the rest for contacts.
+        case basic
+        /// All of it for anyone.
+        case everyone = "public"
+    }
 
     public init() {}
 }

@@ -375,15 +375,24 @@ public struct ConversationView: View {
                 .disabled(!chosen.contains(where: model.canForward))
                 .accessibilityLabel(Text("Forward", bundle: .module))
             Button(role: .destructive) { deletingSelection = true } label: { Image(systemName: "trash") }
-                .disabled(!chosen.contains(where: model.canRetract))
-                .accessibilityLabel(Text("Delete for everyone", bundle: .module))
+                .disabled(!chosen.contains { model.canRetract($0) || model.canDeleteForMe($0) })
+                .accessibilityLabel(Text("Delete", bundle: .module))
         }
-        .confirmationDialog(Text("Delete for everyone?", bundle: .module), isPresented: $deletingSelection, titleVisibility: .visible) {
-            Button(role: .destructive) { Task { await model.retractSelected() } } label: {
-                Text("Delete \(chosen.filter(model.canRetract).count)", bundle: .module)
+        .confirmationDialog(Text("Delete messages?", bundle: .module), isPresented: $deletingSelection, titleVisibility: .visible) {
+            let forEveryone = chosen.filter(model.canRetract).count
+            let forMe = chosen.filter(model.canDeleteForMe).count
+            if forEveryone > 0 {
+                Button(role: .destructive) { Task { await model.retractSelected() } } label: {
+                    Text("Delete \(forEveryone) for Everyone", bundle: .module)
+                }
+            }
+            if forMe > 0 {
+                Button(role: .destructive) { Task { await model.deleteSelectedForMe() } } label: {
+                    Text("Delete \(forMe) for Me", bundle: .module)
+                }
             }
         } message: {
-            Text("The messages are removed for everyone in the chat. Clients that do not support it keep them.", bundle: .module)
+            Text("For everyone: removed for everyone in the chat; clients that do not support it keep them. For me: removed from this device only.", bundle: .module)
         }
         .padding(Space.medium)
         .anotherGlass(in: .rect(cornerRadius: 24))
@@ -558,7 +567,7 @@ private struct PinnedBanner: View {
                 Task { await model.window.jump(to: .key(pin.key)) }
             } label: {
                 HStack(spacing: Space.small) {
-                    Image(systemName: "pin.fill").foregroundStyle(.accent)
+                    Image(systemName: pin.shared ? "pin.circle.fill" : "pin.fill").foregroundStyle(.accent)
                     QuoteView(author: title, tint: .accent, snippet: Snippet(pin.preview.text, symbol: pin.preview.symbol), filled: false)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -566,12 +575,24 @@ private struct PinnedBanner: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("conversation.pinned")
-            Button { Task { await model.setPinned(pin.key, false) } } label: {
-                Image(systemName: "xmark").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+            // Our own pin goes first; everyone's goes for everyone, by whoever may.
+            if !pin.own, let sharedID = pin.sharedID {
+                if model.mayPinForEveryone {
+                    Button { Task { await model.setPinnedForEveryone(sharedID, false) } } label: {
+                        Image(systemName: "xmark").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel(Text("Unpin for Everyone", bundle: .module))
+                    .accessibilityIdentifier("conversation.unpin")
+                }
+            } else {
+                Button { Task { await model.setPinned(pin.key, false) } } label: {
+                    Image(systemName: "xmark").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel(Text("Unpin", bundle: .module))
+                .accessibilityIdentifier("conversation.unpin")
             }
-            .buttonStyle(.borderless)
-            .accessibilityLabel(Text("Unpin", bundle: .module))
-            .accessibilityIdentifier("conversation.unpin")
         }
         .padding(.horizontal, Space.medium)
         .padding(.vertical, Space.small)

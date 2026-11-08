@@ -309,6 +309,34 @@
         }
       }
     },
+    "Anyone can see your name and picture; the rest only your contacts." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cualquiera puede ver tu nombre y foto; el resto, solo tus contactos."
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nime ja pilti näevad kõik, ülejäänut ainult sinu kontaktid."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Имя и фото видят все, остальное — только ваши контакты."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ім'я та фото бачать усі, решту — лише ваші контакти."
+          }
+        }
+      }
+    },
     "App Permissions" : {
       "localizations" : {
         "es" : {
@@ -2601,6 +2629,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ім’я"
+          }
+        }
+      }
+    },
+    "Name and Picture: Everyone" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nombre y foto: todos"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nimi ja pilt: kõik"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Имя и фото: все"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ім'я та фото: усі"
           }
         }
       }

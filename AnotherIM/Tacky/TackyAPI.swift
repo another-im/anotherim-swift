@@ -433,6 +433,17 @@ extension TackyAPI {
         try await backend.call(TackyWire.Chats.unpinMessage(acc: acc, jid: jid, timestamp: timestamp))
     }
 
+    /// Pin a message for everyone in the chat, or unpin it (whoever pinned it); answers the chat's shared pins.
+    @discardableResult
+    func chatSetSharedPin(_ acc: String, jid: String, id: String, pinned: Bool) async throws -> [TackyTypes.SharedPin] {
+        try await backend.call(pinned ? TackyWire.Chats.pinShared(acc: acc, id: id, jid: jid) : TackyWire.Chats.unpinShared(acc: acc, id: id, jid: jid))
+    }
+
+    /// The chat's pins for everyone, oldest first; `timestamp` 0 for one not stored here.
+    func chatSharedPins(_ acc: String, jid: String) async throws -> [TackyTypes.SharedPin] {
+        try await backend.call(TackyWire.Chats.sharedPins(acc: acc, jid: jid))
+    }
+
     /// A chat's pinned messages, in pinning order; `timestamp` 0 for one not stored here.
     func chatPinnedMessages(_ acc: String, jid: String) async throws -> [TackyTypes.PinnedMessage] {
         try await backend.call(TackyWire.Chats.pinnedMessages(acc: acc, jid: jid))
@@ -527,6 +538,11 @@ extension TackyAPI {
     /// after; either way every row comes back as `message New`.
     func messageSendAlbum(_ acc: String, chat: String, files: [TackyTypes.AlbumFile], caption: String = "") async {
         await backend.tell(TackyWire.Message.sendAlbum(acc: acc, chat: chat, files: files, caption: caption))
+    }
+
+    /// Delete rows from this device only (by their row ids); `message Deleted` follows.
+    func messageDelete(_ acc: String, chat: String, ids: [String]) async throws {
+        _ = try await backend.request(TackyWire.Message.delete(acc: acc, chat: chat, ids: ids))
     }
 
     /// Forward from the backend's own row; the copy arrives as a `New` in `to`.

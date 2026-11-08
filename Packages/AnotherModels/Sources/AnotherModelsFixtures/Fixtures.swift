@@ -406,7 +406,14 @@ extension ChatListClient {
                 return MessageHitPage(hits: page, next: more ? page.last.map { .init(key: $0.key, chat: $0.chat.jid) } : nil)
             },
             requests: { store.requests },
-            requestChanges: { store.requestTicks.stream }
+            requestChanges: { store.requestTicks.stream },
+            movePinned: { chat, place in
+                // The one at that place takes this one's: a swap, as a move by one is.
+                if let other = store.rows.first(where: { $0.id.account == chat.id.account && $0.pinned == place }) {
+                    store.change(other.id) { $0.pinned = chat.pinned }
+                }
+                store.change(chat.id) { $0.pinned = place }
+            }
         )
     }
 }

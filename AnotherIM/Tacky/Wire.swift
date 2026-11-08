@@ -285,6 +285,8 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
     /// The author's nick in a room, from `from_jid` when the row does not say it.
     let nick: String
     let ownID: String
+    /// The row's own id (since 1.2.0), what `delete` and `pin_shared` take.
+    let rowID: String
     let serverID: String
     let originID: String
     let thread: String
@@ -339,6 +341,7 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
             ? RoomAddress.nick(ofOccupant: fromJID) ?? ""
             : ownNick
         ownID = value["own_id"].stringValue
+        rowID = value["id"].stringValue
         serverID = value["server_id"].stringValue
         originID = value["origin_id"].stringValue
         thread = value["thread"].stringValue

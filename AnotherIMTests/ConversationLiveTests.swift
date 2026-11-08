@@ -403,6 +403,25 @@ final class ConversationLiveTests: XCTestCase {
         XCTAssertEqual(refused, XMPPError(.backend, "too many"))
         XCTAssertEqual(transport.calls("chatlist", "get").count, reads, "no screen open: no header read again")
 
+        try await client.setSharedPin(alice, "r5", true)
+        XCTAssertEqual(transport.args("chats", "pin_shared")["id"].stringValue, "r5")
+        XCTAssertEqual(transport.args("chats", "pin_shared")["jid"].stringValue, "alice@example.org")
+        try await client.setSharedPin(alice, "r5", false)
+        XCTAssertEqual(transport.args("chats", "unpin_shared")["id"].stringValue, "r5")
+        answers.refuse("chats pin_shared", "not mutual")
+        let notMutual = await expectXMPPError { try await client.setSharedPin(alice, "r6", true) }
+        XCTAssertEqual(notMutual, XMPPError(.backend, "not mutual"))
+
+        var stored = MessageItem(key: 5, sender: Sender(jid: "alice@example.org", name: "Alice"))
+        stored.rowID = "r5"
+        let unstored = MessageItem(key: 6, sender: Sender(jid: "alice@example.org", name: "Alice"))
+        try await client.deleteForMe(alice, [stored, unstored])
+        XCTAssertEqual(transport.args("message", "delete")["ids"], ["r5"], "only what is stored has an id")
+        XCTAssertEqual(transport.args("message", "delete")["chat"].stringValue, "alice@example.org")
+        let deletes = transport.calls("message", "delete").count
+        try await client.deleteForMe(alice, [unstored])
+        XCTAssertEqual(transport.calls("message", "delete").count, deletes, "nothing to delete asks nothing")
+
         await client.setEncrypted(alice, true)
         XCTAssertEqual(transport.args("omemo", "set_enabled")["jid"].stringValue, "alice@example.org")
         XCTAssertTrue(transport.args("omemo", "set_enabled")["value"].boolValue)

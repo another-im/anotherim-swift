@@ -255,6 +255,20 @@ struct ChatListActionsTests {
         await eventually { model.chat(bob.id)?.pinned ?? 0 > 0 }
         #expect(model.sections.first?.chats.prefix(3).contains { $0.id == bob.id } == true, "pinned rows come first")
 
+        // Up past the pin before it, then back down; the first goes no higher, the last no lower.
+        let pinned = { model.sections.first?.chats.filter { $0.pinned > 0 && !$0.isSelf }.map(\.id) ?? [] }
+        let before = pinned()
+        let moved = try #require(model.chat(bob.id))
+        let index = try #require(before.firstIndex(of: bob.id))
+        #expect(index > 0, "the fixture pins others before")
+        await model.movePinned(moved, -1)
+        await eventually { pinned().firstIndex(of: bob.id) == index - 1 }
+        #expect(pinned().firstIndex(of: bob.id) == index - 1)
+        let first = try #require(model.chat(pinned()[0]))
+        #expect(model.pinnedNeighbour(of: first, -1) == nil)
+        let last = try #require(model.chat(pinned()[pinned().count - 1]))
+        #expect(model.pinnedNeighbour(of: last, 1) == nil)
+
         await model.mute(bob, for: .hour)
         await eventually { model.chat(bob.id)?.mute != nil }
         await model.setNotify(bob, .all)

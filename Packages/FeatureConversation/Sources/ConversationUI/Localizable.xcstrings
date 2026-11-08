@@ -1799,7 +1799,7 @@
         }
       }
     },
-    "Delete %lld" : {
+    "Delete %lld for Everyone" : {
       "localizations" : {
         "es" : {
           "variations" : {
@@ -1807,19 +1807,19 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Eliminar %lld"
+                  "value" : "Eliminar para todos (%lld)"
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Eliminar %lld"
+                  "value" : "Eliminar para todos (%lld)"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Eliminar %lld"
+                  "value" : "Eliminar para todos (%lld)"
                 }
               }
             }
@@ -1831,13 +1831,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Kustuta %lld"
+                  "value" : "Kustuta kõigi jaoks (%lld)"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Kustuta %lld"
+                  "value" : "Kustuta kõigi jaoks (%lld)"
                 }
               }
             }
@@ -1849,25 +1849,25 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Удалить (%lld)"
+                  "value" : "Удалить у всех (%lld)"
                 }
               },
               "few" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Удалить (%lld)"
+                  "value" : "Удалить у всех (%lld)"
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Удалить (%lld)"
+                  "value" : "Удалить у всех (%lld)"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Удалить (%lld)"
+                  "value" : "Удалить у всех (%lld)"
                 }
               }
             }
@@ -1879,25 +1879,25 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Видалити %lld"
+                  "value" : "Видалити для всіх (%lld)"
                 }
               },
               "few" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Видалити %lld"
+                  "value" : "Видалити для всіх (%lld)"
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Видалити %lld"
+                  "value" : "Видалити для всіх (%lld)"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Видалити %lld"
+                  "value" : "Видалити для всіх (%lld)"
                 }
               }
             }
@@ -1905,30 +1905,108 @@
         }
       }
     },
-    "Delete for everyone" : {
+    "Delete %lld for Me" : {
       "localizations" : {
         "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Eliminar para todos"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Eliminar para mí (%lld)"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Eliminar para mí (%lld)"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Eliminar para mí (%lld)"
+                }
+              }
+            }
           }
         },
         "et" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kustuta kõigi jaoks"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Kustuta minu jaoks (%lld)"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Kustuta minu jaoks (%lld)"
+                }
+              }
+            }
           }
         },
         "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Удалить у всех"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Удалить у себя (%lld)"
+                }
+              },
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Удалить у себя (%lld)"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Удалить у себя (%lld)"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Удалить у себя (%lld)"
+                }
+              }
+            }
           }
         },
         "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Видалити для всіх"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Видалити в себе (%lld)"
+                }
+              },
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Видалити в себе (%lld)"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Видалити в себе (%lld)"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Видалити в себе (%lld)"
+                }
+              }
+            }
           }
         }
       }
@@ -1985,6 +2063,90 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Видалити для всіх…"
+          }
+        }
+      }
+    },
+    "Delete for Me…" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eliminar para mí…"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kustuta minu jaoks…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить у себя…"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Видалити в себе…"
+          }
+        }
+      }
+    },
+    "Delete for you?" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Eliminar para ti?"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kustutada sinu jaoks?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить у себя?"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Видалити в себе?"
+          }
+        }
+      }
+    },
+    "Delete messages?" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Eliminar mensajes?"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kustutada sõnumid?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить сообщения?"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Видалити повідомлення?"
           }
         }
       }
@@ -2483,6 +2645,34 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "For everyone: removed for everyone in the chat; clients that do not support it keep them. For me: removed from this device only." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para todos: se eliminan para todos en el chat; los clientes que no lo admiten los conservan. Para mí: se eliminan solo de este dispositivo."
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kõigi jaoks: kustutatakse kõigil vestluses osalejatel; seda mittetoetavad kliendid jätavad need alles. Minu jaoks: kustutatakse ainult sellest seadmest."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У всех: удаляются у всех участников чата; клиенты без поддержки этого их сохранят. У себя: удаляются только с этого устройства."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для всіх: видаляються в усіх учасників чату; клієнти без підтримки цього їх збережуть. В себе: видаляються лише з цього пристрою."
           }
         }
       }
@@ -3831,6 +4021,34 @@
         }
       }
     },
+    "Pin for Everyone" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fijar para todos"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kinnita kõigile"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Закрепить для всех"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Закріпити для всіх"
+          }
+        }
+      }
+    },
     "Pinned message" : {
       "localizations" : {
         "es" : {
@@ -5169,30 +5387,30 @@
         }
       }
     },
-    "The messages are removed for everyone in the chat. Clients that do not support it keep them." : {
+    "The message is removed from this device only. The others in the chat keep it." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Los mensajes se eliminan para todos en el chat. Los clientes que no lo admiten los conservan."
+            "value" : "El mensaje se elimina solo de este dispositivo. Los demás en el chat lo conservan."
           }
         },
         "et" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sõnumid eemaldatakse vestluses kõigi jaoks. Kliendid, mis seda ei toeta, jätavad need alles."
+            "value" : "Sõnum kustutatakse ainult sellest seadmest. Teistel vestluses osalejatel jääb see alles."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Сообщения удаляются у всех в чате. Клиенты, которые это не поддерживают, их сохранят."
+            "value" : "Сообщение удаляется только с этого устройства. У остальных участников чата оно останется."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Повідомлення буде видалено для всіх у чаті. Клієнти, які цього не підтримують, їх збережуть."
+            "value" : "Повідомлення видаляється лише з цього пристрою. В інших учасників чату воно залишиться."
           }
         }
       }
@@ -5669,6 +5887,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Відкріпити"
+          }
+        }
+      }
+    },
+    "Unpin for Everyone" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desfijar para todos"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eemalda kinnitus kõigil"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открепить для всех"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Відкріпити для всіх"
           }
         }
       }

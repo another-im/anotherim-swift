@@ -187,18 +187,25 @@ private func readProfile(_ api: TackyAPI, _ jid: String) async throws -> Profile
     profile.locality = card.locality ?? ""
     profile.country = card.country ?? ""
     profile.birthday = card.bday ?? ""
-    profile.everyone = card.access == "public"
+    // A level never chosen is the card's access, as libtacky reads it.
+    let level = (try? await api.backend.call(TackyWire.Vcard.visibility(acc: jid))) ?? ""
+    profile.visibility = Profile.Visibility(rawValue: level) ?? (card.access == "public" ? .everyone : .contacts)
     return profile
 }
 
 /// `vcard set` with every field the page has: vCard4 to PEP and its vcard-temp copy; the rest of the card stays.
+/// A level changed goes to `set_visibility` after it, which opens or closes the picture's and the nick's nodes too.
 @MainActor
 private func writeProfile(_ api: TackyAPI, _ jid: String, _ profile: Profile) async throws {
+    let was = (try? await api.backend.call(TackyWire.Vcard.visibility(acc: jid))) ?? ""
     _ = try await api.backend.call(TackyWire.Vcard.set(
         acc: jid, access: profile.everyone ? "public" : "contacts", bday: profile.birthday, country: profile.country,
         desc: profile.about, email: profile.emails, fn: profile.fullName, locality: profile.locality,
         org: profile.organization, pronouns: profile.pronouns, tel: profile.phones, title: profile.title, url: profile.website
     ))
+    if was != profile.visibility.rawValue {
+        _ = try await api.backend.call(TackyWire.Vcard.setVisibility(acc: jid, level: profile.visibility.rawValue))
+    }
 }
 
 /// The account's XML console on while the stream is followed: what the session kept, then each element; off at the end.

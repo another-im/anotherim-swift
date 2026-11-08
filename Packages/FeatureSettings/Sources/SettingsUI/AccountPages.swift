@@ -104,14 +104,19 @@ struct ProfileEditor: View {
                     TextField(text: binding.birthday, prompt: Text(verbatim: "YYYY-MM-DD")) { Text("Birthday", bundle: .module) }
                 }
                 Section {
-                    Picker(selection: binding.everyone) {
-                        Text("Contacts", bundle: .module).tag(false)
-                        Text("Everyone", bundle: .module).tag(true)
+                    Picker(selection: binding.visibility) {
+                        Text("Contacts", bundle: .module).tag(Profile.Visibility.contacts)
+                        Text("Name and Picture: Everyone", bundle: .module).tag(Profile.Visibility.basic)
+                        Text("Everyone", bundle: .module).tag(Profile.Visibility.everyone)
                     } label: {
                         Text("Who Can See It", bundle: .module)
                     }
                 } footer: {
-                    if let problem { Text(verbatim: problem).foregroundStyle(.negative) }
+                    if let problem {
+                        Text(verbatim: problem).foregroundStyle(.negative)
+                    } else if binding.wrappedValue.visibility == .basic {
+                        Text("Anyone can see your name and picture; the rest only your contacts.", bundle: .module)
+                    }
                 }
             } else if let problem {
                 Text(verbatim: problem).foregroundStyle(.negative)

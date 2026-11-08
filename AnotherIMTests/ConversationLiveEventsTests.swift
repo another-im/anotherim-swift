@@ -60,6 +60,11 @@ final class ConversationHeaderLiveTests: XCTestCase {
             ["jid": "alice@example.org", "device": 2, "active": false, "trust": "compromised"]
         ]
         answers["chats pinned_messages"] = [["timestamp": 10, "at": 1, "id": "a"], ["timestamp": 0, "at": 9, "id": "b"], ["timestamp": 11, "at": 3, "id": "c"]]
+        answers["chats shared_pins"] = [
+            ["timestamp": 11, "at": 4, "id": "s11", "message_id": "r11", "by": "alice@example.org", "own": false],
+            ["timestamp": 12, "at": 2, "id": "s12", "message_id": "r12", "by": "alice@example.org", "own": false],
+            ["timestamp": 0, "at": 8, "id": "s0", "message_id": "", "by": "alice@example.org", "own": false]
+        ]
         answers["schedule supported"] = ["supported": true, "max_at": 3_000_000, "reason": ""]
         answers["schedule list"] = [wireRow(1), wireRow(2)]
         answers["ephemeral get_timer"] = 3600
@@ -82,7 +87,9 @@ final class ConversationHeaderLiveTests: XCTestCase {
         XCTAssertTrue(header.encrypted)
         XCTAssertTrue(header.keysToReview, "an undecided device")
         XCTAssertFalse(header.noDevices)
-        XCTAssertEqual(header.pinned.map(\.key), [11, 10], "newest pin first, none not stored here")
+        XCTAssertEqual(header.pinned.map(\.key), [11, 12, 10], "ours and everyone's, newest pin first, none not stored here")
+        XCTAssertEqual(header.pinned.map(\.sharedID), ["r11", "r12", nil], "everyone's by the row's id")
+        XCTAssertEqual(header.pinned.map(\.own), [true, false, true], "one pinned both ways is ours too")
         XCTAssertEqual(header.pinned.last?.preview.text, "pinned words")
         XCTAssertTrue(header.canSchedule)
         XCTAssertEqual(header.scheduleLimit, Date(microseconds: 3_000_000))
@@ -263,6 +270,7 @@ final class ConversationEventsLiveTests: XCTestCase {
             ("Edited", ["jid": "Alice@example.org", "message": wireRow(1, ["type": "text", "body": "edited"])]),
             ("Removed", ["jid": chat, "timestamp": 2]),
             ("Expired", ["jid": chat, "id": "w2", "timestamp": 2, "message_id": "m2"]),
+            ("Deleted", ["acc": .string(me), "jid": chat, "ids": ["r1", "r2"]]),
             ("Status", ["jid": chat, "timestamp": 3, "server_status": "failed", "fail_reason": "encrypt", "omemo_left_out": ["bob@example.org"]]),
             ("Status", ["jid": chat, "timestamp": 3, "remote_status": "read", "fail_reason": "", "error": ""]),
             ("Status", ["jid": chat, "timestamp": 3, "server_status": "failed", "fail_reason": "upload", "error": "too large"]),
@@ -292,6 +300,7 @@ final class ConversationEventsLiveTests: XCTestCase {
         XCTAssertEqual(Array(values.dropFirst(2)), [
             .removed(2),
             .removed(2),
+            .deleted(["r1", "r2"]),
             .delivery(3, DeliveryChange(server: "failed", failReason: "encrypt", encryptFailed: true, leftOut: ["bob@example.org"])),
             .delivery(3, DeliveryChange(remote: "read", failReason: "")),
             .delivery(3, DeliveryChange(server: "failed", failReason: "too large")),

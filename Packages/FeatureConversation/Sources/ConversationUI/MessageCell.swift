@@ -35,6 +35,7 @@ struct MessageCell: View {
     @State private var drag: CGFloat = 0
     @State private var replied = false
     @State private var confirmingDelete = false
+    @State private var confirmingDeleteForMe = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     static let quickReactions = ["👍", "❤️", "😂", "😮", "😢", "🙏"]
@@ -81,6 +82,11 @@ struct MessageCell: View {
             Button(role: .destructive) { Task { await model.retract(message) } } label: { Text("Delete", bundle: .module) }
         } message: {
             Text("The message is removed for everyone in the chat. Clients that do not support it keep it.", bundle: .module)
+        }
+        .confirmationDialog(Text("Delete for you?", bundle: .module), isPresented: $confirmingDeleteForMe, titleVisibility: .visible) {
+            Button(role: .destructive) { Task { await model.deleteForMe([message]) } } label: { Text("Delete", bundle: .module) }
+        } message: {
+            Text("The message is removed from this device only. The others in the chat keep it.", bundle: .module)
         }
     }
 
@@ -151,10 +157,20 @@ struct MessageCell: View {
                 Button { Task { await model.setPinned(message.key, true) } } label: { Label { Text("Pin", bundle: .module) } icon: { Image(systemName: "pin") } }
             }
         }
+        if model.canPinForEveryone(message) {
+            if model.isPinnedForEveryone(message.key) {
+                Button { Task { await model.setPinnedForEveryone(message.rowID, false) } } label: { Label { Text("Unpin for Everyone", bundle: .module) } icon: { Image(systemName: "pin.slash") } }
+            } else {
+                Button { Task { await model.setPinnedForEveryone(message.rowID, true) } } label: { Label { Text("Pin for Everyone", bundle: .module) } icon: { Image(systemName: "pin.circle") } }
+            }
+        }
         Button { model.selection = [message.key] } label: { Label { Text("Select", bundle: .module) } icon: { Image(systemName: "checkmark.circle") } }
         Button { actions.info(message) } label: { Label { Text("Info", bundle: .module) } icon: { Image(systemName: "info.circle") } }
+        if model.canDeleteForMe(message) || model.canRetract(message) { Divider() }
+        if model.canDeleteForMe(message) {
+            Button(role: .destructive) { confirmingDeleteForMe = true } label: { Label { Text("Delete for Me…", bundle: .module) } icon: { Image(systemName: "trash") } }
+        }
         if model.canRetract(message) {
-            Divider()
             Button(role: .destructive) { confirmingDelete = true } label: { Label { Text("Delete for everyone…", bundle: .module) } icon: { Image(systemName: "trash") } }
         }
     }

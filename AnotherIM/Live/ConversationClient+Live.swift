@@ -360,6 +360,14 @@ extension ConversationClient {
                     url: URL(string: meta.url) ?? url, title: meta.title ?? "", summary: meta.description ?? "",
                     site: meta.site ?? "", image: MessageItem.dataURI(meta.image ?? "")
                 )
+            },
+            deleteForMe: { chat, messages in
+                let ids = messages.map(\.rowID).filter { !$0.isEmpty }
+                guard !ids.isEmpty else { return }
+                try await wire { try await env.api().messageDelete(chat.account, chat: context.wire(chat), ids: ids) }
+            },
+            setSharedPin: { chat, rowID, pinned in
+                try await wire { _ = try await env.api().chatSetSharedPin(chat.account, jid: context.wire(chat), id: rowID, pinned: pinned) }
             }
         )
     }
@@ -521,13 +529,18 @@ final class LiveConversations {
             callable: entry?.callable ?? !room
         )
         if entry?.nameUnvouched == true { header.address = chat.jid }
-        header.pinned = ((try? await api.chatPinnedMessages(chat.account, jid: wire(chat))) ?? [])
-            .filter { $0.timestamp != 0 }
-            .sorted { $0.at > $1.at }
-            .map { pin in
-                let preview = rows[chat]?[pin.timestamp].map { MessagePreview(MessageItem($0, me: chat.account, inRoom: room), inRoom: room) }
-                return PinnedMessage(key: pin.timestamp, preview: preview ?? MessagePreview(text: String(localized: "Pinned message")))
-            }
+        // Ours and everyone's in one list, newest pin first; one pinned both ways is shown once.
+        let own = ((try? await api.chatPinnedMessages(chat.account, jid: wire(chat))) ?? []).map { (key: $0.timestamp, at: $0.at, sharedID: String?.none) }
+        let shared = ((try? await api.chatSharedPins(chat.account, jid: wire(chat))) ?? []).map { (key: $0.timestamp, at: $0.at, sharedID: Optional($0.messageId)) }
+        var pins: [Int64: (at: Int64, sharedID: String?, own: Bool)] = [:]
+        for pin in own + shared where pin.key != 0 {
+            let was = pins[pin.key]
+            pins[pin.key] = (max(was?.at ?? 0, pin.at), pin.sharedID ?? was?.sharedID, (was?.own ?? false) || pin.sharedID == nil)
+        }
+        header.pinned = pins.sorted { $0.value.at > $1.value.at }.map { key, pin in
+            let preview = rows[chat]?[key].map { MessagePreview(MessageItem($0, me: chat.account, inRoom: room), inRoom: room) }
+            return PinnedMessage(key: key, preview: preview ?? MessagePreview(text: String(localized: "Pinned message")), sharedID: pin.sharedID, own: pin.own)
+        }
 
         if room {
             let occupants = (try? await api.mucOccupants(chat.account, jid: chat.jid)) ?? []
@@ -680,6 +693,9 @@ final class LiveConversations {
 
         case .messageRemoved(let jid, let timestamp) where mine(jid):
             return ([.removed(timestamp)], false)
+
+        case .messageDeleted(let jid, let ids) where mine(jid):
+            return ([.deleted(ids)], false)
 
         case .messageStatus(let jid, let timestamp, let server, let remote, let failReason, _, let error, let leftOut) where mine(jid):
             let reason = [error, failReason].compactMap(\.self).first { !$0.isEmpty }

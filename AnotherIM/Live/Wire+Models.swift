@@ -117,6 +117,7 @@ extension MessageItem {
         actions = wire.raw["actions"].arrayValue.map { QuickAction(id: $0["id"].stringValue, label: $0["label"].stringValue) }
         responses = wire.raw["responses"].arrayValue.map { QuickResponse(label: $0["label"].stringValue, value: $0["value"].stringValue) }
         hasHistory = wire.hasHistory
+        rowID = wire.rowID
         encryptFailed = mine && wire.serverStatus == "failed" && wire.failReason == "encrypt"
         links = wire.raw["link_metadata"].arrayValue.compactMap { item in
             guard let url = URL(string: item["url"].stringValue) else { return nil }

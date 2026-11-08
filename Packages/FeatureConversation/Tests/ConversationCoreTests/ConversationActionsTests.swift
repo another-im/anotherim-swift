@@ -34,6 +34,8 @@ private func refusing(_ client: ConversationClient = .fixture()) -> Conversation
     client.acceptInvitation = { _, _ in throw Refusal() }
     client.declineInvitation = { _, _ in throw Refusal() }
     client.setPinned = { _, _, _ in throw Refusal() }
+    client.setSharedPin = { _, _, _ in throw Refusal() }
+    client.deleteForMe = { _, _ in throw Refusal() }
     client.addContact = { _ in throw Refusal() }
     client.block = { _ in throw Refusal() }
     client.unblock = { _ in throw Refusal() }
@@ -65,6 +67,8 @@ struct ConversationRefusalTests {
         let pack = StickerPack(id: "pack", name: "Pack", stickers: [.init(id: "s1")], uri: "xmpp:pack")
         let scheduled = ScheduledMessage(key: 7, preview: MessagePreview(text: "later"), date: .distantFuture)
         let row = message(1)
+        var stored = row
+        stored.rowID = "r1"
         let file = URL(fileURLWithPath: "/tmp/note.ogg")
         let actions: [(String, () async -> Void)] = [
             ("react", { await model.react("👍", to: row) }),
@@ -89,7 +93,9 @@ struct ConversationRefusalTests {
             ("send now", { await model.sendScheduledNow(scheduled) }),
             ("cancel scheduled", { await model.cancelScheduled(scheduled) }),
             ("bot button", { await model.press(QuickAction(id: "a", label: "A"), on: row) }),
-            ("bot reply", { await model.send(QuickResponse(label: "Yes", value: "yes")) })
+            ("bot reply", { await model.send(QuickResponse(label: "Yes", value: "yes")) }),
+            ("pin for everyone", { await model.setPinnedForEveryone("r1", true) }),
+            ("delete for me", { await model.deleteForMe([stored]) })
         ]
         for (name, action) in actions {
             model.error = nil
@@ -297,6 +303,49 @@ struct ConversationStateTests {
         #expect(!model.canRetract(retracted))
         #expect(!model.canCopy(retracted))
         #expect(!model.isPinned(3))
+        #expect(!model.canDeleteForMe(sticker), "a row not stored has no id to delete")
+        #expect(!model.canPinForEveryone(sticker))
+    }
+
+    /// Ours and everyone's pins: what each menu offers, and who may pin for everyone.
+    @Test func pinsForEveryone() async {
+        var row = message(5)
+        row.rowID = "r5"
+        var header = Fixtures.aliceHeader
+        header.pinned = [PinnedMessage(key: 5, preview: MessagePreview(text: "hi"), sharedID: "r5", own: false)]
+        let model = ConversationModel(chat: chat, client: .fixture(header: header), header: header)
+        #expect(model.canDeleteForMe(row))
+        #expect(model.canPinForEveryone(row))
+        #expect(model.isPinnedForEveryone(5))
+        #expect(!model.isPinned(5), "everyone's pin is not our own")
+
+        var stranger = header
+        stranger.stranger = true
+        #expect(!ConversationModel(chat: chat, client: .fixture(), header: stranger).canPinForEveryone(row), "not with a stranger")
+        var selfChat = header
+        selfChat.isSelf = true
+        #expect(!ConversationModel(chat: chat, client: .fixture(), header: selfChat).canPinForEveryone(row), "nor in the chat with ourselves")
+
+        let roomHeader = { (rank: Occupant.Rank) in
+            ChatHeader(title: "Hiking", isRoom: true, members: [Occupant(nick: "me", rank: rank, isMe: true)])
+        }
+        let member = ConversationModel(chat: room, client: .fixture(), header: roomHeader(.member))
+        #expect(!member.canPinForEveryone(row))
+        let moderator = ConversationModel(chat: room, client: .fixture(), header: roomHeader(.moderator))
+        #expect(moderator.canPinForEveryone(row))
+    }
+
+    @Test func deletingForMeTakesTheRowsAway() async throws {
+        let model = ConversationModel(chat: chat, client: .fixture())
+        await model.window.open()
+        let task = Task { await model.run() }
+        defer { task.cancel() }
+        let last = try #require(model.window.messages.last)
+        model.selection = [last.key]
+        await model.deleteSelectedForMe()
+        for _ in 0 ..< 50 where model.window.messages.contains(where: { $0.key == last.key }) { await Task.yield() }
+        #expect(!model.window.messages.contains { $0.key == last.key })
+        #expect(model.selection == nil)
     }
 
     @Test func aRoomAuthorsPrivateAddressAndAMention() {

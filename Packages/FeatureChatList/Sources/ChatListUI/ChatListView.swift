@@ -339,6 +339,12 @@ extension ChatListView {
                 ? Label { Text("Pin chat", bundle: .module) } icon: { Image(systemName: "pin") }
                 : Label { Text("Unpin chat", bundle: .module) } icon: { Image(systemName: "pin.slash") }
         }
+        if model.pinnedNeighbour(of: chat, -1) != nil {
+            Button { Task { await model.movePinned(chat, -1) } } label: { Label { Text("Move Up", bundle: .module) } icon: { Image(systemName: "arrow.up") } }
+        }
+        if model.pinnedNeighbour(of: chat, 1) != nil {
+            Button { Task { await model.movePinned(chat, 1) } } label: { Label { Text("Move Down", bundle: .module) } icon: { Image(systemName: "arrow.down") } }
+        }
         if !chat.isSelf {
             MuteMenu(
                 isMuted: chat.mute != nil,

@@ -44,6 +44,10 @@ final class AppEnvironment: ObservableObject {
     /// Features/Certificates); the rest wait in `certificateQueue`.
     @Published private(set) var pendingCertificate: UntrustedCertificate?
     var certificateQueue: [UntrustedCertificate] = []
+    /// The OMEMO key question the root screen asks now (a new device, a
+    /// changed key: Features/OMEMOPrompts); the rest wait in `omemoPromptQueue`.
+    @Published var pendingOMEMOPrompt: OMEMOPrompt?
+    var omemoPromptQueue: [OMEMOPrompt] = []
 
     let logger: AppLogger
     private var bootstrapTask: Task<Void, Never>?
@@ -738,6 +742,10 @@ extension AppEnvironment {
         if let runtime {
             await runtime.pullStates(accounts.filter(\.enabled).map(\.bareJID))
         }
+        // The devices that waited for the user's word while the app was not
+        // listening: libtacky tells each once as it comes, and again only
+        // when pulled.
+        await pullOMEMOPrompts(accounts.filter(\.enabled).map(\.bareJID))
         await syncPushRegistrations()
     }
 
@@ -1266,6 +1274,9 @@ extension AppEnvironment {
         case .chatListItem, .notifySettings, .certificateUntrusted, .backendDead:
             return true
 
+        case .omemoNewDevice, .omemoFingerprintChanged, .omemoTrustChanged:
+            return true
+
         default:
             return false
         }
@@ -1278,6 +1289,8 @@ extension AppEnvironment {
                 pinGatePassed = false
             }
             avatars.removeAll()
+            // Asked again by the pull after the next unlock.
+            dropOMEMOPrompts()
             await refreshAppState()
             clientScopeRevision &+= 1
 
@@ -1299,6 +1312,22 @@ extension AppEnvironment {
         case .accountAdded, .accountRemoved, .accountEnabled, .accountDisabled:
             _ = try? await reloadAccounts()
             accountsRevision &+= 1
+            let enabled = Set(accounts.filter(\.enabled).map(\.bareJID))
+            dropOMEMOPrompts { enabled.contains($0.account) }
+            // An account switched on asks about what waited while it was off.
+            if case .accountEnabled = event.kind, let account = event.account {
+                await pullOMEMOPrompts([account])
+            }
+
+        case .omemoNewDevice, .omemoFingerprintChanged:
+            if let prompt = OMEMOPrompt(event) {
+                await noteOMEMOPrompt(prompt)
+            }
+
+        case .omemoTrustChanged(let jid, _):
+            if let account = event.account {
+                await recheckOMEMOPrompt(account: account, jid: jid)
+            }
 
         case .chatListItem(let entry):
             if let account = event.account {

@@ -1119,9 +1119,11 @@ extension TackyAPI {
         try await backend.request(TackyWire.Omemo.deviceLabel(acc: acc, device: device, jid: jid)).stringValue
     }
 
-    /// `trusted`, `untrusted`, `undecided`; one notify per device.
-    func omemoTrust(_ acc: String, jid: String, device: Int, state: String) async {
-        await backend.tell(TackyWire.Omemo.trust(acc: acc, device: device, jid: jid, state: state))
+    /// `trusted`, `untrusted`, `undecided`; one notify per device. `blind`
+    /// trusts without the user having compared the key: the device reads
+    /// as trusted but not verified, as blind trust would have taken it.
+    func omemoTrust(_ acc: String, jid: String, device: Int, state: String, blind: Bool = false) async {
+        await backend.tell(TackyWire.Omemo.trust(acc: acc, device: device, jid: jid, state: state, blind: blind ? true : nil))
     }
 
     /// Fetch the peer's keys ahead of the first send; notify only.
@@ -1144,6 +1146,15 @@ extension TackyAPI {
         for event in ["TrustList", "Enabled", "BlindTrust"] {
             await backend.tell(TackyWire.Omemo.pull(acc: acc, event: event, jid: jid))
         }
+    }
+
+    /// Have `omemo NewDevice` told again for every device of every JID
+    /// still waiting for the user's word, for an app that was not there
+    /// when it first came. Since libtacky 1.2.0 a pull before the account's
+    /// trust list is read waits for it, so a device another of our devices
+    /// decided about meanwhile is not told.
+    func omemoPullNewDevices(_ acc: String) async {
+        await backend.tell(TackyWire.Omemo.pull(acc: acc, event: "NewDevice"))
     }
 }
 

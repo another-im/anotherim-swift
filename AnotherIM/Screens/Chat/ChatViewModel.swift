@@ -1448,7 +1448,7 @@ final class ChatViewModel: ObservableObject {
         case .messageChatState(let jid, _, _), .messageOwnRead(let jid, _), .chatListRemove(let jid), .draft(let jid, _, _), .nickChanged(let jid):
             return ours(jid)
 
-        case .omemoEnabled(let jid, _), .omemoTrustList(let jid, _), .omemoTrustChanged(let jid, _), .omemoFingerprintChanged(let jid, _):
+        case .omemoEnabled(let jid, _), .omemoTrustList(let jid, _), .omemoTrustChanged(let jid, _), .omemoFingerprintChanged(let jid, _, _):
             return ours(jid)
 
         case .chatListItem(let row):
@@ -1604,7 +1604,7 @@ final class ChatViewModel: ObservableObject {
             guard isThisChat(jid), supportsOMEMO else { return }
             omemoDevices = rows
 
-        case .omemoTrustChanged(let jid, _), .omemoFingerprintChanged(let jid, _):
+        case .omemoTrustChanged(let jid, _), .omemoFingerprintChanged(let jid, _, _):
             guard isThisChat(jid), supportsOMEMO else { return }
             await refreshOMEMO()
 

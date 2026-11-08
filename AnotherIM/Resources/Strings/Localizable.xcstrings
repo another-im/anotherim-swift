@@ -5279,6 +5279,171 @@
         }
       }
     },
+    "OmemoPrompt.acceptKey" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Accept the new key"
+          }
+        }
+      }
+    },
+    "OmemoPrompt.account" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Account"
+          }
+        }
+      }
+    },
+    "OmemoPrompt.blind" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Trust without comparing"
+          }
+        }
+      }
+    },
+    "OmemoPrompt.compare" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Compare it with the fingerprint the device itself shows, side by side or over a call."
+          }
+        }
+      }
+    },
+    "OmemoPrompt.contact" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Contact"
+          }
+        }
+      }
+    },
+    "OmemoPrompt.decline" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Don't trust"
+          }
+        }
+      }
+    },
+    "OmemoPrompt.device" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Device"
+          }
+        }
+      }
+    },
+    "OmemoPrompt.later" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Later"
+          }
+        }
+      }
+    },
+    "OmemoPrompt.lead.contact" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ has a new device. Your messages are not encrypted to it until you decide."
+          }
+        }
+      }
+    },
+    "OmemoPrompt.lead.keyChanged" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "A device of %@ now has a different key. A reinstalled app looks like this, and so does someone else posing as the device. Until you accept the new key, the old one is kept."
+          }
+        }
+      }
+    },
+    "OmemoPrompt.lead.own" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "A new device has signed in to %@. Your messages are not encrypted to it, and it cannot read them, until you trust it. If you did not sign in anywhere new, do not trust it."
+          }
+        }
+      }
+    },
+    "OmemoPrompt.title.contact" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "New device"
+          }
+        }
+      }
+    },
+    "OmemoPrompt.title.keyChanged" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Key changed"
+          }
+        }
+      }
+    },
+    "OmemoPrompt.title.own" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "New device on your account"
+          }
+        }
+      }
+    },
+    "OmemoPrompt.verified" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Fingerprints match, trust"
+          }
+        }
+      }
+    },
     "Pause" : {
 
     },

@@ -135,7 +135,9 @@ private extension PrivacySettingsScreen {
         Binding(
             get: { env.privacySettings.callsFromUnknown },
             set: { enabled in
-                env.setCallsFromUnknownEnabled(enabled)
+                Task {
+                    await env.setCallsFromUnknownEnabled(enabled)
+                }
             }
         )
     }

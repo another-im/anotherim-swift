@@ -273,7 +273,11 @@ struct XMPPEvent: Equatable, Sendable {
 
         case ("message", "OwnRead"): return .messageOwnRead(jid: jid, timestamp: args["timestamp"].int64Value)
         case ("message", "Tail"): return .messageTail(jid: jid, timestamp: args["timestamp"].int64Value)
-        case ("message", "Removed"): return .messageRemoved(jid: jid, timestamp: args["timestamp"].int64Value)
+        // A disappearing message's end, the app keeping no history of it
+        // (`preserve_history` 0): libtacky deletes the row, edits and all,
+        // and says so as `Expired`, to be handled as `Removed` (upstream #27).
+        case ("message", "Removed"), ("message", "Expired"):
+            return .messageRemoved(jid: jid, timestamp: args["timestamp"].int64Value)
         case ("message", "CatchupStarted"): return .messageCatchupStarted(jid: jid)
         case ("message", "CatchupDone"): return .messageCatchupDone(jid: jid, count: args["count"].intValue)
 

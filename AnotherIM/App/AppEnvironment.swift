@@ -240,10 +240,15 @@ extension AppEnvironment {
         await runtime?.api.settingSet("messages_from_strangers", value: enabled ? "1" : "0")
     }
 
-    func setCallsFromUnknownEnabled(_ enabled: Bool) {
+    /// The same rule for a call's propose alone (`calls_from_strangers`,
+    /// libtacky 1.2.0), which unset follows `messages_from_strangers`: the
+    /// backend drops a stranger's propose before it rings back. The check in
+    /// CallsModel stays for the call tier, which has no roster.
+    func setCallsFromUnknownEnabled(_ enabled: Bool) async {
         privacySettings.callsFromUnknown = enabled
         privacySettings.save()
         calls?.setCallsFromUnknownEnabled(enabled)
+        await runtime?.api.settingSet("calls_from_strangers", value: enabled ? "1" : "0")
     }
 }
 
@@ -387,6 +392,7 @@ extension AppEnvironment {
         await runtime.api.settingSet("send_chat_states", value: privacySettings.typingStatus ? "1" : "0")
         await runtime.api.settingSet("send_chat_markers", value: privacySettings.deliveryReceipts ? "1" : "0")
         await runtime.api.settingSet("messages_from_strangers", value: privacySettings.messagesFromUnknown ? "1" : "0")
+        await runtime.api.settingSet("calls_from_strangers", value: privacySettings.callsFromUnknown ? "1" : "0")
         // libtacky's OTR secret chats (1.1.0) are on unless turned off, and
         // this app has no UI for them: an offer would be a chat row it cannot
         // open. Off, an OTR message is the foreign-encryption notice.
@@ -1469,13 +1475,13 @@ extension AppEnvironment {
         finishAnsweredCertificate(certificate)
     }
 
-    /// "Ignore for 7 days": any failing certificate on the pending host, for a week.
+    /// "Ignore for 7 days": the certificate shown, on the pending host, for a week.
     func ignorePendingCertificate() async throws {
         guard let certificate = pendingCertificate else { return }
         if certificate.scope == .app {
-            _ = try await api().settingIgnoreCertificateErrors(host: certificate.host)
+            _ = try await api().settingIgnoreCertificateErrors(host: certificate.host, sha256: certificate.sha256)
         } else {
-            _ = try await api().accountIgnoreCertificateErrors(certificate.account, host: certificate.host)
+            _ = try await api().accountIgnoreCertificateErrors(certificate.account, host: certificate.host, sha256: certificate.sha256)
         }
         finishAnsweredCertificate(certificate)
     }

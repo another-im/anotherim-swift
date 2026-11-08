@@ -135,6 +135,31 @@ final class ChatWindowTests: XCTestCase {
         model.stop()
     }
 
+    func testThePeersTypingEndsWhenNothingFollowsIt() async throws {
+        let rows = [row(base)]
+        let (model, transport) = try await makeModel { _ in rows }
+        model.peerTypingTimeout = .milliseconds(200)
+        await waitUntil { await MainActor.run { model.messages.count == 1 } }
+        let composing = String(localized: .chatStatusComposing)
+        let state = { (state: String) in
+            transport.emit("message", "ChatState", ["acc": "me@example.org", "jid": "ann@example.org", "state": .string(state)])
+        }
+
+        // A composing with nothing after it: read as paused once the time is up.
+        state("composing")
+        await waitUntil { await MainActor.run { model.subtitle == composing } }
+        await waitUntil { await MainActor.run { model.subtitle == String(localized: .chatStatusInactive) } }
+
+        // A newer state ends it, and the timer with it.
+        state("composing")
+        await waitUntil { await MainActor.run { model.subtitle == composing } }
+        state("active")
+        await waitUntil { await MainActor.run { model.subtitle == String(localized: .chatStatusActive) } }
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(model.subtitle, String(localized: .chatStatusActive))
+        model.stop()
+    }
+
     func testOnlyThisChatsEventsAreQueued() {
         func event(_ module: String, _ name: String, _ args: TackyArgs) -> XMPPEvent {
             XMPPEvent(TackyEvent(module: module, name: name, args: .object(args)))

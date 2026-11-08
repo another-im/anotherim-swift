@@ -103,7 +103,14 @@ enum XMPPEventKind: Equatable, Sendable {
     case omemoEnabled(jid: String, enabled: Bool)
     case omemoBlindTrust(Bool)
     case omemoTrustChanged(jid: String, device: Int)
-    case omemoFingerprintChanged(jid: String, device: Int)
+    /// `fingerprint`: the key the device claims now, lowercase hex. Sent
+    /// both for a change that waits for the user (the trust list's
+    /// `new_fingerprint`) and for one blind trust took by itself.
+    case omemoFingerprintChanged(jid: String, device: Int, fingerprint: String)
+    /// `omemo NewDevice`: a device whose key came in and that nothing will
+    /// encrypt to until the user decides (blind trust off, or a device of
+    /// that JID verified); `own` for one of our own account's.
+    case omemoNewDevice(TackyTypes.OmemoNewDeviceEvent)
     /// A message OMEMO could not open. The event's `reason` is a code word
     /// (not_for_us, crypto, payload, malformed, untrusted, downgrade, sce,
     /// unknown_sender) and its `text` the placeholder; nothing here reads
@@ -301,7 +308,13 @@ struct XMPPEvent: Equatable, Sendable {
         case ("omemo", "Enabled"): return .omemoEnabled(jid: jid, enabled: args["value"].boolValue)
         case ("omemo", "BlindTrust"): return .omemoBlindTrust(args["value"].boolValue)
         case ("omemo", "TrustChanged"): return .omemoTrustChanged(jid: jid, device: args["device"].intValue)
-        case ("omemo", "FingerprintChanged"): return .omemoFingerprintChanged(jid: jid, device: args["device"].intValue)
+
+        case ("omemo", "FingerprintChanged"):
+            return .omemoFingerprintChanged(jid: jid, device: args["device"].intValue, fingerprint: args["fingerprint"].stringValue)
+
+        case ("omemo", "NewDevice"):
+            return event.decode(TackyTypes.OmemoNewDeviceEvent.self).map(XMPPEventKind.omemoNewDevice) ?? .other
+
         case ("omemo", "DecryptFailed"): return .omemoDecryptFailed(jid: jid, device: args["device"].intValue)
 
         case ("omemo", "IdentityReady"):

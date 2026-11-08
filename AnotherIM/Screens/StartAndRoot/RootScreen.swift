@@ -23,6 +23,17 @@ struct RootScreen: View {
     var body: some View {
         ZStack {
             content
+                // An OMEMO key question waits for the app to be open and
+                // for a certificate question to be answered first. It is
+                // closed by its own buttons only (Later among them): a write
+                // of nil here also comes as one question gives way to the next.
+                .sheet(item: Binding(
+                    get: { env.rootState == .main && env.pendingCertificate == nil ? env.pendingOMEMOPrompt : nil },
+                    set: { _ in }
+                )) { prompt in
+                    OMEMOPromptSheet(prompt: prompt)
+                        .environmentObject(env)
+                }
             if let calls = env.calls {
                 CallOverlay(calls: calls)
             }

@@ -63,6 +63,7 @@ public struct ConversationView: View {
         self.onKeys = onKeys
     }
 
+    @State private var bottomBarHeight: CGFloat = 0
     private let jumpTo: Int64?
     /// Goes up when another screen asks for the chat's search (the details' Search).
     private let searchRequests: Int
@@ -72,11 +73,18 @@ public struct ConversationView: View {
             .onChange(of: searchRequests) { searching = true }
             .modifier(EdgeBar(edge: .top) { banners })
             .modifier(EdgeBar(edge: .bottom) {
-                VStack(alignment: .trailing, spacing: 0) {
-                    JumpToNewestButton()
+                VStack(spacing: 0) {
                     if model.selection != nil { selectionBar } else { ComposerView(focused: $focused) }
                 }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bottomBarHeight = $0 }
             })
+            // Over the screen, just above the bar, not in it: coming and going
+            // with the bar's height, it moved the transcript under the
+            // reader's finger every frame (the scroll shaking near the
+            // bottom). Nor over the transcript: the bar's scroll edge went.
+            .overlay(alignment: .bottomTrailing) {
+                JumpToNewestButton().padding(.bottom, bottomBarHeight)
+            }
             .background { WallpaperBackground(wallpaper).ignoresSafeArea() }
             .environment(model)
             .environment(\.messageActions, MessageActions(

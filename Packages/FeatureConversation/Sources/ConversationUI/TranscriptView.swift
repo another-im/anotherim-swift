@@ -12,7 +12,8 @@ import SwiftUI
 ///   edge, not when they hit it.
 /// - Following the newest is a state only the reader changes (a drag, the
 ///   wheel, a key): content growing (a picture, the keyboard) does not stop
-///   it, and whether it was on is read before a row goes in.
+///   it, and whether it was on is read before a row goes in. A drag stops
+///   it while it lasts; the rest after it says whether it goes on.
 /// - Reading above, new rows leave the place alone and count on the "down"
 ///   button; our own send always goes down.
 /// - A page above keeps the first row where it was. It waits while the
@@ -63,7 +64,7 @@ struct TranscriptView: View {
         }
         .onAppear { scroller = proxy }
         }
-        .modifier(SoftTopEdge())
+        .modifier(SoftEdges())
         .environment(\.bubbleWidth, min(width * Bubble.maxWidthFraction, readableWidth))
         .defaultScrollAnchor(.bottom)
         .defaultScrollAnchor(.bottom, for: .sizeChanges)
@@ -90,6 +91,8 @@ struct TranscriptView: View {
             scrolling = reading
             model.window.holdsOlder = reading
             // Only the reader stops following, or starts it again: a rest after their own scroll.
+            // Their finger on it stops it at once: nothing scrolls the transcript under a drag.
+            if phase == .interacting { model.isFollowing = false }
             if phase == .idle, old == .interacting || old == .decelerating { model.isFollowing = atBottom && model.window.atTail }
         }
         .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.3) { ids in
@@ -242,9 +245,10 @@ struct TranscriptView: View {
     }
 }
 
-/// The jump to the newest message, over the composer. It lives in the
-/// bottom bar, not over the transcript: on 26 the bar (`safeAreaBar`) lies
-/// above the transcript's own overlays and took their taps.
+/// The jump to the newest message, over the composer. It lies over the
+/// whole chat, not over the transcript: on 26 the bar (`safeAreaBar`) lies
+/// above the transcript's own overlays and took their taps. Nor in the bar:
+/// see `ConversationView`.
 struct JumpToNewestButton: View {
     @Environment(ConversationModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -293,8 +297,10 @@ private struct RetryRow: View {
 }
 
 /// The Mac's toolbar over the transcript fades into it, as a phone's does:
-/// its own hard edge draws a line under the toolbar.
-private struct SoftTopEdge: ViewModifier {
+/// its own hard edge draws a line under the toolbar. On a phone the composer's
+/// edge is asked for by name: left to the bar, it showed only while the bar
+/// changed (the jump button coming and going in it, before it moved out).
+private struct SoftEdges: ViewModifier {
     func body(content: Content) -> some View {
         #if os(macOS)
         if #available(macOS 26, *) {
@@ -303,7 +309,11 @@ private struct SoftTopEdge: ViewModifier {
             content
         }
         #else
-        content
+        if #available(iOS 26, *) {
+            content.scrollEdgeEffectStyle(.soft, for: .bottom)
+        } else {
+            content
+        }
         #endif
     }
 }

@@ -113,6 +113,12 @@ final class ChatViewModel: ObservableObject {
     private var highlightTask: Task<Void, Never>?
     private var typingTask: Task<Void, Never>?
     private var composingSent = false
+    /// Takes the peer's "typing" down when no other chat state follows it.
+    private var peerTypingTask: Task<Void, Never>?
+    /// How long the peer's `composing` holds without another: a client that
+    /// went away mid-word (closed, offline, a lost `paused`) never says it
+    /// stopped. Rooms count their typists the same way (RoomState.typingTimeout).
+    var peerTypingTimeout: Duration = .seconds(15)
     private var scrollToken: UInt64 = 0
     private var omemoPrepared = false
     private var vcardFetchRequested = false
@@ -163,6 +169,7 @@ final class ChatViewModel: ObservableObject {
         eventsTask?.cancel()
         highlightTask?.cancel()
         typingTask?.cancel()
+        peerTypingTask?.cancel()
     }
 
     // MARK: - Derived
@@ -277,6 +284,12 @@ final class ChatViewModel: ObservableObject {
         cancelAll()
         typingTask?.cancel()
         typingTask = nil
+        // Nobody is listening for the chat state that would end it.
+        peerTypingTask?.cancel()
+        peerTypingTask = nil
+        if subtitle == String(localized: .chatStatusComposing) {
+            subtitle = String(localized: .chatStatusInactive)
+        }
         eventsTask?.cancel()
         eventsTask = nil
         uploadsTask?.cancel()
@@ -866,6 +879,20 @@ final class ChatViewModel: ObservableObject {
             try? await Task.sleep(for: .seconds(3))
             guard !Task.isCancelled, self != nil else { return }
             await api.messageChatState(acc, chat: chat, state: "paused")
+        }
+    }
+
+    /// The peer's `composing` shown for `peerTypingTimeout` at most, then
+    /// read as a `paused` that did not come; a newer chat state cancels it.
+    private func expirePeerTyping() {
+        let timeout = peerTypingTimeout
+        peerTypingTask = Task { [weak self] in
+            try? await Task.sleep(for: timeout)
+            guard !Task.isCancelled, let self else { return }
+            peerTypingTask = nil
+            if subtitle == String(localized: .chatStatusComposing) {
+                subtitle = String(localized: .chatStatusInactive)
+            }
         }
     }
 
@@ -1555,9 +1582,12 @@ final class ChatViewModel: ObservableObject {
         case .messageChatState(let jid, let state, _):
             // A room's typing is the room model's (the header names who).
             guard isThisChat(jid), !isBlocked, !isGroupChat else { return }
+            peerTypingTask?.cancel()
+            peerTypingTask = nil
             switch state {
             case "composing":
                 subtitle = String(localized: .chatStatusComposing)
+                expirePeerTyping()
 
             case "active":
                 subtitle = String(localized: .chatStatusActive)

@@ -35,6 +35,7 @@ struct ChatAttachmentPicker: View {
     @State private var cameraAvailable = false
     @State private var cameraTransitioning = false
     @State private var cameraSession: ChatCameraSession?
+    @State private var assetsLoad: Task<Void, Never>?
     @State private var photoLibraryObserver = ChatPhotoLibraryObserver()
 
     init(
@@ -126,6 +127,7 @@ struct ChatAttachmentPicker: View {
                     try? FileManager.default.removeItem(at: url)
                 }
             }
+            assetsLoad?.cancel()
             Task {
                 if let cameraSession {
                     await cameraSession.stop()
@@ -281,7 +283,7 @@ private extension ChatAttachmentPicker {
             ZStack(alignment: .topTrailing) {
                 Color.black
                 if let cameraSession {
-                    ChatCameraPreview(session: cameraSession.session)
+                    ChatCameraPreview(previewLayer: cameraSession.previewLayer)
                         .allowsHitTesting(false)
                 }
                 Image(systemName: "camera.fill")
@@ -506,22 +508,24 @@ private extension ChatAttachmentPicker {
         )
     }
 
+    /// The camera first: it is what takes long to come up, and it no
+    /// longer waits for the library to be read.
     func prepareSources() async {
+        cameraAvailable = UIImagePickerController.isSourceTypeAvailable(.camera)
+        if cameraAvailable {
+            cameraAuthorizationStatus = AVCaptureDevice.authorizationStatus(for: .video)
+            if cameraAuthorizationStatus == .notDetermined {
+                _ = await AVCaptureDevice.requestAccess(for: .video)
+                cameraAuthorizationStatus = AVCaptureDevice.authorizationStatus(for: .video)
+            }
+            await startCameraPreviewIfNeeded()
+        }
+
         let photoStatus = await requestPhotoAuthorization()
         photoAuthorizationStatus = photoStatus
         if photoStatus == .authorized || photoStatus == .limited {
             loadAssets()
         }
-
-        cameraAvailable = UIImagePickerController.isSourceTypeAvailable(.camera)
-        guard cameraAvailable else { return }
-
-        cameraAuthorizationStatus = AVCaptureDevice.authorizationStatus(for: .video)
-        if cameraAuthorizationStatus == .notDetermined {
-            _ = await AVCaptureDevice.requestAccess(for: .video)
-            cameraAuthorizationStatus = AVCaptureDevice.authorizationStatus(for: .video)
-        }
-        await startCameraPreviewIfNeeded()
     }
 
     func requestPhotoAuthorization() async -> PHAuthorizationStatus {
@@ -567,7 +571,22 @@ private extension ChatAttachmentPicker {
         return presenter
     }
 
+    /// Read off the main thread: walking a library of tens of thousands
+    /// of items takes seconds, and on the main thread it froze the sheet,
+    /// its dismissal included. A newer read replaces one still running,
+    /// so a burst of library changes leaves the last one's answer.
     func loadAssets() {
+        assetsLoad?.cancel()
+        assetsLoad = Task { @MainActor in
+            let loaded = await Task.detached(priority: .userInitiated) {
+                ChatLibraryAssets(assets: Self.fetchLibraryAssets())
+            }.value
+            guard !Task.isCancelled else { return }
+            assets = loaded.assets
+        }
+    }
+
+    nonisolated static func fetchLibraryAssets() -> [PHAsset] {
         let options = PHFetchOptions()
         options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
         options.predicate = NSPredicate(
@@ -581,7 +600,7 @@ private extension ChatAttachmentPicker {
         result.enumerateObjects { asset, _, _ in
             loaded.append(asset)
         }
-        assets = loaded
+        return loaded
     }
 
     func refreshCameraAuthorization() async {
@@ -805,11 +824,27 @@ private final class ChatPhotoLibraryObserver: NSObject, PHPhotoLibraryChangeObse
     }
 }
 
+/// `PHAsset` is not `Sendable`; the array is handed over once, from the
+/// detached read to the main actor, and never touched by the read again.
+private struct ChatLibraryAssets: @unchecked Sendable {
+    let assets: [PHAsset]
+}
+
 private final class ChatCameraSession: @unchecked Sendable {
     let session = AVCaptureSession()
+    /// Bound here, while the session is idle and off the main thread:
+    /// setting a preview layer's `session` waits on the session's lock,
+    /// which `startRunning()` holds for as long as the camera takes to come
+    /// up, and done on the main thread that kept the sheet from closing.
+    let previewLayer: AVCaptureVideoPreviewLayer
 
     private let queue = DispatchQueue(label: "im.another.chat-camera-preview")
     private var configured = false
+
+    init() {
+        previewLayer = AVCaptureVideoPreviewLayer(session: session)
+        previewLayer.videoGravity = .resizeAspectFill
+    }
 
     func start() {
         queue.async { [self] in
@@ -836,7 +871,9 @@ private final class ChatCameraSession: @unchecked Sendable {
         defer {
             session.commitConfiguration()
         }
-        session.sessionPreset = .photo
+        // A tile's preview: the full-resolution photo format only slowed
+        // the start. The shutter is the system camera's.
+        session.sessionPreset = .high
         guard
             let device = AVCaptureDevice.default(
                 .builtInWideAngleCamera,
@@ -854,25 +891,21 @@ private final class ChatCameraSession: @unchecked Sendable {
 }
 
 private struct ChatCameraPreview: UIViewRepresentable {
-    let session: AVCaptureSession
+    let previewLayer: AVCaptureVideoPreviewLayer
 
     func makeUIView(context _: Context) -> ChatCameraPreviewView {
-        let view = ChatCameraPreviewView()
-        view.previewLayer.session = session
-        view.previewLayer.videoGravity = .resizeAspectFill
-        return view
+        ChatCameraPreviewView(previewLayer: previewLayer)
     }
 
-    func updateUIView(_ uiView: ChatCameraPreviewView, context _: Context) {
-        uiView.previewLayer.session = session
-    }
+    func updateUIView(_: ChatCameraPreviewView, context _: Context) {}
 }
 
 private final class ChatCameraPreviewView: UIView {
-    let previewLayer = AVCaptureVideoPreviewLayer()
+    let previewLayer: AVCaptureVideoPreviewLayer
 
-    override init(frame: CGRect) {
-        super.init(frame: frame)
+    init(previewLayer: AVCaptureVideoPreviewLayer) {
+        self.previewLayer = previewLayer
+        super.init(frame: .zero)
         backgroundColor = .black
         layer.addSublayer(previewLayer)
     }

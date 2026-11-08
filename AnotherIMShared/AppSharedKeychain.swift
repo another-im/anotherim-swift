@@ -3,6 +3,17 @@ import Security
 
 // MARK: - Shared keychain
 enum AppSharedKeychain {
+    /// The service of the store's keys (`AppDeviceKey`, `AppPresenceKey`).
+    /// The app's tests run inside the app on a simulator that may hold a
+    /// real store, and reset these keys; under XCTest (Debug only) they get
+    /// a service of their own, or every test run left that store unopenable.
+    static let storeKeyService: String = {
+        #if DEBUG
+        if NSClassFromString("XCTestCase") != nil { return "im.narayana.anotherim.tacky.tests" }
+        #endif
+        return "im.narayana.anotherim.tacky"
+    }()
+
     static func loadData(service: String, account: String, accessGroup: String? = nil) throws -> Data? {
         var query = itemQuery(service: service, account: account, accessGroup: accessGroup)
         query[kSecReturnData as String] = kCFBooleanTrue

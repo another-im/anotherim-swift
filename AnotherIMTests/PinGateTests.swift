@@ -495,6 +495,27 @@ final class TieredPinGateTests: XCTestCase {
         XCTAssertTrue(env.pinGatePassed)
     }
 
+    // A plaintext store is one before its PIN: a fresh install, or what
+    // `storage destroy` leaves, where libtacky has not built the log,
+    // setting and account modules again (a frame for them was a bgerror).
+    // Nothing goes to them then; the PIN setup opens the store, and the
+    // settings go out there, where they were missed until the next start.
+    func testNothingGoesToAPlaintextStoreAndTheSetupSendsTheSettings() async throws {
+        let store = TieredStore(status: "plaintext", split: false)
+        let presence = FakePresence()
+        let (env, transport) = environment(store, presence)
+        await env.bootstrap()
+        await env.handleScenePhase(.active)
+        XCTAssertEqual(env.rootState, .setupPin)
+        XCTAssertEqual(transport.calls("setting", "set").count, 0)
+        XCTAssertEqual(transport.calls("log", "set_level").count, 0)
+        XCTAssertEqual(transport.calls("conn", "resume").count, 0)
+
+        let error = await env.setupPin("135790")
+        XCTAssertNil(error)
+        XCTAssertEqual(transport.calls("setting", "set").count, 4)
+    }
+
     // The passcode sheet sends the app inactive and back; the "back to the
     // front" relock is for a store a wake opened, and it locked the store
     // the setup had just encrypted, between set_pin and set_device_key.

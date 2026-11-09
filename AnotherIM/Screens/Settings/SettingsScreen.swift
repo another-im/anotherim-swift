@@ -13,16 +13,11 @@ struct SettingsScreen: View {
     @StateObject private var viewModel: SettingsViewModel
 
     let presentation: SettingsPresentation
+    /// The Debug section's switch: off, nothing of the debugging tools shows.
+    @AppStorage("settings.debugTools") private var showsDebugTools = false
 
     @State private var accountPendingDisable: BareJID?
-    @State private var showsDeleteLogsAlert = false
     @State private var showsSupportAccountDialog = false
-    @State private var sharePayload: SettingsSharePayload?
-    @State private var isExportingLogs = false
-    @State private var isDeletingLogs = false
-    #if DEBUG
-        @State private var pushDiagnostics: AppPushDiagnosticsSnapshot?
-    #endif
 
     init(viewModel: SettingsViewModel, presentation: SettingsPresentation) {
         _viewModel = StateObject(wrappedValue: viewModel)
@@ -33,10 +28,7 @@ struct SettingsScreen: View {
         Form {
             accountsSection
             globalSettingsSections
-            #if DEBUG
-                diagnosticsSection
-                pushDiagnosticsSection
-            #endif
+            debugSection
         }
         .background(SharedStyle.Colors.Background.light)
         .sharedTopBar(
@@ -56,11 +48,6 @@ struct SettingsScreen: View {
         .task(id: env.accountsRevision) {
             await viewModel.activate()
         }
-        #if DEBUG
-            .task {
-                await refreshPushDiagnostics()
-            }
-        #endif
         // .confirmationDialog(
         //     String(localized:).Settings.Support.help,
         //     isPresented: $showsSupportAccountDialog,
@@ -92,19 +79,6 @@ struct SettingsScreen: View {
             Text(.settingsAccountsActionsAlertMessage)
         }
         .alert(
-            String(localized: .settingsDiagnosticsDeleteLogs),
-            isPresented: $showsDeleteLogsAlert
-        ) {
-            Button(.globalCancel, role: .cancel) {}
-            Button(.settingsDiagnosticsDeleteLogs, role: .destructive) {
-                Task {
-                    await deleteLogs()
-                }
-            }
-        } message: {
-            Text(.settingsDiagnosticsDeleteConfirmation)
-        }
-        .alert(
             String(localized: .globalError),
             isPresented: Binding(
                 get: { viewModel.errorMessage != nil },
@@ -114,9 +88,6 @@ struct SettingsScreen: View {
             Button(.globalOk, role: .cancel) {}
         } message: {
             Text(viewModel.errorMessage ?? "")
-        }
-        .sheet(item: $sharePayload) { payload in
-            SettingsActivityView(items: [payload.url])
         }
     }
 }
@@ -278,87 +249,43 @@ private extension SettingsScreen {
         }
     }
 
-    var diagnosticsSection: some View {
-        Section(String(localized: .settingsDiagnosticsHeader)) {
+    /// Every debugging tool in one place (the user, 2026-11-10: "put all
+    /// debug info into one category ... it may be enabled or disabled"): a
+    /// switch, off by default and kept, and while it is on the Debug page.
+    var debugSection: some View {
+        Section {
             SharedListAttributedRow(
-                iconName: "square.and.arrow.up",
-                title: String(localized: .settingsDiagnosticsShareLogs),
-                role: .normal,
-                actionIconType: .none,
-                action: {
-                    Task {
-                        await shareLogs()
+                leadingItem: {
+                    SharedSettingsItemSystemIcon(iconName: "ladybug")
+                },
+                title: String(localized: "Settings.debug.toggle", defaultValue: "Debug Tools"),
+                trailingItem: {
+                    Toggle("", isOn: $showsDebugTools)
+                        .labelsHidden()
+                        .tint(SharedStyle.Colors.Elements.active)
+                }
+            )
+            if showsDebugTools {
+                SharedListAttributedRow(
+                    iconName: "wrench.and.screwdriver",
+                    title: String(localized: "Settings.debug.open", defaultValue: "Debug"),
+                    actionIconType: .app,
+                    action: {
+                        router.showScreen(.push) { _ in
+                            DebugSettingsScreen(accounts: viewModel.accounts.map(\.record))
+                        }
                     }
-                }
-            )
-            .disabled(isDeletingLogs)
-            SharedListAttributedRow(
-                iconName: "trash",
-                title: String(localized: .settingsDiagnosticsDeleteLogs),
-                role: .destructive,
-                actionIconType: .none,
-                action: {
-                    showsDeleteLogsAlert = true
-                }
-            )
-            .disabled(isDeletingLogs)
+                )
+            }
+        } header: {
+            Text(String(localized: "Settings.debug.header", defaultValue: "Debug"))
+        } footer: {
+            Text(String(
+                localized: "Settings.debug.footer",
+                defaultValue: "Logs, push diagnostics and what each server supports, for reporting a problem."
+            ))
         }
     }
-
-    #if DEBUG
-        var pushDiagnosticsSection: some View {
-            Section("Push diagnostics") {
-                if let pushDiagnostics {
-                    pushDiagnosticRow("APNs environment (project)", pushDiagnostics.apsEnvironment)
-                    pushDiagnosticRow("Notification authorization", pushDiagnostics.authorization)
-                    pushDiagnosticRow("Alerts / sounds", "\(pushDiagnostics.alerts) / \(pushDiagnostics.sounds)")
-                    pushDiagnosticRow("APNs token", pushDiagnostics.regularToken)
-                    pushDiagnosticRow("PushKit token", pushDiagnostics.voIPToken)
-                    pushDiagnosticRow("Service", pushDiagnostics.serviceJID)
-                    pushDiagnosticRow("Push module (APNs token)", pushDiagnostics.pushModule)
-                    pushDiagnosticRow("Push module (PushKit token)", pushDiagnostics.voipPushModule)
-                    pushDiagnosticRow("Regular call-push", pushDiagnostics.regularCallPush)
-                    pushDiagnosticRow("VoIP call-push", pushDiagnostics.voIPCallPush)
-                    pushDiagnosticRow("Encryption key SHA-256", pushDiagnostics.publicKeyFingerprint)
-                    pushDiagnosticRow("Last regular enable", pushDiagnostics.regularRegistration)
-                    pushDiagnosticRow("Last VoIP enable", pushDiagnostics.voIPRegistration)
-                    pushDiagnosticRow("Last NSE push", pushDiagnostics.regularPush)
-                    pushDiagnosticRow("Last NSE decrypt", pushDiagnostics.regularDecrypt)
-                    pushDiagnosticRow("Last VoIP push", pushDiagnostics.voIPPush)
-                    pushDiagnosticRow("Last VoIP decrypt", pushDiagnostics.voIPDecrypt)
-                    pushDiagnosticRow("Last CallKit report", pushDiagnostics.voIPCallKit)
-                    pushDiagnosticRow("Last JMI", pushDiagnostics.voIPJMI)
-                } else {
-                    ProgressView()
-                }
-
-                Button {
-                    Task {
-                        await refreshPushDiagnostics()
-                    }
-                } label: {
-                    Label("Refresh", systemImage: "arrow.clockwise")
-                }
-            }
-        }
-
-        func pushDiagnosticRow(_ title: String, _ value: String) -> some View {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title)
-                    .font(SharedStyle.Fonts.body3)
-                    .foregroundStyle(SharedStyle.Colors.Text.sub)
-                Text(value)
-                    .font(.caption.monospaced())
-                    .textSelection(.enabled)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-
-        @MainActor
-        func refreshPushDiagnostics() async {
-            pushDiagnostics = await env.pushDiagnosticsSnapshot()
-        }
-    #endif
 
     func enabledBinding(for account: SettingsAccountState) -> Binding<Bool> {
         Binding(
@@ -408,55 +335,6 @@ private extension SettingsScreen {
             await UIApplication.shared.open(url)
         }
     }
-
-    @MainActor
-    func shareLogs() async {
-        guard !isExportingLogs else { return }
-        isExportingLogs = true
-        defer { isExportingLogs = false }
-
-        do {
-            guard let url = try await env.exportLogURL() else {
-                router.showStatusToast(.warning(title: String(localized: .settingsDiagnosticsNoLogs)))
-                return
-            }
-            sharePayload = SettingsSharePayload(url: url)
-        } catch {
-            router.showStatusToast(.warning(title: String(localized: .settingsDiagnosticsExportFailed)))
-        }
-    }
-
-    @MainActor
-    func deleteLogs() async {
-        guard !isDeletingLogs else { return }
-        isDeletingLogs = true
-        defer { isDeletingLogs = false }
-
-        do {
-            try await env.clearLogs()
-            router.showStatusToast(.normal(
-                iconName: "trash",
-                title: String(localized: .settingsDiagnosticsDeleteSuccess)
-            ))
-        } catch {
-            router.showStatusToast(.warning(title: String(localized: .settingsDiagnosticsDeleteFailed)))
-        }
-    }
-}
-
-private struct SettingsSharePayload: Identifiable {
-    let id = UUID()
-    let url: URL
-}
-
-private struct SettingsActivityView: UIViewControllerRepresentable {
-    let items: [Any]
-
-    func makeUIViewController(context _: Context) -> UIActivityViewController {
-        UIActivityViewController(activityItems: items, applicationActivities: nil)
-    }
-
-    func updateUIViewController(_: UIActivityViewController, context _: Context) {}
 }
 
 private extension XMPPConnectionState {

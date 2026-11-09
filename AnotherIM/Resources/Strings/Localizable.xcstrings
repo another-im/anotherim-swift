@@ -524,6 +524,50 @@
         }
       }
     },
+    "Settings.debug.footer" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Logs, push diagnostics and what each server supports, for reporting a problem."
+          }
+        }
+      }
+    },
+    "Settings.debug.header" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Debug"
+          }
+        }
+      }
+    },
+    "Settings.debug.open" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Debug"
+          }
+        }
+      }
+    },
+    "Settings.debug.toggle" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Debug Tools"
+          }
+        }
+      }
+    },
     "SignIn.address.addName" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {

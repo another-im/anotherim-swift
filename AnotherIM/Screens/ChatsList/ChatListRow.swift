@@ -356,7 +356,7 @@ extension ChatListRow {
                 id: "read",
                 title: String(localized: "ChatsList.swipe.read", defaultValue: "Read"),
                 systemImage: "checkmark.message.fill",
-                tint: Color(.systemBlue),
+                tint: SharedStyle.Colors.Elements.active,
                 action: onMarkRead
             ))
         } else if let onMarkUnread {
@@ -364,7 +364,7 @@ extension ChatListRow {
                 id: "unread",
                 title: String(localized: "ChatsList.swipe.unread", defaultValue: "Unread"),
                 systemImage: "message.badge.fill",
-                tint: Color(.systemBlue),
+                tint: SharedStyle.Colors.Elements.active,
                 action: onMarkUnread
             ))
         }
@@ -375,7 +375,7 @@ extension ChatListRow {
                 ? String(localized: "ChatsList.actions.unpin", defaultValue: "Unpin")
                 : String(localized: "ChatsList.actions.pin", defaultValue: "Pin"),
             systemImage: pinned ? "pin.slash.fill" : "pin.fill",
-            tint: Color(.systemOrange),
+            tint: SharedStyle.Colors.Status.orange,
             action: { onPin(!pinned) }
         ))
         return actions
@@ -404,7 +404,7 @@ extension ChatListRow {
                     id: "mute",
                     title: String(localized: "Chat.mute.unmute", defaultValue: "Unmute"),
                     systemImage: "bell.fill",
-                    tint: Color(.systemIndigo),
+                    tint: SharedStyle.Colors.Elements.inactive,
                     action: onUnmute
                 ))
             } else {
@@ -412,7 +412,7 @@ extension ChatListRow {
                     id: "mute",
                     title: String(localized: "Chat.mute.title", defaultValue: "Mute"),
                     systemImage: "bell.slash.fill",
-                    tint: Color(.systemIndigo),
+                    tint: SharedStyle.Colors.Elements.inactive,
                     choices: MuteChoice.all.map { choice in
                         ChatListSwipeAction.Choice(id: choice.id, title: choice.title) { onMute(choice) }
                     }

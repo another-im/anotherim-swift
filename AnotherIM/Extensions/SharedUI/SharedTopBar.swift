@@ -154,9 +154,11 @@ private struct SharedTopBarView<Leading: View, Trailing: View, Expandable: View>
 }
 
 // MARK: - Row layout
-/// Leading actions, title, trailing actions: both sides get the width of
-/// the wider one, so the title stays centred, and the title gets all that
-/// is left rather than a third of the row.
+/// Leading actions, title, trailing actions: the title is centred on the
+/// bar while it fits between the wider side and its mirror; a longer one
+/// (a chat's name beside three buttons) takes all the room between the two
+/// sides instead, as the system's navigation bar does, rather than being
+/// cut to a few letters.
 private struct SharedTopBarRowLayout: Layout {
     let spacing: CGFloat
 
@@ -168,17 +170,38 @@ private struct SharedTopBarRowLayout: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
         guard subviews.count == 3 else { return }
         let leading = subviews[0], title = subviews[1], trailing = subviews[2]
-        let side = max(leading.sizeThatFits(.unspecified).width, trailing.sizeThatFits(.unspecified).width)
+        let leadingWidth = leading.sizeThatFits(.unspecified).width
+        let trailingWidth = trailing.sizeThatFits(.unspecified).width
+        let side = max(leadingWidth, trailingWidth)
         let sideSpacing = side > 0 ? spacing : 0
-        let titleWidth = max(0, bounds.width - 2 * (side + sideSpacing))
-        let sideProposal = ProposedViewSize(width: side, height: bounds.height)
-        leading.place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading, proposal: sideProposal)
-        title.place(
-            at: CGPoint(x: bounds.midX, y: bounds.midY),
-            anchor: .center,
-            proposal: ProposedViewSize(width: titleWidth, height: bounds.height)
+        let centredWidth = max(0, bounds.width - 2 * (side + sideSpacing))
+        let wanted = title.sizeThatFits(.unspecified).width
+        leading.place(
+            at: CGPoint(x: bounds.minX, y: bounds.midY),
+            anchor: .leading,
+            proposal: ProposedViewSize(width: leadingWidth, height: bounds.height)
         )
-        trailing.place(at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing, proposal: sideProposal)
+        trailing.place(
+            at: CGPoint(x: bounds.maxX, y: bounds.midY),
+            anchor: .trailing,
+            proposal: ProposedViewSize(width: trailingWidth, height: bounds.height)
+        )
+        if wanted <= centredWidth {
+            title.place(
+                at: CGPoint(x: bounds.midX, y: bounds.midY),
+                anchor: .center,
+                proposal: ProposedViewSize(width: centredWidth, height: bounds.height)
+            )
+        } else {
+            let start = bounds.minX + leadingWidth + (leadingWidth > 0 ? spacing : 0)
+            let end = bounds.maxX - trailingWidth - (trailingWidth > 0 ? spacing : 0)
+            let gap = max(0, end - start)
+            title.place(
+                at: CGPoint(x: start + gap / 2, y: bounds.midY),
+                anchor: .center,
+                proposal: ProposedViewSize(width: gap, height: bounds.height)
+            )
+        }
     }
 }
 

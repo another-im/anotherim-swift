@@ -59,6 +59,8 @@ struct MainTabScreen: View {
                 )
             }
         }
+        // Our accent, not the system's blue, on the selected tab and the badges' bar.
+        .tint(SharedStyle.Colors.Elements.active)
         // The list and the calls follow their events from the first draw
         // on: both badges count while another tab is up.
         .task {

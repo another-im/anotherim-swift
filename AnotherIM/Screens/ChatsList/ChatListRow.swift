@@ -21,8 +21,11 @@ struct ChatListRow: View {
     /// The row's close (web's `closeEntry`): nil where there is none (the
     /// self chat); a room we are in asks first (`closeLeavesRoom`).
     var onClose: (() -> Void)?
-    /// Moves the read point to the newest message; nil where nothing is unread.
+    /// Moves the read point to the newest message (or takes a mark away);
+    /// nil where nothing is unread.
     var onMarkRead: (() -> Void)?
+    /// Marks a read chat unread (libtacky 1.2.5); nil where it is unread already.
+    var onMarkUnread: (() -> Void)?
     /// The side this row's swipe is open on, and whether any row's is.
     var swipeOpenEdge: ChatListSwipe.Edge?
     var isAnySwipeOpen = false
@@ -52,6 +55,9 @@ struct ChatListRow: View {
         .accessibilityActions {
             if let onMarkRead {
                 Button(markReadTitle, action: onMarkRead)
+            }
+            if let onMarkUnread {
+                Button(markUnreadTitle, action: onMarkUnread)
             }
             Button(pinTitle) { onPin(entry.pinned == 0) }
             if let onClose {
@@ -153,6 +159,13 @@ struct ChatListRow: View {
                     if entry.unread > 0 {
                         SharedUnreadBadge(count: UInt64(entry.unread))
                             .opacity(isMuted ? 0.45 : 1)
+                    } else if entry.markedUnread {
+                        // Marked unread with nothing counted: a dot, as Mail and Messages draw it.
+                        Circle()
+                            .fill(SharedStyle.Colors.Elements.active)
+                            .frame(width: 12, height: 12)
+                            .opacity(isMuted ? 0.45 : 1)
+                            .accessibilityLabel(String(localized: "ChatsList.markedUnread", defaultValue: "Marked as unread"))
                     }
                 }
             }
@@ -182,6 +195,9 @@ struct ChatListRow: View {
 
         if let onMarkRead {
             Button(markReadTitle, systemImage: "checkmark.message", action: onMarkRead)
+        }
+        if let onMarkUnread {
+            Button(markUnreadTitle, systemImage: "message.badge", action: onMarkUnread)
         }
 
         Button(pinTitle, systemImage: entry.pinned > 0 ? "pin.slash" : "pin") {
@@ -220,6 +236,10 @@ struct ChatListRow: View {
 
     private var markReadTitle: String {
         String(localized: "ChatsList.actions.markRead", defaultValue: "Mark as read")
+    }
+
+    private var markUnreadTitle: String {
+        String(localized: "ChatsList.actions.markUnread", defaultValue: "Mark as unread")
     }
 
     private var pinTitle: String {
@@ -326,8 +346,8 @@ struct ChatListRow: View {
 // MARK: - Swipes
 
 extension ChatListRow {
-    /// Dragged to the right: Read while anything is unread (what a full swipe
-    /// does then), and Pin / Unpin.
+    /// Dragged to the right: Read while anything is unread, else Unread (what
+    /// a full swipe does, as in Mail), and Pin / Unpin.
     var leadingActions: [ChatListSwipeAction] {
         var actions: [ChatListSwipeAction] = []
         if let onMarkRead {
@@ -337,6 +357,14 @@ extension ChatListRow {
                 systemImage: "checkmark.message.fill",
                 tint: Color(.systemBlue),
                 action: onMarkRead
+            ))
+        } else if let onMarkUnread {
+            actions.append(ChatListSwipeAction(
+                id: "unread",
+                title: String(localized: "ChatsList.swipe.unread", defaultValue: "Unread"),
+                systemImage: "message.badge.fill",
+                tint: Color(.systemBlue),
+                action: onMarkUnread
             ))
         }
         let pinned = entry.pinned > 0

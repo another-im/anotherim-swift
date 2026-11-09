@@ -509,6 +509,12 @@ extension TackyAPI {
         try await backend.request(TackyWire.Chatlist.get(acc: acc)).arrayValue.map(ChatEntry.init)
     }
 
+    /// Mark a chat unread, or take the mark away (libtacky 1.2.5): the row
+    /// comes again with `marked_unread`. Reading the chat takes it away by itself.
+    func chatlistMarkUnread(_ acc: String, jid: String, on: Bool) async throws {
+        _ = try await backend.request(TackyWire.Chatlist.markUnread(acc: acc, jid: jid, on: on))
+    }
+
     func chatPin(_ acc: String, jid: String) async {
         await backend.tell(TackyWire.Chatlist.pin(acc: acc, jid: jid))
     }

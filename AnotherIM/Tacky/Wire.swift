@@ -169,6 +169,9 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
     let lastActivity: Int64
     let unread: Int
     let unreadMentions: Int
+    /// Marked unread by the person (`chatlist mark_unread`, libtacky 1.2.5),
+    /// synced to the account's other devices; `unread` keeps the real count.
+    let markedUnread: Bool
     /// `roster`, `bookmarks`, `free`.
     let source: String
     let subscription: String
@@ -209,6 +212,7 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
         lastActivity = value["last_activity"].int64Value
         unread = value["unread"].intValue
         unreadMentions = value["unread_mentions"].intValue
+        markedUnread = value["marked_unread"].boolValue
         source = value["source"].stringValue
         subscription = value["subscription"].stringValue
         ask = value["ask"].stringValue
@@ -691,6 +695,10 @@ struct TackyAttachment: Equatable, Sendable {
     let localPath: String
     let encrypted: Bool
     let downloaded: Bool
+    /// libtacky 1.2.5: a XEP-0448 share whose encrypted source it cannot open
+    /// (`cipher` or `source`); `url` is then empty. Drawn as a file that
+    /// cannot be downloaded. `""` otherwise.
+    let unreadable: String
 
     init(_ value: JSONValue) {
         url = value["url"].stringValue
@@ -708,6 +716,7 @@ struct TackyAttachment: Equatable, Sendable {
         localPath = value["localpath"].stringValue
         encrypted = value["encrypted"].boolValue
         downloaded = value["downloaded"].boolValue
+        unreadable = value["unreadable"].stringValue
     }
 
     /// An `aesgcm://` share (XEP-0454): the bytes are AES-GCM under the key in the fragment.

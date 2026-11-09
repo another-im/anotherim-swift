@@ -656,13 +656,15 @@ final class TieredPinGateTests: XCTestCase {
         XCTAssertEqual(transport.calls("storage", "close_main").count, 1)
         XCTAssertEqual(store.status, "call")
         XCTAssertTrue(env.pinGatePassed, "the person is not sent back to the lock screen")
+        let before = env.clientScopeRevision
+        let rootBefore = env.rootState
         await env.refreshAppState()
-        XCTAssertEqual(env.rootState, .loading)
+        XCTAssertEqual(env.rootState, rootBefore, "the screens stay as they were")
 
         transport.clear()
         await env.reopenAfterAway()
-        XCTAssertNotEqual(env.rootState, .loading)
-        XCTAssertNotEqual(env.rootState, .locked)
+        XCTAssertEqual(env.rootState, rootBefore)
+        XCTAssertEqual(env.clientScopeRevision, before, "nothing is rebuilt: the open chat stays open")
         XCTAssertEqual(presence.prompts, [.deviceOwnerAuthentication], "no second sheet")
         XCTAssertEqual(transport.last("storage", "unlock")?.args, ["mainKey": base64(k2)])
         XCTAssertEqual(store.status, "unlocked")

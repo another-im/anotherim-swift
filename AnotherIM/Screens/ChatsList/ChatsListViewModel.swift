@@ -244,14 +244,25 @@ final class ChatsListViewModel: ObservableObject {
     /// message as if the chat had been read to its end (`ChatViewModel`'s
     /// `markReadIfReading`); the backend's row brings the count down.
     func markRead(_ item: ChatListItem) async {
+        // Marked unread with nothing really unread: only the mark goes.
+        if item.entry.unread == 0, item.entry.markedUnread {
+            return (try? await appEnv.api().chatlistMarkUnread(item.owner.rawValue, jid: item.entry.jid, on: false)) ?? ()
+        }
         // A message's stamp only (as web): `mark_displayed` finds no row at
-        // a bare activity stamp and would send nothing.
+        // a bare activity stamp and would send nothing. A mark goes with the
+        // read (libtacky takes it away on `mark_own_read`).
         guard item.entry.unread > 0, !isBlocked(item), let timestamp = item.entry.lastMessage?.timestamp, timestamp > 0,
               let api = try? appEnv.api() else { return }
         await api.messageMarkOwnRead(item.owner.rawValue, chat: item.entry.jid, timestamp: timestamp)
         // The peer's XEP-0333 marker in a 1:1, the XEP-0490 read point in a room.
         await api.messageMarkDisplayed(item.owner.rawValue, chat: item.entry.jid, timestamp: timestamp)
         ChatNotificationWithdrawal.withdraw(account: item.owner, chat: item.entry.bareJID)
+    }
+
+    /// "Mark as unread" (libtacky 1.2.5): a dot until the chat is read, here
+    /// or on the account's other devices. A refusal leaves the row as it was.
+    func markUnread(_ item: ChatListItem) async {
+        try? await appEnv.api().chatlistMarkUnread(item.owner.rawValue, jid: item.entry.jid, on: true)
     }
 
     /// Close a chat (web's `chatActions.close`): hidden at once, kept out by

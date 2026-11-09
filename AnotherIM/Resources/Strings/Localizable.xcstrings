@@ -7,6 +7,17 @@
     " " : {
 
     },
+    "Chat.attachment.unreadable" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "This file was encrypted in a way this app cannot open."
+          }
+        }
+      }
+    },
     "Chat.Error.deleteFailed" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -91,6 +102,39 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Send Without Encryption?"
+          }
+        }
+      }
+    },
+    "ChatsList.actions.markUnread" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Mark as unread"
+          }
+        }
+      }
+    },
+    "ChatsList.markedUnread" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Marked as unread"
+          }
+        }
+      }
+    },
+    "ChatsList.swipe.unread" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Unread"
           }
         }
       }

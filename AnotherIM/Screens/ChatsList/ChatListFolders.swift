@@ -47,7 +47,7 @@ extension ChatsListViewModel {
     nonisolated static func folder(_ id: String, shows item: ChatListItem, matches: Set<String>?) -> Bool {
         switch id {
         case ChatListFolder.allID: return true
-        case ChatListFolder.unreadID: return item.entry.unread > 0
+        case ChatListFolder.unreadID: return item.entry.unread > 0 || item.entry.markedUnread
         case ChatListFolder.groupsID: return item.entry.isRoom
         default: return matches?.contains(item.id) ?? false
         }
@@ -57,7 +57,7 @@ extension ChatsListViewModel {
     /// would alert. A muted chat counts only for a mention, so a room on
     /// mentions only (its default) is counted when it names us.
     nonisolated static func alertsUnread(_ entry: ChatEntry, at now: Date = Date()) -> Bool {
-        entry.unread > 0 && (!entry.isMuted(at: now) || entry.unreadMentions > 0)
+        entry.markedUnread || (entry.unread > 0 && (!entry.isMuted(at: now) || entry.unreadMentions > 0))
     }
 }
 

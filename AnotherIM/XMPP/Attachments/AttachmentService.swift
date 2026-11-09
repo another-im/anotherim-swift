@@ -182,6 +182,14 @@ actor AttachmentService {
 
     /// Where the attachment stands: what a transfer said, else what the store has.
     func state(of attachment: TackyAttachment, account: BareJID) async -> AttachmentState {
+        // A share libtacky cannot open has no URL to fetch: it says so
+        // rather than offering a download that never starts.
+        if !attachment.unreadable.isEmpty {
+            return .failed(String(
+                localized: "Chat.attachment.unreadable",
+                defaultValue: "This file was encrypted in a way this app cannot open."
+            ))
+        }
         let key = Key(account: account, storeKey: AttachmentStore.key(for: attachment.url))
         if let state = states[key] {
             if case .loaded(let fileURL, _) = state, !FileManager.default.fileExists(atPath: fileURL.path) {

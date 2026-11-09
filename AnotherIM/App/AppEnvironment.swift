@@ -449,10 +449,12 @@ extension AppEnvironment {
             return .locked
 
         case .call where closedWhileAway && mainKeyHold.isHeld:
-            // Closed while the phone was locked or the app away: it opens
-            // again by itself as the app comes back (`reopenAfterAway`).
+            // Closed while the phone was locked or the app away: the
+            // screens stay as they are (the open chat, the scroll, the tab)
+            // and the messages open again by themselves as the app comes
+            // back (`reopenAfterAway`).
             lockInfo = nil
-            return .loading
+            return rootState
 
         case .call:
             // The call tier alone, opened by a background wake (K1) for a
@@ -833,8 +835,12 @@ extension AppEnvironment {
         accounts = try await runtime.accounts()
     }
 
-    private func onUnlocked() async {
-        clientScopeRevision &+= 1
+    /// `rebuildingScreens` false for the silent reopen after a stay away:
+    /// the screens built before it go on (`reopenAfterAway`).
+    private func onUnlocked(rebuildingScreens: Bool = true) async {
+        if rebuildingScreens {
+            clientScopeRevision &+= 1
+        }
         await refreshAppState()
         if let runtime {
             await runtime.pullStates(accounts.filter(\.enabled).map(\.bareJID))
@@ -1385,10 +1391,15 @@ extension AppEnvironment {
 
     private func handleRuntimeEvent(_ event: XMPPEvent) async {
         switch event.kind {
+        case .storageLocked where closedWhileAway:
+            // The messages closed while away: the person stays past the lock
+            // screen and the screens stay built; coming back opens them again
+            // without asking. Prompts are asked again after it.
+            dropOMEMOPrompts()
+            await refreshAppState()
+
         case .storageLocked:
-            // The messages closed while away keep the person past the lock
-            // screen: coming back opens them without asking.
-            if !personUnlocking, !closedWhileAway {
+            if !personUnlocking {
                 pinGatePassed = false
             }
             avatars.removeAll()
@@ -1684,7 +1695,9 @@ extension AppEnvironment {
         do {
             try await runtime.api.storageUnlock(deviceKey: nil, mainKey: key)
             closedWhileAway = false
-            await onUnlocked()
+            await onUnlocked(rebuildingScreens: false)
+            // The screens kept read again what came while it was closed.
+            NotificationCenter.default.post(name: .appMessagesReopened, object: self)
         } catch {
             logger.log("[storage]", .warn, "the messages did not open again by themselves", ["error": error.localizedDescription])
             mainKeyHold.drop()

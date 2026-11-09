@@ -88,6 +88,21 @@ struct MainTabScreen: View {
                 contactsViewModel.deactivate()
             }
         }
+        // The messages opened again after a stay away, the screens kept:
+        // the lists read again what came meanwhile.
+        .onReceive(NotificationCenter.default.publisher(for: .appMessagesReopened)) { _ in
+            Task {
+                await chatsListViewModel.refresh()
+            }
+            Task {
+                await callsListViewModel.refresh()
+            }
+            if selectedTab == .contacts {
+                Task {
+                    await contactsViewModel.refresh()
+                }
+            }
+        }
         .onReceive(appEnv.$accountsRevision.removeDuplicates().dropFirst()) { _ in
             Task {
                 await chatsListViewModel.accountsDidChange()

@@ -74,3 +74,10 @@ final class AppMainKeyHold {
         SecItemDelete(query as CFDictionary)
     }
 }
+
+extension Notification.Name {
+    /// The messages' tier opened again after it was closed while away
+    /// (`AppEnvironment.reopenAfterAway`): the screens kept across it read
+    /// again what came meanwhile.
+    static let appMessagesReopened = Notification.Name("im.another.messagesReopened")
+}

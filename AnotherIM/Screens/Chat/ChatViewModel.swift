@@ -328,6 +328,13 @@ final class ChatViewModel: ObservableObject {
     private func observeLifecycle() {
         let center = NotificationCenter.default
         lifecycleObservers = [
+            // The messages opened again after a stay away (the screen kept):
+            // the window's tail is read again, as after a catch-up.
+            center.addObserver(forName: .appMessagesReopened, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    self?.reconcile()
+                }
+            },
             center.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
                 Task { @MainActor [weak self] in
                     self?.isAppActive = false

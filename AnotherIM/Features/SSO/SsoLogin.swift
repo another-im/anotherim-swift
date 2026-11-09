@@ -353,9 +353,11 @@ final class SsoLogin: ObservableObject {
         exchange(code)
         return true
     }
+}
 
-    // MARK: The token
+// MARK: The token
 
+extension SsoLogin {
     private struct TokenRequest: Encodable {
         let grantType = "authorization_code"
         let clientId = SsoLogin.clientId
@@ -414,7 +416,7 @@ final class SsoLogin: ObservableObject {
         // client of its own. `SsoLogin::exchange` gives the broker 30 s.
         exchangeTask = Task { [weak self] in
             do {
-                let json = String(decoding: try JSONEncoder().encode(body), as: UTF8.self)
+                let json = try String(data: JSONEncoder().encode(body), encoding: .utf8) ?? ""
                 let reply = try await api.httpRequest(
                     method: "POST",
                     url: url.absoluteString,
@@ -666,7 +668,7 @@ final class SsoLoopbackListener: @unchecked Sendable {
                 return
             }
             if let requestLine = buffer.split(separator: UInt8(ascii: "\n"), maxSplits: 1, omittingEmptySubsequences: false).first {
-                let line = String(decoding: requestLine, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+                let line = (String(bytes: requestLine, encoding: .utf8) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                 let parts = line.split(separator: " ")
                 if parts.count >= 2, parts[0] == "GET", let hit = URL(string: "http://127.0.0.1" + String(parts[1])) {
                     onRequest(hit)

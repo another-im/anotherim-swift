@@ -91,6 +91,8 @@ final class LibraryTransport: TackyTransport, @unchecked Sendable {
                 guard let userData, let json else { return }
                 let emitSink = Unmanaged<EmitSink>.fromOpaque(userData).takeUnretainedValue()
                 let bytes = UnsafeRawBufferPointer(start: json, count: length)
+                // The repair is wanted here, which the failable initializer would not give.
+                // swiftlint:disable:next optional_data_string_conversion
                 emitSink.deliver(String(decoding: bytes, as: UTF8.self))
             }, sink.toOpaque())
         }

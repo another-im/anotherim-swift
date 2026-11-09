@@ -40,13 +40,13 @@ enum RoomEvent: Equatable, Sendable {
     var room: String {
         switch self {
         case .joining(let room), .joined(let room, _), .left(let room, _, _, _), .error(let room, _),
-             .presence(let room, _), .unavailable(let room, _, _, _), .nickChanged(let room, _, _, _),
-             .kicked(let room, _, _, _), .banned(let room, _, _, _), .affiliationChanged(let room, _, _),
-             .subject(let room, _, _), .configChanged(let room, _), .info(let room, _), .created(let room),
-             .destroyed(let room, _, _), .invite(let room, _, _), .decline(let room, _, _),
-             .voiceRequest(let room, _, _), .bookmarkChanged(let room, _), .bookmarkState(let room, _, _),
-             .subscribed(let room, _, _), .unsubscribed(let room, _), .subscriptionChanged(let room),
-             .subscriberChanged(let room, _, _, _), .omemoStatus(let room, _), .omemoUnreachable(let room, _):
+            .presence(let room, _), .unavailable(let room, _, _, _), .nickChanged(let room, _, _, _),
+            .kicked(let room, _, _, _), .banned(let room, _, _, _), .affiliationChanged(let room, _, _),
+            .subject(let room, _, _), .configChanged(let room, _), .info(let room, _), .created(let room),
+            .destroyed(let room, _, _), .invite(let room, _, _), .decline(let room, _, _),
+            .voiceRequest(let room, _, _), .bookmarkChanged(let room, _), .bookmarkState(let room, _, _),
+            .subscribed(let room, _, _), .unsubscribed(let room, _), .subscriptionChanged(let room),
+            .subscriberChanged(let room, _, _, _), .omemoStatus(let room, _), .omemoUnreachable(let room, _):
             return room
         }
     }
@@ -237,7 +237,7 @@ enum GroupCallEvent: Equatable, Sendable {
         let chat = RoomAddress.room(chat)
         switch self {
         case .changed(let room, let own, _, _, _), .invited(let room, let own, _, _, _), .started(let room, let own),
-             .joined(let room, let own), .left(let room, let own, _), .videoPreview(let room, let own, _, _):
+            .joined(let room, let own), .left(let room, let own, _), .videoPreview(let room, let own, _, _):
             return room == chat || own == chat
 
         case .startFailed(let own, _):

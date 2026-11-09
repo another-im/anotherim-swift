@@ -85,7 +85,11 @@ private extension SecuritySettingsScreen {
         } footer: {
             Text(String(
                 localized: "Security.autolock.footer.device",
-                defaultValue: "Face ID, Touch ID or the passcode is asked again when you come back after this long in the background, and always after the app was closed. Lock now locks at once. A call answered from the lock screen opens only what the call needs."
+                defaultValue: """
+                Face ID, Touch ID or the passcode is asked again when you come back after this long in the background, \
+                and always after the app was closed. Lock now locks at once. \
+                A call answered from the lock screen opens only what the call needs.
+                """
             ))
         }
     }

@@ -15,6 +15,7 @@ final class RoomViewModelTests: XCTestCase {
         var hasLiveOneToOneCall = false
     }
 
+    // The tuple is destructured at each of the tests' call sites, `let (model, _, _) = ...`, which a named struct would only lengthen.
     /// A server that answers the room reads; `refuse` names methods it fails, with the text.
     private func makeModel(
         refuse: [String: String] = [:],
@@ -22,7 +23,7 @@ final class RoomViewModelTests: XCTestCase {
         membersOnly: Bool = true,
         mucsub: Bool = false,
         omemoEnabled: Bool = false
-    ) async throws -> (RoomViewModel, FakeTransport, FakeAudio) {
+    ) async throws -> (RoomViewModel, FakeTransport, FakeAudio) { // swiftlint:disable:this large_tuple
         let (runtime, transport) = try await makeRuntime()
         let api = await runtime.api
         let audio = FakeAudio()
@@ -120,7 +121,7 @@ final class RoomViewModelTests: XCTestCase {
 
     func testARoomThatRefusesEverythingStillOpens() async throws {
         let refusals = ["muc.my_nick", "muc.my_role", "muc.my_affiliation", "muc.room_info", "muc.get_subject", "muc.occupants",
-                        "omemo.room_status", "groupcall.status", "mucsub.subscribed", "muc.members", "author.get"]
+            "omemo.room_status", "groupcall.status", "mucsub.subscribed", "muc.members", "author.get"]
         let (model, _, _) = try await makeModel(refuse: Dictionary(uniqueKeysWithValues: refusals.map { ($0, "item-not-found") }))
         await model.start()
         XCTAssertTrue(model.state.occupants.isEmpty)
@@ -234,9 +235,11 @@ final class RoomViewModelTests: XCTestCase {
         await eventually { model.isOnline }
         await eventually { transport.calls("muc", "room_info").count > before }
     }
+}
 
-    // MARK: Actions
+// MARK: Actions
 
+extension RoomViewModelTests {
     func testActionsAndTheirRefusals() async throws {
         let (model, transport, _) = try await makeModel(refuse: ["muc.kick": "not-allowed"])
         await model.start()

@@ -245,7 +245,7 @@ struct ICEServerSpec: Equatable, Sendable {
 /// One logged call for the history screen: a `calls history` row (or a
 /// `message New` whose `content.type == "call"`) with the chat it lives in.
 struct CallHistoryEntry: Equatable, Sendable, Identifiable {
-    struct ID: Hashable, Sendable {
+    struct EntryID: Hashable, Sendable {
         let owner: BareJID
         let timestamp: Int64
     }
@@ -255,8 +255,8 @@ struct CallHistoryEntry: Equatable, Sendable, Identifiable {
     let message: TackyMessage
     let call: TackyCallLog
 
-    var id: ID {
-        ID(owner: owner, timestamp: message.timestamp)
+    var id: EntryID {
+        EntryID(owner: owner, timestamp: message.timestamp)
     }
 
     var date: Date {

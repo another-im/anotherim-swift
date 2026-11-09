@@ -125,7 +125,12 @@ extension ScrollEngineRow {
     /// Every height measured so far, by row id: the row as it was measured
     /// and the width it was measured at. A row that comes back as it was
     /// (paged out and in, a reaction toggled off) is not measured again.
-    private var heightCache: [Item.ID: (item: Item, width: CGFloat, height: CGFloat)] = [:]
+    private var heightCache: [Item.ID: CachedHeight] = [:]
+    private struct CachedHeight {
+        let item: Item
+        let width: CGFloat
+        let height: CGFloat
+    }
     /// The mean measured height per estimate class.
     private var estimates: [Int: (total: CGFloat, count: Int)] = [:]
     private var pendingParent: Props?
@@ -423,7 +428,7 @@ private extension ScrollEngineCoordinator {
             let kept = Set(rendered.map(\.id))
             heightCache = heightCache.filter { kept.contains($0.key) }
         }
-        heightCache[item.id] = (item, renderedWidth, height)
+        heightCache[item.id] = CachedHeight(item: item, width: renderedWidth, height: height)
         let mean = estimates[item.estimateClass] ?? (0, 0)
         estimates[item.estimateClass] = (mean.total + height, mean.count + 1)
     }

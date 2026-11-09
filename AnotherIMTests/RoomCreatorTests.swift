@@ -274,9 +274,11 @@ final class RoomCreatorTests: XCTestCase {
             XCTAssertEqual(error as? RoomCreationError, .addressTaken("x@conf.example.org"))
         }
     }
+}
 
-    // MARK: Failures
+// MARK: Failures
 
+extension RoomCreatorTests {
     func testJoinFailuresThatAreNotATakenAddress() async throws {
         let (creator, _) = try await makeCreator(Script(joinErrors: ["news@conf.example.org": "remote-server-timeout"]))
         do {

@@ -307,6 +307,18 @@ struct XMPPEvent: Equatable, Sendable {
                 status: args["status"].stringValue, preauth: args["preauth"].boolValue
             )
 
+        default:
+            return kind(ofContactEvent: event)
+        }
+    }
+
+    /// The second half of `kind(of:)`: presence, profiles, OMEMO, registration,
+    /// calls and rooms. A switch this long is kept under SwiftLint's size limits
+    /// by the split alone; the two halves share no state.
+    private static func kind(ofContactEvent event: TackyEvent) -> XMPPEventKind {
+        let args = event.args
+        let jid = event.jid
+        switch (event.module, event.name) {
         case ("presence", "Changed"): return .presenceChanged(jid: jid)
         case ("nick", "Changed"): return .nickChanged(jid: jid)
         case ("vcard", "Update"): return .vcardUpdate

@@ -143,19 +143,19 @@ private struct SsoWebView: UIViewRepresentable {
             decisionHandler(.allow)
         }
 
-        func webView(_: WKWebView, didStartProvisionalNavigation _: WKNavigation!) {
+        func webView(_: WKWebView, didStartProvisionalNavigation _: WKNavigation?) {
             parent.onLoading(true)
         }
 
-        func webView(_: WKWebView, didFinish _: WKNavigation!) {
+        func webView(_: WKWebView, didFinish _: WKNavigation?) {
             parent.onLoading(false)
         }
 
-        func webView(_: WKWebView, didFail _: WKNavigation!, withError error: any Error) {
+        func webView(_: WKWebView, didFail _: WKNavigation?, withError error: any Error) {
             report(error)
         }
 
-        func webView(_: WKWebView, didFailProvisionalNavigation _: WKNavigation!, withError error: any Error) {
+        func webView(_: WKWebView, didFailProvisionalNavigation _: WKNavigation?, withError error: any Error) {
             report(error)
         }
 

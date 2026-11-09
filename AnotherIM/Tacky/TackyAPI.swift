@@ -1438,9 +1438,16 @@ extension TackyAPI {
         try await backend.request(TackyWire.Search.submit(acc: acc, service: service, values: values, form: form.raw.objectValue))["rows"].arrayValue.map { ($0["jid"].stringValue, $0["fields"].objectValue.mapValues(\.stringValue)) }
     }
 
-    func adhocList(_ acc: String, jid: String) async throws -> [(node: String, name: String, jid: String)] {
+    /// One command a JID offers over ad-hoc commands (XEP-0050).
+    struct AdhocCommand: Equatable, Sendable {
+        let node: String
+        let name: String
+        let jid: String
+    }
+
+    func adhocList(_ acc: String, jid: String) async throws -> [AdhocCommand] {
         try await backend.request(TackyWire.Adhoc.list(acc: acc, jid: jid)).arrayValue.map {
-            ($0["node"].stringValue, $0["name"].stringValue, $0["jid"].stringValue)
+            AdhocCommand(node: $0["node"].stringValue, name: $0["name"].stringValue, jid: $0["jid"].stringValue)
         }
     }
 

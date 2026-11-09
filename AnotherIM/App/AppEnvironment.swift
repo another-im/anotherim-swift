@@ -1716,14 +1716,14 @@ extension AppEnvironment {
         }
     }
 
+    // ponytail: background time only, not idle time in the foreground; add an
+    // idle timer if the foreground case is asked for. The delay is trusted
+    // even when `storage info` says it is not vouched for (autolockVerified).
     /// The app lock's timer, the app's own since libtacky alpha8 runs none:
     /// back from the background after at least the stored delay, the app is
     /// locked as by *Lock now* -- unless a call is live, which locking would
     /// drop. A suspended app runs no timer, so the check is made on return; an
     /// app killed in the background starts locked anyway.
-    // ponytail: background time only, not idle time in the foreground; add an
-    // idle timer if the foreground case is asked for. The delay is trusted
-    // even when `storage info` says it is not vouched for (autolockVerified).
     private func autolockIfAway() async {
         guard let since = backgroundedAt else { return }
         backgroundedAt = nil

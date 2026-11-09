@@ -98,7 +98,7 @@ final class RoomStateTests: XCTestCase {
 
     func testInvoluntaryLeaveReadsTheCodes() {
         for (codes, exit) in [([301], RoomExit.banned(actor: "", reason: "")), ([307], .kicked(actor: "", reason: "")),
-                              ([321], .membershipRevoked), ([322], .becameMembersOnly), ([332], .serviceShutdown)] {
+            ([321], .membershipRevoked), ([322], .becameMembersOnly), ([332], .serviceShutdown)] {
             var state = joined()
             state.apply(.left(room: roomJID, nick: "me", involuntary: true, codes: codes))
             XCTAssertEqual(state.exit, exit, "\(codes)")
@@ -278,7 +278,11 @@ final class RoomStateTests: XCTestCase {
         XCTAssertTrue(state.apply(GroupCallEvent.warning(room: "call@conf", reason: "camera")))
         XCTAssertFalse(state.apply(GroupCallEvent.warning(room: "elsewhere@conf", reason: "x")), "another call")
     }
+}
 
+// MARK: - Typing, mentions and room info
+
+extension RoomStateTests {
     func testTypingExpiresAndLeavesUsOut() {
         var state = joined()
         let start = Date(timeIntervalSince1970: 1000)

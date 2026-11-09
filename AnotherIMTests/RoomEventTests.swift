@@ -58,9 +58,9 @@ final class RoomEventTests: XCTestCase {
         let event = room("muc", "Presence", [
             "jid": "room@conf.example", "nick": "ann",
             "occupant": ["nick": "ann", "role": "participant", "affiliation": "member", "jid": "ann@example.org/phone",
-                         "caps": ["kick": true, "ban": false], "occupant_id": "id1"]
+                "caps": ["kick": true, "ban": false], "occupant_id": "id1"]
         ])
-        guard case .presence(let roomJID, let occupant)? = event else { return XCTFail("\(String(describing: event))") }
+        guard case .presence(let roomJID, let occupant)? = event else { return XCTFail("expected a presence event, got \(String(describing: event))") }
         XCTAssertEqual(roomJID, "room@conf.example")
         XCTAssertEqual(occupant.nick, "ann")
         XCTAssertEqual(occupant.role, "participant")
@@ -77,7 +77,7 @@ final class RoomEventTests: XCTestCase {
 
     func testPresenceTakesTheNickFromTheEventWhenTheOccupantLacksIt() {
         let event = room("muc", "Presence", ["jid": "room@conf.example", "nick": "ann", "occupant": ["role": "visitor"]])
-        guard case .presence(_, let occupant)? = event else { return XCTFail() }
+        guard case .presence(_, let occupant)? = event else { return XCTFail("expected a presence event, got \(String(describing: event))") }
         XCTAssertEqual(occupant.nick, "ann")
     }
 
@@ -120,11 +120,11 @@ final class RoomEventTests: XCTestCase {
             "jid": "room@conf.example", "eligible": true, "enabled": true, "members": ["a@x"], "member_list": "complete",
             "profile": "v2", "reasons": [], "unreachable": []
         ]])
-        guard case .omemoStatus(_, let parsed)? = status else { return XCTFail() }
+        guard case .omemoStatus(_, let parsed)? = status else { return XCTFail("expected an omemoStatus event, got \(String(describing: status))") }
         XCTAssertTrue(parsed.eligible && parsed.enabled)
         XCTAssertEqual(parsed.memberList, "complete")
         guard case .omemoUnreachable(let roomJID, let members)? = room("omemo", "MembersUnreachable", ["jid": "room@conf.example", "members": [["jid": "b@x", "reason": "no_devices"]]]) else {
-            return XCTFail()
+            return XCTFail("expected an omemoUnreachable event")
         }
         XCTAssertEqual(roomJID, "room@conf.example")
         XCTAssertEqual(members.map(\.jid), ["b@x"])
@@ -203,7 +203,7 @@ final class RoomEventTests: XCTestCase {
 
     func testCaptchaChallenge() throws {
         let event = kind("captcha", "Challenge", ["id": "c1", "from": "room@conf.x", "about": "join", "text": "Solve", "known": true,
-                                                   "form": ["fields": [["var": "ocr", "type": "text-single", "label": "Text", "value": []]]], "media": [:]])
+            "form": ["fields": [["var": "ocr", "type": "text-single", "label": "Text", "value": []]]], "media": [:]])
         guard case .captchaChallenge(let challenge) = event else { return XCTFail("\(event)") }
         XCTAssertEqual(challenge.id, "c1")
         XCTAssertEqual(challenge.form.fields.first?.var, "ocr")

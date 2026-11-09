@@ -1597,6 +1597,23 @@ final class ChatViewModel: ObservableObject {
         }
     }
 
+    /// The subtitle for the peer's chat state; a typing state lapses on its own.
+    private func showPeerChatState(_ state: String) {
+        peerTypingTask?.cancel()
+        peerTypingTask = nil
+        switch state {
+        case "composing":
+            subtitle = String(localized: .chatStatusComposing)
+            expirePeerTyping()
+
+        case "active":
+            subtitle = String(localized: .chatStatusActive)
+
+        default:
+            subtitle = String(localized: .chatStatusInactive)
+        }
+    }
+
     // swiftlint:disable:next cyclomatic_complexity
     private func handle(_ event: XMPPEvent) async {
         guard event.account == owner else { return }
@@ -1697,19 +1714,7 @@ final class ChatViewModel: ObservableObject {
         case .messageChatState(let jid, let state, _):
             // A room's typing is the room model's (the header names who).
             guard isThisChat(jid), !isBlocked, !isGroupChat else { return }
-            peerTypingTask?.cancel()
-            peerTypingTask = nil
-            switch state {
-            case "composing":
-                subtitle = String(localized: .chatStatusComposing)
-                expirePeerTyping()
-
-            case "active":
-                subtitle = String(localized: .chatStatusActive)
-
-            default:
-                subtitle = String(localized: .chatStatusInactive)
-            }
+            showPeerChatState(state)
 
         case .messageCleared(let jid):
             guard jid.isEmpty || isThisChat(jid) else { return }

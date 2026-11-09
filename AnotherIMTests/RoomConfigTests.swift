@@ -17,7 +17,7 @@ final class RoomConfigTests: XCTestCase {
         ["var": "muc#roomconfig_roomdesc", "type": "text-single", "value": [""]],
         ["var": "muc#roomconfig_membersonly", "type": "boolean", "value": ["0"]],
         ["var": "muc#roomconfig_whois", "type": "list-single", "value": ["moderators"],
-         "options": [["label": "Moderators", "value": "moderators"], ["label": "Anyone", "value": "anyone"]]],
+            "options": [["label": "Moderators", "value": "moderators"], ["label": "Anyone", "value": "anyone"]]],
         ["var": "muc#roomconfig_publicroom", "type": "boolean", "value": ["true"]],
         ["var": "muc#roomconfig_persistentroom", "type": "boolean", "value": ["false"]],
         ["var": "muc#roomconfig_roomadmins", "type": "jid-multi", "value": []]

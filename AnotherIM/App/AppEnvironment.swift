@@ -75,6 +75,10 @@ final class AppEnvironment: ObservableObject {
     /// While the person's own unlock runs: the `storage <Locked>` its relock
     /// causes (`relockForThePerson`) must not undo what it is about to pass.
     private var personUnlocking = false
+    /// While a backup is being restored (`restoreBackup`): the store it
+    /// destroys on the way is not a start over, so the setup screen does
+    /// not come for the `storage <Destroyed>` that says so.
+    private var restoringBackup = false
     /// When the person last left an open app for the background: the app's
     /// auto-lock counts from here (`autolockIfAway`). A continuous clock, so
     /// neither a sleep nor a change of the wall clock shortens the delay.
@@ -911,6 +915,118 @@ extension AppEnvironment {
         }
     }
 
+    /// "Restore a backup" from the welcome screen, as anotherim-js's
+    /// `state/backup.ts` does it: a backup made by this app on another
+    /// device (sealed under its passphrase) or a portable XEP-0227 document
+    /// and a passphrase to lock this device's storage with. `storage
+    /// import` wants a fresh plaintext store, and the store here is
+    /// encrypted with the device's keys before the welcome (`setupDeviceLock`),
+    /// so a store with no account is destroyed first; there is nothing in
+    /// it. The restored store comes up under the backup's passphrase and is
+    /// then given what a fresh install has: K1's slot beside the passphrase,
+    /// and the split, its main tier under K2 (and the passphrase, which stays
+    /// a way in, as on the web). Inspected first, so a file that is not a
+    /// backup is refused as that rather than as a wrong passphrase. A
+    /// refused import leaves a fresh plaintext store, which goes under the
+    /// device's keys again as at the setup. Returns the error text (empty
+    /// for a cancelled sheet), or nil.
+    func restoreBackup(from source: URL, passphrase: String) async -> String? {
+        personUnlocking = true
+        restoringBackup = true
+        defer {
+            personUnlocking = false
+            restoringBackup = false
+        }
+        let copy: URL
+        do {
+            copy = try Self.copyForRestore(source)
+        } catch {
+            logger.log("[storage]", .error, "the backup could not be read", ["error": error.localizedDescription])
+            return XMPPError.from(error).message
+        }
+        defer { try? FileManager.default.removeItem(at: copy) }
+        do {
+            let runtime = try xmppRuntime()
+            guard accounts.isEmpty else {
+                return String(localized: "Restore.error.hasAccounts", defaultValue: "A backup is restored onto a fresh install only, and this one has accounts.")
+            }
+            _ = try await runtime.api.storageInspectBackup(path: copy.path)
+            // The person first, as at the setup: nothing is written if the
+            // sheet is cancelled.
+            let deviceKey = try AppDeviceKey.loadOrCreate()
+            var presenceKey: Data?
+            if presence.isAvailable() {
+                let context = LAContext()
+                try await askForThePerson(context, policy: .deviceOwnerAuthentication)
+                do {
+                    presenceKey = try presence.loadOrCreate(context)
+                } catch {
+                    logger.log("[storage]", .error, "no presence key: the restored store stays one tier", ["error": error.localizedDescription])
+                }
+            }
+            if try await runtime.api.storageStatus() != .plaintext {
+                try await runtime.api.storageDestroy()
+            }
+            let summary: JSONValue
+            do {
+                summary = try await runtime.api.storageImport(path: copy.path, passphrase: passphrase)
+            } catch {
+                await encryptAgain(runtime, deviceKey: deviceKey, presenceKey: presenceKey)
+                throw error
+            }
+            logger.log("[storage]", .info, "a backup was restored", ["accounts": "\(summary["accounts"].arrayValue.count)"])
+            try await runtime.api.storageSetDeviceKey(deviceKey)
+            if let presenceKey {
+                do {
+                    try await runtime.api.storageSplit(mainKey: presenceKey, passphrase: passphrase)
+                    mainKeyHold.hold(presenceKey)
+                } catch {
+                    logger.log("[storage]", .error, "the restored store was not split; it stays one tier", ["error": error.localizedDescription])
+                }
+            }
+            try? await runtime.api.storageSetAutolock(seconds: 0)
+            // The backup brought the installation's settings with it: the
+            // app's own go over them again.
+            await storeOpened()
+            pinGatePassed = true
+            await onUnlocked()
+            return nil
+        } catch let declined as PresenceDeclined {
+            return declined.text
+        } catch {
+            logger.log("[storage]", .error, "restore failed", ["error": error.localizedDescription])
+            return XMPPError.from(error).message
+        }
+    }
+
+    /// A refused import leaves a fresh plaintext store: under the device's
+    /// keys again, as `setupDeviceLock` leaves one, so the welcome stays.
+    private func encryptAgain(_ runtime: XMPPRuntime, deviceKey: Data, presenceKey: Data?) async {
+        guard (try? await runtime.api.storageStatus()) == .plaintext else { return }
+        do {
+            try await runtime.api.storageEncrypt(deviceKey: deviceKey)
+            if let presenceKey {
+                try await runtime.api.storageSplit(mainKey: presenceKey)
+                mainKeyHold.hold(presenceKey)
+            }
+        } catch {
+            logger.log("[storage]", .error, "the store was not encrypted again after a refused restore", ["error": error.localizedDescription])
+        }
+    }
+
+    /// The file the picker gave, copied where the backend can open it (the
+    /// picker's URL is security scoped and may be a provider's).
+    private static func copyForRestore(_ source: URL) throws -> URL {
+        let scoped = source.startAccessingSecurityScopedResource()
+        defer {
+            if scoped { source.stopAccessingSecurityScopedResource() }
+        }
+        let suffix = source.pathExtension.isEmpty ? "" : ".\(source.pathExtension)"
+        let copy = FileManager.default.temporaryDirectory.appendingPathComponent("restore-\(UUID().uuidString)\(suffix)")
+        try FileManager.default.copyItem(at: source, to: copy)
+        return copy
+    }
+
     /// The auto-lock delay, kept by the backend and run by the app
     /// (`autolockIfAway`): 0 turns it off.
     func setAutolock(seconds: Int) async -> String? {
@@ -954,6 +1070,26 @@ extension AppEnvironment {
         let runtime = try xmppRuntime()
         try await runtime.login(bareJID, password: password, websocketURL: websocketURL)
         await accountsDidChange(bareJID)
+    }
+
+    /// The same with the connection named by hand (the sign-in's provider screen).
+    func login(_ bareJID: BareJID, password: String, endpoint: AccountEndpoint) async throws {
+        let runtime = try xmppRuntime()
+        try await runtime.login(bareJID, password: password, endpoint: endpoint)
+        await accountsDidChange(bareJID)
+    }
+
+    /// The provider's sign-in page for `jid` (OAuth), coming back to `redirect`.
+    func oauthBegin(_ jid: BareJID, redirect: String) async throws -> URL {
+        try await xmppRuntime().oauthBegin(jid, redirect: redirect)
+    }
+
+    /// The provider's page came back to `callback`: the account is added,
+    /// enabled and connected; answers its JID.
+    func loginWithOAuth(_ jid: BareJID, callback: URL) async throws -> BareJID {
+        let added = try await xmppRuntime().loginWithOAuth(jid, callback: callback)
+        await accountsDidChange(added)
+        return added
     }
 
     /// Sign in with a device-link code (`xmpp:…?login`); answers the JID.
@@ -1427,6 +1563,11 @@ extension AppEnvironment {
             }
 
         case .storageDestroyed:
+            // A restore destroys the fresh store on its way and puts the
+            // backup's in place (`restoreBackup`): no start over for that,
+            // nor for an event that comes once the restore has ended.
+            if restoringBackup { break }
+            if let runtime, let status = try? await runtime.api.storageStatus(), status != .plaintext { break }
             // Fresh and plaintext now: the PIN setup (resetStore, or a
             // destroy from elsewhere).
             pinGatePassed = false

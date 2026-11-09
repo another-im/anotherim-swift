@@ -2,116 +2,79 @@ import AVFoundation
 import SwiftUI
 import UIKit
 
-/// "Link this device" on the welcome screen (porting guide A1): scan the QR
-/// code another device shows, or paste its text, and sign in with it
-/// (`AppEnvironment.loginFromUri`: `account add_from_uri` + `enable`, waited
-/// for). An invitation URI (`?roster;preauth=`) is told apart and named,
-/// nothing else is done with it here. On success the sheet closes; the
-/// environment's root state moves to main by itself.
-struct DeviceLinkScanSheet: View {
-    @Environment(\.dismiss) private var dismiss
+/// "Sign in with a QR code", a screen of the sign-in (web's
+/// `views/signin-qr.ts`): scan the code a device that is signed in shows
+/// (its account page, Link a device), or paste the link it stands for, and
+/// sign in with it (`AppEnvironment.loginFromUri`: `account add_from_uri` +
+/// `enable`, waited for). An invitation URI (`?roster;preauth=`) is told
+/// apart and named; nothing else is done with it here. On success
+/// `onSignedIn` hears of the account; on the welcome the root state moves to
+/// main by itself.
+struct DeviceLinkScanScreen: View {
     @StateObject private var model: DeviceLinkScanModel
     @State private var pasted = ""
-    @FocusState private var focus: Field?
+    @FocusState private var pasteFocused: Bool
+    private let onSignedIn: (BareJID) -> Void
 
-    private enum Field: Hashable {
-        case pasted
-    }
-
-    init(env: AppEnvironment) {
+    init(env: AppEnvironment, onSignedIn: @escaping (BareJID) -> Void = { _ in }) {
         _model = StateObject(wrappedValue: DeviceLinkScanModel(env: env))
+        self.onSignedIn = onSignedIn
     }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 32) {
+        Form {
+            Section {
                 Text(String(
-                    localized: "DeviceLinkScan.subtitle",
-                    defaultValue: "On a device that is already signed in, open the account's settings and choose Link a device. Point the camera at the code it shows."
+                    localized: "SignIn.qr.how",
+                    defaultValue: "On a device where you are signed in, open the account and choose Link a device. Then scan the code it shows, or paste its link."
                 ))
-                .font(SharedStyle.Fonts.body2)
-                .foregroundStyle(SharedStyle.Colors.Text.sub)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
                 scanner
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 4)
+            }
 
-                if let notice = model.notice {
-                    Text(notice)
-                        .font(SharedStyle.Fonts.body3)
-                        .foregroundStyle(SharedStyle.Colors.Text.main)
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-
-                if let error = model.error {
-                    Text(error)
-                        .font(SharedStyle.Fonts.body3)
-                        .foregroundStyle(SharedStyle.Colors.Status.red)
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-
-                VStack(spacing: SharedStyle.Input.externalPadding) {
-                    SharedInputView(header: String(localized: "DeviceLinkScan.paste", defaultValue: "Or paste the code")) {
-                        UniversalInputCollection.TextField(
-                            prompt: "xmpp:…?login",
-                            text: $pasted,
-                            focus: $focus,
-                            fieldType: .pasted,
-                            contentType: .URL,
-                            keyboardType: .URL,
-                            submitLabel: .go,
-                            action: {
-                                focus = nil
-                                model.submit(pasted)
-                            }
-                        )
+            Section {
+                HStack {
+                    TextField(text: $pasted, prompt: Text(verbatim: "xmpp:…")) {
+                        Text(String(localized: "SignIn.qr.paste", defaultValue: "Or paste the link"))
                     }
-
-                    Button {
-                        focus = nil
-                        model.submit(pasted)
-                    } label: {
-                        if model.busy {
-                            ProgressView()
-                                .tint(SharedStyle.Colors.Text.primaryButton)
-                        } else {
-                            Text(String(localized: "DeviceLinkScan.signIn", defaultValue: "Sign in"))
-                        }
-                    }
-                    .buttonStyle(PrimaryButtonStyle())
-                    .disabled(model.busy || pasted.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .textContentType(.URL)
+                    .keyboardType(.URL)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .submitLabel(.go)
+                    .focused($pasteFocused)
+                    .onSubmit(use)
+                    .disabled(model.busy)
+                    Button(String(localized: "SignIn.qr.use", defaultValue: "Use"), action: use)
+                        .buttonStyle(.borderless)
+                        .fontWeight(.semibold)
+                        .disabled(model.busy || pasted.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
-
-                if model.busy {
-                    Text(String(localized: "DeviceLinkScan.busy", defaultValue: "Signing in…"))
-                        .font(SharedStyle.Fonts.body3)
-                        .foregroundStyle(SharedStyle.Colors.Text.sub)
+            } header: {
+                Text(String(localized: "SignIn.qr.paste", defaultValue: "Or paste the link"))
+            } footer: {
+                VStack(alignment: .leading, spacing: 4) {
+                    if model.busy {
+                        Text(String(localized: "DeviceLinkScan.busy", defaultValue: "Signing in…"))
+                    }
+                    if let notice = model.notice {
+                        Text(notice)
+                    }
+                    if let error = model.error {
+                        Text(error)
+                            .foregroundStyle(.red)
+                    }
                 }
             }
-            .padding(.horizontal, SharedStyle.Padding.default)
-            .padding(.top, SharedStyle.Padding.default)
-            .padding(.bottom, 32)
         }
+        .navigationTitle(String(localized: "SignIn.way.qr", defaultValue: "Sign in with a QR code"))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
+        .navigationBarBackButtonHidden(model.busy)
         .scrollDismissesKeyboard(.interactively)
-        .sharedTopBar(
-            title: String(localized: "DeviceLinkScan.title", defaultValue: "Link this device"),
-            leading: {
-                SharedTopBarButton(
-                    image: Image(systemName: "xmark"),
-                    isEnabled: !model.busy,
-                    action: {
-                        dismiss()
-                    }
-                )
-            }
-        )
-        .background(
-            SharedStyle.Colors.Background.light
-                .ignoresSafeArea()
-        )
-        .interactiveDismissDisabled(model.busy)
         .task {
             await model.requestCamera()
         }
@@ -119,10 +82,15 @@ struct DeviceLinkScanSheet: View {
             model.stop()
         }
         .onChange(of: model.signedIn) { _, signedIn in
-            if signedIn != nil {
-                dismiss()
+            if let signedIn {
+                onSignedIn(signedIn)
             }
         }
+    }
+
+    private func use() {
+        pasteFocused = false
+        model.submit(pasted)
     }
 
     @ViewBuilder

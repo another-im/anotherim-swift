@@ -255,8 +255,7 @@ actor XMPPRuntime {
     /// Store and enable an account. A bad password is reported as
     /// `conn AuthError` later; `login` is the version that waits for it.
     func addAccount(_ jid: BareJID, password: String, websocketURL: String? = nil) async {
-        await api.accountAdd(jid.rawValue, password: password, websocketURL: websocketURL)
-        await api.accountEnable(jid.rawValue)
+        await addAccount(jid, password: password, endpoint: AccountEndpoint(websocketURL: websocketURL ?? ""))
     }
 
     func setAccountEnabled(_ enabled: Bool, for jid: BareJID) async {
@@ -287,17 +286,7 @@ actor XMPPRuntime {
     /// `account add` + `enable` + a wait; TACKY-MIGRATION.md §3, Phase 2).
     /// An account that already exists is refused before anything is sent.
     func login(_ jid: BareJID, password: String, websocketURL: String? = nil, timeout: Duration = .seconds(45)) async throws {
-        if try await api.accountExists(jid.rawValue) {
-            throw XMPPError.alreadyExists(jid.rawValue)
-        }
-        let stream = events()
-        await addAccount(jid, password: password, websocketURL: websocketURL)
-        do {
-            try await waitForConnection(jid, stream: stream, timeout: timeout)
-        } catch {
-            await removeAccount(jid)
-            throw error
-        }
+        try await login(jid, password: password, endpoint: AccountEndpoint(websocketURL: websocketURL ?? ""), timeout: timeout)
     }
 
     /// Sign in with the token an `xmpp:…?login` URI carries (the other side
@@ -428,4 +417,82 @@ actor XMPPRuntime {
     func networkChanged() async {
         await api.connNetworkChanged(nil)
     }
+}
+
+// MARK: - Signing in
+
+/// The sign-in's ways that go beyond a JID and a password (`SignInModel`):
+/// the connection named by hand, and the provider's own page (OAuth, the
+/// backend's `oauth_begin` and `oauth_finish`), waited for as `login` waits.
+extension XMPPRuntime {
+    /// Store and enable an account by the connection named by hand (the
+    /// sign-in's provider screen): what is left empty, the backend finds
+    /// from the domain.
+    func addAccount(_ jid: BareJID, password: String, endpoint: AccountEndpoint) async {
+        await api.accountAdd(
+            jid.rawValue,
+            password: password,
+            host: endpoint.host.isEmpty ? nil : endpoint.host,
+            port: endpoint.port,
+            tls: endpoint.directTLS ? "direct" : nil,
+            websocketURL: endpoint.websocketURL.isEmpty ? nil : endpoint.websocketURL
+        )
+        await api.accountEnable(jid.rawValue)
+    }
+
+    /// Add and enable the account by `endpoint` and wait for the first
+    /// verdict, as `login` does.
+    func login(_ jid: BareJID, password: String, endpoint: AccountEndpoint, timeout: Duration = .seconds(45)) async throws {
+        if try await api.accountExists(jid.rawValue) {
+            throw XMPPError.alreadyExists(jid.rawValue)
+        }
+        let stream = events()
+        await addAccount(jid, password: password, endpoint: endpoint)
+        do {
+            try await waitForConnection(jid, stream: stream, timeout: timeout)
+        } catch {
+            await removeAccount(jid)
+            throw error
+        }
+    }
+
+    /// The provider's sign-in page for `jid` (`account oauth_begin`), to open
+    /// in the browser; it comes back to `redirect`. An account that already
+    /// exists is refused first, as `login` refuses one.
+    func oauthBegin(_ jid: BareJID, redirect: String) async throws -> URL {
+        if try await api.accountExists(jid.rawValue) {
+            throw XMPPError.alreadyExists(jid.rawValue)
+        }
+        let begun = try await api.accountOAuthBegin(jid.rawValue, redirect: redirect)
+        guard let url = URL(string: begun.url) else {
+            throw XMPPError(.backend, "oauth_begin answered no url")
+        }
+        return url
+    }
+
+    /// The page came back to `callback`: `account oauth_finish` adds and
+    /// enables the account, and this waits for its first verdict as `login`
+    /// does, removing the account again on a failure.
+    func loginWithOAuth(_ jid: BareJID, callback: URL, timeout: Duration = .seconds(45)) async throws -> BareJID {
+        let stream = events()
+        let added = try BareJID(try await api.accountOAuthFinish(jid.rawValue, url: callback.absoluteString))
+        do {
+            try await waitForConnection(added, stream: stream, timeout: timeout)
+        } catch {
+            await removeAccount(added)
+            throw error
+        }
+        return added
+    }
+}
+
+/// A connection named by hand, as anotherim-js's provider screen has it
+/// (`views/signin-card.ts`): a host and port to dial in place of the
+/// domain's SRV records, STARTTLS or direct TLS, and a WebSocket URL that
+/// outranks them. Empty, the backend finds the server from its name.
+struct AccountEndpoint: Equatable, Sendable {
+    var host = ""
+    var port: Int?
+    var directTLS = false
+    var websocketURL = ""
 }

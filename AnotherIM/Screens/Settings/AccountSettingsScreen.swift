@@ -109,7 +109,7 @@ struct AccountSettingsScreen: View {
         .sheet(isPresented: $showsEndpointSheet) {
             AccountEndpointSheet(
                 current: viewModel.savedWebsocketURL,
-                error: LoginViewModel.websocketURLError(for:)
+                error: SignInModel.websocketURLError(for:)
             ) { value in
                 showsEndpointSheet = false
                 viewModel.websocketURL = value

@@ -14,7 +14,6 @@ struct SettingsScreen: View {
 
     let presentation: SettingsPresentation
 
-    @State private var showsAddAccountDialog = false
     @State private var accountPendingDisable: BareJID?
     @State private var showsDeleteLogsAlert = false
     @State private var showsSupportAccountDialog = false
@@ -62,29 +61,6 @@ struct SettingsScreen: View {
                 await refreshPushDiagnostics()
             }
         #endif
-        .confirmationDialog(
-            String(localized: .settingsAccountsNew),
-            isPresented: $showsAddAccountDialog,
-            titleVisibility: .visible
-        ) {
-            Button(String(localized: .settingsAccountsActionsLogin)) {
-                showLogin()
-            }
-            Button(String(localized: "Welcome.Btn.linkDevice", defaultValue: "Link this device")) {
-                router.showScreen(.sheet) { _ in
-                    DeviceLinkScanSheet(env: env)
-                }
-            }
-            Button(String(localized: "Welcome.Btn.sso", defaultValue: "Sign in via SSO")) {
-                router.showScreen(.sheet) { _ in
-                    SsoSignInSheet(env: env)
-                }
-            }
-            Button(String(localized: .settingsAccountsActionsRegister)) {
-                showRegistration()
-            }
-            Button(.globalCancel, role: .cancel) {}
-        }
         // .confirmationDialog(
         //     String(localized:).Settings.Support.help,
         //     isPresented: $showsSupportAccountDialog,
@@ -176,7 +152,7 @@ private extension SettingsScreen {
                 title: String(localized: .settingsAccountsNew),
                 actionIconType: .add,
                 action: {
-                    showsAddAccountDialog = true
+                    showAddAccount()
                 }
             )
             .disabled(viewModel.isChangingAccount)
@@ -416,27 +392,13 @@ private extension SettingsScreen {
         }
     }
 
-    func showLogin() {
-        router.showScreen(.push) { _ in
-            LoginScreen(
-                viewModel: LoginViewModel(appEnv: env),
-                onCompleted: { _ in
-                    guard presentation == .tab else { return }
-                    router.dismissScreenStack()
-                }
-            )
-        }
-    }
-
-    func showRegistration() {
-        router.showScreen(.push) { _ in
-            RegistrationScreen(
-                viewModel: RegistrationViewModel(appEnv: env),
-                onCompleted: { _ in
-                    guard presentation == .tab else { return }
-                    router.dismissScreenStack()
-                }
-            )
+    /// The sign-in as a sheet, web's add-account sheet (`views/add-account.ts`):
+    /// the same menu as the welcome's, without the QR code or the restore,
+    /// closing by itself once the account connected.
+    func showAddAccount() {
+        router.showScreen(.sheet) { _ in
+            SignInScreen(model: SignInModel(env: env, context: .addAccount))
+                .environmentObject(env)
         }
     }
 

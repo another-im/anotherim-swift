@@ -62,7 +62,7 @@ final class AccountSettingsViewModel: ObservableObject {
     }
 
     var websocketURLError: String? {
-        LoginViewModel.websocketURLError(for: websocketURL)
+        SignInModel.websocketURLError(for: websocketURL)
     }
 
     func activate() async {

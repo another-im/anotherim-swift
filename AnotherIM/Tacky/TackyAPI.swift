@@ -93,6 +93,20 @@ extension TackyAPI {
         try await backend.request(TackyWire.Account.addFromUri(uri: uri)).stringValue
     }
 
+    /// The provider's own sign-in page for this address (XEP-0493 OAuth, or
+    /// ejabberd's page), as anotherim-js asks it (`state/oauth-signin.ts`):
+    /// client `anotherim`, named another.im. The answer's `url` is the page;
+    /// `redirect` is where it comes back to.
+    func accountOAuthBegin(_ acc: String, redirect: String) async throws -> TackyTypes.OAuthBegin {
+        try await backend.call(TackyWire.Account.oauthBegin(acc: acc, clientId: "anotherim", clientName: "another.im", redirectUri: redirect))
+    }
+
+    /// The page came back to `url`: libtacky checks it, trades it for the
+    /// account's tokens and adds and enables the account; answers its JID.
+    func accountOAuthFinish(_ acc: String, url: String) async throws -> String {
+        try await backend.request(TackyWire.Account.oauthFinish(acc: acc, url: url)).stringValue
+    }
+
     /// What the account's server is and does, and what we advertise: the
     /// connection's terms, disco#info, the XEP checklist, upload and push.
     func accountServerInfo(_ acc: String) async throws -> TackyTypes.ServerInfo {
@@ -435,8 +449,15 @@ extension TackyAPI {
         try await backend.request(TackyWire.Storage.inspectBackup(path: path))
     }
 
+    /// Restore a backup onto a fresh, plaintext store with no accounts; the
+    /// passphrase opens a sealed file and becomes the restored store's first
+    /// slot either way, and the store is unlocked after it. A large history
+    /// takes a while to unseal and write, longer than a request's usual wait.
     func storageImport(path: String, passphrase: String, pin: String = "") async throws -> JSONValue {
-        try await backend.request(TackyWire.Storage.import(passphrase: passphrase, path: path, pin: pin.isEmpty ? nil : pin))
+        try await backend.request(
+            TackyWire.Storage.import(passphrase: passphrase, path: path, pin: pin.isEmpty ? nil : pin),
+            timeout: .seconds(600)
+        )
     }
 }
 
@@ -1212,6 +1233,7 @@ extension TackyAPI {
         domain: String,
         host: String? = nil,
         port: Int? = nil,
+        tls: String? = nil,
         url: String? = nil,
         challenge: String? = nil
     ) async {
@@ -1220,6 +1242,7 @@ extension TackyAPI {
             domain: domain,
             host: host,
             port: port,
+            tls: tls,
             token: token,
             url: url
         ))

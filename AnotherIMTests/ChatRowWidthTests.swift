@@ -52,7 +52,7 @@ final class ChatRowWidthTests: XCTestCase {
                 avatars: env.avatars, owner: owner, chat: peer, container: container,
                 canRetry: false, canReply: true, canReact: false, canEdit: false, canRetract: false, canForward: false,
                 allowsPlaintextFallback: false, replyAuthor: "", onRetry: {}, onReply: {}, onOpenReply: {}, onReact: { _ in },
-                onMoreReactions: {}, onEdit: {}, onForward: {}, onRetract: {}, onPlaintextFallback: {}, onCopy: {}
+                onMoreReactions: {}, onEdit: {}, onForward: {}, onDelete: {}, onPlaintextFallback: {}, onCopy: {}
             ))
         })
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: width, height: 900))

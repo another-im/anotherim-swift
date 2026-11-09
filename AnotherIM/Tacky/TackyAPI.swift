@@ -652,6 +652,12 @@ extension TackyAPI {
         await backend.tell(TackyWire.Message.sendAlbum(acc: acc, chat: chat, files: files, caption: caption))
     }
 
+    /// Delete rows from this device only, by their row ids (since 1.2.0):
+    /// nothing is retracted, the others keep them; `message Deleted` follows.
+    func messageDelete(_ acc: String, chat: String, ids: [String]) async throws {
+        _ = try await backend.request(TackyWire.Message.delete(acc: acc, chat: chat, ids: ids))
+    }
+
     /// Forward from the backend's own row; the copy arrives as a `New` in `to`.
     func messageForward(_ acc: String, chat: String, timestamp: Int64, to: String) async {
         await backend.tell(TackyWire.Message.forward(acc: acc, chat: chat, to: to, timestamp: timestamp))
@@ -942,6 +948,17 @@ extension TackyAPI {
 
     func vcardClearName(_ acc: String) async throws {
         _ = try await backend.request(TackyWire.Vcard.clearName(acc: acc))
+    }
+
+    /// Who sees our profile (since 1.2.1): `contacts`, `basic` (picture and
+    /// nick public) or `public`; never chosen, the card's own access.
+    func vcardVisibility(_ acc: String) async throws -> String {
+        try await backend.request(TackyWire.Vcard.visibility(acc: acc)).stringValue
+    }
+
+    /// Sets the level on the avatar's and the nick's nodes and the vCard.
+    func vcardSetVisibility(_ acc: String, level: String) async throws {
+        _ = try await backend.request(TackyWire.Vcard.setVisibility(acc: acc, level: level))
     }
 }
 

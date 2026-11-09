@@ -15,6 +15,8 @@ final class AccountSettingsViewModel: ObservableObject {
     @Published private(set) var savedNickname = ""
     /// Our own presence text (`presence own`), kept by the backend.
     @Published private(set) var savedStatusMessage = ""
+    /// Who sees our profile (`vcard visibility`); nil until read, or offline.
+    @Published private(set) var visibility: ProfileVisibility?
     @Published var websocketURL = ""
     @Published private(set) var savedWebsocketURL = ""
     @Published private(set) var isWorking = false
@@ -105,6 +107,15 @@ final class AccountSettingsViewModel: ObservableObject {
         } catch {
             errorMessage = XMPPError.from(error).message
         }
+    }
+
+    /// `vcard set_visibility`: the nodes are configured over PEP, so online only.
+    func setVisibility(_ level: ProfileVisibility) async {
+        guard level != visibility else { return }
+        let succeeded = await perform(requireOnline: true) { runtime in
+            try await runtime.api.vcardSetVisibility(self.bareJID.rawValue, level: level.rawValue)
+        }
+        if succeeded { visibility = level }
     }
 
     func canSaveStatusMessage(_ draft: String) -> Bool {
@@ -242,6 +253,7 @@ private extension AccountSettingsViewModel {
             if let own = try? await runtime.api.presenceOwn(bareJID.rawValue) {
                 savedStatusMessage = own["status"].stringValue
             }
+            await refreshVisibility(runtime: runtime)
         } catch is CancellationError {
             // A cancelled task (a restarted `.task`) is not the person's error.
         } catch {
@@ -260,6 +272,7 @@ private extension AccountSettingsViewModel {
             connection = state
             if case .ready = state {
                 await refreshNick(runtime: runtime)
+                await refreshVisibility(runtime: runtime)
             }
 
         case .authError, .connError, .disconnected:
@@ -279,6 +292,11 @@ private extension AccountSettingsViewModel {
     func refreshNick(runtime: XMPPRuntime) async {
         guard let nick = try? await runtime.api.nickGet(bareJID.rawValue, jid: bareJID.rawValue) else { return }
         applyNickname(nick)
+    }
+
+    func refreshVisibility(runtime: XMPPRuntime) async {
+        guard let level = try? await runtime.api.vcardVisibility(bareJID.rawValue) else { return }
+        visibility = ProfileVisibility(rawValue: level)
     }
 
     func applyNickname(_ value: String) {
@@ -315,11 +333,35 @@ private extension AccountSettingsViewModel {
     func clearRuntimeState() {
         nickname = ""
         savedNickname = ""
+        visibility = nil
     }
 
     func normalized(_ value: String?) -> String? {
         guard let value else { return nil }
         let normalized = value.trimmingCharacters(in: .whitespacesAndNewlines)
         return normalized.isEmpty ? nil : normalized
+    }
+}
+
+/// libtacky's three levels of who sees our profile (`vcard set_visibility`).
+enum ProfileVisibility: String, CaseIterable, Identifiable, Sendable {
+    /// Everything for contacts only.
+    case contacts
+    /// The picture and the nick for everyone, the rest for contacts.
+    case basic
+    /// Everything for everyone.
+    case `public`
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .contacts:
+            String(localized: "Settings.Account.visibility.contacts", defaultValue: "My Contacts")
+        case .basic:
+            String(localized: "Settings.Account.visibility.basic", defaultValue: "Name and Photo for Everyone")
+        case .public:
+            String(localized: "Settings.Account.visibility.public", defaultValue: "Everyone")
+        }
     }
 }

@@ -730,7 +730,7 @@ enum TackyTypes {
         var otrTrust: TackyTypes.OtrTrust?
         /// A `kind secret` row's contact, the bare JID its name, avatar and presence are the ones of; absent on other rows. Since 1.1.0-beta1.
         var peer: String?
-        /// The chat's 1-based place among the chats pinned to the top of the list, 0 for the rest (`chatlist pin` / `unpin`). The order is synced across the account's devices, and a place may skip a number while a chat pinned on another device has no row on this one yet.
+        /// The chat's 1-based place among the chats pinned to the top of the list, 0 for the rest (`chatlist pin` / `unpin` / `move`). The order is synced across the account's devices, and a place may skip a number while a chat pinned on another device has no row on this one yet.
         var pinned: Int?
         /// Whether the row is a XEP-0045 private message with a room's occupant: its `jid` is `room@muc/nick`, the only chat JID with a resource, and `room`, `nick` and `room_name` say whose and where.
         var pm: Bool?
@@ -3492,6 +3492,24 @@ enum TackyTypes {
         var raw: JSONValue = .null
     }
 
+    /// Since 1.2.3. One message pinned for everyone in a chat (chats pin_shared / shared_pins), not the account's own pins (PinnedMessage): set by a message to the chat carrying urn:tacky:pin:0 (docs/protocol/pin-0.md), which everyone in it with a client that reads it sees. In a 1:1 chat either party pins while their subscription is mutual, in a room a moderator, admin or owner. Other fields may arrive, as strings.
+    struct SharedPin: Equatable, Sendable {
+        /// When it was pinned (the marker's stamp).
+        var at: Int64
+        /// Who pinned it: the contact's (or our) bare JID in a 1:1 chat, the occupant's nick (ours for our own) in a room.
+        var by: String
+        /// The message's id as the chat references it: the room's stanza-id, else its origin-id, else the sender's id.
+        var id: String
+        /// The stored message's own id (Message.id) on this device, '' while the message is not stored here.
+        var messageId: String
+        /// Pinned by this account (on any of its devices).
+        var own: Bool
+        /// The stored message's timestamp on this device, 0 while the message is not stored here.
+        var timestamp: Int64
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
     /// One Signal device of a peer (signal devices). Reserved at 1.2.0; nothing returns it yet. Other fields may arrive, as strings.
     struct SignalDevice: Equatable, Sendable {
         /// Its Signal device id (1 the primary).
@@ -4739,6 +4757,20 @@ enum TackyTypes {
         var jid: String?
         /// Every pin of the chat, in the order pinned.
         var pins: [TackyTypes.PinnedMessage]?
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// `chats SharedPins`: The chat's shared pins changed: our pin_shared or unpin_shared, or a marker from someone allowed to set it, live or from history (the newest marker per message decides; one from someone not allowed is dropped).
+    struct ChatsSharedPinsEvent: Equatable, Sendable {
+        static let event = TackyEventName(module: "chats", name: "SharedPins")
+
+        /// The account the event is about.
+        var acc: String
+        /// The chat's JID.
+        var jid: String?
+        /// Every shared pin of the chat, oldest first.
+        var pins: [TackyTypes.SharedPin]?
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
     }
@@ -12270,6 +12302,39 @@ extension TackyTypes.Service: TackyWireValue, Codable {
     }
 }
 
+extension TackyTypes.SharedPin: TackyWireValue, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            at: Int64(fromWire: value["at"]),
+            by: String(fromWire: value["by"]),
+            id: String(fromWire: value["id"]),
+            messageId: String(fromWire: value["message_id"]),
+            own: Bool(fromWire: value["own"]),
+            timestamp: Int64(fromWire: value["timestamp"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["at"] = self.at.wireValue
+        out["by"] = self.by.wireValue
+        out["id"] = self.id.wireValue
+        out["message_id"] = self.messageId.wireValue
+        out["own"] = self.own.wireValue
+        out["timestamp"] = self.timestamp.wireValue
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
 extension TackyTypes.SignalDevice: TackyWireValue, Codable {
     init(fromWire value: JSONValue) {
         self.init(
@@ -14593,6 +14658,33 @@ extension TackyTypes.ChatsPinnedMessagesEvent: TackyEventArgs, Codable {
             acc: String(fromWire: value["acc"]),
             jid: value["jid"].isNull ? nil : String(fromWire: value["jid"]),
             pins: value["pins"].isNull ? nil : [TackyTypes.PinnedMessage](fromWire: value["pins"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["acc"] = self.acc.wireValue
+        if let value = self.jid { out["jid"] = value.wireValue }
+        if let value = self.pins { out["pins"] = value.wireValue }
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
+extension TackyTypes.ChatsSharedPinsEvent: TackyEventArgs, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            acc: String(fromWire: value["acc"]),
+            jid: value["jid"].isNull ? nil : String(fromWire: value["jid"]),
+            pins: value["pins"].isNull ? nil : [TackyTypes.SharedPin](fromWire: value["pins"]),
             raw: value
         )
     }
@@ -20291,6 +20383,15 @@ enum TackyWire {
             return TackyRequestFrame<[TackyTypes.ChatEntry]>(module: "chatlist", method: "get", args: args)
         }
 
+        /// Move a pinned chat to another place in the pinned run, the chats between shifting by one: a place before the first is the first, any place after the foot the foot. Places count as ChatEntry.pinned does, a chat pinned on another device that has no row here among them. Every pinned row this device has is re-emitted with its place, and the new order is synced as `pin`'s is; a secret chat's pin stays on this device wherever it moves and keeps its place through another device's list, and a move that changes only where a secret chat's pin sits is kept here, not synced. A move to the place the chat has changes nothing. Fails on a chat the list has no row for and on one that is not pinned ("not pinned: J"). Answers the pin list.
+        static func move(acc: String, jid: String, place: Int) -> TackyRequestFrame<String> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["jid"] = JSONValue.string(jid)
+            args["place"] = JSONValue.number(Double(place))
+            return TackyRequestFrame<String>(module: "chatlist", method: "move", args: args)
+        }
+
         /// Pin a chat to the foot of the pinned run. The pin order is the account's and synced to its other devices through the private PEP node urn:tacky:chatpins:0, sealed to the account's own devices and signed as drafts are (pte_seal); a newer list from another device replaces it whole, and without an OMEMO identity it stays on this device. Pinning a pinned chat changes nothing. Fails on a chat the list has no row for.
         static func pin(acc: String, jid: String) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
@@ -20377,12 +20478,29 @@ enum TackyWire {
             return TackyRequestFrame<[TackyTypes.PinnedMessage]>(module: "chats", method: "pin_message", args: args)
         }
 
+        /// Pin a message for everyone in the chat: a message to the chat carrying <pin xmlns='urn:tacky:pin:0' action='pin'/> (with a fallback body "pinned a message" for other clients), and answer the chat's shared pins, oldest first. `chats <SharedPins>` follows. Refused (error, nothing sent) where we may not pin for everyone: in a 1:1 chat without a mutual subscription (`both`), in a room without the role moderator or the affiliation admin or owner, in a room's private chat, an OTR, MTProto or encrypted Matrix chat; for a message the chat has no id for yet (our own room message before its echo); an error while the stream is down, and under OMEMO while the chat's keys are being fetched (try again). An error bounce of the marker puts the pin state back. In an OMEMO chat the marker goes as the chat's messages do: inside the OMEMO 2 envelope, beside a 0.3 ciphertext (the message id alone in the clear).
+        static func pinShared(acc: String, id: String, jid: String) -> TackyRequestFrame<[TackyTypes.SharedPin]> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["id"] = JSONValue.string(id)
+            args["jid"] = JSONValue.string(jid)
+            return TackyRequestFrame<[TackyTypes.SharedPin]>(module: "chats", method: "pin_shared", args: args)
+        }
+
         /// The chat's pinned messages, in the order they were pinned.
         static func pinnedMessages(acc: String, jid: String) -> TackyRequestFrame<[TackyTypes.PinnedMessage]> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
             args["jid"] = JSONValue.string(jid)
             return TackyRequestFrame<[TackyTypes.PinnedMessage]>(module: "chats", method: "pinned_messages", args: args)
+        }
+
+        /// The chat's messages pinned for everyone, oldest pin first.
+        static func sharedPins(acc: String, jid: String) -> TackyRequestFrame<[TackyTypes.SharedPin]> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["jid"] = JSONValue.string(jid)
+            return TackyRequestFrame<[TackyTypes.SharedPin]>(module: "chats", method: "shared_pins", args: args)
         }
 
         /// The chat is on screen. Membership, not a count: show a chat once however many windows show it. While shown and the app active (conn set_active) the chat is looked at: chats view reads it and notify never alerts for it. Memory-only, and only the host knows when the user cannot see the screen: hide every shown chat when the app goes to the background or the screen locks, else what arrives meanwhile is read by the next view and never alerts.
@@ -20409,6 +20527,15 @@ enum TackyWire {
             if let value = id { args["id"] = JSONValue.string(value) }
             if let value = timestamp { args["timestamp"] = JSONValue.number(Double(value)) }
             return TackyRequestFrame<[TackyTypes.PinnedMessage]>(module: "chats", method: "unpin_message", args: args)
+        }
+
+        /// Unpin a message pinned for everyone (whoever pinned it), as pin_shared pins it (action='unpin'), and answer the shared pins left. The message itself is untouched. Refused as pin_shared is.
+        static func unpinShared(acc: String, id: String, jid: String) -> TackyRequestFrame<[TackyTypes.SharedPin]> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["id"] = JSONValue.string(id)
+            args["jid"] = JSONValue.string(jid)
+            return TackyRequestFrame<[TackyTypes.SharedPin]>(module: "chats", method: "unpin_shared", args: args)
         }
 
         /// The newest message on screen in a shown chat. While the chat is looked at it reads up to there: message mark_own_read, and mark_displayed (a 1:1's XEP-0333 marker, a room's XEP-0490 read point), forward only, so a stamp at or behind the watermark changes nothing and the marker goes out once. Call it on every scroll and arrival. A view while the app is inactive is held and read when conn set_active says active again; a view of a chat not shown is dropped. Messages below the fold stay unread, so chatlist's unread counts them until the user scrolls to them. To read a chat that is not shown, call message mark_own_read and mark_displayed directly.
@@ -24812,6 +24939,7 @@ enum TackyWire {
         "captcha.cancel": .notify,
         "chatlist.close": .request,
         "chatlist.get": .request,
+        "chatlist.move": .request,
         "chatlist.pin": .request,
         "chatlist.reopen": .request,
         "chatlist.unpin": .request,
@@ -24822,10 +24950,13 @@ enum TackyWire {
         "chats.looking": .request,
         "chats.mute": .request,
         "chats.pin_message": .request,
+        "chats.pin_shared": .request,
         "chats.pinned_messages": .request,
+        "chats.shared_pins": .request,
         "chats.show": .request,
         "chats.unmute": .request,
         "chats.unpin_message": .request,
+        "chats.unpin_shared": .request,
         "chats.view": .request,
         "clients.list": .request,
         "clients.revoke": .request,

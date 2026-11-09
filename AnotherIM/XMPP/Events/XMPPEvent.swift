@@ -71,6 +71,9 @@ enum XMPPEventKind: Equatable, Sendable {
     /// A row leaves the chat with no tombstone: a day's unreadable run moved
     /// to a newer stamp (its `New` follows), or a placeholder folded into it.
     case messageRemoved(jid: String, timestamp: Int64)
+    /// `message Deleted {jid, ids}`: rows deleted from this device (here or by
+    /// another window of the app), by their row ids.
+    case messageDeleted(jid: String, ids: [String])
     /// An empty `jid` is the account-wide bracket.
     case messageCatchupStarted(jid: String)
     case messageCatchupDone(jid: String, count: Int)
@@ -278,6 +281,7 @@ struct XMPPEvent: Equatable, Sendable {
         // and says so as `Expired`, to be handled as `Removed` (upstream #27).
         case ("message", "Removed"), ("message", "Expired"):
             return .messageRemoved(jid: jid, timestamp: args["timestamp"].int64Value)
+        case ("message", "Deleted"): return .messageDeleted(jid: jid, ids: args["ids"].stringArray)
         case ("message", "CatchupStarted"): return .messageCatchupStarted(jid: jid)
         case ("message", "CatchupDone"): return .messageCatchupDone(jid: jid, count: args["count"].intValue)
 

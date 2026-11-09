@@ -22,4 +22,13 @@ final class MessageEventTests: XCTestCase {
             .messageRemoved(jid: "ann@example.org", timestamp: 7)
         )
     }
+
+    func testDeletedRowsGoByTheirIDs() {
+        // `message delete` (Delete for Me) answers with `<Deleted>`, naming
+        // the rows by their own ids, not their timestamps.
+        XCTAssertEqual(
+            kind("<Deleted>", ["jid": "ann@example.org", "ids": ["r1", "r2"]]),
+            .messageDeleted(jid: "ann@example.org", ids: ["r1", "r2"])
+        )
+    }
 }

@@ -30,7 +30,8 @@ struct ChatScreenViewMessage: View {
     let onMoreReactions: () -> Void
     let onEdit: () -> Void
     let onForward: () -> Void
-    let onRetract: () -> Void
+    /// Delete was asked; the screen asks whether for everyone or for us.
+    let onDelete: () -> Void
     let onPlaintextFallback: () -> Void
     let onCopy: () -> Void
     // Group chats (GROUPCHATS-SPEC.md §5.4). Names, colours and avatars come
@@ -38,6 +39,8 @@ struct ChatScreenViewMessage: View {
     @ObservedObject var authors: RoomAuthorsModel = RoomAuthorsModel.none
     var isGroupChat = false
     var canModerate = false
+    /// `message delete`: off this device, offered beside a retraction.
+    var canDeleteForMe = false
     var canMessagePrivately = false
     var onMention: () -> Void = {}
     var onMessagePrivately: () -> Void = {}
@@ -434,13 +437,13 @@ private extension ChatScreenViewMessage {
             )
         }
 
-        if canRetract {
+        if canRetract || canDeleteForMe {
             Divider()
             Button(
                 String(localized: "Chat.message.actions.delete", defaultValue: "Delete"),
                 systemImage: "trash",
                 role: .destructive,
-                action: onRetract
+                action: onDelete
             )
         }
 

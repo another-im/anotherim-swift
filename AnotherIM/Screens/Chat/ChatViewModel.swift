@@ -706,6 +706,15 @@ final class ChatViewModel: ObservableObject {
         rebuildItems()
     }
 
+    /// Rows deleted from this device go by their row ids, any number at once,
+    /// with one rebuild of the list.
+    private func removeRows(ids: Set<String>) {
+        guard !ids.isEmpty else { return }
+        let before = messages.count
+        messages.removeAll { !$0.rowID.isEmpty && ids.contains($0.rowID) }
+        if messages.count != before { rebuildItems() }
+    }
+
     private func patchRow(_ timestamp: Int64, _ mutate: (inout [String: JSONValue]) -> Void) {
         guard let at = ChatScreenLayout.index(of: timestamp, in: messages) else { return }
         replaceRow(at: at, with: messages[at].patched(mutate))
@@ -1083,6 +1092,29 @@ final class ChatViewModel: ObservableObject {
         Task { await api.messageRetract(owner.rawValue, chat: chatJID, timestamp: message.timestamp) }
     }
 
+    /// Gone from this device only (`message delete`): the others keep it,
+    /// nothing is sent. The view confirms first; `message Deleted` takes the
+    /// row out.
+    func deleteForMe(_ message: TackyMessage) {
+        guard canDeleteForMe(message), let api = try? appEnv.api() else { return }
+        let acc = owner.rawValue
+        let chat = chatJID
+        let id = message.rowID
+        Task { [weak self] in
+            do {
+                try await api.messageDelete(acc, chat: chat, ids: [id])
+            } catch {
+                self?.deleteRefused(error)
+            }
+        }
+    }
+
+    private func deleteRefused(_ error: any Error) {
+        let reason = XMPPError.from(error).message
+        lastError = String(localized: "Chat.Error.deleteFailed", defaultValue: "Message not deleted: \(reason)")
+        appEnv.logChatError(operation: "message.delete", owner: owner, dialog: peer, error: error)
+    }
+
     /// Send a failed row again (C6): a failed upload through `retry_upload`, the rest through `resend`.
     func retry(_ message: TackyMessage) {
         guard canRetry(message), let api = try? appEnv.api() else { return }
@@ -1161,6 +1193,11 @@ final class ChatViewModel: ObservableObject {
 
     func canRetract(_ message: TackyMessage) -> Bool {
         !isBlocked && message.isOutgoing && !message.retracted && message.call == nil
+    }
+
+    /// Any row the backend gave an id, a call's and a tombstone's too.
+    func canDeleteForMe(_ message: TackyMessage) -> Bool {
+        !message.rowID.isEmpty
     }
 
     func canForward(_ message: TackyMessage) -> Bool {
@@ -1466,7 +1503,7 @@ final class ChatViewModel: ObservableObject {
         case .messageCatchupStarted(let jid), .messageCatchupDone(let jid, _), .messageCleared(let jid):
             return jid.isEmpty || ours(jid)
 
-        case .messageNew(let jid, _), .messageEdited(let jid, _), .messageRemoved(let jid, _), .messageTail(let jid, _):
+        case .messageNew(let jid, _), .messageEdited(let jid, _), .messageRemoved(let jid, _), .messageTail(let jid, _), .messageDeleted(let jid, _):
             return ours(jid)
 
         case .messageStatus(let jid, _, _, _, _, _, _), .messageReactions(let jid, _, _), .messageConfirmed(let jid, _, _, _), .messageRetracted(let jid, _, _, _):
@@ -1534,6 +1571,10 @@ final class ChatViewModel: ObservableObject {
         case .messageRemoved(let jid, let timestamp):
             guard isThisChat(jid) else { return }
             removeRow(timestamp)
+
+        case .messageDeleted(let jid, let ids):
+            guard isThisChat(jid) else { return }
+            removeRows(ids: Set(ids))
 
         case .messageStatus(let jid, let timestamp, let serverStatus, let remoteStatus, let failReason, let encryption, let error):
             guard isThisChat(jid) else { return }

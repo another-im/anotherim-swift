@@ -298,8 +298,8 @@ private extension ChatScreen {
                         forwardingMessage = message
                     }
                 },
-                onRetract: {
-                    confirmRetract(message)
+                onDelete: {
+                    confirmDelete(message)
                 },
                 onPlaintextFallback: {
                     viewModel.sendUnencrypted(message)
@@ -310,6 +310,7 @@ private extension ChatScreen {
                 authors: viewModel.room?.authors ?? RoomAuthorsModel.none,
                 isGroupChat: viewModel.isGroupChat,
                 canModerate: viewModel.canModerate(message),
+                canDeleteForMe: viewModel.canDeleteForMe(message),
                 canMessagePrivately: viewModel.room?.authors.realJID(forNick: message.nick) != nil,
                 onMention: {
                     viewModel.mention(message.nick)
@@ -823,20 +824,35 @@ private extension ChatScreen {
         }
     }
 
-    /// C4: a retraction is confirmed.
-    func confirmRetract(_ message: TackyMessage) {
+    /// C4: a delete is confirmed, and says how far it goes: for everyone (a
+    /// retraction, our own rows only) or for us (`message delete`, any row,
+    /// the others keep it).
+    func confirmDelete(_ message: TackyMessage) {
+        let canRetract = viewModel.canRetract(message)
+        let canDeleteForMe = viewModel.canDeleteForMe(message)
         router.showAlert(
-            .alert,
+            .confirmationDialog,
             title: String(localized: "Chat.message.actions.delete", defaultValue: "Delete"),
-            subtitle: String(localized: "Chat.message.delete.message", defaultValue: "The message will be retracted for everyone in this chat.")
+            subtitle: canRetract
+                ? String(localized: "Chat.message.delete.choice", defaultValue: "Delete for everyone retracts the message in this chat. Delete for me removes it from this device only.")
+                : String(localized: "Chat.message.delete.forMe.message", defaultValue: "The message will be removed from this device only. Others in the chat keep it.")
         ) {
+            if canRetract {
+                Button(role: .destructive) {
+                    viewModel.retract(message)
+                } label: {
+                    Text(String(localized: "Chat.message.actions.deleteForEveryone", defaultValue: "Delete for Everyone"))
+                }
+            }
+            if canDeleteForMe {
+                Button(role: .destructive) {
+                    viewModel.deleteForMe(message)
+                } label: {
+                    Text(String(localized: "Chat.message.actions.deleteForMe", defaultValue: "Delete for Me"))
+                }
+            }
             Button(role: .cancel) {} label: {
                 Text(String(localized: .globalCancel))
-            }
-            Button(role: .destructive) {
-                viewModel.retract(message)
-            } label: {
-                Text(String(localized: "Chat.message.actions.delete", defaultValue: "Delete"))
             }
         }
     }

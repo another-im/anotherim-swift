@@ -302,6 +302,8 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
     /// The author's nick in a room, from `from_jid` when the row does not say it.
     let nick: String
     let ownID: String
+    /// The row's own id (since 1.2.0), what `message delete` takes.
+    let rowID: String
     let serverID: String
     let originID: String
     let thread: String
@@ -363,6 +365,7 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
             ? RoomAddress.nick(ofOccupant: fromJID) ?? ""
             : ownNick
         ownID = value["own_id"].stringValue
+        rowID = value["id"].stringValue
         serverID = value["server_id"].stringValue
         originID = value["origin_id"].stringValue
         thread = value["thread"].stringValue
@@ -469,7 +472,7 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
             && lhs.hasHistory == rhs.hasHistory && lhs.replyToTimestamp == rhs.replyToTimestamp
             && lhs.serverStatus == rhs.serverStatus && lhs.remoteStatus == rhs.remoteStatus && lhs.failReason == rhs.failReason
             && lhs.error == rhs.error && lhs.encryption == rhs.encryption && lhs.unreadable == rhs.unreadable
-            && lhs.jid == rhs.jid && lhs.fromJID == rhs.fromJID && lhs.nick == rhs.nick && lhs.ownID == rhs.ownID
+            && lhs.jid == rhs.jid && lhs.fromJID == rhs.fromJID && lhs.nick == rhs.nick && lhs.ownID == rhs.ownID && lhs.rowID == rhs.rowID
             && lhs.serverID == rhs.serverID && lhs.originID == rhs.originID && lhs.thread == rhs.thread
             && lhs.replyBody == rhs.replyBody && lhs.replyKind == rhs.replyKind && lhs.replyAuthorJID == rhs.replyAuthorJID
             && lhs.replyID == rhs.replyID && lhs.replyTo == rhs.replyTo && lhs.forwardAuthor == rhs.forwardAuthor

@@ -32,6 +32,7 @@ struct AccountSettingsScreen: View {
             if let account = viewModel.account {
                 profileSection(account)
                 presenceSection
+                visibilitySection
                 accountSection(account)
                 serverSection(account)
                 dangerSection(account)
@@ -183,6 +184,28 @@ private extension AccountSettingsScreen {
             Text(.settingsAccountPresenceFooter)
                 .foregroundColor(SharedStyle.Colors.Text.sub)
                 .font(SharedStyle.Fonts.sub1)
+        }
+    }
+
+    /// Who sees the profile: a menu picker, disabled until the level is read
+    /// and while the account is offline.
+    var visibilitySection: some View {
+        Section {
+            Picker(
+                String(localized: "Settings.Account.visibility", defaultValue: "Who Can See My Profile"),
+                selection: Binding(
+                    get: { viewModel.visibility ?? .contacts },
+                    set: { level in Task { await viewModel.setVisibility(level) } }
+                )
+            ) {
+                ForEach(ProfileVisibility.allCases) { level in
+                    Text(level.title).tag(level)
+                }
+            }
+            .pickerStyle(.menu)
+            .disabled(viewModel.visibility == nil || !viewModel.canEditProfile || viewModel.isWorking)
+        } footer: {
+            Text(String(localized: "Settings.Account.visibility.footer", defaultValue: "Your name, photo and contact card. Contacts always see everything."))
         }
     }
 

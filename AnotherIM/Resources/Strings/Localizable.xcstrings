@@ -7,6 +7,116 @@
     " " : {
 
     },
+    "Chat.Error.deleteFailed" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Message not deleted: %@"
+          }
+        }
+      }
+    },
+    "Chat.message.actions.deleteForEveryone" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Delete for Everyone"
+          }
+        }
+      }
+    },
+    "Chat.message.actions.deleteForMe" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Delete for Me"
+          }
+        }
+      }
+    },
+    "Chat.message.delete.choice" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Delete for everyone retracts the message in this chat. Delete for me removes it from this device only."
+          }
+        }
+      }
+    },
+    "Chat.message.delete.forMe.message" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The message will be removed from this device only. Others in the chat keep it."
+          }
+        }
+      }
+    },
+    "Settings.Account.visibility" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Who Can See My Profile"
+          }
+        }
+      }
+    },
+    "Settings.Account.visibility.basic" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Name and Photo for Everyone"
+          }
+        }
+      }
+    },
+    "Settings.Account.visibility.contacts" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "My Contacts"
+          }
+        }
+      }
+    },
+    "Settings.Account.visibility.footer" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Your name, photo and contact card. Contacts always see everything."
+          }
+        }
+      }
+    },
+    "Settings.Account.visibility.public" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Everyone"
+          }
+        }
+      }
+    },
     "·" : {
 
     },
@@ -1908,17 +2018,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Send without encryption"
-          }
-        }
-      }
-    },
-    "Chat.message.delete.message" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The message will be retracted for everyone in this chat."
           }
         }
       }

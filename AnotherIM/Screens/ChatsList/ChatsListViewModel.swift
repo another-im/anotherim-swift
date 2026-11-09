@@ -46,8 +46,18 @@ final class ChatsListViewModel: ObservableObject {
         didSet {
             guard searchString != oldValue else { return }
             applyFilter()
+            scheduleMessageSearch()
         }
     }
+    /// The folders over the list (`tags list`, Telegram's folders): the
+    /// three built-in ones, then the user's own, synced across devices.
+    @Published private(set) var folders: [ChatListFolder] = ChatListFolder.builtIn
+    /// The folder drawn, this device's (`tags active`); a search ignores it.
+    @Published private(set) var activeFolderID = ChatListFolder.allID
+    /// Per folder, how many of its chats have something unread that alerts.
+    @Published private(set) var folderUnreadCounts: [String: Int] = [:]
+    /// Messages the search found (`message search`, local), newest first.
+    @Published private(set) var messageHits: [ChatListMessageHit] = []
 
     /// How long a burst of rows gathers before it lands (web's batch.ts).
     nonisolated static let batchDelay: Duration = .milliseconds(80)
@@ -89,6 +99,11 @@ final class ChatsListViewModel: ObservableObject {
     private var reloadsInFlight: [BareJID: Int] = [:]
     private var reloadTicket: UInt64 = 0
     private var landedTicket: [BareJID: UInt64] = [:]
+    /// What a custom folder shows, as `tags match` answered (`ChatListItem.id`s);
+    /// only the active one is asked, after every burst while it is up.
+    private var folderMatches: [String: Set<String>] = [:]
+    private var folderMatchTask: Task<Void, Never>?
+    private var messageSearchTask: Task<Void, Never>?
 
     init(appEnv: AppEnvironment) {
         self.appEnv = appEnv
@@ -97,6 +112,8 @@ final class ChatsListViewModel: ObservableObject {
     deinit {
         eventsTask?.cancel()
         flushTask?.cancel()
+        folderMatchTask?.cancel()
+        messageSearchTask?.cancel()
         for task in reloadTasks.values {
             task.cancel()
         }
@@ -164,6 +181,7 @@ final class ChatsListViewModel: ObservableObject {
                 let runtime = try appEnv.xmppRuntime()
                 await startEventsIfNeeded(runtime: runtime)
                 try await loadAll(runtime: runtime)
+                await loadFolders()
                 loadError = nil
                 hasLoaded = true
             } catch is CancellationError {
@@ -216,6 +234,21 @@ final class ChatsListViewModel: ObservableObject {
     func unmute(_ item: ChatListItem) async {
         guard let api = try? appEnv.api() else { return }
         await MuteActions.unmute(api: api, owner: item.owner, jid: item.entry.jid)
+    }
+
+    /// "Mark as read" from the row: the read point moves to the newest
+    /// message as if the chat had been read to its end (`ChatViewModel`'s
+    /// `markReadIfReading`); the backend's row brings the count down.
+    func markRead(_ item: ChatListItem) async {
+        guard item.entry.unread > 0, !isBlocked(item), let api = try? appEnv.api() else { return }
+        let timestamp = item.entry.lastMessage?.timestamp ?? item.entry.lastActivity
+        guard timestamp > 0 else { return }
+        await api.messageMarkOwnRead(item.owner.rawValue, chat: item.entry.jid, timestamp: timestamp)
+        // XEP-0333 displayed markers are a 1:1 thing: a room gets none (as web).
+        if !item.entry.isRoom {
+            await api.messageMarkDisplayed(item.owner.rawValue, chat: item.entry.jid, timestamp: timestamp)
+        }
+        ChatNotificationWithdrawal.withdraw(account: item.owner, chat: item.entry.bareJID)
     }
 
     /// Close a chat (web's `chatActions.close`): hidden at once, kept out by
@@ -397,6 +430,7 @@ private extension ChatsListViewModel {
         updateUnreadCount()
         applyFilter()
         hasLoaded = true
+        scheduleFolderMatch()
     }
 
     func loadBlocking(for owner: BareJID, runtime: XMPPRuntime) async {
@@ -519,6 +553,11 @@ private extension ChatsListViewModel {
 // MARK: - Events
 private extension ChatsListViewModel {
     func handle(_ event: XMPPEvent, runtime: XMPPRuntime) async {
+        // The folders are the installation's, no account's.
+        if case .tagsChanged(let changed) = event.kind {
+            takeFolders(changed.tags, active: changed.active, filtersChanged: true)
+            return
+        }
         guard let owner = event.account, enabledOwners.contains(owner) else { return }
 
         switch event.kind {
@@ -628,6 +667,7 @@ private extension ChatsListViewModel {
         updateUnreadCount()
         applyFilter()
         hasLoaded = true
+        scheduleFolderMatch()
         guard let runtime = runtime ?? (try? appEnv.xmppRuntime()) else { return }
         for owner in touched where needsNames(owner) {
             resolveNamesSoon(for: owner, runtime: runtime)
@@ -742,20 +782,34 @@ private extension ChatsListViewModel {
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .lowercased()
 
+        // A search looks through every chat; otherwise the active folder decides.
+        let folder = query.isEmpty ? activeFolderID : ChatListFolder.allID
+        let folderMatch = folderMatches[folder]
+        var counts: [String: Int] = [:]
         var result: [BareJID: [ChatListItem]] = [:]
         for (owner, rows) in allChats {
             let items = rows.values
                 .filter { ChatsListViewModel.isShown($0, searching: !query.isEmpty) && !isBlocked($0.bareJID, owner: owner) }
                 .map { ChatListItem(owner: owner, entry: $0) }
-                .filter { item in
-                    guard !query.isEmpty else { return true }
+            for item in items where ChatsListViewModel.alertsUnread(item.entry) {
+                for candidate in folders where ChatsListViewModel.folder(candidate.id, shows: item, matches: folderMatches[candidate.id]) {
+                    counts[candidate.id, default: 0] += 1
+                }
+            }
+            let shown = items.filter { item in
+                guard query.isEmpty else {
                     return item.entry.bareJID.lowercased().contains(query)
                         || displayName(for: item).lowercased().contains(query)
                         || ChatMessagePreview.text(for: item.entry).lowercased().contains(query)
                 }
-            if !items.isEmpty {
-                result[owner] = ChatsListViewModel.sorted(items)
+                return ChatsListViewModel.folder(folder, shows: item, matches: folderMatch)
             }
+            if !shown.isEmpty {
+                result[owner] = ChatsListViewModel.sorted(shown)
+            }
+        }
+        if folderUnreadCounts != counts {
+            folderUnreadCounts = counts
         }
         if chats != result {
             chats = result
@@ -766,6 +820,125 @@ private extension ChatsListViewModel {
 
     func isBlocked(_ jid: String, owner: BareJID) -> Bool {
         jid.lowercased() != owner.rawValue && blockedJIDs[owner, default: []].contains(jid.lowercased())
+    }
+}
+
+// MARK: - Folders
+
+extension ChatsListViewModel {
+    /// Whether the active folder is one of the user's whose chats are still being asked for.
+    var isFolderPending: Bool {
+        folders.first { $0.id == activeFolderID }.map { !$0.builtin && folderMatches[$0.id] == nil } ?? false
+    }
+
+    /// Draw another folder: at once here, and as this device's choice in the
+    /// backend (`tags select`, whose `tags Changed` comes back the same).
+    func selectFolder(_ id: String) {
+        guard id != activeFolderID, folders.contains(where: { $0.id == id }) else { return }
+        activeFolderID = id
+        applyFilter()
+        scheduleFolderMatch(delay: .zero)
+        guard let api = try? appEnv.api() else { return }
+        Task { try? await api.tagsSelect(id) }
+    }
+
+    /// The name and address of the chat a found message sits in, as its row would draw them.
+    func chat(of hit: ChatListMessageHit) -> (entry: ChatEntry?, name: String) {
+        let rows = allChats[hit.owner] ?? [:]
+        let entry = rows[hit.chatJID] ?? rows[RoomAddress.chat(ChatEntry.stripJoin(hit.chatJID))]
+        if let entry {
+            return (entry, displayName(for: ChatListItem(owner: hit.owner, entry: entry)))
+        }
+        let bare = ChatEntry.stripJoin(hit.chatJID)
+        return (nil, (try? BareJID(bare))?.localpart ?? bare)
+    }
+}
+
+private extension ChatsListViewModel {
+    /// The folders as the backend keeps them; a backend that answers none
+    /// (no tags module) leaves the built-in three.
+    func loadFolders() async {
+        guard let api = try? appEnv.api(), let tags = try? await api.tagsList(), !tags.isEmpty else { return }
+        let active = (try? await api.tagsActive()) ?? activeFolderID
+        takeFolders(tags, active: active, filtersChanged: false)
+    }
+
+    /// The folders and the active one, from `tags list` or `tags Changed`.
+    /// A changed list may have changed what a folder shows, so its matches
+    /// are asked again; a folder gone (removed on another device) falls back to All.
+    func takeFolders(_ tags: [TackyTypes.Tag], active: String, filtersChanged: Bool) {
+        let list = tags.isEmpty ? ChatListFolder.builtIn : tags.map(ChatListFolder.init)
+        if folders != list {
+            folders = list
+        }
+        let id = list.contains { $0.id == active } ? active : ChatListFolder.allID
+        if activeFolderID != id {
+            activeFolderID = id
+        }
+        let ids = Set(list.map(\.id))
+        folderMatches = filtersChanged ? [:] : folderMatches.filter { ids.contains($0.key) }
+        applyFilter()
+        scheduleFolderMatch(delay: .zero)
+    }
+
+    /// Ask `tags match` for the active folder when it is one of the user's,
+    /// once a burst has settled; the built-in three are judged here.
+    func scheduleFolderMatch(delay: Duration = .milliseconds(250)) {
+        guard let folder = folders.first(where: { $0.id == activeFolderID }), !folder.builtin else { return }
+        folderMatchTask?.cancel()
+        folderMatchTask = Task { [weak self] in
+            if delay > .zero {
+                try? await Task.sleep(for: delay)
+            }
+            guard let self, !Task.isCancelled, let api = try? appEnv.api() else { return }
+            guard let found = try? await api.tagsMatch(folder.id), !Task.isCancelled else { return }
+            let ids = Set(found.map { "\($0.acc)|\($0.jid)" })
+            guard folderMatches[folder.id] != ids else { return }
+            folderMatches[folder.id] = ids
+            applyFilter()
+        }
+    }
+}
+
+// MARK: - Message search
+
+private extension ChatsListViewModel {
+    /// The words typed, a pause later, looked for in every account's stored
+    /// messages; a query of one letter finds too much to be worth a row.
+    func scheduleMessageSearch() {
+        messageSearchTask?.cancel()
+        let query = searchString.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard query.count >= ChatListMessageHit.minimumQuery else {
+            if !messageHits.isEmpty {
+                messageHits = []
+            }
+            return
+        }
+        messageSearchTask = Task { [weak self] in
+            try? await Task.sleep(for: ChatListMessageHit.typingPause)
+            guard !Task.isCancelled else { return }
+            await self?.searchMessages(query)
+        }
+    }
+
+    func searchMessages(_ query: String) async {
+        guard let api = try? appEnv.api() else { return }
+        var hits: [ChatListMessageHit] = []
+        for owner in enabledOwners.sorted() {
+            // One account's failure leaves its messages unfound, nothing worse.
+            guard let page = try? await api.messageSearch(
+                owner.rawValue, chat: nil, query: query, limit: ChatListMessageHit.pageSize, tag: "chatlist/search"
+            ) else { continue }
+            guard !Task.isCancelled else { return }
+            for (message, jid) in zip(page.messages, page.chatJIDs) where !jid.isEmpty && !isBlocked(ChatEntry.stripJoin(jid), owner: owner) {
+                hits.append(ChatListMessageHit(owner: owner, chatJID: jid, message: message))
+            }
+        }
+        guard !Task.isCancelled, searchString.trimmingCharacters(in: .whitespacesAndNewlines) == query else { return }
+        hits.sort { $0.message.timestamp > $1.message.timestamp }
+        if messageHits != hits {
+            messageHits = hits
+        }
     }
 }
 

@@ -8,8 +8,8 @@ struct ChatsListScreen: View {
     private let onNewChat: () -> Void
     @State private var showsNewGroup = false
     @State private var showsJoinGroup = false
-    /// The row whose swipe is open on its "Close" button: one at a time.
-    @State private var swipedRowID: String?
+    /// The row whose swipe is open on its buttons, and on which side: one at a time.
+    @State private var swipedRow: ChatListSwipe.Open?
 
     init(viewModel: ChatsListViewModel, onNewChat: @escaping () -> Void) {
         self.viewModel = viewModel
@@ -31,11 +31,16 @@ struct ChatsListScreen: View {
                         .containerRelativeFrame([.horizontal, .vertical])
                 } else if viewModel.loadError != nil, !viewModel.hasAnyChats {
                     errorView
-                } else if !viewModel.hasVisibleRows {
-                    if viewModel.searchString.isEmpty {
-                        emptyChatsView
-                    } else {
+                } else if !viewModel.hasVisibleRows, viewModel.messageHits.isEmpty {
+                    if !viewModel.searchString.isEmpty {
                         emptySearchResultsView
+                    } else if viewModel.isFolderPending {
+                        ProgressView()
+                            .containerRelativeFrame([.horizontal, .vertical])
+                    } else if viewModel.hasAnyChats {
+                        emptyFolderView
+                    } else {
+                        emptyChatsView
                     }
                 } else {
                     chatsView
@@ -44,8 +49,8 @@ struct ChatsListScreen: View {
         )
         .onScrollPhaseChange { _, phase in
             // Scrolling the list shuts an open row.
-            guard swipedRowID != nil, phase == .tracking || phase == .interacting else { return }
-            withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) { swipedRowID = nil }
+            guard swipedRow != nil, phase == .tracking || phase == .interacting else { return }
+            withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) { swipedRow = nil }
         }
         .refreshable {
             await viewModel.refresh()
@@ -75,6 +80,20 @@ struct ChatsListScreen: View {
                         }
                 }
                 .accessibilityLabel(String(localized: .chatsListNewChat))
+            },
+            expandable: { _ in
+                // The folders while there is a list to sort and no search over it.
+                if viewModel.hasAnyChats, viewModel.searchString.isEmpty {
+                    ChatListFolderBar(
+                        folders: viewModel.folders,
+                        activeID: viewModel.activeFolderID,
+                        unreadCounts: viewModel.folderUnreadCounts,
+                        onSelect: { id in
+                            swipedRow = nil
+                            viewModel.selectFolder(id)
+                        }
+                    )
+                }
             }
         )
         .background(SharedStyle.Colors.Background.light)
@@ -137,10 +156,13 @@ struct ChatsListScreen: View {
                             Task<Void, Never> { await viewModel.unblock(item) }
                         },
                         onClose: item.isClosable ? { close(item) } : nil,
-                        isSwipeOpen: swipedRowID == item.id,
-                        isAnySwipeOpen: swipedRowID != nil,
-                        onSwipeOpenChange: { open in
-                            swipedRowID = open ? item.id : nil
+                        onMarkRead: item.entry.unread > 0 ? {
+                            Task<Void, Never> { await viewModel.markRead(item) }
+                        } : nil,
+                        swipeOpenEdge: swipedRow?.rowID == item.id ? swipedRow?.edge : nil,
+                        isAnySwipeOpen: swipedRow != nil,
+                        onSwipeOpenChange: { edge in
+                            swipedRow = edge.map { ChatListSwipe.Open(rowID: item.id, edge: $0) }
                         },
                         onAcceptInvite: {
                             Task { await viewModel.acceptRoomInvite(item) }
@@ -151,8 +173,33 @@ struct ChatsListScreen: View {
                     )
                 }
             }
+            if !viewModel.messageHits.isEmpty {
+                SharedSectionTitle(text: String(localized: "ChatsList.search.messages", defaultValue: "Messages"))
+                ForEach(viewModel.messageHits) { hit in
+                    let chat = viewModel.chat(of: hit)
+                    let isRoom = chat.entry?.isRoom ?? hit.chatJID.hasSuffix(RoomAddress.joinSuffix)
+                    ChatListMessageHitRow(
+                        avatars: env.avatars,
+                        hit: hit,
+                        chatName: chat.name,
+                        isRoom: isRoom,
+                        query: viewModel.searchString,
+                        onOpen: { open(hit, entry: chat.entry, name: chat.name, isRoom: isRoom) }
+                    )
+                }
+            }
         }
         .background(SharedStyle.Colors.Background.light)
+    }
+
+    /// A found message: its chat, landed on the message.
+    private func open(_ hit: ChatListMessageHit, entry: ChatEntry?, name: String, isRoom: Bool) {
+        guard let peer = try? BareJID(ChatEntry.stripJoin(hit.chatJID)) else { return }
+        let chat = ChatViewModel(appEnv: env, owner: hit.owner, peer: peer, entry: entry, displayName: name, isRoom: isRoom)
+        chat.landingTimestamp = hit.message.timestamp
+        router.showScreen(.push) { _ in
+            ChatScreen(viewModel: chat)
+        }
     }
 
     /// The row's close, from its menu or its swipe (web's `closeEntry`):
@@ -214,6 +261,30 @@ struct ChatsListScreen: View {
         } actions: {
             Button(String(localized: .chatsListNewChat), action: onNewChat)
                 .buttonStyle(.borderedProminent)
+        }
+        .containerRelativeFrame([.horizontal, .vertical])
+    }
+
+    /// A folder with nothing in it now (Unread once all is read), with the way back to every chat.
+    private var emptyFolderView: some View {
+        ContentUnavailableView {
+            Label(
+                viewModel.activeFolderID == ChatListFolder.unreadID
+                    ? String(localized: "ChatsList.folder.empty.unreadTitle", defaultValue: "All caught up")
+                    : String(localized: "ChatsList.folder.empty.title", defaultValue: "No chats here"),
+                systemImage: viewModel.activeFolderID == ChatListFolder.unreadID ? "checkmark.message" : "tray"
+            )
+        } description: {
+            Text(
+                viewModel.activeFolderID == ChatListFolder.unreadID
+                    ? String(localized: "ChatsList.folder.empty.unreadSubtitle", defaultValue: "There are no unread messages.")
+                    : String(localized: "ChatsList.folder.empty.subtitle", defaultValue: "No chat is in this folder right now.")
+            )
+        } actions: {
+            Button(String(localized: "ChatsList.folder.showAll", defaultValue: "Show all chats")) {
+                viewModel.selectFolder(ChatListFolder.allID)
+            }
+            .buttonStyle(.bordered)
         }
         .containerRelativeFrame([.horizontal, .vertical])
     }

@@ -153,6 +153,9 @@ enum XMPPEventKind: Equatable, Sendable {
     /// `captcha Challenge`: a room (or a server) wants a CAPTCHA answered.
     case captchaChallenge(TackyTypes.CaptchaChallengeEvent)
 
+    /// `tags Changed`: the chat list's folders or the active one, from any device (install-wide).
+    case tagsChanged(TackyTypes.TagsChangedEvent)
+
     /// Anything not named above; `XMPPEvent.raw` has the frame.
     case other
 }
@@ -347,6 +350,8 @@ struct XMPPEvent: Equatable, Sendable {
             var names = args["authors"].objectValue.mapValues(\.stringValue)
             if !args["from"].stringValue.isEmpty { names[args["from"].stringValue] = args["name"].stringValue }
             return .authorChanged(chat: jid.isEmpty ? args["chat"].stringValue : jid, names: names)
+
+        case ("tags", "Changed"): return event.decode(TackyTypes.TagsChangedEvent.self).map(XMPPEventKind.tagsChanged) ?? .other
 
         case ("captcha", "Challenge"):
             return event.decode(TackyTypes.CaptchaChallengeEvent.self).map(XMPPEventKind.captchaChallenge) ?? .other

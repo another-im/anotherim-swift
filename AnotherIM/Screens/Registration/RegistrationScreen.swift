@@ -2,28 +2,34 @@ import SwiftfulRouting
 import SwiftUI
 import UIKit
 
-/// Sign-up in two steps: choose a server, then answer its form (porting
-/// guide A4). The form is the server's XEP-0004 data form, drawn field by
-/// field; a CAPTCHA picture sits above its field.
+/// *Create an account*, as anotherim-js's sign-in card has it
+/// (`views/signin-card.ts`, `#register`): the provider and *Change* first,
+/// and the provider asked at once what it needs; then its XEP-0004 form,
+/// drawn field by field, a CAPTCHA picture above its field. The provider is
+/// the sign-in's (`SignInModel`, its provider screen): a change there asks
+/// the new one, as web drops the sign-up when its provider screen opens and
+/// asks again on coming back. Back is the screen it was opened from: the
+/// welcome's, or the sign-in menu's.
 struct RegistrationScreen: View {
     @Environment(\.router) private var router
     @EnvironmentObject private var appEnv: AppEnvironment
     @StateObject private var viewModel: RegistrationViewModel
+    /// The sign-in card's, for its provider: the menu's own when opened from
+    /// it, else one of the welcome's, made once for this screen.
+    @StateObject private var signIn: SignInModel
     private let onCompleted: ((BareJID) -> Void)?
 
     /// Focus is keyed by the field's var; the step-one fields have names of their own.
     private enum FixedField {
-        static let server = "#server"
-        static let customServer = "#customServer"
-        static let websocketURL = "#websocketURL"
         static let confirmPassword = "#confirmPassword"
     }
 
     @FocusState private var focus: String?
     @State private var scrollTarget: String?
 
-    init(viewModel: RegistrationViewModel, onCompleted: ((BareJID) -> Void)? = nil) {
-        _viewModel = StateObject(wrappedValue: viewModel)
+    init(viewModel: @autoclosure @escaping () -> RegistrationViewModel, signIn: @autoclosure @escaping () -> SignInModel, onCompleted: ((BareJID) -> Void)? = nil) {
+        _viewModel = StateObject(wrappedValue: viewModel())
+        _signIn = StateObject(wrappedValue: signIn())
         self.onCompleted = onCompleted
     }
 
@@ -31,19 +37,17 @@ struct RegistrationScreen: View {
         VStack {
             ScrollView {
                 VStack(spacing: SharedStyle.Padding.default) {
-                    VStack(alignment: .center, spacing: 32) {
-                        titleBlock
+                    VStack(alignment: .center, spacing: 24) {
+                        providerRow
                         if viewModel.form == nil {
-                            serverBlock
-                            connectButton
+                            askingBlock
                         } else {
+                            formSubtitleText
                             formBlock
                             submitButton
                         }
                         Spacer()
                     }
-                    // The top bar is a safe-area inset already: the scroll
-                    // view starts under it.
                     .padding(.top, SharedStyle.Spacing.halfBig)
                 }
                 .padding(.horizontal, SharedStyle.Padding.default)
@@ -61,26 +65,11 @@ struct RegistrationScreen: View {
                 }
             }
         }
-        .skeleton { viewModel.isLoading }
-        .navigationBarBackButtonHidden()
-        .sharedTopBar(
-            title: nil,
-            subtitle: nil,
-            background: .clear,
-            leading: {
-                SharedTopBarButton(
-                    image: Image(systemName: "chevron.left"),
-                    action: {
-                        if viewModel.form != nil {
-                            // Back to the server choice; the session goes with it.
-                            viewModel.cancel()
-                        } else {
-                            router.dismissScreen()
-                        }
-                    }
-                )
-            }
-        )
+        .skeleton { viewModel.phase == .submitting }
+        .navigationTitle(String(localized: "SignIn.register", defaultValue: "Create an account"))
+        .navigationBarTitleDisplayMode(.large)
+        .toolbar(.visible, for: .navigationBar)
+        .navigationBarBackButtonHidden(viewModel.phase == .submitting)
         .background(
             SharedStyle.Colors.Background.light
                 .ignoresSafeArea()
@@ -92,51 +81,89 @@ struct RegistrationScreen: View {
         .onChange(of: viewModel.phase) { _, phase in
             handlePhase(phase)
         }
+        .onAppear {
+            // Asked by itself on opening, and on coming back from the
+            // provider screen, which ended the session (`onDisappear`).
+            ask()
+        }
         .onDisappear {
             viewModel.cancel()
         }
+    }
+
+    /// Ask the sign-in's provider what it needs.
+    private func ask() {
+        guard viewModel.form == nil, viewModel.phase == .idle else { return }
+        viewModel.ask(signIn.provider, endpoint: signIn.endpoint)
     }
 }
 
 // MARK: - Content
 private extension RegistrationScreen {
-    var titleBlock: some View {
-        VStack(spacing: SharedStyle.Spacing.default) {
-            Text(.registrationTitle)
-                .font(SharedStyle.Fonts.head1semibold)
-                .foregroundStyle(SharedStyle.Colors.Text.main)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-
-            Text(viewModel.form == nil ? String(localized: .registrationSubtitle) : formSubtitle)
-                .font(SharedStyle.Fonts.body2)
-                .foregroundStyle(SharedStyle.Colors.Text.sub)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-
-            if viewModel.form == nil {
-                HStack(spacing: SharedStyle.Spacing.medium) {
-                    Text(.registrationAlreadyHaveAccount)
-                        .font(SharedStyle.Fonts.body2)
-                        .foregroundStyle(SharedStyle.Colors.Text.main)
-
-                    Button {
-                        router.showScreen(.push) { _ in
-                            LoginScreen(
-                                viewModel: LoginViewModel(appEnv: appEnv),
-                                onCompleted: onCompleted
-                            )
-                        }
-                    } label: {
-                        Text(.registrationSignIn)
-                            .font(SharedStyle.Fonts.body2)
-                            .underline()
-                            .foregroundStyle(SharedStyle.Colors.Text.sub)
-                            .contentShape(Rectangle())
-                    }
+    /// The provider, its mark and Change, as on the sign-in menu.
+    var providerRow: some View {
+        HStack(spacing: 12) {
+            ProviderMark(server: signIn.provider)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(signIn.provider)
+                    .font(.headline)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Text(String(localized: "SignIn.provider", defaultValue: "Provider"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 8)
+            Button(String(localized: "SignIn.provider.change", defaultValue: "Change")) {
+                focus = nil
+                signIn.openingProvider()
+                router.showScreen(.push) { _ in
+                    SignInProviderScreen(model: signIn)
                 }
             }
+            .buttonStyle(.borderless)
+            .disabled(viewModel.phase == .submitting)
         }
+        .padding(12)
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12))
+        .accessibilityElement(children: .combine)
+    }
+
+    /// Before the form: what is being asked, and Try again once it failed.
+    @ViewBuilder
+    var askingBlock: some View {
+        VStack(spacing: 16) {
+            if viewModel.phase == .connecting {
+                HStack(spacing: 10) {
+                    ProgressView()
+                    Text(String(localized: "SignIn.register.asking", defaultValue: "Asking \(viewModel.serverHost) what it needs…"))
+                }
+                .foregroundStyle(.secondary)
+            } else {
+                Text(String(localized: "SignIn.register.blurb", defaultValue: "Not every server hands out accounts; the default one does."))
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                Button {
+                    viewModel.ask(signIn.provider, endpoint: signIn.endpoint)
+                } label: {
+                    Text(String(localized: "SignIn.register.tryAgain", defaultValue: "Try again"))
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .disabled(!SignInMethods.validServer(signIn.provider))
+            }
+        }
+        .font(.subheadline)
+        .frame(maxWidth: .infinity)
+    }
+
+    var formSubtitleText: some View {
+        Text(formSubtitle)
+            .font(SharedStyle.Fonts.body2)
+            .foregroundStyle(SharedStyle.Colors.Text.sub)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     /// The server's own words above its form, or its name.
@@ -146,107 +173,6 @@ private extension RegistrationScreen {
         let title = viewModel.form?.title.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if !title.isEmpty { return title }
         return viewModel.serverHost
-    }
-
-    // MARK: Step one
-
-    var serverBlock: some View {
-        VStack(spacing: SharedStyle.Input.externalPadding) {
-            SharedInputView(header: String(localized: .registrationServerLabel)) {
-                UniversalInputCollection.DropDownMenu(
-                    prompt: String(localized: .registrationServerLabel),
-                    elements: viewModel.availableServers,
-                    selected: $viewModel.selectedServer,
-                    focus: $focus,
-                    fieldType: FixedField.server
-                )
-            }
-
-            if viewModel.isManualServer {
-                SharedInputView(
-                    header: String(localized: .registrationManualServerLabel),
-                    info: String(localized: .registrationManualServerRequirements)
-                ) {
-                    UniversalInputCollection.TextField(
-                        prompt: String(localized: .registrationManualServerHint),
-                        text: $viewModel.customServer,
-                        focus: $focus,
-                        fieldType: FixedField.customServer,
-                        contentType: .URL,
-                        keyboardType: .URL,
-                        submitLabel: .go,
-                        error: $viewModel.customServerError,
-                        action: {
-                            focus = nil
-                            viewModel.start()
-                        }
-                    )
-                    .id(FixedField.customServer)
-                    .onChange(of: viewModel.customServer) { _, _ in
-                        viewModel.validateCustomServer()
-                    }
-                }
-            }
-
-            advancedBlock
-        }
-    }
-
-    @ViewBuilder
-    var advancedBlock: some View {
-        Button {
-            withAnimation {
-                viewModel.showsAdvanced.toggle()
-            }
-        } label: {
-            HStack(spacing: SharedStyle.Spacing.small) {
-                Text(String(localized: "Login.advanced", defaultValue: "Advanced"))
-                    .font(SharedStyle.Fonts.body2)
-                Image(systemName: viewModel.showsAdvanced ? "chevron.up" : "chevron.down")
-                    .font(SharedStyle.Fonts.body3)
-            }
-            .foregroundStyle(SharedStyle.Colors.Text.sub)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-
-        if viewModel.showsAdvanced {
-            SharedInputView(
-                header: String(localized: "Login.label.websocketUrl", defaultValue: "WebSocket URL"),
-                info: String(
-                    localized: "Login.websocketUrl.info",
-                    defaultValue: "Optional. Only when the server publishes no endpoint: wss://example.com/xmpp-websocket"
-                )
-            ) {
-                UniversalInputCollection.TextField(
-                    prompt: String(localized: "Login.Hint.websocketUrl", defaultValue: "wss://example.com/xmpp-websocket"),
-                    text: $viewModel.websocketURL,
-                    focus: $focus,
-                    fieldType: FixedField.websocketURL,
-                    contentType: .URL,
-                    keyboardType: .URL,
-                    submitLabel: .done,
-                    error: Binding(get: { viewModel.websocketURLError }, set: { _ in }),
-                    action: {
-                        focus = nil
-                    }
-                )
-                .id(FixedField.websocketURL)
-            }
-        }
-    }
-
-    var connectButton: some View {
-        Button {
-            focus = nil
-            viewModel.start()
-        } label: {
-            Text(.loginBtn)
-        }
-        .buttonStyle(PrimaryButtonStyle())
-        .disabled(!viewModel.canConnect)
-        .padding(.top)
     }
 
     // MARK: Step two

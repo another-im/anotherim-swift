@@ -41,6 +41,11 @@ final class RegistrationViewModel: ObservableObject {
     @Published var customServerError: String?
     /// The WebSocket endpoint, under "Advanced"; kept by the new account.
     @Published var websocketURL = ""
+    /// The host, port and TLS mode the sign-in's provider screen named
+    /// (`ask`); the sign-up dials by them and the new account keeps them.
+    private(set) var dialHost = ""
+    private(set) var dialPort: Int?
+    private(set) var directTLS = false
     @Published var showsAdvanced = false
     @Published private(set) var phase: RegistrationPhase = .idle
     /// The server's questions, once they came; hidden fields are kept and never drawn.
@@ -111,7 +116,7 @@ final class RegistrationViewModel: ObservableObject {
     }
 
     var websocketURLError: String? {
-        LoginViewModel.websocketURLError(for: websocketURL)
+        SignInModel.websocketURLError(for: websocketURL)
     }
 
     /// The fields to draw: everything but `hidden`, in the server's order.
@@ -193,6 +198,25 @@ extension RegistrationViewModel {
         }
         host = newHost
         connect()
+    }
+
+    /// Ask the provider the sign-in card chose, by the connection its
+    /// provider screen named, as anotherim-js's card asks it at once on
+    /// opening Create an account (`views/signin-card.ts`, `#ask`).
+    func ask(_ server: String, endpoint: AccountEndpoint) {
+        let domain = server.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if let known = availableServers.first(where: { $0 != .manual && $0.domain == domain }) {
+            selectedServer = known
+            customServer = ""
+        } else {
+            selectedServer = .manual
+            customServer = domain
+        }
+        websocketURL = endpoint.websocketURL
+        dialHost = endpoint.host
+        dialPort = endpoint.port
+        directTLS = endpoint.directTLS
+        start()
     }
 
     /// Fetch a fresh form -- a rejected submit can have spent the one behind
@@ -298,14 +322,17 @@ private extension RegistrationViewModel {
         }
         media = [:]
         phase = .connecting
-        let endpoint = websocketURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        let endpoint = accountEndpoint
         let challenge = wantsPicture ? "captcha" : nil
         Task { [host, token] in
             await subscribed.value
             await runtime.api.registerConnect(
                 token: token,
                 domain: host,
-                url: endpoint.isEmpty ? nil : endpoint,
+                host: endpoint.host.isEmpty ? nil : endpoint.host,
+                port: endpoint.port,
+                tls: endpoint.directTLS ? "direct" : nil,
+                url: endpoint.websocketURL.isEmpty ? nil : endpoint.websocketURL,
                 challenge: challenge
             )
         }
@@ -402,17 +429,26 @@ private extension RegistrationViewModel {
             ))
             return
         }
-        let endpoint = websocketURL.trimmingCharacters(in: .whitespacesAndNewlines)
         do {
-            try await appEnv.login(jid, password: value(for: "password"), websocketURL: endpoint.isEmpty ? nil : endpoint)
+            try await appEnv.login(jid, password: value(for: "password"), endpoint: accountEndpoint)
             phase = .completed(jid)
         } catch {
-            let reason = LoginViewModel.message(for: error)
+            let reason = SignInModel.message(for: error)
             finishWithError(String(
                 localized: "Registration.success.signInFailed",
                 defaultValue: "The account \(jid.rawValue) was created, but signing in failed: \(reason) Sign in with it from the welcome screen."
             ))
         }
+    }
+
+    /// How the sign-up dials, and the new account after it.
+    var accountEndpoint: AccountEndpoint {
+        AccountEndpoint(
+            host: dialHost,
+            port: dialPort,
+            directTLS: directTLS,
+            websocketURL: websocketURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        )
     }
 
     func endSession() {

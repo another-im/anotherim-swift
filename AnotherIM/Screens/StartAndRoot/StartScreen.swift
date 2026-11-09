@@ -1,14 +1,22 @@
 import SwiftUI
 
+/// The brand alone while the backend boots and the store is read, as
+/// anotherim-js's welcome draws its `boot` phase (`views/welcome.ts`): the
+/// logo and "another.im" under it.
 struct StartScreen: View {
+    @ScaledMetric(relativeTo: .largeTitle) private var logoSize: CGFloat = 112
+
     var body: some View {
-        ZStack {
-            SharedStyle.Colors.Background.light
+        VStack(spacing: 18) {
             Image(.logo)
                 .resizable()
                 .scaledToFit()
-                .frame(width: 200, height: 200)
+                .frame(width: min(logoSize, 160), height: min(logoSize, 160))
+                .accessibilityHidden(true)
+            Text(verbatim: "another.im")
+                .font(.largeTitle.bold())
         }
-        .ignoresSafeArea()
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(.systemBackground).ignoresSafeArea())
     }
 }

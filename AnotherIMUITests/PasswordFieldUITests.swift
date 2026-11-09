@@ -84,7 +84,7 @@ final class PasswordFieldUITests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         try UIFlow.passPinScreen(app)
-        let login = app.buttons["Log in with Jabber"]
+        let login = app.buttons["I have an account"]
         XCTAssertTrue(login.waitForExistence(timeout: 20), "the welcome screen after the PIN")
         login.tap()
         let jid = app.textFields.firstMatch
@@ -92,6 +92,8 @@ final class PasswordFieldUITests: XCTestCase {
         attachScreenshot(app, "login")
         jid.tap()
         jid.typeText("ztest-ui@another.im")
+        // The provider's page is the default; the password is a tap away.
+        app.buttons["signIn.usePassword"].tap()
         let password = "Zt-ui-login-55rt-pw"
         let field = app.secureTextFields.firstMatch
         field.tap()

@@ -114,6 +114,14 @@ final class SsoLogin: ObservableObject {
 
     // MARK: The broker
 
+    /// Whether the build names a broker (`SSO_BROKER_URL`), as web's
+    /// `edition.brokerNamed`: the sign-in menu offers the organisation's
+    /// button only then, or once the setting names one, since the compiled-in
+    /// fallback is the example rig's, which signs nobody in.
+    static var buildNamesBroker: Bool {
+        !normalised((Bundle.main.infoDictionary?["SSO_BROKER_URL"] as? String) ?? "").isEmpty
+    }
+
     /// The address the build compiled in, without trailing slashes.
     static var defaultBroker: String {
         let fromBundle = (Bundle.main.infoDictionary?["SSO_BROKER_URL"] as? String) ?? ""

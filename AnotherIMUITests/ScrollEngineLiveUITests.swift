@@ -85,7 +85,7 @@ final class ScrollEngineLiveUITests: XCTestCase {
 
     /// Log in with the account, or register it on a fresh server.
     private func signInOrRegister(_ app: XCUIApplication) {
-        let login = app.buttons["Log in with Jabber"]
+        let login = app.buttons["I have an account"]
         guard login.waitForExistence(timeout: 20) else { return } // signed in already
         if ProcessInfo.processInfo.environment["ANOTHERIM_LIVE_REGISTER"] == "1" {
             app.buttons[UIFlow.createAccount].tap()
@@ -114,11 +114,12 @@ final class ScrollEngineLiveUITests: XCTestCase {
         XCTAssertTrue(jid.waitForExistence(timeout: 10), "the sign-in form")
         jid.tap()
         jid.typeText("\(user)@another.im")
+        app.buttons["signIn.usePassword"].tap()
         let field = app.secureTextFields.firstMatch
         field.tap()
         UIFlow.closeStrongPasswordOffer(app)
         field.typeText(password)
-        app.buttons["Continue"].tap()
+        app.buttons["signIn.password"].tap()
     }
 
     private func shot(_ app: XCUIApplication, _ name: String) {

@@ -1,8 +1,21 @@
 import SwiftfulRouting
 import SwiftUI
 
-/// The welcome card of ONE-CLIENT.md §3.1: *Log in with Jabber*, *Link this
-/// device*, *Sign in via SSO*, *Create an account*.
+/// The first thing on screen after the phone's lock was set up
+/// (`DeviceLockScreen`), as anotherim-js's welcome has it
+/// (`views/welcome.ts`), drawn the system's way: the logo, "another.im",
+/// the slogan, *I have an account*, *Create an account*, a quiet *Restore a
+/// backup*, and "Don't trust the words, read the code" under them. There is
+/// no "Protect your data" step: the store is encrypted with the device's
+/// keys before this, and the messages lock with the phone.
+///
+/// Each button opens a screen of the sign-in (`SignInScreen`, the sign-up,
+/// the restore) whose Back comes here. Gone the moment an account connects:
+/// the root screen moves on by itself.
+///
+/// An install whose accounts are all turned off comes here too: each is
+/// turned back on from here, Settings is behind the gear, and the restore,
+/// which wants an empty store, is not offered.
 struct WelcomeScreen: View {
     @Environment(\.router) private var router
     @EnvironmentObject private var env: AppEnvironment
@@ -10,103 +23,45 @@ struct WelcomeScreen: View {
     let availability: AccountsAvailability
 
     @State private var enabling: BareJID?
-    @State private var viewportHeight: CGFloat = 0
-    @State private var contentHeight: CGFloat = 0
+    @ScaledMetric(relativeTo: .largeTitle) private var logoSize: CGFloat = 112
 
     var body: some View {
-        ZStack {
-            SharedStyle.Colors.Background.light
-                .ignoresSafeArea()
-
+        GeometryReader { proxy in
             ScrollView {
-                VStack(spacing: isShort ? 24 : 32) {
+                VStack(spacing: 0) {
+                    Spacer(minLength: 24)
                     Image(.logo)
                         .resizable()
                         .scaledToFit()
-                        .frame(width: isShort ? 88 : 120, height: isShort ? 88 : 120)
+                        .frame(width: min(logoSize, 160), height: min(logoSize, 160))
+                        .accessibilityHidden(true)
+                    Spacer(minLength: 24)
 
-                    VStack(spacing: 10) {
-                        Text(.globalName)
-                            .font(SharedStyle.Fonts.head1semibold)
-                            .foregroundStyle(SharedStyle.Colors.Text.main)
-                            .multilineTextAlignment(.center)
-                            .fixedSize(horizontal: false, vertical: true)
-
-                        Text(availability == .allDisabled ? String(localized: .accountsDisabledTitle) : String(localized: .startSubtitle))
-                            .font(SharedStyle.Fonts.body2)
-                            .foregroundStyle(SharedStyle.Colors.Text.sub)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .multilineTextAlignment(.center)
-
-                        if availability == .allDisabled {
-                            Text(.accountsDisabledMessage)
-                                .font(SharedStyle.Fonts.body3)
-                                .foregroundStyle(SharedStyle.Colors.Text.sub)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .multilineTextAlignment(.center)
-                        }
+                    Text(verbatim: "another.im")
+                        .font(.largeTitle.bold())
+                        .accessibilityAddTraits(.isHeader)
+                    VStack(spacing: 0) {
+                        Text(String(localized: "Welcome.slogan.first", defaultValue: "Nobody runs this network."))
+                        Text(String(localized: "Welcome.slogan.second", defaultValue: "Everybody does."))
                     }
+                    .font(.body)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .accessibilityElement(children: .combine)
+                    .padding(.top, 8)
+                    .padding(.bottom, 24)
 
                     disabledAccounts
-
-                    VStack(spacing: 16) {
-                        Button {
-                            router.showScreen(.push) { _ in
-                                LoginScreen(
-                                    viewModel: LoginViewModel(appEnv: env)
-                                )
-                            }
-                        } label: {
-                            Text(String(localized: "Welcome.Btn.loginJabber", defaultValue: "Log in with Jabber"))
-                        }
-                        .buttonStyle(SecondaryButtonStyle())
-
-                        Button {
-                            router.showScreen(.sheet) { _ in
-                                DeviceLinkScanSheet(env: env)
-                            }
-                        } label: {
-                            Text(String(localized: "Welcome.Btn.linkDevice", defaultValue: "Link this device"))
-                        }
-                        .buttonStyle(SecondaryButtonStyle())
-
-                        Button {
-                            router.showScreen(.sheet) { _ in
-                                SsoSignInSheet(env: env)
-                            }
-                        } label: {
-                            Text(String(localized: "Welcome.Btn.sso", defaultValue: "Sign in via SSO"))
-                        }
-                        .buttonStyle(SecondaryButtonStyle())
-
-                        Button {
-                            router.showScreen(.push) { _ in
-                                RegistrationScreen(
-                                    viewModel: RegistrationViewModel(appEnv: env)
-                                )
-                            }
-                        } label: {
-                            Text(String(localized: "Welcome.Btn.register", defaultValue: "Create an account"))
-                        }
-                        .buttonStyle(PrimaryButtonStyle())
-                    }
+                    ways
+                    footer
                 }
-                .onGeometryChange(for: CGFloat.self) { geometry in
-                    geometry.size.height
-                } action: { height in
-                    contentHeight = height
-                }
-                .padding(.horizontal, SharedStyle.Padding.default)
-                .padding(.top, topPadding)
-                .padding(.bottom, SharedStyle.Padding.default)
+                .frame(maxWidth: 440)
+                .padding(.horizontal, 20)
+                .frame(maxWidth: .infinity, minHeight: proxy.size.height)
             }
             .scrollBounceBehavior(.basedOnSize)
-            .onGeometryChange(for: CGFloat.self) { geometry in
-                geometry.size.height
-            } action: { height in
-                viewportHeight = height
-            }
         }
+        .background(Color(.systemBackground).ignoresSafeArea())
         // Over the scroll view, which fills the screen: under it, the gear
         // never got a tap.
         .overlay(alignment: .topTrailing) {
@@ -120,28 +75,80 @@ struct WelcomeScreen: View {
                     }
                 } label: {
                     Image(systemName: "gear")
-                        .font(SharedStyle.Fonts.icon)
-                        .foregroundStyle(SharedStyle.Colors.Elements.active)
+                        .font(.title2)
                         .padding(10)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .accessibilityLabel(String(localized: .settingsMainTitle))
                 .padding()
             }
         }
-        .navigationBarHidden(true)
+        .toolbar(.hidden, for: .navigationBar)
     }
 
-    /// A 4" screen: a smaller logo and closer blocks keep the buttons on it.
-    private var isShort: Bool {
-        viewportHeight > 0 && viewportHeight < 600
+    /// *I have an account*, *Create an account*, and the quiet restore.
+    private var ways: some View {
+        VStack(spacing: 10) {
+            Button {
+                router.showScreen(.push) { _ in
+                    SignInScreen(model: SignInModel(env: env, context: .welcome, backup: canRestore))
+                }
+            } label: {
+                Text(String(localized: "Welcome.Btn.haveAccount", defaultValue: "I have an account"))
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+
+            Button {
+                router.showScreen(.push) { _ in
+                    RegistrationScreen(
+                        viewModel: RegistrationViewModel(appEnv: env),
+                        signIn: SignInModel(env: env, context: .welcome, backup: canRestore)
+                    )
+                }
+            } label: {
+                Text(String(localized: "Welcome.Btn.register", defaultValue: "Create an account"))
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+
+            if canRestore {
+                Button(String(localized: "Welcome.Btn.restore", defaultValue: "Restore a backup")) {
+                    router.showScreen(.push) { _ in
+                        SignInRestoreScreen(env: env)
+                    }
+                }
+                .buttonStyle(.borderless)
+                .padding(.top, 4)
+            }
+        }
+        .controlSize(.large)
+        .fontWeight(.semibold)
     }
 
-    /// 80 pt above the logo when the screen has the room; a short one
-    /// gives it to the buttons, and what still does not fit scrolls.
-    private var topPadding: CGFloat {
-        let spare = viewportHeight - contentHeight - 2 * SharedStyle.Padding.default
-        return min(80, max(SharedStyle.Padding.default, spare))
+    private var footer: some View {
+        VStack(spacing: 4) {
+            if let source = URL(string: "https://another.im/#source") {
+                Link(String(localized: "Welcome.source", defaultValue: "Don’t trust the words, read the code"), destination: source)
+                    .foregroundStyle(.secondary)
+                    .underline()
+            }
+            Text(verbatim: "another.im \(Self.version)")
+                .foregroundStyle(.tertiary)
+        }
+        .font(.footnote)
+        .multilineTextAlignment(.center)
+        .padding(.top, 20)
+        .padding(.bottom, 12)
+    }
+
+    /// A restore wants a store with no accounts in it.
+    private var canRestore: Bool {
+        availability == .noAccounts
+    }
+
+    private static var version: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
     }
 
     /// The accounts this install has, all of them turned off: each one is
@@ -150,7 +157,14 @@ struct WelcomeScreen: View {
     @ViewBuilder
     private var disabledAccounts: some View {
         if availability == .allDisabled {
-            VStack(spacing: 16) {
+            VStack(spacing: 10) {
+                Text(.accountsDisabledTitle)
+                    .font(.headline)
+                    .multilineTextAlignment(.center)
+                Text(.accountsDisabledMessage)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
                 ForEach(env.accounts.filter { !$0.enabled }) { account in
                     Button {
                         enabling = account.bareJID
@@ -162,11 +176,14 @@ struct WelcomeScreen: View {
                         Text(String(localized: "Welcome.Btn.enableAccount", defaultValue: "Turn on \(account.bareJID.rawValue)"))
                             .lineLimit(1)
                             .truncationMode(.middle)
+                            .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(PrimaryButtonStyle())
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
                     .disabled(enabling != nil)
                 }
             }
+            .padding(.bottom, 24)
         }
     }
 }

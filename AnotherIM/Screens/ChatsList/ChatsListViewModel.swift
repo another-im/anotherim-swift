@@ -1,6 +1,6 @@
 import Foundation
 import SwiftUI
-import UserNotifications
+@preconcurrency import UserNotifications
 
 /// One row of the chat list: an account's `ChatEntry` with the JIDs the
 /// screens address it by.
@@ -994,7 +994,7 @@ enum ChatNotificationWithdrawal {
                 of: delivered.map { (identifier: $0.request.identifier, thread: $0.request.content.threadIdentifier) }
             )
             guard !withdrawn.isEmpty else { return }
-            center.removeDeliveredNotifications(withIdentifiers: withdrawn)
+            UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: withdrawn)
         }
     }
 }

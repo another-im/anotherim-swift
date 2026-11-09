@@ -676,7 +676,16 @@ extension AppEnvironment {
             return declined.text
         } catch {
             logger.log("[storage]", .warn, "device unlock failed", ["error": error.localizedDescription])
-            return XMPPError.from(error).message
+            // libtacky's WRONG_KEY: a slot opened, but the store's files do
+            // not decrypt with what it gave (a store another build of the app
+            // changed, a restore from elsewhere). Nothing on this phone opens
+            // it any more, so the way out is named rather than the raw words.
+            let message = XMPPError.from(error).message
+            guard message.contains("storage key is incorrect") else { return message }
+            return String(
+                localized: "DeviceLock.wrongKey",
+                defaultValue: "This iPhone’s keys no longer open the messages stored here (another build of the app may have changed them). Use “Can’t Unlock?” to start over; your accounts stay on their servers."
+            )
         }
     }
 

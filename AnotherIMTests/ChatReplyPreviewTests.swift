@@ -11,6 +11,7 @@ final class ChatReplyPreviewTests: XCTestCase {
         XCTAssertEqual(TackyMessage(["timestamp": 1, "reply_body": "hi"]).replyKind, "")
     }
 
+    @MainActor
     func testAKindGivesAnIconAndWords() {
         XCTAssertEqual(ChatReplyPreview.kindPreview("image")?.icon, "photo.fill")
         XCTAssertEqual(ChatReplyPreview.kindPreview("file")?.icon, "doc.fill")
@@ -20,6 +21,7 @@ final class ChatReplyPreviewTests: XCTestCase {
         }
     }
 
+    @MainActor
     func testWordsHaveNoKind() {
         XCTAssertNil(ChatReplyPreview.kindPreview(""))
         XCTAssertNil(ChatReplyPreview.kindPreview("location"))

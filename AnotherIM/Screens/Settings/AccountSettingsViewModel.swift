@@ -358,8 +358,10 @@ enum ProfileVisibility: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .contacts:
             String(localized: "Settings.Account.visibility.contacts", defaultValue: "My Contacts")
+
         case .basic:
             String(localized: "Settings.Account.visibility.basic", defaultValue: "Name and Photo for Everyone")
+
         case .public:
             String(localized: "Settings.Account.visibility.public", defaultValue: "Everyone")
         }

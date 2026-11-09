@@ -5,7 +5,9 @@ import UIKit
 /// row the layout already knows the height of is not measured again when
 /// its cell is laid out, which UIKit would otherwise do on every pass.
 final class ScrollEngineLayoutAttributes: UICollectionViewLayoutAttributes {
-    var needsMeasure = false
+    /// Plain data, set by the layout on the main thread; nonisolated so the
+    /// nonisolated `copy(with:)` and `isEqual(_:)` UIKit calls may read it.
+    nonisolated(unsafe) var needsMeasure = false
 
     override func copy(with zone: NSZone? = nil) -> Any {
         // swiftlint:disable:next force_cast

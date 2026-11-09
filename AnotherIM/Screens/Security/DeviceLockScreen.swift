@@ -51,10 +51,13 @@ final class DeviceLockModel: ObservableObject {
         switch (mode, biometryType) {
         case (.setup, _):
             String(localized: "DeviceLock.setup.button", defaultValue: "Continue")
+
         case (.unlock, .faceID):
             String(localized: "DeviceLock.unlock.faceID", defaultValue: "Unlock with Face ID")
+
         case (.unlock, .touchID):
             String(localized: "DeviceLock.unlock.touchID", defaultValue: "Unlock with Touch ID")
+
         default:
             String(localized: "DeviceLock.unlock.passcode", defaultValue: "Unlock")
         }
@@ -64,6 +67,7 @@ final class DeviceLockModel: ObservableObject {
         switch mode {
         case .setup:
             String(localized: "DeviceLock.setup.title", defaultValue: "Protect Your Messages")
+
         case .unlock:
             String(localized: "DeviceLock.unlock.title", defaultValue: "another.im Is Locked")
         }
@@ -76,6 +80,7 @@ final class DeviceLockModel: ObservableObject {
                 localized: "DeviceLock.setup.message",
                 defaultValue: "Your messages are encrypted on this iPhone and open with Face ID, Touch ID or your iPhone passcode. There is no separate PIN to remember."
             )
+
         case .unlock:
             String(
                 localized: "DeviceLock.unlock.message",
@@ -100,6 +105,7 @@ final class DeviceLockModel: ObservableObject {
         switch mode {
         case .setup:
             error = await env.setupDeviceLock()
+
         case .unlock:
             error = await env.unlockWithDevice(onSplitting: { [weak self] in
                 self?.splittingNotice = String(

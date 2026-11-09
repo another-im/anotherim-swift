@@ -29,6 +29,7 @@ final class MessageExtrasTests: XCTestCase {
             switch frame.method {
             case "revisions": return [["kind": "original", "body": "helo", "encryption": "", "timestamp": 1, "attachments": []],
                                       ["kind": "edit", "body": "hello", "encryption": "", "timestamp": 2, "attachments": []]]
+
             case "last_activity": return ["seconds": 90, "status": "bye"]
             default: return ""
             }

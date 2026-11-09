@@ -293,6 +293,17 @@
         }
       }
     },
+    "DeviceLock.wrongKey" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "This iPhone’s keys no longer open the messages stored here (another build of the app may have changed them). Use “Can’t Unlock?” to start over; your accounts stay on their servers."
+          }
+        }
+      }
+    },
     "PinCode.deviceKeyGone" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {

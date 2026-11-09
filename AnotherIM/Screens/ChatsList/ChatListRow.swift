@@ -1,3 +1,4 @@
+import SwiftfulRouting
 import SwiftUI
 
 /// One chat row: avatar, name, the last message (or the draft, NOTIFY.md §3),

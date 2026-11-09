@@ -63,6 +63,7 @@ final class UnreadableRunTests: XCTestCase {
         XCTAssertEqual(names, [true, true], "the author is named again after the run")
     }
 
+    @MainActor
     func testThePillSaysHowManyAndHowManyFailed() {
         XCTAssertFalse(ChatScreenRowViewUnreadableRun.text(count: 3, crypto: 0).isEmpty)
         let both = ChatScreenRowViewUnreadableRun.text(count: 3, crypto: 1)

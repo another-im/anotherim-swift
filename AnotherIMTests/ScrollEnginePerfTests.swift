@@ -13,10 +13,11 @@ import XCTest
 final class ScrollEnginePerfTests: XCTestCase {
     private var host: ScrollEngineHost?
 
-    override func tearDown() {
+    // The async tearDown runs on the main actor, where the host lives.
+    override func tearDown() async throws {
         host?.close()
         host = nil
-        super.tearDown()
+        try await super.tearDown()
     }
 
     private func report(_ scenario: String, _ cpu: TimeInterval, per: Int? = nil) {
@@ -218,4 +219,3 @@ final class ScrollEngineRowCostTests: XCTestCase {
         }
     }
 }
-

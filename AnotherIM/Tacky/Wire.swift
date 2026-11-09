@@ -1069,5 +1069,5 @@ struct SoftwareVersion: Equatable, Sendable {
         version = value["version"].stringValue
         os = value["os"].stringValue
     }
-//swiftlint:disable:next file_length
+// swiftlint:disable:next file_length
 }

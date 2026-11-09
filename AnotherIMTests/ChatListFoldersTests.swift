@@ -1,0 +1,246 @@
+import Foundation
+import XCTest
+@testable import AnotherIM
+
+/// What the fake backend answers for the folders and the search, changed by the test.
+private final class FolderServer: @unchecked Sendable {
+    private let lock = NSLock()
+    private var rowsValue: [JSONValue] = []
+    private var tagsValue: JSONValue = .null
+    private var matchValue: JSONValue = []
+    private var searchValue: JSONValue = ["messages": []]
+
+    var rows: [JSONValue] {
+        get { lock.withLock { rowsValue } }
+        set { lock.withLock { rowsValue = newValue } }
+    }
+
+    var tags: JSONValue {
+        get { lock.withLock { tagsValue } }
+        set { lock.withLock { tagsValue = newValue } }
+    }
+
+    var match: JSONValue {
+        get { lock.withLock { matchValue } }
+        set { lock.withLock { matchValue = newValue } }
+    }
+
+    var search: JSONValue {
+        get { lock.withLock { searchValue } }
+        set { lock.withLock { searchValue = newValue } }
+    }
+}
+
+// The chat list's folders (backend tags), the swipe's Mark as read, and the
+// message search under the chats: the built-in folders are judged from the
+// rows, a custom one by `tags match`; a read moves the read point to the
+// newest message; a search finds messages a pause after the typing.
+@MainActor
+final class ChatListFoldersTests: XCTestCase {
+    private let account = "me@example.org"
+
+    private func row(_ jid: String, activity: Int64 = 0, unread: Int = 0, fields extra: TackyArgs = [:]) -> JSONValue {
+        var fields: TackyArgs = [
+            "jid": .string(jid),
+            "last_activity": .number(Double(activity)),
+            "unread": .number(Double(unread))
+        ]
+        if activity > 0 {
+            fields["last_message"] = ["timestamp": .number(Double(activity)), "jid": .string(jid), "content": ["body": "hi"]]
+        }
+        fields.merge(extra) { $1 }
+        return .object(fields)
+    }
+
+    private func tag(_ id: String, _ name: String, builtin: Bool) -> JSONValue {
+        ["id": .string(id), "name": .string(name), "builtin": .bool(builtin), "filter": [:]]
+    }
+
+    private var builtInTags: [JSONValue] {
+        [tag("all", "All", builtin: true), tag("unread", "Unread", builtin: true), tag("groupchats", "Groups", builtin: true)]
+    }
+
+    private func model(_ server: FolderServer) async throws -> (ChatsListViewModel, FakeTransport) {
+        let account = account
+        let transport = FakeTransport()
+        transport.answerRequests { frame in
+            switch "\(frame.module) \(frame.method)" {
+            case "account list": return [.string(account)]
+            case "account get": return ["jid": .string(account), "enabled": true]
+            case "blocking list": return []
+            case "chatlist get": return .array(server.rows)
+            case "nick get": return ""
+            case "tags list": return server.tags
+            case "tags active": return "all"
+            case "tags match": return server.match
+            case "message search": return server.search
+            default: return .null
+            }
+        }
+        let env = AppEnvironment.makeForTesting(transport: transport)
+        try await env.xmppRuntime().start()
+        let model = ChatsListViewModel(appEnv: env)
+        await model.activate()
+        return (model, transport)
+    }
+
+    private func eventually(timeout: Duration = .seconds(5), file: StaticString = #filePath, line: UInt = #line, _ condition: () -> Bool) async {
+        let clock = ContinuousClock()
+        let deadline = clock.now + timeout
+        while clock.now < deadline {
+            if condition() { return }
+            try? await Task.sleep(for: .milliseconds(2))
+        }
+        XCTFail("the condition did not hold within \(timeout)", file: file, line: line)
+    }
+
+    private func jids(_ model: ChatsListViewModel) -> [String] {
+        (model.chats.values.first ?? []).map(\.entry.jid)
+    }
+
+    // MARK: - The rule
+
+    func testTheBuiltInFoldersAreJudgedFromTheRow() throws {
+        let owner = try BareJID(account)
+        let plain = ChatListItem(owner: owner, entry: ChatEntry(["jid": "ann@example.org"]))
+        let unread = ChatListItem(owner: owner, entry: ChatEntry(["jid": "bob@example.org", "unread": 2]))
+        let room = ChatListItem(owner: owner, entry: ChatEntry(["jid": "team@conference.example.org?join", "groupchat": true]))
+
+        XCTAssertTrue(ChatsListViewModel.folder("all", shows: plain, matches: nil))
+        XCTAssertFalse(ChatsListViewModel.folder("unread", shows: plain, matches: nil))
+        XCTAssertTrue(ChatsListViewModel.folder("unread", shows: unread, matches: nil))
+        XCTAssertFalse(ChatsListViewModel.folder("groupchats", shows: unread, matches: nil))
+        XCTAssertTrue(ChatsListViewModel.folder("groupchats", shows: room, matches: nil))
+        // A custom folder: what `tags match` said, nothing while it has not.
+        XCTAssertFalse(ChatsListViewModel.folder("work", shows: plain, matches: nil))
+        XCTAssertTrue(ChatsListViewModel.folder("work", shows: plain, matches: [plain.id]))
+        XCTAssertFalse(ChatsListViewModel.folder("work", shows: unread, matches: [plain.id]))
+    }
+
+    func testAMutedChatCountsOnlyForAMention() {
+        XCTAssertFalse(ChatsListViewModel.alertsUnread(ChatEntry(["jid": "a@example.org"])))
+        XCTAssertTrue(ChatsListViewModel.alertsUnread(ChatEntry(["jid": "a@example.org", "unread": 1])))
+        XCTAssertFalse(ChatsListViewModel.alertsUnread(ChatEntry(["jid": "a@example.org", "unread": 3, "muted": true, "muted_until": "never"])))
+        XCTAssertTrue(ChatsListViewModel.alertsUnread(ChatEntry([
+            "jid": "team@conference.example.org?join", "unread": 3, "unread_mentions": 1, "muted": true, "muted_until": "never"
+        ])))
+    }
+
+    // MARK: - The list
+
+    func testTheUnreadFolderDrawsTheUnreadChatsAndIsSelectedInTheBackend() async throws {
+        let server = FolderServer()
+        server.tags = .array(builtInTags)
+        server.rows = [row("ann@example.org", activity: 300, unread: 2), row("bob@example.org", activity: 200)]
+        let (model, transport) = try await model(server)
+        XCTAssertEqual(jids(model), ["ann@example.org", "bob@example.org"])
+        XCTAssertEqual(model.folderUnreadCounts["unread"], 1)
+
+        model.selectFolder("unread")
+        XCTAssertEqual(model.activeFolderID, "unread")
+        XCTAssertEqual(jids(model), ["ann@example.org"])
+        await eventually { transport.last("tags", "select")?.args["id"].stringValue == "unread" }
+
+        // A search looks through every chat whatever the folder.
+        model.searchString = "bob"
+        XCTAssertEqual(jids(model), ["bob@example.org"])
+    }
+
+    func testACustomFolderFromAnotherDeviceDrawsWhatTagsMatchSays() async throws {
+        let server = FolderServer()
+        server.tags = .array(builtInTags)
+        server.rows = [row("ann@example.org", activity: 300), row("bob@example.org", activity: 200)]
+        let (model, transport) = try await model(server)
+
+        server.match = [["acc": .string(account), "jid": "bob@example.org"]]
+        transport.emit("tags", "Changed", [
+            "active": "work",
+            "tags": .array(builtInTags + [tag("work", "Work", builtin: false)])
+        ])
+        await eventually { model.folders.map(\.id) == ["all", "unread", "groupchats", "work"] }
+        XCTAssertEqual(model.activeFolderID, "work")
+        XCTAssertEqual(model.folders.last?.title, "Work")
+        await eventually { jids(model) == ["bob@example.org"] }
+        XCTAssertFalse(model.isFolderPending)
+
+        // The folder removed elsewhere: back to every chat.
+        transport.emit("tags", "Changed", ["active": "work", "tags": .array(builtInTags)])
+        await eventually { model.activeFolderID == "all" }
+        XCTAssertEqual(jids(model), ["ann@example.org", "bob@example.org"])
+    }
+
+    func testABackendWithoutTagsKeepsTheBuiltInFolders() async throws {
+        let server = FolderServer()
+        server.rows = [row("ann@example.org", activity: 300)]
+        let (model, _) = try await model(server)
+        XCTAssertEqual(model.folders.map(\.id), ["all", "unread", "groupchats"])
+        XCTAssertEqual(model.activeFolderID, "all")
+    }
+
+    // MARK: - Mark as read
+
+    func testMarkAsReadMovesTheReadPointToTheNewestMessage() async throws {
+        let server = FolderServer()
+        server.rows = [
+            row("ann@example.org", activity: 300, unread: 2),
+            row("team@conference.example.org?join", activity: 200, unread: 5, fields: ["groupchat": true])
+        ]
+        let (model, transport) = try await model(server)
+        let rows = model.chats.values.first ?? []
+
+        await model.markRead(try XCTUnwrap(rows.first { $0.entry.jid == "ann@example.org" }))
+        let read = try XCTUnwrap(transport.calls("message", "mark_own_read").last)
+        XCTAssertEqual(read.args["chat"].stringValue, "ann@example.org")
+        XCTAssertEqual(read.args["timestamp"].int64Value, 300)
+        XCTAssertEqual(transport.calls("message", "mark_displayed").last?.args["timestamp"].int64Value, 300)
+
+        // A room gets the read point and no displayed marker.
+        transport.clear()
+        await model.markRead(try XCTUnwrap(rows.first { $0.entry.isRoom }))
+        XCTAssertEqual(transport.calls("message", "mark_own_read").last?.args["chat"].stringValue, "team@conference.example.org?join")
+        XCTAssertTrue(transport.calls("message", "mark_displayed").isEmpty)
+    }
+
+    func testNothingUnreadSendsNoRead() async throws {
+        let server = FolderServer()
+        server.rows = [row("ann@example.org", activity: 300)]
+        let (model, transport) = try await model(server)
+        await model.markRead(try XCTUnwrap(model.chats.values.first?.first))
+        XCTAssertTrue(transport.calls("message", "mark_own_read").isEmpty)
+    }
+
+    // MARK: - Message search
+
+    func testTheSearchFindsMessagesAndNamesTheirChat() async throws {
+        let server = FolderServer()
+        server.rows = [row("ann@example.org", activity: 300, fields: ["name": "Ann"])]
+        server.search = [
+            "messages": [
+                ["timestamp": 100, "chat_jid": "ann@example.org", "content": ["body": "the hello there"]],
+                ["timestamp": 250, "chat_jid": "zed@example.org", "content": ["body": "hello again"]]
+            ]
+        ]
+        let (model, transport) = try await model(server)
+
+        model.searchString = "h"
+        try await Task.sleep(for: .milliseconds(450))
+        XCTAssertTrue(transport.calls("message", "search").isEmpty, "one letter is not looked for in the messages")
+
+        model.searchString = "hello"
+        await eventually { model.messageHits.count == 2 }
+        XCTAssertEqual(transport.calls("message", "search").last?.args["query"].stringValue, "hello")
+        // Newest first; a chat the list has is named as its row, one it has not by its address.
+        XCTAssertEqual(model.messageHits.map(\.message.timestamp), [250, 100])
+        XCTAssertEqual(model.chat(of: model.messageHits[1]).name, "Ann")
+        XCTAssertEqual(model.chat(of: model.messageHits[0]).name, "zed")
+
+        model.searchString = ""
+        XCTAssertTrue(model.messageHits.isEmpty)
+    }
+
+    func testTheQueryIsBoldInTheFoundLine() {
+        let text = ChatListMessageHitRow.highlighted("Hello, hello world", query: "HELLO")
+        let bold = text.runs.filter { $0.inlinePresentationIntent == .stronglyEmphasized }.map { String(text[$0.range].characters) }
+        XCTAssertEqual(bold, ["Hello", "hello"])
+    }
+}

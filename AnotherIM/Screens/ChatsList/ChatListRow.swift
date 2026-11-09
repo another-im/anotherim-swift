@@ -1,9 +1,10 @@
 import SwiftUI
 
 /// One chat row: avatar, name, the last message (or the draft, NOTIFY.md §3),
-/// the unread badge with the crossed bell of a muted chat (NOTIFY.md §2), and
-/// the context menu with Mute / Unmute, Pin, Block / Unblock and Close, and
-/// the swipe to the left that closes the chat (`ChatListSwipe`).
+/// the unread badge with the crossed bell of a muted chat (NOTIFY.md §2), the
+/// context menu with Mark as read, Pin, Mute / Unmute, Block / Unblock and
+/// Close, and the swipes (`ChatListSwipe`): to the left Close and Mute, to
+/// the right Read and Pin.
 struct ChatListRow: View {
     @EnvironmentObject private var env: AppEnvironment
     @Environment(\.router) private var router
@@ -20,10 +21,12 @@ struct ChatListRow: View {
     /// The row's close (web's `closeEntry`): nil where there is none (the
     /// self chat); a room we are in asks first (`closeLeavesRoom`).
     var onClose: (() -> Void)?
-    /// This row's swipe is open on its button, and whether any row's is.
-    var isSwipeOpen = false
+    /// Moves the read point to the newest message; nil where nothing is unread.
+    var onMarkRead: (() -> Void)?
+    /// The side this row's swipe is open on, and whether any row's is.
+    var swipeOpenEdge: ChatListSwipe.Edge?
     var isAnySwipeOpen = false
-    var onSwipeOpenChange: (Bool) -> Void = { _ in }
+    var onSwipeOpenChange: (ChatListSwipe.Edge?) -> Void = { _ in }
     var onAcceptInvite: (() -> Void)?
     var onDeclineInvite: (() -> Void)?
 
@@ -39,15 +42,18 @@ struct ChatListRow: View {
     }
 
     var body: some View {
-        ChatListSwipeToClose(
-            isEnabled: onClose != nil,
-            isOpen: isSwipeOpen,
-            asks: item.closeLeavesRoom,
+        ChatListSwipeRow(
+            leading: leadingActions,
+            trailing: trailingActions,
+            openEdge: swipeOpenEdge,
             onOpenChange: onSwipeOpenChange,
-            onClose: { onClose?() },
             content: { row }
         )
         .accessibilityActions {
+            if let onMarkRead {
+                Button(markReadTitle, action: onMarkRead)
+            }
+            Button(pinTitle) { onPin(entry.pinned == 0) }
             if let onClose {
                 Button(closeTitle, action: onClose)
             }
@@ -174,12 +180,11 @@ struct ChatListRow: View {
     @ViewBuilder private var menuContent: some View {
         Button(String(localized: .chatsListActionsSendMessage), systemImage: "message", action: openChat)
 
-        Button(
-            entry.pinned > 0
-                ? String(localized: "ChatsList.actions.unpin", defaultValue: "Unpin")
-                : String(localized: "ChatsList.actions.pin", defaultValue: "Pin"),
-            systemImage: entry.pinned > 0 ? "pin.slash" : "pin"
-        ) {
+        if let onMarkRead {
+            Button(markReadTitle, systemImage: "checkmark.message", action: onMarkRead)
+        }
+
+        Button(pinTitle, systemImage: entry.pinned > 0 ? "pin.slash" : "pin") {
             onPin(entry.pinned == 0)
         }
 
@@ -211,6 +216,16 @@ struct ChatListRow: View {
                 action: onClose
             )
         }
+    }
+
+    private var markReadTitle: String {
+        String(localized: "ChatsList.actions.markRead", defaultValue: "Mark as read")
+    }
+
+    private var pinTitle: String {
+        entry.pinned > 0
+            ? String(localized: "ChatsList.actions.unpin", defaultValue: "Unpin")
+            : String(localized: "ChatsList.actions.pin", defaultValue: "Pin")
     }
 
     /// Web's `closeEntry`: "Leave and close…" for a room we are in, "Close chat" for anything else.
@@ -288,7 +303,7 @@ struct ChatListRow: View {
     /// A tap while a row's swipe is open shuts it; otherwise it opens the chat.
     private func tapped() {
         if isAnySwipeOpen {
-            withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) { onSwipeOpenChange(false) }
+            withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) { onSwipeOpenChange(nil) }
             return
         }
         openChat()
@@ -305,6 +320,77 @@ struct ChatListRow: View {
                 displayName: displayName
             ))
         }
+    }
+}
+
+// MARK: - Swipes
+
+extension ChatListRow {
+    /// Dragged to the right: Read while anything is unread (what a full swipe
+    /// does then), and Pin / Unpin.
+    var leadingActions: [ChatListSwipeAction] {
+        var actions: [ChatListSwipeAction] = []
+        if let onMarkRead {
+            actions.append(ChatListSwipeAction(
+                id: "read",
+                title: String(localized: "ChatsList.swipe.read", defaultValue: "Read"),
+                systemImage: "checkmark.message.fill",
+                tint: Color(.systemBlue),
+                action: onMarkRead
+            ))
+        }
+        let pinned = entry.pinned > 0
+        actions.append(ChatListSwipeAction(
+            id: "pin",
+            title: pinned
+                ? String(localized: "ChatsList.actions.unpin", defaultValue: "Unpin")
+                : String(localized: "ChatsList.actions.pin", defaultValue: "Pin"),
+            systemImage: pinned ? "pin.slash.fill" : "pin.fill",
+            tint: Color(.systemOrange),
+            action: { onPin(!pinned) }
+        ))
+        return actions
+    }
+
+    /// Dragged to the left: Close (what a full swipe does, as before) and
+    /// Mute, a menu of its spans, or Unmute. The self chat has neither.
+    var trailingActions: [ChatListSwipeAction] {
+        var actions: [ChatListSwipeAction] = []
+        if let onClose {
+            actions.append(ChatListSwipeAction(
+                id: "close",
+                title: item.closeLeavesRoom
+                    ? String(localized: "ChatsList.swipe.leave", defaultValue: "Leave")
+                    : String(localized: "ChatsList.swipe.close", defaultValue: "Close"),
+                systemImage: item.closeLeavesRoom ? "rectangle.portrait.and.arrow.right" : "xmark",
+                tint: SharedStyle.Colors.Status.red,
+                // A room we are in asks first: the row stays while the question is up.
+                removesRow: !item.closeLeavesRoom,
+                action: onClose
+            ))
+        }
+        if !item.isSelfChat {
+            if isMuted {
+                actions.append(ChatListSwipeAction(
+                    id: "mute",
+                    title: String(localized: "Chat.mute.unmute", defaultValue: "Unmute"),
+                    systemImage: "bell.fill",
+                    tint: Color(.systemIndigo),
+                    action: onUnmute
+                ))
+            } else {
+                actions.append(ChatListSwipeAction(
+                    id: "mute",
+                    title: String(localized: "Chat.mute.title", defaultValue: "Mute"),
+                    systemImage: "bell.slash.fill",
+                    tint: Color(.systemIndigo),
+                    choices: MuteChoice.all.map { choice in
+                        ChatListSwipeAction.Choice(id: choice.id, title: choice.title) { onMute(choice) }
+                    }
+                ))
+            }
+        }
+        return actions
     }
 }
 

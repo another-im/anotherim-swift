@@ -129,6 +129,9 @@ final class ChatViewModel: ObservableObject {
     private var isAtBottom = true
     private var initialDisplayName: String?
     private var roomChange: AnyCancellable?
+    /// A message the screen lands on when it opens, a search hit's (the
+    /// chat list's message search); 0 opens on the newest page. Taken once.
+    var landingTimestamp: Int64 = 0
 
     /// `entry` is the chat list's row when the screen was opened from it;
     /// a screen that only has the JID leaves it out and the row is read.
@@ -264,6 +267,10 @@ final class ChatViewModel: ObservableObject {
 
             await refreshBlocking()
             open()
+            if landingTimestamp > 0 {
+                goto(timestamp: landingTimestamp)
+                landingTimestamp = 0
+            }
             await refreshEntryIfNeeded()
             await reopenIfClosed()
             await refreshOMEMO()
@@ -433,6 +440,45 @@ final class ChatViewModel: ObservableObject {
                 guard inflight[.goto] == gen else { return }
                 finish(.goto)
                 setError(error, operation: "message.gotoReply")
+            }
+        }
+    }
+
+    /// Land on the message stored at `timestamp` (a search hit), the page
+    /// around it read with `message goto` when the window does not hold it.
+    func goto(timestamp: Int64) {
+        guard timestamp > 0 else { return }
+        if ChatScreenLayout.index(of: timestamp, in: messages) != nil {
+            announce(anchor: timestamp)
+            return
+        }
+        guard let api = try? appEnv.api() else { return }
+        // The jump is the newer instruction, so every other direction yields.
+        cancelAll()
+        let gen = begin(.goto)
+        let tag = self.tag(.goto)
+        inflightTasks[.goto] = Task { [weak self] in
+            guard let self else { return }
+            do {
+                let result = try await api.messageGoto(
+                    owner.rawValue, chat: chatJID, date: timestamp, limit: ChatViewModel.pageSize, tag: tag
+                )
+                guard inflight[.goto] == gen else { return }
+                finish(.goto)
+                let anchor = result.anchor
+                if anchor > 0, ChatScreenLayout.index(of: anchor, in: messages) == nil {
+                    // A goto slice may not reach the tail, so it is not claimed.
+                    messages = []
+                    synced = 0
+                    atTail = false
+                    olderExhausted = false
+                    apply(result.messages)
+                }
+                announce(anchor: anchor)
+            } catch {
+                guard inflight[.goto] == gen else { return }
+                finish(.goto)
+                setError(error, operation: "message.goto")
             }
         }
     }

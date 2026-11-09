@@ -94,6 +94,8 @@ enum XMPPEventKind: Equatable, Sendable {
     case presenceChanged(jid: String)
     case nickChanged(jid: String)
     case vcardUpdate
+    /// `vcard Changed {jid}`: a contact's profile we hold changed; `vcard fetch` reads it again.
+    case vcardChanged(jid: String)
     /// `avatar Update {jid, hash}`; `hash == ""` means removed.
     case avatarUpdate(jid: String, hash: String)
     case avatarProgress(message: String)
@@ -306,6 +308,7 @@ struct XMPPEvent: Equatable, Sendable {
         case ("presence", "Changed"): return .presenceChanged(jid: jid)
         case ("nick", "Changed"): return .nickChanged(jid: jid)
         case ("vcard", "Update"): return .vcardUpdate
+        case ("vcard", "Changed"): return .vcardChanged(jid: jid)
         case ("avatar", "Update"): return .avatarUpdate(jid: jid, hash: args["hash"].stringValue)
         case ("avatar", "Progress"): return .avatarProgress(message: args["message"].stringValue)
         case ("blocking", "Changed"): return .blockingChanged(args["list"].stringArray)

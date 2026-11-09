@@ -196,13 +196,13 @@ struct CertificatePromptSheet: View {
 
                 Section {
                     Button(role: certificate.changed ? .destructive : nil) {
-                        answer { try await env.trustPendingCertificate() }
+                        answer { try await env.trustPendingCertificate(certificate) }
                     } label: {
                         Text(String(localized: "Certificates.trust", defaultValue: "Trust this certificate"))
                     }
                     .disabled(busy)
                     Button {
-                        answer { try await env.ignorePendingCertificate() }
+                        answer { try await env.ignorePendingCertificate(certificate) }
                     } label: {
                         Text(String(localized: "Certificates.ignore", defaultValue: "Ignore for 7 days"))
                     }

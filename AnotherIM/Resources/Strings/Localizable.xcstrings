@@ -62,6 +62,39 @@
         }
       }
     },
+    "Chat.message.plaintext.message" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The message will not be end-to-end encrypted. Servers on its way can read it."
+          }
+        }
+      }
+    },
+    "Chat.message.plaintext.send" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Send Unencrypted"
+          }
+        }
+      }
+    },
+    "Chat.message.plaintext.title" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Send Without Encryption?"
+          }
+        }
+      }
+    },
     "Settings.Account.visibility" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {

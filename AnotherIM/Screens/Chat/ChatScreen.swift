@@ -302,7 +302,7 @@ private extension ChatScreen {
                     confirmDelete(message)
                 },
                 onPlaintextFallback: {
-                    viewModel.sendUnencrypted(message)
+                    confirmSendUnencrypted(message)
                 },
                 onCopy: {
                     viewModel.copyBody(message)
@@ -837,6 +837,15 @@ private extension ChatScreen {
                 ? String(localized: "Chat.message.delete.choice", defaultValue: "Delete for everyone retracts the message in this chat. Delete for me removes it from this device only.")
                 : String(localized: "Chat.message.delete.forMe.message", defaultValue: "The message will be removed from this device only. Others in the chat keep it.")
         ) {
+            // For me first and plain, for everyone below it in red: a
+            // mis-tap should not be the one that reaches everyone.
+            if canDeleteForMe {
+                Button {
+                    viewModel.deleteForMe(message)
+                } label: {
+                    Text(String(localized: "Chat.message.actions.deleteForMe", defaultValue: "Delete for Me"))
+                }
+            }
             if canRetract {
                 Button(role: .destructive) {
                     viewModel.retract(message)
@@ -844,15 +853,26 @@ private extension ChatScreen {
                     Text(String(localized: "Chat.message.actions.deleteForEveryone", defaultValue: "Delete for Everyone"))
                 }
             }
-            if canDeleteForMe {
-                Button(role: .destructive) {
-                    viewModel.deleteForMe(message)
-                } label: {
-                    Text(String(localized: "Chat.message.actions.deleteForMe", defaultValue: "Delete for Me"))
-                }
-            }
             Button(role: .cancel) {} label: {
                 Text(String(localized: .globalCancel))
+            }
+        }
+    }
+
+    /// A row OMEMO could not wrap goes out readable by the server only after a yes.
+    func confirmSendUnencrypted(_ message: TackyMessage) {
+        router.showAlert(
+            .alert,
+            title: String(localized: "Chat.message.plaintext.title", defaultValue: "Send Without Encryption?"),
+            subtitle: String(localized: "Chat.message.plaintext.message", defaultValue: "The message will not be end-to-end encrypted. Servers on its way can read it.")
+        ) {
+            Button(role: .cancel) {} label: {
+                Text(String(localized: .globalCancel))
+            }
+            Button(role: .destructive) {
+                viewModel.sendUnencrypted(message)
+            } label: {
+                Text(String(localized: "Chat.message.plaintext.send", defaultValue: "Send Unencrypted"))
             }
         }
     }

@@ -667,7 +667,13 @@ extension TackyAPI {
         await backend.tell(TackyWire.Message.markOwnRead(acc: acc, chat: chat, timestamp: timestamp))
     }
 
-    /// The XEP-0333 `displayed` marker (and XEP-0490 for the other devices); 1:1 only.
+    /// Our read watermark in a chat (`message own_read`); 0 when none is kept.
+    func messageOwnRead(_ acc: String, chat: String) async throws -> Int64 {
+        try await backend.call(TackyWire.Message.ownRead(acc: acc, chat: chat)).timestamp ?? 0
+    }
+
+    /// The XEP-0333 `displayed` marker to the peer in a 1:1 (and the XEP-0490
+    /// read point for our other devices); in a room only the XEP-0490 read point.
     func messageMarkDisplayed(_ acc: String, chat: String, timestamp: Int64) async {
         await backend.tell(TackyWire.Message.markDisplayed(acc: acc, chat: chat, timestamp: timestamp))
     }

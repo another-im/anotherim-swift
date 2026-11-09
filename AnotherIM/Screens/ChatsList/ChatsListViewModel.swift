@@ -102,6 +102,10 @@ final class ChatsListViewModel: ObservableObject {
     /// What a custom folder shows, as `tags match` answered (`ChatListItem.id`s);
     /// only the active one is asked, after every burst while it is up.
     private var folderMatches: [String: Set<String>] = [:]
+    /// Each custom folder's filter as last taken, so a `tags Changed` that
+    /// only moved the active folder (our own `tags select` coming back)
+    /// keeps the matches it did not change.
+    private var folderFilters: [String: TackyTypes.TagFilter] = [:]
     private var folderMatchTask: Task<Void, Never>?
     private var messageSearchTask: Task<Void, Never>?
 
@@ -240,14 +244,13 @@ final class ChatsListViewModel: ObservableObject {
     /// message as if the chat had been read to its end (`ChatViewModel`'s
     /// `markReadIfReading`); the backend's row brings the count down.
     func markRead(_ item: ChatListItem) async {
-        guard item.entry.unread > 0, !isBlocked(item), let api = try? appEnv.api() else { return }
-        let timestamp = item.entry.lastMessage?.timestamp ?? item.entry.lastActivity
-        guard timestamp > 0 else { return }
+        // A message's stamp only (as web): `mark_displayed` finds no row at
+        // a bare activity stamp and would send nothing.
+        guard item.entry.unread > 0, !isBlocked(item), let timestamp = item.entry.lastMessage?.timestamp, timestamp > 0,
+              let api = try? appEnv.api() else { return }
         await api.messageMarkOwnRead(item.owner.rawValue, chat: item.entry.jid, timestamp: timestamp)
-        // XEP-0333 displayed markers are a 1:1 thing: a room gets none (as web).
-        if !item.entry.isRoom {
-            await api.messageMarkDisplayed(item.owner.rawValue, chat: item.entry.jid, timestamp: timestamp)
-        }
+        // The peer's XEP-0333 marker in a 1:1, the XEP-0490 read point in a room.
+        await api.messageMarkDisplayed(item.owner.rawValue, chat: item.entry.jid, timestamp: timestamp)
         ChatNotificationWithdrawal.withdraw(account: item.owner, chat: item.entry.bareJID)
     }
 
@@ -875,27 +878,35 @@ private extension ChatsListViewModel {
         if activeFolderID != id {
             activeFolderID = id
         }
-        let ids = Set(list.map(\.id))
-        folderMatches = filtersChanged ? [:] : folderMatches.filter { ids.contains($0.key) }
+        let filters = Dictionary(tags.map { ($0.id, $0.filter) }, uniquingKeysWith: { _, last in last })
+        folderMatches = folderMatches.filter { id, _ in
+            guard let filter = filters[id] else { return false }
+            return !filtersChanged || folderFilters[id] == filter
+        }
+        folderFilters = filters
         applyFilter()
         scheduleFolderMatch(delay: .zero)
     }
 
-    /// Ask `tags match` for the active folder when it is one of the user's,
-    /// once a burst has settled; the built-in three are judged here.
+    /// Ask `tags match` for every folder of the user's, the active one
+    /// first, once a burst has settled: each chip counts its unread chats,
+    /// not only the drawn one's. The built-in three are judged here.
     func scheduleFolderMatch(delay: Duration = .milliseconds(250)) {
-        guard let folder = folders.first(where: { $0.id == activeFolderID }), !folder.builtin else { return }
+        let custom = folders.filter { !$0.builtin }.sorted { first, _ in first.id == activeFolderID }
+        guard !custom.isEmpty else { return }
         folderMatchTask?.cancel()
         folderMatchTask = Task { [weak self] in
             if delay > .zero {
                 try? await Task.sleep(for: delay)
             }
-            guard let self, !Task.isCancelled, let api = try? appEnv.api() else { return }
-            guard let found = try? await api.tagsMatch(folder.id), !Task.isCancelled else { return }
-            let ids = Set(found.map { "\($0.acc)|\($0.jid)" })
-            guard folderMatches[folder.id] != ids else { return }
-            folderMatches[folder.id] = ids
-            applyFilter()
+            for folder in custom {
+                guard let self, !Task.isCancelled, let api = try? appEnv.api() else { return }
+                guard let found = try? await api.tagsMatch(folder.id), !Task.isCancelled else { continue }
+                let ids = Set(found.map { "\($0.acc)|\($0.jid)" })
+                guard folderMatches[folder.id] != ids else { continue }
+                folderMatches[folder.id] = ids
+                applyFilter()
+            }
         }
     }
 }
@@ -930,7 +941,10 @@ private extension ChatsListViewModel {
                 owner.rawValue, chat: nil, query: query, limit: ChatListMessageHit.pageSize, tag: "chatlist/search"
             ) else { continue }
             guard !Task.isCancelled else { return }
-            for (message, jid) in zip(page.messages, page.chatJIDs) where !jid.isEmpty && !isBlocked(ChatEntry.stripJoin(jid), owner: owner) {
+            // A room's private chat (`room@host/nick`, the one chat JID with a
+            // resource) has no screen a bare JID opens, so it is not offered.
+            for (message, jid) in zip(page.messages, page.chatJIDs)
+            where !jid.isEmpty && !ChatEntry.stripJoin(jid).contains("/") && !isBlocked(ChatEntry.stripJoin(jid), owner: owner) {
                 hits.append(ChatListMessageHit(owner: owner, chatJID: jid, message: message))
             }
         }

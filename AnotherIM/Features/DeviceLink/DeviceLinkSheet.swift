@@ -2,6 +2,7 @@ import CoreImage
 import CoreImage.CIFilterBuiltins
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 /// "Link a device" on the account page (porting guide A1, `DeviceLink.cpp`):
 /// asks `account link_device {acc}` -- a request that takes as long as a
@@ -127,7 +128,12 @@ struct DeviceLinkSheet: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             Button {
-                UIPasteboard.general.string = uri
+                // A sign-in link is a credential: this device only (no
+                // Universal Clipboard), and gone from the pasteboard in two minutes.
+                UIPasteboard.general.setItems(
+                    [[UTType.utf8PlainText.identifier: uri]],
+                    options: [.localOnly: true, .expirationDate: Date(timeIntervalSinceNow: 120)]
+                )
                 model.copied = true
             } label: {
                 Label(

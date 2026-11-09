@@ -38,12 +38,23 @@ struct RootScreen: View {
                 CallOverlay(calls: calls)
             }
         }
+        // Never over the lock screen: a store a background wake opened can
+        // connect while the PIN screen is up, and the question (trust, or
+        // ignore for a week) is the person's after the PIN. It stays queued.
         .sheet(item: Binding(
-            get: { env.pendingCertificate },
-            set: { if $0 == nil { env.dismissPendingCertificate() } }
+            get: { showsCertificatePrompt ? env.pendingCertificate : nil },
+            set: { if $0 == nil, showsCertificatePrompt { env.dismissPendingCertificate() } }
         )) { certificate in
             CertificatePromptSheet(certificate: certificate)
                 .environmentObject(env)
+        }
+    }
+
+    /// The welcome card (a sign-in's server) and the tabs ask about a certificate; the PIN screens do not.
+    private var showsCertificatePrompt: Bool {
+        switch env.rootState {
+        case .welcome, .main: true
+        default: false
         }
     }
 

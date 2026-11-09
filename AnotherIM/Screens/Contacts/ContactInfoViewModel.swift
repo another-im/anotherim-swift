@@ -438,6 +438,11 @@ private extension ContactInfoViewModel {
                 await fetchVCardIfNeeded(runtime: runtime, generation: generation)
             }
 
+        case .vcardChanged(let jidText):
+            guard (try? BareJID(jidText)) == peerJID else { return }
+            vCardFetched = false
+            await fetchVCardIfNeeded(runtime: runtime, generation: generation)
+
         case .blockingChanged(let list):
             blockingSupported = true
             applyBlocking(list)

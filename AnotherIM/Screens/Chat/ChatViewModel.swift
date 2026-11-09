@@ -882,22 +882,27 @@ final class ChatViewModel: ObservableObject {
     /// Move the read point to the newest row whenever the chat is being
     /// read: visible, the app active, the list at its newest row. Forward
     /// only, never at or below the last one sent. `mark_displayed` is the
-    /// wire half, 1:1 only (XEP-0333). The chat's delivered notifications
-    /// are withdrawn by the list model on `message OwnRead`.
+    /// wire half: XEP-0333's marker to the peer in a 1:1, the XEP-0490 read
+    /// point in a room (as web's `chatMarkRead`), so other clients see the
+    /// room read too. libtacky does not hold back a repeated 1:1 marker, so
+    /// the first mark after the window opened asks for the stored watermark
+    /// and sends nothing for a chat already read that far: opening a read
+    /// chat again does not tell the peer again. The chat's delivered
+    /// notifications are withdrawn by the list model on `message OwnRead`.
     func markReadIfReading() {
         guard isVisible, isAppActive, isAtBottom, atTail, !isBlocked else { return }
         let timestamp = newestTimestamp
         guard timestamp > 0, timestamp > markedRead, let api = try? appEnv.api() else { return }
+        let checksStored = markedRead == 0
         markedRead = timestamp
         let acc = owner.rawValue
         let chat = chatJID
-        // XEP-0333 displayed markers are a 1:1 thing: a room gets none (as web).
-        let sendsDisplayed = !isGroupChat
         Task {
-            await api.messageMarkOwnRead(acc, chat: chat, timestamp: timestamp)
-            if sendsDisplayed {
-                await api.messageMarkDisplayed(acc, chat: chat, timestamp: timestamp)
+            if checksStored, let stored = try? await api.messageOwnRead(acc, chat: chat), stored >= timestamp {
+                return
             }
+            await api.messageMarkOwnRead(acc, chat: chat, timestamp: timestamp)
+            await api.messageMarkDisplayed(acc, chat: chat, timestamp: timestamp)
         }
         // Notifications name the chat by its bare JID (a room's without `?join`), as the list withdraws them.
         ChatNotificationWithdrawal.withdraw(account: owner, chat: peer.rawValue)
@@ -920,8 +925,10 @@ final class ChatViewModel: ObservableObject {
         updateTypingState(text)
     }
 
-    /// XEP-0085: `composing` on a keystroke, `paused` after 3 s quiet,
-    /// `active` on an emptied field; the backend gates by `send_chat_states`.
+    /// XEP-0085: `composing` on the first keystroke and not again while the
+    /// words keep coming (§5.6; libtacky sends a stanza per call), `paused`
+    /// after 3 s quiet (a keystroke after it composes again), `active` on an
+    /// emptied field; the backend gates by `send_chat_states`.
     private func updateTypingState(_ text: String) {
         typingTask?.cancel()
         typingTask = nil
@@ -936,11 +943,14 @@ final class ChatViewModel: ObservableObject {
             }
             return
         }
-        composingSent = true
-        Task { await api.messageChatState(acc, chat: chat, state: "composing") }
+        if !composingSent {
+            composingSent = true
+            Task { await api.messageChatState(acc, chat: chat, state: "composing") }
+        }
         typingTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(3))
-            guard !Task.isCancelled, self != nil else { return }
+            guard !Task.isCancelled, let self else { return }
+            composingSent = false
             await api.messageChatState(acc, chat: chat, state: "paused")
         }
     }
@@ -1245,8 +1255,11 @@ final class ChatViewModel: ObservableObject {
         return !message.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
+    /// In a room a retraction names the room's stanza-id, which our own row
+    /// has only once the room's echo came back; before that libtacky refuses it.
     func canRetract(_ message: TackyMessage) -> Bool {
         !isBlocked && message.isOutgoing && !message.retracted && message.call == nil
+            && (!isGroupChat || !message.serverID.isEmpty)
     }
 
     /// Any row the backend gave an id, a call's and a tombstone's too.

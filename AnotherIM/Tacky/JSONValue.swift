@@ -80,7 +80,9 @@ extension JSONValue {
         case .string(let value):
             let trimmed = value.trimmingCharacters(in: .whitespaces)
             if let parsed = Int(trimmed) { return parsed }
-            if let parsed = Double(trimmed), parsed.isFinite { return Int(parsed) }
+            // Out of range a conversion traps, and a number can come from a
+            // peer (a file share's size): one too big is none.
+            if let parsed = Double(trimmed), parsed.isFinite, parsed.magnitude < 0x1p63 { return Int(parsed) }
             return nil
 
         case .bool(let value): return value ? 1 : 0
@@ -91,13 +93,16 @@ extension JSONValue {
     var int64: Int64? {
         switch self {
         case .number(let value):
-            guard value.isFinite else { return nil }
+            // Out of range a conversion traps, and a number can come from a
+            // peer (a file share's `size`, which libtacky checks only for
+            // digits): one too big is none.
+            guard value.isFinite, value.magnitude < 0x1p63 else { return nil }
             return Int64(value)
 
         case .string(let value):
             let trimmed = value.trimmingCharacters(in: .whitespaces)
             if let parsed = Int64(trimmed) { return parsed }
-            if let parsed = Double(trimmed), parsed.isFinite { return Int64(parsed) }
+            if let parsed = Double(trimmed), parsed.isFinite, parsed.magnitude < 0x1p63 { return Int64(parsed) }
             return nil
 
         case .bool(let value): return value ? 1 : 0

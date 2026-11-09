@@ -194,11 +194,12 @@ final class ChatListFoldersTests: XCTestCase {
         XCTAssertEqual(read.args["timestamp"].int64Value, 300)
         XCTAssertEqual(transport.calls("message", "mark_displayed").last?.args["timestamp"].int64Value, 300)
 
-        // A room gets the read point and no displayed marker.
+        // A room gets `mark_displayed` too: libtacky sends it no marker,
+        // only the XEP-0490 read point other clients read (as web).
         transport.clear()
         await model.markRead(try XCTUnwrap(rows.first { $0.entry.isRoom }))
         XCTAssertEqual(transport.calls("message", "mark_own_read").last?.args["chat"].stringValue, "team@conference.example.org?join")
-        XCTAssertTrue(transport.calls("message", "mark_displayed").isEmpty)
+        XCTAssertEqual(transport.calls("message", "mark_displayed").last?.args["timestamp"].int64Value, 200)
     }
 
     func testNothingUnreadSendsNoRead() async throws {

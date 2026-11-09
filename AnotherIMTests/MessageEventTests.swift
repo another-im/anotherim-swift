@@ -31,4 +31,9 @@ final class MessageEventTests: XCTestCase {
             .messageDeleted(jid: "ann@example.org", ids: ["r1", "r2"])
         )
     }
+
+    func testAContactsChangedCardNamesThem() {
+        let event = TackyEvent(module: "vcard", name: "Changed", args: ["acc": "me@example.org", "jid": "ann@example.org"])
+        XCTAssertEqual(XMPPEvent(event).kind, .vcardChanged(jid: "ann@example.org"))
+    }
 }

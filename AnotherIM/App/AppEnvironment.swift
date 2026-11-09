@@ -1463,9 +1463,11 @@ extension AppEnvironment {
         }
     }
 
-    /// "Trust this certificate": pin exactly the pending one for its host.
-    func trustPendingCertificate() async throws {
-        guard let certificate = pendingCertificate else { return }
+    /// "Trust this certificate": pin exactly the one shown, and only while it
+    /// is still the pending one (a changed certificate for the same host
+    /// replaces it, and the person read the first).
+    func trustPendingCertificate(_ shown: UntrustedCertificate) async throws {
+        guard let certificate = pendingCertificate, certificate == shown else { return }
         if certificate.scope == .app {
             try await api().settingTrustCertificate(host: certificate.host, sha256: certificate.sha256)
         } else {
@@ -1476,8 +1478,8 @@ extension AppEnvironment {
     }
 
     /// "Ignore for 7 days": the certificate shown, on the pending host, for a week.
-    func ignorePendingCertificate() async throws {
-        guard let certificate = pendingCertificate else { return }
+    func ignorePendingCertificate(_ shown: UntrustedCertificate) async throws {
+        guard let certificate = pendingCertificate, certificate == shown else { return }
         if certificate.scope == .app {
             _ = try await api().settingIgnoreCertificateErrors(host: certificate.host, sha256: certificate.sha256)
         } else {

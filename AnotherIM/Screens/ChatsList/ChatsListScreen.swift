@@ -156,7 +156,7 @@ struct ChatsListScreen: View {
                             Task<Void, Never> { await viewModel.unblock(item) }
                         },
                         onClose: item.isClosable ? { close(item) } : nil,
-                        onMarkRead: item.entry.unread > 0 ? {
+                        onMarkRead: item.entry.unread > 0 && item.entry.lastMessage != nil ? {
                             Task<Void, Never> { await viewModel.markRead(item) }
                         } : nil,
                         swipeOpenEdge: swipedRow?.rowID == item.id ? swipedRow?.edge : nil,

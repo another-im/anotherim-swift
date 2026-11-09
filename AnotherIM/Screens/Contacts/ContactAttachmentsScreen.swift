@@ -166,7 +166,11 @@ private extension ContactAttachmentsScreen {
                         Section {
                             ForEach(section.items) { item in
                                 Button {
-                                    if let url = URL(string: item.link) {
+                                    // A link a peer sent: only the schemes libtacky
+                                    // draws as links open, never tel:, sms: or an app's.
+                                    if let url = URL(string: item.link),
+                                       let scheme = url.scheme?.lowercased(),
+                                       ["http", "https", "mailto", "xmpp", "geo"].contains(scheme) {
                                         openURL(url)
                                     }
                                 } label: {

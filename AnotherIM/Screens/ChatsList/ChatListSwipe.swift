@@ -161,6 +161,7 @@ struct ChatListSwipeRow<Content: View>: View {
             }
         }
         .frame(width: travel, alignment: edge == .leading ? .leading : .trailing)
+        .background(SharedStyle.Colors.Background.light)
         .clipped()
         .animation(.snappy(duration: 0.18), value: armed)
     }
@@ -179,7 +180,14 @@ struct ChatListSwipeRow<Content: View>: View {
         .frame(width: ChatListSwipe.actionWidth)
         // Armed, the label stays by the row it is pulled from.
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: armed ? (edge == .leading ? .trailing : .leading) : .center)
-        .background(action.tint)
+        // The app's rounded tiles in its own palette (the user: the
+        // system's full-height blocks were not our style), on the row's
+        // background.
+        .background {
+            RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default, style: .continuous)
+                .fill(action.tint)
+                .padding(SharedStyle.Spacing.small)
+        }
         .contentShape(Rectangle())
 
         // The buttons are for the eye and the finger; VoiceOver has the

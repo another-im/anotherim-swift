@@ -458,8 +458,12 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
         raw["moderated_by"].stringValue
     }
 
+    /// The moderator's reason: as the live `Retracted` put it on the row, or
+    /// as libtacky keeps it on the tombstone since 1.2.6 (`retract_reason`),
+    /// so it is still there after a reload or a catch-up.
     var moderationReason: String {
-        raw["moderation_reason"].stringValue
+        let live = raw["moderation_reason"].stringValue
+        return live.isEmpty ? raw["retract_reason"].stringValue : live
     }
 
     /// Every field a row is drawn from, but not the wire trees (`raw`,

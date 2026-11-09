@@ -1018,7 +1018,14 @@ struct TackyService: Equatable, Sendable, Identifiable {
     let category: String
     let type: String
     let features: [String]
-    let identities: [(category: String, type: String, name: String)]
+    let identities: [Identity]
+
+    /// One `category/type/name` identity from the service's disco#info.
+    struct Identity: Equatable, Sendable {
+        let category: String
+        let type: String
+        let name: String
+    }
 
     var id: String { jid }
 
@@ -1029,7 +1036,7 @@ struct TackyService: Equatable, Sendable, Identifiable {
         type = value["type"].stringValue
         features = value["features"].stringArray
         identities = value["identities"].arrayValue.map {
-            ($0["category"].stringValue, $0["type"].stringValue, $0["name"].stringValue)
+            Identity(category: $0["category"].stringValue, type: $0["type"].stringValue, name: $0["name"].stringValue)
         }
     }
 

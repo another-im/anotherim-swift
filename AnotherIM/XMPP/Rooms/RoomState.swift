@@ -231,24 +231,10 @@ struct RoomState: Equatable, Sendable {
             }
 
         case .kicked(_, let nick, let actor, let reason):
-            if nick == me.nick, !nick.isEmpty {
-                exit = .kicked(actor: actor, reason: reason)
-                leaveRoom()
-            } else {
-                occupants[nick] = nil
-                typing[nick] = nil
-            }
+            applyRemoval(nick: nick, exit: .kicked(actor: actor, reason: reason))
 
         case .banned(_, let nick, let actor, let reason):
-            if nick == me.nick, !nick.isEmpty {
-                exit = .banned(actor: actor, reason: reason)
-                leaveRoom()
-            } else {
-                occupants[nick] = nil
-                typing[nick] = nil
-                if members != nil { stale.insert(.members) }
-                if outcasts != nil { stale.insert(.outcasts) }
-            }
+            applyRemoval(nick: nick, exit: .banned(actor: actor, reason: reason))
 
         case .affiliationChanged(_, let target, let affiliation):
             applyAffiliation(target: target, affiliation: affiliation, nick: nil)
@@ -307,6 +293,21 @@ struct RoomState: Equatable, Sendable {
             omemo?.unreachable = unreachable
         }
         return self != before
+    }
+
+    /// A kick or a ban: our own ends the stay, anyone else's just leaves the
+    /// list; a ban also makes the member and outcast lists stale.
+    private mutating func applyRemoval(nick: String, exit removal: RoomExit) {
+        if nick == me.nick, !nick.isEmpty {
+            exit = removal
+            leaveRoom()
+            return
+        }
+        occupants[nick] = nil
+        typing[nick] = nil
+        guard case .banned = removal else { return }
+        if members != nil { stale.insert(.members) }
+        if outcasts != nil { stale.insert(.outcasts) }
     }
 
     /// Fold a `groupcall` event about this room (or a call started from it).

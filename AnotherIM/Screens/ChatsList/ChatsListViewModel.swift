@@ -1,3 +1,7 @@
+// The view model's extensions read its private state; splitting them over files
+// would make that state module-internal for the sake of a line count.
+// swiftlint:disable file_length
+
 import Foundation
 import SwiftUI
 @preconcurrency import UserNotifications

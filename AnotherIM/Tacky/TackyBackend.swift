@@ -235,8 +235,10 @@ actor TackyBackend {
             guard let token = parts.count > 1 ? parts[1].int : nil else { return }
             let message = parts.count > 2 ? (parts[2].string ?? parts[2].serialized()) : "error"
             if let request = pending[token] {
-                logger.log("[tacky]", .warn, "request failed",
-                           ["module": request.module, "method": request.method, "error": message])
+                logger.log(
+                    "[tacky]", .warn, "request failed",
+                    ["module": request.module, "method": request.method, "error": message]
+                )
             }
             resolve(token, .failure(TackyError.backend(message)))
 

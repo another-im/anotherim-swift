@@ -16,7 +16,6 @@ import Foundation
 ///
 /// One call at a time (`CXProviderConfiguration.maximumCallGroups = 1`): a
 /// second `Incoming` is refused as busy.
-// swiftlint:disable:next type_body_length
 @MainActor
 final class CallsModel: ObservableObject {
     /// A VoIP push reported to CallKit before the backend saw the call;
@@ -388,9 +387,11 @@ final class CallsModel: ObservableObject {
         let enabled = isGroupCallSpeakerOn
         Task { [rtc] in _ = await rtc.setSpeaker(enabled) }
     }
+}
 
-    // MARK: - In-call controls
+// MARK: - In-call controls
 
+extension CallsModel {
     func toggleMute() {
         guard var call = activeCall, call.isLive else { return }
         call.isMuted.toggle()

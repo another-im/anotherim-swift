@@ -129,15 +129,21 @@ private struct GroupCallControls: View {
 
     var body: some View {
         HStack(spacing: SharedStyle.Spacing.big) {
-            control(calls.isGroupCallMuted ? "mic.slash.fill" : "mic.fill",
-                    calls.isGroupCallMuted ? String(localized: "Rooms.call.unmute", defaultValue: "Unmute") : String(localized: "Rooms.call.mute", defaultValue: "Mute"),
-                    action: calls.toggleGroupCallMute)
-            control(calls.isGroupCallSpeakerOn ? "speaker.wave.3.fill" : "speaker.fill",
-                    String(localized: "Rooms.call.speaker", defaultValue: "Speaker"),
-                    action: calls.toggleGroupCallSpeaker)
-            control(videoOn ? "video.fill" : "video.slash.fill",
-                    String(localized: "Rooms.call.camera", defaultValue: "Camera"),
-                    action: onVideo)
+            control(
+                calls.isGroupCallMuted ? "mic.slash.fill" : "mic.fill",
+                calls.isGroupCallMuted ? String(localized: "Rooms.call.unmute", defaultValue: "Unmute") : String(localized: "Rooms.call.mute", defaultValue: "Mute"),
+                action: calls.toggleGroupCallMute
+            )
+            control(
+                calls.isGroupCallSpeakerOn ? "speaker.wave.3.fill" : "speaker.fill",
+                String(localized: "Rooms.call.speaker", defaultValue: "Speaker"),
+                action: calls.toggleGroupCallSpeaker
+            )
+            control(
+                videoOn ? "video.fill" : "video.slash.fill",
+                String(localized: "Rooms.call.camera", defaultValue: "Camera"),
+                action: onVideo
+            )
             Button(action: onLeave) {
                 Image(systemName: "phone.down.fill")
                     .font(.title2)

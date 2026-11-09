@@ -49,10 +49,17 @@ final class RoomAuthorsModel: ObservableObject {
     }
 
     /// `#rrggbb` (or `rrggbb`) as red, green, blue in 0...1; `nil` for anything else.
-    nonisolated static func rgb(hex: String) -> (red: Double, green: Double, blue: Double)? {
+    nonisolated static func rgb(hex: String) -> RGB? {
         let digits = hex.hasPrefix("#") ? String(hex.dropFirst()) : hex
         guard digits.count == 6, digits.allSatisfy(\.isHexDigit), let value = UInt32(digits, radix: 16) else { return nil }
-        return (Double((value >> 16) & 0xFF) / 255, Double((value >> 8) & 0xFF) / 255, Double(value & 0xFF) / 255)
+        return RGB(red: Double((value >> 16) & 0xFF) / 255, green: Double((value >> 8) & 0xFF) / 255, blue: Double(value & 0xFF) / 255)
+    }
+
+    /// A colour's channels, each in 0...1.
+    struct RGB: Equatable, Sendable {
+        let red: Double
+        let green: Double
+        let blue: Double
     }
 
     func realJID(forNick nick: String) -> BareJID? {
@@ -441,9 +448,11 @@ final class RoomViewModel: ObservableObject {
             return RoomJoinError(text).message
         }
     }
+}
 
-    // MARK: Actions (§3)
+// MARK: Actions (§3)
 
+extension RoomViewModel {
     func perform(_ action: OccupantAction, nick: String, jid: String, reason: String? = nil) async {
         await run { try await $0.perform(action, nick: nick, jid: jid, reason: reason) }
     }

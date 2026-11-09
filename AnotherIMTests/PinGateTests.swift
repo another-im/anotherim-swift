@@ -496,7 +496,11 @@ final class TieredPinGateTests: XCTestCase {
         XCTAssertEqual(transport.calls("storage", "lock").count, 1)
         XCTAssertEqual(env.rootState, .locked)
     }
+}
 
+// MARK: - Setting up the passcode and leaving the app
+
+extension TieredPinGateTests {
     func testThePinSetupSplitsTheNewStoreAndBindsBothTiers() async throws {
         let store = TieredStore(status: "plaintext", split: false)
         let presence = FakePresence()
@@ -644,8 +648,8 @@ final class TieredPinGateTests: XCTestCase {
     func testTheMessagesCloseWhileAwayAndOpenAgainWithoutAPrompt() async throws {
         let store = TieredStore(status: "locked", split: true)
         let presence = FakePresence()
-        let k2 = Data(repeating: 0x42, count: 32)
-        presence.key = k2
+        let mainKey = Data(repeating: 0x42, count: 32)
+        presence.key = mainKey
         let (env, transport) = environment(store, presence)
         await env.bootstrap()
         let opened = await env.unlockWithDevice()
@@ -666,7 +670,7 @@ final class TieredPinGateTests: XCTestCase {
         XCTAssertEqual(env.rootState, rootBefore)
         XCTAssertEqual(env.clientScopeRevision, before, "nothing is rebuilt: the open chat stays open")
         XCTAssertEqual(presence.prompts, [.deviceOwnerAuthentication], "no second sheet")
-        XCTAssertEqual(transport.last("storage", "unlock")?.args, ["mainKey": base64(k2)])
+        XCTAssertEqual(transport.last("storage", "unlock")?.args, ["mainKey": base64(mainKey)])
         XCTAssertEqual(store.status, "unlocked")
         XCTAssertTrue(env.pinGatePassed)
     }

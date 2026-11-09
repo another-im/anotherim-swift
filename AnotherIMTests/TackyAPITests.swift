@@ -64,8 +64,8 @@ final class TackyAPITests: XCTestCase {
         XCTAssertEqual(
             transport.last("http", "upload")?.args,
             ["id": "ios-1", "url": "https://up.example/s", "path": "/tmp/plain", "type": "image/png",
-             "headers": ["Authorization": "Bearer x"], "acc": "ann@example.org"]
-        )
+                "headers": ["Authorization": "Bearer x"], "acc": "ann@example.org"]
+                )
 
         let down = try await api.httpDownload(
             id: "ios-2", url: "https://up.example/g", path: "/tmp/x", maxBytes: 0, acc: "ann@example.org", automatic: true
@@ -220,9 +220,11 @@ final class TackyAPITests: XCTestCase {
         XCTAssertEqual(drafts["reed@example.org"]?.stamp, "2026-09-25T10:00:00Z")
         XCTAssertEqual(transport.last("chats", "drafts")?.args, ["acc": "ann@example.org"])
     }
+}
 
-    // MARK: - Storage
+// MARK: - Storage
 
+extension TackyAPITests {
     func testStorageUnlockWithPinSendsTheDeviceKeyAsBase64() async throws {
         let (api, transport) = try await makeAPI()
         transport.answerRequests { _ in .null }
@@ -387,9 +389,9 @@ final class TackyAPITests: XCTestCase {
         XCTAssertEqual(
             apns.args,
             ["acc": "ann@example.org", "serviceJid": "push.another.im", "node": "a1b2",
-             "options": ["apushEncryptionPublicKey": "KEY=", "pushModule": .string(AppPushConfiguration.pushModule),
-                         "apushRead": "1"]]
-        )
+                "options": ["apushEncryptionPublicKey": "KEY=", "pushModule": .string(AppPushConfiguration.pushModule),
+                "apushRead": "1"]]
+                )
         XCTAssertTrue(apns.args["options"]["apushCalls"].isNull, "the APNs token takes messages only")
 
         let pushKit = try XCTUnwrap(frames.last)
@@ -397,9 +399,9 @@ final class TackyAPITests: XCTestCase {
         XCTAssertEqual(
             pushKit.args,
             ["acc": "ann@example.org", "serviceJid": "push.another.im", "node": "c3d4",
-             "options": ["apushEncryptionPublicKey": "KEY=", "pushModule": .string(AppPushConfiguration.voipPushModule),
-                         "apushCalls": "only"]]
-        )
+                "options": ["apushEncryptionPublicKey": "KEY=", "pushModule": .string(AppPushConfiguration.voipPushModule),
+                "apushCalls": "only"]]
+                )
 
         // A module has one APNs topic and one delivery class, so the two
         // tokens never share one; the PushKit token's is the `voip` module,

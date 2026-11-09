@@ -183,7 +183,7 @@ struct ContactsListScreen: View {
 }
 
 private struct ContactListRowItem: Identifiable {
-    struct ID: Hashable {
+    struct RowID: Hashable {
         let owner: BareJID
         let jid: BareJID
     }
@@ -192,7 +192,7 @@ private struct ContactListRowItem: Identifiable {
     let jid: BareJID
     let item: RosterContactSnapshot?
 
-    var id: ID {
-        ID(owner: owner, jid: jid)
+    var id: RowID {
+        RowID(owner: owner, jid: jid)
     }
 }

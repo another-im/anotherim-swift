@@ -54,7 +54,7 @@ final class ScrollEngineLayout: UICollectionViewLayout {
     /// The size the rows were last laid out in, for a bounds change.
     private var laidOutSize: CGSize = .zero
 
-    override class var layoutAttributesClass: AnyClass { ScrollEngineLayoutAttributes.self }
+    override static var layoutAttributesClass: AnyClass { ScrollEngineLayoutAttributes.self }
 
     var viewport: ScrollEngineViewport {
         guard let collectionView else { return ScrollEngineViewport(offsetY: 0, height: 0, insetTop: 0, insetBottom: 0) }

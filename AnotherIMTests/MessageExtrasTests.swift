@@ -28,7 +28,7 @@ final class MessageExtrasTests: XCTestCase {
         transport.answerRequests { frame in
             switch frame.method {
             case "revisions": return [["kind": "original", "body": "helo", "encryption": "", "timestamp": 1, "attachments": []],
-                                      ["kind": "edit", "body": "hello", "encryption": "", "timestamp": 2, "attachments": []]]
+                ["kind": "edit", "body": "hello", "encryption": "", "timestamp": 2, "attachments": []]]
 
             case "last_activity": return ["seconds": 90, "status": "bye"]
             default: return ""
@@ -58,7 +58,7 @@ final class MessageExtrasTests: XCTestCase {
     func testAFileIsCaptionedAndASticker() {
         func media(kind: String) -> TackyMessage {
             TackyMessage(["timestamp": 1, "is_outgoing": true,
-                          "content": ["type": "media", "caption": "", "attachments": [["url": "https://x/a", "kind": .string(kind)]]]])
+                "content": ["type": "media", "caption": "", "attachments": [["url": "https://x/a", "kind": .string(kind)]]]])
         }
         XCTAssertTrue(media(kind: "").isCaptioned)
         XCTAssertFalse(media(kind: "sticker").isCaptioned)

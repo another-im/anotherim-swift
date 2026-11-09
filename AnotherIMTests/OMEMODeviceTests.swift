@@ -7,7 +7,7 @@ import XCTest
 final class OMEMODeviceTests: XCTestCase {
     private func row(_ trust: String, fingerprint: String, pending: String = "") -> OmemoTrustRow {
         OmemoTrustRow(["device": 424_242, "trust": .string(trust), "active": true,
-                       "fingerprint": .string(fingerprint), "pending": .string(pending)])
+            "fingerprint": .string(fingerprint), "pending": .string(pending)])
     }
 
     func testAKeylessDeviceIsNotOfferedTrust() {

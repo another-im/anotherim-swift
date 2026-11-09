@@ -331,9 +331,11 @@ final class XMPPRuntimeTests: XCTestCase {
         }
         XCTAssertEqual(transport.sentMethods, ["account exists", "account add", "account enable", "account remove"])
     }
+}
 
-    // MARK: - state(for:)
+// MARK: - state(for:)
 
+extension XMPPRuntimeTests {
     func testStateFollowsConnStateEvents() async throws {
         let (runtime, transport) = try await makeRuntime()
         let account = jid

@@ -308,29 +308,31 @@ private extension AccountSettingsScreen {
                         iconName: "document.on.document",
                         title: String(localized: .settingsProfileCopyJidConfirmation)
                     ))
-                }
-            ) {
-                SharedEditableAvatarView(
-                    iconType: avatars.iconType(for: account.bareJID, account: account.bareJID),
-                    hasAvatar: avatars.hasAvatar(for: account.bareJID, account: account.bareJID),
-                    isEnabled: viewModel.canEditProfile,
-                    isUpdating: avatars.isUpdating(account.bareJID),
-                    selection: $selectedPhoto,
-                    iconSize: .profile,
-                    letterSource: viewModel.savedNickname,
-                    clearAction: {
-                        Task {
-                            await viewModel.clearAvatar()
+                },
+                avatar: {
+                    SharedEditableAvatarView(
+                        iconType: avatars.iconType(for: account.bareJID, account: account.bareJID),
+                        hasAvatar: avatars.hasAvatar(for: account.bareJID, account: account.bareJID),
+                        isEnabled: viewModel.canEditProfile,
+                        isUpdating: avatars.isUpdating(account.bareJID),
+                        selection: $selectedPhoto,
+                        iconSize: .profile,
+                        letterSource: viewModel.savedNickname,
+                        clearAction: {
+                            Task {
+                                await viewModel.clearAvatar()
+                            }
                         }
+                    )
+                },
+                actions: {
+                    if !viewModel.canEditProfile {
+                        Text(String(localized: .settingsProfileOffline))
+                            .font(SharedStyle.Fonts.body3)
+                            .foregroundStyle(SharedStyle.Colors.Text.sub)
                     }
-                )
-            } actions: {
-                if !viewModel.canEditProfile {
-                    Text(String(localized: .settingsProfileOffline))
-                        .font(SharedStyle.Fonts.body3)
-                        .foregroundStyle(SharedStyle.Colors.Text.sub)
                 }
-            }
+            )
         }
         .listRowBackground(Color.clear)
     }

@@ -1,17 +1,16 @@
-import LocalAuthentication
 import SwiftUI
 
 enum PinCodeMode: Equatable {
-    case setup
     case unlock
 }
 
-/// The six-digit gate over the backend's keyring (TACKY-MIGRATION.md §8.2):
-/// setup encrypts the store under the PIN and binds it to this device; unlock
-/// opens it with the PIN together with Face ID, Touch ID or the passcode (one
-/// sheet, for the key that opens the messages), or with Face ID / Touch ID
-/// alone through the device slots. A store from before the two tiers is
-/// split on the first unlock, which the screen says while it runs.
+/// The six-digit PIN of a store set up before the app dropped its PIN for
+/// the phone's own lock (`DeviceLockScreen`): shown only when this device's
+/// slots cannot open the store, it opens it once with the PIN together with
+/// Face ID, Touch ID or the passcode (one sheet, for the key that opens the
+/// messages), and the unlock then gives the store its device slots and
+/// removes the PIN (`AppEnvironment.dropThePin`). A store from before the
+/// two tiers is split on that unlock, which the screen says while it runs.
 @MainActor
 final class PinCodeViewModel: ObservableObject {
     @Published private(set) var pinCode = ""
@@ -26,31 +25,11 @@ final class PinCodeViewModel: ObservableObject {
     let mode: PinCodeMode
 
     private let env: AppEnvironment
-    private var firstPin: String?
-    private var biometricsTried = false
 
     init(mode: PinCodeMode, env: AppEnvironment) {
         self.mode = mode
         self.env = env
         updateText()
-    }
-
-    /// Whether the unlock screen offers Face ID / Touch ID: the device slot
-    /// exists and the device can prompt.
-    var canUnlockWithBiometrics: Bool {
-        mode == .unlock && env.canUnlockWithBiometrics
-    }
-
-    /// The button's glyph: `faceid` or `touchid`, whatever the device has.
-    var biometricsSymbolName: String {
-        let context = LAContext()
-        var error: NSError?
-        _ = context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error)
-        switch context.biometryType {
-        case .faceID: return "faceid"
-        case .touchID: return "touchid"
-        default: return "lock.open"
-        }
     }
 
     func appendDigit(_ digit: String) {
@@ -67,28 +46,6 @@ final class PinCodeViewModel: ObservableObject {
         pinCode.removeLast()
     }
 
-    /// Face ID / Touch ID, then the device slot. A refusal shows the
-    /// backend's words; a cancelled prompt shows nothing.
-    func unlockWithBiometrics() async {
-        guard canUnlockWithBiometrics, !isBusy else { return }
-        isBusy = true
-        let err = await env.unlockWithBiometrics(onSplitting: { [weak self] in self?.showSplitting() })
-        isBusy = false
-        splittingNotice = nil
-        if let err, !err.isEmpty {
-            fail(err)
-        } else if err == nil {
-            AppPinPolicy.recordSuccess()
-        }
-    }
-
-    /// One automatic prompt when the unlock screen first appears.
-    func promptBiometricsOnce() async {
-        guard !biometricsTried, canUnlockWithBiometrics else { return }
-        biometricsTried = true
-        await unlockWithBiometrics()
-    }
-
     /// "Forgot PIN?": the store and every account on this phone go, and the
     /// app starts over at the PIN setup (`AppEnvironment.resetStore`).
     func resetStore() async {
@@ -102,43 +59,7 @@ final class PinCodeViewModel: ObservableObject {
     }
 
     private func submit() async {
-        switch mode {
-        case .unlock:
-            await unlock()
-
-        case .setup:
-            await setup()
-        }
-    }
-
-    private func setup() async {
-        if firstPin == nil {
-            if let problem = AppPinPolicy.strengthProblem(pinCode) {
-                fail(problem)
-                return
-            }
-            firstPin = pinCode
-            pinCode = ""
-            updateText()
-            return
-        }
-
-        guard firstPin == pinCode else {
-            firstPin = nil
-            updateText()
-            fail(String(localized: .pinCodeNotMatch))
-            return
-        }
-
-        isBusy = true
-        let err = await env.setupPin(pinCode)
-        isBusy = false
-        if let err {
-            // The store was not encrypted; start over and say why.
-            firstPin = nil
-            updateText()
-            fail(err)
-        }
+        await unlock()
     }
 
     /// The PIN, unless a wait after misses is still running (the web
@@ -202,18 +123,7 @@ final class PinCodeViewModel: ObservableObject {
     }
 
     private func updateText() {
-        switch mode {
-        case .unlock:
-            title = String(localized: .pinCodeEnter)
-            message = String(localized: .pinCodeMsg1)
-
-        case .setup:
-            title = firstPin == nil ?
-                String(localized: .pinCodeCreate) :
-                String(localized: .pinCodeRepeat)
-            message = firstPin == nil ?
-                String(localized: .pinCodeMsg2) :
-                String(localized: .pinCodeConfirm)
-        }
+        title = String(localized: .pinCodeEnter)
+        message = String(localized: .pinCodeMsg1)
     }
 }

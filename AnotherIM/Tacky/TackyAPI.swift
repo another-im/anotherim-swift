@@ -370,6 +370,15 @@ extension TackyAPI {
         _ = try await backend.request(TackyWire.Storage.setPin(pin: pin, deviceKey: deviceKey, mainDeviceKey: mainDeviceKey))
     }
 
+    /// Close the main tier and keep the call tier (`unlocked` to `call` on a
+    /// split store): the messages' stores shut and K2 leaves libtacky's
+    /// memory. Held back while a call or a transfer is on, then done by
+    /// itself unless `cancel` asks it not to be.
+    @discardableResult
+    func storageCloseMain(cancel: Bool = false) async throws -> TackyTypes.StorageCloseMainReply {
+        try await backend.call(TackyWire.Storage.closeMain(cancel: cancel ? true : nil))
+    }
+
     func storageClearPin() async throws {
         _ = try await backend.request(TackyWire.Storage.clearPin())
     }

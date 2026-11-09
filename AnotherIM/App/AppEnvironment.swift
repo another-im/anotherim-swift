@@ -79,6 +79,17 @@ final class AppEnvironment: ObservableObject {
     /// auto-lock counts from here (`autolockIfAway`). A continuous clock, so
     /// neither a sleep nor a change of the wall clock shortens the delay.
     private var backgroundedAt: ContinuousClock.Instant?
+    /// K2 for opening the messages again without a prompt while the app
+    /// lives (`closeMainWhileAway`, `reopenAfterAway`).
+    let mainKeyHold = AppMainKeyHold()
+    /// The messages' tier was closed because the phone locked or the app
+    /// stayed away, not by the person: the lock screen is not shown for it,
+    /// and coming back opens it again with `mainKeyHold`.
+    private var closedWhileAway = false
+    /// The close that follows a stay in the background, and the time iOS
+    /// gives the app to make it.
+    private var awayCloseTask: Task<Void, Never>?
+    private var awayBackgroundTask: UIBackgroundTaskIdentifier = .invalid
 
     private init(
         rootState: RootState,
@@ -144,6 +155,13 @@ final class AppEnvironment: ObservableObject {
         // locks it again (`unlockToAnswer`).
         calls?.openStoreToAnswer = { [weak self] in await self?.unlockToAnswer() ?? false }
         calls?.onCallOver = { [weak self] in await self?.relockAfterBackgroundWake() }
+        // The phone locking (heard while the app runs, in front or in its
+        // last seconds in the background) closes the messages at once.
+        NotificationCenter.default.addObserver(
+            forName: UIApplication.protectedDataWillBecomeUnavailableNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in await self?.closeMainWhileAway() }
+        }
     }
 
     static func makeDefault() -> AppEnvironment {
@@ -430,6 +448,12 @@ extension AppEnvironment {
             lockInfo = try? await runtime.api.storageLockInfo()
             return .locked
 
+        case .call where closedWhileAway && mainKeyHold.isHeld:
+            // Closed while the phone was locked or the app away: it opens
+            // again by itself as the app comes back (`reopenAfterAway`).
+            lockInfo = nil
+            return .loading
+
         case .call:
             // The call tier alone, opened by a background wake (K1) for a
             // call answered on the lock screen: the messages are not open,
@@ -520,6 +544,7 @@ extension AppEnvironment {
                 // A store of no accounts yet: the split has nothing to
                 // re-encrypt, only the main keyring to write.
                 try await runtime.api.storageSplit(mainKey: presenceKey)
+                mainKeyHold.hold(presenceKey)
             }
             try? await runtime.api.storageSetAutolock(seconds: 0)
             pinGatePassed = true
@@ -583,6 +608,8 @@ extension AppEnvironment {
                 }
             }
             await dropThePin(runtime, presenceKey: presenceKey)
+            if let presenceKey { mainKeyHold.hold(presenceKey) }
+            closedWhileAway = false
             pinGatePassed = true
             await onUnlocked()
             return .opened
@@ -638,6 +665,8 @@ extension AppEnvironment {
                 }
             }
             await dropThePin(runtime, presenceKey: presenceKey)
+            if let presenceKey { mainKeyHold.hold(presenceKey) }
+            closedWhileAway = false
             pinGatePassed = true
             await onUnlocked()
             return nil
@@ -820,6 +849,8 @@ extension AppEnvironment {
     /// Lock now: the backend drops every session and the key.
     func lock() async {
         pinGatePassed = false
+        mainKeyHold.drop()
+        closedWhileAway = false
         await attachments?.lock()
         await calls?.terminateActiveCall()
         do {
@@ -847,6 +878,8 @@ extension AppEnvironment {
             try await runtime.api.storageDestroy()
             AppDeviceKey.reset()
             presence.reset()
+            mainKeyHold.drop()
+            closedWhileAway = false
             AppPinPolicy.recordSuccess()
             pinGatePassed = false
             accounts = []
@@ -1353,7 +1386,9 @@ extension AppEnvironment {
     private func handleRuntimeEvent(_ event: XMPPEvent) async {
         switch event.kind {
         case .storageLocked:
-            if !personUnlocking {
+            // The messages closed while away keep the person past the lock
+            // screen: coming back opens them without asking.
+            if !personUnlocking, !closedWhileAway {
                 pinGatePassed = false
             }
             avatars.removeAll()
@@ -1527,6 +1562,7 @@ extension AppEnvironment {
             isForeground = true
             calls?.setForeground(true)
             await autolockIfAway()
+            await reopenAfterAway()
             await bootstrap()
             await relockAfterBackgroundWake()
             if let runtime, isStoreOpen {
@@ -1538,6 +1574,7 @@ extension AppEnvironment {
             isForeground = false
             calls?.setForeground(false)
             if pinGatePassed { backgroundedAt = .now }
+            scheduleAwayClose()
             await relockAfterBackgroundWake()
             if let runtime, isStoreOpen {
                 await runtime.setApplicationActive(false)
@@ -1552,6 +1589,108 @@ extension AppEnvironment {
 
         @unknown default:
             break
+        }
+    }
+
+    /// How long the app may stay in the background with its messages open:
+    /// a little under the half minute iOS gives it before it is suspended
+    /// (a suspended app hears nothing, the phone's lock included).
+    nonisolated static let awayCloseDelay: Duration = .seconds(20)
+
+    /// The messages close while nobody can be looking at them, as on Android
+    /// (DeviceLock.kt): when the phone locks, or after the app has stayed
+    /// `awayCloseDelay` in the background. Only the main tier goes
+    /// (`storage close_main`): K2 leaves libtacky's memory, the accounts go
+    /// on in the call tier, so a call still rings, and what comes is kept
+    /// sealed for the messages' next opening. Coming back opens them again
+    /// without a prompt (`reopenAfterAway`). Not while a call is on, nor on
+    /// a store with no K2 to reopen it (one tier, or no key held).
+    func closeMainWhileAway() async {
+        guard pinGatePassed, !closedWhileAway, mainKeyHold.isHeld, calls?.hasLiveCall != true, let runtime,
+              (try? await runtime.api.storageStatus()) == .unlocked,
+              (try? await runtime.api.storageLockInfo())?.split == true
+        else { return }
+        closedWhileAway = true
+        do {
+            let reply = try await runtime.api.storageCloseMain()
+            if reply.closed != true {
+                logger.log("[storage]", .info, "the messages close once nothing is in the way", ["pending": reply.pending ?? ""])
+            }
+        } catch {
+            closedWhileAway = false
+            logger.log("[storage]", .warn, "the messages did not close while away", ["error": error.localizedDescription])
+        }
+    }
+
+    /// The close after a stay in the background, inside the time iOS gives
+    /// the app (a background task); coming back first cancels it.
+    private func scheduleAwayClose() {
+        guard pinGatePassed, mainKeyHold.isHeld else { return }
+        cancelAwayClose()
+        awayBackgroundTask = UIApplication.shared.beginBackgroundTask(withName: "close-messages") { [weak self] in
+            Task { @MainActor [weak self] in
+                await self?.closeMainWhileAway()
+                self?.endAwayBackgroundTask()
+            }
+        }
+        awayCloseTask = Task { [weak self] in
+            try? await Task.sleep(for: Self.awayCloseDelay)
+            guard !Task.isCancelled else { return }
+            await self?.closeMainWhileAway()
+            self?.endAwayBackgroundTask()
+        }
+    }
+
+    private func cancelAwayClose() {
+        awayCloseTask?.cancel()
+        awayCloseTask = nil
+        endAwayBackgroundTask()
+    }
+
+    private func endAwayBackgroundTask() {
+        guard awayBackgroundTask != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(awayBackgroundTask)
+        awayBackgroundTask = .invalid
+    }
+
+    /// Back in front after the messages closed while away: K2 from the hold
+    /// opens them again (`unlock -mainKey` from `call`), with no prompt. A
+    /// close still waiting (a call, a transfer) is cancelled instead. Where
+    /// the hold gives nothing back, the lock screen asks the person. Every
+    /// way out settles the root screen here: while closed it is `.loading`,
+    /// which `bootstrap` would take for a first start.
+    func reopenAfterAway() async {
+        cancelAwayClose()
+        guard closedWhileAway, let runtime else { return }
+        personUnlocking = true
+        defer {
+            personUnlocking = false
+            closedWhileAway = false
+        }
+        let status = try? await runtime.api.storageStatus()
+        if status == .unlocked {
+            _ = try? await runtime.api.storageCloseMain(cancel: true)
+            closedWhileAway = false
+            await refreshAppState()
+            return
+        }
+        guard status == .call, let key = mainKeyHold.release() else {
+            mainKeyHold.drop()
+            pinGatePassed = false
+            closedWhileAway = false
+            await refreshAppState()
+            return
+        }
+        do {
+            try await runtime.api.storageUnlock(deviceKey: nil, mainKey: key)
+            closedWhileAway = false
+            await onUnlocked()
+        } catch {
+            logger.log("[storage]", .warn, "the messages did not open again by themselves", ["error": error.localizedDescription])
+            mainKeyHold.drop()
+            pinGatePassed = false
+            closedWhileAway = false
+            await refreshAppState()
         }
     }
 

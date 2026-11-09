@@ -194,6 +194,11 @@ private final class TieredStore: @unchecked Sendable {
                 mainPinSlot = pinSlot
                 return .string("")
 
+            case "storage close_main":
+                if frame.args["cancel"].boolValue { return .object(["closed": .bool(false)]) }
+                state = "call"
+                return .object(["closed": .bool(true), "pending": .string("")])
+
             case "storage clear_pin":
                 pinSlot = false
                 mainPinSlot = false
@@ -631,5 +636,71 @@ final class TieredPinGateTests: XCTestCase {
         XCTAssertNil(opened)
         XCTAssertEqual(presence.prompts, [])
         XCTAssertEqual(transport.last("storage", "unlock")?.args, ["key": base64(deviceKey)])
+    }
+
+    // As on Android: the messages close while nobody can look at them (the
+    // phone locked, the app away) and open again without a prompt when the
+    // person comes back to the still-running app.
+    func testTheMessagesCloseWhileAwayAndOpenAgainWithoutAPrompt() async throws {
+        let store = TieredStore(status: "locked", split: true)
+        let presence = FakePresence()
+        let k2 = Data(repeating: 0x42, count: 32)
+        presence.key = k2
+        let (env, transport) = environment(store, presence)
+        await env.bootstrap()
+        let opened = await env.unlockWithDevice()
+        XCTAssertNil(opened)
+        XCTAssertTrue(env.mainKeyHold.isHeld)
+
+        await env.closeMainWhileAway()
+        XCTAssertEqual(transport.calls("storage", "close_main").count, 1)
+        XCTAssertEqual(store.status, "call")
+        XCTAssertTrue(env.pinGatePassed, "the person is not sent back to the lock screen")
+        await env.refreshAppState()
+        XCTAssertEqual(env.rootState, .loading)
+
+        transport.clear()
+        await env.reopenAfterAway()
+        XCTAssertNotEqual(env.rootState, .loading)
+        XCTAssertNotEqual(env.rootState, .locked)
+        XCTAssertEqual(presence.prompts, [.deviceOwnerAuthentication], "no second sheet")
+        XCTAssertEqual(transport.last("storage", "unlock")?.args, ["mainKey": base64(k2)])
+        XCTAssertEqual(store.status, "unlocked")
+        XCTAssertTrue(env.pinGatePassed)
+    }
+
+    // Lock now (and the auto-lock) lets the held key go: nothing closes
+    // "while away" any more, and the next opening asks the person.
+    func testLockNowLetsTheHeldKeyGo() async throws {
+        let store = TieredStore(status: "locked", split: true)
+        let presence = FakePresence()
+        presence.key = Data(repeating: 0x42, count: 32)
+        let (env, transport) = environment(store, presence)
+        await env.bootstrap()
+        _ = await env.unlockWithDevice()
+
+        await env.lock()
+        XCTAssertFalse(env.mainKeyHold.isHeld)
+        await env.closeMainWhileAway()
+        XCTAssertEqual(transport.calls("storage", "close_main").count, 0)
+        XCTAssertEqual(env.rootState, .locked)
+    }
+
+    // Where the hold gives nothing back, coming back shows the lock screen.
+    func testAReopenWithNothingHeldGoesToTheLockScreen() async throws {
+        let store = TieredStore(status: "locked", split: true)
+        let presence = FakePresence()
+        presence.key = Data(repeating: 0x42, count: 32)
+        let (env, transport) = environment(store, presence)
+        await env.bootstrap()
+        _ = await env.unlockWithDevice()
+        await env.closeMainWhileAway()
+        env.mainKeyHold.drop()
+
+        transport.clear()
+        await env.reopenAfterAway()
+        XCTAssertEqual(transport.calls("storage", "unlock").count, 0)
+        XCTAssertFalse(env.pinGatePassed)
+        XCTAssertEqual(env.rootState, .locked)
     }
 }

@@ -83,6 +83,14 @@ struct ChatListSwipeRow<Content: View>: View {
         CGFloat(actions(edge).count) * ChatListSwipe.actionWidth
     }
 
+    /// The travel past which a release runs the outermost action: the share
+    /// of the row, but always well beyond the open buttons, so a row resting
+    /// open on two of them (152 points, more than 38 % of a phone's row) is
+    /// not armed and a drag that only opens it does not run anything.
+    private func fullTravel(_ edge: ChatListSwipe.Edge) -> CGFloat {
+        max(ChatListSwipe.fullFraction * width, revealWidth(edge) + ChatListSwipe.actionWidth / 2)
+    }
+
     /// Where the row sits when no finger is on it: open on one side, or home.
     private var restingOffset: CGFloat {
         if isGone { return -width }
@@ -107,7 +115,7 @@ struct ChatListSwipeRow<Content: View>: View {
         guard width > 0, !isGone, let edge = shownEdge, let outermost = actions(edge).first, outermost.choices.isEmpty else {
             return false
         }
-        return abs(offset) >= ChatListSwipe.fullFraction * width
+        return abs(offset) >= fullTravel(edge)
     }
 
     var body: some View {
@@ -225,7 +233,7 @@ struct ChatListSwipeRow<Content: View>: View {
     private func ended(_ translation: CGFloat, _ velocity: CGFloat, _ cancelled: Bool) {
         let moved = clamped(translation)
         let edge: ChatListSwipe.Edge? = moved > 0 ? .leading : moved < 0 ? .trailing : nil
-        if !cancelled, let edge, width > 0, abs(moved) >= ChatListSwipe.fullFraction * width,
+        if !cancelled, let edge, width > 0, abs(moved) >= fullTravel(edge),
            let outermost = actions(edge).first, outermost.choices.isEmpty
         {
             commit(outermost)

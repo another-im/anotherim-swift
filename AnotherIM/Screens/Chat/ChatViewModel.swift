@@ -268,7 +268,7 @@ final class ChatViewModel: ObservableObject {
             await refreshBlocking()
             open()
             if landingTimestamp > 0 {
-                goto(timestamp: landingTimestamp)
+                goto(timestamp: landingTimestamp, newestOnMiss: true)
                 landingTimestamp = 0
             }
             await refreshEntryIfNeeded()
@@ -446,7 +446,10 @@ final class ChatViewModel: ObservableObject {
 
     /// Land on the message stored at `timestamp` (a search hit), the page
     /// around it read with `message goto` when the window does not hold it.
-    func goto(timestamp: Int64) {
+    /// At the screen's opening the jump cancels the newest page's load, so
+    /// `newestOnMiss` asks for that page again when the jump fails or finds
+    /// nothing; the chat would be left empty otherwise.
+    func goto(timestamp: Int64, newestOnMiss: Bool = false) {
         guard timestamp > 0 else { return }
         if ChatScreenLayout.index(of: timestamp, in: messages) != nil {
             announce(anchor: timestamp)
@@ -466,6 +469,10 @@ final class ChatViewModel: ObservableObject {
                 guard inflight[.goto] == gen else { return }
                 finish(.goto)
                 let anchor = result.anchor
+                if anchor == 0, newestOnMiss, messages.isEmpty {
+                    issue(.initial)
+                    return
+                }
                 if anchor > 0, ChatScreenLayout.index(of: anchor, in: messages) == nil {
                     // A goto slice may not reach the tail, so it is not claimed.
                     messages = []
@@ -479,6 +486,7 @@ final class ChatViewModel: ObservableObject {
                 guard inflight[.goto] == gen else { return }
                 finish(.goto)
                 setError(error, operation: "message.goto")
+                if newestOnMiss, messages.isEmpty { issue(.initial) }
             }
         }
     }

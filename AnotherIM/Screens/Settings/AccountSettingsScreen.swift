@@ -440,16 +440,7 @@ private extension AccountSettingsScreen {
                 }
             )
 
-            SharedListAttributedRow(
-                iconName: "server.rack",
-                title: String(localized: .settingsAccountCapabilitiesHeader),
-                actionIconType: .app,
-                action: {
-                    router.showScreen(.push) { _ in
-                        ServerCapabilitiesScreen(appEnv: env, account: account.bareJID)
-                    }
-                }
-            )
+            // What the server supports is on Settings' Debug page now.
         }
     }
 

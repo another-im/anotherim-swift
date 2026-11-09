@@ -1,9 +1,9 @@
 import SwiftUI
 
-/// The four tabs. The chat list is always there (its badge and its scroll
-/// position live on); the other tabs are built only while selected, so a
-/// tab out of sight neither redraws on its model's changes nor, for the
-/// contacts, follows the events. The models are made once and kept.
+/// The four tabs, on the system's tab bar. The models are made once and
+/// kept; the chat list and the calls follow their events from the first
+/// draw (both badges count while another tab is up), the contacts only
+/// while their tab is selected.
 struct MainTabScreen: View {
     /// Not observed: the tabs read the environment themselves, and only the
     /// accounts revision is acted on here (`onReceive`), so no other
@@ -24,52 +24,41 @@ struct MainTabScreen: View {
     }
 
     var body: some View {
-        SharedTabBar(
-            selectedTab: $selectedTab,
-            badgeCount: { tab in
-                switch tab {
-                case .chats:
-                    return chatsListViewModel.totalUnreadCount
-
-                case .calls:
-                    return callsListViewModel.totalUnseenMissedCount
-
-                case .contacts, .settings:
-                    return 0
-                }
-            },
-            tabViews: {
-                ZStack {
-                    ChatsListScreen(
-                        viewModel: chatsListViewModel,
-                        onNewChat: {
-                            selectedTab = .contacts
-                        }
-                    )
-                    .mainTabVisible(selectedTab == .chats)
-
-                    switch selectedTab {
-                    case .contacts:
-                        ContactsListScreen(viewModel: contactsViewModel)
-
-                    case .calls:
-                        CallsListScreen(
-                            viewModel: callsListViewModel,
-                            isActive: true
-                        )
-
-                    case .settings:
-                        SettingsScreen(
-                            viewModel: settingsViewModel,
-                            presentation: .tab
-                        )
-
-                    case .chats:
-                        EmptyView()
-                    }
-                }
+        // The system's tab bar (the user, 2026-11-10: the drawn one "looks
+        // ugly"), in Telegram's order: Liquid Glass on iOS 26, the classic
+        // bar before it, badges and VoiceOver its own. The tabs are built
+        // the first time they are shown and kept; the contacts follow their
+        // events only while selected (`activate`/`deactivate` below).
+        TabView(selection: $selectedTab) {
+            Tab(MainTab.contacts.title, systemImage: MainTab.contacts.icon, value: MainTab.contacts) {
+                ContactsListScreen(viewModel: contactsViewModel)
             }
-        )
+
+            Tab(MainTab.calls.title, systemImage: MainTab.calls.icon, value: MainTab.calls) {
+                CallsListScreen(
+                    viewModel: callsListViewModel,
+                    isActive: selectedTab == .calls
+                )
+            }
+            .badge(Int(clamping: callsListViewModel.totalUnseenMissedCount))
+
+            Tab(MainTab.chats.title, systemImage: MainTab.chats.icon, value: MainTab.chats) {
+                ChatsListScreen(
+                    viewModel: chatsListViewModel,
+                    onNewChat: {
+                        selectedTab = .contacts
+                    }
+                )
+            }
+            .badge(Int(clamping: chatsListViewModel.totalUnreadCount))
+
+            Tab(MainTab.settings.title, systemImage: MainTab.settings.icon, value: MainTab.settings) {
+                SettingsScreen(
+                    viewModel: settingsViewModel,
+                    presentation: .tab
+                )
+            }
+        }
         // The list and the calls follow their events from the first draw
         // on: both badges count while another tab is up.
         .task {
@@ -117,13 +106,11 @@ struct MainTabScreen: View {
     }
 }
 
-enum MainTab: SharedTabBarItem {
+enum MainTab: Hashable {
     case chats
     case calls
     case contacts
     case settings
-
-    static let allCases: [MainTab] = [.contacts, .calls, .chats, .settings]
 
     var title: String {
         switch self {
@@ -144,24 +131,16 @@ enum MainTab: SharedTabBarItem {
     var icon: String {
         switch self {
         case .chats:
-            return "bubble.left.fill"
+            return "bubble.left.and.bubble.right"
 
         case .calls:
-            return "phone.fill"
+            return "phone"
 
         case .contacts:
-            return "person.2.fill"
+            return "person.crop.circle"
 
         case .settings:
-            return "gearshape.fill"
+            return "gearshape"
         }
-    }
-}
-
-private extension View {
-    func mainTabVisible(_ visible: Bool) -> some View {
-        opacity(visible ? 1 : 0)
-            .allowsHitTesting(visible)
-            .accessibilityHidden(!visible)
     }
 }

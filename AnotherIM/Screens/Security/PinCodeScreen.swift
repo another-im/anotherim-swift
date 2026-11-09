@@ -64,9 +64,6 @@ struct PinCodeScreen: View {
                 defaultValue: "Without the PIN this phone's messages and keys cannot be opened. Starting over deletes them and every account here; the accounts stay on their servers and can be signed in to again."
             ))
         }
-        .task {
-            await viewModel.promptBiometricsOnce()
-        }
     }
 }
 
@@ -106,14 +103,10 @@ private extension PinCodeScreen {
             PinKeyboardView(
                 buttonSize: buttonSize,
                 isDeleteVisible: !viewModel.pinCode.isEmpty,
-                biometricsSymbolName: viewModel.canUnlockWithBiometrics ? viewModel.biometricsSymbolName : nil,
+                biometricsSymbolName: nil,
                 onDigit: viewModel.appendDigit,
                 onDelete: viewModel.deleteDigit,
-                onBiometrics: {
-                    Task {
-                        await viewModel.unlockWithBiometrics()
-                    }
-                }
+                onBiometrics: {}
             )
 
             if viewModel.mode == .unlock {

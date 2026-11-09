@@ -351,6 +351,13 @@ extension TackyAPI {
         _ = try await backend.request(TackyWire.Storage.encrypt(passphrase: passphrase))
     }
 
+    /// Encrypt a plaintext store with the device key (K1) as its first and
+    /// only slot: no passphrase or PIN at all, the 32 bytes kept in the
+    /// Keychain (`AppDeviceKey`). Losing them loses the data.
+    func storageEncrypt(deviceKey: Data) async throws {
+        _ = try await backend.request(TackyWire.Storage.encrypt(key: deviceKey))
+    }
+
     /// Encrypt a plaintext store with a PIN as its first (and only) slot; a
     /// device key is bound to it afterwards with `storageSetPin`.
     func storageEncrypt(pin: String) async throws {

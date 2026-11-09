@@ -4,7 +4,7 @@ import UIKit
 
 enum RootState: Equatable {
     case loading
-    case setupPin
+    case setupLock
     case locked
     case welcome(AccountsAvailability)
     case main
@@ -64,11 +64,17 @@ struct RootScreen: View {
         case .loading:
             StartScreen()
 
-        case .setupPin:
-            PinCodeScreen(viewModel: PinCodeViewModel(mode: .setup, env: env))
+        case .setupLock:
+            DeviceLockScreen(model: DeviceLockModel(mode: .setup, env: env))
 
         case .locked:
-            PinCodeScreen(viewModel: PinCodeViewModel(mode: .unlock, env: env))
+            // The phone's own lock (Face ID, Touch ID, the passcode); the PIN
+            // only for a store from before whose device slots cannot open it.
+            if env.canUnlockWithDevice {
+                DeviceLockScreen(model: DeviceLockModel(mode: .unlock, env: env))
+            } else {
+                PinCodeScreen(viewModel: PinCodeViewModel(mode: .unlock, env: env))
+            }
 
         case .welcome(let availability):
             RouterView { _ in

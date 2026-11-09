@@ -95,6 +95,215 @@
         }
       }
     },
+    "DeviceLock.deviceKeyGone" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The key on this iPhone that opens your messages is gone (a restore onto another phone, or a reset Keychain), so they cannot be opened here. Start over to use the app again."
+          }
+        }
+      }
+    },
+    "DeviceLock.presence.missing" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The key on this iPhone that opens your messages did not open. Without it they cannot be read here; Can’t Unlock? starts over."
+          }
+        }
+      }
+    },
+    "DeviceLock.presence.noPasscode" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Your messages open with Face ID, Touch ID or the iPhone passcode. Turn the passcode on in Settings."
+          }
+        }
+      }
+    },
+    "DeviceLock.reset" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Can’t Unlock?"
+          }
+        }
+      }
+    },
+    "DeviceLock.reset.message" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "If this iPhone can no longer open your messages, starting over deletes them and every account here. The accounts stay on their servers and can be signed in to again."
+          }
+        }
+      }
+    },
+    "DeviceLock.reset.title" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Start Over?"
+          }
+        }
+      }
+    },
+    "DeviceLock.setup.button" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Continue"
+          }
+        }
+      }
+    },
+    "DeviceLock.setup.message" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Your messages are encrypted on this iPhone and open with Face ID, Touch ID or your iPhone passcode. There is no separate PIN to remember."
+          }
+        }
+      }
+    },
+    "DeviceLock.setup.title" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Protect Your Messages"
+          }
+        }
+      }
+    },
+    "DeviceLock.unlock.faceID" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Unlock with Face ID"
+          }
+        }
+      }
+    },
+    "DeviceLock.unlock.message" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Your messages open with Face ID, Touch ID or your iPhone passcode."
+          }
+        }
+      }
+    },
+    "DeviceLock.unlock.passcode" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Unlock"
+          }
+        }
+      }
+    },
+    "DeviceLock.unlock.title" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "another.im Is Locked"
+          }
+        }
+      }
+    },
+    "DeviceLock.unlock.touchID" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Unlock with Touch ID"
+          }
+        }
+      }
+    },
+    "PinCode.deviceKeyGone" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "This device no longer has the key your PIN was bound to, so the PIN cannot open your messages here. Use “Forgot PIN?” to start over."
+          }
+        }
+      }
+    },
+    "Security.autolock.footer.device" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Face ID, Touch ID or the passcode is asked again when you come back after this long in the background, and always after the app was closed. Lock now locks at once. A call answered from the lock screen opens only what the call needs."
+          }
+        }
+      }
+    },
+    "Security.biometrics.footer.device" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Your messages open only with you here: Face ID, Touch ID or the iPhone passcode, by a key the Secure Enclave releases only to you. There is no separate PIN. Calls can still be answered from the lock screen."
+          }
+        }
+      }
+    },
+    "Security.biometrics.footer.passcode" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Face ID or Touch ID is not set up on this device, or not allowed for this app in System Settings: the iPhone passcode opens your messages."
+          }
+        }
+      }
+    },
+    "Security.presence.footer.noPasscode.device" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "This iPhone has no passcode, so it cannot ask for you: your messages open with this device's key alone, without any check. Turn the passcode on, and the next unlock gives them a key only you can open."
+          }
+        }
+      }
+    },
     "Settings.Account.visibility" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -5843,39 +6052,6 @@
         }
       }
     },
-    "PinCode.presence.missing" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "The key on this iPhone that opens your messages did not open. Without it they cannot be read here; Forgot PIN? starts over."
-          }
-        }
-      }
-    },
-    "PinCode.presence.needed" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Your messages are kept for Face ID, Touch ID or your iPhone passcode beside the PIN. Try again, and confirm it when asked."
-          }
-        }
-      }
-    },
-    "PinCode.presence.noPasscode" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Your messages open with Face ID, Touch ID or the iPhone passcode beside the PIN. Turn the passcode on in Settings."
-          }
-        }
-      }
-    },
     "PinCode.repeat" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9424,17 +9600,6 @@
         }
       }
     },
-    "Security.autolock.footer" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "The PIN is asked again when you come back after this long in the background. The vault is also locked whenever you choose Lock now. A call answered from the lock screen opens only what the call needs."
-          }
-        }
-      }
-    },
     "Security.autolock.header" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -9486,28 +9651,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Face ID"
-          }
-        }
-      }
-    },
-    "Security.biometrics.footer.available" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Your messages open only with you here: the PIN with Face ID, Touch ID or the passcode, or Face ID or Touch ID alone, by a key the Secure Enclave releases only to you. Calls can still be answered from the lock screen."
-          }
-        }
-      }
-    },
-    "Security.biometrics.footer.unavailable" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Not set up on this device, or not allowed for this app in System Settings. The PIN always works."
           }
         }
       }
@@ -9585,17 +9728,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Synchronize Devices"
-          }
-        }
-      }
-    },
-    "Security.presence.footer.noPasscode" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "This iPhone has no passcode, so it cannot ask for you: your messages open with the PIN and this device's key alone. Turn the passcode on, and the next unlock gives them a key only you can open."
           }
         }
       }

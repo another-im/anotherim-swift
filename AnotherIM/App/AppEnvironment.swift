@@ -421,9 +421,10 @@ extension AppEnvironment {
         storageStatus = status
         switch status {
         case .plaintext:
-            // A fresh install: the PIN is set first, and it encrypts the store.
+            // A fresh install: the store is encrypted with this device's
+            // keys first (`setupDeviceLock`), behind the system's own lock.
             lockInfo = nil
-            return .setupPin
+            return .setupLock
 
         case .locked:
             lockInfo = try? await runtime.api.storageLockInfo()
@@ -480,22 +481,22 @@ extension AppEnvironment {
         String(localized: "PinCode.biometrics.reason", defaultValue: "Unlock another.im")
     }
 
-    /// A fresh install: encrypt the store under the PIN and split it in two
-    /// tiers. accounts.db keeps the key K1 opens -- the PIN bound to
-    /// `AppDeviceKey`, and its device slot, which a call answered on the
-    /// lock screen opens -- and every account's own store goes under a key
-    /// only the PIN with K2 (`AppPresenceKey`, behind Face ID, Touch ID or
-    /// the passcode) or K2 alone opens. The one prompt comes before anything
-    /// is written, so a cancelled one leaves a plaintext store to try again
-    /// with. A phone with no passcode cannot ask for the person: its store
-    /// stays one tier, as before 1.0.4, and the first unlock after a
-    /// passcode is set splits it. Returns the error text, or nil.
+    /// A fresh install, as the Android app sets one up: no PIN of the app's
+    /// own, the phone's lock instead. The store is encrypted with this
+    /// device's key as its only slot (K1, `AppDeviceKey`; `storage encrypt
+    /// -key`), which a call answered on the lock screen opens, and split in
+    /// two tiers: every account's own store goes under K2 (`AppPresenceKey`),
+    /// which the Secure Enclave releases only to Face ID, Touch ID or the
+    /// iPhone passcode. The one prompt comes before anything is written, so
+    /// a cancelled one leaves a plaintext store to try again with. A phone
+    /// with no passcode cannot ask for the person: its store stays one tier
+    /// under K1, and the first unlock after a passcode is set splits it.
+    /// Returns the error text (empty for a cancelled sheet), or nil.
     @discardableResult
-    func setupPin(_ pin: String) async -> String? {
+    func setupDeviceLock() async -> String? {
         // The passcode sheet sends the app inactive and back; coming back to
         // the front must not lock the store this setup has just opened
-        // (`relockAfterBackgroundWake`), as it did between set_pin and
-        // set_device_key.
+        // (`relockAfterBackgroundWake`).
         personUnlocking = true
         defer { personUnlocking = false }
         do {
@@ -504,14 +505,7 @@ extension AppEnvironment {
             var presenceKey: Data?
             if presence.isAvailable() {
                 let context = LAContext()
-                do {
-                    try await askForThePerson(context, policy: .deviceOwnerAuthentication)
-                } catch {
-                    return String(
-                        localized: "PinCode.presence.needed",
-                        defaultValue: "Your messages are kept for Face ID, Touch ID or your iPhone passcode beside the PIN. Try again, and confirm it when asked."
-                    )
-                }
+                try await askForThePerson(context, policy: .deviceOwnerAuthentication)
                 // As at the unlock of an unsplit store (`presenceKey`): a key
                 // the device will not make leaves the store one tier, and the
                 // next unlock tries the split again.
@@ -521,20 +515,20 @@ extension AppEnvironment {
                     logger.log("[storage]", .error, "no presence key: the store stays one tier", ["error": error.localizedDescription])
                 }
             }
-            try await runtime.api.storageEncrypt(pin: pin)
+            try await runtime.api.storageEncrypt(deviceKey: deviceKey)
             if let presenceKey {
                 // A store of no accounts yet: the split has nothing to
                 // re-encrypt, only the main keyring to write.
-                try await runtime.api.storageSplit(pin: pin, mainKey: presenceKey, mainDeviceKey: presenceKey)
+                try await runtime.api.storageSplit(mainKey: presenceKey)
             }
-            try await runtime.api.storageSetPin(pin, deviceKey: deviceKey, mainDeviceKey: presenceKey)
-            try await runtime.api.storageSetDeviceKey(deviceKey, mainKey: presenceKey)
             try? await runtime.api.storageSetAutolock(seconds: 0)
             pinGatePassed = true
             await onUnlocked()
             return nil
+        } catch let declined as PresenceDeclined {
+            return declined.text
         } catch {
-            logger.log("[storage]", .error, "PIN setup failed", ["error": error.localizedDescription])
+            logger.log("[storage]", .error, "device lock setup failed", ["error": error.localizedDescription])
             await refreshAppState()
             return XMPPError.from(error).message
         }
@@ -588,6 +582,7 @@ extension AppEnvironment {
                     try await runtime.api.storageSplit(pin: pin, deviceKey: deviceKey, mainKey: presenceKey, mainDeviceKey: presenceKey)
                 }
             }
+            await dropThePin(runtime, presenceKey: presenceKey)
             pinGatePassed = true
             await onUnlocked()
             return .opened
@@ -599,32 +594,42 @@ extension AppEnvironment {
         }
     }
 
-    /// Whether the device slot opens everything and the device can prompt
-    /// for biometrics.
-    var canUnlockWithBiometrics: Bool {
-        guard lockInfo?.deviceSlotOpensEverything == true else { return false }
-        var error: NSError?
-        return LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error)
+    /// Whether the phone's own lock opens the store: its device slots open
+    /// everything (K1, and K2 on a split store). False only for a store set
+    /// up with a PIN whose device slots are missing, which the PIN opens once
+    /// (`unlock(pin:)`) and then gives the device slots.
+    var canUnlockWithDevice: Bool {
+        lockInfo?.deviceSlotOpensEverything ?? true
     }
 
-    /// Face ID / Touch ID, then the device slots: K1 for the call tier (not
-    /// asked again from `call`) and K2 from the same context for the main
-    /// tier. An unsplit store is split right after with K2 alone; its main
-    /// PIN slot is added at the next PIN unlock. Returns the error text, nil
-    /// on success, empty when the person cancelled the sheet.
+    /// The person's unlock, the system's sheet alone (Face ID or Touch ID,
+    /// the iPhone passcode when they fail or are off), then the device
+    /// slots: K1 for the call tier (not asked again from `call`) and K2 from
+    /// the same context for the main tier. A phone with no passcode and an
+    /// unsplit store has nobody to ask: K1 opens it. An unsplit store is
+    /// split right after with K2 alone, and a PIN from before is removed.
+    /// Returns the error text, nil on success, empty when the person
+    /// cancelled the sheet.
     @discardableResult
-    func unlockWithBiometrics(onSplitting: (() -> Void)? = nil) async -> String? {
+    func unlockWithDevice(onSplitting: (() -> Void)? = nil) async -> String? {
         let context = LAContext()
         personUnlocking = true
         defer { personUnlocking = false }
         do {
-            try await askForThePerson(context, policy: .deviceOwnerAuthenticationWithBiometrics)
             let runtime = try xmppRuntime()
-            guard let deviceKey = try AppDeviceKey.load() else { return String(localized: .pinCodeWrong) }
+            let info = try await runtime.api.storageLockInfo()
+            if info.split || presence.isAvailable() {
+                try await askForThePerson(context, policy: .deviceOwnerAuthentication)
+            }
+            guard let deviceKey = try AppDeviceKey.load() else {
+                return String(
+                    localized: "DeviceLock.deviceKeyGone",
+                    defaultValue: "The key on this iPhone that opens your messages is gone (a restore onto another phone, or a reset Keychain), so they cannot be opened here. Start over to use the app again."
+                )
+            }
             if let refusal = try await relockForThePerson(runtime) {
                 return refusal
             }
-            let info = try await runtime.api.storageLockInfo()
             let presenceKey = try presenceKey(context, split: info.split)
             try await runtime.api.storageUnlock(deviceKey: deviceKey, mainKey: presenceKey)
             if !info.split, let presenceKey {
@@ -632,14 +637,39 @@ extension AppEnvironment {
                     try await runtime.api.storageSplit(mainKey: presenceKey)
                 }
             }
+            await dropThePin(runtime, presenceKey: presenceKey)
             pinGatePassed = true
             await onUnlocked()
             return nil
         } catch let declined as PresenceDeclined {
             return declined.text
         } catch {
-            logger.log("[storage]", .warn, "biometric unlock failed", ["error": error.localizedDescription])
+            logger.log("[storage]", .warn, "device unlock failed", ["error": error.localizedDescription])
             return XMPPError.from(error).message
+        }
+    }
+
+    /// The app has no PIN of its own any more (the phone's lock is the
+    /// lock, as on Android): a store set up with one loses it at the
+    /// person's first unlock, once the device slots open everything without
+    /// it. A store whose device slots are missing gets them first (K1, and
+    /// K2 on a split store); with no K2 to give a split store's messages,
+    /// the PIN stays, as the one thing that opens them. A failure is logged
+    /// and tried again at the next unlock.
+    private func dropThePin(_ runtime: XMPPRuntime, presenceKey: Data?) async {
+        do {
+            let info = try await runtime.api.storageLockInfo()
+            guard info.hasPin || info.mainSlots.contains("pin") else { return }
+            if !info.deviceSlotOpensEverything {
+                if info.split, presenceKey == nil { return }
+                let deviceKey = try AppDeviceKey.loadOrCreate()
+                try await runtime.api.storageSetDeviceKey(deviceKey, mainKey: info.split ? presenceKey : nil)
+            }
+            try await runtime.api.storageClearPin()
+            AppPinPolicy.recordSuccess()
+            logger.log("[storage]", .info, "the PIN slot was removed: the phone's lock opens the store")
+        } catch {
+            logger.log("[storage]", .warn, "the PIN slot was kept", ["error": error.localizedDescription])
         }
     }
 
@@ -656,8 +686,8 @@ extension AppEnvironment {
 
                 case .passcodeNotSet:
                     throw PresenceDeclined(text: String(
-                        localized: "PinCode.presence.noPasscode",
-                        defaultValue: "Your messages open with Face ID, Touch ID or the iPhone passcode beside the PIN. Turn the passcode on in Settings."
+                        localized: "DeviceLock.presence.noPasscode",
+                        defaultValue: "Your messages open with Face ID, Touch ID or the iPhone passcode. Turn the passcode on in Settings."
                     ))
 
                 default:
@@ -689,8 +719,8 @@ extension AppEnvironment {
             }
             guard let key else {
                 throw PresenceDeclined(text: String(
-                    localized: "PinCode.presence.missing",
-                    defaultValue: "The key on this iPhone that opens your messages did not open. Without it they cannot be read here; Forgot PIN? starts over."
+                    localized: "DeviceLock.presence.missing",
+                    defaultValue: "The key on this iPhone that opens your messages did not open. Without it they cannot be read here; Can’t Unlock? starts over."
                 ))
             }
             return key

@@ -84,8 +84,8 @@ private extension SecuritySettingsScreen {
             Text(String(localized: "Security.autolock.header", defaultValue: "App lock"))
         } footer: {
             Text(String(
-                localized: "Security.autolock.footer",
-                defaultValue: "The PIN is asked again when you come back after this long in the background. The vault is also locked whenever you choose Lock now. A call answered from the lock screen opens only what the call needs."
+                localized: "Security.autolock.footer.device",
+                defaultValue: "Face ID, Touch ID or the passcode is asked again when you come back after this long in the background, and always after the app was closed. Lock now locks at once. A call answered from the lock screen opens only what the call needs."
             ))
         }
     }
@@ -122,12 +122,12 @@ private extension SecuritySettingsScreen {
             VStack(alignment: .leading, spacing: 8) {
                 Text(biometryAvailable
                     ? String(
-                        localized: "Security.biometrics.footer.available",
-                        defaultValue: "Your messages open only with you here: the PIN with Face ID, Touch ID or the passcode, or Face ID or Touch ID alone, by a key the Secure Enclave releases only to you. Calls can still be answered from the lock screen."
+                        localized: "Security.biometrics.footer.device",
+                        defaultValue: "Your messages open only with you here: Face ID, Touch ID or the iPhone passcode, by a key the Secure Enclave releases only to you. There is no separate PIN. Calls can still be answered from the lock screen."
                     )
                     : String(
-                        localized: "Security.biometrics.footer.unavailable",
-                        defaultValue: "Not set up on this device, or not allowed for this app in System Settings. The PIN always works."
+                        localized: "Security.biometrics.footer.passcode",
+                        defaultValue: "Face ID or Touch ID is not set up on this device, or not allowed for this app in System Settings: the iPhone passcode opens your messages."
                     ))
                 if let presenceNote {
                     Text(presenceNote)
@@ -142,8 +142,8 @@ private extension SecuritySettingsScreen {
     var presenceNote: String? {
         if !env.presence.isAvailable() {
             return String(
-                localized: "Security.presence.footer.noPasscode",
-                defaultValue: "This iPhone has no passcode, so it cannot ask for you: your messages open with the PIN and this device's key alone. Turn the passcode on, and the next unlock gives them a key only you can open."
+                localized: "Security.presence.footer.noPasscode.device",
+                defaultValue: "This iPhone has no passcode, so it cannot ask for you: your messages open with this device's key alone, without any check. Turn the passcode on, and the next unlock gives them a key only you can open."
             )
         }
         if !env.presence.isHardwareBacked() {

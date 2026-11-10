@@ -267,8 +267,11 @@ enum RoomPresentation {
         var displayName: String { nick.isEmpty ? (jid.split(separator: "@").first.map(String.init) ?? jid) : nick }
     }
 
+    /// One section of the member list and its rows.
+    typealias MemberGroup = (section: MemberSection, rows: [MemberRow])
+
     /// `blocked`: the bare JIDs this account blocks (XEP-0191), whose rows go under `.ignored`.
-    static func memberSections(_ state: RoomState, query: String, blocked: Set<String> = []) -> [(section: MemberSection, rows: [MemberRow])] {
+    static func memberSections(_ state: RoomState, query: String, blocked: Set<String> = []) -> [MemberGroup] {
         var rows: [MemberRow] = state.occupants.values.map { occupant in
             let jid = (occupant.jid ?? "").split(separator: "/", maxSplits: 1).first.map { String($0).lowercased() } ?? ""
             return MemberRow(

@@ -148,9 +148,31 @@ final class RoomViewModelTests: XCTestCase {
     func testKickedOurselvesShowsTheExit() async throws {
         let (model, transport, _) = try await makeModel()
         await model.start()
+        transport.emit("conn", "State", ["acc": "me@example.org", "state": "connected"])
+        await eventually { model.isOnline }
         transport.emit("muc", "Kicked", args(["nick": "me", "actor": "boss", "reason": "spam"]))
         await eventually { model.state.exit != nil }
         XCTAssertEqual(model.banner, .exit(.kicked(actor: "boss", reason: "spam")))
+        XCTAssertEqual(model.gate?.kind, .notJoined)
+        XCTAssertFalse(model.canSend)
+        // The way back in: the composer is up again, and what it sends goes.
+        transport.emit("muc", "Joining", args([:]))
+        await eventually { model.state.presence == .joining }
+        XCTAssertNil(model.gate)
+        XCTAssertTrue(model.canSend, "libtacky sends it after the join presence")
+    }
+
+    func testTheComposersGateAndTheSendAgree() async throws {
+        let (model, transport, _) = try await makeModel()
+        await model.start()
+        XCTAssertFalse(model.isOnline)
+        XCTAssertNil(model.gate, "offline: the sends wait")
+        XCTAssertTrue(model.canSend)
+        transport.emit("conn", "State", ["acc": "me@example.org", "state": "connected"])
+        await eventually { model.isOnline }
+        transport.emit("muc", "Presence", args(["nick": "me", "occupant": ["nick": "me", "role": "visitor", "affiliation": "none"]]))
+        await eventually { model.state.me.role == "visitor" }
+        XCTAssertEqual(model.gate?.kind, .visitor)
         XCTAssertFalse(model.canSend)
     }
 
@@ -283,6 +305,127 @@ final class RoomViewModelTests: XCTestCase {
         transport.emit("conn", "State", ["acc": "me@example.org", "state": "connected"])
         await eventually { model.isOnline }
         await eventually { transport.calls("muc", "room_info").count > before }
+    }
+}
+
+// MARK: Bursts and re-reads
+
+extension RoomViewModelTests {
+    func testAPresenceBurstIsDrawnOnceNotPerPresence() async throws {
+        let (model, transport, _) = try await makeModel()
+        await model.start()
+        await settle()
+        var publishes = 0
+        let watch = model.objectWillChange.sink { _ in publishes += 1 }
+        defer { watch.cancel() }
+        for index in 0 ..< 40 {
+            transport.emit("muc", "Presence", args(["nick": .string("guest\(index)"), "occupant": ["nick": .string("guest\(index)"), "role": "participant"]]))
+        }
+        await eventually { model.state.occupants.count == 42 }
+        try await Task.sleep(for: RoomViewModel.steadyGap * 2)
+        XCTAssertGreaterThanOrEqual(publishes, 1, "the burst is drawn")
+        XCTAssertLessThanOrEqual(publishes, 4, "a frame after the first, then at most every 250 ms: \(publishes)")
+    }
+
+    func testOurOwnStandingIsDrawnAtOnce() async throws {
+        let (model, transport, _) = try await makeModel()
+        await model.start()
+        await settle()
+        var publishes = 0
+        let watch = model.objectWillChange.sink { _ in publishes += 1 }
+        defer { watch.cancel() }
+        transport.emit("muc", "Presence", args(["nick": "me", "occupant": ["nick": "me", "role": "visitor", "affiliation": "owner"]]))
+        await eventually { model.state.me.role == "visitor" }
+        XCTAssertGreaterThanOrEqual(publishes, 1, "published with the change, not after a wait")
+    }
+
+    func testTheMemberSectionsAreWorkedOutOncePerChange() async throws {
+        let (model, transport, _) = try await makeModel()
+        await model.start()
+        let builds = model.sectionBuilds
+        let sections = model.memberSections()
+        XCTAssertEqual(sections.map(\.section), RoomPresentation.memberSections(model.state, query: "").map(\.section))
+        _ = model.memberSections()
+        _ = model.memberRows
+        XCTAssertEqual(model.sectionBuilds, builds + 1, "the page, the card and the info page share one")
+        _ = model.memberSections(query: "an")
+        XCTAssertEqual(model.sectionBuilds, builds + 2, "another query is another list")
+        transport.emit("muc", "Presence", args(["nick": "bob", "occupant": ["nick": "bob", "role": "participant"]]))
+        await eventually { model.state.occupants["bob"] != nil }
+        XCTAssertTrue(model.memberRows.contains { $0.nick == "bob" }, "a change is never answered from the old list")
+    }
+
+    func testAnEventDuringTheSubscriptionReadIsKept() async throws {
+        let (model, transport, _) = try await makeModel(affiliation: "member", membersOnly: false)
+        await model.start()
+        XCTAssertNil(model.state.members)
+        let held = HeldAnswer()
+        let answers = transport.onSend
+        transport.onSend = { frame in
+            if frame.module == "mucsub", frame.method == "subscribed", let token = frame.token {
+                held.token = token
+                return
+            }
+            answers?(frame)
+        }
+        transport.emit("mucsub", "Changed", args([:]))
+        await eventually { held.token != nil }
+        // While the room is asked, the member list comes in.
+        await model.loadMembers()
+        XCTAssertEqual(model.state.members?.count, 2)
+        transport.answer(try XCTUnwrap(held.token), true)
+        await eventually { !model.state.stale.contains(.subscription) }
+        XCTAssertEqual(model.state.subscription, "me")
+        XCTAssertEqual(model.state.members?.count, 2, "the answer does not put back the state from before it")
+    }
+
+    func testARefusedMemberListIsNotAskedOnEveryPresence() async throws {
+        let (model, transport, _) = try await makeModel()
+        await model.start()
+        XCTAssertNotNil(model.state.members)
+        let answers = transport.onSend
+        transport.onSend = { [weak transport] frame in
+            if frame.module == "muc", frame.method == "members", let token = frame.token {
+                transport?.fail(token, "forbidden")
+                return
+            }
+            answers?(frame)
+        }
+        let before = transport.calls("muc", "members").count
+        transport.emit("muc", "Banned", args(["nick": "ann"]))
+        await eventually { transport.calls("muc", "members").count == before + 1 }
+        for index in 0 ..< 5 {
+            transport.emit("muc", "Presence", args(["nick": .string("p\(index)"), "occupant": ["nick": .string("p\(index)")]]))
+        }
+        await eventually { model.state.occupants["p4"] != nil }
+        await settle()
+        XCTAssertEqual(transport.calls("muc", "members").count, before + 1, "the refusal waits before it is asked again")
+        XCTAssertTrue(model.state.stale.contains(.members))
+    }
+
+    func testANicksColourIsAskedForOnce() async throws {
+        let (model, transport, _) = try await makeModel()
+        await model.start()
+        func asksForBob() -> Int {
+            transport.calls("color", "batch").filter { $0.args["nicks"].arrayValue.contains("bob") }.count
+        }
+        for show in ["away", "xa", "dnd"] {
+            transport.emit("muc", "Presence", args(["nick": "bob", "occupant": ["nick": "bob", "show": .string(show)]]))
+            await eventually { model.state.occupants["bob"]?.show == show }
+            await settle()
+        }
+        XCTAssertEqual(asksForBob(), 1, "a nick the server gave no colour is not asked again per presence")
+    }
+}
+
+/// An answer the test sends when it is ready.
+private final class HeldAnswer: @unchecked Sendable {
+    private let lock = NSLock()
+    private var held: JSONValue?
+
+    var token: JSONValue? {
+        get { lock.withLock { held } }
+        set { lock.withLock { held = newValue } }
     }
 }
 

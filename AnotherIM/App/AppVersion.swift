@@ -19,20 +19,23 @@ enum AppVersion {
         Bundle.main.bundleIdentifier ?? "another.im"
     }
 
+    // about.html, source.html and contact.html were never published (404):
+    // the site's front page and the forge stand in. The privacy policy is
+    // PRIVACY.md in this repository, the address App Store Connect names too.
     static var applicationUrlString: String {
-        "https://another.im/about.html"
+        "https://another.im"
     }
 
     static var privacyPolicyUrlString: String {
-        "https://another.im/privacy.html"
+        "https://dev.another.im/another-im/anotherim-swift/src/branch/experimental/ann/PRIVACY.md"
     }
 
     static var openSourceUrlString: String {
-        "https://another.im/source.html"
+        "https://dev.another.im/another-im"
     }
 
     static var supportContactUrl: String {
-        "https://another.im/contact.html"
+        "https://another.im"
     }
 
     static var appstoreId: String {

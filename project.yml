@@ -104,6 +104,13 @@ targets:
         SSO_BROKER_URL: https://sso.gosplan.ee
         NSFaceIDUsageDescription: Open your messages with Face ID, alone or with the PIN
         NSPhotoLibraryAddUsageDescription: Allow another.im to save pictures you receive
+        # XEP-0147 links (an invitation, a room, a chat, a sign-in code),
+        # tapped in another app or read by the Camera: XMPPLinkInbox.
+        CFBundleURLTypes:
+          - CFBundleURLName: im.another.xmpp
+            CFBundleTypeRole: Viewer
+            CFBundleURLSchemes:
+              - xmpp
 
     entitlements:
       path: AnotherIM/AnotherIM.entitlements

@@ -21,6 +21,8 @@ struct ContactsListRow: View {
     let onDelete: () -> Void
     let onBlock: () -> Void
     let onUnblock: () -> Void
+    /// The roster groups' verbs; `nil` for someone not in the roster.
+    let groupMenu: ContactGroupMenu?
 
     init(
         avatars: AvatarService,
@@ -38,7 +40,8 @@ struct ContactsListRow: View {
         onReject: @escaping () -> Void,
         onDelete: @escaping () -> Void,
         onBlock: @escaping () -> Void,
-        onUnblock: @escaping () -> Void
+        onUnblock: @escaping () -> Void,
+        groupMenu: ContactGroupMenu? = nil
     ) {
         _avatars = ObservedObject(wrappedValue: avatars)
         self.owner = owner
@@ -56,6 +59,7 @@ struct ContactsListRow: View {
         self.onDelete = onDelete
         self.onBlock = onBlock
         self.onUnblock = onUnblock
+        self.groupMenu = groupMenu
     }
 
     var body: some View {
@@ -104,6 +108,12 @@ struct ContactsListRow: View {
                 Task {
                     await avatars.refresh(jid, account: owner)
                 }
+            }
+
+            if groupMenu != nil {
+                Divider()
+
+                groupContextMenu
             }
 
             if blockingSupported {

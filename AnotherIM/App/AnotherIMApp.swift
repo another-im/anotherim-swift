@@ -24,6 +24,11 @@ struct AnotherIMApp: App {
                         await appDelegate.env.handleScenePhase(phase)
                     }
                 }
+                // An `xmpp:` link (XEP-0147) tapped elsewhere or read by the
+                // Camera: held until a screen that can act on it is up.
+                .onOpenURL { url in
+                    appDelegate.env.links.receive(url)
+                }
                 .task {
                     await appDelegate.env.bootstrap()
                     await appDelegate.env.bootstrapPushNotifications()

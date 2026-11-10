@@ -48,6 +48,9 @@ final class AppEnvironment: ObservableObject {
     /// changed key: Features/OMEMOPrompts); the rest wait in `omemoPromptQueue`.
     @Published var pendingOMEMOPrompt: OMEMOPrompt?
     var omemoPromptQueue: [OMEMOPrompt] = []
+    /// The `xmpp:` links handed to the app, waiting for a screen that can
+    /// act on them (Features/Links).
+    let links = XMPPLinkInbox()
 
     let logger: AppLogger
     private var bootstrapTask: Task<Void, Never>?

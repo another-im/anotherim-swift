@@ -36,6 +36,9 @@ final class DraftSync {
     private var texts: [Key: String] = [:]
     private var published: [Key: String] = [:]
     private var lastEdit: [Key: Date] = [:]
+    /// The newest stamp applied from another device, per chat: an older
+    /// one heard after it is stale (anotherim-js `#applied`).
+    private var applied: [Key: Date] = [:]
     private var timers: [Key: DraftSyncTimerHandle] = [:]
     private var applying = false
 
@@ -127,13 +130,23 @@ final class DraftSync {
         incoming(key: Key(acc: acc, jid: jid), text: text, stamp: stamp, isOpen: isOpen)
     }
 
+    /// A retraction comes with no stamp (libtacky's `chats <Draft>` with
+    /// `ts 0`, a send on another device): it is as new as anything heard
+    /// before it and is not held against a local edit, only against typing
+    /// now in the open chat, as anotherim-js `#incoming` has it. Read as
+    /// 1970 it lost to every edit, so a draft sent elsewhere stayed here.
     private func incoming(key: Key, text: String, stamp: String, isOpen: Bool) -> String? {
+        let stampDate = DraftSync.date(fromStamp: stamp)
+        if let stampDate {
+            if let newest = applied[key], stampDate < newest { return nil }
+            applied[key] = stampDate
+        }
         if text == (texts[key] ?? "") {
             published[key] = text
             return nil
         }
         let edited = lastEdit[key]
-        if let edited, let stampDate = DraftSync.date(fromStamp: stamp), stampDate <= edited {
+        if let edited, let stampDate, stampDate <= edited {
             return nil
         }
         let now = scheduling.now()
@@ -164,13 +177,20 @@ final class DraftSync {
         timers[Key(acc: acc, jid: jid)] != nil
     }
 
-    /// An RFC 3339 stamp, or seconds/milliseconds since the epoch; `nil` when unreadable.
+    /// An RFC 3339 stamp, or seconds, milliseconds or microseconds since the
+    /// epoch; `nil` when unreadable or 0 (a retraction's: no stamp).
+    /// libtacky stamps a draft in microseconds (chatsync.tcl, `clock
+    /// microseconds`); read as milliseconds that put it some fifty thousand
+    /// years ahead of every edit typed here, so another device's older
+    /// draft always won (anotherim-js `stampMs`).
     static func date(fromStamp stamp: String) -> Date? {
         let trimmed = stamp.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else { return nil }
         if let number = Double(trimmed) {
-            // Milliseconds when it is too big to be seconds (the JS rule's 1e12).
-            return number > 1e12 ? Date(timeIntervalSince1970: number / 1000) : Date(timeIntervalSince1970: number)
+            guard number > 0 else { return nil }
+            if number > 1e14 { return Date(timeIntervalSince1970: number / 1_000_000) }
+            if number > 1e12 { return Date(timeIntervalSince1970: number / 1000) }
+            return Date(timeIntervalSince1970: number)
         }
         return dateFromWireStamp(.string(trimmed))
     }

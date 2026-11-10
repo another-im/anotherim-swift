@@ -267,6 +267,32 @@ final class DraftSyncTests: XCTestCase {
         XCTAssertEqual(applied.texts, ["old but new here", "no stamp at all"])
     }
 
+    func testARetractionFromAnotherDeviceClearsTheDraftHere() async throws {
+        // A draft heard from the phone, applied, then shown and reported
+        // back by the composer as an edit here; the phone then sends, and
+        // libtacky tells the retraction with no stamp (`ts 0`).
+        let (sync, clock, _, _) = try await makeSync()
+        let micros = String(Int64(clock.date.timeIntervalSince1970 * 1_000_000))
+        XCTAssertTrue(sync.incoming(account: acc, chat: reed, text: "from the phone", stamp: micros, isChatOpen: false))
+        sync.localEdit(account: acc, chat: reed, text: "from the phone")
+        clock.advance(by: delay + 1)
+        XCTAssertTrue(sync.incoming(account: acc, chat: reed, text: "", stamp: "0", isChatOpen: true))
+        XCTAssertEqual(sync.sync.text(acc: acc.rawValue, jid: reed.rawValue), "")
+    }
+
+    func testStampsReadInMicrosecondsAndAStaleOneIsDropped() async throws {
+        let now = Date(timeIntervalSince1970: 1_794_333_550)
+        XCTAssertEqual(try XCTUnwrap(DraftSync.date(fromStamp: "1794333550878502")).timeIntervalSince1970, now.timeIntervalSince1970, accuracy: 1)
+        XCTAssertEqual(try XCTUnwrap(DraftSync.date(fromStamp: "1794333550878")).timeIntervalSince1970, now.timeIntervalSince1970, accuracy: 1)
+        XCTAssertEqual(try XCTUnwrap(DraftSync.date(fromStamp: "1794333550")).timeIntervalSince1970, now.timeIntervalSince1970, accuracy: 1)
+        XCTAssertNil(DraftSync.date(fromStamp: "0"))
+
+        let (sync, _, _, _) = try await makeSync()
+        XCTAssertTrue(sync.incoming(account: acc, chat: reed, text: "newer", stamp: "1794333560000000", isChatOpen: false))
+        XCTAssertFalse(sync.incoming(account: acc, chat: reed, text: "older", stamp: "1794333550000000", isChatOpen: false))
+        XCTAssertEqual(sync.sync.text(acc: acc.rawValue, jid: reed.rawValue), "newer")
+    }
+
     func testAnAppliedDraftDisarmsAPendingLocalPublish() async throws {
         let (sync, clock, transport, applied) = try await makeSync()
         let edited = clock.date

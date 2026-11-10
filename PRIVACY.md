@@ -12,11 +12,19 @@ We do not run a central account system. We do not receive your password, contact
 
 ## What stays on your device
 
-The app keeps your accounts, messages, contacts, keys and downloaded files in an encrypted store on your iPhone. The store opens with your device passcode or Face ID / Touch ID. Uninstalling the app deletes it. A backup you export from the app is written where you choose to share it, and you can protect it with a passphrase.
+The app keeps your accounts, messages, contacts, keys and downloaded files in an encrypted store on your iPhone. The store opens with your device passcode or Face ID / Touch ID. Uninstalling the app deletes it.
+
+A backup you export from the app is first written to the app's own temporary folder on your iPhone, readable only while the device is unlocked. It is removed from there when you close the backup screen or, if the app was closed before that, the next time the app starts, and it leaves the device only where you choose to share it. You can protect it with a passphrase; a portable (.xml) backup is not encrypted and contains your account passwords unless you leave them out.
 
 ## End-to-end encryption
 
 One-to-one chats and groups that allow it are encrypted end to end with OMEMO. Their content can be read only on the devices of the people in the conversation, not by servers along the way and not by us. Messages you choose to send without encryption, and data your server needs to deliver messages (addresses, times, sizes), are visible to the servers involved.
+
+A file sent to a device that has only the older version of OMEMO carries its name, size and type unencrypted beside it by default, so the servers involved can read them. You can turn this off in Settings → Privacy ("Keep metadata for legacy clients"); those devices then receive files unnamed.
+
+## What your contacts see
+
+By default your contacts see when you last used the app: while it is in the background, your presence tells them since when (XEP-0319). You can turn this off in Settings → Privacy ("Share when I was last active").
 
 ## Push notifications
 

@@ -58,6 +58,18 @@ final class SessionsModel: ObservableObject {
         phase = .loaded(OwnSessions.build(clients: clients, resources: resources, me: me))
     }
 
+    /// Read again each time the account comes online, for as long as the
+    /// page shows: one opened while connecting would otherwise say
+    /// "Connect to see your sessions." until pulled.
+    func reloadWhenReady() async {
+        guard let runtime else { return }
+        let account = account
+        let readies = await runtime.events { $0.account == account && $0.kind == .connectionState(.ready) }
+        for await _ in readies {
+            await load()
+        }
+    }
+
     /// End the session's access, then read the list again.
     func revoke(_ session: OwnSession) async {
         guard session.canRevoke, let runtime else { return }
@@ -122,6 +134,9 @@ struct SessionsScreen: View {
         )
         .task(id: env.accountsRevision) {
             await model.load()
+        }
+        .task {
+            await model.reloadWhenReady()
         }
         .refreshable {
             await model.load()

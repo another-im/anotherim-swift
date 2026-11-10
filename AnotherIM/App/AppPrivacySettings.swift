@@ -10,10 +10,26 @@ struct AppPrivacySettings: Equatable {
     /// and its backups, and a value never written keeps libtacky's default
     /// unwritten. What each holds until the backend answers is that default.
     var backend: [PrivacySwitch: Bool] = PrivacySwitch.defaults
+    /// Whether a link we send gets a preview, which this device fetches:
+    /// `link_previews` is `always`. libtacky's default `sender` shows what a
+    /// sender attached and fetches nothing, though the switch reads on.
+    var linkPreviewsSent = false
 
     /// The switch as last read or written; its default before either.
     func isOn(_ setting: PrivacySwitch) -> Bool {
         backend[setting] ?? setting.defaultOn
+    }
+
+    /// The switches from a `setting get_many` answer.
+    mutating func read(_ values: [String: String]) {
+        backend = PrivacySwitch.read(values)
+        linkPreviewsSent = values[PrivacySwitch.linkPreviews.key] == PrivacySwitch.linkPreviews.stored(on: true)
+    }
+
+    /// A switch as just written (`PrivacySwitch.stored(on:)`).
+    mutating func set(_ setting: PrivacySwitch, on: Bool) {
+        backend[setting] = on
+        if setting == .linkPreviews { linkPreviewsSent = on }
     }
 
     static func load(from defaults: UserDefaults = .standard) -> AppPrivacySettings {

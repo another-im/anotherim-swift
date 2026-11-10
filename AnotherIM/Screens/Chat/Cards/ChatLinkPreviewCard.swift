@@ -42,7 +42,7 @@ struct ChatLinkPreviewCard: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                if let image = LinkPreviewImageCache.image(preview.image) {
+                if let image = LinkPreviewImageCache.image(preview) {
                     Image(uiImage: image)
                         .resizable()
                         .scaledToFill()

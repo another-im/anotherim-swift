@@ -11,8 +11,11 @@ import UIKit
 /// The backend writes to a path, so the file goes to a folder of its own in
 /// the temporary directory under the web's dated name, and the share sheet
 /// takes it from there (Files, AirDrop, a mail); the folder goes when this
-/// sheet does, so no copy of the backup outlives it on this device. Either
-/// file is what "Restore a backup" (`AppEnvironment.restoreBackup`) reads.
+/// sheet does, so no copy of the backup outlives it on this device. A
+/// folder an app killed meanwhile left behind is swept at the next start and
+/// when the sheet opens, and the folder is readable only while the device is
+/// unlocked. Either file is what "Restore a backup"
+/// (`AppEnvironment.restoreBackup`) reads.
 @MainActor
 final class BackupExportModel: ObservableObject {
     @Published var format: TackyTypes.BackupFormat = .sealed
@@ -70,10 +73,14 @@ final class BackupExportModel: ObservableObject {
         result = nil
         discard()
         defer { busy = false }
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("backup-\(UUID().uuidString)", isDirectory: true)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("\(Self.stagingPrefix)\(UUID().uuidString)", isDirectory: true)
         let target = folder.appendingPathComponent(Self.fileName(on: now(), format: format))
         do {
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(
+                at: folder,
+                withIntermediateDirectories: true,
+                attributes: [.protectionKey: FileProtectionType.complete]
+            )
             self.folder = folder
             result = try await api.storageExportBackup(
                 path: target.path,
@@ -81,12 +88,28 @@ final class BackupExportModel: ObservableObject {
                 passphrase: passphrase,
                 passwords: passwords
             )
+            // What the backend creates inherits the folder's class; said
+            // again for the file itself.
+            try? FileManager.default.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: target.path)
             file = target
             return true
         } catch {
             discard()
             self.error = XMPPError.from(error).message
             return false
+        }
+    }
+
+    /// The staging folders' prefix in the temporary directory.
+    nonisolated static let stagingPrefix = "backup-"
+
+    /// Remove every staged backup folder `directory` holds: one left there
+    /// when the app was killed while it was written or shared.
+    nonisolated static func sweepStaged(in directory: URL = FileManager.default.temporaryDirectory) {
+        let manager = FileManager.default
+        guard let names = try? manager.contentsOfDirectory(atPath: directory.path) else { return }
+        for name in names where name.hasPrefix(stagingPrefix) {
+            try? manager.removeItem(at: directory.appendingPathComponent(name, isDirectory: true))
         }
     }
 
@@ -106,7 +129,11 @@ struct BackupExportSheet: View {
     @State private var sharing: BackupShareItem?
 
     init(appEnv: AppEnvironment) {
-        _model = StateObject(wrappedValue: BackupExportModel(api: try? appEnv.api()))
+        _model = StateObject(wrappedValue: {
+            // No other sheet is up: whatever is staged was left behind.
+            BackupExportModel.sweepStaged()
+            return BackupExportModel(api: try? appEnv.api())
+        }())
     }
 
     var body: some View {

@@ -280,10 +280,15 @@ extension AppEnvironment {
     /// written as anotherim-js's Preferences writes it: the backend keeps
     /// it, so no copy goes to the defaults and nothing writes it again at
     /// the next start. Turning `preserve_history` off purges what was kept;
-    /// the screen asks first.
+    /// the screen asks first. With no backend to take it nothing is written,
+    /// and the switch goes back to what it was.
     func setPrivacySwitch(_ setting: PrivacySwitch, on: Bool) async {
-        privacySettings.backend[setting] = on
-        await runtime?.api.settingSet(setting.key, value: setting.stored(on: on))
+        guard let runtime, await runtime.isBackendRunning else {
+            objectWillChange.send()
+            return
+        }
+        await runtime.api.settingSet(setting.key, value: setting.stored(on: on))
+        privacySettings.set(setting, on: on)
     }
 
     /// Read those switches from the backend in one request: at each store
@@ -294,7 +299,7 @@ extension AppEnvironment {
         guard isStoreOpen, let runtime,
               let values = try? await runtime.api.settingGetMany(PrivacySwitch.allCases.map(\.key))
         else { return }
-        privacySettings.backend = PrivacySwitch.read(values)
+        privacySettings.read(values)
     }
 }
 
@@ -355,6 +360,8 @@ extension AppEnvironment {
         guard rootState == .loading else { return }
 
         let task = Task { @MainActor in
+            // A backup staged when the app was last killed (BackupExportSheet).
+            BackupExportModel.sweepStaged()
             do {
                 guard let runtime else {
                     throw runtimeCreationError ?? XMPPError.notRunning
@@ -439,10 +446,8 @@ extension AppEnvironment {
         await runtime.api.settingSet("send_chat_markers", value: privacySettings.deliveryReceipts ? "1" : "0")
         await runtime.api.settingSet("messages_from_strangers", value: privacySettings.messagesFromUnknown ? "1" : "0")
         await runtime.api.settingSet("calls_from_strangers", value: privacySettings.callsFromUnknown ? "1" : "0")
-        // The switches the backend keeps are read, not written; and while
-        // the app is away our presence says since when (XEP-0319).
+        // The switches the backend keeps are read, not written.
         await reloadPrivacySwitches()
-        IdleReport.shared.attach(self)
         // libtacky's OTR secret chats (1.1.0) are on unless turned off, and
         // this app has no UI for them: an offer would be a chat row it cannot
         // open. Off, an OTR message is the foreign-encryption notice.
@@ -455,6 +460,7 @@ extension AppEnvironment {
         if isForeground {
             await runtime.resumeAccounts()
             await runtime.setApplicationActive(true)
+            await IdleReport.shared.cameBack(self)
         }
     }
 
@@ -1757,6 +1763,7 @@ extension AppEnvironment {
             if let runtime, isStoreOpen {
                 await runtime.resumeAccounts()
                 await runtime.setApplicationActive(true)
+                await IdleReport.shared.cameBack(self)
             }
 
         case .background:
@@ -1767,6 +1774,9 @@ extension AppEnvironment {
             await relockAfterBackgroundWake()
             if let runtime, isStoreOpen {
                 await runtime.setApplicationActive(false)
+                // While away our presence says since when (XEP-0319), sent
+                // ahead of the suspend.
+                await IdleReport.shared.wentAway(self, at: .now)
                 let activeAccount = calls?.activeAccount
                 if calls?.hasLiveCall != true || activeAccount != nil {
                     await runtime.suspendAccounts(excluding: activeAccount)

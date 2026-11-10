@@ -8,6 +8,17 @@ private func row(_ timestamp: Int64, id: String, body: String = "words", fields:
     return TackyMessage(.object(all))
 }
 
+private func configs(_ items: [ChatScreenItem]) -> [ChatMessageContainerItem.Config] {
+    items.compactMap { item -> ChatMessageContainerItem.Config? in
+        if case .message(let container) = item { return container.config }
+        return nil
+    }
+}
+
+private func sameStorage(_ lhs: [ChatScreenItem], _ rhs: [ChatScreenItem]) -> Bool {
+    lhs.withUnsafeBufferPointer { left in rhs.withUnsafeBufferPointer { left.baseAddress == $0.baseAddress } }
+}
+
 /// Messages picked out in the open chat (ChatSelection.swift, the twin of
 /// anotherim-js state/selection.ts and chat-view.ts `#selectionActions`):
 /// what is picked, what the bar offers for it, and the frames its Delete and
@@ -97,18 +108,80 @@ final class ChatSelectionTests: XCTestCase {
 
     func testTheRowsCarryTheCheckCircleAndThePin() {
         let items = ChatScreenLayout.buildItems([row(1, id: "a"), row(2, id: "b")], isGroupChat: false, highlightedTimestamp: nil)
-        let selection = ChatSelectionModel()
         // Nothing pinned or picked: the rows as they were.
-        XCTAssertEqual(ChatRowMarks.apply(to: items, pinned: [], selection: selection), items)
+        XCTAssertEqual(ChatRowMarks.apply(to: items, pinned: [], picked: nil), items)
 
-        selection.toggle(row(2, id: "b"))
-        let marked = ChatRowMarks.apply(to: items, pinned: [.id("a")], selection: selection)
-        let configs = marked.compactMap { item -> ChatMessageContainerItem.Config? in
-            if case .message(let container) = item { return container.config }
-            return nil
+        let marked = ChatRowMarks.apply(to: items, pinned: [.id("a")], picked: [.id("b")])
+        XCTAssertEqual(configs(marked).map(\.isPinned), [true, false])
+        XCTAssertEqual(configs(marked).map(\.selection), [.unpicked, .picked])
+    }
+
+    func testTheMarkedRowsAreKeptUntilTheRowsOrAMarkChange() {
+        let items = ChatScreenLayout.buildItems([row(1, id: "a"), row(2, id: "b")], isGroupChat: false, highlightedTimestamp: nil)
+        var marks = ChatRowMarks()
+        marks.set(items: items)
+        marks.set(pinned: [.id("a")])
+        let drawn = marks.rows
+        XCTAssertEqual(configs(drawn).map(\.isPinned), [true, false])
+        XCTAssertEqual(Array(marks.pinnedRows.keys), [.id("a")])
+        XCTAssertEqual(marks.pinnedRows[.id("a")]?.timestamp, 1)
+
+        // The same marks again: the very array the list drew, no diff to run.
+        marks.set(pinned: [.id("a")])
+        marks.set(picked: nil)
+        XCTAssertTrue(sameStorage(marks.rows, drawn))
+
+        marks.set(picked: [.id("b")])
+        XCTAssertEqual(configs(marks.rows).map(\.selection), [.unpicked, .picked])
+        marks.set(picked: nil)
+        marks.set(pinned: [])
+        XCTAssertTrue(sameStorage(marks.rows, items), "nothing to mark: the rows themselves")
+        XCTAssertTrue(marks.pinnedRows.isEmpty)
+    }
+
+    func testAPageRedrawnForAKeystrokeHandsTheListTheSameRows() async throws {
+        let account = account
+        let transport = FakeTransport()
+        transport.answerRequests { frame in
+            switch "\(frame.module) \(frame.method)" {
+            case "account list": return [.string(account)]
+            case "blocking list": return []
+            case "chats pinned_messages": return [["at": 1, "id": "s1", "message_id": "a", "timestamp": 1]]
+            case "message history": return [row(1, id: "a").raw, row(2, id: "b").raw]
+            default: return .null
+            }
         }
-        XCTAssertEqual(configs.map(\.isPinned), [true, false])
-        XCTAssertEqual(configs.map(\.selection), [.unpicked, .picked])
+        let env = AppEnvironment.makeForTesting(transport: transport)
+        try await env.xmppRuntime().start()
+        let model = ChatViewModel(appEnv: env, owner: try BareJID(account), peer: try BareJID(chat))
+        Task { await model.start() }
+        await waitUntil { await MainActor.run { configs(model.markedItems).map(\.isPinned) == [true, false] } }
+        XCTAssertEqual(model.pinnedRows[.id("a")]?.timestamp, 1)
+
+        let drawn = model.markedItems
+        model.setDraftText("typing")
+        XCTAssertTrue(sameStorage(model.markedItems, drawn))
+
+        model.selection.toggle(row(2, id: "b"))
+        XCTAssertEqual(configs(model.markedItems).map(\.selection), [.unpicked, .picked])
+        model.stop()
+    }
+
+    func testARowGoneElsewhereIsPickedNoMore() async throws {
+        let (model, transport) = try await viewModel()
+        Task { await model.start() }
+        await waitUntil { await MainActor.run { transport.last("chats", "pinned_messages") != nil } }
+        model.selection.toggle(row(1, id: "a"))
+        model.selection.toggle(row(2, id: "b"))
+        model.selection.toggle(row(3, id: "c"))
+        transport.emit("message", "Deleted", ["acc": .string(account), "jid": .string(chat), "ids": ["a"]])
+        await waitUntil { await MainActor.run { model.selection.count == 2 } }
+        transport.emit("message", "Removed", ["acc": .string(account), "jid": .string(chat), "timestamp": 2])
+        await waitUntil { await MainActor.run { model.selection.count == 1 } }
+        XCTAssertTrue(model.selection.contains(row(3, id: "c")))
+        transport.emit("message", "Cleared", ["acc": .string(account), "jid": .string(chat)])
+        await waitUntil { await MainActor.run { !model.selection.isActive } }
+        model.stop()
     }
 
     // MARK: - Frames

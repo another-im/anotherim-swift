@@ -33,6 +33,9 @@ final class ChatSchedule: ObservableObject {
 
     private let api: @MainActor () -> TackyAPI?
     private var eventsTask: Task<Void, Never>?
+    /// Counts the stops: a start that a stop overtook while it subscribed
+    /// lets its subscription go.
+    private var stops = 0
     private var isReading = false
     private var readAgain = false
     private var isAsking = false
@@ -57,18 +60,26 @@ final class ChatSchedule: ObservableObject {
         guard eventsTask == nil else { return }
         let owner = owner
         let chat = chat
+        let stopped = stops
         let events = await runtime.events { ChatSchedule.wants($0, owner: owner, chat: chat) }
-        eventsTask = Task { [weak self] in
+        let task = Task { [weak self] in
             for await event in events {
                 guard !Task.isCancelled else { return }
                 await self?.handle(event)
             }
         }
+        // Stopped, or started again, while subscribing: this start ends here.
+        guard stopped == stops, eventsTask == nil else {
+            task.cancel()
+            return
+        }
+        eventsTask = task
         await askSupport()
         await read()
     }
 
     func stop() {
+        stops += 1
         eventsTask?.cancel()
         eventsTask = nil
     }

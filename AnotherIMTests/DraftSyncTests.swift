@@ -284,6 +284,20 @@ final class DraftSyncTests: XCTestCase {
         XCTAssertEqual(transport.calls("chats", "draft").count, 1)
         XCTAssertEqual(sync.published(account: acc, chat: reed), "theirs")
     }
+
+    // MARK: - The chat list's row
+
+    /// anotherim-js state/drafts.ts `draftShown`: not over a newer message, nor over an unread one.
+    func testTheRowShowsItsDraftOnlyOverAnOlderReadMessage() {
+        let typed = Date(timeIntervalSince1970: 1_780_000_000)
+        let micros = Int64(typed.timeIntervalSince1970 * 1_000_000)
+        XCTAssertTrue(ChatListRow.showsDraft("words", at: typed, lastMessage: micros - 1, unread: 0))
+        XCTAssertTrue(ChatListRow.showsDraft("words", at: nil, lastMessage: 0, unread: 0), "no message at all")
+        XCTAssertFalse(ChatListRow.showsDraft("words", at: typed, lastMessage: micros + 1_000_000, unread: 0), "a message came after it")
+        XCTAssertFalse(ChatListRow.showsDraft("words", at: typed, lastMessage: micros - 1, unread: 1), "an unread message is the news")
+        XCTAssertFalse(ChatListRow.showsDraft("words", at: nil, lastMessage: micros, unread: 0), "a draft with no stamp is the older")
+        XCTAssertFalse(ChatListRow.showsDraft("  \n", at: typed, lastMessage: 0, unread: 0))
+    }
 }
 
 // MARK: - The fakes

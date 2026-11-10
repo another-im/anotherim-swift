@@ -318,7 +318,7 @@ struct ChatListRow: View {
     }
 
     private var hasDraft: Bool {
-        !entry.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        Self.showsDraft(entry.draft, at: entry.draftDate, lastMessage: entry.lastMessage?.timestamp ?? 0, unread: entry.unread)
     }
 
     private var firstDraftLine: String {
@@ -548,5 +548,20 @@ enum ChatMessagePreview {
                 ? String(localized: "Calls.log.outgoing", defaultValue: "Outgoing call")
                 : String(localized: "Calls.log.incoming", defaultValue: "Incoming call")
         }
+    }
+}
+
+extension ChatListRow {
+    /// Whether the row shows its draft (anotherim-js state/drafts.ts
+    /// `draftShown`): there are words, newer than the last message (in
+    /// microseconds, 0 for none) -- one that came after the draft is the
+    /// news -- and nothing is unread, an unread message being newer than
+    /// any words typed into the open chat whatever the stamps say. A draft
+    /// with no stamp is older than any message.
+    nonisolated static func showsDraft(_ draft: String, at: Date?, lastMessage: Int64, unread: Int) -> Bool {
+        guard !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, unread <= 0 else { return false }
+        guard lastMessage > 0 else { return true }
+        guard let at else { return false }
+        return at.timeIntervalSince1970 * 1_000_000 >= Double(lastMessage)
     }
 }

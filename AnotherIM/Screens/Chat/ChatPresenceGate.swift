@@ -14,19 +14,29 @@ enum ChatPresenceGateState: Equatable {
     case waiting
     case bounced
 
+    /// Where the person stands with us: the chat row's subscription and our
+    /// request, else the roster's for a chat with no row yet (a stranger
+    /// written to from a contact page or a search).
+    struct Standing: Equatable {
+        let subscription: String
+        let ask: String
+    }
+
+    /// `bounced` is read only where it decides: the scan of the window
+    /// (`strangerBounced`) is not run for a contact.
     static func state(
-        entry: ChatEntry?,
+        standing: Standing?,
         isRoom: Bool,
         isSelfChat: Bool,
-        messages: [TackyMessage],
+        bounced: @autoclosure () -> Bool,
         askFirst: Bool
     ) -> Self {
-        // A chat whose row is not read yet keeps its composer until it is.
-        guard !isRoom, !isSelfChat, let entry else { return .open }
-        if entry.subscription == "to" || entry.subscription == "both" { return .open }
-        let bounced = strangerBounced(messages)
+        // A chat whose standing is not read yet keeps its composer until it is.
+        guard !isRoom, !isSelfChat, let standing else { return .open }
+        if standing.subscription == "to" || standing.subscription == "both" { return .open }
+        let bounced = bounced()
         if !askFirst, !bounced { return .open }
-        if entry.ask == "subscribe" { return .waiting }
+        if standing.ask == "subscribe" { return .waiting }
         return bounced ? .bounced : .ask
     }
 

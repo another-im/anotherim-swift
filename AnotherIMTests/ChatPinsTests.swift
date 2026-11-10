@@ -128,15 +128,15 @@ final class ChatPinsTests: XCTestCase {
         }
         let far = pin("s1", row: "r1", timestamp: 5)
         model.set([far])
-        XCTAssertEqual(model.row(for: far, window: []), .loading)
+        XCTAssertEqual(model.row(for: far, window: [:]), .loading)
         await model.loadRow(far)
-        XCTAssertEqual(ChatPinsModel.preview(model.row(for: far, window: [])), "far back")
+        XCTAssertEqual(ChatPinsModel.preview(model.row(for: far, window: [:])), "far back")
         let goto = try XCTUnwrap(transport.last("message", "goto"))
         XCTAssertEqual(goto.args["limit"], 1)
         XCTAssertEqual(goto.args["source"], "local")
         XCTAssertEqual(goto.args["date"], 5)
         // The window's own row is the newer: it wins over the one kept.
-        XCTAssertEqual(ChatPinsModel.preview(model.row(for: far, window: [message(5, id: "r1", body: "edited")])), "edited")
+        XCTAssertEqual(ChatPinsModel.preview(model.row(for: far, window: [.id("r1"): message(5, id: "r1", body: "edited")])), "edited")
     }
 
     // MARK: - The bar
@@ -230,5 +230,89 @@ final class ChatPinsTests: XCTestCase {
         await waitUntil { transport.calls("chats", "pinned_messages").count == reads + 1 }
         model.handle(.messageCleared(jid: ""))
         await waitUntil { transport.calls("chats", "pinned_messages").count == reads + 2 }
+    }
+
+    func testAnExpiryNamingNoStampReadsTheListAgain() {
+        // `message Expired` with its optional `timestamp` left out comes as Removed of 0.
+        XCTAssertTrue(ChatPinsModel.isStale([pin("s1", row: "r1", timestamp: 5)], after: .messageRemoved(jid: chat, timestamp: 0)))
+        XCTAssertEqual(ChatPinsModel.named([pin("s1", row: "r1", timestamp: 5)], by: .messageRemoved(jid: chat, timestamp: 0)), [.id("r1")])
+    }
+
+    // MARK: - The kept rows
+
+    /// A model whose store answers each stamp with its row, and the list with `pins`.
+    private func keptRows(_ rows: [TackyMessage], pins: [JSONValue] = []) async throws -> ChatPinsModel {
+        let raws = rows.map(\.raw)
+        let (model, _) = try await model { frame in
+            switch frame.method {
+            case "pinned_messages":
+                return .array(pins)
+
+            case "goto":
+                let stamp = frame.args["date"].int64Value
+                return ["anchor": .number(Double(stamp)), "messages": .array(raws.filter { $0["timestamp"].int64Value == stamp })]
+
+            default:
+                return .null
+            }
+        }
+        return model
+    }
+
+    func testAnEditOrARetractionIsWrittenIntoTheKeptRow() async throws {
+        let model = try await keptRows([message(5, id: "r1", body: "far back")])
+        let far = pin("s1", row: "r1", timestamp: 5)
+        model.set([far])
+        await model.loadRow(far)
+        XCTAssertEqual(ChatPinsModel.preview(model.row(for: far, window: [:])), "far back")
+
+        model.handle(.messageEdited(jid: chat, message: message(5, id: "r1", body: "said again")))
+        XCTAssertEqual(ChatPinsModel.preview(model.row(for: far, window: [:])), "said again")
+        model.handle(.messageRetracted(jid: chat, timestamp: 5, moderatedBy: "", reason: ""))
+        XCTAssertEqual(ChatPinsModel.preview(model.row(for: far, window: [:])), String(localized: .chatMessageDeleted))
+        let edited = XMPPEvent(TackyEvent(module: "message", name: "<Edited>", args: ["acc": .string(account), "jid": .string(chat), "message": message(5).raw]))
+        XCTAssertTrue(ChatPinsModel.wants(edited, owner: try BareJID(account), chatJID: chat))
+    }
+
+    func testOnlyTheRowAnEventMovesIsReadAgain() async throws {
+        let model = try await keptRows(
+            [message(5, id: "r1", body: "first"), message(7, id: "r2", body: "second")],
+            pins: [pinJSON("s1", row: "r1", timestamp: 5), pinJSON("s2", row: "r2", timestamp: 7)]
+        )
+        let first = pin("s1", row: "r1", timestamp: 5)
+        let second = pin("s2", row: "r2", timestamp: 7)
+        model.set([first, second])
+        await model.loadRow(first)
+        await model.loadRow(second)
+        let before = model.rowRead(second, window: [:])
+
+        // The second confirmed under the server's stamp: its row alone goes,
+        // and the bar's read for it runs again.
+        model.handle(.messageConfirmed(jid: chat, timestamp: 7, newTimestamp: 9, serverStatus: "sent"))
+        XCTAssertEqual(ChatPinsModel.preview(model.row(for: first, window: [:])), "first")
+        XCTAssertTrue(model.needsRow(second, window: [:]))
+        XCTAssertNotEqual(model.rowRead(second, window: [:]), before)
+        XCTAssertFalse(model.needsRow(second, window: [.id("r2"): message(9, id: "r2")]), "the window holds it")
+        // The list read again (answered as it was) before the bar reads the row.
+        await settle()
+
+        // The list read again at the new stamp: the row read there.
+        await model.loadRow(second)
+        XCTAssertEqual(ChatPinsModel.preview(model.row(for: second, window: [:])), "second")
+        let moved = pin("s2", row: "r2", timestamp: 9)
+        model.set([first, moved])
+        XCTAssertTrue(model.needsRow(moved, window: [:]), "read at a stamp the pin no longer carries")
+        XCTAssertFalse(model.needsRow(first, window: [:]))
+    }
+
+    func testAClearedHistoryReadsEveryKeptRowAgain() async throws {
+        let model = try await keptRows([message(5, id: "r1", body: "first")])
+        let first = pin("s1", row: "r1", timestamp: 5)
+        model.set([first])
+        await model.loadRow(first)
+        let before = model.rowRead(first, window: [:])
+        model.handle(.messageCleared(jid: chat))
+        XCTAssertTrue(model.needsRow(first, window: [:]))
+        XCTAssertNotEqual(model.rowRead(first, window: [:]), before)
     }
 }

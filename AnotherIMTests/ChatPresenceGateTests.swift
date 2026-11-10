@@ -15,7 +15,13 @@ final class ChatPresenceGateTests: XCTestCase {
     }
 
     private func gate(_ entry: ChatEntry?, _ messages: [TackyMessage] = [], askFirst: Bool, room: Bool = false, selfChat: Bool = false) -> ChatPresenceGateState {
-        .state(entry: entry, isRoom: room, isSelfChat: selfChat, messages: messages, askFirst: askFirst)
+        .state(
+            standing: entry.map { .init(subscription: $0.subscription, ask: $0.ask) },
+            isRoom: room,
+            isSelfChat: selfChat,
+            bounced: ChatPresenceGateState.strangerBounced(messages),
+            askFirst: askFirst
+        )
     }
 
     func testOffKeepsTheComposerForStrangers() {
@@ -43,5 +49,78 @@ final class ChatPresenceGateTests: XCTestCase {
         XCTAssertEqual(gate(entry(), [sent("failed", reason: "policy-violation"), sent("delivered")], askFirst: false), .open)
         XCTAssertEqual(gate(entry(), [sent("failed", reason: "service-unavailable")], askFirst: false), .open)
         XCTAssertEqual(gate(entry(), [sent("failed", reason: "policy-violation"), sent("")], askFirst: false), .bounced)
+    }
+
+    func testAContactsWindowIsNotScanned() {
+        var scanned = false
+        let state = ChatPresenceGateState.state(
+            standing: .init(subscription: "both", ask: ""),
+            isRoom: false,
+            isSelfChat: false,
+            bounced: { scanned = true; return true }(),
+            askFirst: true
+        )
+        XCTAssertEqual(state, .open)
+        XCTAssertFalse(scanned)
+    }
+}
+
+/// The standing the gate reads for an open chat: the chat row's, else the
+/// roster's for a stranger with no row, read again when the roster is.
+@MainActor
+final class ChatPresenceStandingTests: XCTestCase {
+    private let account = "me@example.org"
+    private let peer = "ann@example.org"
+
+    private func model(rows: Locked<[JSONValue]>, roster: [JSONValue]) async throws -> (ChatViewModel, FakeTransport) {
+        let account = account
+        let transport = FakeTransport()
+        transport.answerRequests { frame in
+            switch "\(frame.module) \(frame.method)" {
+            case "account list": return [.string(account)]
+            case "blocking list", "chats pinned_messages", "message history": return []
+            case "chatlist get": return .array(rows.value)
+            case "roster get": return .array(roster)
+            default: return .null
+            }
+        }
+        let env = AppEnvironment.makeForTesting(transport: transport)
+        try await env.xmppRuntime().start()
+        let model = ChatViewModel(appEnv: env, owner: try BareJID(account), peer: try BareJID(peer))
+        Task { await model.start() }
+        return (model, transport)
+    }
+
+    func testAStrangerWithNoChatRowStandsAsTheRosterSays() async throws {
+        let (model, _) = try await model(rows: Locked([]), roster: [])
+        await waitUntil { await MainActor.run { model.subscriptionStanding != nil } }
+        XCTAssertEqual(model.subscriptionStanding, .init(subscription: "none", ask: ""))
+        model.stop()
+
+        let (asked, _) = try await self.model(rows: Locked([]), roster: [["jid": .string(peer), "subscription": "none", "ask": "subscribe"]])
+        await waitUntil { await MainActor.run { asked.subscriptionStanding != nil } }
+        XCTAssertEqual(asked.subscriptionStanding, .init(subscription: "none", ask: "subscribe"))
+        asked.stop()
+    }
+
+    func testARosterReadWholeReadsTheRowAgain() async throws {
+        let rows = Locked<[JSONValue]>([])
+        let (model, transport) = try await model(rows: rows, roster: [])
+        await waitUntil { await MainActor.run { model.subscriptionStanding != nil } }
+        rows.value = [["jid": .string(peer), "subscription": "both", "ask": ""]]
+        transport.emit("roster", "Changed", ["acc": .string(account), "action": "clear"])
+        await waitUntil { await MainActor.run { model.subscriptionStanding?.subscription == "both" } }
+        XCTAssertEqual(model.entry?.subscription, "both")
+        model.stop()
+    }
+}
+
+private final class Locked<Value>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: Value
+    init(_ value: Value) { stored = value }
+    var value: Value {
+        get { lock.lock(); defer { lock.unlock() }; return stored }
+        set { lock.lock(); stored = newValue; lock.unlock() }
     }
 }

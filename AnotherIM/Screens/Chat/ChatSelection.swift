@@ -43,6 +43,13 @@ final class ChatSelectionModel: ObservableObject {
         picked = [:]
     }
 
+    /// Rows gone from the chat (deleted here, removed) are picked no more:
+    /// the count would name them, and an action would send what is gone.
+    func drop(where gone: (TackyMessage) -> Bool) {
+        let kept = picked.filter { !gone($0.value) }
+        if kept.count != picked.count { picked = kept }
+    }
+
     /// The picked messages oldest first, each as the window has it now when
     /// it still holds it.
     func messages(in window: [TackyMessage]) -> [TackyMessage] {
@@ -146,30 +153,76 @@ enum ChatRowSelection: Equatable, Sendable {
 /// change reconfigures and measures again exactly the rows it touches: a
 /// row is configured once (ScrollEngine), and the circle narrows the room
 /// the bubble has, which may wrap its words again.
-@MainActor
-enum ChatRowMarks {
+///
+/// Kept, not worked out in the page's body: a redraw that changed neither
+/// the rows nor the marks (a keystroke, a presence tick) then hands the
+/// engine the very array it drew (ScrollEngine `sameStorage`), where a
+/// fresh one cost a row-by-row diff of the whole window. Marked again only
+/// when the rows, the pinned keys or the picked keys change.
+struct ChatRowMarks {
+    /// The rows as the list draws them.
+    private(set) var rows: [ChatScreenItem] = []
+    /// The window's pinned rows by their keys, for the pinned bar's words.
+    private(set) var pinnedRows: [TackyMessageKey: TackyMessage] = [:]
+    private var items: [ChatScreenItem] = []
+    private var pinned: Set<TackyMessageKey> = []
+    /// The picked keys; `nil` outside selection mode.
+    private var picked: Set<TackyMessageKey>?
+
+    mutating func set(items: [ChatScreenItem]) {
+        self.items = items
+        mark()
+    }
+
+    mutating func set(pinned: Set<TackyMessageKey>) {
+        guard pinned != self.pinned else { return }
+        self.pinned = pinned
+        mark()
+    }
+
+    mutating func set(picked: Set<TackyMessageKey>?) {
+        guard picked != self.picked else { return }
+        self.picked = picked
+        mark()
+    }
+
+    private mutating func mark() {
+        rows = Self.apply(to: items, pinned: pinned, picked: picked)
+        pinnedRows = Self.pinnedRows(in: items, pinned: pinned)
+    }
+
     static func apply(
         to items: [ChatScreenItem],
         pinned: Set<TackyMessageKey>,
-        selection: ChatSelectionModel
+        picked: Set<TackyMessageKey>?
     ) -> [ChatScreenItem] {
-        guard !pinned.isEmpty || selection.isActive else { return items }
+        guard !pinned.isEmpty || picked != nil else { return items }
         return items.map { item in
             guard case .message(let container) = item else { return item }
             let message = container.message
             let key = TackyMessageKey(message)
             var config = container.config
             config.isPinned = key.map(pinned.contains) ?? false
-            if selection.isActive {
+            if let picked {
                 if !ChatSelectionModel.isSelectable(message) {
                     config.selection = .unavailable
                 } else {
-                    config.selection = selection.contains(message) ? .picked : .unpicked
+                    config.selection = key.map(picked.contains) == true ? .picked : .unpicked
                 }
             }
             guard config != container.config else { return item }
             return .message(ChatMessageContainerItem(message: message, config: config))
         }
+    }
+
+    static func pinnedRows(in items: [ChatScreenItem], pinned: Set<TackyMessageKey>) -> [TackyMessageKey: TackyMessage] {
+        guard !pinned.isEmpty else { return [:] }
+        var rows: [TackyMessageKey: TackyMessage] = [:]
+        for case .message(let container) in items {
+            guard let key = TackyMessageKey(container.message), pinned.contains(key) else { continue }
+            rows[key] = container.message
+        }
+        return rows
     }
 }
 

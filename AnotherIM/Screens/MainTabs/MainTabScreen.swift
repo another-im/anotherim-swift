@@ -73,6 +73,8 @@ struct MainRail: View {
     @Binding var selectedTab: MainTab
     @ObservedObject var chats: ChatsListViewModel
     @ObservedObject var calls: CallsListViewModel
+    /// Left free at the top for the Mac's traffic lights (MainScreen).
+    var topRoom: CGFloat = 0
 
     var body: some View {
         VStack(spacing: SharedStyle.Spacing.small) {
@@ -93,6 +95,7 @@ struct MainRail: View {
             item(tab: .settings)
         }
         .padding(.vertical, SharedStyle.Padding.default)
+        .padding(.top, topRoom)
         .padding(.horizontal, SharedStyle.Spacing.small)
         .frame(maxHeight: .infinity)
         .background(SharedStyle.Colors.Background.light)

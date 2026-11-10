@@ -7,7 +7,8 @@ import UIKit
 /// (its account page, Link a device), or paste the link it stands for, and
 /// sign in with it (`AppEnvironment.loginFromUri`: `account add_from_uri` +
 /// `enable`, waited for). An invitation URI (`?roster;preauth=`) is told
-/// apart and named; nothing else is done with it here. On success
+/// apart and named, and before any account kept in the link inbox for the
+/// sign-in to come (`XMPPLinkInbox`). On success
 /// `onSignedIn` hears of the account; on the welcome the root state moves to
 /// main by itself.
 struct DeviceLinkScanScreen: View {
@@ -276,10 +277,22 @@ final class DeviceLinkScanModel: ObservableObject {
 
         case .invitation:
             lastRefused = uri
-            notice = String(
-                localized: "DeviceLinkScan.invitation",
-                defaultValue: "That is an invitation to a contact, not a sign-in code. Sign in first, then open it from a chat."
-            )
+            // Before any account the invitation waits in the link inbox and
+            // opens once one is signed in (XMPPLinkPresenter), said here
+            // rather than again by the welcome. Adding a second account, it
+            // belongs in Invite a contact, which accepts it.
+            if env.rootState == .main {
+                notice = String(
+                    localized: "DeviceLinkScan.invitationElsewhere",
+                    defaultValue: "That is an invitation to a contact, not a sign-in code. Paste it under Invite a contact, in Contacts."
+                )
+            } else {
+                env.links.receive(text: uri, quiet: true)
+                notice = String(
+                    localized: "DeviceLinkScan.invitationKept",
+                    defaultValue: "That is an invitation to a contact, not a sign-in code. It opens once you are signed in."
+                )
+            }
 
         case .other:
             lastRefused = uri

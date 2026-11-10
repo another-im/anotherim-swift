@@ -52,6 +52,10 @@ final class ContactsListViewModel: ObservableObject {
     private var refreshing = false
     private var refreshRequested = false
     private var accountScopeGeneration: UInt64 = 0
+    /// Group changes sent and not seen in the roster yet, by account and
+    /// contact: drawn as asked until the roster push shows them (ContactGroups).
+    private var pendingGroups: [BareJID: [BareJID: PendingGroups]] = [:]
+    private var groupBatch: UInt64 = 0
 
     init(appEnv: AppEnvironment) {
         self.appEnv = appEnv
@@ -473,6 +477,7 @@ private extension ContactsListViewModel {
 
     func updateContacts(items: [RosterContactSnapshot], for owner: BareJID) {
         allContacts[owner] = items.sorted()
+        confirmPendingGroups(for: owner)
         applyFilter()
     }
 
@@ -573,6 +578,7 @@ private extension ContactsListViewModel {
         nicks = nicks.filter { owners.contains($0.key.owner) }
         vCards = vCards.filter { owners.contains($0.key.owner) }
         vCardFetches = vCardFetches.filter { owners.contains($0.owner) }
+        pendingGroups = pendingGroups.filter { owners.contains($0.key) }
         applyFilter()
     }
 
@@ -580,7 +586,7 @@ private extension ContactsListViewModel {
         let query = normalizedSearch
         contacts = allContacts.reduce(into: [:]) { result, entry in
             let owner = entry.key
-            let items = entry.value.filter { item in
+            let items = effectiveContacts(owner).filter { item in
                 query.isEmpty
                     || item.jid.rawValue.lowercased().contains(query)
                     || displayName(for: item.jid, owner: owner).lowercased().contains(query)
@@ -611,5 +617,114 @@ private extension ContactsListViewModel {
 
     func updateBlocking(_ list: [String], for owner: BareJID) {
         blockedJIDs[owner] = Set(list.compactMap { try? BareJID($0) })
+    }
+}
+
+// MARK: - Roster groups
+/// A group change sent for one contact, and the batch it went in.
+struct PendingGroups: Equatable {
+    let groups: [String]
+    let batch: UInt64
+}
+
+extension ContactsListViewModel {
+    /// How long a group change waits for the server's roster push before it
+    /// is taken as refused (web's `ROSTER_CONFIRM_MS`). `roster item` is a
+    /// notify: libtacky sends the roster set and reports nothing back, a
+    /// refusal (a group the server keeps, a shared roster) included, so a
+    /// change the roster never shows is the only sign of one.
+    static let groupConfirmTimeout: Duration = .seconds(8)
+
+    /// The account's contacts by group, as the search leaves them.
+    func groupSections(for owner: BareJID) -> [ContactGroups.Section] {
+        ContactGroups.sections(contacts[owner] ?? [])
+    }
+
+    /// Every group of the account, whatever the search, for the menus.
+    func groupNames(for owner: BareJID) -> [String] {
+        ContactGroups.names(effectiveContacts(owner))
+    }
+
+    /// Add to group…, Move to group…, Remove from group for some contacts.
+    func changeGroups(_ change: ContactGroups.Change, owner: BareJID, jids: [BareJID]) async {
+        let items = effectiveContacts(owner).filter { jids.contains($0.jid) }
+        await send(ContactGroups.writes(change, items: items), owner: owner)
+    }
+
+    /// Rename group…: each of its contacts moved from the old name to the new one.
+    func renameGroup(_ group: String, to name: String, owner: BareJID) async {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, name != group else { return }
+        let members = ContactGroups.members(of: group, in: effectiveContacts(owner))
+        await send(ContactGroups.writes(.rename(from: group, to: name), items: members), owner: owner)
+    }
+
+    /// Delete group…: each of its contacts without it; they stay in the roster.
+    func deleteGroup(_ group: String, owner: BareJID) async {
+        let members = ContactGroups.members(of: group, in: effectiveContacts(owner))
+        await send(ContactGroups.writes(.remove(group), items: members), owner: owner)
+    }
+}
+
+private extension ContactsListViewModel {
+    /// The roster with the changes not seen in it yet.
+    func effectiveContacts(_ owner: BareJID) -> [RosterContactSnapshot] {
+        let pending = pendingGroups[owner] ?? [:]
+        let items = allContacts[owner, default: []]
+        guard !pending.isEmpty else { return items }
+        return items.map { item in
+            pending[item.jid].map { item.withGroups($0.groups) } ?? item
+        }
+    }
+
+    func send(_ writes: [ContactGroups.Write], owner: BareJID) async {
+        guard !writes.isEmpty else { return }
+        groupBatch &+= 1
+        let batch = groupBatch
+        let succeeded = await perform(owner: owner) { runtime in
+            for write in writes {
+                await runtime.api.rosterSetGroups(owner.rawValue, jid: write.jid.rawValue, groups: write.groups)
+            }
+        }
+        guard succeeded else { return }
+        for write in writes {
+            pendingGroups[owner, default: [:]][write.jid] = PendingGroups(groups: write.groups, batch: batch)
+        }
+        applyFilter()
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: Self.groupConfirmTimeout)
+            self?.refuseGroups(batch: batch, owner: owner)
+        }
+    }
+
+    /// The roster came: what it shows as asked (or no longer holds) is done.
+    func confirmPendingGroups(for owner: BareJID) {
+        guard let pending = pendingGroups[owner] else { return }
+        let roster = Dictionary(allContacts[owner, default: []].map { ($0.jid, $0) }) { first, _ in first }
+        pendingGroups[owner] = pending.filter { jid, change in
+            guard let item = roster[jid] else { return false }
+            return ContactGroups.normalized(item.groups) != change.groups
+        }
+    }
+
+    /// A batch's changes still not in the roster: said once, and the list
+    /// back to the roster as it stands.
+    func refuseGroups(batch: UInt64, owner: BareJID) {
+        let left = (pendingGroups[owner] ?? [:]).filter { $0.value.batch == batch }.map(\.key).sorted()
+        guard let first = left.first else { return }
+        for jid in left {
+            pendingGroups[owner]?[jid] = nil
+        }
+        applyFilter()
+        let message = left.count == 1
+            ? String(
+                localized: "Contacts.groups.refusedOne",
+                defaultValue: "Your server did not accept the change for \(displayName(for: first, owner: owner))."
+            )
+            : String(
+                localized: "Contacts.groups.refusedMany",
+                defaultValue: "Your server did not accept the change for \(left.count) contacts."
+            )
+        changingPhase = .changingError(message)
     }
 }

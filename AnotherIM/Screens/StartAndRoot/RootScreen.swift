@@ -79,12 +79,14 @@ struct RootScreen: View {
         case .welcome(let availability):
             RouterView { _ in
                 WelcomeScreen(availability: availability)
+                    .xmppLinks(.welcome)
             }
 
         case .main:
             RouterView { _ in
                 MainTabScreen(appEnv: env)
                     .id(env.clientScopeRevision)
+                    .xmppLinks(.main)
             }
 
         case .failed(let reason):

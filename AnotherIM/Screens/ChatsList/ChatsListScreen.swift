@@ -8,6 +8,7 @@ struct ChatsListScreen: View {
     private let onNewChat: () -> Void
     @State private var showsNewGroup = false
     @State private var showsJoinGroup = false
+    @State private var showsInvite = false
     /// The row whose swipe is open on its buttons, and on which side: one at a time.
     @State private var swipedRow: ChatListSwipe.Open?
 
@@ -67,6 +68,9 @@ struct ChatsListScreen: View {
                     Button(String(localized: "Rooms.join.title", defaultValue: "Join a group"), systemImage: "rectangle.portrait.and.arrow.forward") {
                         showsJoinGroup = true
                     }
+                    Button(String(localized: "Invite.menu", defaultValue: "Invite a contact…"), systemImage: "qrcode") {
+                        showsInvite = true
+                    }
                 } label: {
                     Image(systemName: "square.and.pencil")
                         .font(SharedStyle.Fonts.icon)
@@ -104,6 +108,9 @@ struct ChatsListScreen: View {
         .sheet(isPresented: $showsJoinGroup) {
             JoinRoomSheet(onJoined: openRoom)
                 .environmentObject(env)
+        }
+        .sheet(isPresented: $showsInvite) {
+            InviteContactSheet(env: env)
         }
     }
 

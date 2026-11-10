@@ -24,12 +24,20 @@ enum RoomEvent: Equatable, Sendable {
     /// Status 201: the service made the room for us; it is locked until configured.
     case created(room: String)
     case destroyed(room: String, altRoom: String, reason: String)
+    /// libtacky would have joined the room by itself (an autojoin bookmark)
+    /// but its disco#info says it is gone: a destroy's leftover, which a
+    /// join would make again, empty (`muc <Gone>`, libtacky 1.2.2).
+    case gone(room: String)
+    /// The room refused a mediated invitation of ours: whom it was for, the
+    /// condition and the room's own words (`muc <InviteFailed>`).
+    case inviteFailed(room: String, to: String, error: String, text: String)
     /// A live invitation; the stored `invite` message is what the screens draw.
     case invite(room: String, from: String, reason: String)
     case decline(room: String, from: String, reason: String)
     case voiceRequest(room: String, nick: String, from: String)
     case bookmarkChanged(room: String, action: String)
-    case bookmarkState(room: String, state: String, reason: String)
+    /// `error`: the stanza condition of a failed join (`ChatEntry.room_error`).
+    case bookmarkState(room: String, state: String, reason: String, error: String = "")
     case subscribed(room: String, nick: String, events: [String])
     case unsubscribed(room: String, reason: String)
     case subscriptionChanged(room: String)
@@ -43,8 +51,8 @@ enum RoomEvent: Equatable, Sendable {
             .presence(let room, _), .unavailable(let room, _, _, _), .nickChanged(let room, _, _, _),
             .kicked(let room, _, _, _), .banned(let room, _, _, _), .affiliationChanged(let room, _, _),
             .subject(let room, _, _), .configChanged(let room, _), .info(let room, _), .created(let room),
-            .destroyed(let room, _, _), .invite(let room, _, _), .decline(let room, _, _),
-            .voiceRequest(let room, _, _), .bookmarkChanged(let room, _), .bookmarkState(let room, _, _),
+            .destroyed(let room, _, _), .gone(let room), .inviteFailed(let room, _, _, _), .invite(let room, _, _), .decline(let room, _, _),
+            .voiceRequest(let room, _, _), .bookmarkChanged(let room, _), .bookmarkState(let room, _, _, _),
             .subscribed(let room, _, _), .unsubscribed(let room, _), .subscriptionChanged(let room),
             .subscriberChanged(let room, _, _, _), .omemoStatus(let room, _), .omemoUnreachable(let room, _):
             return room
@@ -116,6 +124,14 @@ enum RoomEvent: Equatable, Sendable {
             guard let args = event.decode(TackyTypes.MucDestroyedEvent.self) else { return nil }
             return .destroyed(room: room(args.jid), altRoom: RoomAddress.room(args.altRoom ?? ""), reason: args.reason ?? "")
 
+        case ("muc", "Gone"):
+            guard let args = event.decode(TackyTypes.MucGoneEvent.self) else { return nil }
+            return .gone(room: room(args.jid))
+
+        case ("muc", "InviteFailed"):
+            guard let args = event.decode(TackyTypes.MucInviteFailedEvent.self) else { return nil }
+            return .inviteFailed(room: room(args.jid), to: args.to, error: args.error, text: args.text)
+
         case ("muc", "Invite"):
             guard let args = event.decode(TackyTypes.MucInviteEvent.self) else { return nil }
             return .invite(room: room(args.jid), from: args.from ?? "", reason: args.reason ?? "")
@@ -134,7 +150,7 @@ enum RoomEvent: Equatable, Sendable {
 
         case ("bookmarks", "RoomState"):
             guard let args = event.decode(TackyTypes.BookmarksRoomStateEvent.self) else { return nil }
-            return .bookmarkState(room: room(args.jid), state: args.state ?? "", reason: args.reason ?? "")
+            return .bookmarkState(room: room(args.jid), state: args.state ?? "", reason: args.reason ?? "", error: args.error ?? "")
 
         case ("mucsub", "Subscribed"):
             guard let args = event.decode(TackyTypes.MucsubSubscribedEvent.self) else { return nil }

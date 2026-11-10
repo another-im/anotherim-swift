@@ -234,7 +234,9 @@ private extension ChatScreen {
                     }
                 }
             } message: {
-                Text(rejoinPrompt?.message ?? "")
+                Text(rejoinPrompt == .passwordRequired
+                    ? rejoinPrompt?.message ?? ""
+                    : String(localized: "Rooms.nick.message", defaultValue: "How this group sees you. Kept in the bookmark, so the next join uses it too."))
             }
             .alert(
                 String(localized: "Rooms.message.moderate", defaultValue: "Delete for everyone"),
@@ -395,14 +397,14 @@ private extension ChatScreen {
                 ChatPresenceGate(state: presenceGate, name: viewModel.title) {
                     Task { try? await env.api().rosterAdd(viewModel.owner.rawValue, jid: viewModel.peer.rawValue) }
                 }
-            } else if let room = viewModel.room, let gate = roomGate {
-                RoomComposerGate(kind: gate) {
-                    if gate == .visitor {
-                        Task { await room.requestVoice() }
-                    } else {
-                        rejoin(room)
-                    }
-                }
+            } else if let room = viewModel.room, let gate = room.gate {
+                RoomComposerGate(
+                    gate: gate,
+                    onPrimary: { openGate(gate, room: room) },
+                    onChangeNick: { askNick(room) },
+                    onRemove: { Task { await room.removeDestroyed() } },
+                    onAltRoom: { openAltRoom(room) }
+                )
             } else {
                 VStack(spacing: SharedStyle.Spacing.small) {
                     ScheduledMessagesChip(schedule: viewModel.schedule, action: showScheduledMessages)
@@ -716,34 +718,15 @@ private extension ChatScreen {
         }
     }
 
-    /// What replaces the composer in a room we cannot write in; `nil` to write.
-    var roomGate: RoomComposerGate.Kind? {
-        guard let room = viewModel.room else { return nil }
-        if room.state.exit != nil { return .notJoined }
-        switch room.state.presence {
-        case .error:
-            return .notJoined
-
-        case .idle where room.entry?.autojoin != true:
-            // An autojoin room reads `idle` between a disconnect and the
-            // rejoin: the composer stays, so the bottom inset does not jump
-            // on every reconnect (§0 p. 4).
-            return .notJoined
-
-        default:
-            break
-        }
-        return room.abilities.canRequestVoice ? .visitor : nil
-    }
-
     /// `@…` suggestions floating over the composer.
     @ViewBuilder
     var mentionOverlay: some View {
-        if let room = viewModel.room, roomGate == nil, let query = RoomMentions.activeQuery(in: viewModel.draftText) {
+        if let room = viewModel.room, room.gate == nil, let query = RoomMentions.activeQuery(in: viewModel.draftText) {
             let candidates = RoomMentions.suggestions(for: query.text, candidates: room.state.mentionCandidates, excluding: room.state.me.nick, limit: 6)
-            if !candidates.isEmpty {
-                MentionSuggestionsView(candidates: candidates, colorOf: room.authors.color(forNick:)) { candidate in
-                    viewModel.setDraftText(RoomMentions.complete(viewModel.draftText, query: query, nick: candidate.nick))
+            let everyone = RoomMentions.everyoneMatches(query.text, label: MentionSuggestionsView.everyoneLabel)
+            if !candidates.isEmpty || everyone {
+                MentionSuggestionsView(candidates: candidates, offersEveryone: everyone, colorOf: room.authors.color(forNick:)) { nick in
+                    viewModel.setDraftText(RoomMentions.complete(viewModel.draftText, query: query, nick: nick))
                 }
                 .padding(.horizontal, SharedStyle.Padding.default)
                 .padding(.bottom, inputHeight + SharedStyle.Padding.small)
@@ -752,13 +735,14 @@ private extension ChatScreen {
         }
     }
 
+    /// Swiped away, the sheet only goes: the join still waits, and the
+    /// gate's Verify… brings it back (anotherim-js views/room-gate.ts); its
+    /// Cancel is what gives the join up.
     var captchaBinding: Binding<Bool> {
         Binding(
-            get: { viewModel.room?.captcha != nil },
+            get: { viewModel.room.map { $0.captcha != nil && !$0.isCaptchaHidden } ?? false },
             set: { shown in
-                if !shown, let room = viewModel.room, room.captcha != nil {
-                    Task { await room.cancelCaptcha() }
-                }
+                if !shown { viewModel.room?.hideCaptcha() }
             }
         )
     }
@@ -934,26 +918,51 @@ private extension ChatScreen {
         }
     }
 
-    /// Back into the room: a refusal that wants a password or another nick asks for it first (§3.2).
+    /// The gate's main button: Join, Try again, Verify… or Ask to write.
+    func openGate(_ gate: RoomPresentation.Gate, room: RoomViewModel) {
+        switch gate.kind {
+        case .visitor:
+            Task { await room.requestVoice() }
+
+        case .verify:
+            room.showCaptcha()
+
+        case .destroyed:
+            break
+
+        case .joinFailed, .notJoined:
+            rejoin(room)
+        }
+    }
+
+    /// Back into the room: a refusal that wants a password asks for it
+    /// first (§3.2); one over the nick is answered by the gate's own
+    /// "Change my nickname…", so Try again tries the same.
     func rejoin(_ room: RoomViewModel) {
-        if case .error(let text) = room.state.presence {
-            let reason = RoomJoinError(text)
-            switch reason {
-            case .passwordRequired:
-                rejoinText = ""
-                rejoinPrompt = reason
-                return
-
-            case .nickConflict:
-                rejoinText = RoomJoinError.suggestedNick(after: room.state.me.nick.isEmpty ? viewModel.owner.localpart ?? "" : room.state.me.nick)
-                rejoinPrompt = reason
-                return
-
-            default:
-                break
-            }
+        if room.state.joinFailure == .passwordRequired {
+            rejoinText = ""
+            rejoinPrompt = .passwordRequired
+            return
         }
         Task { await room.rejoin() }
+    }
+
+    /// Another nickname, kept in the bookmark so the next join uses it too;
+    /// a free one offered after a conflict.
+    func askNick(_ room: RoomViewModel) {
+        let nick = room.state.me.nick.isEmpty ? viewModel.owner.localpart ?? "" : room.state.me.nick
+        rejoinText = room.state.joinFailure == .nickConflict ? RoomJoinError.suggestedNick(after: nick) : nick
+        rejoinPrompt = .nickConflict
+    }
+
+    /// The room the destroy named: joined (bookmarked) and opened.
+    func openAltRoom(_ room: RoomViewModel) {
+        Task {
+            guard let alt = await room.joinAltRoom() else { return }
+            router.showScreen(.push) { _ in
+                ChatScreen(viewModel: ChatViewModel(appEnv: env, owner: viewModel.owner, peer: alt, isRoom: true))
+            }
+        }
     }
 
     /// The members page (the web's People button), whose Mention lands in the field here.

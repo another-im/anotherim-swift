@@ -72,11 +72,29 @@ enum RoomMentions {
         return nick.removingPercentEncoding ?? nick
     }
 
+    /// The word that names the whole room: what the picker's "Everyone" types
+    /// (anotherim-js state/mentions.ts `EVERYONE_TOKEN`).
+    static let everyoneToken = "all"
+
+    /// Whether the picker still offers "Everyone" for `query`: `all`, or the
+    /// entry's label, starting with it (anotherim-js `everyoneMatches`).
+    static func everyoneMatches(_ query: String, label: String) -> Bool {
+        let needle = query.trimmingCharacters(in: .whitespaces).lowercased()
+        return needle.isEmpty || everyoneToken.hasPrefix(needle) || label.lowercased().hasPrefix(needle)
+    }
+
     /// Every `@nick` in `body` naming one of `nicks`, at the start of a word
     /// and ending at one; the longest nick wins where several match
     /// ("@Anna Smith" over "@Anna"). The range covers the nick, not the `@`.
-    static func mentions(in body: String, room: String, nicks: [String]) -> [TackyTypes.Mention] {
-        let candidates = Array(Set(nicks.filter { !$0.isEmpty })).sorted { $0.count > $1.count }
+    /// With `everyone`, an `@all` naming nobody of `nicks` is the whole
+    /// room (XEP-0513 `everyone`, the room's own URI), as anotherim-js's
+    /// picker sends it.
+    static func mentions(in body: String, room: String, nicks: [String], everyone: Bool = false) -> [TackyTypes.Mention] {
+        var named = Set(nicks.filter { !$0.isEmpty })
+        // A nick of the room's own named "all" is that person.
+        let allIsEveryone = everyone && !named.contains { $0.compare(everyoneToken, options: .caseInsensitive) == .orderedSame }
+        if allIsEveryone { named.insert(everyoneToken) }
+        let candidates = named.sorted { $0.count > $1.count }
         guard !candidates.isEmpty else { return [] }
         var found: [TackyTypes.Mention] = []
         var index = body.startIndex
@@ -95,7 +113,11 @@ enum RoomMentions {
             }
             let end = body.index(afterAt, offsetBy: nick.count)
             let offsets = codePoints(of: afterAt ..< end, in: body)
-            found.append(TackyTypes.Mention(begin: offsets.begin, end: offsets.end, uri: uri(room: room, nick: nick)))
+            if allIsEveryone, nick == everyoneToken {
+                found.append(TackyTypes.Mention(begin: offsets.begin, end: offsets.end, kind: .everyone, uri: "xmpp:\(RoomAddress.room(room))"))
+            } else {
+                found.append(TackyTypes.Mention(begin: offsets.begin, end: offsets.end, uri: uri(room: room, nick: nick)))
+            }
             index = end
         }
         return found

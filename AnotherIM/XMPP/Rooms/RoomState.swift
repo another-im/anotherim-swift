@@ -64,6 +64,10 @@ struct RoomNotice: Equatable, Sendable {
         case callWarning(reason: String)
         /// A refusal while we stay in the room (a nick taken, a presence refused).
         case refused(String)
+        /// The room refused our mediated invitation of `to`, `why` in its
+        /// words or its condition's (anotherim-js state/muc-room.ts
+        /// `watchInviteRefusals`).
+        case inviteRefused(to: String, why: String)
     }
 
     let id: Int
@@ -101,6 +105,9 @@ struct RoomState: Equatable, Sendable {
     var me = RoomSelf()
     var presence: RoomPresenceState = .unknown
     var exit: RoomExit?
+    /// The stanza condition of the last refused join (`ChatEntry.room_error`),
+    /// "" when none was given; meaningful while `presence` is `.error`.
+    var joinCondition = ""
     var info: TackyTypes.MucRoomInfo?
     var subject = ""
     /// The subject arrived once: a later change is news.
@@ -210,6 +217,8 @@ struct RoomState: Equatable, Sendable {
                 notify(.refused(text))
             } else {
                 presence = .error(text)
+                // libtacky's word here is the condition where it has one; an unknown one reads as words.
+                joinCondition = text
             }
 
         case .presence(_, let occupant):
@@ -260,6 +269,9 @@ struct RoomState: Equatable, Sendable {
             bookmarked = false
             leaveRoom()
 
+        case .gone, .inviteFailed:
+            applyEnding(event)
+
         case .decline(_, let from, let reason):
             notify(.declined(from: from, reason: reason))
 
@@ -271,9 +283,10 @@ struct RoomState: Equatable, Sendable {
         case .bookmarkChanged(_, let action):
             bookmarked = !["remove", "removed", "retract", "retracted", "delete", "deleted"].contains(action.lowercased())
 
-        case .bookmarkState(_, let state, let reason):
+        case .bookmarkState(_, let state, let reason, let error):
             let mapped = RoomPresenceState(wire: state, reason: reason)
             if case .error = mapped, isInRoom { break }
+            if case .error = mapped { joinCondition = error }
             if mapped != .unknown { presence = mapped }
             if mapped == .joined { exit = nil }
 
@@ -348,8 +361,11 @@ struct RoomState: Equatable, Sendable {
     @discardableResult
     mutating func apply(entry: ChatEntry) -> Bool {
         let mapped = RoomPresenceState(wire: entry.roomState, reason: entry.roomReason)
-        guard mapped != .unknown, mapped != presence else { return false }
         if case .error = mapped, isInRoom { return false }
+        var condition = joinCondition
+        if case .error = mapped { condition = entry.roomError }
+        guard mapped != .unknown, mapped != presence || condition != joinCondition else { return false }
+        joinCondition = condition
         presence = mapped
         if mapped == .joined { exit = nil }
         return true
@@ -460,5 +476,61 @@ struct RoomState: Equatable, Sendable {
 
     private func bare(_ jid: String) -> String {
         String(jid.split(separator: "/", maxSplits: 1).first ?? Substring(jid)).lowercased()
+    }
+}
+
+// MARK: Refusals and ends
+
+extension RoomState {
+    /// Why the last join was refused, while it stands: by its stanza
+    /// condition where libtacky gave one, else by its words.
+    var joinFailure: RoomJoinError? {
+        guard case .error(let text) = presence else { return nil }
+        return RoomJoinError(condition: joinCondition, text: text)
+    }
+
+    /// The room is no more (destroyed, or found gone) and we are not on our
+    /// way back in: a join would make it again, empty (anotherim-js
+    /// state/chat-actions.ts `roomGate`).
+    var isDestroyed: Bool {
+        guard case .destroyed = exit else { return false }
+        return presence != .joined && presence != .joining
+    }
+
+    /// The words for a room's refusal of an invitation: its own text where
+    /// it gave one, else its condition read aloud (anotherim-js
+    /// state/muc-room.ts `inviteRefusalText`).
+    static func inviteRefusalText(error: String, text: String) -> String {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !text.isEmpty { return text }
+        switch error {
+        case "not-allowed", "forbidden":
+            return String(localized: "Rooms.invite.refused.notAllowed", defaultValue: "This group does not let you invite people")
+
+        case "item-not-found":
+            return String(localized: "Rooms.invite.refused.gone", defaultValue: "The group is gone")
+
+        case "bad-request", "jid-malformed":
+            return String(localized: "Rooms.invite.refused.badAddress", defaultValue: "That address is not valid")
+
+        default:
+            return error.isEmpty || error == "unknown" ? String(localized: "Rooms.invite.refused.other", defaultValue: "Refused") : error
+        }
+    }
+
+    /// `<Gone>`: the room ended unless we are in (a `<Gone>` after a
+    /// `<Destroyed>` keeps the venue the destroy named, anotherim-js
+    /// state/destroyed-rooms.ts); `<InviteFailed>`: a notice.
+    fileprivate mutating func applyEnding(_ event: RoomEvent) {
+        switch event {
+        case .gone:
+            if !isInRoom, !isDestroyed { exit = .destroyed(reason: "", altRoom: "") }
+
+        case .inviteFailed(_, let to, let error, let text):
+            notify(.inviteRefused(to: to, why: Self.inviteRefusalText(error: error, text: text)))
+
+        default:
+            break
+        }
     }
 }

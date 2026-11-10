@@ -67,52 +67,49 @@ struct ChatListRow: View {
         }
     }
 
+    /// Signal's measure: a large avatar, the name with the time at its
+    /// end, two lines of the last message beside a column of marks (the
+    /// unread count, the crossed bell, the pin), no rules between rows. A
+    /// pinned chat stays among the others, marked by its pin and a tint.
     private var row: some View {
         HStack(spacing: SharedStyle.Spacing.default) {
             SharedAvatarView(
                 iconType: iconType,
-                iconSize: .medium,
+                iconSize: .chatList,
                 letterSource: item.isSelfChat ? nil : displayName
             )
 
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 6) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: SharedStyle.Spacing.medium) {
                     Text(displayName)
                         .foregroundStyle(nameColor)
-                        .font(SharedStyle.Fonts.title2semibold)
+                        .font(SharedStyle.Fonts.title1)
                         .italic(entry.isRoom && entry.roomState == "joining")
                         .lineLimit(1)
 
                     if entry.isRoom {
-                        Image(systemName: "person.3.fill")
+                        Image(systemName: "person.2.fill")
                             .font(SharedStyle.Fonts.sub1)
                             .foregroundStyle(SharedStyle.Colors.Text.sub)
                             .accessibilityLabel(String(localized: "ChatsList.group", defaultValue: "Group"))
                     }
 
-                    if entry.pinned > 0 {
-                        Image(systemName: "pin.fill")
-                            .font(SharedStyle.Fonts.sub2)
-                            .foregroundStyle(SharedStyle.Colors.Text.sub)
-                            .accessibilityLabel(String(localized: "ChatsList.pinned", defaultValue: "Pinned"))
-                    }
-
-                    Spacer()
+                    Spacer(minLength: SharedStyle.Spacing.halfBig)
 
                     deliveryStatus
 
                     if let date = entry.lastActivityDate {
                         Text(date.chatListDateString())
-                            .font(SharedStyle.Fonts.body4)
-                            .foregroundStyle(SharedStyle.Colors.Text.sub)
+                            .font(SharedStyle.Fonts.body3)
+                            .foregroundStyle(hasUnread && !isMuted ? SharedStyle.Colors.Elements.active : SharedStyle.Colors.Text.sub)
                     }
                 }
 
-                HStack(spacing: 6) {
-                    if entry.invited, let onAcceptInvite, let onDeclineInvite {
+                if entry.invited, let onAcceptInvite, let onDeclineInvite {
+                    HStack(spacing: SharedStyle.Spacing.medium) {
                         Text(String(localized: "Rooms.invite.title", defaultValue: "Group invitation"))
                             .foregroundStyle(SharedStyle.Colors.Elements.active)
-                            .font(SharedStyle.Fonts.body2)
+                            .font(SharedStyle.Fonts.body3)
                             .lineLimit(1)
                         Spacer()
                         Button(String(localized: "Rooms.invite.accept", defaultValue: "Join"), action: onAcceptInvite)
@@ -121,59 +118,27 @@ struct ChatListRow: View {
                         Button(String(localized: "Rooms.invite.decline", defaultValue: "Decline"), role: .destructive, action: onDeclineInvite)
                             .buttonStyle(.bordered)
                             .controlSize(.small)
-                    } else if hasDraft {
-                        draftLine
-                    } else {
-                        encryptionStatusView
-                        Text(previewText)
-                            .foregroundStyle(SharedStyle.Colors.Text.sub)
-                            .font(SharedStyle.Fonts.body2)
-                            .lineLimit(1)
                     }
+                } else {
+                    HStack(alignment: .top, spacing: SharedStyle.Spacing.halfBig) {
+                        Group {
+                            if hasDraft {
+                                draftLine
+                            } else {
+                                previewLine
+                            }
+                        }
+                        .frame(maxWidth: .infinity, minHeight: previewHeight, alignment: .topLeading)
 
-                    Spacer()
-
-                    if isBlocked {
-                        Image(systemName: "hand.raised.fill")
-                            .font(SharedStyle.Fonts.body4)
-                            .foregroundStyle(SharedStyle.Colors.Text.sub)
-                            .accessibilityLabel(String(localized: "Chat.status.blocked"))
-                    }
-
-                    if entry.unreadMentions > 0 {
-                        Text("@")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(Color.white)
-                            .frame(width: 18, height: 18)
-                            .background(SharedStyle.Colors.Elements.active, in: Circle())
-                            .opacity(isMuted ? 0.45 : 1)
-                            .accessibilityLabel(String(localized: "ChatsList.mentioned", defaultValue: "Mentioned"))
-                    }
-
-                    if isMuted {
-                        Image(systemName: "bell.slash.fill")
-                            .font(SharedStyle.Fonts.body4)
-                            .foregroundStyle(SharedStyle.Colors.Text.sub)
-                            .accessibilityLabel(String(localized: "ChatsList.muted", defaultValue: "Muted"))
-                    }
-
-                    if entry.unread > 0 {
-                        SharedUnreadBadge(count: UInt64(entry.unread))
-                            .opacity(isMuted ? 0.45 : 1)
-                    } else if entry.markedUnread {
-                        // Marked unread with nothing counted: a dot, as Mail and Messages draw it.
-                        Circle()
-                            .fill(SharedStyle.Colors.Elements.active)
-                            .frame(width: 12, height: 12)
-                            .opacity(isMuted ? 0.45 : 1)
-                            .accessibilityLabel(String(localized: "ChatsList.markedUnread", defaultValue: "Marked as unread"))
+                        marks
+                            .padding(.top, 2)
                     }
                 }
             }
         }
         .padding(.horizontal, SharedStyle.Padding.default)
-        .padding(.vertical, SharedStyle.Spacing.default)
-        .background(SharedStyle.Colors.Background.light)
+        .padding(.vertical, 10)
+        .background(rowBackground)
         .contentShape(Rectangle())
         .onTapGesture(perform: tapped)
         .task {
@@ -184,10 +149,82 @@ struct ChatListRow: View {
         .contextMenu {
             menuContent
         }
-        .overlay(alignment: .bottom) {
-            Rectangle()
-                .frame(height: 1)
-                .foregroundStyle(SharedStyle.Colors.Background.dark)
+    }
+
+    /// The marks at the preview's end: blocked, mentioned, muted, then the
+    /// count (or the marked-unread dot), else the pin of a pinned chat.
+    private var marks: some View {
+        HStack(spacing: SharedStyle.Spacing.small) {
+            if isBlocked {
+                Image(systemName: "hand.raised.fill")
+                    .font(SharedStyle.Fonts.body4)
+                    .foregroundStyle(SharedStyle.Colors.Text.sub)
+                    .accessibilityLabel(String(localized: "Chat.status.blocked"))
+            }
+
+            if isMuted {
+                Image(systemName: "bell.slash.fill")
+                    .font(SharedStyle.Fonts.body4)
+                    .foregroundStyle(SharedStyle.Colors.Text.sub)
+                    .accessibilityLabel(String(localized: "ChatsList.muted", defaultValue: "Muted"))
+            }
+
+            if entry.unreadMentions > 0 {
+                Text("@")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(Color.white)
+                    .frame(width: 20, height: 20)
+                    .background(SharedStyle.Colors.Elements.active, in: Circle())
+                    .opacity(isMuted ? 0.45 : 1)
+                    .accessibilityLabel(String(localized: "ChatsList.mentioned", defaultValue: "Mentioned"))
+            }
+
+            if entry.unread > 0 {
+                SharedUnreadBadge(count: UInt64(entry.unread))
+                    .opacity(isMuted ? 0.45 : 1)
+            } else if entry.markedUnread {
+                // Marked unread with nothing counted: a dot, as Mail and Messages draw it.
+                Circle()
+                    .fill(SharedStyle.Colors.Elements.active)
+                    .frame(width: 12, height: 12)
+                    .opacity(isMuted ? 0.45 : 1)
+                    .accessibilityLabel(String(localized: "ChatsList.markedUnread", defaultValue: "Marked as unread"))
+            } else if entry.pinned > 0 {
+                Image(systemName: "pin.fill")
+                    .font(SharedStyle.Fonts.body4)
+                    .rotationEffect(.degrees(45))
+                    .foregroundStyle(SharedStyle.Colors.Text.sub)
+                    .accessibilityLabel(String(localized: "ChatsList.pinned", defaultValue: "Pinned"))
+            }
+        }
+    }
+
+    /// The last message, up to two lines; only a message that went
+    /// unencrypted says so (an open lock), as everything else is sealed.
+    private var previewLine: some View {
+        HStack(alignment: .firstTextBaseline, spacing: SharedStyle.Spacing.small) {
+            encryptionStatusView
+            Text(previewText)
+                .foregroundStyle(SharedStyle.Colors.Text.sub)
+                .font(SharedStyle.Fonts.body3)
+                .lineLimit(2, reservesSpace: false)
+        }
+    }
+
+    /// Two lines of the preview's type, so every row is as tall as Signal's.
+    @ScaledMetric(relativeTo: .subheadline) private var previewHeight: CGFloat = 36
+
+    private var hasUnread: Bool {
+        entry.unread > 0 || entry.markedUnread
+    }
+
+    /// A pinned chat's faint tint of the accent; the list's ground otherwise.
+    private var rowBackground: some View {
+        ZStack {
+            SharedStyle.Colors.Background.light
+            if entry.pinned > 0 {
+                SharedStyle.Colors.Elements.active.opacity(0.06)
+            }
         }
     }
 
@@ -263,15 +300,11 @@ struct ChatListRow: View {
     }
 
     @ViewBuilder private var encryptionStatusView: some View {
-        if let last = entry.lastMessage, !last.retracted, last.call == nil {
-            Image(systemName: last.isEncrypted ? "lock.fill" : "lock.open")
+        if let last = entry.lastMessage, !last.retracted, last.call == nil, !last.isEncrypted {
+            Image(systemName: "lock.open")
                 .font(SharedStyle.Fonts.body4)
-                .foregroundStyle(last.isEncrypted ? SharedStyle.Colors.Elements.active : SharedStyle.Colors.Elements.inactive)
-                .accessibilityLabel(
-                    last.isEncrypted
-                        ? String(localized: .chatsListStatusEncryptionEncrypted)
-                        : String(localized: .chatsListStatusEncryptionPlaintext)
-                )
+                .foregroundStyle(SharedStyle.Colors.Elements.inactive)
+                .accessibilityLabel(String(localized: .chatsListStatusEncryptionPlaintext))
         }
     }
 
@@ -283,8 +316,8 @@ struct ChatListRow: View {
             Text(firstDraftLine)
                 .foregroundStyle(SharedStyle.Colors.Text.sub)
         }
-        .font(SharedStyle.Fonts.body2)
-        .lineLimit(1)
+        .font(SharedStyle.Fonts.body3)
+        .lineLimit(2)
     }
 
     private var hasDraft: Bool {
@@ -317,7 +350,7 @@ struct ChatListRow: View {
         guard entry.lastMessage != nil else {
             return String(localized: .chatsListLastMsgNoMessages)
         }
-        let text = ChatMessagePreview.text(for: entry)
+        let text = ChatMessagePreview.text(for: entry, limit: 140)
         return text.isEmpty ? String(localized: .chatsListLastMsgMessage) : text
     }
 

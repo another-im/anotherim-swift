@@ -433,6 +433,14 @@ private extension ChatScreen {
         }
         .padding(.horizontal, SharedStyle.Padding.default)
         .padding(.vertical, SharedStyle.Padding.small)
+        // One bar under the composer, down to the screen's edge: without it
+        // the rows scrolled between and around the field's and buttons' pills.
+        .background {
+            Rectangle()
+                .fill(.bar)
+                .overlay(alignment: .top) { Divider() }
+                .ignoresSafeArea(edges: .bottom)
+        }
         .onGeometryChange(for: CGFloat.self) { geometry in
             geometry.size.height
         } action: { newHeight in

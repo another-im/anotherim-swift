@@ -12,6 +12,8 @@ enum SharedListRowIconSize {
     case extraSmall
     case small
     case medium
+    /// A chat list row's (Signal's measure).
+    case chatList
     case large
     case profile
 
@@ -25,6 +27,9 @@ enum SharedListRowIconSize {
 
         case .medium:
             return 44.0
+
+        case .chatList:
+            return 54.0
 
         case .large:
             return 100.0

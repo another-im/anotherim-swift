@@ -79,6 +79,20 @@ struct AddContactScreen: View {
                             }
                         )
                     }
+
+                    if !viewModel.suggestedName.isEmpty, viewModel.contactName.isEmpty {
+                        Button {
+                            viewModel.contactName = viewModel.suggestedName
+                        } label: {
+                            Text(String(
+                                localized: "Contacts.Add.suggestedName",
+                                defaultValue: "Use the name the link gives: \(viewModel.suggestedName)"
+                            ))
+                            .font(SharedStyle.Fonts.body4)
+                            .multilineTextAlignment(.leading)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
                 }
 
                 // Save button

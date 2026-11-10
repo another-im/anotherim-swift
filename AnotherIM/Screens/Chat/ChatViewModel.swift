@@ -1561,6 +1561,7 @@ final class ChatViewModel: ObservableObject {
            let row = rows.first(where: { RoomAddress.sameChat($0.jid, chatJID) })
         {
             applyEntry(row)
+            if !isGroupChat { peerPresence.apply(row) }
         }
         updateCanSend()
     }
@@ -1646,7 +1647,8 @@ final class ChatViewModel: ObservableObject {
             return ours(row.jid)
 
         case .presenceChanged, .presenceOwn, .statusChanged:
-            return ChatPeerPresence.wants(event, chatJID: chatJID)
+            // A room draws no peer line: its model is not woken for them.
+            return !chatJID.hasSuffix(RoomAddress.joinSuffix) && ChatPeerPresence.wants(event, chatJID: chatJID)
 
         default:
             return false
@@ -1692,6 +1694,7 @@ final class ChatViewModel: ObservableObject {
 
         case .messageNew(let jid, let message):
             guard isThisChat(jid) else { return }
+            if !isGroupChat, !message.isOutgoing { peerPresence.typingLapsed() }
             // Off the tail the row waits in the store for the forward
             // paging: inserting it would leave a gap for ever. An open
             // catch-up bracket is no reason to drop: the row is shown at

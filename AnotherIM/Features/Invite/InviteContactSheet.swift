@@ -204,6 +204,9 @@ final class InviteCodeModel: ObservableObject {
 
     private let env: AppEnvironment
     private let startsOnAccept: Bool
+    /// `start` has read the accounts; an Accept tapped before waits for it.
+    private var loaded = false
+    private var acceptsWhenLoaded = false
     private var generation: UInt64 = 0
     private var task: Task<Void, Never>?
 
@@ -234,6 +237,11 @@ final class InviteCodeModel: ObservableObject {
             let records = (try? await env.accounts()) ?? []
             accounts = records.filter(\.enabled).map(\.bareJID).sorted()
             account = accounts.first
+        }
+        loaded = true
+        if acceptsWhenLoaded {
+            acceptsWhenLoaded = false
+            accept()
         }
         guard account != nil else {
             error = String(localized: "Invite.noAccount", defaultValue: "Turn on an account to invite someone.")
@@ -280,7 +288,15 @@ final class InviteCodeModel: ObservableObject {
         guard !text.isEmpty, !busy else { return }
         switch DeviceLinkURI.classify(text) {
         case .invitation:
-            guard let account else { return }
+            guard let account else {
+                // Tapped before the accounts were read: done once they are.
+                if loaded {
+                    error = String(localized: "Invite.noAccount", defaultValue: "Turn on an account to invite someone.")
+                } else {
+                    acceptsWhenLoaded = true
+                }
+                return
+            }
             accepted = ""
             run { api in
                 try await api.rosterAcceptInvite(account.rawValue, uri: text)

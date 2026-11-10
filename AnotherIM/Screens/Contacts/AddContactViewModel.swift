@@ -20,6 +20,10 @@ final class AddContactViewModel: ObservableObject {
     @Published var ownerCredentials: BareJID?
     @Published var contactJID = ""
     @Published var contactName = ""
+    /// The name an `xmpp:` link suggests for them: its author's choice,
+    /// offered under the Name field and never filled in unasked (web's
+    /// state/contact-name.ts); "" for none.
+    @Published var suggestedName = ""
 
     private let appEnv: AppEnvironment
     private var saveTask: Task<Void, Never>?

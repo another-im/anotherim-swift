@@ -19,6 +19,7 @@ struct ContactInfoScreen: View {
     @State private var showsBlockAlert = false
     @State private var showsUnblockAlert = false
     @State private var showsClearAlert = false
+    @State private var showsStopSharingAlert = false
     @State private var showsRename = false
     @State private var showsQRCode = false
     @State private var nameDraft = ""
@@ -135,6 +136,20 @@ struct ContactInfoScreen: View {
             Text(String(
                 localized: "ContactInfo.clearHistory.message",
                 defaultValue: "The messages with \(viewModel.displayName) are deleted from this device."
+            ))
+        }
+        // As web's contact-info.ts `#stopSharing` asks.
+        .alert(String(localized: "ContactInfo.stopSharing.title", defaultValue: "Stop sharing your status?"), isPresented: $showsStopSharingAlert) {
+            Button(.globalCancel, role: .cancel) {}
+            Button(String(localized: "ContactInfo.stopSharing.confirm", defaultValue: "Stop sharing"), role: .destructive) {
+                Task {
+                    await viewModel.denySubscription()
+                }
+            }
+        } message: {
+            Text(String(
+                localized: "ContactInfo.stopSharing.message",
+                defaultValue: "\(viewModel.displayName) will no longer see when you are online or your status message. They can ask again later."
             ))
         }
     }
@@ -349,9 +364,7 @@ private extension ContactInfoScreen {
         Section {
             if viewModel.sharesPresence {
                 Button(String(localized: .contactsSubscriptionStopSharing), systemImage: "person.badge.minus", role: .destructive) {
-                    Task {
-                        await viewModel.denySubscription()
-                    }
+                    showsStopSharingAlert = true
                 }
                 .disabled(!viewModel.canWrite)
             }

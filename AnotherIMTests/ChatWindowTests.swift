@@ -145,18 +145,23 @@ final class ChatWindowTests: XCTestCase {
             transport.emit("message", "ChatState", ["acc": "me@example.org", "jid": "ann@example.org", "state": .string(state)])
         }
 
-        // A composing with nothing after it: read as paused once the time is up.
-        state("composing")
-        await waitUntil { await MainActor.run { model.subtitle == composing } }
-        await waitUntil { await MainActor.run { model.subtitle == String(localized: .chatStatusInactive) } }
+        // Their presence, the line under the name while nobody types.
+        transport.emit("chatlist", "Item", ["acc": "me@example.org", "jid": "ann@example.org", "item": ["jid": "ann@example.org", "kind": "chat", "presence": "available"]])
+        await waitUntil { await MainActor.run { model.subtitle == "Last seen recently" } }
 
-        // A newer state ends it, and the timer with it.
+        // A composing with nothing after it: read as paused once the time is
+        // up, and being in the chat makes them online.
         state("composing")
         await waitUntil { await MainActor.run { model.subtitle == composing } }
-        state("active")
-        await waitUntil { await MainActor.run { model.subtitle == String(localized: .chatStatusActive) } }
+        await waitUntil { await MainActor.run { model.subtitle == "Online" } }
+
+        // A newer state ends it, and the timer with it; inactive is no words of its own.
+        state("composing")
+        await waitUntil { await MainActor.run { model.subtitle == composing } }
+        state("inactive")
+        await waitUntil { await MainActor.run { model.subtitle == "Last seen recently" } }
         try await Task.sleep(for: .milliseconds(300))
-        XCTAssertEqual(model.subtitle, String(localized: .chatStatusActive))
+        XCTAssertEqual(model.subtitle, "Last seen recently")
         model.stop()
     }
 
@@ -169,7 +174,9 @@ final class ChatWindowTests: XCTestCase {
         XCTAssertFalse(wants(event("message", "New", ["acc": "me@example.org", "jid": "bob@example.org", "message": row(base)])))
         XCTAssertFalse(wants(event("message", "New", ["acc": "other@example.org", "jid": "ann@example.org", "message": row(base)])))
         XCTAssertTrue(wants(event("message", "CatchupDone", ["acc": "me@example.org", "jid": "", "count": 3])))
-        XCTAssertFalse(wants(event("presence", "Changed", ["acc": "me@example.org", "jid": "ann@example.org"])))
+        // The peer's presence is the header's line now (ChatPeerPresence.swift); another's is not.
+        XCTAssertTrue(wants(event("presence", "Changed", ["acc": "me@example.org", "jid": "ann@example.org"])))
+        XCTAssertFalse(wants(event("presence", "Changed", ["acc": "me@example.org", "jid": "bob@example.org"])))
     }
 }
 

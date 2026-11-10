@@ -10,6 +10,9 @@ final class ContactInfoViewModel: ObservableObject {
     @Published private(set) var vCard: VCardSnapshot?
     @Published private(set) var nickName: String?
     @Published private(set) var presence: PresenceContactSnapshot?
+    /// Their one status, emoji and text (`status get`: their XEP-0107 mood,
+    /// else a device's status), which stands while they are offline too.
+    @Published private(set) var oneStatus = ""
     /// When they were last online, from their server (XEP-0012); `nil` when not known.
     @Published private(set) var lastSeen: Date?
     @Published private(set) var isBlocked = false
@@ -161,7 +164,9 @@ final class ContactInfoViewModel: ObservableObject {
         return date.formatted(date: .abbreviated, time: .shortened)
     }
 
+    /// Their one status (the web's contact page reads it first), else the best device's.
     var presenceStatus: String? {
+        if let one = normalized(oneStatus) { return one }
         guard let presence, presence.isAvailable else { return nil }
         return normalized(presence.status)
     }
@@ -336,6 +341,11 @@ private extension ContactInfoViewModel {
     }
 
     func reloadPresence(runtime: XMPPRuntime, generation: UInt64) async {
+        if let one = try? await runtime.api.statusGet(owner.rawValue, jid: peerJID.rawValue), one.raw.object != nil,
+           generation == loadGeneration
+        {
+            oneStatus = ChatPeerPresence.joined(emoji: one.emoji, text: one.text)
+        }
         guard let best = try? await runtime.api.presenceGet(owner.rawValue, jid: peerJID.rawValue) else { return }
         var resources: [String: TackyPresence] = [:]
         if best.isOnline {
@@ -426,6 +436,10 @@ private extension ContactInfoViewModel {
             } else if jidText.isEmpty || (try? BareJID(Self.bare(jidText))) == peerJID {
                 await reloadPresence(runtime: runtime, generation: generation)
             }
+
+        case .statusChanged(let status):
+            guard (try? BareJID(status.jid ?? "")) == peerJID else { return }
+            oneStatus = ChatPeerPresence.joined(emoji: status.emoji ?? "", text: status.text ?? "")
 
         case .nickChanged(let jidText):
             guard (try? BareJID(jidText)) == peerJID else { return }

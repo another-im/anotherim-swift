@@ -138,6 +138,17 @@ final class ScrollEngineHost {
         RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds))
     }
 
+    /// Run the main loop until `done` holds, at most `timeout` seconds:
+    /// what the list tells the screen comes a main-queue turn after the
+    /// layout (the engine does not change SwiftUI state inside an
+    /// update), and a loaded machine may take longer than a fixed pump.
+    func pump(until done: () -> Bool, timeout: TimeInterval = 3) {
+        let deadline = Date(timeIntervalSinceNow: timeout)
+        while !done(), Date() < deadline {
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02))
+        }
+    }
+
     /// One turn of the main loop: SwiftUI commits what changed, UIKit lays it out.
     func turn() {
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.001))

@@ -57,7 +57,7 @@ enum ContactGroups {
     static func sections(_ items: [RosterContactSnapshot]) -> [Section] {
         let groups = names(items)
         var sections = groups.map { group in
-            Section(key: .group(group), items: items.filter { $0.groups.contains(group) })
+            Section(key: .group(group), items: members(of: group, in: items))
         }
         let ungrouped = items.filter { normalized($0.groups).isEmpty }
         if !ungrouped.isEmpty || groups.isEmpty {
@@ -82,10 +82,10 @@ enum ContactGroups {
             return normalized([group])
 
         case .remove(let group):
-            return normalized(groups.filter { $0 != group })
+            return normalized(groups.filter { !same($0, group) })
 
         case .rename(let old, let new):
-            return normalized(groups.map { $0 == old ? new : $0 })
+            return normalized(groups.map { same($0, old) ? new : $0 })
         }
     }
 
@@ -98,9 +98,16 @@ enum ContactGroups {
         }
     }
 
-    /// The members of `group`, for Rename group… and Delete group….
+    /// The members of `group`, for its section, Rename group… and Delete group….
     static func members(of group: String, in items: [RosterContactSnapshot]) -> [RosterContactSnapshot] {
-        items.filter { $0.groups.contains(group) }
+        items.filter { item in item.groups.contains { same($0, group) } }
+    }
+
+    /// A group as an item carries it against a name as drawn: another
+    /// client may have stored " Friends", which is headed Friends and must
+    /// be found there, renamed and deleted with it.
+    private static func same(_ stored: String, _ name: String) -> Bool {
+        stored.trimmingCharacters(in: .whitespacesAndNewlines) == name.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
 

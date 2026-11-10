@@ -33,6 +33,20 @@ final class ContactGroupsTests: XCTestCase {
         XCTAssertEqual(ContactGroups.sections([try item("a@x", ["Only"])]).map(\.key), [.group("Only")], "no empty No group")
     }
 
+    func testAGroupStoredWithSpacesIsFoundUnderItsName() throws {
+        // Another client stored " Friends": headed Friends, and drawn there.
+        let items = [try item("a@x", [" Friends"]), try item("b@x", ["Friends", "Work "])]
+        let sections = ContactGroups.sections(items)
+        XCTAssertEqual(sections.map(\.key), [.group("Friends"), .group("Work")])
+        XCTAssertEqual(sections.map(\.items.count), [2, 1], "nobody drawn nowhere")
+        XCTAssertEqual(ContactGroups.members(of: "Friends", in: items).count, 2)
+        XCTAssertEqual(
+            ContactGroups.writes(.rename(from: "Friends", to: "Mates"), items: items),
+            [ContactGroups.Write(jid: try BareJID("a@x"), groups: ["Mates"]), ContactGroups.Write(jid: try BareJID("b@x"), groups: ["Mates", "Work"])]
+        )
+        XCTAssertEqual(ContactGroups.apply(.remove("Friends"), to: [" Friends", "Work"]), ["Work"], "deleted, it does not come back")
+    }
+
     // MARK: - Changes
 
     func testEachMenuMakesTheContactsWholeListOfGroups() {
@@ -57,6 +71,70 @@ final class ContactGroupsTests: XCTestCase {
         )
         XCTAssertEqual(ContactGroups.writes(.add("Work"), items: items).map(\.jid.rawValue), ["a@x"])
         XCTAssertEqual(ContactGroups.writes(.move("Work"), items: [items[2]]), [], "already there alone")
+    }
+
+    // MARK: - The list's model
+
+    private struct ListHarness {
+        let model: ContactsListViewModel
+        let transport: FakeTransport
+        let runtime: XMPPRuntime
+        let owner: BareJID
+    }
+
+    @MainActor
+    private func listModel() async throws -> ListHarness {
+        let account = "me@example.org"
+        let transport = FakeTransport()
+        transport.answerRequests { frame in
+            switch "\(frame.module) \(frame.method)" {
+            case "account list": return [.string(account)]
+            case "account get": return ["jid": .string(account), "enabled": true]
+            case "roster get": return [["jid": "a@x", "subscription": "both", "groups": [" Friends"]], ["jid": "b@x", "subscription": "both", "groups": []]]
+            case "blocking list": return []
+            case "nick get": return ""
+            default: return .null
+            }
+        }
+        let env = AppEnvironment.makeForTesting(transport: transport)
+        let runtime = try env.xmppRuntime()
+        try await runtime.start()
+        let model = ContactsListViewModel(appEnv: env)
+        await model.activate()
+        return ListHarness(model: model, transport: transport, runtime: runtime, owner: try BareJID(account))
+    }
+
+    @MainActor
+    func testTheModelKeepsTheSectionsAndTheGroupNames() async throws {
+        let harness = try await listModel()
+        let (model, owner) = (harness.model, harness.owner)
+        XCTAssertEqual(model.groupSections(for: owner).map(\.key), [.group("Friends"), .ungrouped])
+        XCTAssertEqual(model.groupSections(for: owner).first?.items.map(\.jid.rawValue), ["a@x"], "\" Friends\" is Friends")
+        XCTAssertEqual(model.groupNames(for: owner), ["Friends"])
+        model.searchString = "b@"
+        XCTAssertEqual(model.groupSections(for: owner).map(\.key), [.ungrouped], "as the search leaves them")
+        XCTAssertEqual(model.groupNames(for: owner), ["Friends"], "the menus' groups whatever the search")
+        model.deactivate()
+    }
+
+    @MainActor
+    func testAChangeIsDrawnAsSentAndDroppedWhenItCannotGo() async throws {
+        let harness = try await listModel()
+        let (model, transport, runtime, owner) = (harness.model, harness.transport, harness.runtime, harness.owner)
+        let other = try BareJID("b@x")
+
+        // Offline: nothing goes, the list stays the roster, and it is said.
+        await model.changeGroups(.add("Work"), owner: owner, jids: [other])
+        XCTAssertTrue(transport.calls("roster", "item").isEmpty)
+        XCTAssertEqual(model.groupNames(for: owner), ["Friends"])
+        XCTAssertNotEqual(model.changingPhase, .idle)
+
+        transport.emit("conn", "State", ["acc": .string(owner.rawValue), "state": "connected"])
+        await waitUntil { await runtime.state(for: owner) == .ready }
+        await model.changeGroups(.add("Work"), owner: owner, jids: [other])
+        XCTAssertEqual(transport.last("roster", "item")?.args, ["acc": .string(owner.rawValue), "jid": "b@x", "groups": ["Work"]])
+        XCTAssertEqual(model.groupNames(for: owner), ["Friends", "Work"], "drawn as asked until the roster shows it")
+        model.deactivate()
     }
 
     // MARK: - The frame

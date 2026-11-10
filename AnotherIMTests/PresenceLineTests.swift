@@ -100,13 +100,16 @@ final class PresenceLineTests: XCTestCase {
         ChatEntry(["jid": "ann@example.org", "kind": "chat", "presence": .string(presence), "status": .string(status), "idle_since": .number(Double(idleSince))])
     }
 
-    func testTypingTakesOverAndGivesBack() {
+    func testTypingTakesOverAndGivesBack() async {
         let model = ChatPeerPresence(acc: account, jid: "ann@example.org", isSelf: false, entry: row(presence: "available", status: "🎧 Listening"))
         model.now = { self.now }
+        model.typingLinger = .milliseconds(20)
         XCTAssertEqual(model.subtitle, "🎧 Listening")
         model.chatState("composing")
         XCTAssertEqual(model.subtitle, String(localized: .chatStatusComposing))
         model.chatState("paused")
+        XCTAssertEqual(model.subtitle, String(localized: .chatStatusComposing), "a pause lingers (typing.ts LINGER_MS)")
+        await waitUntil { await MainActor.run { !model.isTyping } }
         XCTAssertEqual(model.subtitle, "🎧 Listening")
 
         // No status: being in the chat makes them online; inactive ends that.
@@ -124,6 +127,22 @@ final class PresenceLineTests: XCTestCase {
         model.chatState("composing")
         model.typingLapsed()
         XCTAssertEqual(model.subtitle, "Online")
+    }
+
+    func testAComposingWithinTheLingerKeepsThemTypingAndTheirMessageEndsIt() async {
+        let model = ChatPeerPresence(acc: account, jid: "ann@example.org", isSelf: false, entry: row(presence: "available"))
+        model.typingLinger = .milliseconds(30)
+        model.chatState("composing")
+        model.chatState("active")
+        model.chatState("composing")
+        try? await Task.sleep(for: .milliseconds(60))
+        XCTAssertTrue(model.isTyping, "the linger of the active was called off")
+        model.chatState("paused")
+        model.typingLapsed()
+        XCTAssertFalse(model.isTyping, "their message: at once")
+        model.chatState("composing")
+        model.chatState("gone")
+        XCTAssertFalse(model.isTyping)
     }
 
     func testStatusAndPresenceEventsMoveIt() {
@@ -165,6 +184,71 @@ final class PresenceLineTests: XCTestCase {
         XCTAssertTrue(wants(event("status", "Changed", ["jid": "ann@example.org", "text": "x"])))
         XCTAssertTrue(wants(event("status", "Changed", ["jid": .string(account), "text": "x"])))
         XCTAssertFalse(wants(event("status", "Changed", ["jid": "bob@example.org", "text": "x"])))
+        XCTAssertFalse(wants(event("presence", "Own", ["show": "away"])), "our show is the chat with ourselves'")
+        XCTAssertTrue(ChatViewModel.wants(event("presence", "Own", ["show": "away"]), owner: owner, chatJID: account))
+
+        // A room draws no peer line.
+        let room = { ChatViewModel.wants($0, owner: owner, chatJID: RoomAddress.chat("team@conference.example.org")) }
+        XCTAssertFalse(room(event("presence", "Changed", ["action": "clear"])))
+        XCTAssertFalse(room(event("presence", "Own", ["show": "away"])))
+        XCTAssertFalse(room(event("status", "Changed", ["jid": .string(account), "text": "x"])))
+    }
+
+    func testPresenceGetsOfflineShapeIsOffline() {
+        // presencemod.tcl `Offline`, and what a stored resource looks like.
+        XCTAssertFalse(TackyPresence(["show": "offline", "status": "", "priority": 0, "idle_since": 0, "client": [:]]).isOnline)
+        XCTAssertFalse(TackyPresence(["status": "", "priority": 0]).isOnline, "no show is no presence")
+        XCTAssertFalse(TackyPresence(["show": ""]).isOnline)
+        XCTAssertFalse(TackyPresence(.null).isOnline)
+        XCTAssertTrue(TackyPresence(["show": "available", "priority": 5]).isOnline)
+        XCTAssertTrue(TackyPresence(["show": "dnd"]).isOnline)
+    }
+
+    func testAStrangersServerIsNotAskedWhetherItIsAGateway() async throws {
+        let (backend, transport) = try await makeBackend()
+        let api = TackyAPI(backend: backend)
+        transport.answerRequests { frame in
+            switch "\(frame.module) \(frame.method)" {
+            case "search services": return []
+            case "disco info": return ["identities": [["category": "gateway", "type": "telegram"]]]
+            default: return .null
+            }
+        }
+        let stranger = ChatEntry(["jid": "spam@spam.example", "kind": "chat", "subscription": "none"])
+        let model = ChatPeerPresence(acc: account, jid: "spam@spam.example", isSelf: false, entry: stranger)
+        model.start(api: api, connected: true)
+        await settle()
+        XCTAssertNil(transport.last("disco", "info"), "opening the chat to block them tells their server nothing")
+
+        // Once we receive their presence it is asked.
+        model.apply(ChatEntry(["jid": "spam@spam.example", "kind": "chat", "subscription": "both"]))
+        await waitUntil { transport.last("disco", "info") != nil }
+        XCTAssertEqual(transport.last("disco", "info")?.args["jid"], "spam.example")
+        model.stop()
+    }
+
+    func testAGatewayTheServerListsIsNotAskedAndOneQuestionServesEveryAsker() async throws {
+        let (backend, transport) = try await makeBackend()
+        let api = TackyAPI(backend: backend)
+        transport.answerRequests { frame in
+            switch "\(frame.module) \(frame.method)" {
+            case "search services": return [["jid": "telegram.example.org", "identities": [["category": "gateway", "type": "telegram"]]]]
+            case "disco info": return ["identities": [["category": "gateway", "type": "matrix"]]]
+            default: return .null
+            }
+        }
+        let domains = GatewayDomains()
+        let listed = await domains.kind(of: "123@telegram.example.org", acc: account, api: api)
+        XCTAssertEqual(listed?.behind, true)
+        XCTAssertNil(transport.last("disco", "info"), "the server's listing says it")
+
+        let acc = account
+        let first = Task { await domains.kind(of: "alice@matrix.example.net", acc: acc, api: api) }
+        let second = Task { await domains.kind(of: "bob@matrix.example.net", acc: acc, api: api) }
+        let answers = [await first.value, await second.value]
+        XCTAssertEqual(answers.map { $0?.behind }, [true, true])
+        XCTAssertEqual(transport.calls("disco", "info").count, 1, "asked once for both")
+        XCTAssertEqual(transport.calls("search", "services").count, 1)
     }
 
     // MARK: Wire

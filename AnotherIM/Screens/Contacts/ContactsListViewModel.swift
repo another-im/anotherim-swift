@@ -23,6 +23,11 @@ enum ContactsListScreenChangingPhase: Equatable {
 @MainActor
 final class ContactsListViewModel: ObservableObject {
     @Published private(set) var contacts: [BareJID: [RosterContactSnapshot]] = [:]
+    /// Each account's contacts by group, as the search leaves them, and
+    /// every group it has whatever the search (for the menus): worked out
+    /// with `contacts`, not in the list's body, which a presence redraws.
+    @Published private(set) var sections: [BareJID: [ContactGroups.Section]] = [:]
+    @Published private(set) var groupNames: [BareJID: [String]] = [:]
     @Published private(set) var displayNames: [BareJID: [BareJID: String]] = [:]
     @Published private(set) var presences: [BareJID: [BareJID: PresenceContactSnapshot]] = [:]
     @Published private(set) var subscriptionRequests: [BareJID: Set<BareJID>] = [:]
@@ -584,9 +589,12 @@ private extension ContactsListViewModel {
 
     func applyFilter() {
         let query = normalizedSearch
+        var names: [BareJID: [String]] = [:]
         contacts = allContacts.reduce(into: [:]) { result, entry in
             let owner = entry.key
-            let items = effectiveContacts(owner).filter { item in
+            let all = effectiveContacts(owner)
+            names[owner] = ContactGroups.names(all)
+            let items = all.filter { item in
                 query.isEmpty
                     || item.jid.rawValue.lowercased().contains(query)
                     || displayName(for: item.jid, owner: owner).lowercased().contains(query)
@@ -595,6 +603,8 @@ private extension ContactsListViewModel {
                 result[entry.key] = items
             }
         }
+        sections = contacts.mapValues(ContactGroups.sections)
+        groupNames = names
     }
 
     var normalizedSearch: String {
@@ -637,12 +647,12 @@ extension ContactsListViewModel {
 
     /// The account's contacts by group, as the search leaves them.
     func groupSections(for owner: BareJID) -> [ContactGroups.Section] {
-        ContactGroups.sections(contacts[owner] ?? [])
+        sections[owner] ?? []
     }
 
     /// Every group of the account, whatever the search, for the menus.
     func groupNames(for owner: BareJID) -> [String] {
-        ContactGroups.names(effectiveContacts(owner))
+        groupNames[owner] ?? []
     }
 
     /// Add to group…, Move to group…, Remove from group for some contacts.
@@ -681,16 +691,24 @@ private extension ContactsListViewModel {
         guard !writes.isEmpty else { return }
         groupBatch &+= 1
         let batch = groupBatch
+        // Held before the frames go: a roster push landing while they are
+        // sent confirms them, rather than finding nothing to confirm and
+        // leaving the change to be called refused.
+        for write in writes {
+            pendingGroups[owner, default: [:]][write.jid] = PendingGroups(groups: write.groups, batch: batch)
+        }
+        applyFilter()
         let succeeded = await perform(owner: owner) { runtime in
             for write in writes {
                 await runtime.api.rosterSetGroups(owner.rawValue, jid: write.jid.rawValue, groups: write.groups)
             }
         }
-        guard succeeded else { return }
-        for write in writes {
-            pendingGroups[owner, default: [:]][write.jid] = PendingGroups(groups: write.groups, batch: batch)
+        guard succeeded else {
+            // Not sent (offline, the backend gone): back to the roster, the error said by `perform`.
+            pendingGroups[owner] = pendingGroups[owner]?.filter { $0.value.batch != batch }
+            applyFilter()
+            return
         }
-        applyFilter()
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: Self.groupConfirmTimeout)
             self?.refuseGroups(batch: batch, owner: owner)

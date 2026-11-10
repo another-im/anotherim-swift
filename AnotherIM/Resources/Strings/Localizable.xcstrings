@@ -7183,6 +7183,39 @@
         }
       }
     },
+    "ContactInfo.stopSharing.confirm" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop sharing"
+          }
+        }
+      }
+    },
+    "ContactInfo.stopSharing.message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ will no longer see when you are online or your status message. They can ask again later."
+          }
+        }
+      }
+    },
+    "ContactInfo.stopSharing.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop sharing your status?"
+          }
+        }
+      }
+    },
     "ContactInfo.tile.call" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7377,6 +7410,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "name@domain.tld"
+          }
+        }
+      }
+    },
+    "Contacts.Add.suggestedName" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use the name the link gives: %@"
           }
         }
       }

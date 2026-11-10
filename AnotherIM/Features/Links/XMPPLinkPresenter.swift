@@ -15,16 +15,22 @@ extension View {
 /// person to finish. Nothing is added, joined or sent without their tap:
 ///
 /// - an invitation opens Invite a contact on its accept half;
-/// - a room opens Join a group with the link (and its password) filled in;
-/// - a chat opens, its `body` put in the field when the field is empty;
-/// - a contact to add opens Add contact with the address and name;
+/// - a room opens Join a group with the room (and its password) filled in;
+/// - a chat opens -- a room's as a room when the chat list has it -- its
+///   `body` put in the field when the field is empty;
+/// - a contact to add opens Add contact with the address, the name the link
+///   suggests offered rather than filled in (web's state/contact-name.ts);
 /// - a sign-in code is asked about, then signed in with as the sign-in's QR
 ///   screen does (`AppEnvironment.loginFromUri`);
 /// - a registration opens Create an account at that server, a XEP-0445
-///   token first held for it (`account add_from_uri`).
+///   token first held for it (`account add_from_uri`), the name the link
+///   names filled in.
 ///
-/// On the welcome only the last two can be done; any other link waits in
-/// the inbox for the sign-in, said once.
+/// A chat, a contact and a room are acted on from the account
+/// `XMPPLinkOwner` picks. On the welcome only a sign-in code and a
+/// registration can be done; any other link waits in the inbox for the
+/// sign-in, said once. A link the backend could not be asked about waits
+/// too, and is asked about again when an account connects.
 struct XMPPLinkPresenter: ViewModifier {
     enum Scope {
         case welcome
@@ -40,15 +46,15 @@ struct XMPPLinkPresenter: ViewModifier {
 
     enum LinkSheet: Identifiable {
         case invitation(String)
-        case join(String)
+        case join(room: String, password: String?, owner: BareJID?)
 
         var id: String {
             switch self {
             case .invitation(let uri):
                 "invitation \(uri)"
 
-            case .join(let uri):
-                "join \(uri)"
+            case .join(let room, _, _):
+                "join \(room)"
             }
         }
     }
@@ -59,14 +65,26 @@ struct XMPPLinkPresenter: ViewModifier {
                 guard pending != nil else { return }
                 handleNext()
             }
+            .task {
+                // A link kept because the backend did not answer is asked
+                // about again once an account is up.
+                guard let runtime = try? env.xmppRuntime() else { return }
+                let ready = await runtime.events { event in
+                    if case .connectionState(.ready) = event.kind { return true }
+                    return false
+                }
+                for await _ in ready where env.links.pending != nil {
+                    handleNext()
+                }
+            }
             .sheet(item: $sheet) { sheet in
                 switch sheet {
                 case .invitation(let uri):
                     InviteContactSheet(env: env, acceptURI: uri)
                         .environmentObject(env)
 
-                case .join(let uri):
-                    JoinRoomSheet(initialAddress: uri, onJoined: openRoom)
+                case .join(let room, let password, let owner):
+                    JoinRoomSheet(initialAddress: room, initialPassword: password, initialOwner: owner, onJoined: openRoom)
                         .environmentObject(env)
                 }
             }
@@ -78,8 +96,19 @@ struct XMPPLinkPresenter: ViewModifier {
         guard !working, let pending = env.links.pending, let api = try? env.api() else { return }
         working = true
         Task { @MainActor in
-            let route = await XMPPLinkRoute.resolve(pending.uri) { try await api.accountParseUri($0) }
-            await act(route, on: pending)
+            do {
+                let route = try await XMPPLinkRoute.resolve(pending.uri) { try await api.accountParseUri($0) }
+                await act(route, on: pending)
+            } catch {
+                // Not read (the backend starting or gone, no answer): kept,
+                // said once, and asked about again at the next connect.
+                if !pending.quiet {
+                    env.links.hush(pending.id)
+                    showProblem(XMPPError.from(error).message)
+                }
+                working = false
+                return
+            }
             working = false
             if let next = env.links.pending, next.id != pending.id {
                 handleNext()
@@ -110,20 +139,21 @@ struct XMPPLinkPresenter: ViewModifier {
         case .login(let uri, let jid):
             confirmSignIn(uri: uri, jid: jid)
 
-        case .register(let domain, _, let uri, let invitation):
-            await openRegistration(domain: domain, uri: uri, invitation: invitation)
+        case .register(let domain, let username, let uri, let invitation):
+            await openRegistration(domain: domain, username: username, uri: uri, invitation: invitation)
 
         case .invitation(let uri):
             sheet = .invitation(uri)
 
-        case .join(_, _, let uri):
-            sheet = .join(uri)
+        case .join(let room, let password, let uri):
+            guard let found = await linkOwner(for: try? BareJID(room), authority: XMPPLinkRoute.authority(uri)) else { return }
+            sheet = .join(room: room, password: password, owner: found.account)
 
         case .chat(let jid, let body):
-            await openChat(jid, body: body)
+            await openChat(jid, body: body, authority: XMPPLinkRoute.authority(pending.uri))
 
         case .contact(let jid, let name):
-            await addContact(jid, name: name)
+            await addContact(jid, name: name, authority: XMPPLinkRoute.authority(pending.uri))
 
         case .unsupported:
             showProblem(String(localized: "Links.unsupported", defaultValue: "This app cannot do what that link asks yet."))
@@ -155,8 +185,9 @@ struct XMPPLinkPresenter: ViewModifier {
 
     /// Create an account at the link's server; an invitation's token is
     /// held for it first, and libtacky presents it (with the name the link
-    /// names filled in) at the registration that follows.
-    private func openRegistration(domain: String, uri: String, invitation: Bool) async {
+    /// names filled in) at the registration that follows. Without a token
+    /// the name the link names is put in the form's username here.
+    private func openRegistration(domain: String, username: String, uri: String, invitation: Bool) async {
         if invitation {
             do {
                 _ = try await env.api().accountAddFromUri(uri)
@@ -172,6 +203,10 @@ struct XMPPLinkPresenter: ViewModifier {
             signIn.serverText = domain
         }
         let registration = RegistrationViewModel(appEnv: env)
+        if !invitation, !username.isEmpty {
+            // Over what the server's form fills in, as a value typed before a retry is.
+            registration.values["username"] = [username]
+        }
         switch scope {
         case .welcome:
             router.showScreen(.push) { _ in
@@ -188,11 +223,13 @@ struct XMPPLinkPresenter: ViewModifier {
         }
     }
 
-    private func openChat(_ jidText: String, body: String?) async {
-        guard let owner = await firstAccount(), let peer = try? BareJID(jidText) else { return }
-        let model = ChatViewModel(appEnv: env, owner: owner, peer: peer)
+    /// The chat as its row has it (a room as a room, the draft other
+    /// devices published in the field) when the account's list holds it.
+    private func openChat(_ jidText: String, body: String?, authority: BareJID?) async {
+        guard let peer = try? BareJID(jidText), let found = await linkOwner(for: peer, authority: authority) else { return }
+        let model = ChatViewModel(appEnv: env, owner: found.account, peer: peer, entry: found.entry)
         // The link's words go in only where nothing was being written.
-        if let body, model.draftText.isEmpty {
+        if let body, model.draftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             model.setDraftText(body)
         }
         router.showScreen(.push) { _ in
@@ -200,12 +237,13 @@ struct XMPPLinkPresenter: ViewModifier {
         }
     }
 
-    private func addContact(_ jidText: String, name: String?) async {
-        guard let owner = await firstAccount() else { return }
+    private func addContact(_ jidText: String, name: String?, authority: BareJID?) async {
+        guard let found = await linkOwner(for: try? BareJID(jidText), authority: authority) else { return }
         let model = AddContactViewModel(appEnv: env)
-        model.ownerCredentials = owner
+        model.ownerCredentials = found.account
         model.contactJID = jidText
-        model.contactName = name ?? ""
+        // The link author's name for them is offered, never filled in unasked.
+        model.suggestedName = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         router.showScreen(.fullScreenCover) { _ in
             AddContactScreen(viewModel: model) { owner in
                 openChat(owner: owner, peer: owner)
@@ -225,15 +263,35 @@ struct XMPPLinkPresenter: ViewModifier {
         }
     }
 
-    /// The account a link acts from: the first enabled one, as the sheets
-    /// that have an account picker start with.
-    private func firstAccount() async -> BareJID? {
-        let records = (try? await env.accounts()) ?? []
-        if let first = records.filter(\.enabled).map(\.bareJID).min() {
-            return first
+    /// The account a link acts from (`XMPPLinkOwner`), and the chat row it
+    /// has for `target`: the link's authority when it names an enabled
+    /// account, else one whose chat list or roster holds the address.
+    private func linkOwner(for target: BareJID?, authority: BareJID?) async -> (account: BareJID, entry: ChatEntry?)? {
+        let enabled = ((try? await env.accounts()) ?? []).filter(\.enabled).map(\.bareJID).sorted()
+        guard !enabled.isEmpty, let runtime = try? env.xmppRuntime() else {
+            showProblem(String(localized: "Links.noAccount", defaultValue: "Turn on an account to open this link."))
+            return nil
         }
-        showProblem(String(localized: "Links.noAccount", defaultValue: "Turn on an account to open this link."))
-        return nil
+        // Named by the link: only its own list is read.
+        let asked = authority.flatMap { enabled.contains($0) ? [$0] : nil } ?? enabled
+        var candidates: [XMPPLinkOwner.Candidate] = []
+        var entries: [BareJID: ChatEntry] = [:]
+        for account in asked {
+            var knows = false
+            if let target {
+                let rows = (try? await runtime.api.chatList(account.rawValue)) ?? []
+                if let row = rows.first(where: { RoomAddress.sameChat($0.jid, target.rawValue) }) {
+                    entries[account] = row
+                    knows = true
+                } else if let roster = try? await runtime.api.rosterGet(account.rawValue) {
+                    knows = roster.contains { (try? BareJID($0.jid)) == target }
+                }
+            }
+            let connected = await runtime.state(for: account).permitsOnlineActions
+            candidates.append(XMPPLinkOwner.Candidate(account: account, connected: connected, knows: knows))
+        }
+        guard let account = XMPPLinkOwner.pick(candidates, authority: authority) else { return nil }
+        return (account, entries[account])
     }
 
     private func showProblem(_ message: String, title: String? = nil) {

@@ -377,6 +377,9 @@ struct JoinRoomSheet: View {
     @EnvironmentObject private var env: AppEnvironment
 
     var initialAddress = ""
+    /// A link's: its password, and the account it acts from (`XMPPLinkPresenter`).
+    var initialPassword: String?
+    var initialOwner: BareJID?
     let onJoined: (BareJID, BareJID) -> Void
 
     @State private var accounts: [BareJID] = []
@@ -500,8 +503,9 @@ struct JoinRoomSheet: View {
     private func load() async {
         let records = (try? await env.accounts()) ?? []
         accounts = records.filter(\.enabled).map(\.bareJID)
-        owner = owner ?? accounts.first
+        owner = owner ?? initialOwner.flatMap { accounts.contains($0) ? $0 : nil } ?? accounts.first
         if address.isEmpty { address = initialAddress }
+        if password.isEmpty, let initialPassword { password = initialPassword }
         if let owner {
             service = "conference.\(owner.domain)"
             if let api = try? env.api() {

@@ -140,4 +140,83 @@ final class ContactInfoTests: XCTestCase {
         await waitUntil { await MainActor.run { model.isMuted } }
         model.stop()
     }
+
+    /// A page over a connected account whose roster holds Lena with
+    /// `subscription`; `presence get` answers `show` as it stands.
+    private func connectedModel(
+        subscription: String,
+        show: Locked<String> = Locked("offline"),
+        lastSeen: Locked<Int> = Locked(0)
+    ) async throws -> (ContactInfoViewModel, FakeTransport) {
+        let transport = FakeTransport()
+        let env = AppEnvironment.makeForTesting(transport: transport)
+        let runtime = try env.xmppRuntime()
+        try await runtime.start()
+        transport.answerRequests { frame in
+            switch (frame.module, frame.method) {
+            case ("roster", "get"):
+                return [["jid": "lena@example.org", "name": "Lena", "subscription": .string(subscription), "groups": ["Tcl"]]]
+
+            case ("presence", "get"):
+                return ["show": .string(show.value), "status": "", "priority": 0, "idle_since": 0]
+
+            case ("roster", "last_activity"):
+                return ["seconds": .number(Double(lastSeen.value)), "status": ""]
+
+            default:
+                return .null
+            }
+        }
+        let owner = try BareJID("me@example.org")
+        transport.emit("conn", "State", ["acc": "me@example.org", "state": "connected"])
+        await waitUntil { await runtime.state(for: owner) == .ready }
+        let model = ContactInfoViewModel(appEnv: env, owner: owner, peerJID: try BareJID("lena@example.org"))
+        await model.activate()
+        return (model, transport)
+    }
+
+    func testAskingToSeeTheirStatusLeavesTheirItemAlone() async throws {
+        let (model, transport) = try await connectedModel(subscription: "from")
+        XCTAssertTrue(model.isInRoster)
+        await model.requestSubscription()
+        XCTAssertEqual(transport.last("roster", "subscribe")?.args, ["acc": "me@example.org", "jid": "lena@example.org"])
+        XCTAssertNil(transport.last("roster", "add"), "their groups and name are not written again")
+        model.stop()
+    }
+
+    func testTheLastSeenIsAskedAgainAfterTheyWereOnline() async throws {
+        let show = Locked("offline")
+        let seconds = Locked(3 * 3600)
+        let (model, transport) = try await connectedModel(subscription: "both", show: show, lastSeen: seconds)
+        await waitUntil { await MainActor.run { model.lastSeen != nil } }
+        XCTAssertEqual(transport.calls("roster", "last_activity").count, 1)
+
+        show.value = "available"
+        transport.emit("presence", "Changed", ["acc": "me@example.org", "jid": "lena@example.org/phone"])
+        await waitUntil { await MainActor.run { model.lastSeen == nil } }
+
+        show.value = "offline"
+        seconds.value = 60
+        transport.emit("presence", "Changed", ["acc": "me@example.org", "jid": "lena@example.org/phone"])
+        await waitUntil { await MainActor.run { model.lastSeen.map { Date().timeIntervalSince($0) < 120 } ?? false } }
+        XCTAssertEqual(transport.calls("roster", "last_activity").count, 2)
+        model.stop()
+    }
+
+    func testTheChatRowsPresenceReachesTheLine() async throws {
+        let (model, transport) = try await connectedModel(subscription: "both")
+        transport.emit("chatlist", "Item", ["acc": "me@example.org", "item": ["jid": "lena@example.org", "presence": "dnd", "status": "🎻 Practising"]])
+        await waitUntil { await MainActor.run { model.peerPresence.line.text == "🎻 Practising" } }
+        model.stop()
+    }
+}
+
+private final class Locked<Value>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: Value
+    init(_ value: Value) { stored = value }
+    var value: Value {
+        get { lock.lock(); defer { lock.unlock() }; return stored }
+        set { lock.lock(); stored = newValue; lock.unlock() }
+    }
 }

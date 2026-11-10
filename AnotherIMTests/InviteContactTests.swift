@@ -74,6 +74,28 @@ final class InviteContactTests: XCTestCase {
         XCTAssertEqual(transport.last("roster", "accept_invite")?.args, ["acc": .string(account), "uri": .string(invitation)])
     }
 
+    func testAcceptTappedBeforeTheAccountsAreReadIsDoneOnceTheyAre() async throws {
+        let account = account
+        let transport = FakeTransport()
+        transport.answerRequests { frame in
+            switch "\(frame.module) \(frame.method)" {
+            case "account list": return [.string(account)]
+            case "account get": return ["jid": .string(account), "enabled": true]
+            case "roster accept_invite": return "juliet@example.org"
+            default: return nil
+            }
+        }
+        let env = AppEnvironment.makeForTesting(transport: transport)
+        try await env.xmppRuntime().start()
+        let model = InviteCodeModel(env: env, acceptURI: invitation)
+        model.accept()
+        XCTAssertEqual(model.error, "", "no account yet is not no account")
+        XCTAssertNil(transport.last("roster", "accept_invite"))
+        await model.start()
+        await eventually { !model.accepted.isEmpty }
+        XCTAssertEqual(transport.last("roster", "accept_invite")?.args, ["acc": .string(account), "uri": .string(invitation)])
+    }
+
     func testWhatIsNeitherAnInvitationNorASignInCodeIsRefusedHere() async throws {
         let harness = try await makeModel(acceptURI: "xmpp:juliet@example.org?message")
         let (model, transport) = (harness.model, harness.transport)

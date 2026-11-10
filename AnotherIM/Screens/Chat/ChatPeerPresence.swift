@@ -16,6 +16,10 @@ import Foundation
 /// own line (chat-view.ts `#ownLine`): our status, else Online -- never a
 /// last seen, this device being in the chat -- and Not available while the
 /// account is not connected.
+///
+/// Whether the peer is behind a gateway is asked of their server only once
+/// we receive their presence (subscription `to` or `both`): a stranger's
+/// chat, opened to block them, tells their server nothing.
 @MainActor
 final class ChatPeerPresence: ObservableObject {
     @Published private(set) var line: PersonLine
@@ -36,21 +40,35 @@ final class ChatPeerPresence: ObservableObject {
     private var idleSince: Int64 = 0
     /// When the peer last said `active`, `composing` or `paused`; nil after `inactive` or `gone`.
     private var focusedAt: Date?
+    /// We receive their presence (subscription `to` or `both`).
+    private var subscribed = false
+    /// A `paused` or `active` letting "typing" go after `typingLinger`.
+    private var lingerTask: Task<Void, Never>?
     private var connected = false
     private var api: TackyAPI?
     private var clockTask: Task<Void, Never>?
+
+    /// How long a `paused` or `active` keeps the peer typing (web's
+    /// state/typing.ts `LINGER_MS`): a client that pauses after a few
+    /// seconds' rest, or a second device of theirs saying `active`, no
+    /// longer makes the line blink.
+    var typingLinger: Duration = .seconds(3)
 
     init(acc: String, jid: String, isSelf: Bool, entry: ChatEntry?) {
         self.acc = acc
         self.jid = jid.lowercased()
         self.isSelf = isSelf
         line = PersonLine.make(show: "offline", status: "", idleSince: 0)
-        if let entry { take(entry) }
+        if let entry {
+            take(entry)
+            subscribed = Self.receivesPresence(entry.subscription)
+        }
         redraw()
     }
 
     deinit {
         clockTask?.cancel()
+        lingerTask?.cancel()
     }
 
     /// What the header shows: typing, else the line.
@@ -83,7 +101,20 @@ final class ChatPeerPresence: ObservableObject {
     func stop() {
         clockTask?.cancel()
         clockTask = nil
+        lingerTask?.cancel()
+        lingerTask = nil
         isTyping = false
+    }
+
+    /// Whether we receive their presence, for a page that knows the roster
+    /// item rather than the chat row (the contact page). Only then is their
+    /// server asked whether it is a gateway.
+    func setSubscribed(_ value: Bool) {
+        guard value != subscribed else { return }
+        subscribed = value
+        if value, gateway == nil, api != nil {
+            Task { await readGateway() }
+        }
     }
 
     func setConnected(_ value: Bool) {
@@ -100,7 +131,8 @@ final class ChatPeerPresence: ObservableObject {
 
     /// The presence events a chat's model queues for this line: the peer's
     /// presence (bare or full JID) and the account's clearing of every one,
-    /// our own presence, and the one status of the peer or of ourselves.
+    /// our own presence in the chat with ourselves, and the one status of
+    /// the peer or of ourselves.
     nonisolated static func wants(_ event: XMPPEvent, chatJID: String) -> Bool {
         let bare = { (jid: String) in jid.split(separator: "/").first.map(String.init)?.lowercased() ?? "" }
         switch event.kind {
@@ -108,7 +140,7 @@ final class ChatPeerPresence: ObservableObject {
             return jid.isEmpty || bare(jid) == chatJID.lowercased()
 
         case .presenceOwn:
-            return true
+            return bare(chatJID) == event.account?.rawValue.lowercased()
 
         case .statusChanged(let status):
             let whose = bare(status.jid ?? "")
@@ -140,6 +172,7 @@ final class ChatPeerPresence: ObservableObject {
     func apply(_ row: ChatEntry) {
         take(row)
         redraw()
+        setSubscribed(Self.receivesPresence(row.subscription))
     }
 
     /// `status <Changed>`: the peer's (or, in the chat with ourselves, our) one status.
@@ -173,8 +206,12 @@ final class ChatPeerPresence: ObservableObject {
         redraw()
     }
 
-    /// The peer's XEP-0085 chat state.
+    /// The peer's XEP-0085 chat state: `paused` and `active` let "typing"
+    /// go only after `typingLinger`, a `composing` within it keeping it;
+    /// `inactive` and `gone` at once.
     func chatState(_ state: String) {
+        lingerTask?.cancel()
+        lingerTask = nil
         switch state {
         case "composing":
             focusedAt = now()
@@ -182,7 +219,7 @@ final class ChatPeerPresence: ObservableObject {
 
         case "active", "paused":
             focusedAt = now()
-            isTyping = false
+            if isTyping { lingerTyping() }
 
         default:
             focusedAt = nil
@@ -191,10 +228,23 @@ final class ChatPeerPresence: ObservableObject {
         redraw()
     }
 
-    /// A `composing` with nothing after it: read as `paused`.
+    /// A `composing` with nothing after it, or their message come: typing
+    /// ends at once.
     func typingLapsed() {
+        lingerTask?.cancel()
+        lingerTask = nil
         isTyping = false
         redraw()
+    }
+
+    private func lingerTyping() {
+        let linger = typingLinger
+        lingerTask = Task { [weak self] in
+            try? await Task.sleep(for: linger)
+            guard !Task.isCancelled, let self else { return }
+            lingerTask = nil
+            isTyping = false
+        }
     }
 
     // MARK: Reading
@@ -227,7 +277,7 @@ final class ChatPeerPresence: ObservableObject {
         // Nothing to read (a backend without the module): the row's stands.
         guard let best = try? await api.presenceGet(acc, jid: jid), !best.raw.isNull else { return }
         if best.isOnline {
-            show = best.show.isEmpty ? "available" : best.show
+            show = best.show
             deviceStatus = best.status
             idleSince = best.idleSince
         } else {
@@ -243,9 +293,13 @@ final class ChatPeerPresence: ObservableObject {
     private var gateway: (behind: Bool, itself: Bool)?
 
     private func readGateway() async {
-        guard !isSelf, let api, let kind = await GatewayDomains.shared.kind(of: jid, acc: acc, api: api) else { return }
+        guard !isSelf, subscribed, let api, let kind = await GatewayDomains.shared.kind(of: jid, acc: acc, api: api) else { return }
         gateway = kind
         redraw()
+    }
+
+    private static func receivesPresence(_ subscription: String) -> Bool {
+        subscription == "to" || subscription == "both"
     }
 
     private func readLastActivity() {
@@ -290,30 +344,53 @@ final class ChatPeerPresence: ObservableObject {
 }
 
 /// Which domains are gateways (anotherim-js state/gateway-chat.ts): a
-/// contact's domain other than our server's whose disco#info has a
-/// `gateway` identity, asked once per domain per session.
+/// contact's domain other than our server's that the server lists as a
+/// gateway (`search services`, the domain's disco walk libtacky already
+/// made), else -- a domain the server does not list -- whose disco#info
+/// has a `gateway` identity, asked once per domain per session. A chat and
+/// the contact page asking at once share the one question.
 @MainActor
 final class GatewayDomains {
     static let shared = GatewayDomains()
 
     private var known: [String: Bool] = [:]
+    private var asking: [String: Task<Bool?, Never>] = [:]
+    /// The account's server's services by JID: whether each is a gateway.
+    private var listed: [String: [String: Bool]] = [:]
 
     /// `behind`: the JID's domain is a gateway; `itself`: the JID is one.
     /// Nil while not known, or for a JID on our own server.
     func kind(of jid: String, acc: String, api: TackyAPI) async -> (behind: Bool, itself: Bool)? {
-        let bare = jid.split(separator: "/").first.map(String.init) ?? jid
+        let bare = (jid.split(separator: "/").first.map(String.init) ?? jid).lowercased()
         let parts = bare.split(separator: "@", maxSplits: 1).map(String.init)
         let domain = parts.count == 2 ? parts[1] : bare
-        let ownDomain = acc.split(separator: "@").last.map(String.init) ?? ""
-        guard !domain.isEmpty, domain != ownDomain, bare != acc else { return nil }
+        let ownDomain = acc.split(separator: "@").last.map(String.init)?.lowercased() ?? ""
+        guard !domain.isEmpty, domain != ownDomain, bare != acc.lowercased() else { return nil }
         let key = "\(acc)\n\(domain)"
         if known[key] == nil {
+            let task = asking[key] ?? Task { await self.ask(domain, acc: acc, api: api) }
+            asking[key] = task
+            let answer = await task.value
+            asking[key] = nil
             // Not answered (offline, refused): asked again next time.
-            guard let info = try? await api.discoInfo(acc, jid: domain) else { return nil }
-            known[key] = info.identities.contains { $0["category"]?.stringValue == "gateway" }
+            guard let answer else { return nil }
+            known[key] = answer
         }
         let isGateway = known[key] ?? false
         return parts.count == 2 ? (isGateway, false) : (false, isGateway)
+    }
+
+    private func ask(_ domain: String, acc: String, api: TackyAPI) async -> Bool? {
+        if listed[acc] == nil, let services = try? await api.searchServices(acc) {
+            listed[acc] = Dictionary(services.map { service in
+                (service.jid.lowercased(), service.category == "gateway" || service.identities.contains { $0.category == "gateway" })
+            }) { first, _ in first }
+        }
+        if let isGateway = listed[acc]?[domain] {
+            return isGateway
+        }
+        guard let info = try? await api.discoInfo(acc, jid: domain) else { return nil }
+        return info.identities.contains { $0["category"]?.stringValue == "gateway" }
     }
 }
 

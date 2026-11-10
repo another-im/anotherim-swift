@@ -151,7 +151,7 @@ final class OwnSessionsTests: XCTestCase {
         transport.answerRequests { frame in
             switch "\(frame.module) \(frame.method)" {
             case "clients supported": return false
-            case "presence resources": return ["phone-1": ["show": "", "priority": 0, "idle_since": 0, "client": ["name": "another.im"]]]
+            case "presence resources": return ["phone-1": ["show": "available", "priority": 0, "idle_since": 0, "client": ["name": "another.im"]]]
             case "conn bound_jid": return "me@example.org/phone-1"
             default: return .null
             }

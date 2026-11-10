@@ -112,20 +112,67 @@ final class XMPPLinkRouteTests: XCTestCase {
             }
         }
 
-        let join = await XMPPLinkRoute.resolve(" xmpp:room@conference.example.org?join;password=s3 ") { try await api.accountParseUri($0) }
+        let join = try await XMPPLinkRoute.resolve(" xmpp:room@conference.example.org?join;password=s3 ") { try await api.accountParseUri($0) }
         XCTAssertEqual(join, .join(room: "room@conference.example.org", password: "s3", uri: "xmpp:room@conference.example.org?join;password=s3"))
         XCTAssertEqual(transport.last("account", "parse_uri")?.args, ["uri": "xmpp:room@conference.example.org?join;password=s3"])
 
-        let plain = await XMPPLinkRoute.resolve("xmpp:juliet@example.org") { try await api.accountParseUri($0) }
+        let plain = try await XMPPLinkRoute.resolve("xmpp:juliet@example.org") { try await api.accountParseUri($0) }
         XCTAssertEqual(plain, .chat(jid: "juliet@example.org", body: nil))
 
-        let garbage = await XMPPLinkRoute.resolve("xmpp:juliet@example.org?frobnicate") { try await api.accountParseUri($0) }
+        let garbage = try await XMPPLinkRoute.resolve("xmpp:juliet@example.org?frobnicate") { try await api.accountParseUri($0) }
         XCTAssertNil(garbage)
 
         let calls = transport.calls("account", "parse_uri").count
-        let notALink = await XMPPLinkRoute.resolve("mailto:juliet@example.org") { try await api.accountParseUri($0) }
+        let notALink = try await XMPPLinkRoute.resolve("mailto:juliet@example.org") { try await api.accountParseUri($0) }
         XCTAssertNil(notALink)
         XCTAssertEqual(transport.calls("account", "parse_uri").count, calls, "only an xmpp: link is asked about")
+    }
+
+    func testALinkTheBackendCouldNotBeAskedAboutIsNotCalledNoLink() async {
+        do {
+            _ = try await XMPPLinkRoute.resolve("xmpp:juliet@example.org?message;body=hi") { _ in throw TackyError.notRunning }
+            XCTFail("a backend that did not answer is no refusal")
+        } catch {
+            XCTAssertEqual(error as? TackyError, .notRunning)
+        }
+        do {
+            _ = try await XMPPLinkRoute.resolve("xmpp:juliet@example.org") { _ in throw TackyError.timeout(module: "account", method: "parse_uri") }
+            XCTFail("nor is a timeout")
+        } catch {
+            XCTAssertNotNil(error as? TackyError)
+        }
+    }
+
+    // MARK: - The account
+
+    func testTheAuthorityNamesTheAccount() throws {
+        XCTAssertEqual(XMPPLinkRoute.authority("xmpp://Romeo@Example.net/juliet@example.org?message"), try BareJID("romeo@example.net"))
+        XCTAssertEqual(XMPPLinkRoute.authority("xmpp://romeo%40example.net/juliet@example.org"), try BareJID("romeo@example.net"))
+        XCTAssertNil(XMPPLinkRoute.authority("xmpp:juliet@example.org"))
+        XCTAssertNil(XMPPLinkRoute.authority("xmpp:///juliet@example.org"))
+    }
+
+    func testALinkActsFromTheAccountThatKnowsTheAddress() throws {
+        let alice = try BareJID("a@x.org")
+        let bob = try BareJID("b@y.org")
+        let carol = try BareJID("c@z.org")
+        func candidate(_ account: BareJID, connected: Bool = true, knows: Bool = false) -> XMPPLinkOwner.Candidate {
+            XMPPLinkOwner.Candidate(account: account, connected: connected, knows: knows)
+        }
+        // Juliet is b@y's: not the alphabetically first account.
+        XCTAssertEqual(XMPPLinkOwner.pick([candidate(alice), candidate(bob, knows: true)], authority: nil), bob)
+        // The link's authority, when it is an account here, comes first.
+        XCTAssertEqual(XMPPLinkOwner.pick([candidate(alice), candidate(bob, knows: true)], authority: alice), alice)
+        XCTAssertEqual(XMPPLinkOwner.pick([candidate(alice), candidate(bob, knows: true)], authority: carol), bob, "not one of ours")
+        // Nobody knows them: the first connected, else the first.
+        XCTAssertEqual(XMPPLinkOwner.pick([candidate(alice, connected: false), candidate(bob), candidate(carol)], authority: nil), bob)
+        XCTAssertEqual(XMPPLinkOwner.pick([candidate(bob, connected: false), candidate(alice, connected: false)], authority: nil), alice)
+        XCTAssertEqual(
+            XMPPLinkOwner.pick([candidate(alice, knows: true), candidate(bob, connected: false, knows: true)], authority: nil),
+            alice,
+            "of two that know them, the connected one"
+        )
+        XCTAssertNil(XMPPLinkOwner.pick([], authority: alice))
     }
 
     // MARK: - The inbox

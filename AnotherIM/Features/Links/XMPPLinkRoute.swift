@@ -81,18 +81,32 @@ enum XMPPLinkRoute: Equatable, Sendable {
         return .chat(jid: jid.rawValue, body: nil)
     }
 
-    /// Ask the backend what the link is; a link it does not read may still
-    /// be a plain address (`withoutQuery`), and anything else is `nil`.
+    /// Ask the backend what the link is; a link it refuses may still be a
+    /// plain address (`withoutQuery`), and anything else is `nil`. A
+    /// question that got no answer (the backend starting or gone, a
+    /// timeout) is thrown: the link is kept, not called no link.
     static func resolve(
         _ uri: String,
         parse: @Sendable (String) async throws -> TackyTypes.XmppLink
-    ) async -> XMPPLinkRoute? {
+    ) async throws -> XMPPLinkRoute? {
         let text = uri.trimmingCharacters(in: .whitespacesAndNewlines)
         guard text.lowercased().hasPrefix("xmpp:") else { return nil }
-        if let link = try? await parse(text) {
-            return make(link, uri: text)
+        do {
+            return make(try await parse(text), uri: text)
+        } catch TackyError.backend(_) {
+            return withoutQuery(text)
         }
-        return withoutQuery(text)
+    }
+
+    /// The account `xmpp://account@host/target` names to act from (XEP-0147
+    /// 2.3), bare; `nil` for a link with no authority or one naming no address.
+    static func authority(_ uri: String) -> BareJID? {
+        var rest = Substring(uri.trimmingCharacters(in: .whitespacesAndNewlines))
+        guard rest.lowercased().hasPrefix("xmpp://") else { return nil }
+        rest = rest.dropFirst(7)
+        let end = rest.firstIndex { $0 == "/" || $0 == "?" || $0 == "#" } ?? rest.endIndex
+        guard let decoded = String(rest[..<end]).removingPercentEncoding else { return nil }
+        return try? BareJID(bareAddress(decoded))
     }
 
     /// Whether a screen of the welcome, before any account is signed in,
@@ -117,6 +131,35 @@ enum XMPPLinkRoute: Equatable, Sendable {
         guard let value else { return nil }
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? nil : value
+    }
+}
+
+// MARK: - The account
+
+/// The account a link acts from (web's `Store.#accountOf`, which opens a
+/// chat on the account whose list holds it, and the shell, which follows a
+/// link only with a connected account): the one the link's authority names
+/// when it is enabled; else one that knows the address (in its chat list or
+/// roster), connected first; else the first connected; else the first
+/// enabled. Ties go alphabetically, as the sheets' account pickers list them.
+enum XMPPLinkOwner {
+    struct Candidate: Equatable {
+        let account: BareJID
+        let connected: Bool
+        /// The address is in the account's chat list or roster.
+        let knows: Bool
+    }
+
+    static func pick(_ candidates: [Candidate], authority: BareJID?) -> BareJID? {
+        if let authority, candidates.contains(where: { $0.account == authority }) {
+            return authority
+        }
+        let ranked = candidates.sorted { lhs, rhs in
+            if lhs.knows != rhs.knows { return lhs.knows }
+            if lhs.connected != rhs.connected { return lhs.connected }
+            return lhs.account < rhs.account
+        }
+        return ranked.first?.account
     }
 }
 

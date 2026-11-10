@@ -855,7 +855,8 @@ struct RosterItem: Equatable, Sendable, Identifiable {
 
 /// `presence`, one resource's or the best one's.
 struct TackyPresence: Equatable, Sendable {
-    /// `""` (available), `chat`, `away`, `xa`, `dnd`; `unavailable` when offline.
+    /// `available`, `chat`, `away`, `xa`, `dnd`; `offline` in `presence get`'s
+    /// offline shape (presencemod.tcl `Offline`).
     let show: String
     let status: String
     let priority: Int
@@ -876,9 +877,15 @@ struct TackyPresence: Equatable, Sendable {
         raw = value
     }
 
+    /// Online only on a show an available resource has: libtacky stores a
+    /// bare `<presence/>` as `available`, so no show, an empty one or
+    /// anything else (the offline shape, a backend without the module) is
+    /// offline and never draws a contact online.
     var isOnline: Bool {
-        !raw.isNull && show != "unavailable" && show != "offline"
+        Self.onlineShows.contains(show)
     }
+
+    static let onlineShows: Set<String> = ["available", "chat", "away", "xa", "dnd"]
 }
 
 /// `vcard fetch` (a VcardCard) / `vcard get` (a VcardGetReply, with `fetched`):

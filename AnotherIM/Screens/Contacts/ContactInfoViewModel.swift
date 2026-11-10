@@ -228,11 +228,17 @@ final class ContactInfoViewModel: ObservableObject {
         }
     }
 
-    /// Add them (when not in the roster) and ask for their presence.
+    /// Ask for their presence: `roster subscribe` for a contact in the
+    /// roster, whose item (name, groups) stays as it is; `roster add` for
+    /// one who is not (web's contact-info.ts).
     func requestSubscription() async {
-        let name = normalized(rosterItem?.name)
+        let inRoster = rosterItem != nil
         _ = await perform { runtime in
-            await runtime.api.rosterAdd(self.owner.rawValue, jid: self.peerJID.rawValue, name: name)
+            if inRoster {
+                await runtime.api.rosterSubscribe(self.owner.rawValue, jid: self.peerJID.rawValue)
+            } else {
+                await runtime.api.rosterAdd(self.owner.rawValue, jid: self.peerJID.rawValue)
+            }
         }
     }
 
@@ -360,19 +366,39 @@ private extension ContactInfoViewModel {
         presence = best.isOnline
             ? Self.makePresence(jid: peerJID, best: best, resources: resources)
             : PresenceContactSnapshot.offline(peerJID)
-        if !best.isOnline {
+        if best.isOnline {
+            forgetLastSeen()
+        } else {
             await askLastSeen(runtime: runtime)
         }
     }
 
-    /// XEP-0012 (`roster last_activity`, libtacky 1.1.5), once per screen and
-    /// only for a contact whose presence we receive: their server answers
-    /// those it shares presence with. A refusal leaves "Offline".
+    /// XEP-0012 (`roster last_activity`, libtacky 1.1.5), once each time they
+    /// are seen offline and only for a contact whose presence we receive:
+    /// their server answers those it shares presence with. A refusal leaves
+    /// "Offline"; a question that could not go (we are offline, no answer)
+    /// is asked again at the next reload.
     func askLastSeen(runtime: XMPPRuntime) async {
-        guard !lastSeenAsked, receivesPresence, !isSelf else { return }
+        guard !lastSeenAsked, receivesPresence, !isSelf, connection.permitsOnlineActions else { return }
         lastSeenAsked = true
-        guard let answer = try? await runtime.api.rosterLastActivity(owner.rawValue, jid: peerJID.rawValue), answer.seconds > 0 else { return }
+        let answer: TackyTypes.LastActivity
+        do {
+            answer = try await runtime.api.rosterLastActivity(owner.rawValue, jid: peerJID.rawValue)
+        } catch TackyError.backend(_) {
+            return
+        } catch {
+            lastSeenAsked = false
+            return
+        }
+        guard answer.seconds > 0 else { return }
         lastSeen = Date().addingTimeInterval(-TimeInterval(answer.seconds))
+    }
+
+    /// Online again (or every presence of the account cleared): the last
+    /// seen asked is old, and is asked afresh once they are offline.
+    func forgetLastSeen() {
+        lastSeenAsked = false
+        if lastSeen != nil { lastSeen = nil }
     }
 
     func reloadBlocking(runtime: XMPPRuntime, generation: UInt64) async {
@@ -442,6 +468,7 @@ private extension ContactInfoViewModel {
         case .presenceChanged(let jidText):
             if event.raw.args["action"].stringValue == "clear" {
                 presence = PresenceContactSnapshot.offline(peerJID)
+                forgetLastSeen()
             } else if jidText.isEmpty || (try? BareJID(Self.bare(jidText))) == peerJID {
                 await reloadPresence(runtime: runtime, generation: generation)
             }
@@ -465,6 +492,8 @@ private extension ContactInfoViewModel {
         case .chatListItem(let entry):
             guard (try? BareJID(entry.bareJID)) == peerJID else { return }
             isMuted = entry.isMuted()
+            // The row's presence, status and idle time, as the chat's header takes them.
+            peerPresence.apply(entry)
 
         case .blockingChanged(let list):
             blockingSupported = true
@@ -484,6 +513,7 @@ private extension ContactInfoViewModel {
     func applyRoster(_ snapshot: RosterSnapshot) {
         let wasPristine = normalized(rosterName) == normalized(savedRosterName)
         rosterItem = snapshot.items.first(where: { $0.jid == peerJID })
+        peerPresence.setSubscribed(receivesPresence)
         guard wasPristine else { return }
         syncRosterName()
     }

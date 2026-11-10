@@ -156,7 +156,7 @@ DEVICE_APP = $(DERIVED)/Build/Products/$(CONFIG)-iphoneos/AnotherIM.app
 XCB = $(XCODEBUILD) -project $(PROJECT) -scheme $(SCHEME) -derivedDataPath $(DERIVED) $(XCODEBUILD_FLAGS)
 
 .PHONY: help all deps tacky-checkout check-make backend xcframework project \
-        app app-ios app-macos app-sim run-sim app-device run-device archive \
+        app app-ios app-macos run-macos app-sim run-sim app-device run-device archive \
         test ui-test clean clean-backend distclean
 
 .DEFAULT_GOAL := help
@@ -254,6 +254,20 @@ run-device: app-device
 ##   (MACOS_DESTINATION, BUILD_SIGNING, CONFIG)
 app-macos: $(PACKAGE) project
 	$(XCB) -configuration $(CONFIG) -destination '$(MACOS_DESTINATION)' $(BUILD_SIGNING) build
+
+## run-macos: build the iPad app for this Mac, signed with the team's
+##   profile (this Mac must be in it), and open it. The product is an
+##   iphoneos bundle; opened bare it is "incorrect executable format", so it
+##   is wrapped as the system wraps a Designed-for-iPad app:
+##   build/macos/AnotherIM.app/{Wrapper/AnotherIM.app, WrappedBundle}.
+MACOS_APP := build/macos/AnotherIM.app
+run-macos:
+	-pkill -f 'Wrapper/AnotherIM.app/AnotherIM'
+	$(MAKE) app-macos BUILD_SIGNING= XCODEBUILD_FLAGS='$(DEVICE_FLAGS) $(XCODEBUILD_FLAGS)'
+	rm -rf build/macos && mkdir -p $(MACOS_APP)/Wrapper
+	ditto $(DERIVED)/Build/Products/$(CONFIG)-iphoneos/AnotherIM.app $(MACOS_APP)/Wrapper/AnotherIM.app
+	ln -s Wrapper/AnotherIM.app $(MACOS_APP)/WrappedBundle
+	open $(MACOS_APP)
 
 ## archive: a Release device archive at build/AnotherIM.xcarchive, signed as
 ##   project.yml says unless ARCHIVE_SIGNING says otherwise (ARCHIVE,

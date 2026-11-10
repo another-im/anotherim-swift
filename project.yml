@@ -141,9 +141,17 @@ targets:
       groups:
         - sharedVersioning
       base:
-        # iPhone and iPad: on a Mac the iPad app gets a window that resizes
-        # ("Designed for iPad"); the iPhone one is a fixed phone.
-        TARGETED_DEVICE_FAMILY: "1,2"
+        # iPhone and iPad, and the Mac as a Mac Catalyst app "Optimized for
+        # Mac" (6, UIUserInterfaceIdiomMac): drawn at its own points, so the
+        # app's fixed sizes -- SharedStyle's fonts, paddings, the rail's
+        # width -- are the ones the Designed-for-iPad build showed, where
+        # "Scaled to match iPad" would draw all of it at 77%.
+        TARGETED_DEVICE_FAMILY: "1,2,6"
+        SUPPORTS_MACCATALYST: true
+        # The Catalyst build keeps the iOS bundle id (no maccatalyst. prefix):
+        # the app group, the Keychain groups and the APNs topic apushd's
+        # modules push to are the iOS app's.
+        DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: false
         DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
         PRODUCT_BUNDLE_IDENTIFIER: im.narayana.anotherim.ios
         CODE_SIGN_ENTITLEMENTS: AnotherIM/AnotherIM.entitlements
@@ -156,6 +164,15 @@ targets:
         ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: false
         STRING_CATALOG_GENERATE_SYMBOLS: true
         SWIFT_EMIT_LOC_STRINGS: true
+      # The Mac's entitlements are written by hand (xcodegen writes the iOS
+      # file above): a sandbox, which a Mac app's app group and extension
+      # need, its network, camera, microphone, photos and chosen files, and
+      # com.apple.developer.aps-environment, one file per APNs environment.
+      configs:
+        Debug:
+          CODE_SIGN_ENTITLEMENTS[sdk=macosx*]: AnotherIM/AnotherIM-Catalyst-Debug.entitlements
+        Release:
+          CODE_SIGN_ENTITLEMENTS[sdk=macosx*]: AnotherIM/AnotherIM-Catalyst-Release.entitlements
     dependencies:
       - sdk: Security.framework
       - sdk: CryptoKit.framework
@@ -273,7 +290,12 @@ targets:
         - sharedVersioning
       base:
         PRODUCT_BUNDLE_IDENTIFIER: im.narayana.anotherim.ios.NotificationService
+        TARGETED_DEVICE_FAMILY: "1,2,6"
+        SUPPORTS_MACCATALYST: true
+        DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: false
         CODE_SIGN_ENTITLEMENTS: AnotherIMNotificationService/AnotherIMNotificationService.entitlements
+        # A macOS app extension must be sandboxed to be loaded.
+        CODE_SIGN_ENTITLEMENTS[sdk=macosx*]: AnotherIMNotificationService/AnotherIMNotificationService-Catalyst.entitlements
         SWIFT_VERSION: "6"
         APPLICATION_EXTENSION_API_ONLY: true
     dependencies:

@@ -122,6 +122,8 @@ xcuserdata
 /buildServer.json
 /xmls
 *.entitlements
+# The Mac Catalyst ones are written by hand, not by xcodegen (project.yml).
+!*-Catalyst*.entitlements
 *.zip
 *.log
 *.patch

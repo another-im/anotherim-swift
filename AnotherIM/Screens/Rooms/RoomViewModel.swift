@@ -23,92 +23,18 @@ protocol GroupCallAudio: AnyObject {
     var hasLiveOneToOneCall: Bool { get }
 }
 
-/// What a history cell needs to draw a room author, kept apart from the
-/// room's state so a presence storm redraws no row (GROUPCHATS-SPEC.md §0,
-/// p. 2-3): the authors' display names, their XEP-0392 colours, the real
-/// JIDs the room shows (for avatars), and our own nick (for the mention tint).
-@MainActor
-final class RoomAuthorsModel: ObservableObject {
-    /// `author get`: `from_jid` → display name.
-    @Published private(set) var names: [String: String] = [:]
-    /// nick → `#rrggbb`.
-    @Published private(set) var colors: [String: String] = [:]
-    /// nick → real bare JID, where the room shows it.
-    @Published private(set) var realJIDs: [String: String] = [:]
-    /// We may retract others' messages (a moderator, in a room that supports it).
-    @Published private(set) var canModerate = false
-    let room: String
-
-    init(room: String = "") {
-        self.room = room
-    }
-
-    /// The model of a 1:1 chat: empty, and never publishes.
-    static let none = RoomAuthorsModel()
-
-    func name(for message: TackyMessage, fallback: String) -> String {
-        if let name = names[message.fromJID], !name.isEmpty { return name }
-        return fallback
-    }
-
-    /// `#rrggbb` (or `rrggbb`) as red, green, blue in 0...1; `nil` for anything else.
-    nonisolated static func rgb(hex: String) -> RGB? {
-        let digits = hex.hasPrefix("#") ? String(hex.dropFirst()) : hex
-        guard digits.count == 6, digits.allSatisfy(\.isHexDigit), let value = UInt32(digits, radix: 16) else { return nil }
-        return RGB(red: Double((value >> 16) & 0xFF) / 255, green: Double((value >> 8) & 0xFF) / 255, blue: Double(value & 0xFF) / 255)
-    }
-
-    /// A colour's channels, each in 0...1.
-    struct RGB: Equatable, Sendable {
-        let red: Double
-        let green: Double
-        let blue: Double
-    }
-
-    func realJID(forNick nick: String) -> BareJID? {
-        realJIDs[nick].flatMap { try? BareJID($0) }
-    }
-
-    /// A stable key for a nick's letter avatar when the room hides the JID.
-    func letterKey(forNick nick: String) -> BareJID? {
-        var hash: UInt64 = 14_695_981_039_346_656_037
-        for byte in nick.utf8 {
-            hash ^= UInt64(byte)
-            hash &*= 1_099_511_628_211
-        }
-        let domain = (try? BareJID(room))?.domain ?? "room.invalid"
-        return try? BareJID("n\(String(hash, radix: 16))@\(domain)")
-    }
-
-    func setNames(_ names: [String: String]) {
-        if self.names != names { self.names = names }
-    }
-
-    func setName(_ name: String, for from: String) {
-        if names[from] != name { names[from] = name }
-    }
-
-    func mergeColors(_ colors: [String: String]) {
-        let merged = self.colors.merging(colors) { _, new in new }
-        if merged != self.colors { self.colors = merged }
-    }
-
-    func setRealJIDs(_ jids: [String: String]) {
-        if realJIDs != jids { realJIDs = jids }
-    }
-
-    func setCanModerate(_ allowed: Bool) {
-        if canModerate != allowed { canModerate = allowed }
-    }
-}
-
 /// One open group chat: the `RoomState` folded from the backend's events,
 /// and the room's actions through `RoomService` (GROUPCHATS-SPEC.md §2, §3).
 /// The chat screen, the group info page, the member list and the settings
 /// share one instance; none of them touches the history rows.
 @MainActor
 final class RoomViewModel: ObservableObject {
-    @Published private(set) var state: RoomState
+    /// The room as the events left it, always current for the model's own
+    /// reads. Published by hand (`set`): a burst of other people's presences
+    /// lands as one redraw, not one per presence (`publishWait`).
+    private(set) var state: RoomState {
+        didSet { sectionsCache = [:] }
+    }
     /// Ticks while someone is typing, so a stale `composing` falls away.
     @Published private(set) var now = Date()
     @Published private(set) var isOnline = false
@@ -140,6 +66,26 @@ final class RoomViewModel: ObservableObject {
     private var buffered: [XMPPEvent]?
     /// How often a `composing` is checked for staleness.
     var typingTick: Duration = .seconds(5)
+    /// A held publish of `state` (`publishSoon`), and when the last one landed.
+    private var publishTask: Task<Void, Never>?
+    private var lastHeldPublish: ContinuousClock.Instant?
+    private struct SectionsKey: Hashable {
+        let query: String
+        let blocked: Set<String>
+    }
+
+    /// The member list's sections per query and block list, worked out
+    /// once per state: the members page, the card and the info page each
+    /// ask on every redraw (`memberSections(query:blocked:)`).
+    private var sectionsCache: [SectionsKey: [RoomPresentation.MemberGroup]] = [:]
+    /// How many times the sections were worked out rather than reused.
+    private(set) var sectionBuilds = 0
+    /// The nicks whose colours were asked for, so a presence asks for the newcomers' alone.
+    private var colorsAsked = Set<String>()
+    /// When a list that failed to load (`RoomState.Stale`) may be read
+    /// again, and how long the next failure waits: a room refusing it is
+    /// not asked again on every presence.
+    private var staleRetry: [RoomState.Stale: (notBefore: ContinuousClock.Instant, wait: Duration)] = [:]
 
     init(environment: RoomEnvironment, owner: BareJID, room: BareJID, entry: ChatEntry? = nil) {
         self.environment = environment
@@ -154,6 +100,7 @@ final class RoomViewModel: ObservableObject {
     deinit {
         eventsTask?.cancel()
         tickTask?.cancel()
+        publishTask?.cancel()
     }
 
     var roomJID: String { room.rawValue }
@@ -162,46 +109,6 @@ final class RoomViewModel: ObservableObject {
     private var service: RoomService? {
         guard let api = environment.api() else { return nil }
         return RoomService(api: api, account: owner.rawValue, room: room.rawValue)
-    }
-
-    // MARK: Derived
-
-    var title: String {
-        if let name = entry?.name.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty { return name }
-        if let name = state.info?.name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty { return name }
-        return room.localpart ?? room.rawValue
-    }
-
-    var subtitle: String {
-        RoomPresentation.subtitle(state, now: now, isOnline: isOnline)
-    }
-
-    var banner: RoomPresentation.Banner? {
-        RoomPresentation.banner(state)
-    }
-
-    var abilities: RoomAbilities {
-        state.abilities
-    }
-
-    var canSend: Bool {
-        isOnline && state.exit == nil && abilities.canSend
-    }
-
-    var isMembersOnly: Bool {
-        state.info?.membersOnly ?? true
-    }
-
-    /// The display name of a bare JID for the encryption lines: a present occupant's nick, else the JID.
-    func displayName(ofJID jid: String) -> String {
-        let bare = jid.lowercased()
-        if let occupant = state.occupants.values.first(where: { ($0.jid ?? "").lowercased().hasPrefix(bare + "/") || ($0.jid ?? "").lowercased() == bare }) {
-            return occupant.nick
-        }
-        if let nick = state.members?.first(where: { $0.jid.lowercased() == bare })?.nick, !nick.isEmpty {
-            return nick
-        }
-        return jid
     }
 
     // MARK: Lifecycle
@@ -233,6 +140,7 @@ final class RoomViewModel: ObservableObject {
         eventsTask = nil
         tickTask?.cancel()
         tickTask = nil
+        publishNow()
     }
 
     /// Read the room again (on open and on every reconnect). The events that
@@ -268,13 +176,16 @@ final class RoomViewModel: ObservableObject {
 
     // MARK: Lists
 
-    func loadMembers() async {
-        guard let service, let members = await service.members() else { return }
+    /// Whether the list came.
+    @discardableResult
+    func loadMembers() async -> Bool {
+        guard let service, let members = await service.members() else { return false }
         var next = state
         next.members = members
         next.stale.remove(.members)
         set(next)
         await prepareEncryption()
+        return true
     }
 
     /// Bundles fetched ahead of the first encrypted send (§4 p. 9), once per
@@ -293,16 +204,20 @@ final class RoomViewModel: ObservableObject {
     static let prepareLimit = 20
     private var prepared = Set<String>()
 
-    func loadOutcasts() async {
-        guard let service else { return }
+    /// Whether the list came; a refusal is said in `lastError`.
+    @discardableResult
+    func loadOutcasts() async -> Bool {
+        guard let service else { return false }
         do {
             let list = try await service.outcasts()
             var next = state
             next.outcasts = list
             next.stale.remove(.outcasts)
             set(next)
+            return true
         } catch {
             report(error)
+            return false
         }
     }
 
@@ -319,8 +234,11 @@ final class RoomViewModel: ObservableObject {
         await refreshColors()
     }
 
+    /// The real JIDs the room shows, and the colours of the nicks never
+    /// asked for; a failed ask is forgotten, so the next change asks again.
     private func refreshColors() async {
-        let nicks = Set(state.occupants.keys).union(state.members?.compactMap(\.nick) ?? []).filter { !$0.isEmpty && authors.colors[$0] == nil }
+        let nicks = Set(state.occupants.keys).union(state.members?.compactMap(\.nick) ?? [])
+            .filter { !$0.isEmpty && authors.colors[$0] == nil && !colorsAsked.contains($0) }
         var jids: [String: String] = [:]
         for occupant in state.occupants.values {
             if let jid = occupant.jid, !jid.isEmpty {
@@ -329,8 +247,11 @@ final class RoomViewModel: ObservableObject {
         }
         authors.setRealJIDs(jids)
         guard !nicks.isEmpty, let api = environment.api() else { return }
+        colorsAsked.formUnion(nicks)
         if let colors = try? await api.colorBatch(jids: [], nicks: Array(nicks)) {
             authors.mergeColors(colors)
+        } else {
+            colorsAsked.subtract(nicks)
         }
     }
 
@@ -348,7 +269,7 @@ final class RoomViewModel: ObservableObject {
             dropCaptcha(after: roomEvent)
             var next = state
             guard next.apply(roomEvent) else { return }
-            set(next)
+            set(next, held: Self.isOthersPresence(roomEvent, before: state, after: next))
             await afterChange(roomEvent)
 
         case .groupCall(let callEvent):
@@ -399,11 +320,17 @@ final class RoomViewModel: ObservableObject {
     }
 
     private func afterChange(_ event: RoomEvent) async {
-        if state.stale.contains(.members) { await loadMembers() }
-        if state.stale.contains(.outcasts) { await loadOutcasts() }
+        if state.stale.contains(.members), mayRetry(.members) {
+            noteRead(.members, loaded: await loadMembers())
+        }
+        if state.stale.contains(.outcasts), mayRetry(.outcasts) {
+            noteRead(.outcasts, loaded: await loadOutcasts())
+        }
         if state.stale.contains(.subscription), let api = environment.api() {
+            let subscribed = (try? await api.mucsubSubscribed(owner.rawValue, jid: roomJID)) == true
+            // Copied after the answer: what landed meanwhile is kept.
             var next = state
-            next.subscription = (try? await api.mucsubSubscribed(owner.rawValue, jid: roomJID)) == true ? state.me.nick : nil
+            next.subscription = subscribed ? state.me.nick : nil
             next.stale.remove(.subscription)
             set(next)
         }
@@ -416,9 +343,20 @@ final class RoomViewModel: ObservableObject {
         }
     }
 
-    private func set(_ next: RoomState) {
+    /// Take the next state. `held`: another occupant's presence, whose
+    /// redraw waits for the burst it comes in (`publishSoon`); anything
+    /// else -- our own standing, the room's -- is drawn at once.
+    private func set(_ next: RoomState, held: Bool = false) {
         guard next != state else { return }
-        state = next
+        if held {
+            state = next
+            publishSoon()
+        } else {
+            objectWillChange.send()
+            publishTask?.cancel()
+            publishTask = nil
+            state = next
+        }
         authors.setCanModerate(next.abilities.canModerateMessages)
         if let notice = next.notice, notice.id != lastNoticeID {
             lastNoticeID = notice.id
@@ -441,29 +379,132 @@ final class RoomViewModel: ObservableObject {
             }
         }
     }
+}
 
-    static func text(of notice: RoomNotice.Kind) -> String {
-        switch notice {
-        case .declined(let from, let reason):
-            let who = from.split(separator: "@").first.map(String.init) ?? from
-            let base = String(localized: "Rooms.notice.declined", defaultValue: "\(who) declined the invitation.")
-            return reason.isEmpty ? base : "\(base) \(reason)"
+// MARK: - Derived
 
-        case .subjectChanged(let nick):
-            return String(localized: "Rooms.notice.subject", defaultValue: "\(nick) changed the topic.")
+extension RoomViewModel {
+    var title: String {
+        if let name = entry?.name.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty { return name }
+        if let name = state.info?.name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty { return name }
+        return room.localpart ?? room.rawValue
+    }
 
-        case .callFailed(let reason):
-            return String(localized: "Rooms.notice.callFailed", defaultValue: "The call could not start: \(reason)")
+    var subtitle: String {
+        RoomPresentation.subtitle(state, now: now, isOnline: isOnline)
+    }
 
-        case .callWarning(let reason):
-            return reason
+    var banner: RoomPresentation.Banner? {
+        RoomPresentation.banner(state)
+    }
 
-        case .refused(let text):
-            return RoomJoinError(text).message
+    var abilities: RoomAbilities {
+        state.abilities
+    }
 
-        case .inviteRefused(let to, let why):
-            return String(localized: "Rooms.notice.inviteRefused", defaultValue: "Could not invite \(to): \(why)")
+    /// Whether the composer's send goes through: wherever the gate leaves
+    /// the composer up (`gate`), libtacky takes the message -- offline or
+    /// on the way in, it waits for the join (anotherim-js
+    /// state/chat-actions.ts `roomGate`).
+    var canSend: Bool {
+        gate == nil
+    }
+
+    var isMembersOnly: Bool {
+        state.info?.membersOnly ?? true
+    }
+
+    /// The display name of a bare JID for the encryption lines: a present occupant's nick, else the JID.
+    func displayName(ofJID jid: String) -> String {
+        let bare = jid.lowercased()
+        if let occupant = state.occupants.values.first(where: { ($0.jid ?? "").lowercased().hasPrefix(bare + "/") || ($0.jid ?? "").lowercased() == bare }) {
+            return occupant.nick
         }
+        if let nick = state.members?.first(where: { $0.jid.lowercased() == bare })?.nick, !nick.isEmpty {
+            return nick
+        }
+        return jid
+    }
+}
+
+// MARK: - The member list, and the redraws a presence burst makes
+
+extension RoomViewModel {
+    /// The member list as the members page draws it (§5.6), worked out once
+    /// per state, query and block list.
+    func memberSections(query: String = "", blocked: Set<String> = []) -> [RoomPresentation.MemberGroup] {
+        let key = SectionsKey(query: query, blocked: blocked)
+        if let sections = sectionsCache[key] { return sections }
+        sectionBuilds += 1
+        let sections = RoomPresentation.memberSections(state, query: query, blocked: blocked)
+        sectionsCache[key] = sections
+        return sections
+    }
+
+    /// Every row of the member list, in its order.
+    var memberRows: [RoomPresentation.MemberRow] {
+        memberSections().flatMap(\.rows)
+    }
+
+    /// A held change lands a frame after a quiet spell, then at most every
+    /// `steadyGap` while the presences keep coming, as the chat list lands
+    /// its rows (web's batch.ts `steadyTimer`): a big room's join burst
+    /// redrew the members page, the card over it and the chat behind it
+    /// once per presence.
+    nonisolated static let batchDelay: Duration = .milliseconds(16)
+    nonisolated static let steadyGap: Duration = .milliseconds(250)
+
+    nonisolated static func publishWait(lastPublish: ContinuousClock.Instant?, now: ContinuousClock.Instant) -> Duration {
+        guard let lastPublish else { return batchDelay }
+        return max(batchDelay, lastPublish + steadyGap - now)
+    }
+
+    private func publishSoon() {
+        guard publishTask == nil else { return }
+        let wait = Self.publishWait(lastPublish: lastHeldPublish, now: .now)
+        publishTask = Task { [weak self] in
+            try? await Task.sleep(for: wait)
+            guard let self, !Task.isCancelled else { return }
+            publishTask = nil
+            lastHeldPublish = .now
+            objectWillChange.send()
+        }
+    }
+
+    /// A held change drawn now (the last screen leaving does not drop it).
+    private func publishNow() {
+        guard publishTask != nil else { return }
+        publishTask?.cancel()
+        publishTask = nil
+        objectWillChange.send()
+    }
+
+    /// Another occupant came, went or changed their presence, and nothing
+    /// of ours moved with it.
+    private static func isOthersPresence(_ event: RoomEvent, before: RoomState, after: RoomState) -> Bool {
+        switch event {
+        case .presence, .unavailable:
+            return before.me == after.me && before.presence == after.presence && before.exit == after.exit
+
+        default:
+            return false
+        }
+    }
+
+    private func mayRetry(_ list: RoomState.Stale) -> Bool {
+        guard let retry = staleRetry[list] else { return true }
+        return ContinuousClock.now >= retry.notBefore
+    }
+
+    /// A failed read waits twice as long as the last before it is tried
+    /// again (2 s, then up to 5 min); a read that came clears the wait.
+    private func noteRead(_ list: RoomState.Stale, loaded: Bool) {
+        guard !loaded else {
+            staleRetry[list] = nil
+            return
+        }
+        let wait = min((staleRetry[list]?.wait ?? .seconds(1)) * 2, .seconds(300))
+        staleRetry[list] = (ContinuousClock.now + wait, wait)
     }
 }
 
@@ -727,37 +768,5 @@ extension RoomViewModel {
         else { return nil }
         await api.bookmarksJoin(owner.rawValue, jid: alt.rawValue, nick: state.me.nick)
         return alt
-    }
-}
-
-// MARK: - The events a room's model takes
-extension RoomViewModel {
-    /// The kinds `handle` acts on, picked on the runtime: this room's, the
-    /// group calls and the connection. A catch-up's traffic of every other
-    /// chat never wakes the room's screens.
-    nonisolated static func wants(_ event: XMPPEvent, owner: BareJID, room: String) -> Bool {
-        guard event.account == owner else { return false }
-        switch event.kind {
-        case .room(let roomEvent):
-            return roomEvent.room == room
-
-        case .groupCall, .connectionState:
-            return true
-
-        case .chatListItem(let row):
-            return RoomAddress.sameChat(row.jid, RoomAddress.chat(room))
-
-        case .chatListRemove(let jid):
-            return RoomAddress.sameChat(jid, RoomAddress.chat(room))
-
-        case .messageChatState(let jid, _, _), .authorChanged(let jid, _):
-            return RoomAddress.room(jid) == room
-
-        case .captchaChallenge(let challenge):
-            return RoomAddress.room(challenge.from) == room
-
-        default:
-            return false
-        }
     }
 }

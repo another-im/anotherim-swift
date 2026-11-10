@@ -2,8 +2,8 @@ import Foundation
 
 /// One folder over the chat list: a backend tag (`tags list`, tags.tcl).
 /// The built-in three (`all`, `unread`, `groupchats`) are judged here from
-/// the rows; a custom one's chats are what `tags match` answers, since its
-/// filter (roster groups, globs, chosen chats) is the backend's to apply.
+/// the rows as web draws them; a custom one by its filter, applied here too
+/// (`ChatListTagFilter`, as `tags match` applies it).
 struct ChatListFolder: Identifiable, Equatable, Sendable {
     static let allID = "all"
     static let unreadID = "unread"
@@ -42,14 +42,17 @@ struct ChatListFolder: Identifiable, Equatable, Sendable {
 }
 
 extension ChatsListViewModel {
-    /// Whether a folder draws a row. A custom folder not matched yet shows
-    /// nothing (`isFolderPending` covers the wait); an id no folder has, all.
-    nonisolated static func folder(_ id: String, shows item: ChatListItem, matches: Set<String>?) -> Bool {
+    /// Whether a folder draws a row: a custom one by its filter (the tag's
+    /// `filter` as it came); an id with no filter, all.
+    nonisolated static func folder(_ id: String, shows item: ChatListItem, filter: JSONValue?, at now: Date = Date()) -> Bool {
         switch id {
         case ChatListFolder.allID: return true
         case ChatListFolder.unreadID: return item.entry.unread > 0 || item.entry.markedUnread
         case ChatListFolder.groupsID: return item.entry.isRoom
-        default: return matches?.contains(item.id) ?? false
+
+        default:
+            guard let filter else { return true }
+            return ChatListTagFilter.matches(filter, row: item.entry, account: item.owner.rawValue, at: now)
         }
     }
 

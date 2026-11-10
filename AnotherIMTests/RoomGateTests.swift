@@ -131,6 +131,26 @@ final class RoomGateTests: XCTestCase {
         XCTAssertEqual(gate(kicked, autojoin: true)?.kind, .notJoined)
     }
 
+    func testAfterAKickTheJoinsOwnWordComesFirst() {
+        var kicked = joined()
+        kicked.apply(.kicked(room: roomJID, nick: "me", actor: "", reason: ""))
+        XCTAssertEqual(gate(kicked)?.kind, .notJoined)
+        var rejoining = kicked
+        rejoining.apply(.joining(room: roomJID))
+        XCTAssertNil(gate(rejoining), "on its way back in: the composer")
+        var refused = kicked
+        refused.apply(.bookmarkState(room: roomJID, state: "error", reason: "x", error: "forbidden"))
+        XCTAssertEqual(gate(refused)?.kind, .joinFailed(.banned), "why, and Try again -- not Join")
+    }
+
+    func testARoomThatDroppedOutIsGatedUnlessSetToJoin() {
+        var state = joined()
+        state.apply(.bookmarkState(room: roomJID, state: "disconnected", reason: ""))
+        XCTAssertEqual(gate(state)?.kind, .notJoined, "as anotherim-js gates it")
+        XCTAssertNil(gate(state, autojoin: true), "the connect rejoins it: no gate to come and go on every reconnect")
+        XCTAssertNil(gate(state, online: false))
+    }
+
     func testTheRowMenuSaysWhyARoomIsNotJoined() {
         let row = { (more: [String: JSONValue]) -> ChatEntry in
             var all: [String: JSONValue] = ["jid": "room@conf.example?join", "kind": "muc"]

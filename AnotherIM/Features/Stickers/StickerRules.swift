@@ -42,6 +42,45 @@ enum StickerRules {
     /// big (anotherim-js caps it at 512 KiB: the audit of 2026-10-26).
     static let foreignPictureMaxBytes: Int64 = 512 * 1024
 
+    /// How a picture of a pack is asked for: the reader's own picture
+    /// (`from` empty) unbounded and as the reader's ask; anyone else's
+    /// capped at `foreignPictureMaxBytes` whether libtacky's autofetch rule
+    /// judges it (`automatic`, named with its owner and `-sticker 1`) or a
+    /// tap asked for it -- a tap says the reader wants it, not that the
+    /// publisher's file is small (anotherim-js caps both).
+    struct PictureAsk: Equatable, Sendable {
+        let maximumByteCount: Int64
+        let automatic: Bool
+        let sender: String?
+    }
+
+    static func pictureAsk(from: String, automatic: Bool) -> PictureAsk {
+        let isForeign = !from.isEmpty
+        let isAuto = isForeign && automatic
+        return PictureAsk(
+            maximumByteCount: isForeign ? foreignPictureMaxBytes : 0,
+            automatic: isAuto,
+            sender: isAuto ? from : nil
+        )
+    }
+
+    /// The packs once each by id, and each pack's stickers once each by
+    /// id, the first kept: a fetched or catalogue pack is the publisher's
+    /// word and may list one file twice (or the catalogue one pack twice),
+    /// which a grid keyed by id cannot draw. The library keeps every list
+    /// it reads this way.
+    static func distinct(_ packs: [TackyTypes.StickerPack]) -> [TackyTypes.StickerPack] {
+        var seen = Set<String>()
+        return packs.filter { seen.insert($0.id).inserted }.map(distinct)
+    }
+
+    static func distinct(_ pack: TackyTypes.StickerPack) -> TackyTypes.StickerPack {
+        var seen = Set<String>()
+        var pack = pack
+        pack.stickers = pack.stickers.filter { seen.insert($0.id).inserted }
+        return pack
+    }
+
     /// The setting's ids; anything that is not a list of strings is none.
     static func recentIDs(fromSetting text: String) -> [String] {
         guard let data = text.data(using: .utf8),
@@ -66,7 +105,9 @@ enum StickerRules {
     /// The recent ids the account still holds, each with the first pack
     /// that has it, newest first.
     static func recents(_ ids: [String], in packs: [TackyTypes.StickerPack]) -> [PackSticker] {
-        ids.compactMap { id in
+        var seen = Set<String>()
+        // Another client's setting may name one twice.
+        return ids.filter { seen.insert($0).inserted }.compactMap { id in
             for pack in packs {
                 if let sticker = pack.stickers.first(where: { $0.id == id }) {
                     return PackSticker(pack: pack, sticker: sticker)
@@ -159,7 +200,13 @@ enum StickerRules {
     /// is the publisher's word (anotherim-js `ownsUrl`, the audit of
     /// 2026-10-27, U1).
     static func ownsURL(_ url: String, ownPacks: [TackyTypes.StickerPack]) -> Bool {
-        ownPacks.contains { pack in pack.stickers.contains { $0.url == url } }
+        ownURLs(ownPacks).contains(url)
+    }
+
+    /// Every picture URL the account's own packs name, for `ownsURL` asked
+    /// once per cell without walking every held sticker each time.
+    static func ownURLs(_ ownPacks: [TackyTypes.StickerPack]) -> Set<String> {
+        Set(ownPacks.flatMap { pack in pack.stickers.compactMap(\.url) })
     }
 
     /// Whether the picture can be drawn here: a still image. A sticker that

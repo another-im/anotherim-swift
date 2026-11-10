@@ -126,14 +126,19 @@ final class ChatsListViewModel: ObservableObject {
     /// a full read does not ask again. Forgotten when a read fails or comes
     /// back empty, so the next `connected` reseeds.
     private var landedRead: [BareJID: (read: Int, at: ContinuousClock.Instant)] = [:]
-    /// What a custom folder shows, as `tags match` answered (`ChatListItem.id`s);
-    /// only the active one is asked, after every burst while it is up.
-    private var folderMatches: [String: Set<String>] = [:]
-    /// Each custom folder's filter as last taken, so a `tags Changed` that
-    /// only moved the active folder (our own `tags select` coming back)
-    /// keeps the matches it did not change.
-    private var folderFilters: [String: TackyTypes.TagFilter] = [:]
-    private var folderMatchTask: Task<Void, Never>?
+    /// Each folder's filter as it came (`TagFilter.raw`), applied here to the
+    /// rows (`ChatListTagFilter`): nothing is asked per burst.
+    private var folderFilters: [String: JSONValue] = [:]
+    /// The chats whose read point moved since the last burst landed, as their
+    /// notification threads: withdrawn together when it lands (`flushChanges`).
+    private var pendingReadThreads: Set<String> = []
+    /// Where those threads go; a test looks instead of the notification centre.
+    var withdrawNotifications: @MainActor (Set<String>) -> Void = { ChatNotificationWithdrawal.withdraw(threads: $0) }
+    /// The soonest timed mute among the rows, and the run that recounts when
+    /// it ends (anotherim-js's unread.ts: "a timed mute running out puts its
+    /// count back"); a folder filtering on `muted` is redrawn with it.
+    private var muteExpiry: Date?
+    private var muteExpiryTask: Task<Void, Never>?
     private var messageSearchTask: Task<Void, Never>?
 
     init(appEnv: AppEnvironment) {
@@ -143,7 +148,7 @@ final class ChatsListViewModel: ObservableObject {
     deinit {
         eventsTask?.cancel()
         flushTask?.cancel()
-        folderMatchTask?.cancel()
+        muteExpiryTask?.cancel()
         messageSearchTask?.cancel()
         for task in reloadTasks.values {
             task.cancel()
@@ -484,7 +489,6 @@ private extension ChatsListViewModel {
         updateUnreadCount()
         applyFilter()
         hasLoaded = true
-        scheduleFolderMatch()
         return true
     }
 
@@ -555,7 +559,7 @@ private extension ChatsListViewModel {
     func handle(_ event: XMPPEvent, runtime: XMPPRuntime) {
         // The folders are the installation's, no account's.
         if case .tagsChanged(let changed) = event.kind {
-            takeFolders(changed.tags, active: changed.active, filtersChanged: true)
+            takeFolders(changed.tags, active: changed.active)
             return
         }
         guard let owner = event.account, enabledOwners.contains(owner) else { return }
@@ -620,8 +624,12 @@ private extension ChatsListViewModel {
 
         case .messageOwnRead(let jid, _):
             // The read point moved (here or on another device): the delivered
-            // notifications of that chat are withdrawn (by its thread, `AppPushThread`).
-            ChatNotificationWithdrawal.withdraw(account: owner, chat: ChatEntry.stripJoin(jid))
+            // notifications of that chat are withdrawn (by its thread,
+            // `AppPushThread`) when the burst lands. A catch-up says this
+            // for every chat it touched; one look at the delivered ones for
+            // all of them, not one each.
+            pendingReadThreads.insert(ChatNotificationWithdrawal.thread(account: owner, chat: ChatEntry.stripJoin(jid)))
+            scheduleFlush()
 
         default:
             break
@@ -631,6 +639,11 @@ private extension ChatsListViewModel {
     /// Hold a change for the burst; the burst lands `flushWait` after its first change.
     func enqueue(_ change: RowChange, for owner: BareJID) {
         pendingChanges.append((owner, change))
+        scheduleFlush()
+    }
+
+    /// Have the burst land `flushWait` from now, unless a run is set already.
+    func scheduleFlush() {
         guard flushTask == nil else { return }
         let wait = ChatsListViewModel.flushWait(lastFlush: lastTimedFlush, now: .now)
         flushTask = Task { [weak self] in
@@ -645,6 +658,11 @@ private extension ChatsListViewModel {
     func flushChanges() {
         flushTask?.cancel()
         flushTask = nil
+        if !pendingReadThreads.isEmpty {
+            let threads = pendingReadThreads
+            pendingReadThreads = []
+            withdrawNotifications(threads)
+        }
         guard !pendingChanges.isEmpty else { return }
         let batch = pendingChanges
         pendingChanges = []
@@ -660,7 +678,6 @@ private extension ChatsListViewModel {
         updateUnreadCount()
         applyFilter()
         hasLoaded = true
-        scheduleFolderMatch()
     }
 
     /// One change to the account's rows. A row is only ever dropped by a
@@ -702,16 +719,54 @@ private extension ChatsListViewModel {
         applyFilter()
     }
 
+    /// The tab's badge (anotherim-js's unread.ts): the unread messages of
+    /// the listed, unblocked chats, leaving out a chat while it is muted (the
+    /// expiry applied) -- mentions in it included, since a muted chat is
+    /// quiet whatever it holds. The folder chips count differently on
+    /// purpose (`alertsUnread`: chats, a muted one for a mention).
     func updateUnreadCount() {
+        let now = Date()
         var total: UInt64 = 0
+        var soonest: Date?
         for (owner, rows) in allChats {
-            for entry in rows.values.lazy.map(\.entry) where entry.unread > 0 && ChatsListViewModel.isListed(entry) && !isBlocked(entry.bareJID, owner: owner) {
+            for entry in rows.values.lazy.map(\.entry) where entry.muted {
+                if let end = ChatsListViewModel.timedMuteEnd(entry, after: now), soonest.map({ end < $0 }) ?? true {
+                    soonest = end
+                }
+            }
+            for entry in rows.values.lazy.map(\.entry)
+            where entry.unread > 0 && !entry.isMuted(at: now) && ChatsListViewModel.isListed(entry) && !isBlocked(entry.bareJID, owner: owner) {
                 let (value, overflow) = total.addingReportingOverflow(UInt64(entry.unread))
                 total = overflow ? UInt64.max : value
             }
         }
         if totalUnreadCount != total {
             totalUnreadCount = total
+        }
+        scheduleMuteExpiry(soonest)
+    }
+
+    /// When a row's timed mute ends, if it is still to come.
+    nonisolated static func timedMuteEnd(_ entry: ChatEntry, after now: Date) -> Date? {
+        guard !entry.mutedUntil.isEmpty, entry.mutedUntil != "never",
+              let end = dateFromWireStamp(.string(entry.mutedUntil)), end > now else { return nil }
+        return end
+    }
+
+    /// Recount and redraw just after the soonest timed mute ends.
+    func scheduleMuteExpiry(_ end: Date?) {
+        guard end != muteExpiry else { return }
+        muteExpiry = end
+        muteExpiryTask?.cancel()
+        muteExpiryTask = nil
+        guard let end else { return }
+        let wait = Duration.milliseconds(Int64(max(0, end.timeIntervalSinceNow) * 1000) + 50)
+        muteExpiryTask = Task { [weak self] in
+            try? await Task.sleep(for: wait)
+            guard let self, !Task.isCancelled else { return }
+            muteExpiry = nil
+            updateUnreadCount()
+            applyFilter()
         }
     }
 
@@ -744,14 +799,15 @@ private extension ChatsListViewModel {
 
         // A search looks through every chat; otherwise the active folder decides.
         let folder = query.isEmpty ? activeFolderID : ChatListFolder.allID
-        let folderMatch = folderMatches[folder]
+        let folderFilter = folderFilters[folder]
+        let now = Date()
         var counts: [String: Int] = [:]
         var result: [BareJID: [ChatListItem]] = [:]
         for (owner, rows) in allChats {
             let items = rows.values
                 .filter { ChatsListViewModel.isShown($0.entry, searching: !query.isEmpty) && !isBlocked($0.entry.bareJID, owner: owner) }
-            for item in items where ChatsListViewModel.alertsUnread(item.entry) {
-                for candidate in folders where ChatsListViewModel.folder(candidate.id, shows: item, matches: folderMatches[candidate.id]) {
+            for item in items where ChatsListViewModel.alertsUnread(item.entry, at: now) {
+                for candidate in folders where ChatsListViewModel.folder(candidate.id, shows: item, filter: folderFilters[candidate.id], at: now) {
                     counts[candidate.id, default: 0] += 1
                 }
             }
@@ -761,7 +817,7 @@ private extension ChatsListViewModel {
                         || item.displayName.lowercased().contains(query)
                         || ChatMessagePreview.text(for: item.entry).lowercased().contains(query)
                 }
-                return ChatsListViewModel.folder(folder, shows: item, matches: folderMatch)
+                return ChatsListViewModel.folder(folder, shows: item, filter: folderFilter, at: now)
             }
             if !shown.isEmpty {
                 result[owner] = ChatsListViewModel.sorted(shown)
@@ -789,18 +845,12 @@ private extension ChatsListViewModel {
 // MARK: - Folders
 
 extension ChatsListViewModel {
-    /// Whether the active folder is one of the user's whose chats are still being asked for.
-    var isFolderPending: Bool {
-        folders.first { $0.id == activeFolderID }.map { !$0.builtin && folderMatches[$0.id] == nil } ?? false
-    }
-
     /// Draw another folder: at once here, and as this device's choice in the
     /// backend (`tags select`, whose `tags Changed` comes back the same).
     func selectFolder(_ id: String) {
         guard id != activeFolderID, folders.contains(where: { $0.id == id }) else { return }
         activeFolderID = id
         applyFilter()
-        scheduleFolderMatch(delay: .zero)
         guard let api = try? appEnv.api() else { return }
         Task { try? await api.tagsSelect(id) }
     }
@@ -822,13 +872,12 @@ private extension ChatsListViewModel {
     func loadFolders() async {
         guard let api = try? appEnv.api(), let tags = try? await api.tagsList(), !tags.isEmpty else { return }
         let active = (try? await api.tagsActive()) ?? activeFolderID
-        takeFolders(tags, active: active, filtersChanged: false)
+        takeFolders(tags, active: active)
     }
 
-    /// The folders and the active one, from `tags list` or `tags Changed`.
-    /// A changed list may have changed what a folder shows, so its matches
-    /// are asked again; a folder gone (removed on another device) falls back to All.
-    func takeFolders(_ tags: [TackyTypes.Tag], active: String, filtersChanged: Bool) {
+    /// The folders and the active one, from `tags list` or `tags Changed`,
+    /// each with its filter; a folder gone (removed on another device) falls back to All.
+    func takeFolders(_ tags: [TackyTypes.Tag], active: String) {
         let list = tags.isEmpty ? ChatListFolder.builtIn : tags.map(ChatListFolder.init)
         if folders != list {
             folders = list
@@ -837,36 +886,8 @@ private extension ChatsListViewModel {
         if activeFolderID != id {
             activeFolderID = id
         }
-        let filters = Dictionary(tags.map { ($0.id, $0.filter) }, uniquingKeysWith: { _, last in last })
-        folderMatches = folderMatches.filter { id, _ in
-            guard let filter = filters[id] else { return false }
-            return !filtersChanged || folderFilters[id] == filter
-        }
-        folderFilters = filters
+        folderFilters = Dictionary(tags.filter { !$0.builtin }.map { ($0.id, $0.filter.raw) }, uniquingKeysWith: { _, last in last })
         applyFilter()
-        scheduleFolderMatch(delay: .zero)
-    }
-
-    /// Ask `tags match` for every folder of the user's, the active one
-    /// first, once a burst has settled: each chip counts its unread chats,
-    /// not only the drawn one's. The built-in three are judged here.
-    func scheduleFolderMatch(delay: Duration = .milliseconds(250)) {
-        let custom = folders.filter { !$0.builtin }.sorted { first, _ in first.id == activeFolderID }
-        guard !custom.isEmpty else { return }
-        folderMatchTask?.cancel()
-        folderMatchTask = Task { [weak self] in
-            if delay > .zero {
-                try? await Task.sleep(for: delay)
-            }
-            for folder in custom {
-                guard let self, !Task.isCancelled, let api = try? appEnv.api() else { return }
-                guard let found = try? await api.tagsMatch(folder.id), !Task.isCancelled else { continue }
-                let ids = Set(found.map { "\($0.acc)|\($0.jid)" })
-                guard folderMatches[folder.id] != ids else { continue }
-                folderMatches[folder.id] = ids
-                applyFilter()
-            }
-        }
     }
 }
 
@@ -930,15 +951,25 @@ enum ChatNotificationWithdrawal {
 
     /// The identifiers of the delivered notices in `thread`.
     static func identifiers(in thread: String, of delivered: [(identifier: String, thread: String)]) -> [String] {
-        delivered.filter { $0.thread == thread }.map(\.identifier)
+        identifiers(in: [thread], of: delivered)
+    }
+
+    /// The identifiers of the delivered notices in any of `threads`.
+    static func identifiers(in threads: Set<String>, of delivered: [(identifier: String, thread: String)]) -> [String] {
+        delivered.filter { threads.contains($0.thread) }.map(\.identifier)
     }
 
     static func withdraw(account: BareJID, chat: String) {
-        let chatThread = Self.thread(account: account, chat: chat)
+        withdraw(threads: [Self.thread(account: account, chat: chat)])
+    }
+
+    /// The delivered notices in any of `threads`, looked up once for them all.
+    static func withdraw(threads: Set<String>) {
+        guard !threads.isEmpty else { return }
         let center = UNUserNotificationCenter.current()
         center.getDeliveredNotifications { delivered in
             let withdrawn = Self.identifiers(
-                in: chatThread,
+                in: threads,
                 of: delivered.map { (identifier: $0.request.identifier, thread: $0.request.content.threadIdentifier) }
             )
             guard !withdrawn.isEmpty else { return }

@@ -567,10 +567,15 @@ private extension AttachmentBubbleView {
         // A sticker is drawn from its own file: the JPEG preview would lose its transparency.
         let source = attachment.isSticker ? fileURL : previewURL ?? (attachment.isVideo ? nil : fileURL)
         guard let source else { return }
+        let isSticker = attachment.isSticker
         previewTask = Task {
-            let image = await Task.detached(priority: .userInitiated) {
-                UIImage(contentsOfFile: source.path)?.preparingForDisplay()
-            }.value
+            // A sticker is the sender's file, drawn small: never decoded at
+            // the size its header declares (`StickerDecoder`).
+            let image = isSticker
+                ? await StickerDecoder.image(at: source)
+                : await Task.detached(priority: .userInitiated) {
+                    UIImage(contentsOfFile: source.path)?.preparingForDisplay()
+                }.value
             guard !Task.isCancelled else { return }
             preview = image
         }

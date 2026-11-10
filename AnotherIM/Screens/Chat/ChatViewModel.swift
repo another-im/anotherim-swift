@@ -171,6 +171,8 @@ final class ChatViewModel: ObservableObject {
     private var isAtBottom = true
     private var initialDisplayName: String?
     private var roomChange: AnyCancellable?
+    /// The room's `start` was called for this stay and waits for its `stop`.
+    private var holdsRoom = false
     private var marksChange: [AnyCancellable] = []
     /// The rows' pin glyphs and check circles, kept (ChatSelection.swift).
     private var marks = ChatRowMarks()
@@ -215,9 +217,18 @@ final class ChatViewModel: ObservableObject {
             draftText = entry.draft
             _ = draftSync.incoming(acc: owner.rawValue, jid: chatJID, text: entry.draft, stamp: entry.draftStamp)
         }
-        // The header, the banners and the composer read the room: its changes redraw them (never the rows, §0).
-        roomChange = room?.objectWillChange.sink { [weak self] _ in
-            self?.objectWillChange.send()
+        // The header, the banners and the composer read the room: a change to
+        // what they draw of it (`RoomChatFace`) redraws them, never the rows
+        // (§0), and an occupant's presence -- the members page's -- nothing.
+        // Compared once the change is made, on the next turn.
+        roomChange = room.map { room in
+            room.objectWillChange
+                .receive(on: DispatchQueue.main)
+                .map { [weak room] _ in room?.chatFace }
+                .prepend(room.chatFace)
+                .removeDuplicates()
+                .dropFirst()
+                .sink { [weak self] _ in self?.objectWillChange.send() }
         }
         // The pins and the selection mark the rows: the page draws them again.
         marksChange = [pins.objectWillChange, selection.objectWillChange].map {
@@ -382,7 +393,14 @@ final class ChatViewModel: ObservableObject {
             await observeUploads()
             await pins.start(api: runtime.api, runtime: runtime)
             if let room {
-                Task { await room.start() }
+                // Not once the screen went, nor twice for one stay: a start
+                // landing after `stop` left the room listening for good.
+                // Its own task, so the room's reads do not hold the history.
+                Task { [weak self] in
+                    guard let self, isActive, !holdsRoom else { return }
+                    holdsRoom = true
+                    await room.start()
+                }
             }
             Task { [weak self] in
                 // Not once the screen went: its stop has passed.
@@ -463,7 +481,10 @@ final class ChatViewModel: ObservableObject {
     private func close() {
         shownScreens = 0
         hide()
-        room?.stop()
+        if holdsRoom {
+            holdsRoom = false
+            room?.stop()
+        }
         pins.stop()
         selection.clear()
         schedule.stop()
@@ -1572,6 +1593,21 @@ final class ChatViewModel: ObservableObject {
         }
         let bare = String(author.split(separator: "/", maxSplits: 1).first ?? Substring(author)).lowercased()
         return bare == owner.rawValue ? String(localized: .chatMessageYou) : title
+    }
+
+    /// Who gave a reaction, as the reply quote names an author: "You", an
+    /// occupant's nick (or the room's name for a real JID), else the chat's
+    /// title for the peer of a 1:1. libtacky lists reactors as it stored
+    /// them: bare JIDs in a 1:1, `room/nick` or real JIDs in a room.
+    func reactorName(_ reactor: String) -> String {
+        let you = String(localized: .chatMessageYou)
+        if let room, let nick = RoomAddress.nick(ofOccupant: reactor) {
+            return nick == room.state.me.nick ? you : nick
+        }
+        let bare = String(reactor.split(separator: "/", maxSplits: 1).first ?? Substring(reactor)).lowercased()
+        if bare == owner.rawValue { return you }
+        if let room { return room.displayName(ofJID: bare) ?? reactor }
+        return bare == peer.rawValue ? title : reactor
     }
 
     // MARK: - Group chats (GROUPCHATS-SPEC.md §3)

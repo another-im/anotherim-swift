@@ -19,6 +19,7 @@ struct StickerPickerView: View {
     @State private var path: [StickerRoute] = []
     @State private var removal: TackyTypes.StickerPack?
     @State private var actionError: String?
+    @State private var actions = StickerViewTasks()
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -67,8 +68,11 @@ struct StickerPickerView: View {
         }
         .task {
             await library.pictures.forgetFailures()
-            await library.read()
+            // Read on first use and followed on `<PacksChanged>` since: an
+            // opening reads only while there is no list yet.
+            if library.packs == nil { await library.read() }
         }
+        .onDisappear { actions.cancelAll() }
     }
 }
 
@@ -229,12 +233,10 @@ private extension StickerPickerView {
     }
 
     func remove(_ pack: TackyTypes.StickerPack) {
-        Task {
-            do {
-                try await library.removePack(id: pack.id)
-            } catch {
-                actionError = XMPPError.from(error).message
-            }
+        actions.run {
+            try await library.removePack(id: pack.id)
+        } onError: { error in
+            actionError = XMPPError.from(error).message
         }
     }
 }

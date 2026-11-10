@@ -11,9 +11,11 @@ import UIKit
 /// media and notifications; the owner's and admins' pages; leave, delete.
 struct RoomInfoScreen: View {
     @Environment(\.router) private var router
+    @Environment(\.isInfoPanelRoot) private var isInfoPanelRoot
     @EnvironmentObject private var env: AppEnvironment
-    @EnvironmentObject private var avatars: AvatarService
     @ObservedObject var room: RoomViewModel
+    /// The nicks' colours, for the rows drawn from values.
+    @ObservedObject private var authors: RoomAuthorsModel
     /// "@nick" into the chat's field, handed on to the members page.
     var onMention: ((String) -> Void)?
 
@@ -31,6 +33,12 @@ struct RoomInfoScreen: View {
     @State private var inviteFailures: [String: String] = [:]
     /// A Mention on the members page above: back to the chat once it is popped.
     @State private var leavesForMention = false
+
+    init(room: RoomViewModel, onMention: ((String) -> Void)? = nil) {
+        self.room = room
+        _authors = ObservedObject(wrappedValue: room.authors)
+        self.onMention = onMention
+    }
 
     var body: some View {
         Form {
@@ -59,10 +67,14 @@ struct RoomInfoScreen: View {
         )
         .task {
             await room.start()
-            await avatars.request(room.room, account: room.owner)
         }
         .onAppear {
-            if leavesForMention { router.dismissScreen() }
+            // Once: the page is shown again later without a mention. At the
+            // root of the wide window's panel there is nothing to go back
+            // from; the chat beside it takes the mention.
+            guard leavesForMention else { return }
+            leavesForMention = false
+            if !isInfoPanelRoot { router.dismissScreen() }
         }
         .onDisappear {
             room.stop()
@@ -196,7 +208,7 @@ private extension RoomInfoScreen {
 
     @ViewBuilder
     var avatarView: some View {
-        let icon = SharedAvatarView(iconType: avatars.iconType(for: room.room, account: room.owner), iconSize: .large, letterSource: room.title)
+        let icon = PeerAvatarView(avatars: env.avatars, jid: room.room, account: room.owner, iconSize: .large, letterSource: room.title)
         if room.abilities.canSetAvatar {
             PhotosPicker(selection: $avatarItem, matching: .images) { icon }
                 .contextMenu {
@@ -329,11 +341,11 @@ private extension RoomInfoScreen {
                 Button(action: editNick) {
                     HStack(spacing: SharedStyle.Spacing.default) {
                         if let row = ownRow {
-                            RoomMemberAvatar(row: row, authors: room.authors, owner: room.owner)
+                            RoomMemberAvatar(avatars: env.avatars, row: row, letterKey: authors.letterKey(forNick: row.displayName), owner: room.owner)
                         }
                         Text(me.nick)
                             .font(SharedStyle.Fonts.body2semibold)
-                            .foregroundStyle(room.authors.color(forNick: me.nick) ?? SharedStyle.Colors.Text.main)
+                            .foregroundStyle(authors.color(forNick: me.nick) ?? SharedStyle.Colors.Text.main)
                             .lineLimit(1)
                         RoomChip(text: RoomPeople.roleLabel(me.role))
                         if let affiliation = RoomPeople.affiliationLabel(me.affiliation) {
@@ -364,11 +376,12 @@ private extension RoomInfoScreen {
 
     /// The first few members, as the members page draws them, and the way to all of them.
     var membersSection: some View {
-        let rows = RoomPresentation.memberSections(room.state, query: "").flatMap(\.rows)
+        let rows = room.memberRows
         return Section {
             ForEach(rows.prefix(5)) { row in
                 Button(action: showMembers) {
-                    RoomMemberRowView(row: row, room: room)
+                    RoomMemberRowView(row: row, room: room, avatars: env.avatars)
+                        .equatable()
                 }
                 .buttonStyle(.plain)
             }
@@ -521,7 +534,7 @@ private extension RoomInfoScreen {
 
     /// Our own row, for our picture and dot.
     var ownRow: RoomPresentation.MemberRow? {
-        RoomPresentation.memberSections(room.state, query: "").flatMap(\.rows).first(where: \.isSelf)
+        room.memberRows.first(where: \.isSelf)
     }
 
     func editSubject() {

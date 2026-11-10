@@ -119,6 +119,14 @@ final class ChatWindowTests: XCTestCase {
         model.stop()
     }
 
+    func testReactorsAreNamedAsTheChatNamesThem() async throws {
+        let (model, _) = try await makeModel { _ in [] }
+        XCTAssertEqual(model.reactorName("me@example.org"), String(localized: .chatMessageYou))
+        XCTAssertEqual(model.reactorName("ann@example.org/phone"), model.title)
+        XCTAssertEqual(model.reactorName("stranger@example.net"), "stranger@example.net")
+        model.stop()
+    }
+
     func testTheChatStopsWithTheLastScreenShowingIt() async throws {
         let first = row(base)
         let (model, transport) = try await makeModel { _ in [first] }

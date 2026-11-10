@@ -8,8 +8,10 @@ import Foundation
 /// every sign-in; the server's public catalogue, read once on first use and
 /// again on a refresh; and the stickers it sent last (`sticker_recents.
 /// <acc>`). Importing, removing and sending go to libtacky, which answers
-/// a change with that event. A read that fails leaves the list empty and
-/// says why (`error`, `catalogueError`).
+/// a change with that event; the list is read on that event alone, not
+/// again after each change as well. A read that fails leaves the list
+/// empty and says why (`error`, `catalogueError`). Every list is kept with
+/// its packs and stickers once each by id (`StickerRules.distinct`).
 ///
 /// One per account for the app's life (`for(account:environment:)`), so
 /// the picker opens on packs already read.
@@ -28,7 +30,8 @@ final class StickerLibrary: ObservableObject {
     let account: String
     let pictures: StickerPictures
     private let runtime: @MainActor @Sendable () -> XMPPRuntime?
-    private var isReading = false
+    /// The read under way, which a second `read()` waits on.
+    private var reading: Task<Void, Never>?
     private var readAgain = false
     private var recentsRead = false
     private var eventsTask: Task<Void, Never>?
@@ -43,10 +46,10 @@ final class StickerLibrary: ObservableObject {
 
     private static var libraries: [String: StickerLibrary] = [:]
 
-    /// The account's library, made and started on first use.
+    /// The account's library, made on first use and started on every use:
+    /// one asked for before the runtime was up starts once it is.
     static func `for`(account: String, environment: AppEnvironment) -> StickerLibrary {
-        if let library = libraries[account] { return library }
-        let library = StickerLibrary(account: account) { [weak environment] in
+        let library = libraries[account] ?? StickerLibrary(account: account) { [weak environment] in
             try? environment?.xmppRuntime()
         }
         libraries[account] = library
@@ -56,7 +59,9 @@ final class StickerLibrary: ObservableObject {
 
     // MARK: - Reading
 
-    /// Listen and read: the packs, the recents. Calling it again is free.
+    /// Listen and read: the packs, the recents. Calling it again is free
+    /// once it has started; while there is no runtime it does nothing, and
+    /// the next call tries again.
     func start() {
         guard eventsTask == nil, let runtime = runtime() else { return }
         let account = account
@@ -78,25 +83,33 @@ final class StickerLibrary: ObservableObject {
         Task { await readRecents() }
     }
 
-    /// Read the account's packs now; a read under way is followed by one more.
+    /// Read the account's packs now. A read under way is followed by one
+    /// more, and this returns once that has answered: what the caller asks
+    /// next (a pack under its new id) is in the list.
     func read() async {
-        guard !isReading else {
+        if let reading {
             readAgain = true
+            await reading.value
             return
         }
         guard let api = runtime()?.api else { return }
-        isReading = true
-        defer { isReading = false }
+        let task = Task { await readUntilSettled(api) }
+        reading = task
+        await task.value
+    }
+
+    private func readUntilSettled(_ api: TackyAPI) async {
         repeat {
             readAgain = false
             do {
-                packs = try await api.stickerPacks(account)
+                packs = StickerRules.distinct(try await api.stickerPacks(account))
                 error = nil
             } catch {
                 if packs == nil { packs = [] }
                 self.error = XMPPError.from(error).message
             }
         } while readAgain
+        reading = nil
     }
 
     /// The public packs: once, or afresh past libtacky's copy (`refresh`).
@@ -106,7 +119,7 @@ final class StickerLibrary: ObservableObject {
         isReadingCatalogue = true
         defer { isReadingCatalogue = false }
         do {
-            catalogue = try await api.stickerCatalogue(account, refresh: refresh)
+            catalogue = StickerRules.distinct(try await api.stickerCatalogue(account, refresh: refresh))
             catalogueError = nil
         } catch {
             catalogue = catalogue ?? []
@@ -151,41 +164,35 @@ final class StickerLibrary: ObservableObject {
     /// The pack at a URI, for a look before it is added.
     func fetchPack(uri: String) async throws -> TackyTypes.StickerPack {
         guard let api = runtime()?.api else { throw XMPPError.notRunning }
-        return try await api.stickerFetchPack(account, uri: uri)
+        return StickerRules.distinct(try await api.stickerFetchPack(account, uri: uri))
     }
 
-    /// A pack by its xmpp: or https: URI.
+    /// A pack by its xmpp: or https: URI; the list follows on `<PacksChanged>`.
     func importPack(uri: String) async throws {
         guard let api = runtime()?.api else { throw XMPPError.notRunning }
         try await api.stickerImportPack(account, uri: uri)
-        await read()
     }
 
+    /// libtacky forgets the pack here even when the server refused, and
+    /// says so with `<PacksChanged>` either way.
     func removePack(id: String) async throws {
         guard let api = runtime()?.api else { throw XMPPError.notRunning }
-        do {
-            try await api.stickerRemovePack(account, id: id)
-        } catch {
-            // libtacky forgets it here even when the server refused.
-            await read()
-            throw error
-        }
-        await read()
+        try await api.stickerRemovePack(account, id: id)
     }
 
-    /// One sticker out of a held pack; answers the pack under its new id.
-    func removeSticker(_ sticker: TackyTypes.Sticker, from pack: TackyTypes.StickerPack) async throws -> TackyTypes.StickerPack? {
+    /// One sticker out of a held pack; answers the pack's new id, which the
+    /// list has once `<PacksChanged>` is read (a page shows the pack under
+    /// its old id till then).
+    func removeSticker(_ sticker: TackyTypes.Sticker, from pack: TackyTypes.StickerPack) async throws -> String {
         guard let api = runtime()?.api else { throw XMPPError.notRunning }
         let newID = try await api.stickerRemove(account, packID: pack.id, stickerID: sticker.id)
-        await read()
-        return self.pack(id: newID.isEmpty ? pack.id : newID)
+        return newID.isEmpty ? pack.id : newID
     }
 
     /// One picture at an https: URL into the account's own pack.
     func save(url: String) async throws {
         guard let api = runtime()?.api else { throw XMPPError.notRunning }
         try await api.stickerAdd(account, url: url)
-        await read()
     }
 
     private func remember(_ id: String) {

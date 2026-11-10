@@ -48,6 +48,8 @@ struct ChatScreenViewMessage: View {
     var canDeleteForMe = false
     var canMessagePrivately = false
     var onMention: () -> Void = {}
+    /// A reactor's name for the reactions' hover and menu (ChatViewModel.reactorName).
+    var reactorName: (String) -> String = { $0 }
     var onMessagePrivately: () -> Void = {}
     var onModerate: () -> Void = {}
     var onOpenAuthor: () -> Void = {}
@@ -369,7 +371,7 @@ private extension ChatScreenViewMessage {
 
     @ViewBuilder var reactionsPill: some View {
         if !reactionKinds.isEmpty {
-            ChatReactionsPill(kinds: reactionKinds, canReact: canReact, tint: metaColor, onReact: onReact)
+            ChatReactionsPill(kinds: reactionKinds, canReact: canReact, tint: metaColor, onReact: onReact, reactorName: reactorName)
         }
     }
 

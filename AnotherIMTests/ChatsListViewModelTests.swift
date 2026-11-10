@@ -279,6 +279,53 @@ final class ChatsListViewModelTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(publishes, 2)
     }
 
+    // anotherim-js's unread.ts: a muted chat counts nothing on the badge,
+    // mentions in it included; a timed mute that ended counts again.
+    func testTheBadgeLeavesOutAMutedChatMentionsIncluded() async throws {
+        func with(_ value: JSONValue, _ extra: [String: JSONValue]) -> JSONValue {
+            .object(value.objectValue.merging(extra) { $1 })
+        }
+        let server = ChatListServer()
+        server.rows = [
+            row("ann@example.org", activity: 100, unread: 2, text: "a"),
+            with(row("bob@example.org", activity: 90, unread: 5, text: "b"), ["muted": true, "muted_until": "never"]),
+            with(row("team@conference.example.org?join", activity: 80, unread: 7, text: "c"), [
+                "groupchat": true, "unread_mentions": 1, "muted": true, "muted_until": "never"
+            ]),
+            with(row("dan@example.org", activity: 70, unread: 3, text: "d"), ["muted": true, "muted_until": "2020-01-01T00:00:00Z"])
+        ]
+        let (model, transport) = try await model(server)
+        XCTAssertEqual(model.totalUnreadCount, 5)
+
+        // A mute running out a moment from now puts the count back then.
+        let soon = ISO8601DateFormatter().string(from: Date().addingTimeInterval(1.5))
+        item(transport, with(row("bob@example.org", activity: 90, unread: 5, text: "b"), ["muted": true, "muted_until": .string(soon)]))
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(model.totalUnreadCount, 5)
+        await eventually { model.totalUnreadCount == 10 }
+    }
+
+    // A catch-up says `message OwnRead` for every chat it touched: the
+    // delivered notifications are looked at once for the burst, not per chat.
+    func testTheReadsOfABurstWithdrawTheirNotificationsTogether() async throws {
+        let server = ChatListServer()
+        server.rows = [row("ann@example.org", activity: 100, text: "a")]
+        let (model, transport) = try await model(server)
+        var passes: [Set<String>] = []
+        model.withdrawNotifications = { passes.append($0) }
+
+        for index in 0 ..< 10 {
+            transport.emit("message", "OwnRead", ["acc": .string(account), "jid": .string("user\(index)@example.org"), "timestamp": 5])
+        }
+        transport.emit("message", "OwnRead", ["acc": .string(account), "jid": "team@conference.example.org?join", "timestamp": 5])
+        await eventually { !passes.isEmpty }
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(passes.count, 1)
+        let owner = try BareJID(account)
+        XCTAssertEqual(passes.first?.count, 11)
+        XCTAssertTrue(passes.first?.contains(ChatNotificationWithdrawal.thread(account: owner, chat: "team@conference.example.org")) ?? false)
+    }
+
     func testTheBurstWaitsAFrameAfterQuietAndTheGapWhileBusy() {
         let now = ContinuousClock.now
         XCTAssertEqual(ChatsListViewModel.flushWait(lastFlush: nil, now: now), ChatsListViewModel.batchDelay)

@@ -1,4 +1,5 @@
 import Foundation
+import ImageIO
 import Photos
 import UniformTypeIdentifiers
 
@@ -39,11 +40,12 @@ struct PhotoAttachmentImport: Sendable {
                 toFile: url,
                 options: options
             )
-            return PhotoAttachmentImport(
+            let copied = PhotoAttachmentImport(
                 url: url,
                 originalFilename: resource.originalFilename,
                 uniformTypeIdentifier: resource.uniformTypeIdentifier
             )
+            return try await Task.detached(priority: .userInitiated) { try copied.readableEverywhere() }.value
         } catch {
             try? FileManager.default.removeItem(at: url)
             throw error
@@ -52,6 +54,40 @@ struct PhotoAttachmentImport: Sendable {
 
     func remove() {
         try? FileManager.default.removeItem(at: url)
+    }
+
+    /// The JPEG quality a converted photo is written at.
+    static let jpegQuality = 0.9
+
+    /// A HEIC or HEIF photo (what an iPhone's camera takes) as a JPEG: the
+    /// other clients -- browsers, Conversations, Dino, the desktop ones --
+    /// mostly cannot open HEIC, and the user's photos came through as files
+    /// "noone can open" (2026-11-10). The picture's own metadata goes with
+    /// it as it came (its orientation among it); any other file is returned
+    /// as it is.
+    func readableEverywhere() throws -> PhotoAttachmentImport {
+        guard let type = uniformTypeIdentifier.flatMap(UTType.init), type.conforms(to: .heic) || type.conforms(to: .heif) else {
+            return self
+        }
+        let jpegURL = url.deletingPathExtension().appendingPathExtension("jpg")
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let destination = CGImageDestinationCreateWithURL(jpegURL as CFURL, UTType.jpeg.identifier as CFString, 1, nil)
+        else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        let properties = [kCGImageDestinationLossyCompressionQuality: Self.jpegQuality] as CFDictionary
+        CGImageDestinationAddImageFromSource(destination, source, 0, properties)
+        guard CGImageDestinationFinalize(destination) else {
+            try? FileManager.default.removeItem(at: jpegURL)
+            throw CocoaError(.fileWriteUnknown)
+        }
+        remove()
+        let name = (originalFilename as NSString).deletingPathExtension
+        return PhotoAttachmentImport(
+            url: jpegURL,
+            originalFilename: (name.isEmpty ? "photo" : name) + ".jpg",
+            uniformTypeIdentifier: UTType.jpeg.identifier
+        )
     }
 
     private static func preferredResource(

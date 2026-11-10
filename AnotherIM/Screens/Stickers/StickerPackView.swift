@@ -65,6 +65,7 @@ struct StickerPackView: View {
     @State private var saved = false
     @State private var confirmsRemoval = false
     @State private var actionError: String?
+    @State private var actions = StickerViewTasks()
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -121,13 +122,15 @@ struct StickerPackView: View {
             Text(actionError ?? "")
         }
         .task { await load() }
+        .onDisappear { actions.cancelAll() }
     }
 }
 
 // MARK: - Content
 private extension StickerPackView {
     /// A held pack as the account's own list has it now (a removal since
-    /// shows at once), else the pack fetched.
+    /// shows once `<PacksChanged>` is read: till then the pack under its
+    /// old id), else the pack fetched.
     var current: TackyTypes.StickerPack? {
         for id in [renamedID, request.packID, fetched?.id].compactMap(\.self) where !id.isEmpty {
             if let held = library.pack(id: id) { return held }
@@ -162,18 +165,18 @@ private extension StickerPackView {
                     .font(SharedStyle.Fonts.body3)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
             }
+            let ownURLs = StickerRules.ownURLs(library.packs ?? [])
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 72), spacing: 4)], spacing: 4) {
                 ForEach(pack.stickers, id: \.id) { sticker in
-                    cell(sticker, of: pack, editable: editable)
+                    cell(sticker, of: pack, editable: editable, own: ownURLs.contains(sticker.url ?? ""))
                 }
             }
             .padding(.top, SharedStyle.Spacing.small)
         }
     }
 
-    func cell(_ sticker: TackyTypes.Sticker, of pack: TackyTypes.StickerPack, editable: Bool) -> some View {
+    func cell(_ sticker: TackyTypes.Sticker, of pack: TackyTypes.StickerPack, editable: Bool, own: Bool) -> some View {
         let url = sticker.url ?? ""
-        let own = StickerRules.ownsURL(url, ownPacks: library.packs ?? [])
         return StickerPictureView(url: url, mime: sticker.mime, name: sticker.name ?? "", pictures: library.pictures, from: own ? "" : owner)
             .padding(4)
             .frame(height: 72)
@@ -280,13 +283,11 @@ private extension StickerPackView {
 
     func run(_ body: @escaping @MainActor () async throws -> Void) {
         isBusy = true
-        Task {
+        actions.run {
             defer { isBusy = false }
-            do {
-                try await body()
-            } catch {
-                actionError = XMPPError.from(error).message
-            }
+            try await body()
+        } onError: { error in
+            actionError = XMPPError.from(error).message
         }
     }
 
@@ -304,8 +305,7 @@ private extension StickerPackView {
 
     func removeSticker(_ sticker: TackyTypes.Sticker, from pack: TackyTypes.StickerPack) {
         run {
-            let renamed = try await library.removeSticker(sticker, from: pack)
-            renamedID = renamed?.id
+            renamedID = try await library.removeSticker(sticker, from: pack)
         }
     }
 

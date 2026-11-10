@@ -15,26 +15,33 @@ struct RoomMembersScreen: View {
     @Environment(\.chatPane) private var chatPane
     @EnvironmentObject private var env: AppEnvironment
     @ObservedObject var room: RoomViewModel
+    /// The nicks' colours and letters: the rows are drawn from values.
+    @ObservedObject private var authors: RoomAuthorsModel
     /// "@nick" into the chat's field; `nil` where the page was not opened from the chat.
     var onMention: ((String) -> Void)?
 
     @StateObject private var blocking: BlockingStore
     @State private var query = ""
     @State private var selected: RoomPresentation.MemberRow?
+    /// What the card asked for, done once it is down: a chat shown in the
+    /// wide window's pane replaces the stack the card stands on, and doing
+    /// it while the card went wedged the presentation.
+    @State private var afterCard: AfterCard?
     @State private var pending: PendingOccupantAction?
     @State private var showsInvite = false
     @State private var inviteFailures: [String: String] = [:]
 
     init(room: RoomViewModel, env: AppEnvironment, onMention: ((String) -> Void)? = nil) {
         self.room = room
+        _authors = ObservedObject(wrappedValue: room.authors)
         self.onMention = onMention
         _blocking = StateObject(wrappedValue: BlockingStore(appEnv: env))
     }
 
     var body: some View {
         let blocked = Set(blocking.blocked(account: room.owner).map { $0.rawValue.lowercased() })
-        let sections = RoomPresentation.memberSections(room.state, query: query, blocked: blocked)
-        let everyone = RoomPresentation.memberSections(room.state, query: "", blocked: blocked)
+        let sections = room.memberSections(query: query, blocked: blocked)
+        let everyone = room.memberSections(blocked: blocked)
         let total = everyone.reduce(0) { $0 + ($1.section == .ignored ? 0 : $1.rows.count) }
         let shown = sections.reduce(0) { $0 + $1.rows.count }
         List {
@@ -90,20 +97,19 @@ struct RoomMembersScreen: View {
             await blocking.load(account: room.owner)
         }
         .onDisappear { room.stop() }
-        .sheet(item: $selected) { row in
+        .sheet(item: $selected, onDismiss: cardDismissed) { row in
             OccupantSheet(
                 room: room,
                 nick: row.occupant != nil ? row.nick : "",
                 memberJID: row.member?.jid,
                 onMessage: { jid in
+                    afterCard = .message(jid)
                     selected = nil
-                    openChat(jid)
                 },
-                onMention: onMention.map { mention in
+                onMention: onMention.map { _ in
                     { nick in
+                        afterCard = .mention(nick)
                         selected = nil
-                        mention(nick)
-                        router.dismissScreen()
                     }
                 }
             )
@@ -162,32 +168,27 @@ struct RoomMembersScreen: View {
     }
 
     private func memberRow(_ row: RoomPresentation.MemberRow, isIgnored: Bool) -> some View {
-        let items = RoomPeople.menu(for: row, in: room.state, canMention: onMention != nil)
-        return HStack(spacing: SharedStyle.Spacing.small) {
-            Button {
-                selected = row
-            } label: {
-                RoomMemberRowView(row: row, room: room, isIgnored: isIgnored)
-            }
-            .buttonStyle(.plain)
-            if !items.isEmpty {
-                Menu {
-                    RoomMemberMenuContent(items: items) { select($0, on: row) }
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .font(SharedStyle.Fonts.body2)
-                        .foregroundStyle(SharedStyle.Colors.Text.sub)
-                        .frame(width: 32, height: 32)
-                        .contentShape(Rectangle())
-                }
-                .accessibilityLabel(String(localized: "Rooms.people.actions", defaultValue: "Actions for this person"))
-            }
-        }
+        RoomMemberListRow(
+            member: RoomMemberRowView(row: row, room: room, avatars: env.avatars, isIgnored: isIgnored),
+            items: RoomPeople.menu(for: row, in: room.state, canMention: onMention != nil),
+            onOpen: { selected = row },
+            onSelect: { select($0, on: row) }
+        )
+        .equatable()
         .listRowInsets(EdgeInsets(top: SharedStyle.Spacing.medium, leading: SharedStyle.Padding.default, bottom: SharedStyle.Spacing.medium, trailing: SharedStyle.Padding.small))
-        .contextMenu {
-            if !items.isEmpty {
-                RoomMemberMenuContent(items: items) { select($0, on: row) }
-            }
+    }
+
+    /// The card is down: what it asked for now.
+    private func cardDismissed() {
+        guard let next = afterCard else { return }
+        afterCard = nil
+        switch next {
+        case .message(let jid):
+            openChat(jid)
+
+        case .mention(let nick):
+            onMention?(nick)
+            router.dismissScreen()
         }
     }
 
@@ -216,6 +217,55 @@ struct RoomMembersScreen: View {
 
     private func openChat(_ jid: BareJID) {
         router.showChat(in: chatPane, ChatViewModel(appEnv: env, owner: room.owner, peer: jid))
+    }
+}
+
+/// What the member card asked for, done once it is down.
+private enum AfterCard {
+    case message(BareJID)
+    case mention(String)
+}
+
+/// A row of the members page: the member, a tap for their card, the "…"
+/// and a long press for their menu. Equal while the member and the menu
+/// are, so a presence redraws only the rows it changed, menus and all.
+private struct RoomMemberListRow: View {
+    let member: RoomMemberRowView
+    let items: [RoomPeople.Item]
+    let onOpen: () -> Void
+    let onSelect: (RoomPeople.Item) -> Void
+
+    var body: some View {
+        HStack(spacing: SharedStyle.Spacing.small) {
+            Button(action: onOpen) {
+                member
+            }
+            .buttonStyle(.plain)
+            if !items.isEmpty {
+                Menu {
+                    RoomMemberMenuContent(items: items, onSelect: onSelect)
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(SharedStyle.Fonts.body2)
+                        .foregroundStyle(SharedStyle.Colors.Text.sub)
+                        .frame(width: 32, height: 32)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel(String(localized: "Rooms.people.actions", defaultValue: "Actions for this person"))
+            }
+        }
+        .contextMenu {
+            if !items.isEmpty {
+                RoomMemberMenuContent(items: items, onSelect: onSelect)
+            }
+        }
+    }
+}
+
+extension RoomMemberListRow: @MainActor Equatable {
+    /// What the row draws; its actions act on the same member while it is.
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.member == rhs.member && lhs.items == rhs.items
     }
 }
 

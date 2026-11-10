@@ -23,6 +23,8 @@ struct ChatScreen: View {
     @FocusState private var isInputFocused: Bool
 
     @State private var inputHeight: CGFloat = 0
+    /// The padlock's "Not encrypted" picked: asked before it is put in force.
+    @State private var confirmingEncryptionOff = false
     @State private var securityStatusHeight: CGFloat = 0
     @State private var scrollCommand: ScrollEngineScrollCommand<ChatScreenItem.ID> = .none
     @State private var scrollCommandToken: UInt64 = 0
@@ -211,7 +213,6 @@ private extension ChatScreen {
                         openOccupant = nil
                         mention(nick)
                     })
-                    .presentationDetents([.medium, .large])
                 }
             }
             .alert(
@@ -331,6 +332,7 @@ private extension ChatScreen {
                     viewModel.mention(message.nick)
                     isInputFocused = true
                 },
+                reactorName: viewModel.reactorName,
                 onMessagePrivately: {
                     if let jid = viewModel.room?.authors.realJID(forNick: message.nick) {
                         openPrivateChat(jid)
@@ -503,19 +505,37 @@ private extension ChatScreen {
 
     /// The tools at the header's trailing edge (anotherim-js chat-view.ts
     /// `.tools`): a room's people, one call button whose menu says audio or
-    /// video, and the menu. The wide window adds the padlock (`#lockButton`)
-    /// and the info panel's switch, Telegram for macOS's; the phone keeps
-    /// to three discs, the padlock a mark after the name and the bar under
-    /// the header saying what is wrong.
+    /// video, and the menu, after the padlock (`#lockButton`) on every
+    /// device (the user, 2026-11-10: on the iPhone too, "exactly like in
+    /// anotherim-js"): a tap opens the OMEMO keys, a long press or a right
+    /// click chooses the encryption, turning it off only once confirmed
+    /// (`#lockSelector`, `#disableEncryption`). The wide window adds the
+    /// info panel's switch, Telegram for macOS's.
     var headerTrailing: some View {
         HStack(spacing: isWideWindow ? 0 : SharedStyle.Spacing.small) {
-            if isWideWindow, let padlock = headerPadlock {
+            if let padlock = headerPadlock {
                 Button(action: showEncryptionDetails) {
                     SharedTopBarButtonLabel(image: Image(systemName: padlock.systemImage), tint: padlock.tint)
                 }
                 .buttonStyle(.plain)
+                .contextMenu { encryptionChoice }
                 .accessibilityLabel(padlock.label)
+                .accessibilityHint(String(localized: "Chat.lock.hint", defaultValue: "Opens the OMEMO keys; hold to choose the encryption"))
                 .accessibilityIdentifier("chat.header.lock")
+                .confirmationDialog(
+                    String(localized: "Chat.lock.off.title", defaultValue: "Disable encryption?"),
+                    isPresented: $confirmingEncryptionOff,
+                    titleVisibility: .visible
+                ) {
+                    Button(String(localized: "Chat.lock.off.confirm", defaultValue: "Disable encryption"), role: .destructive) {
+                        if viewModel.encryptionSwitch == true { viewModel.toggleEncryption() }
+                    }
+                } message: {
+                    Text(String(
+                        localized: "Chat.lock.off.message",
+                        defaultValue: "Messages here will be sent without end-to-end encryption, readable by the servers they pass through. You can turn encryption back on from the padlock at any time."
+                    ))
+                }
             }
             if let room = viewModel.room {
                 SharedTopBarButton(image: Image(systemName: "person.2")) {
@@ -586,7 +606,6 @@ private extension ChatScreen {
             ChatHeaderIdentity(
                 name: viewModel.title,
                 line: headerLine,
-                isEncrypted: !isWideWindow && headerPadlock == .encrypted,
                 infoLabel: viewModel.room != nil
                     ? String(localized: "Rooms.info.title", defaultValue: "Group info")
                     : String(localized: .contactInfoTitle),
@@ -607,6 +626,24 @@ private extension ChatScreen {
         }
         let presence = viewModel.peerPresence
         return .contact(presence: presence.line, isTyping: presence.isTyping, isBlocked: viewModel.isBlocked)
+    }
+
+    /// The padlock's long press: the chat's encryption, the one in force ticked.
+    @ViewBuilder
+    var encryptionChoice: some View {
+        if let enabled = viewModel.encryptionSwitch {
+            Button {
+                if !enabled { viewModel.toggleEncryption() }
+            } label: {
+                Label(String(localized: "Chat.lock.omemo", defaultValue: "Encrypted (OMEMO)"), systemImage: enabled ? "checkmark" : "lock")
+            }
+            Button {
+                if enabled { confirmingEncryptionOff = true }
+            } label: {
+                Label(String(localized: "Chat.lock.none", defaultValue: "Not encrypted"), systemImage: enabled ? "lock.open" : "checkmark")
+            }
+        }
+        Button(String(localized: .omemoSecurityTitle), systemImage: "key", action: showEncryptionDetails)
     }
 
     var headerPadlock: ChatHeaderPadlock? {

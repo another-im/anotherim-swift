@@ -107,8 +107,11 @@ struct DataFormFieldsView: View {
     }
 }
 
-/// "Edit group" (owner): the human-sized settings, then every field the
-/// server has; saving submits the form, leaving cancels it.
+/// Group settings (owner; anotherim-js sheets/room-settings.ts): the
+/// form's everyday questions as the app's own rows in three groups -- the
+/// group, who can join, in the group -- then the rest of the server's form
+/// under More settings (`RoomConfigLayout`). Saving submits the changed
+/// answers, leaving cancels the form.
 struct RoomEditScreen: View {
     @Environment(\.router) private var router
     @EnvironmentObject private var env: AppEnvironment
@@ -126,21 +129,52 @@ struct RoomEditScreen: View {
     var body: some View {
         Form {
             if let form {
-                friendlySection(form)
-                Section {
-                    DisclosureGroup(String(localized: "Rooms.edit.all", defaultValue: "All server settings"), isExpanded: $showsAll) {
-                        DataFormFieldsView(fields: form.fields, values: $values)
+                let layout = RoomConfigLayout.split(form)
+                ForEach(RoomConfigLayout.Group.allCases, id: \.self) { group in
+                    let rows = layout.common.filter { $0.spec.group == group }
+                    if !rows.isEmpty {
+                        Section {
+                            ForEach(rows) { row(for: $0, in: form) }
+                        } header: {
+                            Text(title(of: group))
+                        } footer: {
+                            if group == .access, losesEncryption {
+                                Text(String(localized: "Rooms.edit.encryption.message", defaultValue: "An open or anonymous group cannot be end-to-end encrypted. New messages will go out unencrypted."))
+                                    .foregroundStyle(SharedStyle.Colors.Status.orange)
+                            }
+                        }
+                    }
+                }
+                let rest = layout.rest.filter { !$0.isHidden && !$0.variable.isEmpty || $0.type == "fixed" }
+                if !rest.isEmpty {
+                    Section {
+                        DisclosureGroup(isExpanded: $showsAll) {
+                            DataFormFieldsView(fields: layout.rest, values: $values)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(String(localized: "Rooms.settings.more", defaultValue: "More settings"))
+                                if !showsAll {
+                                    Text(String(localized: "Rooms.settings.more.caption", defaultValue: "Everything else this server lets you set"))
+                                        .font(SharedStyle.Fonts.body4)
+                                        .foregroundStyle(SharedStyle.Colors.Text.sub)
+                                }
+                            }
+                        }
                     }
                 }
             } else if let loadError {
                 Text(loadError).foregroundStyle(SharedStyle.Colors.Status.red)
             } else {
                 ProgressView()
+                    .frame(maxWidth: .infinity)
+                    .listRowBackground(Color.clear)
             }
         }
+        .listSectionSpacing(.compact)
+        .background(SharedStyle.Colors.Background.light)
         .disabled(isSaving)
         .sharedTopBar(
-            title: String(localized: "Rooms.edit", defaultValue: "Edit group"),
+            title: String(localized: "Rooms.people.settings", defaultValue: "Group settings"),
             leading: {
                 SharedTopBarButton(image: Image(systemName: "chevron.left")) { router.dismissScreen() }
             },
@@ -152,6 +186,7 @@ struct RoomEditScreen: View {
                         save()
                     }
                 }
+                .fontWeight(.semibold)
                 .disabled(form == nil || values == original || isSaving)
             }
         )
@@ -170,50 +205,74 @@ struct RoomEditScreen: View {
         }
     }
 
+    private func title(of group: RoomConfigLayout.Group) -> String {
+        switch group {
+        case .about: return String(localized: "Rooms.settings.group", defaultValue: "Group")
+        case .access: return String(localized: "Rooms.settings.access", defaultValue: "Who can join")
+        case .inside: return String(localized: "Rooms.settings.inside", defaultValue: "In the group")
+        }
+    }
+
     @ViewBuilder
-    private func friendlySection(_ form: DataForm) -> some View {
-        Section {
-            textRow("muc#roomconfig_roomname", String(localized: "Rooms.new.name", defaultValue: "Group name"), form)
-            textRow("muc#roomconfig_roomdesc", String(localized: "Rooms.new.description", defaultValue: "Description (optional)"), form)
-            flagRow("muc#roomconfig_membersonly", String(localized: "Rooms.edit.membersOnly", defaultValue: "Invited people only"), form)
-            flagRow("muc#roomconfig_publicroom", String(localized: "Rooms.edit.public", defaultValue: "Listed in the directory"), form)
-            if RoomConfigForm.value(form, "muc#roomconfig_whois") != nil {
-                Picker(String(localized: "Rooms.edit.whois", defaultValue: "Who sees addresses"), selection: binding("muc#roomconfig_whois")) {
-                    Text(String(localized: "Rooms.edit.whois.moderators", defaultValue: "Moderators")).tag("moderators")
-                    Text(String(localized: "Rooms.edit.whois.anyone", defaultValue: "Everyone")).tag("anyone")
+    private func row(for common: RoomConfigLayout.Common, in form: DataForm) -> some View {
+        let variable = common.field.variable
+        switch common.spec.kind {
+        case .toggle:
+            Toggle(isOn: flag(variable)) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(common.spec.title)
+                    if let subtitle = common.spec.subtitle {
+                        Text(subtitle)
+                            .font(SharedStyle.Fonts.body4)
+                            .foregroundStyle(SharedStyle.Colors.Text.sub)
+                    }
                 }
             }
-            flagRow("muc#roomconfig_moderatedroom", String(localized: "Rooms.edit.moderated", defaultValue: "Only people with a voice may write"), form)
-            flagRow("muc#roomconfig_allowinvites", String(localized: "Rooms.edit.allowInvites", defaultValue: "Members may invite"), form)
-            flagRow("muc#roomconfig_changesubject", String(localized: "Rooms.edit.changeSubject", defaultValue: "Members may change the topic"), form)
-            flagRow("muc#roomconfig_passwordprotectedroom", String(localized: "Rooms.edit.passwordProtected", defaultValue: "Needs a password"), form)
-            if RoomConfigForm.booleanWord(values["muc#roomconfig_passwordprotectedroom"]?.first ?? "0") == "1",
-               RoomConfigForm.value(form, "muc#roomconfig_roomsecret") != nil {
-                SecureField(String(localized: "Rooms.join.password", defaultValue: "Password"), text: binding("muc#roomconfig_roomsecret"))
+            if variable == RoomConfigLayout.passwordFlagVariable, flag(variable).wrappedValue,
+               RoomConfigForm.value(form, RoomConfigLayout.secretVariable) != nil {
+                SecureField(String(localized: "Rooms.join.password", defaultValue: "Password"), text: binding(RoomConfigLayout.secretVariable))
             }
-        } footer: {
-            if losesEncryption {
-                Text(String(localized: "Rooms.edit.encryption.message", defaultValue: "An open or anonymous group cannot be end-to-end encrypted. New messages will go out unencrypted."))
-                    .foregroundStyle(SharedStyle.Colors.Status.orange)
+
+        case .text:
+            VStack(alignment: .leading, spacing: 2) {
+                Text(common.spec.title)
+                    .font(SharedStyle.Fonts.body4)
+                    .foregroundStyle(SharedStyle.Colors.Text.sub)
+                TextField(common.spec.title, text: binding(variable), axis: .vertical)
+                    .lineLimit(1...4)
+            }
+
+        case .choice where common.field.options.isEmpty:
+            LabeledContent(common.spec.title) {
+                TextField(common.spec.title, text: binding(variable))
+                    .multilineTextAlignment(.trailing)
+                    .keyboardType(variable == "muc#roomconfig_maxusers" ? .numberPad : .default)
+            }
+
+        case .choice where variable == "muc#roomconfig_whois":
+            VStack(alignment: .leading, spacing: SharedStyle.Spacing.halfBig) {
+                Text(common.spec.title)
+                picker(common).pickerStyle(.segmented)
+            }
+
+        case .choice:
+            picker(common)
+        }
+    }
+
+    private func picker(_ common: RoomConfigLayout.Common) -> some View {
+        Picker(common.spec.title, selection: binding(common.field.variable)) {
+            ForEach(common.field.options, id: \.value) { option in
+                Text(RoomConfigLayout.optionLabel(variable: common.field.variable, option: option)).tag(option.value)
             }
         }
     }
 
-    @ViewBuilder
-    private func textRow(_ variable: String, _ title: String, _ form: DataForm) -> some View {
-        if RoomConfigForm.value(form, variable) != nil {
-            TextField(title, text: binding(variable))
-        }
-    }
-
-    @ViewBuilder
-    private func flagRow(_ variable: String, _ title: String, _ form: DataForm) -> some View {
-        if RoomConfigForm.value(form, variable) != nil {
-            Toggle(title, isOn: Binding(
-                get: { RoomConfigForm.booleanWord(values[variable]?.first ?? "0") == "1" },
-                set: { values[variable] = [$0 ? "1" : "0"] }
-            ))
-        }
+    private func flag(_ variable: String) -> Binding<Bool> {
+        Binding(
+            get: { RoomConfigForm.booleanWord(values[variable]?.first ?? "0") == "1" },
+            set: { values[variable] = [$0 ? "1" : "0"] }
+        )
     }
 
     private func binding(_ variable: String) -> Binding<String> {

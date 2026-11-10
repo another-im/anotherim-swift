@@ -220,11 +220,13 @@ struct ContactAddressQRSheet: View {
 
     let name: String
     let jid: String
+    /// What the code says; `xmpp:` and the address when not given (a group's has `?join`).
+    var uri: String?
 
     var body: some View {
         NavigationStack {
             VStack(spacing: SharedStyle.Spacing.big) {
-                if let image = QRCodeImage.make("xmpp:\(jid)") {
+                if let image = QRCodeImage.make(uri ?? "xmpp:\(jid)") {
                     Image(uiImage: image)
                         .interpolation(.none)
                         .resizable()

@@ -504,6 +504,19 @@ extension RoomViewModel {
         await api.chatReopen(owner.rawValue, jid: chatJID)
     }
 
+    /// The bookmark's autojoin (anotherim-js muc-details.ts `#autojoinRow`):
+    /// on bookmarks the group and joins it now and on every connect; off
+    /// leaves it and keeps the bookmark. The switch follows the row's next
+    /// `chatlist <Item>`.
+    func setAutojoin(_ on: Bool) async {
+        guard let api = environment.api() else { return }
+        if on {
+            await api.bookmarksJoin(owner.rawValue, jid: roomJID, nick: state.me.nick)
+        } else {
+            await api.bookmarksLeave(owner.rawValue, jid: roomJID)
+        }
+    }
+
     func setNick(_ nick: String) async {
         let trimmed = nick.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, trimmed != state.me.nick, let api = environment.api() else { return }

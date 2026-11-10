@@ -243,6 +243,9 @@ enum RoomPresentation {
         case participants
         case visitors
         case offline
+        /// The people this account blocks, whatever their rank, dimmed at the
+        /// bottom (anotherim-js state/muc-room.ts `memberSections`).
+        case ignored
     }
 
     /// One row of the member list: a present occupant, or a member who is out.
@@ -262,7 +265,8 @@ enum RoomPresentation {
         var displayName: String { nick.isEmpty ? (jid.split(separator: "@").first.map(String.init) ?? jid) : nick }
     }
 
-    static func memberSections(_ state: RoomState, query: String) -> [(section: MemberSection, rows: [MemberRow])] {
+    /// `blocked`: the bare JIDs this account blocks (XEP-0191), whose rows go under `.ignored`.
+    static func memberSections(_ state: RoomState, query: String, blocked: Set<String> = []) -> [(section: MemberSection, rows: [MemberRow])] {
         var rows: [MemberRow] = state.occupants.values.map { occupant in
             let jid = (occupant.jid ?? "").split(separator: "/", maxSplits: 1).first.map { String($0).lowercased() } ?? ""
             return MemberRow(
@@ -287,7 +291,8 @@ enum RoomPresentation {
         }
         var grouped: [MemberSection: [MemberRow]] = [:]
         for row in rows {
-            grouped[section(of: row), default: []].append(row)
+            let ignored = !row.isSelf && !row.jid.isEmpty && blocked.contains(row.jid)
+            grouped[ignored ? .ignored : section(of: row), default: []].append(row)
         }
         return MemberSection.allCases.compactMap { section in
             guard let list = grouped[section], !list.isEmpty else { return nil }

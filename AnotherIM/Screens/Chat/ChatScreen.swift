@@ -198,6 +198,9 @@ private extension ChatScreen {
                     OccupantSheet(room: room, nick: reference.nick, onMessage: { jid in
                         openOccupant = nil
                         openPrivateChat(jid)
+                    }, onMention: { nick in
+                        openOccupant = nil
+                        mention(nick)
                     })
                     .presentationDetents([.medium, .large])
                 }
@@ -485,6 +488,12 @@ private extension ChatScreen {
 
     var headerTrailing: some View {
         HStack(spacing: SharedStyle.Spacing.small) {
+            if let room = viewModel.room {
+                SharedTopBarButton(image: Image(systemName: "person.2")) {
+                    showMembers(room)
+                }
+                .accessibilityLabel(String(localized: "Rooms.members.title", defaultValue: "Members"))
+            }
             if let room = viewModel.room, room.isOnline, room.state.me.isPresent, !room.state.call.joined {
                 SharedTopBarButton(image: Image(systemName: "phone")) {
                     Task {
@@ -534,7 +543,7 @@ private extension ChatScreen {
     func roomMenu(_ room: RoomViewModel) -> some View {
         Button(String(localized: "Rooms.info.title", defaultValue: "Group info"), systemImage: "info.circle", action: showConversationInfo)
         Button(String(localized: "Rooms.members.title", defaultValue: "Members"), systemImage: "person.3") {
-            router.showScreen(.push) { _ in RoomMembersScreen(room: room) }
+            showMembers(room)
         }
         scheduledMessagesItem
         if room.state.call.joined {
@@ -869,7 +878,7 @@ private extension ChatScreen {
 
         if let room = viewModel.room {
             router.showScreen(.push) { _ in
-                RoomInfoScreen(room: room)
+                RoomInfoScreen(room: room, onMention: mention)
             }
             return
         }
@@ -928,6 +937,17 @@ private extension ChatScreen {
             }
         }
         Task { await room.rejoin() }
+    }
+
+    /// The members page (the web's People button), whose Mention lands in the field here.
+    func showMembers(_ room: RoomViewModel) {
+        isInputFocused = false
+        router.showScreen(.push) { _ in RoomMembersScreen(room: room, env: env, onMention: mention) }
+    }
+
+    func mention(_ nick: String) {
+        viewModel.mention(nick)
+        isInputFocused = true
     }
 
     func showGroupCall() {

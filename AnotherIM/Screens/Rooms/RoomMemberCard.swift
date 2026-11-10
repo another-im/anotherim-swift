@@ -1,0 +1,187 @@
+import SwiftUI
+import UIKit
+
+/// A member's card (§5.6), laid out as the contact page is: the picture
+/// with its presence dot, the nick in its colour, their role and
+/// affiliation as chips, the real JID and their status; the tiles to write
+/// to them, mention them and copy their address; then the moderation the
+/// room grants us on them (anotherim-js muc-details.ts `#occupantMenu`). A
+/// kick, a ban or a membership taken away is confirmed and may carry a reason.
+struct OccupantSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @ObservedObject var room: RoomViewModel
+    /// The occupant's nick; `""` for a member who is out (then `memberJID` names them).
+    let nick: String
+    var memberJID: String?
+    let onMessage: (BareJID) -> Void
+    /// "@nick" into the chat's field; `nil` where the card was not opened from the chat.
+    var onMention: ((String) -> Void)?
+
+    @State private var pending: PendingOccupantAction?
+    @State private var copied = false
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if let row {
+                    let items = RoomPeople.menu(for: row, in: room.state, canMention: onMention != nil)
+                    Section {
+                        VStack(spacing: SharedStyle.Spacing.big) {
+                            header(row)
+                            tiles(items)
+                        }
+                        .listRowInsets(EdgeInsets())
+                    }
+                    .listRowBackground(Color.clear)
+
+                    let actions = RoomPeople.actions(for: row, in: room.state)
+                    if !actions.isEmpty {
+                        Section {
+                            ForEach(actions, id: \.self) { action in
+                                Button(action.title, systemImage: action.systemImage, role: action.isDestructive ? .destructive : nil) {
+                                    perform(action, on: row)
+                                }
+                                .foregroundStyle(action.isDestructive ? SharedStyle.Colors.Status.red : SharedStyle.Colors.Elements.active)
+                            }
+                        }
+                    }
+                } else {
+                    Text(String(localized: "Rooms.people.gone", defaultValue: "They are no longer in this group."))
+                        .font(SharedStyle.Fonts.body3)
+                        .foregroundStyle(SharedStyle.Colors.Text.sub)
+                        .listRowBackground(Color.clear)
+                }
+            }
+            .listSectionSpacing(.compact)
+            .contentMargins(.top, SharedStyle.Spacing.halfBig, for: .scrollContent)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(String(localized: .globalOk)) { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .occupantActionConfirmation($pending, room: room) { action in
+            if action == .kick || action == .ban { dismiss() }
+        }
+    }
+
+    /// The row the members page would draw for them, so the card says what the list says.
+    private var row: RoomPresentation.MemberRow? {
+        let rows = RoomPresentation.memberSections(room.state, query: "").flatMap(\.rows)
+        if !nick.isEmpty {
+            return rows.first { $0.occupant?.nick == nick }
+        }
+        guard let memberJID = memberJID?.lowercased() else { return nil }
+        return rows.first { $0.jid == memberJID }
+    }
+
+    private func header(_ row: RoomPresentation.MemberRow) -> some View {
+        VStack(spacing: SharedStyle.Spacing.small) {
+            RoomMemberAvatar(row: row, authors: room.authors, owner: room.owner, size: .large, ring: Color(.systemGroupedBackground))
+                .padding(.bottom, SharedStyle.Spacing.small)
+            HStack(alignment: .firstTextBaseline, spacing: SharedStyle.Spacing.medium) {
+                Text(row.displayName)
+                    .font(SharedStyle.Fonts.head2semibold)
+                    .foregroundStyle(room.authors.color(forNick: row.nick) ?? SharedStyle.Colors.Text.main)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                if row.isSelf {
+                    Text(String(localized: "Rooms.people.you", defaultValue: "(you)"))
+                        .font(SharedStyle.Fonts.body2)
+                        .foregroundStyle(SharedStyle.Colors.Text.sub)
+                }
+            }
+            chips(row)
+            if !row.jid.isEmpty {
+                Text(row.jid)
+                    .font(SharedStyle.Fonts.body3)
+                    .foregroundStyle(SharedStyle.Colors.Text.sub)
+                    .textSelection(.enabled)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            let status = row.status.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !status.isEmpty {
+                Text("“\(status)”")
+                    .font(SharedStyle.Fonts.body3)
+                    .foregroundStyle(SharedStyle.Colors.Text.main)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(3)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, SharedStyle.Padding.default)
+    }
+
+    /// Their role and affiliation (muc-details.ts `#youCard`'s chips), or "Not here" for a member who is out.
+    private func chips(_ row: RoomPresentation.MemberRow) -> some View {
+        HStack(spacing: SharedStyle.Spacing.medium) {
+            if row.occupant != nil {
+                RoomChip(text: RoomPeople.roleLabel(row.role))
+            } else {
+                RoomChip(text: String(localized: "Rooms.section.offline", defaultValue: "Not here"))
+            }
+            if let affiliation = RoomPeople.affiliationLabel(row.affiliation) {
+                RoomChip(text: affiliation, tint: SharedStyle.Colors.Elements.active)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func tiles(_ items: [RoomPeople.Item]) -> some View {
+        let talk = items.filter { if case .action = $0 { return false } else { return true } }
+        if !talk.isEmpty {
+            HStack(spacing: SharedStyle.Spacing.halfBig) {
+                ForEach(talk, id: \.self) { item in
+                    Button {
+                        select(item)
+                    } label: {
+                        let label = RoomMemberMenuContent.label(item)
+                        ContactActionTileLabel(
+                            systemImage: copied && item.isCopy ? "checkmark" : label.systemImage,
+                            title: label.title
+                        )
+                    }
+                    .buttonStyle(ContactActionTileStyle())
+                }
+            }
+            .dynamicTypeSize(...DynamicTypeSize.xLarge)
+            .padding(.horizontal, SharedStyle.Padding.default)
+        }
+    }
+
+    private func select(_ item: RoomPeople.Item) {
+        switch item {
+        case .message(let jid):
+            if let peer = try? BareJID(jid) { onMessage(peer) }
+
+        case .mention(let nick):
+            onMention?(nick)
+
+        case .action:
+            break
+
+        case .copyAddress(let jid):
+            UIPasteboard.general.string = jid
+            copied = true
+        }
+    }
+
+    private func perform(_ action: OccupantAction, on row: RoomPresentation.MemberRow) {
+        let nick = row.occupant?.nick ?? ""
+        if action.isDestructive {
+            pending = PendingOccupantAction(action: action, nick: nick, jid: row.jid, name: row.displayName)
+        } else {
+            Task { await room.perform(action, nick: nick, jid: row.jid) }
+        }
+    }
+}
+
+private extension RoomPeople.Item {
+    var isCopy: Bool {
+        if case .copyAddress = self { return true }
+        return false
+    }
+}

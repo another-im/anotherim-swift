@@ -7,7 +7,8 @@ import UIKit
 /// attachment picker, the reply banner, the edit mode, and the OMEMO
 /// padlock (F2: drawn once the state is known, tap toggles, a long press
 /// opens the keys), the mic while the field is empty (VoiceRecorder.swift),
-/// and Send's menu: without sound, or scheduled (ScheduleMessageSheet.swift).
+/// the sticker picker (StickerPickerView.swift), and Send's menu: without
+/// sound, or scheduled (ScheduleMessageSheet.swift).
 struct ChatScreenInputBox: View {
     @Environment(\.isWideWindow) private var isWideWindow
     @FocusState.Binding var isFocused: Bool
@@ -38,6 +39,8 @@ struct ChatScreenInputBox: View {
     var onSchedule: (@MainActor (String, TackyMessage?, Int64, Bool) async -> Bool)?
     /// Hold-to-record; `nil` hides the mic.
     var voiceNotes: ComposerVoiceNotes?
+    /// The sticker picker's packs and its send; `nil` hides its button.
+    var stickers: ComposerStickers?
 
     @State private var editText = ""
     @State private var isSending = false
@@ -45,6 +48,7 @@ struct ChatScreenInputBox: View {
     @State private var showsAttachmentPicker = false
     @State private var selectedAttachments: [PickedAttachment] = []
     @State private var showsScheduleSheet = false
+    @State private var showsStickers = false
     @StateObject private var recorder = VoiceRecorder()
 
     var body: some View {
@@ -203,6 +207,10 @@ private extension ChatScreenInputBox {
                 }
             }
 
+            if let stickers, editingMessage == nil, !recorder.isRecording {
+                stickerButton(stickers)
+            }
+
             if encryptionEnabled == false, editingMessage == nil {
                 plaintextWarning
             }
@@ -244,6 +252,33 @@ private extension ChatScreenInputBox {
                     }
                 }
             }
+        }
+    }
+
+    /// anotherim-js's sticker button, right of the field (composer.ts): the
+    /// picker as a popover over it in the wide window, a sheet with detents
+    /// on the phone (a popover in a compact width becomes one).
+    func stickerButton(_ stickers: ComposerStickers) -> some View {
+        TextInputActionButton(
+            iconName: "face.smiling",
+            foregroundStyle: isEnabled ? SharedStyle.Colors.Elements.active : SharedStyle.Colors.Elements.inactive,
+            backgroundStyle: nil,
+            action: { showsStickers = true }
+        )
+        .disabled(!isEnabled)
+        .accessibilityLabel(String(localized: "Stickers.title", defaultValue: "Stickers"))
+        .popover(isPresented: $showsStickers, arrowEdge: .bottom) {
+            StickerPickerView(library: stickers.library) { item in
+                Task { @MainActor in await stickers.send(item) }
+            }
+            .frame(
+                minWidth: isWideWindow ? 360 : nil,
+                idealWidth: isWideWindow ? 400 : nil,
+                minHeight: isWideWindow ? 420 : nil,
+                idealHeight: isWideWindow ? 480 : nil
+            )
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
         }
     }
 
@@ -412,6 +447,13 @@ private struct TextInputActionButton: View {
         )
         .materialBackground()
     }
+}
+
+/// What the composer's sticker button needs: the account's packs, and the
+/// send of one to the open chat.
+struct ComposerStickers {
+    let library: StickerLibrary
+    let send: @MainActor (PackSticker) async -> Void
 }
 
 /// NOTIFY.md §4: a blocked contact's composer is replaced by a line and an Unblock button.

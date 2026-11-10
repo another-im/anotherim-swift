@@ -162,12 +162,25 @@ private extension ChatScreenViewMessage {
                 }
                 messageContent
             }
-            .padding(contentPadding)
-            metaRow
+            .padding(isStickerRow ? EdgeInsets() : contentPadding)
+            if !isStickerRow {
+                metaRow
+            }
         }
-        .background(bubbleBackground)
-        .clipShape(ChatMessageBubble(isOwn: isOwn))
-        .contentShape(ChatMessageBubble(isOwn: isOwn))
+        // A sticker has no bubble: its picture on the chat's ground, the
+        // time and marks on a pill of the bubble's colour over its bottom
+        // right (anotherim-js message-row.ts `.bubble--sticker`; no hover
+        // here, so the pill stays).
+        .overlay(alignment: .bottomTrailing) {
+            if isStickerRow {
+                metaRow
+                    .background(Capsule().fill(bubbleBackground).opacity(0.9))
+                    .padding(6)
+            }
+        }
+        .background(isStickerRow ? AnyShapeStyle(Color.clear) : bubbleBackground)
+        .clipShape(isStickerRow ? AnyShape(Rectangle()) : AnyShape(ChatMessageBubble(isOwn: isOwn)))
+        .contentShape(isStickerRow ? AnyShape(Rectangle()) : AnyShape(ChatMessageBubble(isOwn: isOwn)))
         .contextMenu {
             if !isSelecting {
                 menuView
@@ -269,7 +282,8 @@ private extension ChatScreenViewMessage {
                     }
                 }
             }
-            if !message.body.isEmpty {
+            // A sticker's words are its name, the picture's alt, not a body.
+            if !message.body.isEmpty && !isStickerRow {
                 // Our own bubble is the accent in Night: a mention on it in the bubble's words' colour.
                 Text(message.mentions.isEmpty ? AttributedString(message.body) : MentionText.attributed(message.body, mentions: message.mentions, tint: isOwn ? metaColor : SharedStyle.Colors.Elements.active))
                     .font(SharedStyle.Fonts.body2)
@@ -556,6 +570,11 @@ private extension ChatScreenViewMessage {
         message.isOutgoing
     }
 
+    /// A sticker (XEP-0449), drawn without a bubble.
+    var isStickerRow: Bool {
+        message.isSticker && !message.retracted && !message.attachments.isEmpty
+    }
+
     var isSelecting: Bool {
         container.config.selection != .off
     }
@@ -591,67 +610,8 @@ private extension ChatScreenViewMessage {
     }
 
     var metaPadding: EdgeInsets {
-        .init(top: 0, leading: 10, bottom: 8, trailing: 10)
-    }
-}
-
-// MARK: - Call log row
-/// A call that ended, as its history row records it (`content.type == "call"`,
-/// C19 / the JS `call-log-row`): the phrase, the duration when it connected.
-struct ChatCallLogView: View {
-    let call: TackyCallLog
-    let date: Date
-    let isOwn: Bool
-
-    var body: some View {
-        HStack(spacing: SharedStyle.Spacing.small) {
-            Image(systemName: iconName)
-                .font(SharedStyle.Fonts.body2)
-                .foregroundStyle(iconColor)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(ChatMessagePreview.callPhrase(call))
-                    .font(SharedStyle.Fonts.body3semibold)
-                    .foregroundStyle(SharedStyle.Colors.Text.main)
-                HStack(spacing: 4) {
-                    Text(ChatDateFormatting.timeOfDayFormatter.string(from: date))
-                    if call.durationMilliseconds > 0 {
-                        Text("·")
-                        Text(durationText)
-                    }
-                }
-                .font(SharedStyle.Fonts.sub1)
-                .foregroundStyle(SharedStyle.Colors.Text.sub)
-            }
-        }
-        .padding(.horizontal, SharedStyle.Padding.medium)
-        .padding(.vertical, SharedStyle.Padding.small)
-        .materialBackground(cornerRadius: SharedStyle.CornerRadius.default)
-    }
-
-    private var iconName: String {
-        if call.video { return "video.fill" }
-        switch call.state {
-        case .missed, .unanswered, .failed: return "phone.down.fill"
-        default: return isOwn ? "phone.arrow.up.right" : "phone.arrow.down.left"
-        }
-    }
-
-    private var iconColor: Color {
-        switch call.state {
-        case .missed, .failed: return SharedStyle.Colors.Status.red
-        case .unanswered, .declined: return SharedStyle.Colors.Status.orange
-        case .ended, .otherDevice: return SharedStyle.Colors.Elements.active
-        }
-    }
-
-    private var durationText: String {
-        let seconds = Int(call.durationMilliseconds / 1000)
-        let minutes = seconds / 60
-        let rest = seconds % 60
-        if minutes >= 60 {
-            return String(format: "%d:%02d:%02d", minutes / 60, minutes % 60, rest)
-        }
-        return String(format: "%d:%02d", minutes, rest)
+        if isStickerRow { return .init(top: 2, leading: 7, bottom: 2, trailing: 7) }
+        return .init(top: 0, leading: 10, bottom: 8, trailing: 10)
     }
 }
 

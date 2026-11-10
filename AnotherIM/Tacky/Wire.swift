@@ -430,9 +430,29 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
         return TackyCallInvite(content)
     }
 
+    /// A sticker row's file is marked a sticker (`kind`), so whatever draws
+    /// or fetches it treats it as one.
     var attachments: [TackyAttachment] {
         guard !retracted, let content else { return [] }
-        return content.attachments
+        guard isSticker else { return content.attachments }
+        return content.attachments.map { attachment in
+            var sticker = attachment
+            sticker.kind = "sticker"
+            return sticker
+        }
+    }
+
+    /// XEP-0449: the row is a sticker (`sticker` 1, libtacky 1.0.6), its
+    /// attachment the picture and its body the sticker's text, an emoji
+    /// most often (anotherim-js `Message.sticker`).
+    var isSticker: Bool {
+        raw["sticker"].boolValue
+    }
+
+    /// A sticker row's pack, as `stickers fetch_pack` and `import_pack` take
+    /// it (`sticker_pack_uri`, libtacky 1.0.8); `""` when it named none.
+    var stickerPackURI: String {
+        raw["sticker_pack_uri"].stringValue
     }
 
     /// A file (or album) whose words are a caption under it, set with
@@ -706,8 +726,10 @@ struct TackyAttachment: Equatable, Sendable {
     let thumb: String
     let thumbWidth: Int
     let thumbHeight: Int
-    /// `voice`, `video_note`, `sticker`, or `""`.
-    let kind: String
+    /// `voice`, `video_note`, or `""` as libtacky sends it; `sticker` when
+    /// the row is one (`TackyMessage.attachments` marks it: libtacky says so
+    /// on the message, `sticker` 1, never on the file).
+    fileprivate(set) var kind: String
     let durationMilliseconds: Int64
     let hash: String
     let localPath: String

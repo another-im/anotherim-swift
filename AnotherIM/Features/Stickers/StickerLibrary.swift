@@ -1,0 +1,197 @@
+import Combine
+import Foundation
+
+/// One account's XEP-0449 sticker packs (libtacky's `stickers` module), as
+/// anotherim-js's `Stickers` keeps them (state/stickers.ts): its own packs,
+/// which the composer's picker draws and sends from, read on first use and
+/// again on `stickers <PacksChanged>` (here or from another device) and on
+/// every sign-in; the server's public catalogue, read once on first use and
+/// again on a refresh; and the stickers it sent last (`sticker_recents.
+/// <acc>`). Importing, removing and sending go to libtacky, which answers
+/// a change with that event. A read that fails leaves the list empty and
+/// says why (`error`, `catalogueError`).
+///
+/// One per account for the app's life (`for(account:environment:)`), so
+/// the picker opens on packs already read.
+@MainActor
+final class StickerLibrary: ObservableObject {
+    /// The account's packs in import order; `nil` until the first read answers.
+    @Published private(set) var packs: [TackyTypes.StickerPack]?
+    @Published private(set) var error: String?
+    /// The server's public packs; `nil` until the first read answers.
+    @Published private(set) var catalogue: [TackyTypes.StickerPack]?
+    @Published private(set) var catalogueError: String?
+    @Published private(set) var isReadingCatalogue = false
+    /// The stickers sent last, by id, newest first.
+    @Published private(set) var recentIDs: [String] = []
+
+    let account: String
+    let pictures: StickerPictures
+    private let runtime: @MainActor @Sendable () -> XMPPRuntime?
+    private var isReading = false
+    private var readAgain = false
+    private var recentsRead = false
+    private var eventsTask: Task<Void, Never>?
+
+    init(account: String, runtime: @escaping @MainActor @Sendable () -> XMPPRuntime?) {
+        self.account = account
+        self.runtime = runtime
+        pictures = StickerPictures(account: account) { await runtime() }
+    }
+
+    // MARK: - The app's libraries
+
+    private static var libraries: [String: StickerLibrary] = [:]
+
+    /// The account's library, made and started on first use.
+    static func `for`(account: String, environment: AppEnvironment) -> StickerLibrary {
+        if let library = libraries[account] { return library }
+        let library = StickerLibrary(account: account) { [weak environment] in
+            try? environment?.xmppRuntime()
+        }
+        libraries[account] = library
+        library.start()
+        return library
+    }
+
+    // MARK: - Reading
+
+    /// Listen and read: the packs, the recents. Calling it again is free.
+    func start() {
+        guard eventsTask == nil, let runtime = runtime() else { return }
+        let account = account
+        eventsTask = Task { [weak self] in
+            let events = await runtime.events { event in
+                guard event.raw.acc == account || event.account?.rawValue == account else { return false }
+                if event.raw.module == "stickers", event.raw.name == "PacksChanged" { return true }
+                if case .connectionState(.ready) = event.kind { return true }
+                return false
+            }
+            for await event in events {
+                guard !Task.isCancelled, let self else { return }
+                // On a sign-in the list is read again only when it was read.
+                if case .connectionState = event.kind, self.packs == nil { continue }
+                await self.read()
+            }
+        }
+        Task { await read() }
+        Task { await readRecents() }
+    }
+
+    /// Read the account's packs now; a read under way is followed by one more.
+    func read() async {
+        guard !isReading else {
+            readAgain = true
+            return
+        }
+        guard let api = runtime()?.api else { return }
+        isReading = true
+        defer { isReading = false }
+        repeat {
+            readAgain = false
+            do {
+                packs = try await api.stickerPacks(account)
+                error = nil
+            } catch {
+                if packs == nil { packs = [] }
+                self.error = XMPPError.from(error).message
+            }
+        } while readAgain
+    }
+
+    /// The public packs: once, or afresh past libtacky's copy (`refresh`).
+    func readCatalogue(refresh: Bool = false) async {
+        guard !isReadingCatalogue, refresh || catalogue == nil else { return }
+        guard let api = runtime()?.api else { return }
+        isReadingCatalogue = true
+        defer { isReadingCatalogue = false }
+        do {
+            catalogue = try await api.stickerCatalogue(account, refresh: refresh)
+            catalogueError = nil
+        } catch {
+            catalogue = catalogue ?? []
+            catalogueError = XMPPError.from(error).message
+        }
+    }
+
+    private func readRecents() async {
+        guard !recentsRead, let api = runtime()?.api else { return }
+        recentsRead = true
+        let text = (try? await api.settingGet(StickerRules.recentsKey(account))) ?? ""
+        // A sticker sent meanwhile is kept before what the setting said.
+        recentIDs = recentIDs.reduce(StickerRules.recentIDs(fromSetting: text)) { list, id in
+            StickerRules.remembering(id, in: list)
+        }
+    }
+
+    // MARK: - What the screens ask
+
+    /// The recent stickers the account still holds, each with its pack.
+    var recents: [PackSticker] {
+        StickerRules.recents(recentIDs, in: packs ?? [])
+    }
+
+    /// Whether the account holds `pack`.
+    func holds(_ pack: TackyTypes.StickerPack) -> Bool {
+        StickerRules.holds(pack, ownPacks: packs)
+    }
+
+    /// The held pack under `id`, as the list has it now.
+    func pack(id: String) -> TackyTypes.StickerPack? {
+        packs?.first { $0.id == id }
+    }
+
+    /// Send a sticker to a chat or room, and keep it among the recent ones.
+    func send(_ item: PackSticker, to jid: String, at: Int64? = nil) async throws {
+        guard let api = runtime()?.api else { throw XMPPError.notRunning }
+        remember(item.sticker.id)
+        try await api.stickerSend(account, jid: jid, packID: item.pack.id, stickerID: item.sticker.id, at: at)
+    }
+
+    /// The pack at a URI, for a look before it is added.
+    func fetchPack(uri: String) async throws -> TackyTypes.StickerPack {
+        guard let api = runtime()?.api else { throw XMPPError.notRunning }
+        return try await api.stickerFetchPack(account, uri: uri)
+    }
+
+    /// A pack by its xmpp: or https: URI.
+    func importPack(uri: String) async throws {
+        guard let api = runtime()?.api else { throw XMPPError.notRunning }
+        try await api.stickerImportPack(account, uri: uri)
+        await read()
+    }
+
+    func removePack(id: String) async throws {
+        guard let api = runtime()?.api else { throw XMPPError.notRunning }
+        do {
+            try await api.stickerRemovePack(account, id: id)
+        } catch {
+            // libtacky forgets it here even when the server refused.
+            await read()
+            throw error
+        }
+        await read()
+    }
+
+    /// One sticker out of a held pack; answers the pack under its new id.
+    func removeSticker(_ sticker: TackyTypes.Sticker, from pack: TackyTypes.StickerPack) async throws -> TackyTypes.StickerPack? {
+        guard let api = runtime()?.api else { throw XMPPError.notRunning }
+        let newID = try await api.stickerRemove(account, packID: pack.id, stickerID: sticker.id)
+        await read()
+        return self.pack(id: newID.isEmpty ? pack.id : newID)
+    }
+
+    /// One picture at an https: URL into the account's own pack.
+    func save(url: String) async throws {
+        guard let api = runtime()?.api else { throw XMPPError.notRunning }
+        try await api.stickerAdd(account, url: url)
+        await read()
+    }
+
+    private func remember(_ id: String) {
+        recentIDs = StickerRules.remembering(id, in: recentIDs)
+        guard let api = runtime()?.api else { return }
+        let key = StickerRules.recentsKey(account), text = StickerRules.settingText(recentIDs: recentIDs)
+        Task { await api.settingSet(key, value: text) }
+    }
+}

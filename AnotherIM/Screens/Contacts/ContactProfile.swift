@@ -87,15 +87,21 @@ struct ContactProfileField: Equatable, Identifiable, Sendable {
     var link: URL? {
         switch kind {
         case .email:
-            return URL(string: "mailto:\(value)")
+            // The address alone: a peer's `?subject=`/`&bcc=` is not passed on.
+            let address = value.split(separator: "?", maxSplits: 1).first.map(String.init) ?? ""
+            guard address.contains("@"), let encoded = address.addingPercentEncoding(withAllowedCharacters: .urlUserAllowed.union(["@"])) else { return nil }
+            return URL(string: "mailto:\(encoded)")
 
         case .phone:
             let digits = value.filter { $0.isNumber || $0 == "+" }
             return digits.isEmpty ? nil : URL(string: "tel:\(digits)")
 
         case .website:
-            let url = URL(string: value)
-            return url?.scheme == nil ? URL(string: "https://\(value)") : url
+            // A peer's vCard: only a web page opens, never another app's scheme.
+            guard let url = URL(string: value) else { return nil }
+            let web = url.scheme == nil ? URL(string: "https://\(value)") : url
+            guard let scheme = web?.scheme?.lowercased(), scheme == "http" || scheme == "https" else { return nil }
+            return web
 
         default:
             return nil

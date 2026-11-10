@@ -42,7 +42,10 @@ struct TackyLocation: Equatable, Sendable {
             latitude = nil
             longitude = nil
         }
-        accuracy = max(0, value["accuracy"].double ?? 0)
+        // A peer's geo: URI may say u=1e30 or Inf (libtacky bounds only
+        // <geoloc/>'s); kept within its bound so no Int() of it can trap.
+        let accuracy = value["accuracy"].double ?? 0
+        self.accuracy = accuracy.isFinite && accuracy > 0 ? min(accuracy, 1e9) : 0
         name = value["name"].stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         address = value["address"].stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         text = value["text"].stringValue.trimmingCharacters(in: .whitespacesAndNewlines)

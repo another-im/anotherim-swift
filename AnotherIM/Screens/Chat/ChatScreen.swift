@@ -84,12 +84,12 @@ struct ChatScreen: View {
             mentionOverlay
         }
         .sharedTopBar(
-            title: isSelecting ? selectionTitle : viewModel.title,
-            subtitle: headerSubtitle,
-            titleAction: headerTitleAction,
             background: .material(.ultraThinMaterial),
             leading: {
                 headerLeading
+            },
+            identity: {
+                headerIdentity
             },
             trailing: {
                 if !isSelecting {
@@ -492,8 +492,22 @@ private extension ChatScreen {
         )
     }
 
+    /// The tools at the header's trailing edge (anotherim-js chat-view.ts
+    /// `.tools`): a room's people, one call button whose menu says audio or
+    /// video, and the menu. The wide window adds the padlock (`#lockButton`)
+    /// and the info panel's switch, Telegram for macOS's; the phone keeps
+    /// to three discs, the padlock a mark after the name and the bar under
+    /// the header saying what is wrong.
     var headerTrailing: some View {
-        HStack(spacing: SharedStyle.Spacing.small) {
+        HStack(spacing: isWideWindow ? 0 : SharedStyle.Spacing.small) {
+            if isWideWindow, let padlock = headerPadlock {
+                Button(action: showEncryptionDetails) {
+                    SharedTopBarButtonLabel(image: Image(systemName: padlock.systemImage), tint: padlock.tint)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(padlock.label)
+                .accessibilityIdentifier("chat.header.lock")
+            }
             if let room = viewModel.room {
                 SharedTopBarButton(image: Image(systemName: "person.2")) {
                     showMembers(room)
@@ -512,45 +526,89 @@ private extension ChatScreen {
                 .accessibilityLabel(String(localized: "Rooms.call.start", defaultValue: "Group call"))
             }
             if viewModel.canCall {
-                SharedTopBarButton(image: Image(systemName: "phone")) {
-                    viewModel.startCall(video: false)
+                // One button and a menu, on the desktop as on a phone
+                // (anotherim-js `#callButtons`, the user, 2026-10-12).
+                Menu {
+                    Button(String(localized: .contactInfoActionAudioCall), systemImage: "phone") {
+                        viewModel.startCall(video: false)
+                    }
+                    Button(String(localized: .contactInfoActionVideoCall), systemImage: "video") {
+                        viewModel.startCall(video: true)
+                    }
+                } label: {
+                    SharedTopBarButtonLabel(image: Image(systemName: "phone"))
                 }
-                .accessibilityLabel(String(localized: .contactInfoActionAudioCall))
-                SharedTopBarButton(image: Image(systemName: "video")) {
-                    viewModel.startCall(video: true)
-                }
-                .accessibilityLabel(String(localized: .contactInfoActionVideoCall))
+                .menuStyle(.button)
+                .buttonStyle(.plain)
+                .accessibilityLabel(String(localized: "Chat.call", defaultValue: "Call"))
+                .accessibilityIdentifier("chat.header.call")
             }
-
             if isWideWindow {
-                // Telegram for macOS's header: the info panel's switch and a
-                // menu, no picture.
-                SharedTopBarButton(image: Image(systemName: "sidebar.right")) {
+                SharedTopBarButton(image: Image(systemName: "sidebar.right"), isOn: isInfoPanelOpen) {
                     showConversationInfo()
                 }
                 .accessibilityLabel(String(localized: "Chat.info.toggle", defaultValue: "Info"))
-                Menu {
-                    headerMenu
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .font(SharedStyle.Fonts.icon)
-                        .foregroundStyle(SharedStyle.Colors.Elements.active)
-                        .frame(width: SharedStyle.TopBar.actionsHeight, height: SharedStyle.TopBar.actionsHeight)
-                        .contentShape(Rectangle())
-                }
-                .accessibilityLabel(String(localized: "Chat.menu", defaultValue: "More"))
-            } else {
-                Menu {
-                    headerMenu
-                } label: {
-                    SharedAvatarView(
-                        iconType: env.avatars.iconType(for: viewModel.peer, account: viewModel.owner),
-                        iconSize: .medium,
-                        letterSource: viewModel.isSelfChat ? nil : viewModel.title
-                    )
-                }
+                .accessibilityAddTraits(isInfoPanelOpen ? .isSelected : [])
+                .accessibilityIdentifier("chat.header.infoPanel")
+            }
+            Menu {
+                headerMenu
+            } label: {
+                SharedTopBarButtonLabel(image: Image(systemName: "ellipsis"))
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .accessibilityLabel(String(localized: "Chat.menu", defaultValue: "More"))
+            .accessibilityIdentifier("chat.header.menu")
+        }
+    }
+
+    /// The picture, the name and the line under it, as one button to the
+    /// chat's info; in selection mode the count alone.
+    @ViewBuilder
+    var headerIdentity: some View {
+        if isSelecting {
+            Text(selectionTitle)
+                .font(SharedStyle.Fonts.title1)
+                .foregroundStyle(SharedStyle.Colors.Text.main)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            ChatHeaderIdentity(
+                name: viewModel.title,
+                line: headerLine,
+                isEncrypted: !isWideWindow && headerPadlock == .encrypted,
+                infoLabel: viewModel.room != nil
+                    ? String(localized: "Rooms.info.title", defaultValue: "Group info")
+                    : String(localized: .contactInfoTitle),
+                action: showConversationInfo
+            ) {
+                SharedAvatarView(
+                    iconType: env.avatars.iconType(for: viewModel.peer, account: viewModel.owner),
+                    iconSize: .small,
+                    letterSource: viewModel.isSelfChat ? nil : viewModel.title
+                )
             }
         }
+    }
+
+    var headerLine: ChatHeaderLine {
+        if let room = viewModel.room {
+            return .room(subtitle: room.subtitle, typists: room.state.typingNicks(now: room.now))
+        }
+        let presence = viewModel.peerPresence
+        return .contact(presence: presence.line, isTyping: presence.isTyping, isBlocked: viewModel.isBlocked)
+    }
+
+    var headerPadlock: ChatHeaderPadlock? {
+        viewModel.room != nil
+            ? ChatHeaderPadlock(roomSwitch: viewModel.encryptionSwitch)
+            : ChatHeaderPadlock(security: viewModel.securityState)
+    }
+
+    /// The wide window's info panel is open beside this chat: its switch wears the accent.
+    var isInfoPanelOpen: Bool {
+        isChatPaneRoot && infoPaneFits && chatPane?.isInfoOpen == true
     }
 
     /// The chat header's menu: the same Mute / Unmute entries as the row's (NOTIFY.md §2).
@@ -833,16 +891,6 @@ private extension ChatScreen {
         } else {
             router.dismissScreen()
         }
-    }
-
-    /// The title opens the chat's info, except in selection mode.
-    var headerTitleAction: (() -> Void)? {
-        if isSelecting { return nil }
-        return { showConversationInfo() }
-    }
-
-    var headerSubtitle: String? {
-        isSelecting ? nil : viewModel.room?.subtitle ?? viewModel.subtitle
     }
 
     /// Back (none at the root of the wide window's pane), or in selection

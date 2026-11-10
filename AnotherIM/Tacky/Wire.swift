@@ -205,10 +205,17 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
     /// (muted, a mention still alerts: a room's default) or `none`.
     let notify: String
     let raw: JSONValue
+    /// Which reading of the wire this is: a copy of the same one has the
+    /// same, and every field is a `let`, so equal revisions are equal rows
+    /// without a field compared (`==`, as `TackyMessage`'s).
+    private let revision: UInt64
 
     var id: String { jid }
 
+    private static let revisions = Atomic<UInt64>(0)
+
     init(_ value: JSONValue) {
+        revision = Self.revisions.add(1, ordering: .relaxed).newValue
         jid = value["jid"].stringValue
         name = value["name"].stringValue
         groupchat = value["groupchat"].boolValue
@@ -238,6 +245,17 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
         closed = value["closed"].boolValue
         notify = value["notify"].stringValue
         raw = value
+    }
+
+    /// Every field is read from `raw`, so two rows with equal `raw` are
+    /// equal. The chat list compares its rows after every burst: the rows
+    /// it still holds as they were read are equal at once, a changed one
+    /// mostly differs in its stamp or count, and only a row read again
+    /// unchanged walks its whole `raw`.
+    static func == (lhs: ChatEntry, rhs: ChatEntry) -> Bool {
+        if lhs.revision == rhs.revision { return true }
+        return lhs.jid == rhs.jid && lhs.lastActivity == rhs.lastActivity && lhs.unread == rhs.unread
+            && lhs.name == rhs.name && lhs.raw == rhs.raw
     }
 
     /// A XEP-0045 room's row (its `jid` ends in `?join`).

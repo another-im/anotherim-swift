@@ -117,6 +117,11 @@ final class ChatViewModel: ObservableObject {
     private var generation: UInt64 = 0
     private var failed: Set<HistoryDirection> = []
     private var catchupBusy = false
+    /// The read ticks (a `Status` of `remote_status` alone) that came during
+    /// a catch-up bracket, by row stamp, applied in one redraw when it
+    /// closes (web's history.ts `#heldTicks`): a catch-up's flood of
+    /// receipts redrew the open chat once per tick.
+    private var heldTicks: [Int64: String] = [:]
     /// The `fresh` read's limit, and the rows that landed live while it was
     /// out: the read may have been answered before them.
     private var freshLimit = 0
@@ -466,6 +471,7 @@ final class ChatViewModel: ObservableObject {
         messages = []
         atTail = true
         catchupBusy = false
+        heldTicks.removeAll()
         olderExhausted = false
         historyError = nil
         rebuildItems()
@@ -871,6 +877,35 @@ final class ChatViewModel: ObservableObject {
         let before = messages.count
         messages.removeAll { !$0.rowID.isEmpty && ids.contains($0.rowID) }
         if messages.count != before { rebuildItems() }
+    }
+
+    /// A read tick alone during a catch-up is held (`heldTicks`); any other
+    /// status goes at once, and a newer tick wins over one held.
+    private func holdsTick(_ timestamp: Int64, _ remoteStatus: String?, alone: Bool) -> Bool {
+        guard let remoteStatus else { return false }
+        if catchupBusy, alone {
+            heldTicks[timestamp] = remoteStatus
+            return true
+        }
+        heldTicks[timestamp] = nil
+        return false
+    }
+
+    /// The ticks held through a catch-up (`heldTicks`), in one redraw.
+    private func releaseTicks() {
+        guard !heldTicks.isEmpty else { return }
+        let held = heldTicks
+        heldTicks.removeAll()
+        var rows = messages
+        var changed = false
+        for (index, message) in rows.enumerated() {
+            guard let remote = held[message.timestamp], message.remoteStatus != remote else { continue }
+            rows[index] = message.patched { $0["remote_status"] = .string(remote) }
+            changed = true
+        }
+        guard changed else { return }
+        messages = rows
+        rebuildItems()
     }
 
     private func patchRow(_ timestamp: Int64, _ mutate: (inout [String: JSONValue]) -> Void) {
@@ -1665,6 +1700,8 @@ final class ChatViewModel: ObservableObject {
         {
             applyEntry(row)
             if !isGroupChat { peerPresence.apply(row) }
+            // The name it carries, as a `chatlist Item` gives it.
+            if !isGroupChat, !isSelfChat, let name = normalized(row.name) { peerDisplayName = name }
         } else if !isGroupChat, !isSelfChat, let roster = try? await api.rosterGet(owner.rawValue) {
             let item = roster.first { $0.jid.lowercased() == chatJID }
             rosterStanding = .init(subscription: item?.subscription ?? "none", ask: item?.ask ?? "")
@@ -1689,14 +1726,14 @@ final class ChatViewModel: ObservableObject {
 
     // MARK: - Names
 
+    /// The row's name (it carries the roster name and the nick a person
+    /// publishes or carried: `nick get` is a subset of it, and a changed
+    /// nick re-sends the row); for a stranger the row names nothing, their
+    /// card once per screen while online.
     private func refreshPeerDisplayName() async {
         guard !isSelfChat, !isGroupChat, let api = try? appEnv.api() else { return }
         if let name = normalized(entry?.name) {
             peerDisplayName = name
-            return
-        }
-        if let nick = try? await api.nickGet(owner.rawValue, jid: chatJID), let value = normalized(nick) {
-            peerDisplayName = value
             return
         }
         if isOnline, !vcardFetchRequested {
@@ -1731,8 +1768,12 @@ final class ChatViewModel: ObservableObject {
         guard event.account == owner else { return false }
         let ours = { (jid: String) in RoomAddress.sameChat(jid, chatJID) }
         switch event.kind {
-        case .connectionState, .blockingChanged, .vcardUpdate, .rosterChanged:
+        case .connectionState, .blockingChanged:
             return true
+
+        case .rosterChanged(let action, let jid):
+            // A roster read whole; a push re-sends the chat's row itself.
+            return action == "clear" || jid.isEmpty
 
         case .messageCatchupStarted(let jid), .messageCatchupDone(let jid, _), .messageCleared(let jid):
             return jid.isEmpty || ours(jid)
@@ -1743,7 +1784,7 @@ final class ChatViewModel: ObservableObject {
         case .messageStatus(let jid, _, _, _, _, _, _), .messageReactions(let jid, _, _), .messageConfirmed(let jid, _, _, _), .messageRetracted(let jid, _, _, _):
             return ours(jid)
 
-        case .messageChatState(let jid, _, _), .messageOwnRead(let jid, _), .chatListRemove(let jid), .draft(let jid, _, _), .nickChanged(let jid):
+        case .messageChatState(let jid, _, _), .messageOwnRead(let jid, _), .chatListRemove(let jid), .draft(let jid, _, _):
             return ours(jid)
 
         case .omemoEnabled(let jid, _), .omemoTrustList(let jid, _), .omemoTrustChanged(let jid, _), .omemoFingerprintChanged(let jid, _, _):
@@ -1781,8 +1822,8 @@ final class ChatViewModel: ObservableObject {
             peerPresence.setConnected(isOnline)
             if case .ready = state {
                 // A reconnect retries the failed directions, never reloads.
+                // The block list comes as `blocking Changed` of itself.
                 retry()
-                await refreshBlocking()
                 await refreshOMEMO()
                 if !wasOnline { await refreshPeerDisplayName() }
             }
@@ -1794,6 +1835,7 @@ final class ChatViewModel: ObservableObject {
 
         case .messageCatchupDone(let jid, _):
             if jid.isEmpty || isThisChat(jid) {
+                releaseTicks()
                 catchupBusy = false
                 reconcile()
             }
@@ -1825,7 +1867,8 @@ final class ChatViewModel: ObservableObject {
             removeRows(ids: Set(ids))
 
         case .messageStatus(let jid, let timestamp, let serverStatus, let remoteStatus, let failReason, let encryption, let error):
-            guard isThisChat(jid) else { return }
+            guard isThisChat(jid), !holdsTick(timestamp, remoteStatus, alone: [serverStatus, failReason, encryption, error].allSatisfy { $0 == nil })
+            else { return }
             // Every key the event carries wins, including an empty one.
             patchRow(timestamp) { fields in
                 if let serverStatus { fields["server_status"] = .string(serverStatus) }
@@ -1917,14 +1960,11 @@ final class ChatViewModel: ObservableObject {
             guard isThisChat(jid), supportsOMEMO else { return }
             await refreshOMEMO()
 
-        case .nickChanged(let jid) where isThisChat(jid):
-            await refreshPeerDisplayName()
-
-        case .vcardUpdate, .rosterChanged:
-            // A roster push re-sends the chat's row (chatlist <Item>); a
-            // roster read whole (`clear`) only says the list changed: read it.
-            if case .rosterChanged(let action, let jid) = event.kind, action == "clear" || jid.isEmpty { await rereadEntry() }
-            await refreshPeerDisplayName()
+        case .rosterChanged(let action, let jid) where action == "clear" || jid.isEmpty:
+            // A roster push re-sends the chat's row (chatlist <Item>), and a
+            // changed nick does too, its name with it; a roster read whole
+            // (`clear`) only says the list changed: read it.
+            await rereadEntry()
 
         case .presenceChanged, .presenceOwn, .statusChanged:
             peerPresence.handle(event)

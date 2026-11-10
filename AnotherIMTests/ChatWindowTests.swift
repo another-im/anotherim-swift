@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import XCTest
 @testable import AnotherIM
@@ -145,6 +146,36 @@ final class ChatWindowTests: XCTestCase {
 
         transport.emit("message", "New", ["acc": "me@example.org", "jid": "ann@example.org", "message": row(base + 40 * hour)])
         await waitUntil { await MainActor.run { model.messages.count == 11 } }
+        XCTAssertEqual(model.items, ChatScreenLayout.buildItems(model.messages))
+        model.stop()
+    }
+
+    // web's history.ts `#heldTicks`: the read ticks of a catch-up land in
+    // one redraw when the bracket closes; any other status at once.
+    func testReadTicksWaitForTheCatchupToClose() async throws {
+        let all = (0 ..< 10).map { row(base + Int64($0) * hour, outgoing: true) }
+        let (model, transport) = try await makeModel { _ in all }
+        await waitUntil { await MainActor.run { model.messages.count == 10 } }
+        let status = { (index: Int64, fields: TackyArgs) in
+            var args: TackyArgs = ["acc": "me@example.org", "jid": "ann@example.org", "timestamp": .number(Double(self.base + index * self.hour))]
+            args.merge(fields) { _, new in new }
+            transport.emit("message", "Status", args)
+        }
+        transport.emit("message", "CatchupStarted", ["acc": "me@example.org", "jid": ""])
+        for index: Int64 in 2 ..< 8 {
+            status(index, ["remote_status": "read"])
+        }
+        status(9, ["server_status": "delivered"])
+        await waitUntil { await MainActor.run { model.messages[9].serverStatus == "delivered" } }
+        XCTAssertTrue(model.messages.allSatisfy { $0.remoteStatus.isEmpty }, "the ticks are held")
+
+        var publishes = 0
+        let subscription = model.$items.dropFirst().sink { _ in publishes += 1 }
+        defer { subscription.cancel() }
+        transport.emit("message", "CatchupDone", ["acc": "me@example.org", "jid": "", "count": 0])
+        await waitUntil { await MainActor.run { model.messages[2].remoteStatus == "read" } }
+        XCTAssertEqual(model.messages.filter { $0.remoteStatus == "read" }.count, 6)
+        XCTAssertEqual(publishes, 1, "in one redraw")
         XCTAssertEqual(model.items, ChatScreenLayout.buildItems(model.messages))
         model.stop()
     }

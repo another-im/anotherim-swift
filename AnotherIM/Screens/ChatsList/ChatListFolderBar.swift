@@ -66,7 +66,8 @@ struct ChatListFolderBar: View {
 /// One message the search found: the chat's avatar and name, when it was
 /// said, and the line with the words searched for in bold.
 struct ChatListMessageHitRow: View {
-    @ObservedObject var avatars: AvatarService
+    /// Not observed: the picture observes its own pair (`PeerAvatarView`).
+    let avatars: AvatarService
     let hit: ChatListMessageHit
     let chatName: String
     let isRoom: Bool
@@ -80,11 +81,11 @@ struct ChatListMessageHitRow: View {
     var body: some View {
         Button(action: onOpen) {
             HStack(spacing: SharedStyle.Spacing.default) {
-                SharedAvatarView(
-                    iconType: peer.map { avatars.iconType(for: $0, account: hit.owner) } ?? .none,
-                    iconSize: .medium,
-                    letterSource: chatName
-                )
+                if let peer {
+                    PeerAvatarView(avatars: avatars, jid: peer, account: hit.owner, iconSize: .medium, letterSource: chatName)
+                } else {
+                    SharedAvatarView(iconType: .none, iconSize: .medium, letterSource: chatName)
+                }
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 6) {
                         Text(chatName)
@@ -113,11 +114,6 @@ struct ChatListMessageHitRow: View {
             Rectangle()
                 .frame(height: 1)
                 .foregroundStyle(SharedStyle.Colors.Background.dark)
-        }
-        .task {
-            if let peer {
-                await avatars.request(peer, account: hit.owner)
-            }
         }
     }
 

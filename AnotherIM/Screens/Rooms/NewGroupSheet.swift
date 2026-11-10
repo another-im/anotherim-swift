@@ -324,7 +324,13 @@ struct NewGroupSheet: View {
             avatar: avatar,
             invitees: Array(invitees).sorted()
         )
-        let creator = RoomCreator(api: api, events: { await runtime.events() })
+        // The creator waits for its room's `muc Created` alone.
+        let creator = RoomCreator(api: api, events: {
+            await runtime.events { event in
+                if case .room(.created) = event.kind { return true }
+                return false
+            }
+        })
         progress = .findingService
         let steps = self.steps
         Task {

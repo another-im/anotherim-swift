@@ -148,6 +148,8 @@ struct ChatsListScreen: View {
                             Task { await viewModel.declineRoomInvite(item) }
                         }
                     )
+                    // Drawn again only when what it draws changed (`ChatListRow.==`).
+                    .equatable()
                 }
             }
             if !viewModel.messageHits.isEmpty {

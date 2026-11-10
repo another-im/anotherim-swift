@@ -85,7 +85,14 @@ final class AddContactViewModel: ObservableObject {
                     throw XMPPError.offline
                 }
                 // Open the stream before the write so its outcome cannot slip by.
-                let events = await runtime.events()
+                let owner = ownerCredentials
+                let events = await runtime.events { event in
+                    guard event.account == owner else { return false }
+                    switch event.kind {
+                    case .rosterChanged, .backendError, .authError, .connError, .disconnected: return true
+                    default: return false
+                    }
+                }
                 await runtime.api.rosterAdd(
                     ownerCredentials.rawValue,
                     jid: contactJID.rawValue,

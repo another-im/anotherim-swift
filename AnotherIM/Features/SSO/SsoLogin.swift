@@ -68,7 +68,7 @@ enum SsoStage: String, Equatable, Sendable {
 final class SsoLogin: ObservableObject {
     /// A constant, so readable off the main actor (TokenRequest's default).
     nonisolated static let clientId = "another-im-qt"
-    static let brokerSettingKey = "sso_broker_url"
+    nonisolated static let brokerSettingKey = "sso_broker_url"
     /// The example deployment's broker, unless the build names another one
     /// (`SSO_BROKER_URL` in Info.plist, set through project.yml's
     /// `info.properties`).
@@ -195,7 +195,11 @@ final class SsoLogin: ObservableObject {
     private func startEventsIfNeeded() {
         guard eventsTask == nil, let runtime = try? env.xmppRuntime() else { return }
         eventsTask = Task { [weak self] in
-            let events = await runtime.events()
+            // The broker's setting alone: nothing else wakes the sign-in.
+            let events = await runtime.events { event in
+                if case .settingChanged(let key, _) = event.kind { return key == SsoLogin.brokerSettingKey }
+                return false
+            }
             for await event in events {
                 guard !Task.isCancelled else { return }
                 if case .settingChanged(let key, let value) = event.kind, key == SsoLogin.brokerSettingKey {

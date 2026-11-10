@@ -126,7 +126,7 @@ final class CallsModel: ObservableObject {
     func start() {
         guard runtimeTask == nil else { return }
         runtimeTask = Task { [weak self, runtime] in
-            let events = await runtime.events()
+            let events = await runtime.events(where: CallsModel.wants)
             for await event in events {
                 guard !Task.isCancelled else { return }
                 await self?.handle(event)
@@ -439,6 +439,20 @@ extension CallsModel {
 }
 
 // MARK: - The backend's events
+extension CallsModel {
+    /// The kinds `handle(_: XMPPEvent)` acts on, picked on the runtime: a
+    /// catch-up's thousands of other events never wake the calls.
+    nonisolated static func wants(_ event: XMPPEvent) -> Bool {
+        switch event.kind {
+        case .call, .groupCall, .mediaHostCommand, .connectionState(.ready):
+            return true
+
+        default:
+            return false
+        }
+    }
+}
+
 private extension CallsModel {
     func handle(_ event: XMPPEvent) async {
         switch event.kind {

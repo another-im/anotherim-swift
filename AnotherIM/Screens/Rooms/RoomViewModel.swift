@@ -214,7 +214,9 @@ final class RoomViewModel: ObservableObject {
         adoptDestroyed()
         guard let runtime = environment.runtime() else { return }
         isOnline = await runtime.state(for: owner).permitsOnlineActions
-        let events = await runtime.events()
+        let owner = owner
+        let room = room.rawValue
+        let events = await runtime.events { RoomViewModel.wants($0, owner: owner, room: room) }
         eventsTask = Task { [weak self] in
             for await event in events {
                 guard !Task.isCancelled else { return }
@@ -333,6 +335,35 @@ final class RoomViewModel: ObservableObject {
     }
 
     // MARK: Events
+
+    /// The kinds `handle` acts on, picked on the runtime: this room's, the
+    /// group calls and the connection. A catch-up's traffic of every other
+    /// chat never wakes the room's screens.
+    nonisolated static func wants(_ event: XMPPEvent, owner: BareJID, room: String) -> Bool {
+        guard event.account == owner else { return false }
+        switch event.kind {
+        case .room(let roomEvent):
+            return roomEvent.room == room
+
+        case .groupCall, .connectionState:
+            return true
+
+        case .chatListItem(let row):
+            return RoomAddress.sameChat(row.jid, RoomAddress.chat(room))
+
+        case .chatListRemove(let jid):
+            return RoomAddress.sameChat(jid, RoomAddress.chat(room))
+
+        case .messageChatState(let jid, _, _), .authorChanged(let jid, _):
+            return RoomAddress.room(jid) == room
+
+        case .captchaChallenge(let challenge):
+            return RoomAddress.room(challenge.from) == room
+
+        default:
+            return false
+        }
+    }
 
     private func handle(_ event: XMPPEvent) async {
         guard event.account == owner else { return }

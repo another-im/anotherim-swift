@@ -311,6 +311,20 @@ final class TackyBackendTests: XCTestCase {
         XCTAssertTrue(line.contains("ann@example.org"))
     }
 
+    // The TURN scan runs only where credentials can be, and a long frame is cut.
+    func testOnlyACallsEventsAreScannedAndALongFrameIsCut() {
+        let turn = #"["event","media","HostCommand",{"iceServers":["turn:u:p@198.51.100.4"]}]"#
+        XCTAssertFalse(TackyBackend.loggableEvent(module: "media", raw: turn).contains("u:p@"))
+        XCTAssertFalse(TackyBackend.loggableEvent(module: "calls", raw: turn).contains("u:p@"))
+        let chat = #"["event","chatlist","Item",{"item":{"name":"turn:me@example.org"}}]"#
+        XCTAssertEqual(TackyBackend.loggableEvent(module: "chatlist", raw: chat), chat)
+
+        let long = String(repeating: "x", count: TackyBackend.loggedFrameLimit * 3)
+        let cut = TackyBackend.loggableEvent(module: "message", raw: long)
+        XCTAssertLessThan(cut.utf8.count, TackyBackend.loggedFrameLimit + 40)
+        XCTAssertTrue(cut.hasSuffix("(\(long.utf8.count) bytes)"))
+    }
+
     // BUG_84: a call's createPeer put the TURN login and password in every
     // diagnostics export.
     func testTheLoggedEventHidesTurnCredentials() {
@@ -320,5 +334,54 @@ final class TackyBackendTests: XCTestCase {
         XCTAssertFalse(line.contains("clfnJUO2"))
         XCTAssertTrue(line.contains(#""turn:<redacted>@198.51.100.4:5478?transport=udp""#))
         XCTAssertTrue(line.contains(#""stun:198.51.100.4:5478""#))
+    }
+}
+
+// MARK: - Shared requests
+
+extension TackyBackendTests {
+    // web's api.ts `chatList`: a shared request still unanswered answers
+    // whoever asks the same meanwhile; once answered, the next one is sent.
+    func testASharedRequestOutAnswersEveryoneWhoAsksMeanwhile() async throws {
+        let (backend, transport) = try await makeBackend()
+        let first = Task { try await backend.exchange("chatlist", "get", ["acc": "a@b"], sharedAs: "list a@b") }
+        await waitUntil { transport.sent.count == 1 }
+        let second = Task { try await backend.exchange("chatlist", "get", ["acc": "a@b"], sharedAs: "list a@b") }
+        let other = Task { try await backend.exchange("chatlist", "get", ["acc": "c@d"], sharedAs: "list c@d") }
+        await waitUntil { transport.sent.count == 2 }
+        await settle()
+        XCTAssertEqual(transport.sent.count, 2, "the same key is not sent twice")
+
+        transport.answer(1, ["row"])
+        transport.answer(2, ["other"])
+        let firstReply = try await first.value
+        let secondReply = try await second.value
+        let otherReply = try await other.value
+        XCTAssertEqual(firstReply.reply, ["row"])
+        XCTAssertEqual(secondReply.reply, ["row"])
+        XCTAssertEqual(firstReply.token, secondReply.token, "one answer, named by its token")
+        XCTAssertEqual(otherReply.reply, ["other"])
+
+        let third = Task { try await backend.exchange("chatlist", "get", ["acc": "a@b"], sharedAs: "list a@b") }
+        await waitUntil { transport.sent.count == 3 }
+        transport.answer(3, ["new"])
+        let thirdReply = try await third.value
+        XCTAssertEqual(thirdReply.reply, ["new"])
+    }
+
+    func testOneSharerGivingUpLeavesTheRequestForTheOthers() async throws {
+        let (backend, transport) = try await makeBackend()
+        let first = Task { try await backend.request("chatlist", "get", sharedAs: "list") }
+        await waitUntil { transport.sent.count == 1 }
+        let second = Task { try await backend.request("chatlist", "get", sharedAs: "list") }
+        await settle()
+        first.cancel()
+        do {
+            _ = try await first.value
+            XCTFail("the cancelled caller is answered with its cancellation")
+        } catch is CancellationError {}
+        transport.answer(1, "rows")
+        let reply = try await second.value
+        XCTAssertEqual(reply, "rows")
     }
 }

@@ -528,7 +528,17 @@ extension TackyAPI {
 
 extension TackyAPI {
     func chatList(_ acc: String) async throws -> [ChatEntry] {
-        try await backend.request(TackyWire.Chatlist.get(acc: acc)).arrayValue.map(ChatEntry.init)
+        try await chatListRead(acc).rows
+    }
+
+    /// `chatlist get`, shared by whoever asks for the same account while it
+    /// is out (web's `api.ts` `chatList`): the list, a chat screen and the
+    /// pin mirror each read it on a `chatlist Changed`, and a connect brings
+    /// several of those. `read` names the answer: two equal ones are one.
+    func chatListRead(_ acc: String) async throws -> (read: Int, rows: [ChatEntry]) {
+        let frame = TackyWire.Chatlist.get(acc: acc)
+        let answer = try await backend.exchange(frame.module, frame.method, frame.args, sharedAs: "chatlist get \(acc)")
+        return (answer.token, answer.reply.arrayValue.map(ChatEntry.init))
     }
 
     /// Mark a chat unread, or take the mark away (libtacky 1.2.5): the row

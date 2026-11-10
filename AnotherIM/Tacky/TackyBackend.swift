@@ -82,15 +82,20 @@ actor TackyBackend {
     private var deadReason: String?
     private var nextToken = 1
     private var pending: [Int: PendingRequest] = [:]
+    /// The token of the last request sent under each sharing key (`request(sharedAs:)`).
+    private var sharedTokens: [String: Int] = [:]
     private var subscribers: [UUID: AsyncStream<TackyEvent>.Continuation] = [:]
     private var pumpTask: Task<Void, Never>?
     private var pumpContinuation: AsyncStream<String>.Continuation?
 
+    /// A request out, and everyone waiting for its reply: its sender, and
+    /// whoever asked the same meanwhile (`request(sharedAs:)`).
     private struct PendingRequest {
         let module: String
         let method: String
-        let continuation: CheckedContinuation<JSONValue, any Error>
+        var waiters: [UUID: CheckedContinuation<JSONValue, any Error>]
         let timeoutTask: Task<Void, Never>
+        let sharedKey: String?
     }
 
     init(transport: any TackyTransport, logger: AppLogger) {
@@ -141,20 +146,58 @@ actor TackyBackend {
     // MARK: Sending
 
     /// `["module","method",{args},token]`: one reply, or an error.
+    ///
+    /// With `sharedAs`, a request asked again under the same key while its
+    /// reply has not been read is not sent again: the second caller waits
+    /// for the first one's reply (web's `api.ts` `chatList`, whose read was
+    /// sent up to seven times per account on a connect). Sharing is exact:
+    /// frames are read here in the backend's order, so a reply not read yet
+    /// is computed after every event already read -- the one that moved
+    /// the second caller to ask included. One caller giving up (its task
+    /// cancelled) leaves the request out for the others.
     func request(
         _ module: String,
         _ method: String,
         _ args: TackyArgs = [:],
-        timeout: Duration = TackyBackend.defaultTimeout
+        timeout: Duration = TackyBackend.defaultTimeout,
+        sharedAs key: String? = nil
     ) async throws -> JSONValue {
+        try await exchange(module, method, args, timeout: timeout, sharedAs: key).reply
+    }
+
+    /// `request`, with the token the reply came under: two callers holding
+    /// the same token were handed the same reply (a shared one).
+    func exchange(
+        _ module: String,
+        _ method: String,
+        _ args: TackyArgs = [:],
+        timeout: Duration = TackyBackend.defaultTimeout,
+        sharedAs key: String? = nil
+    ) async throws -> (token: Int, reply: JSONValue) {
         guard running else { throw TackyError.notRunning }
         if let deadReason { throw TackyError.dead(deadReason) }
+        let waiter = UUID()
+        if let key, let token = sharedTokens[key], pending[token] != nil {
+            let reply: JSONValue = try await withTaskCancellationHandler {
+                try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<JSONValue, any Error>) in
+                    guard pending[token] != nil else {
+                        // Answered in between: never the case on one actor, but never a hang either.
+                        continuation.resume(throwing: TackyError.badReply("\(module) \(method) answered while joined"))
+                        return
+                    }
+                    pending[token]?.waiters[waiter] = continuation
+                }
+            } onCancel: {
+                Task { await self.cancel(token, waiter: waiter) }
+            }
+            return (token, reply)
+        }
         let token = nextToken
         nextToken += 1
         let frame = JSONValue.array([.string(module), .string(method), .object(args), .number(Double(token))]).serialized()
         logRequest("request", module, method, args, token: token)
-        return try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { continuation in
+        let reply: JSONValue = try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<JSONValue, any Error>) in
                 let timeoutTask = Task { [weak self] in
                     try? await Task.sleep(for: timeout)
                     guard !Task.isCancelled else { return }
@@ -163,14 +206,19 @@ actor TackyBackend {
                 pending[token] = PendingRequest(
                     module: module,
                     method: method,
-                    continuation: continuation,
-                    timeoutTask: timeoutTask
+                    waiters: [waiter: continuation],
+                    timeoutTask: timeoutTask,
+                    sharedKey: key
                 )
+                if let key {
+                    sharedTokens[key] = token
+                }
                 transport.send(frame)
             }
         } onCancel: {
-            Task { await self.cancel(token) }
+            Task { await self.cancel(token, waiter: waiter) }
         }
+        return (token, reply)
     }
 
     /// `["module","method",{args}]`: no reply ever comes.
@@ -186,7 +234,7 @@ actor TackyBackend {
     private func logRequest(_ kind: String, _ module: String, _ method: String, _ args: TackyArgs, token: Int?) {
         guard logger.isEnabled(.trace) else { return }
         if AppLogger.logsFrames {
-            logger.log("[tacky]", .trace, kind, ["frame": Self.loggable(module, method, args, token: token)])
+            logger.log("[tacky]", .trace, kind, ["frame": Self.capped(Self.loggable(module, method, args, token: token))])
         } else {
             logger.log("[tacky]", .trace, kind, ["method": "\(module) \(method)", "token": token.map(String.init) ?? "-"])
         }
@@ -298,6 +346,29 @@ actor TackyBackend {
         text.replacingOccurrences(of: #"(turns?:)[^@"\s]*@"#, with: "$1<redacted>@", options: .regularExpression)
     }
 
+    /// The modules whose events can carry a TURN server's credentials: a
+    /// call's `MediaOpen` (`ice_servers`) and `media HostCommand`
+    /// (`createPeer`'s `iceServers`), a group call's peers the same way.
+    /// Every other frame is logged without the scan: run over each of a
+    /// catch-up's thousands of frames, it was the costliest part of the log.
+    static let turnModules: Set<String> = ["calls", "media", "groupcall"]
+
+    /// How much of a frame the log keeps: a chat list row with its last
+    /// message, a history page or a picture's bytes are cut, with their length said.
+    static let loggedFrameLimit = 4096
+
+    /// An event as the log has it: TURN credentials dropped where they can
+    /// be (`turnModules`), cut at `loggedFrameLimit`.
+    static func loggableEvent(module: String, raw: String) -> String {
+        capped(turnModules.contains(module) ? withoutTurnCredentials(raw) : raw)
+    }
+
+    static func capped(_ text: String) -> String {
+        let size = text.utf8.count
+        guard size > loggedFrameLimit else { return text }
+        return String(text.prefix(loggedFrameLimit)) + "… (\(size) bytes)"
+    }
+
     private func handle(_ event: TackyEvent, raw: String) {
         if event.module == "backend", event.name == "Dead" {
             let reason = event.args["error"].stringValue
@@ -307,7 +378,7 @@ actor TackyBackend {
         } else if event.module == "error" {
             logger.log("[tacky]", .warn, "backend error event", ["frame": raw])
         } else if AppLogger.logsFrames {
-            logger.log("[tacky]", .trace, "event", ["frame": Self.withoutTurnCredentials(raw)])
+            logger.log("[tacky]", .trace, "event", ["frame": Self.loggableEvent(module: event.module, raw: raw)])
         } else {
             logger.log("[tacky]", .trace, "event", ["event": "\(event.module) \(event.name)"])
         }
@@ -317,35 +388,54 @@ actor TackyBackend {
     }
 
     private func resolve(_ token: Int, _ result: Result<JSONValue, any Error>) {
-        guard let request = pending.removeValue(forKey: token) else {
+        guard let request = take(token) else {
             logger.log("[tacky]", .warn, "reply to an unknown token", ["token": String(token)])
             return
         }
         request.timeoutTask.cancel()
-        request.continuation.resume(with: result)
+        for continuation in request.waiters.values {
+            continuation.resume(with: result)
+        }
+    }
+
+    /// The request off the books, and off its sharing key.
+    private func take(_ token: Int) -> PendingRequest? {
+        guard let request = pending.removeValue(forKey: token) else { return nil }
+        if let key = request.sharedKey, sharedTokens[key] == token {
+            sharedTokens[key] = nil
+        }
+        return request
     }
 
     private func timeOut(_ token: Int) {
-        guard let request = pending.removeValue(forKey: token) else { return }
+        guard let request = take(token) else { return }
         logger.log("[tacky]", .error, "request unanswered", ["module": request.module, "method": request.method])
-        request.continuation.resume(throwing: TackyError.timeout(module: request.module, method: request.method))
+        for continuation in request.waiters.values {
+            continuation.resume(throwing: TackyError.timeout(module: request.module, method: request.method))
+        }
     }
 
-    private func cancel(_ token: Int) {
-        guard let request = pending.removeValue(forKey: token) else { return }
+    /// One caller's task was cancelled: it stops waiting; the request is
+    /// given up only when nobody waits for it any more.
+    private func cancel(_ token: Int, waiter: UUID) {
+        guard let continuation = pending[token]?.waiters.removeValue(forKey: waiter) else { return }
+        // What `catch is CancellationError` expects of a cancelled task.
+        continuation.resume(throwing: CancellationError())
+        guard pending[token]?.waiters.isEmpty == true, let request = take(token) else { return }
         // Its reply, should one come, is then "reply to an unknown token".
         logger.log("[tacky]", .debug, "request cancelled by its task", ["module": request.module, "method": request.method, "token": String(token)])
         request.timeoutTask.cancel()
-        // What `catch is CancellationError` expects of a cancelled task.
-        request.continuation.resume(throwing: CancellationError())
     }
 
     private func failAllPending(with error: TackyError) {
         let requests = pending
         pending.removeAll()
+        sharedTokens.removeAll()
         for request in requests.values {
             request.timeoutTask.cancel()
-            request.continuation.resume(throwing: error)
+            for continuation in request.waiters.values {
+                continuation.resume(throwing: error)
+            }
         }
     }
 }

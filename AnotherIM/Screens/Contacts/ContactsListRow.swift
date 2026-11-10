@@ -5,7 +5,9 @@ struct ContactsListRow: View {
     @Environment(\.router) private var router
     @Environment(\.chatPane) private var chatPane
     @EnvironmentObject private var env: AppEnvironment
-    @ObservedObject private var avatars: AvatarService
+    private let avatars: AvatarService
+    /// The contact's picture alone is observed, not every one that arrives.
+    @ObservedObject private var avatar: AvatarSlot
 
     let owner: BareJID
     let jid: BareJID
@@ -44,7 +46,8 @@ struct ContactsListRow: View {
         onUnblock: @escaping () -> Void,
         groupMenu: ContactGroupMenu? = nil
     ) {
-        _avatars = ObservedObject(wrappedValue: avatars)
+        self.avatars = avatars
+        _avatar = ObservedObject(wrappedValue: avatars.slot(for: jid, account: owner))
         self.owner = owner
         self.jid = jid
         self.displayName = displayName
@@ -65,7 +68,7 @@ struct ContactsListRow: View {
 
     var body: some View {
         SharedActionListRow(
-            iconType: avatars.iconType(for: jid, account: owner),
+            iconType: avatar.iconType,
             text: displayName,
             avatarLetterSource: displayName,
             isTextPlaceholder: item == nil,

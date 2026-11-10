@@ -309,10 +309,42 @@ final class ContactInfoViewModel: ObservableObject {
     }
 }
 
+extension ContactInfoViewModel {
+    /// The kinds `handle` acts on, picked on the runtime: the account's
+    /// news about this contact, its connection, roster and block list. A
+    /// catch-up's presence of every other contact never wakes the card.
+    nonisolated static func wants(_ event: XMPPEvent, owner: BareJID, peer: BareJID) -> Bool {
+        guard event.account == owner else { return false }
+        if ChatPeerPresence.wants(event, chatJID: peer.rawValue) { return true }
+        let isPeer = { (jid: String) in (try? BareJID(jid)) == peer }
+        switch event.kind {
+        case .connectionState, .authError, .connError, .disconnected, .rosterChanged, .blockingChanged, .backendError:
+            return true
+
+        case .rosterSubscribe(let jid, _, _, _, _), .nickChanged(let jid), .vcardChanged(let jid):
+            return isPeer(jid)
+
+        case .presenceChanged(let jid):
+            return event.raw.args["action"].stringValue == "clear" || jid.isEmpty || (try? BareJID(bare(jid))) == peer
+
+        case .vcardUpdate:
+            return event.raw.jid.isEmpty || isPeer(event.raw.jid)
+
+        case .chatListItem(let entry):
+            return isPeer(entry.bareJID)
+
+        default:
+            return false
+        }
+    }
+}
+
 private extension ContactInfoViewModel {
     func startEventsIfNeeded(runtime: XMPPRuntime) async {
         guard eventsTask == nil else { return }
-        let events = await runtime.events()
+        let owner = owner
+        let peer = peerJID
+        let events = await runtime.events { ContactInfoViewModel.wants($0, owner: owner, peer: peer) }
         eventsTask = Task { @MainActor [weak self] in
             for await event in events {
                 guard !Task.isCancelled, let self else { return }
@@ -570,7 +602,7 @@ private extension ContactInfoViewModel {
         )
     }
 
-    static func bare(_ jid: String) -> String {
+    nonisolated static func bare(_ jid: String) -> String {
         guard let slash = jid.firstIndex(of: "/") else { return jid }
         return String(jid[..<slash])
     }

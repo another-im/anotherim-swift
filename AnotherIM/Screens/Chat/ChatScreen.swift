@@ -419,7 +419,17 @@ private extension ChatScreen {
                         onEdit: viewModel.edit,
                         onSend: { text, replyTo, silent in
                             await viewModel.sendMessage(text, replyTo: replyTo, silent: silent)
-                        }
+                        },
+                        schedule: viewModel.schedule,
+                        onSchedule: { text, replyTo, at, silent in
+                            await viewModel.sendMessage(text, replyTo: replyTo, silent: silent, at: at)
+                        },
+                        voiceNotes: ComposerVoiceNotes(
+                            isInCall: { env.calls?.hasLiveCall ?? false },
+                            send: { url, milliseconds in
+                                await viewModel.sendVoiceNote(fileURL: url, durationMilliseconds: milliseconds)
+                            }
+                        )
                     )
                 }
             }
@@ -494,6 +504,7 @@ private extension ChatScreen {
         Button(String(localized: "Rooms.members.title", defaultValue: "Members"), systemImage: "person.3") {
             router.showScreen(.push) { _ in RoomMembersScreen(room: room) }
         }
+        scheduledMessagesItem
         if room.state.call.joined {
             Button(String(localized: "Rooms.call.open", defaultValue: "Return to the call"), systemImage: "phone.arrow.up.right", action: showGroupCall)
         }
@@ -527,6 +538,7 @@ private extension ChatScreen {
             systemImage: "person.crop.circle",
             action: showConversationInfo
         )
+        scheduledMessagesItem
 
         Button(
             viewModel.isPinned
@@ -568,6 +580,18 @@ private extension ChatScreen {
                     role: .destructive,
                     action: confirmBlock
                 )
+            }
+        }
+    }
+
+    /// The chat's scheduled messages, while it has any (ScheduledMessagesScreen.swift).
+    @ViewBuilder
+    var scheduledMessagesItem: some View {
+        if !viewModel.schedule.messages.isEmpty {
+            Button(String(localized: "Chat.scheduled.menu", defaultValue: "Scheduled messages"), systemImage: "clock") {
+                router.showScreen(.sheet) { _ in
+                    ScheduledMessagesScreen(schedule: viewModel.schedule, chatName: viewModel.title)
+                }
             }
         }
     }

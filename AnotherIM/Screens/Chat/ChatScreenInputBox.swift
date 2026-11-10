@@ -5,7 +5,8 @@ import UIKit
 /// view model, so a draft from another device can land in it), the
 /// attachment picker, the reply banner, the edit mode, and the OMEMO
 /// padlock (F2: drawn once the state is known, tap toggles, a long press
-/// opens the keys).
+/// opens the keys), the mic while the field is empty (VoiceRecorder.swift),
+/// and Send's menu: without sound, or scheduled (ScheduleMessageSheet.swift).
 struct ChatScreenInputBox: View {
     @FocusState.Binding var isFocused: Bool
     /// The chat's draft (NOTIFY.md §3); edits go through the view model's `setDraftText`.
@@ -30,12 +31,20 @@ struct ChatScreenInputBox: View {
     let onEdit: @MainActor (TackyMessage, String) async -> Bool
     /// The words, the reply, and whether it goes without sound.
     let onSend: @MainActor (String, TackyMessage?, Bool) async -> Bool
+    /// The chat's scheduling, for Send's "Schedule message…"; `nil` leaves it out.
+    var schedule: ChatSchedule?
+    /// The words, the reply, when (microseconds), and whether it goes without sound.
+    var onSchedule: (@MainActor (String, TackyMessage?, Int64, Bool) async -> Bool)?
+    /// Hold-to-record; `nil` hides the mic.
+    var voiceNotes: ComposerVoiceNotes?
 
     @State private var editText = ""
     @State private var isSending = false
     @State private var composerGeneration: UInt64 = 0
     @State private var showsAttachmentPicker = false
     @State private var selectedAttachments: [PickedAttachment] = []
+    @State private var showsScheduleSheet = false
+    @StateObject private var recorder = VoiceRecorder()
 
     var body: some View {
         VStack(alignment: .leading, spacing: SharedStyle.Spacing.small) {
@@ -51,9 +60,25 @@ struct ChatScreenInputBox: View {
                     action: nil
                 )
             }
+            if let notice = recorder.notice {
+                Text(notice)
+                    .font(SharedStyle.Fonts.body4)
+                    .foregroundStyle(SharedStyle.Colors.Text.sub)
+                    .task(id: notice) {
+                        try? await Task.sleep(for: .seconds(4))
+                        if recorder.notice == notice { recorder.notice = nil }
+                    }
+            }
             inputRow
         }
         .contentShape(Rectangle())
+        .sheet(isPresented: $showsScheduleSheet) {
+            ScheduleMessageSheet(mode: .send, maxAt: schedule?.support?.maxAt ?? 0) { at, silent in
+                sendMessage(silent: silent, at: at)
+            }
+        }
+        .onAppear(perform: connectRecorder)
+        .onDisappear(perform: recorder.cancel)
         .sheet(isPresented: $showsAttachmentPicker, onDismiss: commitAttachmentSelection) {
             ChatAttachmentPicker(
                 selection: $selectedAttachments,
@@ -102,7 +127,17 @@ private extension ChatScreenInputBox {
 
     var inputRow: some View {
         HStack(alignment: .bottom, spacing: SharedStyle.Spacing.medium) {
-            if editingMessage != nil {
+            if recorder.isLocked {
+                TextInputActionButton(
+                    iconName: "trash",
+                    foregroundStyle: SharedStyle.Colors.Avatar.crimsonInk,
+                    backgroundStyle: SharedStyle.Colors.Avatar.crimsonFill.opacity(0.22),
+                    action: recorder.cancel
+                )
+                .accessibilityLabel(String(localized: "Chat.voice.cancel", defaultValue: "Delete the voice message"))
+            } else if recorder.isRecording {
+                EmptyView()
+            } else if editingMessage != nil {
                 TextInputActionButton(
                     iconName: "xmark",
                     foregroundStyle: SharedStyle.Colors.Avatar.crimsonInk,
@@ -149,35 +184,71 @@ private extension ChatScreenInputBox {
             .padding(.vertical, SharedStyle.Padding.small)
             .materialBackground()
             .disabled(!isEnabled)
-            .opacity(isEnabled ? 1 : 0.45)
+            .opacity(recorder.isRecording ? 0 : (isEnabled ? 1 : 0.45))
+            .overlay {
+                if recorder.isRecording {
+                    VoiceRecordingBar(recorder: recorder)
+                }
+            }
 
             if let encryptionEnabled, editingMessage == nil {
                 encryptionButton(enabled: encryptionEnabled)
             }
 
-            TextInputActionButton(
-                iconName: editingMessage != nil
-                    ? "checkmark"
-                    : (hasContent ? "paperplane.fill" : "paperplane"),
-                foregroundStyle: editingMessage != nil
-                    ? (canSend ? SharedStyle.Colors.Avatar.fernInk : SharedStyle.Colors.Elements.inactive)
-                    : (canSend ? SharedStyle.Colors.Elements.active : SharedStyle.Colors.Elements.inactive),
-                backgroundStyle: editingMessage == nil
-                    ? nil
-                    : SharedStyle.Colors.Avatar.fernFill.opacity(canSend ? 0.22 : 0.10),
-                action: { sendMessage() }
-            )
-            .disabled(!canSend)
-            .contextMenu {
-                // A long press: the same words, with no sound at the other end (urn:tacky:silent:0).
-                if editingMessage == nil, canSend {
-                    Button(
-                        String(localized: "Chat.send.silent", defaultValue: "Send without sound"),
-                        systemImage: "bell.slash"
-                    ) {
-                        sendMessage(silent: true)
+            if showsMic {
+                VoiceRecordButton(recorder: recorder, isEnabled: isEnabled)
+            } else {
+                sendButton
+            }
+        }
+    }
+
+    var sendButton: some View {
+        TextInputActionButton(
+            iconName: editingMessage != nil
+                ? "checkmark"
+                : (hasContent ? "paperplane.fill" : "paperplane"),
+            foregroundStyle: editingMessage != nil
+                ? (canSend ? SharedStyle.Colors.Avatar.fernInk : SharedStyle.Colors.Elements.inactive)
+                : (canSend ? SharedStyle.Colors.Elements.active : SharedStyle.Colors.Elements.inactive),
+            backgroundStyle: editingMessage == nil
+                ? nil
+                : SharedStyle.Colors.Avatar.fernFill.opacity(canSend ? 0.22 : 0.10),
+            action: { sendMessage() }
+        )
+        .disabled(!canSend)
+        .contextMenu {
+            // A long press: the same words, with no sound at the other end (urn:tacky:silent:0).
+            if editingMessage == nil, canSend {
+                Button(
+                    String(localized: "Chat.send.silent", defaultValue: "Send without sound"),
+                    systemImage: "bell.slash"
+                ) {
+                    sendMessage(silent: true)
+                }
+                if let schedule, onSchedule != nil {
+                    ScheduleSendMenuItem(schedule: schedule) {
+                        showsScheduleSheet = true
                     }
                 }
+            }
+        }
+    }
+
+    /// The mic in Send's place: nothing to send, nothing being edited or
+    /// answered (a voice note carries no reply), and a note under way stays.
+    var showsMic: Bool {
+        guard voiceNotes != nil else { return false }
+        if recorder.isRecording { return true }
+        return editingMessage == nil && replyingToMessage == nil && !hasContent && canAttach && !isSending
+    }
+
+    func connectRecorder() {
+        guard let voiceNotes else { return }
+        recorder.isInCall = voiceNotes.isInCall
+        recorder.onRecorded = { url, milliseconds in
+            Task { @MainActor in
+                await voiceNotes.send(url, milliseconds)
             }
         }
     }
@@ -265,7 +336,7 @@ private extension ChatScreenInputBox {
         }
     }
 
-    func sendMessage(silent: Bool = false) {
+    func sendMessage(silent: Bool = false, at: Int64? = nil) {
         guard canSend else { return }
         let message = trimmedText
         isSending = true
@@ -277,7 +348,11 @@ private extension ChatScreenInputBox {
                     onCancelEditing()
                 }
             } else {
-                let sent = await onSend(message, replyingToMessage, silent)
+                let sent = if let at, let onSchedule {
+                    await onSchedule(message, replyingToMessage, at, silent)
+                } else {
+                    await onSend(message, replyingToMessage, silent)
+                }
                 if sent, generation == composerGeneration, replyingToMessage != nil {
                     onCancelReplying()
                 }

@@ -79,6 +79,8 @@ final class ChatViewModel: ObservableObject {
     let isGroupChat: Bool
     /// The room's state and actions; `nil` in a 1:1 chat.
     let room: RoomViewModel?
+    /// The chat's scheduled messages and whether it can be scheduled (ChatSchedule.swift).
+    let schedule: ChatSchedule
 
     // MARK: Private state
 
@@ -129,6 +131,7 @@ final class ChatViewModel: ObservableObject {
     private var isAtBottom = true
     private var initialDisplayName: String?
     private var roomChange: AnyCancellable?
+    private var scheduleChange: AnyCancellable?
     /// A message the screen lands on when it opens, a search hit's (the
     /// chat list's message search); 0 opens on the newest page. Taken once.
     var landingTimestamp: Int64 = 0
@@ -150,6 +153,7 @@ final class ChatViewModel: ObservableObject {
         self.isGroupChat = isGroupChat
         chatJID = isGroupChat ? RoomAddress.chat(peer.rawValue) : peer.rawValue
         room = isGroupChat ? RoomViewModel(appEnv: appEnv, owner: owner, room: peer, entry: entry) : nil
+        schedule = ChatSchedule(owner: owner, chat: chatJID, api: { try? appEnv.api() })
         self.entry = entry
         initialDisplayName = displayName
         peerDisplayName = displayName
@@ -163,6 +167,10 @@ final class ChatViewModel: ObservableObject {
         }
         // The header, the banners and the composer read the room: its changes redraw them (never the rows, §0).
         roomChange = room?.objectWillChange.sink { [weak self] _ in
+            self?.objectWillChange.send()
+        }
+        // The header's menu and the Send button's read the schedule: its changes redraw them.
+        scheduleChange = schedule.objectWillChange.sink { [weak self] _ in
             self?.objectWillChange.send()
         }
     }
@@ -264,6 +272,7 @@ final class ChatViewModel: ObservableObject {
             if let room {
                 Task { await room.start() }
             }
+            Task { await schedule.start(runtime: runtime) }
 
             await refreshBlocking()
             open()
@@ -284,6 +293,7 @@ final class ChatViewModel: ObservableObject {
     /// the pages in flight are cancelled, the composer's chat state closed.
     func stop() {
         room?.stop()
+        schedule.stop()
         isActive = false
         isVisible = false
         draftSync.setOpenChat(acc: nil, jid: nil)
@@ -977,9 +987,10 @@ final class ChatViewModel: ObservableObject {
     }
 
     /// Send the composer's words; `replyTo` makes it a XEP-0461 reply,
-    /// `silent` sends it with no sound at the other end.
+    /// `silent` sends it with no sound at the other end, `at` (microseconds)
+    /// hands it to the chat's scheduler to send then (ChatSchedule.swift).
     /// Returns whether it went out (the composer clears itself then).
-    func sendMessage(_ text: String, replyTo: TackyMessage? = nil, silent: Bool = false) async -> Bool {
+    func sendMessage(_ text: String, replyTo: TackyMessage? = nil, silent: Bool = false, at: Int64? = nil) async -> Bool {
         // In a room the mentions' offsets are counted on the body as the backend will send it.
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let body = isGroupChat ? RoomMentions.xmlSafe(trimmed) : trimmed
@@ -1007,7 +1018,14 @@ final class ChatViewModel: ObservableObject {
         let sendAcc = owner.rawValue, sendChat = chatJID, replyTimestamp = replyTo.map(\.timestamp)
         Task { [weak self] in
             do {
-                try await api.messageSend(sendAcc, chat: sendChat, body: body, replyToTimestamp: replyTimestamp, mentions: mentions, silent: silent)
+                if let at {
+                    _ = try await api.messageSchedule(sendAcc, chat: sendChat, body: body, at: at, replyToTimestamp: replyTimestamp, mentions: mentions, silent: silent)
+                } else {
+                    try await api.messageSend(sendAcc, chat: sendChat, body: body, replyToTimestamp: replyTimestamp, mentions: mentions, silent: silent)
+                }
+            } catch where at != nil {
+                // A scheduling refused at once: the reason, and the words back in the field.
+                self?.scheduleRefused(error, body: body)
             } catch {
                 self?.setError(error, operation: "message.send")
             }
@@ -1770,6 +1788,13 @@ final class ChatViewModel: ObservableObject {
     }
 
     // MARK: - Errors
+
+    private func scheduleRefused(_ error: any Error, body: String) {
+        if draftText.isEmpty { setDraftText(body) }
+        lastError = ScheduleRules.refusalText(error) + " "
+            + String(localized: "Chat.schedule.backInField", defaultValue: "The message is back in the field.")
+        appEnv.logChatError(operation: "message.schedule", owner: owner, dialog: peer, error: error)
+    }
 
     private func setError(_ error: any Error, operation: String) {
         lastError = XMPPError.from(error).message

@@ -1606,7 +1606,7 @@ final class ChatViewModel: ObservableObject {
         }
         let bare = String(reactor.split(separator: "/", maxSplits: 1).first ?? Substring(reactor)).lowercased()
         if bare == owner.rawValue { return you }
-        if let room { return room.displayName(ofJID: bare) ?? reactor }
+        if let room { return room.displayName(ofJID: bare) }
         return bare == peer.rawValue ? title : reactor
     }
 

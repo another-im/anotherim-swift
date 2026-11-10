@@ -178,6 +178,12 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
     let ask: String
     let roomState: String
     let roomReason: String
+    /// The stanza error condition the last join failed with
+    /// (`registration-required`, `conflict`, `gone`, …), "" unless
+    /// `roomState` is `error`: what the gate words the refusal from, as
+    /// anotherim-js's `joinFailure` does, `roomReason` being libtacky's
+    /// English for it.
+    let roomError: String
     let lastMessage: TackyMessage?
     /// NOTIFY.md §2: with the expiry applied by the backend; re-checked by
     /// `isMuted(at:)` so a bell never outlives its span.
@@ -218,6 +224,7 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
         ask = value["ask"].stringValue
         roomState = value["room_state"].stringValue
         roomReason = value["room_reason"].stringValue
+        roomError = value["room_error"].stringValue
         lastMessage = value["last_message"].object == nil ? nil : TackyMessage(value["last_message"])
         muted = value["muted"].boolValue
         mutedUntil = value["muted_until"].stringValue

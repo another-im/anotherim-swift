@@ -39,18 +39,6 @@ struct RoomBannerView: View {
                 }
             }
 
-        case .joinError(let error):
-            HStack(spacing: SharedStyle.Spacing.halfBig) {
-                Image(systemName: "exclamationmark.triangle")
-                Text(error.message)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                // A ban or a room that is gone has nothing to retry; a password or a nick is asked for.
-                if error.isRetryable || error == .passwordRequired || error == .nickConflict {
-                    Button(String(localized: .globalRetry), action: onRejoin)
-                        .buttonStyle(.borderless)
-                }
-            }
-
         case .notSent(let members):
             Button(action: onShowEncryption) {
                 HStack(spacing: SharedStyle.Spacing.halfBig) {
@@ -114,7 +102,7 @@ struct RoomBannerView: View {
 
     private var tint: Color {
         switch banner {
-        case .exit, .joinError, .notSent: return SharedStyle.Colors.Status.red
+        case .exit, .notSent: return SharedStyle.Colors.Status.red
         case .encryptionLost: return SharedStyle.Colors.Status.orange
         case .call: return SharedStyle.Colors.Status.green
         case .subject: return SharedStyle.Colors.Elements.inactive
@@ -122,60 +110,96 @@ struct RoomBannerView: View {
     }
 }
 
-/// In place of the composer when we cannot write: out of the room, or a visitor.
+/// In place of the composer when we cannot write (`RoomPresentation.gate`):
+/// why, and the way back in, as anotherim-js views/room-gate.ts has it --
+/// Join, Try again and another nickname for a refused join, Verify… for a
+/// CAPTCHA put away, and for a destroyed room Remove and the room its owner
+/// named, never Join. The draft under it is kept.
 struct RoomComposerGate: View {
-    enum Kind: Equatable {
-        case notJoined
-        case visitor
-        case offline
-    }
-
-    let kind: Kind
-    let action: () -> Void
+    let gate: RoomPresentation.Gate
+    /// Join, Try again, Verify… or Ask to write: the gate's main way on.
+    let onPrimary: () -> Void
+    let onChangeNick: () -> Void
+    let onRemove: () -> Void
+    let onAltRoom: () -> Void
 
     var body: some View {
-        HStack(spacing: SharedStyle.Spacing.default) {
-            Text(text)
-                .font(SharedStyle.Fonts.body3)
-                .foregroundStyle(SharedStyle.Colors.Text.sub)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            if kind != .offline {
-                Button(buttonTitle, action: action)
-                    .buttonStyle(.borderedProminent)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: SharedStyle.Spacing.default) {
+                why
+                buttons
+            }
+            VStack(alignment: .leading, spacing: SharedStyle.Spacing.halfBig) {
+                why
+                HStack(spacing: SharedStyle.Spacing.default) {
+                    Spacer(minLength: 0)
+                    buttons
+                }
             }
         }
         .padding(SharedStyle.Padding.medium)
         .materialBackground(cornerRadius: SharedStyle.CornerRadius.medium)
     }
 
-    private var text: String {
-        switch kind {
-        case .notJoined: return String(localized: "Rooms.gate.notJoined", defaultValue: "You are not in this group.")
-        case .visitor: return String(localized: "Rooms.gate.visitor", defaultValue: "Only members with a voice can write here.")
-        case .offline: return String(localized: "Rooms.status.offline", defaultValue: "Not connected")
-        }
+    private var why: some View {
+        Text(gate.why)
+            .font(SharedStyle.Fonts.body3)
+            .foregroundStyle(SharedStyle.Colors.Text.sub)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
-    private var buttonTitle: String {
-        switch kind {
-        case .notJoined: return String(localized: "Rooms.gate.join", defaultValue: "Join")
-        case .visitor: return String(localized: "Rooms.gate.requestVoice", defaultValue: "Ask to write")
-        case .offline: return ""
+    @ViewBuilder
+    private var buttons: some View {
+        switch gate.kind {
+        case .destroyed(let altRoom):
+            if !altRoom.isEmpty {
+                Button(String(localized: "Rooms.gate.altRoom", defaultValue: "Go to the new group"), action: onAltRoom)
+                    .buttonStyle(.bordered)
+            }
+            Button(String(localized: "Rooms.gate.remove", defaultValue: "Remove"), role: .destructive, action: onRemove)
+                .buttonStyle(.borderedProminent)
+
+        case .verify:
+            Button(String(localized: "Rooms.gate.verifyButton", defaultValue: "Verify…"), action: onPrimary)
+                .buttonStyle(.borderedProminent)
+
+        case .joinFailed(let failure):
+            if failure.offersNickChange {
+                Button(String(localized: "Rooms.gate.changeNick", defaultValue: "Change my nickname…"), action: onChangeNick)
+                    .buttonStyle(.bordered)
+            }
+            Button(String(localized: "Rooms.gate.tryAgain", defaultValue: "Try again"), action: onPrimary)
+                .buttonStyle(.borderedProminent)
+
+        case .notJoined:
+            Button(String(localized: "Rooms.gate.join", defaultValue: "Join"), action: onPrimary)
+                .buttonStyle(.borderedProminent)
+
+        case .visitor:
+            Button(String(localized: "Rooms.gate.requestVoice", defaultValue: "Ask to write"), action: onPrimary)
+                .buttonStyle(.borderedProminent)
         }
     }
 }
 
 /// Who `@…` could mean, floating over the composer (it never changes the list's bottom inset, §0 p. 4).
+/// After the people, "Everyone in the group" types `@all`, which goes out as
+/// a mention of the whole room (anotherim-js views/composer.ts).
 struct MentionSuggestionsView: View {
+    static let everyoneLabel = String(localized: "Rooms.mention.everyone", defaultValue: "Everyone in the group")
+
     let candidates: [MentionCandidate]
+    var offersEveryone = false
     let colorOf: (String) -> Color?
-    let onPick: (MentionCandidate) -> Void
+    /// The nick (or `all`) to complete the `@` with.
+    let onPick: (String) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(candidates) { candidate in
                 Button {
-                    onPick(candidate)
+                    onPick(candidate.nick)
                 } label: {
                     HStack(spacing: SharedStyle.Spacing.halfBig) {
                         Circle()
@@ -198,6 +222,29 @@ struct MentionSuggestionsView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text(String(localized: "Rooms.mention.accessibility", defaultValue: "Mention \(candidate.nick)")))
+            }
+            if offersEveryone {
+                Button {
+                    onPick(RoomMentions.everyoneToken)
+                } label: {
+                    HStack(spacing: SharedStyle.Spacing.halfBig) {
+                        Image(systemName: "person.3.fill")
+                            .font(SharedStyle.Fonts.sub1)
+                            .foregroundStyle(SharedStyle.Colors.Elements.active)
+                        Text(Self.everyoneLabel)
+                            .font(SharedStyle.Fonts.body2)
+                            .foregroundStyle(SharedStyle.Colors.Text.main)
+                            .lineLimit(1)
+                        Spacer(minLength: 0)
+                        Text("@\(RoomMentions.everyoneToken)")
+                            .font(SharedStyle.Fonts.sub1)
+                            .foregroundStyle(SharedStyle.Colors.Text.sub)
+                    }
+                    .padding(.horizontal, SharedStyle.Padding.medium)
+                    .padding(.vertical, SharedStyle.Padding.small)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
         }
         .materialBackground(cornerRadius: SharedStyle.CornerRadius.default)

@@ -22,7 +22,8 @@ final class RoomViewModelTests: XCTestCase {
         affiliation: String = "owner",
         membersOnly: Bool = true,
         mucsub: Bool = false,
-        omemoEnabled: Bool = false
+        omemoEnabled: Bool = false,
+        destroyed: DestroyedRooms? = nil
     ) async throws -> (RoomViewModel, FakeTransport, FakeAudio) { // swiftlint:disable:this large_tuple
         let (runtime, transport) = try await makeRuntime()
         let api = await runtime.api
@@ -58,7 +59,7 @@ final class RoomViewModelTests: XCTestCase {
             default: transport.answer(token, "")
             }
         }
-        let environment = RoomEnvironment(api: { api }, runtime: { runtime }, audio: { audio }, log: { _, _, _, _ in })
+        let environment = RoomEnvironment(api: { api }, runtime: { runtime }, audio: { audio }, log: { _, _, _, _ in }, destroyedRooms: { destroyed })
         let model = RoomViewModel(environment: environment, owner: owner, room: room, entry: ChatEntry(["jid": "team@conf.example.org?join", "kind": "muc", "name": "Team chat", "autojoin": true]))
         model.typingTick = .milliseconds(20)
         return (model, transport, audio)
@@ -203,6 +204,54 @@ final class RoomViewModelTests: XCTestCase {
         XCTAssertNil(model.captcha)
         await settle()
         XCTAssertEqual(transport.last("captcha", "cancel")?.args["id"], "c")
+    }
+
+    func testASwipedAwayCaptchaWaitsBehindTheGate() async throws {
+        let (model, transport, _) = try await makeModel()
+        await model.start()
+        transport.emit("muc", "Left", args(["nick": "me"]))
+        transport.emit("captcha", "Challenge", ["acc": "me@example.org", "id": "c", "from": "team@conf.example.org", "about": "", "text": "", "known": true, "form": ["fields": []], "media": [:]])
+        await eventually { model.captcha != nil }
+        XCTAssertFalse(model.isCaptchaHidden, "the sheet is up")
+        model.hideCaptcha()
+        XCTAssertNotNil(model.captcha, "put away, not cancelled")
+        XCTAssertTrue(model.isCaptchaHidden, "the gate's Verify… brings it back")
+        await settle()
+        XCTAssertNil(transport.last("captcha", "cancel"))
+        model.showCaptcha()
+        XCTAssertFalse(model.isCaptchaHidden)
+
+        transport.emit("muc", "Joined", args(["nick": "me"]))
+        await eventually { model.captcha == nil }
+        XCTAssertFalse(model.isCaptchaHidden, "the room let us in anyway: the challenge goes")
+    }
+
+    func testARoomDestroyedWhileClosedOffersRemoveNotJoin() async throws {
+        let destroyed = DestroyedRooms()
+        destroyed.apply(.destroyed(room: "team@conf.example.org", altRoom: "new@conf.example.org", reason: "moved"), account: "me@example.org")
+        let (model, transport, _) = try await makeModel(refuse: ["muc.occupants": "x", "muc.my_role": "x"], destroyed: destroyed)
+        await model.start()
+        XCTAssertEqual(model.gate?.kind, .destroyed(altRoom: "new@conf.example.org"))
+        XCTAssertEqual(model.subtitle, "This group was deleted")
+
+        let alt = await model.joinAltRoom()
+        XCTAssertEqual(alt?.rawValue, "new@conf.example.org")
+        await settle()
+        XCTAssertEqual(transport.last("bookmarks", "item")?.args["jid"], "new@conf.example.org")
+
+        await model.removeDestroyed()
+        await settle()
+        XCTAssertEqual(transport.last("bookmarks", "remove")?.args["jid"], "team@conf.example.org")
+        XCTAssertEqual(transport.last("chatlist", "close")?.args["jid"], "team@conf.example.org?join", "the chat leaves the list, its history kept")
+        XCTAssertTrue(model.didForget)
+    }
+
+    func testARefusedInvitationIsToldOnce() async throws {
+        let (model, transport, _) = try await makeModel()
+        await model.start()
+        transport.emit("muc", "InviteFailed", args(["to": "bob@example.org", "error": "not-allowed", "text": ""]))
+        await eventually { model.toast != nil }
+        XCTAssertEqual(model.toast, "Could not invite bob@example.org: This group does not let you invite people")
     }
 
     func testNoticesBecomeToastsOnce() async throws {

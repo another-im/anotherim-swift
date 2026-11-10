@@ -61,6 +61,8 @@ final class AppEnvironment: ObservableObject {
     private let runtime: XMPPRuntime?
     private let callKit: CallKitController
     private(set) var calls: CallsModel?
+    /// The rooms destroyed or found gone this session, whose chats offer no Join.
+    let destroyedRooms = DestroyedRooms()
     private let runtimeCreationError: Error?
     private let attachmentCreationError: Error?
     private let attachments: AttachmentService?
@@ -1565,6 +1567,9 @@ extension AppEnvironment {
         case .omemoNewDevice, .omemoFingerprintChanged, .omemoTrustChanged:
             return true
 
+        case .room(.destroyed), .room(.gone), .room(.joined):
+            return true
+
         default:
             return false
         }
@@ -1572,6 +1577,9 @@ extension AppEnvironment {
 
     private func handleRuntimeEvent(_ event: XMPPEvent) async {
         switch event.kind {
+        case .room(let roomEvent):
+            if let account = event.account { destroyedRooms.apply(roomEvent, account: account.rawValue) }
+
         case .storageLocked where closedWhileAway:
             // The messages closed while away: the person stays past the lock
             // screen and the screens stay built; coming back opens them again

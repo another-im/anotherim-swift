@@ -12,7 +12,8 @@ extension RoomEnvironment {
             audio: { appEnv.calls },
             log: { operation, owner, room, error in
                 appEnv.logChatError(operation: operation, owner: owner, dialog: room, error: error)
-            }
+            },
+            destroyedRooms: { appEnv.destroyedRooms }
         )
     }
 }

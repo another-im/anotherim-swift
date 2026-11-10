@@ -28,6 +28,10 @@ enum RoomPresentation {
         if let typing = typingLine(state.typingNicks(now: now)) {
             return typing
         }
+        // Said whether or not the account is connected: nothing brings it back.
+        if state.isDestroyed {
+            return String(localized: "Rooms.status.destroyed", defaultValue: "This group was deleted")
+        }
         if !isOnline {
             return String(localized: "Rooms.status.offline", defaultValue: "Not connected")
         }
@@ -63,10 +67,11 @@ enum RoomPresentation {
 
     // MARK: Banners
 
-    /// The one strip above the history (§5.4), highest priority first.
+    /// The one strip above the history (§5.4), highest priority first. A
+    /// refused join is not one of them: the gate over the composer says why
+    /// and offers the way back in (`gate`).
     enum Banner: Equatable, Sendable {
         case exit(RoomExit)
-        case joinError(RoomJoinError)
         case notSent(members: [TackyTypes.OmemoUnreachableMember])
         case encryptionLost(reasons: [String])
         case call(count: Int, joined: Bool)
@@ -76,9 +81,6 @@ enum RoomPresentation {
     static func banner(_ state: RoomState, showsSubject: Bool = true) -> Banner? {
         if let exit = state.exit {
             return .exit(exit)
-        }
-        if case .error(let text) = state.presence {
-            return .joinError(RoomJoinError(text))
         }
         if let omemo = state.omemo, omemo.enabled, !omemo.unreachable.isEmpty {
             return .notSent(members: omemo.unreachable)
@@ -129,7 +131,7 @@ enum RoomPresentation {
         }
     }
 
-    private static func described(_ text: String, reason: String) -> String {
+    static func described(_ text: String, reason: String) -> String {
         let reason = reason.trimmingCharacters(in: .whitespacesAndNewlines)
         return reason.isEmpty ? text : "\(text) \(reason)"
     }

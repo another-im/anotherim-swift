@@ -99,7 +99,7 @@ final class RoomPresentationTests: XCTestCase {
         if case .notSent? = RoomPresentation.banner(state) {} else { XCTFail("a refusal while we are in is a toast, not the join banner") }
         state.apply(.left(room: roomJID, nick: "me", involuntary: false, codes: []))
         state.apply(.error(room: roomJID, text: "forbidden"))
-        XCTAssertEqual(RoomPresentation.banner(state), .joinError(.banned))
+        XCTAssertEqual(state.joinFailure, .banned)
         state.apply(.kicked(room: roomJID, nick: "me", actor: "", reason: ""))
         XCTAssertEqual(RoomPresentation.banner(state), .exit(.kicked(actor: "", reason: "")))
     }

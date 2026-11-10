@@ -217,6 +217,10 @@ struct ChatListRow: View {
     }
 
     @ViewBuilder private var menuContent: some View {
+        // Why a room is not joined, over its actions (anotherim-js `roomStatusLine`).
+        if let status = RoomPresentation.rowStatusLine(entry) {
+            Section(status) {}
+        }
         Button(String(localized: .chatsListActionsSendMessage), systemImage: "message", action: openChat)
 
         if let onMarkRead {

@@ -10,6 +10,9 @@ struct RoomEnvironment {
     /// The call model, asked whether another call holds the line.
     let audio: @MainActor () -> GroupCallAudio?
     let log: @MainActor (_ operation: String, _ owner: BareJID, _ room: BareJID, _ error: any Error) -> Void
+    /// The rooms that ended this session, app-wide: a room destroyed while
+    /// its chat was closed is still not offered a Join.
+    var destroyedRooms: @MainActor () -> DestroyedRooms? = { nil }
 }
 
 /// What a group call needs to know of the calls on the device: a live 1:1
@@ -113,6 +116,10 @@ final class RoomViewModel: ObservableObject {
     @Published private(set) var subscribers: [TackyTypes.MucSubscriber]?
     @Published private(set) var mucsubSupported = false
     @Published private(set) var captcha: TackyTypes.CaptchaChallengeEvent?
+    /// The CAPTCHA's sheet was put away unanswered: the join still waits,
+    /// and the gate offers Verify… to bring it back (anotherim-js
+    /// views/room-gate.ts) instead of the swipe cancelling the join.
+    @Published private(set) var isCaptchaHidden = false
     @Published private(set) var isWorking = false
     @Published private(set) var didForget = false
     /// A refusal, in the server's words; the screen shows it once and clears it.
@@ -204,6 +211,7 @@ final class RoomViewModel: ObservableObject {
     func start() async {
         startCount += 1
         guard eventsTask == nil else { return }
+        adoptDestroyed()
         guard let runtime = environment.runtime() else { return }
         isOnline = await runtime.state(for: owner).permitsOnlineActions
         let events = await runtime.events()
@@ -335,6 +343,7 @@ final class RoomViewModel: ObservableObject {
         switch event.kind {
         case .room(let roomEvent):
             guard roomEvent.room == roomJID else { return }
+            dropCaptcha(after: roomEvent)
             var next = state
             guard next.apply(roomEvent) else { return }
             set(next)
@@ -364,10 +373,13 @@ final class RoomViewModel: ObservableObject {
 
         case .captchaChallenge(let challenge) where RoomAddress.room(challenge.from) == roomJID:
             captcha = challenge
+            isCaptchaHidden = false
 
         case .connectionState(let connection):
             let wasOnline = isOnline
             isOnline = connection.permitsOnlineActions
+            // libtacky forgets its challenges with the stream.
+            if !isOnline { captcha = nil }
             if case .ready = connection, !wasOnline {
                 await reload()
             }
@@ -446,6 +458,9 @@ final class RoomViewModel: ObservableObject {
 
         case .refused(let text):
             return RoomJoinError(text).message
+
+        case .inviteRefused(let to, let why):
+            return String(localized: "Rooms.notice.inviteRefused", defaultValue: "Could not invite \(to): \(why)")
         }
     }
 }
@@ -583,6 +598,14 @@ extension RoomViewModel {
         set(next)
     }
 
+    func hideCaptcha() {
+        if captcha != nil { isCaptchaHidden = true }
+    }
+
+    func showCaptcha() {
+        isCaptchaHidden = false
+    }
+
     func answerCaptcha(_ values: TackyArgs) async {
         guard let challenge = captcha else { return }
         let accepted = await run { try await $0.api.captchaAnswer(self.owner.rawValue, id: challenge.id, values: values) }
@@ -646,5 +669,61 @@ extension RoomViewModel {
     private func report(_ error: any Error) {
         lastError = XMPPError.from(error).message
         environment.log("room", owner, room, error)
+    }
+}
+
+// MARK: A room that ended
+
+// A room that ended, and a join held for a CAPTCHA: what the gate over the
+// composer offers in place of Join (anotherim-js views/room-gate.ts).
+
+extension RoomViewModel {
+    /// What stands in place of the composer now; `nil` to write.
+    var gate: RoomPresentation.Gate? {
+        RoomPresentation.gate(state, autojoin: entry?.autojoin == true, isOnline: isOnline, verifying: captcha != nil && isCaptchaHidden)
+    }
+
+    /// A destroy or a `<Gone>` heard while the chat was closed, taken in
+    /// unless we are on our way back in.
+    func adoptDestroyed() {
+        guard let end = environment.destroyedRooms()?.end(account: owner.rawValue, room: roomJID),
+              state.exit == nil, state.presence != .joined, state.presence != .joining
+        else { return }
+        var next = state
+        next.exit = .destroyed(reason: end.reason, altRoom: end.altRoom)
+        set(next)
+    }
+
+    /// The challenge goes when the room lets us in anyway, the join fails
+    /// or ends (anotherim-js state/captcha.ts).
+    func dropCaptcha(after event: RoomEvent) {
+        guard captcha != nil else { return }
+        switch event {
+        case .joined, .left, .error:
+            captcha = nil
+            isCaptchaHidden = false
+
+        default:
+            break
+        }
+    }
+
+    /// A destroyed room's bookmark away and its chat out of the list, the
+    /// history kept (anotherim-js views/room-gate.ts `#remove`).
+    func removeDestroyed() async {
+        guard let api = environment.api() else { return }
+        await api.bookmarksRemove(owner.rawValue, jid: roomJID)
+        await api.chatClose(owner.rawValue, jid: chatJID)
+        didForget = true
+    }
+
+    /// The room the destroy named, bookmarked and joined under our nick;
+    /// the room to open, `nil` when there is none.
+    func joinAltRoom() async -> BareJID? {
+        guard case .destroyed(_, let altRoom) = state.exit, !altRoom.isEmpty,
+              let alt = try? BareJID(altRoom), let api = environment.api()
+        else { return nil }
+        await api.bookmarksJoin(owner.rawValue, jid: alt.rawValue, nick: state.me.nick)
+        return alt
     }
 }

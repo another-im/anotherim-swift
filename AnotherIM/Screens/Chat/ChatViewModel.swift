@@ -1092,7 +1092,7 @@ final class ChatViewModel: ObservableObject {
         typingTask?.cancel()
         typingTask = nil
         composingSent = false
-        let mentions = room.map { RoomMentions.mentions(in: body, room: $0.roomJID, nicks: $0.state.mentionCandidates.map(\.nick)) } ?? []
+        let mentions = room.map { RoomMentions.mentions(in: body, room: $0.roomJID, nicks: $0.state.mentionCandidates.map(\.nick), everyone: true) } ?? []
         // Taken before the field empties, which forgets the chip.
         let linkChip = linkPreviews.entry
         let linkPreview = linkPreviews.take(body)

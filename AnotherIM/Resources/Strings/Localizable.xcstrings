@@ -3111,6 +3111,17 @@
         }
       }
     },
+    "Chat.message.actions.select" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select"
+          }
+        }
+      }
+    },
     "Chat.message.actions.sendUnencrypted" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3342,6 +3353,94 @@
         }
       }
     },
+    "Chat.pins.attachment" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attachment"
+          }
+        }
+      }
+    },
+    "Chat.pins.furtherUp" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A message further up"
+          }
+        }
+      }
+    },
+    "Chat.pins.goto" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Go to the pinned message"
+          }
+        }
+      }
+    },
+    "Chat.pins.pinFailed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The message could not be pinned."
+          }
+        }
+      }
+    },
+    "Chat.pins.pinned" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pinned"
+          }
+        }
+      }
+    },
+    "Chat.pins.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pinned message"
+          }
+        }
+      }
+    },
+    "Chat.pins.titleOf" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pinned message %lld of %lld"
+          }
+        }
+      }
+    },
+    "Chat.pins.unpinFailed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The message could not be unpinned."
+          }
+        }
+      }
+    },
     "Chat.reactions.category.activities" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3426,6 +3525,50 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Reactions"
+          }
+        }
+      }
+    },
+    "Chat.selection.clear" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear selection"
+          }
+        }
+      }
+    },
+    "Chat.selection.count" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld selected"
+          }
+        }
+      }
+    },
+    "Chat.selection.delete.choice" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete for everyone retracts these messages in this chat. Delete for me removes them from this device only."
+          }
+        }
+      }
+    },
+    "Chat.selection.delete.forMe" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "These messages will be removed from this device only. Others in the chat keep them."
           }
         }
       }

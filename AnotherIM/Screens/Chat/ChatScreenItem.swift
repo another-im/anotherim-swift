@@ -74,6 +74,10 @@ struct ChatMessageContainerItem: Equatable, Sendable {
         let reservesAvatarSpace: Bool
         /// The row a jump landed on, tinted until the fade.
         let isHighlighted: Bool
+        /// Pinned for this account (`ChatRowMarks`, ChatPins.swift).
+        var isPinned = false
+        /// The check circle of selection mode (`ChatRowMarks`, ChatSelection.swift).
+        var selection: ChatRowSelection = .off
     }
 
     let message: TackyMessage

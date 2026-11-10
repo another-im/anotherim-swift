@@ -79,6 +79,10 @@ final class ChatViewModel: ObservableObject {
     let isGroupChat: Bool
     /// The room's state and actions; `nil` in a 1:1 chat.
     let room: RoomViewModel?
+    /// The account's own pinned messages of this chat (ChatPins.swift).
+    let pins: ChatPinsModel
+    /// The messages picked out with Select (ChatSelection.swift).
+    let selection = ChatSelectionModel()
 
     // MARK: Private state
 
@@ -129,6 +133,7 @@ final class ChatViewModel: ObservableObject {
     private var isAtBottom = true
     private var initialDisplayName: String?
     private var roomChange: AnyCancellable?
+    private var marksChange: [AnyCancellable] = []
     /// A message the screen lands on when it opens, a search hit's (the
     /// chat list's message search); 0 opens on the newest page. Taken once.
     var landingTimestamp: Int64 = 0
@@ -150,6 +155,7 @@ final class ChatViewModel: ObservableObject {
         self.isGroupChat = isGroupChat
         chatJID = isGroupChat ? RoomAddress.chat(peer.rawValue) : peer.rawValue
         room = isGroupChat ? RoomViewModel(appEnv: appEnv, owner: owner, room: peer, entry: entry) : nil
+        pins = ChatPinsModel(owner: owner, chatJID: chatJID)
         self.entry = entry
         initialDisplayName = displayName
         peerDisplayName = displayName
@@ -165,6 +171,11 @@ final class ChatViewModel: ObservableObject {
         roomChange = room?.objectWillChange.sink { [weak self] _ in
             self?.objectWillChange.send()
         }
+        // The pins and the selection mark the rows: the page draws them again.
+        marksChange = [pins.objectWillChange, selection.objectWillChange].map {
+            $0.sink { [weak self] _ in self?.objectWillChange.send() }
+        }
+        pins.onError = { [weak self] text in self?.lastError = text }
     }
 
     deinit {
@@ -260,6 +271,7 @@ final class ChatViewModel: ObservableObject {
             }
             observeLifecycle()
             await observeUploads()
+            await pins.start(api: runtime.api, runtime: runtime)
             draftSync.setOpenChat(acc: owner.rawValue, jid: chatJID)
             if let room {
                 Task { await room.start() }
@@ -284,6 +296,8 @@ final class ChatViewModel: ObservableObject {
     /// the pages in flight are cancelled, the composer's chat state closed.
     func stop() {
         room?.stop()
+        pins.stop()
+        selection.clear()
         isActive = false
         isVisible = false
         draftSync.setOpenChat(acc: nil, jid: nil)
@@ -1167,13 +1181,18 @@ final class ChatViewModel: ObservableObject {
     /// nothing is sent. The view confirms first; `message Deleted` takes the
     /// row out.
     func deleteForMe(_ message: TackyMessage) {
-        guard canDeleteForMe(message), let api = try? appEnv.api() else { return }
+        deleteForMe([message])
+    }
+
+    /// Several picked rows go in one `message delete` with all their ids.
+    func deleteForMe(_ messages: [TackyMessage]) {
+        guard !messages.isEmpty, messages.allSatisfy(canDeleteForMe), let api = try? appEnv.api() else { return }
         let acc = owner.rawValue
         let chat = chatJID
-        let id = message.rowID
+        let ids = messages.map(\.rowID)
         Task { [weak self] in
             do {
-                try await api.messageDelete(acc, chat: chat, ids: [id])
+                try await api.messageDelete(acc, chat: chat, ids: ids)
             } catch {
                 self?.deleteRefused(error)
             }
@@ -1204,13 +1223,21 @@ final class ChatViewModel: ObservableObject {
 
     /// Forward from the backend's own row; the copy arrives as a `New` in `to`.
     func forward(_ message: TackyMessage, to targets: [String]) {
-        guard !message.retracted, let api = try? appEnv.api() else { return }
+        forward([message], to: targets)
+    }
+
+    /// Several messages go oldest first to each chat in turn, from one task
+    /// so the order holds.
+    func forward(_ messages: [TackyMessage], to targets: [String]) {
+        let stamps = messages.filter { !$0.retracted }.sorted { $0.timestamp < $1.timestamp }.map(\.timestamp)
+        guard !stamps.isEmpty, let api = try? appEnv.api() else { return }
         let acc = owner.rawValue
         let chat = chatJID
-        let timestamp = message.timestamp
         Task {
             for target in targets {
-                await api.messageForward(acc, chat: chat, timestamp: timestamp, to: target)
+                for timestamp in stamps {
+                    await api.messageForward(acc, chat: chat, timestamp: timestamp, to: target)
+                }
             }
         }
     }

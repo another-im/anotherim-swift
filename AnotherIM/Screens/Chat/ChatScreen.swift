@@ -24,7 +24,7 @@ struct ChatScreen: View {
     @State private var editingMessage: TackyMessage?
     @State private var replyingToMessage: TackyMessage?
     @State private var reactionPickerMessage: TackyMessage?
-    @State private var forwardingMessage: TackyMessage?
+    @State private var forwarding: ChatForwardBatch?
     @State private var historyMessage: TackyMessage?
     @State private var moderatingMessage: TackyMessage?
     @State private var moderationReason = ""
@@ -42,7 +42,7 @@ struct ChatScreen: View {
 
     private var chatBody: some View {
         ScrollEngineListView(
-            items: viewModel.items,
+            items: markedItems,
             cellContent: cellContent,
             isLoadingOlder: viewModel.isLoadingOlder,
             // On top of the device's own safe area, which the collection
@@ -80,20 +80,17 @@ struct ChatScreen: View {
             mentionOverlay
         }
         .sharedTopBar(
-            title: viewModel.title,
-            subtitle: viewModel.room?.subtitle ?? viewModel.subtitle,
-            titleAction: showConversationInfo,
+            title: isSelecting ? selectionTitle : viewModel.title,
+            subtitle: headerSubtitle,
+            titleAction: headerTitleAction,
             background: .material(.ultraThinMaterial),
             leading: {
-                SharedTopBarButton(
-                    image: Image(systemName: "chevron.left"),
-                    action: {
-                        router.dismissScreen()
-                    }
-                )
+                headerLeading
             },
             trailing: {
-                headerTrailing
+                if !isSelecting {
+                    headerTrailing
+                }
             },
             expandable: { _ in
                 topSurface
@@ -145,12 +142,12 @@ struct ChatScreen: View {
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         }
-        .sheet(item: $forwardingMessage) { message in
+        .sheet(item: $forwarding) { batch in
             ChatForwardPicker(
                 owner: viewModel.owner,
                 loadTargets: viewModel.forwardTargets,
                 onForward: { targets in
-                    viewModel.forward(message, to: targets)
+                    viewModel.forward(batch.messages, to: targets)
                 }
             )
             .presentationDetents([.medium, .large])
@@ -299,11 +296,11 @@ private extension ChatScreen {
                 onForward: {
                     Task { @MainActor in
                         await Task.yield()
-                        forwardingMessage = message
+                        forwarding = ChatForwardBatch([message])
                     }
                 },
                 onDelete: {
-                    confirmDelete(message)
+                    confirmDelete([message])
                 },
                 onPlaintextFallback: {
                     confirmSendUnencrypted(message)
@@ -351,6 +348,14 @@ private extension ChatScreen {
                         await Task.yield()
                         historyMessage = message
                     }
+                },
+                canPin: ChatPinsModel.canPin(message),
+                onTogglePin: {
+                    if container.config.isPinned { viewModel.pins.unpin(message) } else { viewModel.pins.pin(message) }
+                },
+                onToggleSelection: {
+                    isInputFocused = false
+                    viewModel.selection.toggle(message)
                 }
             )
 
@@ -371,7 +376,9 @@ private extension ChatScreen {
     @ViewBuilder
     var composer: some View {
         Group {
-            if viewModel.isBlocked {
+            if isSelecting {
+                selectionBar
+            } else if viewModel.isBlocked {
                 ChatBlockedGate {
                     Task { await viewModel.unblock() }
                 }
@@ -581,7 +588,7 @@ private extension ChatScreen {
     }
 
     var showsTopSurface: Bool {
-        showsSecurityStatus || roomBanner != nil
+        showsSecurityStatus || roomBanner != nil || viewModel.pins.current != nil
     }
 
     /// Everything above the history in one measured stack: its height is the
@@ -610,6 +617,9 @@ private extension ChatScreen {
                         onShowEncryption: showEncryptionDetails,
                         onShowInfo: showConversationInfo
                     )
+                }
+                ChatPinnedBar(pins: viewModel.pins, window: viewModel.messages) { stamp in
+                    viewModel.goto(timestamp: stamp)
                 }
             }
             .transition(.move(edge: .top).combined(with: .opacity))
@@ -725,6 +735,84 @@ private extension ChatScreen {
     }
 }
 
+// MARK: - Selection mode (ChatSelection.swift)
+private extension ChatScreen {
+    var isSelecting: Bool {
+        viewModel.selection.isActive
+    }
+
+    /// The rows with their pin glyphs and check circles (`ChatRowMarks`).
+    var markedItems: [ChatScreenItem] {
+        ChatRowMarks.apply(to: viewModel.items, pinned: viewModel.pins.pinnedKeys, selection: viewModel.selection)
+    }
+
+    /// The title opens the chat's info, except in selection mode.
+    var headerTitleAction: (() -> Void)? {
+        if isSelecting { return nil }
+        return { showConversationInfo() }
+    }
+
+    var headerSubtitle: String? {
+        isSelecting ? nil : viewModel.room?.subtitle ?? viewModel.subtitle
+    }
+
+    /// Back, or in selection mode the cross that ends it.
+    @ViewBuilder
+    var headerLeading: some View {
+        if isSelecting {
+            SharedTopBarButton(image: Image(systemName: "xmark")) {
+                viewModel.selection.clear()
+            }
+            .accessibilityLabel(String(localized: "Chat.selection.clear", defaultValue: "Clear selection"))
+            .accessibilityIdentifier("chat.selection.clear")
+        } else {
+            SharedTopBarButton(
+                image: Image(systemName: "chevron.left"),
+                action: {
+                    router.dismissScreen()
+                }
+            )
+        }
+    }
+
+    var selectionTitle: String {
+        String(localized: "Chat.selection.count", defaultValue: "\(viewModel.selection.count) selected")
+    }
+
+    /// The picked messages' actions in the composer's place; each ends the selection.
+    var selectionBar: some View {
+        let picked = viewModel.selection.messages(in: viewModel.messages)
+        let actions = ChatSelectionActions(
+            picked,
+            canReply: viewModel.canReply,
+            canForward: viewModel.canForward,
+            canDeleteForMe: viewModel.canDeleteForMe,
+            canRetract: viewModel.canRetract,
+            canRetry: viewModel.canRetry
+        )
+        return ChatSelectionBar(
+            actions: actions,
+            onReply: {
+                guard let message = picked.first else { return }
+                viewModel.selection.clear()
+                editingMessage = nil
+                replyingToMessage = message
+                isInputFocused = true
+            },
+            onForward: {
+                viewModel.selection.clear()
+                forwarding = ChatForwardBatch(picked)
+            },
+            onCopy: { viewModel.selection.copy(picked) },
+            onDelete: { confirmDelete(picked) },
+            onRetry: {
+                viewModel.selection.clear()
+                picked.first.map(viewModel.retry)
+            }
+        )
+    }
+}
+
 // MARK: - Navigation and confirmations
 private extension ChatScreen {
     func showConversationInfo() {
@@ -830,29 +918,31 @@ private extension ChatScreen {
 
     /// C4: a delete is confirmed, and says how far it goes: for everyone (a
     /// retraction, our own rows only) or for us (`message delete`, any row,
-    /// the others keep it).
-    func confirmDelete(_ message: TackyMessage) {
-        let canRetract = viewModel.canRetract(message)
-        let canDeleteForMe = viewModel.canDeleteForMe(message)
+    /// the others keep it). Several picked messages get the choices all of
+    /// them allow, and the one chosen ends the selection.
+    func confirmDelete(_ messages: [TackyMessage]) {
+        let canRetract = !messages.isEmpty && messages.allSatisfy(viewModel.canRetract)
+        let canDeleteForMe = !messages.isEmpty && messages.allSatisfy(viewModel.canDeleteForMe)
+        let several = messages.count > 1
         router.showAlert(
             .confirmationDialog,
             title: String(localized: "Chat.message.actions.delete", defaultValue: "Delete"),
-            subtitle: canRetract
-                ? String(localized: "Chat.message.delete.choice", defaultValue: "Delete for everyone retracts the message in this chat. Delete for me removes it from this device only.")
-                : String(localized: "Chat.message.delete.forMe.message", defaultValue: "The message will be removed from this device only. Others in the chat keep it.")
+            subtitle: ChatSelectionActions.deleteSubtitle(several: several, canRetract: canRetract)
         ) {
             // For me first and plain, for everyone below it in red: a
             // mis-tap should not be the one that reaches everyone.
             if canDeleteForMe {
                 Button {
-                    viewModel.deleteForMe(message)
+                    viewModel.selection.clear()
+                    viewModel.deleteForMe(messages)
                 } label: {
                     Text(String(localized: "Chat.message.actions.deleteForMe", defaultValue: "Delete for Me"))
                 }
             }
             if canRetract {
                 Button(role: .destructive) {
-                    viewModel.retract(message)
+                    viewModel.selection.clear()
+                    messages.forEach(viewModel.retract)
                 } label: {
                     Text(String(localized: "Chat.message.actions.deleteForEveryone", defaultValue: "Delete for Everyone"))
                 }

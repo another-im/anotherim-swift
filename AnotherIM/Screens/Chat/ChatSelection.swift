@@ -1,0 +1,305 @@
+import Foundation
+import SwiftUI
+import UIKit
+
+/// Messages picked out in the open chat (anotherim-js state/selection.ts,
+/// itself `ChatPage.qml`'s `selectedRows`). The menu's Select picks the
+/// first; while any is picked the chat is in selection mode: a tap on a row
+/// picks or unpicks it, the header says how many, and the bar under the
+/// list acts on them all. Unpicking the last leaves the mode, as on web.
+///
+/// Kept as the rows themselves, by their keys, because an action may come
+/// after a row left the window; the window's own copy is preferred where it
+/// has one (`messages(in:)`), being the newer. It goes when the chat does.
+@MainActor
+final class ChatSelectionModel: ObservableObject {
+    @Published private(set) var picked: [TackyMessageKey: TackyMessage] = [:]
+
+    var isActive: Bool { !picked.isEmpty }
+    var count: Int { picked.count }
+
+    func contains(_ message: TackyMessage) -> Bool {
+        TackyMessageKey(message).map { picked[$0] != nil } ?? false
+    }
+
+    /// A call's line is not something anyone said, and a row with no key
+    /// cannot be named to the backend: neither is picked (web `selectable`).
+    nonisolated static func isSelectable(_ message: TackyMessage) -> Bool {
+        message.call == nil && !message.isUnreadableRun && !message.isNotice && TackyMessageKey(message) != nil
+    }
+
+    /// Pick or unpick one message.
+    func toggle(_ message: TackyMessage) {
+        guard Self.isSelectable(message), let key = TackyMessageKey(message) else { return }
+        if picked[key] != nil {
+            picked[key] = nil
+        } else {
+            picked[key] = message
+        }
+    }
+
+    func clear() {
+        guard !picked.isEmpty else { return }
+        picked = [:]
+    }
+
+    /// The picked messages oldest first, each as the window has it now when
+    /// it still holds it.
+    func messages(in window: [TackyMessage]) -> [TackyMessage] {
+        var current = picked
+        for message in window {
+            guard let key = TackyMessageKey(message), current[key] != nil else { continue }
+            current[key] = message
+        }
+        return current.values.sorted { $0.timestamp < $1.timestamp }
+    }
+
+    /// What Copy puts on the clipboard: the bodies, oldest first, one per line.
+    nonisolated static func copyText(_ messages: [TackyMessage]) -> String {
+        messages.map(\.body).filter { !$0.isEmpty }.joined(separator: "\n")
+    }
+
+    /// Copy, which also ends the selection.
+    func copy(_ messages: [TackyMessage]) {
+        let text = Self.copyText(messages)
+        if !text.isEmpty { UIPasteboard.general.string = text }
+        clear()
+    }
+}
+
+/// What the picked messages offer: each action only when every one of them
+/// allows it, and Reply and Retry for exactly one -- there is no answering
+/// two messages at once (anotherim-js chat-view.ts `#selectionActions`).
+/// Delete offers the same two choices as a single message's, each where all
+/// of them allow it.
+struct ChatSelectionActions: Equatable {
+    var reply = false
+    var forward = false
+    var copy = false
+    var deleteForMe = false
+    var deleteForEveryone = false
+    var retry = false
+
+    var delete: Bool { deleteForMe || deleteForEveryone }
+
+    init(
+        _ messages: [TackyMessage],
+        canReply: (TackyMessage) -> Bool,
+        canForward: (TackyMessage) -> Bool,
+        canDeleteForMe: (TackyMessage) -> Bool,
+        canRetract: (TackyMessage) -> Bool,
+        canRetry: (TackyMessage) -> Bool
+    ) {
+        guard !messages.isEmpty else { return }
+        let lone = messages.count == 1 ? messages.first : nil
+        reply = lone.map(canReply) ?? false
+        retry = lone.map(canRetry) ?? false
+        forward = messages.allSatisfy(canForward)
+        copy = messages.allSatisfy { !$0.retracted && !$0.body.isEmpty }
+        deleteForMe = messages.allSatisfy(canDeleteForMe)
+        deleteForEveryone = messages.allSatisfy(canRetract)
+    }
+}
+
+extension ChatSelectionActions {
+    /// The delete dialog's words: how far a delete goes, for one message or several.
+    static func deleteSubtitle(several: Bool, canRetract: Bool) -> String {
+        switch (several, canRetract) {
+        case (false, true):
+            return String(localized: "Chat.message.delete.choice", defaultValue: "Delete for everyone retracts the message in this chat. Delete for me removes it from this device only.")
+
+        case (false, false):
+            return String(localized: "Chat.message.delete.forMe.message", defaultValue: "The message will be removed from this device only. Others in the chat keep it.")
+
+        case (true, true):
+            return String(localized: "Chat.selection.delete.choice", defaultValue: "Delete for everyone retracts these messages in this chat. Delete for me removes them from this device only.")
+
+        case (true, false):
+            return String(localized: "Chat.selection.delete.forMe", defaultValue: "These messages will be removed from this device only. Others in the chat keep them.")
+        }
+    }
+}
+
+/// The messages the forward picker sends on, one or several picked ones.
+struct ChatForwardBatch: Identifiable {
+    let id = UUID()
+    let messages: [TackyMessage]
+
+    init(_ messages: [TackyMessage]) {
+        self.messages = messages
+    }
+}
+
+// MARK: - Row marks
+
+/// How a message row is drawn in selection mode.
+enum ChatRowSelection: Equatable, Sendable {
+    /// Not in selection mode.
+    case off
+    /// In selection mode; the row cannot be picked (a call's line).
+    case unavailable
+    case unpicked
+    case picked
+}
+
+/// The pin glyph and the check circle, written into the rows' configs so a
+/// change reconfigures and measures again exactly the rows it touches: a
+/// row is configured once (ScrollEngine), and the circle narrows the room
+/// the bubble has, which may wrap its words again.
+@MainActor
+enum ChatRowMarks {
+    static func apply(
+        to items: [ChatScreenItem],
+        pinned: Set<TackyMessageKey>,
+        selection: ChatSelectionModel
+    ) -> [ChatScreenItem] {
+        guard !pinned.isEmpty || selection.isActive else { return items }
+        return items.map { item in
+            guard case .message(let container) = item else { return item }
+            let message = container.message
+            let key = TackyMessageKey(message)
+            var config = container.config
+            config.isPinned = key.map(pinned.contains) ?? false
+            if selection.isActive {
+                if !ChatSelectionModel.isSelectable(message) {
+                    config.selection = .unavailable
+                } else {
+                    config.selection = selection.contains(message) ? .picked : .unpicked
+                }
+            }
+            guard config != container.config else { return item }
+            return .message(ChatMessageContainerItem(message: message, config: config))
+        }
+    }
+}
+
+// MARK: - The bar
+
+/// Selection mode's bar in the composer's place, as the system's own apps
+/// put a selection's actions under the list: Reply, Forward…, Copy and
+/// Delete, each dimmed where not every picked message allows it, and Retry
+/// beside them for a lone failed send of ours.
+struct ChatSelectionBar: View {
+    let actions: ChatSelectionActions
+    let onReply: () -> Void
+    let onForward: () -> Void
+    let onCopy: () -> Void
+    let onDelete: () -> Void
+    let onRetry: () -> Void
+
+    var body: some View {
+        HStack(spacing: 0) {
+            item(String(localized: .chatMessageActionsReply), "arrowshape.turn.up.left", actions.reply, "chat.selection.reply", onReply)
+            item(String(localized: "Chat.message.actions.forward", defaultValue: "Forward…"), "arrowshape.turn.up.right", actions.forward, "chat.selection.forward", onForward)
+            item(String(localized: .chatMessageActionsCopy), "document.on.document", actions.copy, "chat.selection.copy", onCopy)
+            if actions.retry {
+                item(String(localized: .chatMessageActionsRetry), "paperplane", true, "chat.selection.retry", onRetry)
+            }
+            item(String(localized: "Chat.message.actions.delete", defaultValue: "Delete"), "trash", actions.delete, "chat.selection.delete", onDelete, role: .destructive)
+        }
+        .padding(.vertical, SharedStyle.Spacing.small)
+        .materialBackground(cornerRadius: SharedStyle.CornerRadius.medium)
+    }
+
+    private func item(
+        _ title: String,
+        _ systemImage: String,
+        _ enabled: Bool,
+        _ identifier: String,
+        _ action: @escaping () -> Void,
+        role: ButtonRole? = nil
+    ) -> some View {
+        Button(role: role, action: action) {
+            VStack(spacing: 2) {
+                Image(systemName: systemImage)
+                    .font(SharedStyle.Fonts.icon)
+                Text(title)
+                    .font(SharedStyle.Fonts.sub1)
+                    .lineLimit(1)
+            }
+            .foregroundStyle(role == .destructive ? SharedStyle.Colors.Status.red : SharedStyle.Colors.Elements.active)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.35)
+        .accessibilityIdentifier(identifier)
+    }
+}
+
+// MARK: - The row's parts
+
+/// Selection mode's check circle, before every row; a row that cannot be
+/// picked keeps the room so the bubbles stay in line.
+struct ChatSelectionCircle: View {
+    let mark: ChatRowSelection
+
+    var body: some View {
+        switch mark {
+        case .off:
+            EmptyView()
+
+        case .unavailable:
+            Color.clear.frame(width: 24, height: 24)
+
+        case .picked, .unpicked:
+            Image(systemName: mark == .picked ? "checkmark.circle.fill" : "circle")
+                .font(.system(size: 22))
+                .foregroundStyle(mark == .picked ? SharedStyle.Colors.Elements.active : SharedStyle.Colors.Elements.inactive)
+                .frame(width: 24, height: 24)
+                .padding(.bottom, 6)
+                .accessibilityHidden(true)
+        }
+    }
+}
+
+/// In selection mode a tap anywhere on a row picks or unpicks it, and
+/// nothing under it (a file, a link, the quote) opens.
+struct ChatSelectionTap: ViewModifier {
+    let mark: ChatRowSelection
+    let message: TackyMessage
+    let action: () -> Void
+
+    func body(content: Content) -> some View {
+        content.overlay {
+            if mark != .off {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        if mark != .unavailable { action() }
+                    }
+                    .accessibilityElement()
+                    .accessibilityLabel(ChatMessagePreview.text(for: message))
+                    .accessibilityAddTraits(mark == .picked ? [.isButton, .isSelected] : .isButton)
+                    .accessibilityIdentifier("chat.selection.row")
+            }
+        }
+    }
+}
+
+/// The message menu's Select and Pin / Unpin (anotherim-js chat-actions.ts
+/// and pinned-bar.ts): Select where the message can be picked, Pin where it
+/// can be pinned -- not a tombstone, not a logged call.
+struct ChatMarkMenuItems: View {
+    let message: TackyMessage
+    let canPin: Bool
+    let isPinned: Bool
+    let onSelect: () -> Void
+    let onTogglePin: () -> Void
+
+    var body: some View {
+        if ChatSelectionModel.isSelectable(message) {
+            Button(String(localized: "Chat.message.actions.select", defaultValue: "Select"), systemImage: "checkmark.circle", action: onSelect)
+        }
+        if canPin {
+            Button(
+                isPinned
+                    ? String(localized: "ChatsList.actions.unpin", defaultValue: "Unpin")
+                    : String(localized: "ChatsList.actions.pin", defaultValue: "Pin"),
+                systemImage: isPinned ? "pin.slash" : "pin",
+                action: onTogglePin
+            )
+        }
+    }
+}

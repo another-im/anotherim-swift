@@ -52,11 +52,17 @@ struct ChatScreenViewMessage: View {
     var onDeclineCall: () -> Void = {}
     /// "Edit history": the earlier forms libtacky kept (`has_history`).
     var onShowHistory: () -> Void = {}
+    /// Pin / Unpin for this account (ChatPins.swift); the row's config says which.
+    var canPin = false
+    var onTogglePin: () -> Void = {}
+    /// The menu's Select, and a tap on the row in selection mode: picks or unpicks it.
+    var onToggleSelection: () -> Void = {}
 
     private var message: TackyMessage { container.message }
 
     var body: some View {
         HStack(alignment: .bottom, spacing: SharedStyle.Spacing.small) {
+            ChatSelectionCircle(mark: container.config.selection)
             if isOwn {
                 Spacer(minLength: 0)
             }
@@ -75,6 +81,7 @@ struct ChatScreenViewMessage: View {
                 : (mentionsMe ? SharedStyle.Colors.Elements.active.opacity(0.06) : Color.clear)
         )
         .animation(.easeOut(duration: 0.4), value: container.config.isHighlighted)
+        .modifier(ChatSelectionTap(mark: container.config.selection, message: message, action: onToggleSelection))
     }
 }
 
@@ -107,7 +114,7 @@ private extension ChatScreenViewMessage {
 
     var bubbleView: some View {
         ZStack(alignment: .trailing) {
-            if canReply {
+            if canReply && !isSelecting {
                 replySwipeIndicator
             }
             bubbleSurface
@@ -119,7 +126,7 @@ private extension ChatScreenViewMessage {
                 }
                 .gesture(
                     ChatReplyPanGesture(
-                        isEnabled: canReply,
+                        isEnabled: canReply && !isSelecting,
                         bubbleWidth: replySwipeBubbleWidth,
                         onChanged: { distance in
                             replySwipeOffset = -min(distance, 60)
@@ -162,7 +169,9 @@ private extension ChatScreenViewMessage {
         .clipShape(ChatMessageBubble(isOwn: isOwn))
         .contentShape(ChatMessageBubble(isOwn: isOwn))
         .contextMenu {
-            menuView
+            if !isSelecting {
+                menuView
+            }
         }
     }
 
@@ -324,6 +333,10 @@ private extension ChatScreenViewMessage {
                     .opacity(0.7)
             }
 
+            if container.config.isPinned {
+                ChatPinGlyph(color: metaColor)
+            }
+
             if message.isEncrypted && !message.retracted {
                 Image(systemName: "lock.fill")
                     .font(SharedStyle.Fonts.sub1)
@@ -437,6 +450,8 @@ private extension ChatScreenViewMessage {
             )
         }
 
+        ChatMarkMenuItems(message: message, canPin: canPin, isPinned: container.config.isPinned, onSelect: onToggleSelection, onTogglePin: onTogglePin)
+
         if canRetract || canDeleteForMe {
             Divider()
             Button(
@@ -530,6 +545,10 @@ private extension ChatScreenViewMessage {
 
     var isOwn: Bool {
         message.isOutgoing
+    }
+
+    var isSelecting: Bool {
+        container.config.selection != .off
     }
 
     var metaColor: Color {

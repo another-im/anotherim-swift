@@ -51,8 +51,8 @@ settingGroups:
   sharedVersioning:
     base:
       PROJECT_NAME: another.im
-      MARKETING_VERSION: "1.2.0"
-      CURRENT_PROJECT_VERSION: 100
+      MARKETING_VERSION: "1.2.1"
+      CURRENT_PROJECT_VERSION: 101
 
 
 targets:
@@ -138,6 +138,9 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: im.narayana.anotherim.ios
         CODE_SIGN_ENTITLEMENTS: AnotherIM/AnotherIM.entitlements
         DEAD_CODE_STRIPPING: true
+        # The git-info script reads the repository (a worktree's .git lies
+        # outside the project), which the script sandbox forbids.
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
         SWIFT_VERSION: "6"
         ASSETCATALOG_COMPILER_GENERATE_ASSET_SYMBOLS: true
         ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: false
@@ -214,6 +217,9 @@ targets:
           touch "${DERIVED_FILE_DIR}/gitinfo.stamp"
         outputFiles:
           - $(DERIVED_FILE_DIR)/gitinfo.stamp
+        # Every build: the Info.plist is written anew each time, and the
+        # stamp alone would let Xcode skip this after the first.
+        basedOnDependencyAnalysis: false
 
     capabilities:
       associatedDomains:

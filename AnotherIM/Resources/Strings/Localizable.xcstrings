@@ -2317,6 +2317,17 @@
         }
       }
     },
+    "Settings.about.website" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open another.im website"
+          }
+        }
+      }
+    },
     "Settings.debug.footer" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {

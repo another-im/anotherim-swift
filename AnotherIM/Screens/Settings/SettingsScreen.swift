@@ -17,7 +17,6 @@ struct SettingsScreen: View {
     @AppStorage("settings.debugTools") private var showsDebugTools = false
 
     @State private var accountPendingDisable: BareJID?
-    @State private var showsSupportAccountDialog = false
 
     init(viewModel: SettingsViewModel, presentation: SettingsPresentation) {
         _viewModel = StateObject(wrappedValue: viewModel)
@@ -48,18 +47,6 @@ struct SettingsScreen: View {
         .task(id: env.accountsRevision) {
             await viewModel.activate()
         }
-        // .confirmationDialog(
-        //     String(localized:).Settings.Support.help,
-        //     isPresented: $showsSupportAccountDialog,
-        //     titleVisibility: .visible
-        // ) {
-        //     ForEach(supportAccounts) { account in
-        //         Button(account.bareJID.rawValue) {
-        //             showSupportChat(account)
-        //         }
-        //     }
-        //     Button(String(localized:).Global.cancel, role: .cancel) {}
-        // }
         .alert(
             String(localized: .settingsAccountsActionsAlertWarning),
             isPresented: Binding(
@@ -188,18 +175,6 @@ private extension SettingsScreen {
                 )
             }
 
-            Section(String(localized: .settingsSupportHeader)) {
-                SharedListAttributedRow(
-                    iconName: "questionmark.circle",
-                    title: String(localized: .settingsSupportHelp),
-                    actionIconType: .app,
-                    action: {
-                        openURL(AppVersion.supportContactUrl)
-                    }
-                )
-                .disabled(supportAccounts.isEmpty)
-            }
-
             Section(
                 header: Text(.settingsAboutHeader),
                 footer: VStack(spacing: SharedStyle.Spacing.default) {
@@ -212,9 +187,14 @@ private extension SettingsScreen {
                 .padding(.vertical, SharedStyle.Padding.small)
             ) {
                 SharedListAttributedRow(
-                    iconName: "app",
-                    title: String(localized: .settingsAboutApplication),
-                    actionIconType: .outside,
+                    leadingItem: {
+                        Image("logo")
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 24, height: 24)
+                    },
+                    title: String(localized: "Settings.about.website", defaultValue: "Open another.im website"),
+                    trailingItem: { SharedSettingsAccessoryItem(type: .outside) },
                     action: {
                         openURL(AppVersion.applicationUrlString)
                     }
@@ -302,13 +282,6 @@ private extension SettingsScreen {
                 }
             }
         )
-    }
-
-    var supportAccounts: [AccountRecord] {
-        viewModel.accounts.compactMap { account in
-            guard viewModel.isEnabled(account) else { return nil }
-            return account.record
-        }
     }
 
     func showAccount(_ account: AccountRecord) {

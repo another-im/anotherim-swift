@@ -19,7 +19,7 @@ enum AppVersion {
         Bundle.main.bundleIdentifier ?? "another.im"
     }
 
-    // about.html, source.html and contact.html were never published (404):
+    // about.html and source.html were never published (404):
     // the site's front page and the forge stand in. The privacy policy is
     // PRIVACY.md in this repository, the address App Store Connect names too.
     static var applicationUrlString: String {
@@ -32,10 +32,6 @@ enum AppVersion {
 
     static var openSourceUrlString: String {
         "https://dev.another.im/another-im"
-    }
-
-    static var supportContactUrl: String {
-        "https://another.im"
     }
 
     static var appstoreId: String {

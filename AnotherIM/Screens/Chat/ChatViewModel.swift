@@ -1488,6 +1488,21 @@ final class ChatViewModel: ObservableObject {
         return bare == owner.rawValue ? String(localized: .chatMessageYou) : title
     }
 
+    /// Who gave a reaction, as the reply quote names an author: "You", an
+    /// occupant's nick (or the room's name for a real JID), else the chat's
+    /// title for the peer of a 1:1. libtacky lists reactors as it stored
+    /// them: bare JIDs in a 1:1, `room/nick` or real JIDs in a room.
+    func reactorName(_ reactor: String) -> String {
+        let you = String(localized: .chatMessageYou)
+        if let room, let nick = RoomAddress.nick(ofOccupant: reactor) {
+            return nick == room.state.me.nick ? you : nick
+        }
+        let bare = String(reactor.split(separator: "/", maxSplits: 1).first ?? Substring(reactor)).lowercased()
+        if bare == owner.rawValue { return you }
+        if let room { return room.displayName(ofJID: bare) ?? reactor }
+        return bare == peer.rawValue ? title : reactor
+    }
+
     // MARK: - Group chats (GROUPCHATS-SPEC.md §3)
 
     /// "Delete for everyone" as a moderator; the tombstone comes back as `message Retracted`.

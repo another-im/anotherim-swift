@@ -207,6 +207,8 @@ struct ChatReactionKind: Equatable {
     let emoji: String
     let count: Int
     let mine: Bool
+    /// Who gave it, as libtacky lists them (JIDs or `room/nick`).
+    var reactors: [String] = []
 
     /// The kinds given, most given first, an even count by the emoji
     /// (message-row.ts `reactionKinds`, which breaks it by arrival; a
@@ -214,7 +216,14 @@ struct ChatReactionKind: Equatable {
     static func kinds(_ reactions: [String: TackyReaction]) -> [ChatReactionKind] {
         reactions
             .filter { !$0.value.reactors.isEmpty || $0.value.mine }
-            .map { ChatReactionKind(emoji: $0.key, count: max($0.value.reactors.count, $0.value.mine ? 1 : 0), mine: $0.value.mine) }
+            .map {
+                ChatReactionKind(
+                    emoji: $0.key,
+                    count: max($0.value.reactors.count, $0.value.mine ? 1 : 0),
+                    mine: $0.value.mine,
+                    reactors: $0.value.reactors
+                )
+            }
             .sorted { $0.count != $1.count ? $0.count > $1.count : $0.emoji < $1.emoji }
     }
 }
@@ -224,6 +233,9 @@ struct ChatReactionKind: Equatable {
 /// a tap toggles ours. Three kinds at most stand side by side (the user,
 /// 2026-11-09: "smaller ... all on one line"; 2026-11-10: the counter, "like
 /// in telegram"); the rest fold into "+N", a tap on it the whole list.
+/// Who gave a kind shows on hover, the system's tooltip a Mac draws over
+/// the pointer (anotherim-js message-row.ts's `title`), and in the menu a
+/// long press or a right-click opens, where a screen has no hover.
 struct ChatReactionsPill: View {
     /// The kinds drawn before the rest fold into "+N".
     static let shownKinds = 3
@@ -233,21 +245,39 @@ struct ChatReactionsPill: View {
     /// The bubble's words' colour, for our own reaction's count.
     let tint: Color
     let onReact: (String) -> Void
+    /// A reactor's name as the chat gives it ("You", a nick, the peer's name).
+    var reactorName: (String) -> String = { $0 }
 
     var body: some View {
         let shown = kinds.prefix(kinds.count > Self.shownKinds ? Self.shownKinds - 1 : Self.shownKinds)
         let folded = kinds.dropFirst(shown.count)
         HStack(spacing: 4) {
             ForEach(Array(shown), id: \.emoji) { kind in
-                if canReact {
-                    Button {
-                        onReact(kind.emoji)
-                    } label: {
+                Group {
+                    if canReact {
+                        Button {
+                            onReact(kind.emoji)
+                        } label: {
+                            chip(kind)
+                        }
+                        .buttonStyle(.plain)
+                    } else {
                         chip(kind)
                     }
-                    .buttonStyle(.plain)
-                } else {
-                    chip(kind)
+                }
+                .help(names(kind))
+                .contextMenu {
+                    Section(names(kind)) {
+                        if canReact {
+                            Button(
+                                kind.mine
+                                    ? String(localized: "Chat.reaction.remove", defaultValue: "Take back \(kind.emoji)")
+                                    : String(localized: "Chat.reaction.add", defaultValue: "React \(kind.emoji) too")
+                            ) {
+                                onReact(kind.emoji)
+                            }
+                        }
+                    }
                 }
             }
             if !folded.isEmpty {
@@ -257,9 +287,9 @@ struct ChatReactionsPill: View {
                             onReact(kind.emoji)
                         } label: {
                             if kind.mine {
-                                Label("\(kind.emoji) \(kind.count.formatted())", systemImage: "checkmark")
+                                Label("\(kind.emoji) \(names(kind))", systemImage: "checkmark")
                             } else {
-                                Text("\(kind.emoji) \(kind.count.formatted())")
+                                Text("\(kind.emoji) \(names(kind))")
                             }
                         }
                         .disabled(!canReact)
@@ -278,6 +308,15 @@ struct ChatReactionsPill: View {
         }
     }
 
+    /// "Ann, Reed" for a kind; ours first, as "You".
+    private func names(_ kind: ChatReactionKind) -> String {
+        var names = kind.reactors.map(reactorName)
+        let you = String(localized: .chatMessageYou)
+        names.removeAll { $0 == you }
+        if kind.mine { names.insert(you, at: 0) }
+        return names.joined(separator: ", ")
+    }
+
     private func chip(_ kind: ChatReactionKind) -> some View {
         capsule(mine: kind.mine) {
             Text(kind.emoji)
@@ -288,6 +327,7 @@ struct ChatReactionsPill: View {
                 .foregroundStyle(kind.mine ? tint : SharedStyle.Colors.Text.sub)
         }
         .accessibilityElement(children: .combine)
+        .accessibilityHint(names(kind))
     }
 
     private func capsule(mine: Bool, @ViewBuilder _ content: () -> some View) -> some View {

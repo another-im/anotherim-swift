@@ -326,6 +326,7 @@ private extension ChatScreen {
                     viewModel.mention(message.nick)
                     isInputFocused = true
                 },
+                reactorName: viewModel.reactorName,
                 onMessagePrivately: {
                     if let jid = viewModel.room?.authors.realJID(forNick: message.nick) {
                         openPrivateChat(jid)

@@ -27,7 +27,7 @@ enum AppVersion {
     }
 
     static var privacyPolicyUrlString: String {
-        "https://dev.another.im/another-im/anotherim-swift/src/branch/experimental/ann/PRIVACY.md"
+        "https://dev.another.im/another-im/anotherim-swift/src/branch/master/PRIVACY.md"
     }
 
     static var openSourceUrlString: String {

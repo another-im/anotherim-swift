@@ -65,12 +65,4 @@ final class MessageExtrasTests: XCTestCase {
         XCTAssertFalse(TackyMessage(["timestamp": 1, "content": ["type": "text", "body": "hi"]]).isCaptioned)
         XCTAssertTrue(TackyMessage(["timestamp": 1, "has_history": true]).hasHistory)
     }
-
-    func testLastSeenIsRelativeWithinADay() {
-        let now = Date(timeIntervalSince1970: 1_800_000_000)
-        let hourAgo = ContactInfoViewModel.seenText(now.addingTimeInterval(-3600), now: now)
-        let weekAgo = ContactInfoViewModel.seenText(now.addingTimeInterval(-7 * 86400), now: now)
-        XCTAssertNotEqual(hourAgo, weekAgo)
-        XCTAssertEqual(weekAgo, now.addingTimeInterval(-7 * 86400).formatted(date: .abbreviated, time: .shortened))
-    }
 }

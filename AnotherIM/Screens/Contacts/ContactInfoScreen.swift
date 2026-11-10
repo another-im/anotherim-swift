@@ -2,10 +2,14 @@ import SwiftfulRouting
 import SwiftUI
 import UIKit
 
-/// The contact details page (porting guide D1): avatar, JID, roster name,
-/// the sharing note, presence and resources, "Media, files and links",
-/// their OMEMO devices, and the actions -- open chat, call, block or
-/// unblock, remove.
+/// The contact details page (porting guide D1), laid out after anotherim-js
+/// contact-info.ts: the picture, the name and the chat header's line; the
+/// tiles -- Message, Call, Video, Encryption and More; the facts (the
+/// address with copy and QR, what their vCard says, where they are
+/// online); a request to answer or make; one line about encryption and the
+/// chat's media. Their OMEMO keys are on the security sheet the Encryption
+/// tile and row open; the less used actions (rename, share, mute, clear
+/// history, stop sharing, block, remove) are under More.
 struct ContactInfoScreen: View {
     @Environment(\.router) private var router
     @EnvironmentObject private var env: AppEnvironment
@@ -14,6 +18,10 @@ struct ContactInfoScreen: View {
     @State private var showsRemoveAlert = false
     @State private var showsBlockAlert = false
     @State private var showsUnblockAlert = false
+    @State private var showsClearAlert = false
+    @State private var showsRename = false
+    @State private var showsQRCode = false
+    @State private var nameDraft = ""
 
     init(viewModel: ContactInfoViewModel) {
         _viewModel = StateObject(wrappedValue: viewModel)
@@ -21,14 +29,13 @@ struct ContactInfoScreen: View {
 
     var body: some View {
         Form {
-            profileSection
-            sharingSection
-            statusSection
-            resourcesSection
-            attachmentsSection
-            encryptionSection
-            actionsSection
+            headerSection
+            fieldsSection
+            requestSection
+            chatSection
         }
+        .listSectionSpacing(.compact)
+        .contentMargins(.top, SharedStyle.Spacing.halfBig, for: .scrollContent)
         .background(SharedStyle.Colors.Background.light)
         .sharedTopBar(
             title: String(localized: .contactInfoTitle),
@@ -45,12 +52,19 @@ struct ContactInfoScreen: View {
             await viewModel.activate()
             await avatars.request(viewModel.peerJID, account: viewModel.owner)
         }
+        .task {
+            await viewModel.omemo?.attach()
+        }
         .onDisappear {
             viewModel.stop()
+            viewModel.omemo?.detach()
         }
         .onChange(of: viewModel.didRemoveContact) { _, didRemove in
             guard didRemove else { return }
             router.dismissScreen()
+        }
+        .sheet(isPresented: $showsQRCode) {
+            ContactAddressQRSheet(name: viewModel.displayName, jid: viewModel.peerJID.rawValue)
         }
         .alert(
             String(localized: .globalError),
@@ -62,6 +76,17 @@ struct ContactInfoScreen: View {
             Button(.globalOk, role: .cancel) {}
         } message: {
             Text(viewModel.errorMessage ?? "")
+        }
+        .alert(String(localized: "Edit name"), isPresented: $showsRename) {
+            TextField(String(localized: .contactInfoDisplayName), text: $nameDraft)
+                .textInputAutocapitalization(.words)
+            Button(.globalCancel, role: .cancel) {}
+            Button(.globalSave) {
+                viewModel.rosterName = nameDraft
+                Task {
+                    await viewModel.saveRosterName()
+                }
+            }
         }
         .alert(String(localized: .contactInfoRemoveTitle), isPresented: $showsRemoveAlert) {
             Button(.globalCancel, role: .cancel) {}
@@ -99,98 +124,144 @@ struct ContactInfoScreen: View {
                 defaultValue: "\(viewModel.displayName) will be able to message and call you again."
             ))
         }
+        .alert(String(localized: "ContactInfo.action.clearHistory", defaultValue: "Clear history"), isPresented: $showsClearAlert) {
+            Button(.globalCancel, role: .cancel) {}
+            Button(String(localized: "ContactInfo.action.clearHistory", defaultValue: "Clear history"), role: .destructive) {
+                Task {
+                    await viewModel.clearHistory()
+                }
+            }
+        } message: {
+            Text(String(
+                localized: "ContactInfo.clearHistory.message",
+                defaultValue: "The messages with \(viewModel.displayName) are deleted from this device."
+            ))
+        }
     }
 }
 
+// MARK: - Sections
+
 private extension ContactInfoScreen {
-    var profileSection: some View {
+    var headerSection: some View {
         Section {
-            SharedProfileHeader(
-                name: viewModel.displayName,
-                editValue: viewModel.rosterName,
-                jid: viewModel.peerJID.rawValue,
-                isEditable: viewModel.canEditRoster,
-                isWorking: viewModel.isWorking,
-                onSave: { name in
-                    viewModel.rosterName = name
-                    Task {
-                        await viewModel.saveRosterName()
-                    }
-                },
-                onCopy: {
-                    UIPasteboard.general.string = viewModel.peerJID.rawValue
-                    router.showStatusToast(.normal(
-                        iconName: "document.on.document",
-                        title: String(localized: .contactInfoCopyJidConfirmation)
-                    ))
-                },
-                avatar: {
-                    SharedAvatarView(
-                        iconType: avatars.iconType(for: viewModel.peerJID, account: viewModel.owner),
-                        iconSize: .profile,
-                        letterSource: viewModel.displayName
-                    )
-                    .contextMenu {
-                        Button(String(localized: "Contacts.Action.refreshAvatar", defaultValue: "Refresh avatar"), systemImage: "arrow.clockwise") {
-                            Task {
-                                await avatars.refresh(viewModel.peerJID, account: viewModel.owner)
-                            }
+            VStack(spacing: SharedStyle.Spacing.big) {
+                ContactInfoHeader(
+                    presence: viewModel.peerPresence,
+                    name: viewModel.displayName,
+                    lastSeen: viewModel.lastSeen,
+                    isBlocked: viewModel.isBlocked,
+                    isEditable: viewModel.canEditRoster,
+                    onRename: rename,
+                    avatar: {
+                        SharedAvatarView(
+                            iconType: avatars.iconType(for: viewModel.peerJID, account: viewModel.owner),
+                            iconSize: .large,
+                            letterSource: viewModel.displayName
+                        )
+                        .contextMenu {
+                            refreshAvatarButton
                         }
                     }
-                },
-                actions: {
-                    VStack(spacing: SharedStyle.Spacing.small) {
-                        if let own = viewModel.selfDescribedName {
-                            Text(String(localized: "ContactInfo.selfName", defaultValue: "Calls themselves \(own)"))
-                                .font(SharedStyle.Fonts.body3)
-                                .foregroundStyle(SharedStyle.Colors.Text.sub)
-                        }
-                        if viewModel.isBlocked {
-                            Label(String(localized: "Contacts.Status.blocked", defaultValue: "Blocked"), systemImage: "hand.raised.fill")
-                                .font(SharedStyle.Fonts.body3)
-                                .foregroundStyle(SharedStyle.Colors.Status.red)
-                        }
-                        headerActions
-                    }
-                }
-            )
+                )
+                tiles
+            }
+            .listRowInsets(EdgeInsets())
         }
         .listRowBackground(Color.clear)
     }
 
-    var headerActions: some View {
-        HStack(spacing: SharedStyle.Spacing.default) {
-            SharedTopBarButton(
-                image: Image(systemName: "message.fill"),
-                action: openChat
+    /// Five tiles share a phone's width, so their captions stop growing a little above the default size.
+    var tiles: some View {
+        HStack(spacing: SharedStyle.Spacing.halfBig) {
+            Button(action: openChat) {
+                ContactActionTileLabel(systemImage: "message.fill", title: String(localized: "Chat.card.contact.message", defaultValue: "Message"))
+            }
+            .buttonStyle(ContactActionTileStyle())
+
+            if env.calls != nil, !viewModel.isSelf {
+                Button {
+                    startCall(video: false)
+                } label: {
+                    ContactActionTileLabel(systemImage: "phone.fill", title: String(localized: "ContactInfo.tile.call", defaultValue: "Call"))
+                }
+                .buttonStyle(ContactActionTileStyle())
+                .disabled(!viewModel.canCall)
+
+                Button {
+                    startCall(video: true)
+                } label: {
+                    ContactActionTileLabel(systemImage: "video.fill", title: String(localized: .contactInfoActionVideoCall))
+                }
+                .buttonStyle(ContactActionTileStyle())
+                .disabled(!viewModel.canCall)
+            }
+
+            if let omemo = viewModel.omemo {
+                ContactEncryptionTile(model: omemo, action: showEncryption)
+            }
+
+            Menu {
+                moreMenu
+            } label: {
+                ContactActionTileLabel(systemImage: "ellipsis", title: String(localized: "ContactInfo.tile.more", defaultValue: "More"))
+            }
+            .buttonStyle(ContactActionTileStyle())
+        }
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
+    }
+
+    /// The facts: the address first, with copy and QR; then what their card
+    /// says and where they are online. The sharing note under them.
+    var fieldsSection: some View {
+        Section {
+            ContactFieldRow(
+                caption: String(localized: "ContactInfo.field.address", defaultValue: "XMPP address"),
+                value: viewModel.peerJID.rawValue,
+                onCopy: copyAddress,
+                trailing: {
+                    HStack(spacing: SharedStyle.Spacing.big) {
+                        Button(action: copyAddress) {
+                            Image(systemName: "document.on.document")
+                        }
+                        .accessibilityLabel(String(localized: .chatMessageActionsCopy))
+
+                        Button {
+                            showsQRCode = true
+                        } label: {
+                            Image(systemName: "qrcode")
+                        }
+                        .accessibilityLabel(String(localized: "ContactInfo.qr.show", defaultValue: "Show QR code"))
+                    }
+                    .buttonStyle(.borderless)
+                    .font(SharedStyle.Fonts.icon)
+                    .foregroundStyle(SharedStyle.Colors.Elements.active)
+                }
             )
 
-            if env.calls != nil {
-                SharedTopBarButton(
-                    image: Image(systemName: "phone.fill"),
-                    isEnabled: viewModel.canCall
-                ) {
-                    startCall(video: false)
+            ForEach(viewModel.profileFields) { field in
+                ContactFieldRow(caption: field.caption, value: field.value, link: field.link) {
+                    copy(field.value)
                 }
+            }
 
-                SharedTopBarButton(
-                    image: Image(systemName: "video.fill"),
-                    isEnabled: viewModel.canCall
-                ) {
-                    startCall(video: true)
+            if viewModel.showsAccount {
+                ContactFieldRow(caption: String(localized: "ContactInfo.account"), value: viewModel.owner.rawValue) {
+                    copy(viewModel.owner.rawValue)
                 }
+            }
+        } footer: {
+            if !viewModel.isSelf {
+                Text(viewModel.sharingNote)
             }
         }
     }
 
+    /// Their request to answer, or ours to make; nothing once both are settled.
     @ViewBuilder
-    var sharingSection: some View {
-        if !viewModel.isSelf {
-            Section(String(localized: .contactInfoPresenceSection)) {
-                Text(viewModel.sharingNote)
-                    .font(SharedStyle.Fonts.body3)
-                    .foregroundStyle(SharedStyle.Colors.Text.sub)
-
+    var requestSection: some View {
+        if !viewModel.isSelf, viewModel.hasIncomingRequest || viewModel.canRequestSubscription {
+            Section {
                 if viewModel.hasIncomingRequest {
                     Text(String(localized: .contactsSubscriptionIncoming))
                         .font(SharedStyle.Fonts.body3)
@@ -224,178 +295,123 @@ private extension ContactInfoScreen {
                     }
                     .disabled(!viewModel.canWrite)
                 }
-
-                if viewModel.sharesPresence {
-                    Button(String(localized: .contactsSubscriptionStopSharing), systemImage: "person.badge.minus", role: .destructive) {
-                        Task {
-                            await viewModel.denySubscription()
-                        }
-                    }
-                    .disabled(!viewModel.canWrite)
-                }
             }
         }
     }
 
-    var statusSection: some View {
+    /// One line about encryption, and the chat's media.
+    var chatSection: some View {
         Section {
-            SharedListAttributedRow(
-                leadingItem: {
-                    Image(systemName: "network")
-                        .font(SharedStyle.Fonts.head2semibold)
-                },
-                title: String(localized: .contactInfoPresenceStatus),
-                role: .normal,
-                trailingItem: {
-                    Text(viewModel.presenceTitle)
-                        .foregroundColor(SharedStyle.Colors.Text.sub)
-                }
-            )
-
-            if let status = viewModel.presenceStatus {
-                SharedListAttributedRow(
-                    leadingItem: {
-                        Image(systemName: "text.bubble")
-                            .font(SharedStyle.Fonts.head2semibold)
-                    },
-                    title: String(localized: .contactInfoPresenceMessage),
-                    role: .normal,
-                    trailingItem: {
-                        Text(status)
-                            .foregroundColor(SharedStyle.Colors.Text.sub)
-                            .multilineTextAlignment(.trailing)
-                    }
-                )
+            if let omemo = viewModel.omemo {
+                ContactEncryptionRow(model: omemo, action: showEncryption)
             }
 
-            SharedListAttributedRow(
-                leadingItem: {
-                    Image(systemName: "person.2")
-                        .font(SharedStyle.Fonts.head2semibold)
-                },
-                title: String(localized: "ContactInfo.account"),
-                role: .normal,
-                trailingItem: {
-                    Text(viewModel.owner.rawValue)
-                        .foregroundColor(SharedStyle.Colors.Text.sub)
-                }
-            )
-        }
-    }
-
-    var resourcesSection: some View {
-        Section(String(localized: .contactInfoResourcesSection)) {
-            if viewModel.resources.isEmpty {
-                HStack {
-                    Image(systemName: "iphone.slash.circle")
-                        .foregroundStyle(SharedStyle.Colors.Text.sub)
-                        .font(SharedStyle.Fonts.head2semibold)
-                    Text(.contactInfoResourcesEmpty)
-                        .foregroundStyle(SharedStyle.Colors.Text.sub)
-                }
-            } else {
-                ForEach(viewModel.resources) { resource in
-                    HStack {
-                        Image(systemName: "iphone")
-                            .font(SharedStyle.Fonts.head2semibold)
-                        VStack(alignment: .leading, spacing: SharedStyle.Spacing.small) {
-                            Text(resource.resource.isEmpty ? viewModel.peerJID.rawValue : resource.resource)
-                                .font(SharedStyle.Fonts.body2)
-                            HStack {
-                                Text(viewModel.presenceTitle(resource.show))
-                                Spacer()
-                                Text("\(String(localized: .contactInfoResourcesPriority)) : \(resource.priority)")
-                            }
-                            .font(SharedStyle.Fonts.body3)
-                            .foregroundStyle(SharedStyle.Colors.Text.sub)
-                            if let status = resource.status, !status.isEmpty {
-                                Text(status)
-                                    .font(SharedStyle.Fonts.body3)
-                                    .foregroundStyle(SharedStyle.Colors.Text.sub)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    var attachmentsSection: some View {
-        Section {
             SharedListAttributedRow(
                 iconName: "photo.on.rectangle.angled",
                 title: String(localized: .contactInfoAttachmentsTitle),
                 actionIconType: .app,
-                action: {
-                    router.showScreen(.push) { _ in
-                        ContactAttachmentsScreen(viewModel: .init(
-                            appEnv: env,
-                            owner: viewModel.owner,
-                            peerJID: viewModel.peerJID
-                        ))
-                    }
-                }
+                action: showAttachments
             )
         }
     }
 
+    // MARK: - More
+
+    /// What the page does less often (the web's More menu and last card).
     @ViewBuilder
-    var encryptionSection: some View {
-        if viewModel.supportsOMEMO {
-            Section(String(localized: .contactInfoEncryptionSection)) {
-                SharedOMEMODeviceListView(
-                    env: env,
-                    owner: viewModel.owner,
-                    peer: viewModel.peerJID
-                )
+    var moreMenu: some View {
+        if viewModel.canEditRoster {
+            Button(String(localized: "Edit name"), systemImage: "pencil", action: rename)
+        }
+
+        if let address = URL(string: "xmpp:\(viewModel.peerJID.rawValue)") {
+            ShareLink(item: address) {
+                Label(String(localized: "ContactInfo.action.share", defaultValue: "Share contact"), systemImage: "square.and.arrow.up")
             }
         }
-    }
 
-    var actionsSection: some View {
+        MuteMenuContent(
+            isMuted: viewModel.isMuted,
+            onMute: { choice in
+                Task {
+                    await viewModel.mute(choice)
+                }
+            },
+            onUnmute: {
+                Task {
+                    await viewModel.unmute()
+                }
+            }
+        )
+
+        refreshAvatarButton
+
         Section {
-            SharedListAttributedRow(
-                iconName: "message",
-                title: String(localized: .contactsActionSendMessage),
-                actionIconType: .app,
-                action: openChat
-            )
+            if viewModel.sharesPresence {
+                Button(String(localized: .contactsSubscriptionStopSharing), systemImage: "person.badge.minus", role: .destructive) {
+                    Task {
+                        await viewModel.denySubscription()
+                    }
+                }
+                .disabled(!viewModel.canWrite)
+            }
+
+            Button(String(localized: "ContactInfo.action.clearHistory", defaultValue: "Clear history"), systemImage: "trash", role: .destructive) {
+                showsClearAlert = true
+            }
 
             if viewModel.blockingSupported, !viewModel.isSelf {
                 if viewModel.isBlocked {
-                    SharedListAttributedRow(
-                        iconName: "hand.raised.slash",
-                        title: String(localized: "Contacts.Action.unblock", defaultValue: "Unblock contact"),
-                        action: {
-                            showsUnblockAlert = true
-                        }
-                    )
+                    Button(String(localized: "Contacts.Action.unblock", defaultValue: "Unblock contact"), systemImage: "hand.raised.slash") {
+                        showsUnblockAlert = true
+                    }
                     .disabled(!viewModel.canWrite)
                 } else {
-                    SharedListAttributedRow(
-                        iconName: "hand.raised.fill",
-                        title: String(localized: "Contacts.Action.block"),
-                        role: .destructive,
-                        action: {
-                            showsBlockAlert = true
-                        }
-                    )
+                    Button(String(localized: "Contacts.Action.block"), systemImage: "hand.raised.fill", role: .destructive) {
+                        showsBlockAlert = true
+                    }
                     .disabled(!viewModel.canWrite)
                 }
             }
 
             if viewModel.isInRoster {
-                SharedListAttributedRow(
-                    iconName: "person.slash",
-                    title: String(localized: .contactInfoRemoveTitle),
-                    role: .destructive,
-                    action: {
-                        showsRemoveAlert = true
-                    }
-                )
+                Button(String(localized: .contactInfoRemoveTitle), systemImage: "person.slash", role: .destructive) {
+                    showsRemoveAlert = true
+                }
                 .disabled(!viewModel.canEditRoster || viewModel.isWorking)
             }
         }
+    }
+
+    var refreshAvatarButton: some View {
+        Button(String(localized: "Contacts.Action.refreshAvatar", defaultValue: "Refresh avatar"), systemImage: "arrow.clockwise") {
+            Task {
+                await avatars.refresh(viewModel.peerJID, account: viewModel.owner)
+            }
+        }
+    }
+
+    // MARK: - Actions
+
+    func rename() {
+        nameDraft = viewModel.rosterName
+        showsRename = true
+    }
+
+    func copyAddress() {
+        UIPasteboard.general.string = viewModel.peerJID.rawValue
+        router.showStatusToast(.normal(
+            iconName: "document.on.document",
+            title: String(localized: .contactInfoCopyJidConfirmation)
+        ))
+    }
+
+    func copy(_ value: String) {
+        UIPasteboard.general.string = value
+        router.showStatusToast(.normal(
+            iconName: "document.on.document",
+            title: String(localized: .chatCardCopied)
+        ))
     }
 
     func openChat() {
@@ -405,6 +421,26 @@ private extension ContactInfoScreen {
                 owner: viewModel.owner,
                 peer: viewModel.peerJID,
                 displayName: viewModel.displayName
+            ))
+        }
+    }
+
+    func showEncryption() {
+        router.showScreen(.fullScreenCover) { _ in
+            ChatOMEMOSecuritySheet(
+                env: env,
+                owner: viewModel.owner,
+                peer: viewModel.peerJID
+            )
+        }
+    }
+
+    func showAttachments() {
+        router.showScreen(.push) { _ in
+            ContactAttachmentsScreen(viewModel: .init(
+                appEnv: env,
+                owner: viewModel.owner,
+                peerJID: viewModel.peerJID
             ))
         }
     }

@@ -3,19 +3,19 @@ import Foundation
 /// One contact (porting guide D1): who the roster says they are, what they
 /// say of themselves (`nick get`, the public vCard), what the two of you
 /// share (`subscription`/`ask`), where they are online (`presence get` and
-/// `presence resources`), and whether they are blocked.
+/// `presence resources`), and whether they are blocked or muted. The line
+/// under the name is the chat header's (`ChatPeerPresence`), and the OMEMO
+/// devices are the security sheet's shared model.
 @MainActor
 final class ContactInfoViewModel: ObservableObject {
     @Published private(set) var rosterItem: RosterContactSnapshot?
-    @Published private(set) var vCard: VCardSnapshot?
+    @Published private(set) var card: ContactCard?
     @Published private(set) var nickName: String?
     @Published private(set) var presence: PresenceContactSnapshot?
-    /// Their one status, emoji and text (`status get`: their XEP-0107 mood,
-    /// else a device's status), which stands while they are offline too.
-    @Published private(set) var oneStatus = ""
     /// When they were last online, from their server (XEP-0012); `nil` when not known.
     @Published private(set) var lastSeen: Date?
     @Published private(set) var isBlocked = false
+    @Published private(set) var isMuted = false
     @Published private(set) var blockingSupported = false
     @Published private(set) var connection: XMPPConnectionState = .stopped
     @Published var rosterName = ""
@@ -26,6 +26,10 @@ final class ContactInfoViewModel: ObservableObject {
 
     let owner: BareJID
     let peerJID: BareJID
+    /// The line under the name, worded as the chat header words it.
+    let peerPresence: ChatPeerPresence
+    /// Their OMEMO devices; nil for a JID with no localpart (a server, a gateway).
+    let omemo: OMEMODevicesModel?
 
     private let appEnv: AppEnvironment
     private var savedRosterName = ""
@@ -43,6 +47,8 @@ final class ContactInfoViewModel: ObservableObject {
         self.appEnv = appEnv
         self.owner = owner
         self.peerJID = peerJID
+        peerPresence = ChatPeerPresence(acc: owner.rawValue, jid: peerJID.rawValue, isSelf: peerJID == owner, entry: nil)
+        omemo = peerJID.localpart == nil ? nil : OMEMODevicesModel.shared(env: appEnv, owner: owner, peer: peerJID)
         rosterItem = initialItem
         rosterName = initialItem?.name ?? ""
         savedRosterName = initialItem?.name ?? ""
@@ -57,17 +63,25 @@ final class ContactInfoViewModel: ObservableObject {
     var displayName: String {
         normalized(rosterItem?.name)
             ?? normalized(nickName)
-            ?? normalized(vCard?.fullName)
-            ?? normalized(vCard?.nickname)
+            ?? normalized(card?.fullName)
+            ?? normalized(card?.nickname)
             ?? peerJID.localpart
             ?? peerJID.rawValue
     }
 
-    /// What they say of themselves, when it differs from the name shown.
-    var selfDescribedName: String? {
-        let own = normalized(vCard?.fullName) ?? normalized(nickName) ?? normalized(vCard?.nickname)
-        guard let own, own != displayName else { return nil }
-        return own
+    /// The facts under the header: what their card says, and where they are online.
+    var profileFields: [ContactProfileField] {
+        ContactProfileField.fields(
+            card: card,
+            nick: nickName,
+            shownName: displayName,
+            resources: resources.map(\.resource)
+        )
+    }
+
+    /// The account the contact is on, said only when there is more than one.
+    var showsAccount: Bool {
+        appEnv.accounts.count > 1
     }
 
     var isSelf: Bool {
@@ -148,46 +162,17 @@ final class ContactInfoViewModel: ObservableObject {
         } ?? []
     }
 
-    var presenceTitle: String {
-        guard let presence, presence.isAvailable else {
-            guard let lastSeen else { return String(localized: .contactsPresenceOffline) }
-            return String(localized: "ContactInfo.lastSeen", defaultValue: "Last seen \(Self.seenText(lastSeen))")
-        }
-        return presenceTitle(presence.show)
+    /// The chat header's line, with the last seen this page asked for
+    /// (XEP-0012) where the line has only the state to say.
+    func headerLine(_ line: PersonLine) -> PersonLine {
+        Self.headerLine(line, lastSeen: lastSeen)
     }
 
-    /// "3 hours ago" within a day, the date and time after.
-    static func seenText(_ date: Date, now: Date = Date()) -> String {
-        if now.timeIntervalSince(date) < 24 * 3600 {
-            return RelativeDateTimeFormatter().localizedString(for: date, relativeTo: now)
-        }
-        return date.formatted(date: .abbreviated, time: .shortened)
-    }
-
-    /// Their one status (the web's contact page reads it first), else the best device's.
-    var presenceStatus: String? {
-        if let one = normalized(oneStatus) { return one }
-        guard let presence, presence.isAvailable else { return nil }
-        return normalized(presence.status)
-    }
-
-    func presenceTitle(_ show: PresenceShow) -> String {
-        switch show {
-        case .available:
-            return String(localized: .contactsPresenceOnline)
-
-        case .chat:
-            return String(localized: .contactInfoPresenceChat)
-
-        case .away:
-            return String(localized: .contactInfoPresenceAway)
-
-        case .extendedAway:
-            return String(localized: .contactInfoPresenceExtendedAway)
-
-        case .doNotDisturb:
-            return String(localized: .contactInfoPresenceDoNotDisturb)
-        }
+    static func headerLine(_ line: PersonLine, lastSeen: Date?, now: Date = Date()) -> PersonLine {
+        guard line.kind == .state, line.tone == "offline", let lastSeen else { return line }
+        let ago = max(0, now.timeIntervalSince(lastSeen))
+        let text = ago < PersonLine.awayInterval ? PersonLine.seenAgo(ago) : PersonLine.lastSeen(date: lastSeen)
+        return PersonLine(kind: .seen, text: text, tone: line.tone)
     }
 
     // MARK: - Lifecycle
@@ -196,6 +181,7 @@ final class ContactInfoViewModel: ObservableObject {
         do {
             let runtime = try appEnv.xmppRuntime()
             await startEventsIfNeeded(runtime: runtime)
+            peerPresence.start(api: runtime.api, connected: await runtime.state(for: owner).permitsOnlineActions)
             await reload(runtime: runtime)
         } catch {
             errorMessage = XMPPError.from(error).message
@@ -205,6 +191,7 @@ final class ContactInfoViewModel: ObservableObject {
     func stop() {
         eventsTask?.cancel()
         eventsTask = nil
+        peerPresence.stop()
     }
 
     // MARK: - Writes (notifies; the events confirm)
@@ -251,7 +238,7 @@ final class ContactInfoViewModel: ObservableObject {
 
     func approveSubscription() async {
         let name: String? = rosterItem == nil
-            ? (normalized(nickName) ?? normalized(vCard?.fullName) ?? normalized(vCard?.nickname))
+            ? (normalized(nickName) ?? normalized(card?.fullName) ?? normalized(card?.nickname))
             : nil
         let succeeded = await perform { runtime in
             await runtime.api.rosterApprove(self.owner.rawValue, jid: self.peerJID.rawValue)
@@ -292,6 +279,28 @@ final class ContactInfoViewModel: ObservableObject {
             isBlocked = false
         }
     }
+
+    /// The chat's Mute submenu (`chats mute`); the chat row's event confirms it.
+    func mute(_ choice: MuteChoice) async {
+        guard let api = try? appEnv.api() else { return }
+        await MuteActions.mute(api: api, owner: owner, jid: peerJID.rawValue, choice: choice)
+        isMuted = true
+    }
+
+    func unmute() async {
+        guard let api = try? appEnv.api() else { return }
+        await MuteActions.unmute(api: api, owner: owner, jid: peerJID.rawValue)
+        isMuted = false
+    }
+
+    /// The chat's messages off this device (`message clear_history -chat`).
+    func clearHistory() async {
+        do {
+            try await appEnv.api().messageClearHistory(owner.rawValue, chat: peerJID.rawValue)
+        } catch {
+            errorMessage = XMPPError.from(error).message
+        }
+    }
 }
 
 private extension ContactInfoViewModel {
@@ -310,6 +319,7 @@ private extension ContactInfoViewModel {
         loadGeneration &+= 1
         let generation = loadGeneration
         connection = await runtime.state(for: owner)
+        isMuted = appEnv.isMuted(account: owner, jid: peerJID.rawValue)
         // A request said before this screen opened (BUG_84).
         let request = await runtime.subscriptionRequests(for: owner)[peerJID]
         if generation == loadGeneration {
@@ -341,11 +351,6 @@ private extension ContactInfoViewModel {
     }
 
     func reloadPresence(runtime: XMPPRuntime, generation: UInt64) async {
-        if let one = try? await runtime.api.statusGet(owner.rawValue, jid: peerJID.rawValue), one.raw.object != nil,
-           generation == loadGeneration
-        {
-            oneStatus = ChatPeerPresence.joined(emoji: one.emoji, text: one.text)
-        }
         guard let best = try? await runtime.api.presenceGet(owner.rawValue, jid: peerJID.rawValue) else { return }
         var resources: [String: TackyPresence] = [:]
         if best.isOnline {
@@ -387,22 +392,26 @@ private extension ContactInfoViewModel {
     func fetchVCardIfNeeded(runtime: XMPPRuntime, generation: UInt64) async {
         guard !vCardFetched, !isSelf else { return }
         vCardFetched = true
-        guard let info = try? await runtime.api.vcardFetch(owner.rawValue, jid: peerJID.rawValue) else {
+        guard let info = try? await runtime.api.vcardCard(owner.rawValue, jid: peerJID.rawValue) else {
             vCardFetched = false
             return
         }
         guard generation == loadGeneration else { return }
-        vCard = VCardSnapshot(jid: peerJID, info)
+        card = ContactCard(info)
         syncRosterNameIfPristine()
     }
 
     func handle(_ event: XMPPEvent, runtime: XMPPRuntime) async {
         guard event.account == owner else { return }
         let generation = loadGeneration
+        if ChatPeerPresence.wants(event, chatJID: peerJID.rawValue) {
+            peerPresence.handle(event)
+        }
 
         switch event.kind {
         case .connectionState(let state):
             connection = state
+            peerPresence.setConnected(state.permitsOnlineActions)
             if case .ready = state {
                 await reload(runtime: runtime)
             }
@@ -437,10 +446,6 @@ private extension ContactInfoViewModel {
                 await reloadPresence(runtime: runtime, generation: generation)
             }
 
-        case .statusChanged(let status):
-            guard (try? BareJID(status.jid ?? "")) == peerJID else { return }
-            oneStatus = ChatPeerPresence.joined(emoji: status.emoji ?? "", text: status.text ?? "")
-
         case .nickChanged(let jidText):
             guard (try? BareJID(jidText)) == peerJID else { return }
             await reloadNick(runtime: runtime, generation: generation)
@@ -456,6 +461,10 @@ private extension ContactInfoViewModel {
             guard (try? BareJID(jidText)) == peerJID else { return }
             vCardFetched = false
             await fetchVCardIfNeeded(runtime: runtime, generation: generation)
+
+        case .chatListItem(let entry):
+            guard (try? BareJID(entry.bareJID)) == peerJID else { return }
+            isMuted = entry.isMuted()
 
         case .blockingChanged(let list):
             blockingSupported = true
@@ -491,8 +500,8 @@ private extension ContactInfoViewModel {
     func syncRosterName() {
         let value = normalized(rosterItem?.name)
             ?? normalized(nickName)
-            ?? normalized(vCard?.fullName)
-            ?? normalized(vCard?.nickname)
+            ?? normalized(card?.fullName)
+            ?? normalized(card?.nickname)
             ?? ""
         rosterName = value
         savedRosterName = value

@@ -6633,6 +6633,17 @@
         }
       }
     },
+    "ContactInfo.action.clearHistory" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear history"
+          }
+        }
+      }
+    },
     "ContactInfo.action.sendRequest" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -6640,6 +6651,17 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Send contact request"
+          }
+        }
+      }
+    },
+    "ContactInfo.action.share" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share contact"
           }
         }
       }
@@ -6666,6 +6688,17 @@
         }
       }
     },
+    "ContactInfo.clearHistory.message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The messages with %@ are deleted from this device."
+          }
+        }
+      }
+    },
     "ContactInfo.copyJid.confirmation" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6688,6 +6721,72 @@
         }
       }
     },
+    "ContactInfo.encryption.changed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld keys changed"
+          }
+        }
+      }
+    },
+    "ContactInfo.encryption.devices" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Encrypted · %lld devices"
+          }
+        }
+      }
+    },
+    "ContactInfo.encryption.noKeys" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Encrypted · no keys yet"
+          }
+        }
+      }
+    },
+    "ContactInfo.encryption.off" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not encrypted"
+          }
+        }
+      }
+    },
+    "ContactInfo.encryption.oneChanged" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 key changed"
+          }
+        }
+      }
+    },
+    "ContactInfo.encryption.oneDevice" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Encrypted · 1 device"
+          }
+        }
+      }
+    },
     "ContactInfo.encryption.section" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6695,6 +6794,138 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Encryption"
+          }
+        }
+      }
+    },
+    "ContactInfo.encryption.unverified" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld not verified"
+          }
+        }
+      }
+    },
+    "ContactInfo.field.about" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "About"
+          }
+        }
+      }
+    },
+    "ContactInfo.field.address" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "XMPP address"
+          }
+        }
+      }
+    },
+    "ContactInfo.field.birthday" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Birthday"
+          }
+        }
+      }
+    },
+    "ContactInfo.field.email" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Email"
+          }
+        }
+      }
+    },
+    "ContactInfo.field.family" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Family name"
+          }
+        }
+      }
+    },
+    "ContactInfo.field.given" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Given name"
+          }
+        }
+      }
+    },
+    "ContactInfo.field.onlineOn" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Online on"
+          }
+        }
+      }
+    },
+    "ContactInfo.field.organisation" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Organisation"
+          }
+        }
+      }
+    },
+    "ContactInfo.field.phone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Phone"
+          }
+        }
+      }
+    },
+    "ContactInfo.field.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Title"
+          }
+        }
+      }
+    },
+    "ContactInfo.field.website" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Website"
           }
         }
       }
@@ -6783,6 +7014,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Status"
+          }
+        }
+      }
+    },
+    "ContactInfo.qr.show" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show QR code"
           }
         }
       }
@@ -6904,6 +7146,28 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "You see their status. They cannot see yours."
+          }
+        }
+      }
+    },
+    "ContactInfo.tile.call" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Call"
+          }
+        }
+      }
+    },
+    "ContactInfo.tile.more" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "More"
           }
         }
       }

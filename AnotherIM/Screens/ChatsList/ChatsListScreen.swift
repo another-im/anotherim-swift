@@ -85,7 +85,7 @@ struct ChatsListScreen: View {
 
     /// A room just made or joined: straight into its chat.
     private func openRoom(owner: BareJID, room: BareJID) {
-        router.showChat(in: chatPane, ChatViewModel(
+        router.showChat(in: chatPane, owner: owner, peer: room, ChatViewModel(
             appEnv: env,
             owner: owner,
             peer: room,

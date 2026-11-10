@@ -219,3 +219,11 @@ struct DraftSyncScheduling: Sendable {
         }
     )
 }
+
+extension ChatEntry {
+    /// Whether the row has a `draft` key at all: `draft` reads a missing
+    /// one as "", which is also how a taken-back draft is said.
+    var carriesDraft: Bool {
+        raw.object?["draft"] != nil
+    }
+}

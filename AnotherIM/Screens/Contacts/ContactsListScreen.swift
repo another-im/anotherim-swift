@@ -300,7 +300,7 @@ struct ContactsListScreen: View {
     }
 
     private func openSelfChat(owner: BareJID) {
-        router.showChat(in: chatPane, .init(
+        router.showChat(in: chatPane, owner: owner, peer: owner, .init(
             appEnv: env,
             owner: owner,
             peer: owner

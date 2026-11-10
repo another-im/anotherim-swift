@@ -249,7 +249,7 @@ private extension ContactsListRow {
     }
 
     func startChat() {
-        router.showChat(in: chatPane, .init(
+        router.showChat(in: chatPane, owner: owner, peer: jid, .init(
             appEnv: env,
             owner: owner,
             peer: jid,

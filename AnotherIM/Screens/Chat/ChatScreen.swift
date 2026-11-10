@@ -18,6 +18,8 @@ struct ChatScreen: View {
     @Environment(\.infoPaneFits) private var infoPaneFits
     @EnvironmentObject private var env: AppEnvironment
     @StateObject private var viewModel: ChatViewModel
+    /// Tells a page pushed over the screen from the screen going (ChatScreenHold.swift).
+    @StateObject private var hold: ChatScreenHold
     @FocusState private var isInputFocused: Bool
 
     @State private var inputHeight: CGFloat = 0
@@ -38,6 +40,7 @@ struct ChatScreen: View {
 
     init(viewModel: ChatViewModel) {
         _viewModel = StateObject(wrappedValue: viewModel)
+        _hold = StateObject(wrappedValue: ChatScreenHold(chat: viewModel))
     }
 
     var body: some View {
@@ -157,12 +160,14 @@ struct ChatScreen: View {
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
         }
+        .onAppear {
+            hold.appeared()
+        }
         .task {
             await env.avatars.request(viewModel.peer, account: viewModel.owner)
-            await viewModel.start()
         }
         .onDisappear {
-            viewModel.stop()
+            hold.disappeared()
         }
     }
 }

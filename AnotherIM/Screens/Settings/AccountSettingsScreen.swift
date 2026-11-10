@@ -22,8 +22,10 @@ struct AccountSettingsScreen: View {
     @State private var showsServerDeletionAlert = false
     @State private var showsBackupSheet = false
 
-    init(viewModel: AccountSettingsViewModel) {
-        _viewModel = StateObject(wrappedValue: viewModel)
+    /// The model is made once, with the page: a parent drawn again passes
+    /// the expression, not a new model each time (`ChatInfoPage`).
+    init(viewModel: @escaping @autoclosure () -> AccountSettingsViewModel) {
+        _viewModel = StateObject(wrappedValue: viewModel())
     }
 
     var body: some View {

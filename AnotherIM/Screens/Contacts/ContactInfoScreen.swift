@@ -26,8 +26,10 @@ struct ContactInfoScreen: View {
     @State private var showsQRCode = false
     @State private var nameDraft = ""
 
-    init(viewModel: ContactInfoViewModel) {
-        _viewModel = StateObject(wrappedValue: viewModel)
+    /// The model is made once, with the page: a parent drawn again passes
+    /// the expression, not a new model each time (`ChatInfoPage`).
+    init(viewModel: @escaping @autoclosure () -> ContactInfoViewModel) {
+        _viewModel = StateObject(wrappedValue: viewModel())
     }
 
     var body: some View {
@@ -428,7 +430,7 @@ private extension ContactInfoScreen {
     }
 
     func openChat() {
-        router.showChat(in: chatPane, .init(
+        router.showChat(in: chatPane, owner: viewModel.owner, peer: viewModel.peerJID, .init(
             appEnv: env,
             owner: viewModel.owner,
             peer: viewModel.peerJID,

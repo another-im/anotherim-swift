@@ -37,6 +37,10 @@ struct ChatScreen: View {
     @State private var moderatingMessage: TackyMessage?
     @State private var moderationReason = ""
     @State private var openOccupant: OccupantReference?
+    /// The private chat the occupant's sheet asked for, opened once the
+    /// sheet is down: pushed while it was still going, the push was lost
+    /// or landed under it (the members page does the same).
+    @State private var privateChatAfterSheet: BareJID?
     @State private var rejoinPrompt: RoomJoinError?
     @State private var rejoinText = ""
 
@@ -204,17 +208,21 @@ private extension ChatScreen {
                     })
                 }
             }
-            .sheet(item: $openOccupant) { reference in
+            .sheet(item: $openOccupant, onDismiss: {
+                guard let jid = privateChatAfterSheet else { return }
+                privateChatAfterSheet = nil
+                openPrivateChat(jid)
+            }, content: { reference in
                 if let room = viewModel.room {
                     OccupantSheet(room: room, nick: reference.nick, onMessage: { jid in
+                        privateChatAfterSheet = jid
                         openOccupant = nil
-                        openPrivateChat(jid)
                     }, onMention: { nick in
                         openOccupant = nil
                         mention(nick)
                     })
                 }
-            }
+            })
             .alert(
                 rejoinPrompt == .passwordRequired
                     ? String(localized: "Rooms.join.password", defaultValue: "Password")

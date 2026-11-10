@@ -240,7 +240,10 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
     /// yours), everyone else's need the switch on and a roster entry; the
     /// size cap of the current network applies to all of them.
     func autoFetchIfAllowed(_ message: TackyMessage, account: BareJID, chat: BareJID, isContact: Bool) async {
-        let attachments = message.attachments.filter(\.isFetchable)
+        // A sticker that moves (video, Lottie) is never fetched: it is drawn still.
+        let attachments = message.attachments.filter {
+            $0.isFetchable && (!$0.isSticker || StickerRules.isStill(mime: $0.mime, url: $0.url))
+        }
         guard !attachments.isEmpty else { return }
         if !message.isOutgoing {
             guard policy.enabled, isContact else { return }

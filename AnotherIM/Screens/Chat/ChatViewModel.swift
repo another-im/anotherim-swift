@@ -1232,6 +1232,32 @@ final class ChatViewModel: ObservableObject {
         }
     }
 
+    /// The account's sticker packs, which the composer's picker draws.
+    var stickerLibrary: StickerLibrary {
+        StickerLibrary.for(account: owner.rawValue, environment: appEnv)
+    }
+
+    /// A sticker from the picker (`stickers send`, anotherim-js
+    /// sticker-picker.ts `#send`): to `chatJID` as words go; the row arrives
+    /// by its `<New>`. The same gates as words: a blocked chat, a room that
+    /// will not have us write.
+    func sendSticker(_ item: PackSticker) async {
+        guard canSend else {
+            lastError = isBlocked ? String(localized: "Chat.Error.blocked") : String(localized: .omemoSyncSetupFailed)
+            return
+        }
+        if let room, !room.canSend {
+            lastError = String(localized: "Rooms.send.notAllowed", defaultValue: "You cannot write in this group right now.")
+            return
+        }
+        do {
+            try await stickerLibrary.send(item, to: chatJID)
+        } catch is CancellationError {
+        } catch {
+            setError(error, operation: "sticker.send")
+        }
+    }
+
     func reportAttachmentPickerError(_ error: any Error) {
         let cocoaError = error as? CocoaError
         guard cocoaError?.code != .userCancelled else { return }

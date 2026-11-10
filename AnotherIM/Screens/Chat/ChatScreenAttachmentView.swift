@@ -6,9 +6,10 @@ import UIKit
 
 /// One attachment inside a message bubble: a picture or a video with the
 /// sender's thumbnail until the file is here, a voice note with a player, a
-/// sticker as a bare picture, anything else as a file row. Taps load, cancel
-/// or open; a long press offers Save, Share and Delete from cache. The state
-/// comes from `AttachmentService` and follows its event stream.
+/// sticker as a bare picture whose tap opens its pack, anything else as a
+/// file row. Taps load, cancel or open; a long press offers Save, Share and
+/// Delete from cache. The state comes from `AttachmentService` and follows
+/// its event stream.
 struct AttachmentBubbleView: View {
     let attachment: TackyAttachment
     let message: TackyMessage
@@ -22,6 +23,7 @@ struct AttachmentBubbleView: View {
     @State private var shareItem: AttachmentFileItem?
     @State private var savedNotice = false
     @State private var errorMessage: String?
+    @State private var stickerPack: StickerPackRequest?
 
     init(attachment: TackyAttachment, message: TackyMessage, owner: BareJID, chat: BareJID) {
         self.attachment = attachment
@@ -43,6 +45,9 @@ struct AttachmentBubbleView: View {
             .quickLookPreview($viewerURL)
             .sheet(item: $shareItem) { item in
                 AttachmentShareSheet(items: [item.url])
+            }
+            .sheet(item: $stickerPack) { request in
+                stickerPackSheet(request)
             }
             .alert(
                 .globalError,
@@ -97,26 +102,120 @@ private extension AttachmentBubbleView {
     static let mediaMaximumWidth: CGFloat = 260
     static let mediaMaximumHeight: CGFloat = 320
 
+    /// The longest side of a sticker (anotherim-js message-row.ts: at most
+    /// 192 pixels a side, its own shape kept).
+    static let stickerSide: CGFloat = 192
+
+    /// A sticker (XEP-0449) as anotherim-js draws one (message-row.ts
+    /// `#sticker`, `#stillSticker`): the picture alone, no frame, at most
+    /// 192 points a side in its own proportions; until it is here a dim
+    /// square with the load or the progress on it. One that moves (a video
+    /// sticker, Telegram's Lottie) is never fetched nor played: its
+    /// thumbnail, else its emoji large. A tap on a sticker in hand opens its
+    /// pack, where it can be added (the sticker pack sheet).
     var stickerView: some View {
-        Button(action: primaryAction) {
+        Button(action: stickerTap) {
             ZStack {
                 if let image = preview ?? thumbImage {
                     Image(uiImage: image)
                         .resizable()
                         .scaledToFit()
+                } else if !isStillSticker {
+                    Text(stickerName)
+                        .font(.system(size: 96))
+                        .minimumScaleFactor(0.3)
+                        .lineLimit(1)
                 } else {
-                    Image(systemName: "face.smiling")
-                        .font(.system(size: 48))
-                        .foregroundStyle(SharedStyle.Colors.Elements.inactive)
-                }
-                if case .loading(let fraction) = state {
-                    AttachmentProgressRing(fraction: fraction)
+                    RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default)
+                        .fill(SharedStyle.Colors.Elements.inactive.opacity(0.12))
+                    stickerOverlay
                 }
             }
-            .frame(width: 160, height: 160)
+            .frame(width: stickerSize.width, height: stickerSize.height)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(attachment.name.isEmpty ? String(localized: .chatMessageReplyAttachment) : attachment.name)
+        .accessibilityLabel(stickerName)
+    }
+
+    @ViewBuilder
+    var stickerOverlay: some View {
+        switch state {
+        case .loading(let fraction):
+            AttachmentProgressRing(fraction: fraction)
+
+        case .notLoaded, .failed:
+            Image(systemName: state == .notLoaded ? "arrow.down.circle" : "arrow.clockwise.circle")
+                .font(.system(size: 32))
+                .foregroundStyle(SharedStyle.Colors.Text.sub)
+
+        case .loaded:
+            EmptyView()
+        }
+    }
+
+    /// A still picture; a video or a Lottie sticker is not fetched here.
+    var isStillSticker: Bool {
+        StickerRules.isStill(mime: attachment.mime, url: attachment.url)
+    }
+
+    /// The sticker's text (an emoji most often), its name for the reader.
+    var stickerName: String {
+        message.body.isEmpty ? String(localized: "Stickers.sticker", defaultValue: "Sticker") : message.body
+    }
+
+    /// The box, reserved from whichever size is known, so the row does not
+    /// jump when the picture lands.
+    var stickerSize: CGSize {
+        let side = Self.stickerSide
+        let known: CGSize? = (preview ?? thumbImage).map(\.size)
+            ?? attachment.declaredAspectRatio.map { CGSize(width: $0, height: 1) }
+        guard let known, known.width > 0, known.height > 0 else { return CGSize(width: 160, height: 160) }
+        let scale = side / max(known.width, known.height)
+        return CGSize(width: (known.width * scale).rounded(), height: (known.height * scale).rounded())
+    }
+
+    func stickerTap() {
+        switch state {
+        case .loaded:
+            openStickerPack()
+
+        case .loading:
+            Task { await cancel() }
+
+        case .notLoaded, .failed:
+            if isStillSticker {
+                Task { await fetch() }
+            } else {
+                openStickerPack()
+            }
+        }
+    }
+
+    func openStickerPack() {
+        stickerPack = StickerPackRequest(
+            uri: message.stickerPackURI,
+            url: attachment.url,
+            mime: attachment.mime,
+            name: message.body
+        )
+    }
+
+    func stickerPackSheet(_ request: StickerPackRequest) -> some View {
+        let library = StickerLibrary.for(account: owner.rawValue, environment: env)
+        return NavigationStack {
+            StickerPackView(library: library, request: request, hero: preview ?? thumbImage)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(String(localized: "Stickers.done", defaultValue: "Done")) {
+                            stickerPack = nil
+                        }
+                    }
+                }
+                .stickerDestinations(library)
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
     }
 
     var mediaView: some View {
@@ -419,197 +518,14 @@ private extension AttachmentBubbleView {
             return
         }
         guard attachment.isImage || attachment.isVideo || attachment.isSticker else { return }
-        let source = previewURL ?? (attachment.isVideo ? nil : fileURL)
+        // A sticker is drawn from its own file: the JPEG preview would lose its transparency.
+        let source = attachment.isSticker ? fileURL : previewURL ?? (attachment.isVideo ? nil : fileURL)
         guard let source else { return }
         Task {
             let image = await Task.detached(priority: .userInitiated) {
                 UIImage(contentsOfFile: source.path)?.preparingForDisplay()
             }.value
             preview = image
-        }
-    }
-}
-
-// MARK: - Voice notes
-
-/// Play/pause, a position bar and m:ss for a voice note; loads it first when
-/// the file is not here.
-struct AttachmentVoiceNoteView: View {
-    let attachment: TackyAttachment
-    let state: AttachmentState
-    let isOutgoing: Bool
-    let onLoad: () -> Void
-    let onCancel: () -> Void
-
-    @StateObject private var player = AttachmentVoicePlayer()
-
-    var body: some View {
-        HStack(spacing: SharedStyle.Spacing.default) {
-            Button(action: toggle) {
-                ZStack {
-                    Circle()
-                        .fill(SharedStyle.Colors.Elements.active)
-                        .frame(width: 40, height: 40)
-                    switch state {
-                    case .loading(let fraction):
-                        AttachmentProgressRing(fraction: fraction, size: 26, lineWidth: 3)
-
-                    case .failed:
-                        Image(systemName: "exclamationmark")
-                            .foregroundStyle(.white)
-
-                    default:
-                        Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                            .foregroundStyle(.white)
-                    }
-                }
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
-
-            VStack(alignment: .leading, spacing: 4) {
-                ProgressView(value: progressFraction)
-                    .progressViewStyle(.linear)
-                    .tint(SharedStyle.Colors.Elements.active)
-                HStack {
-                    Text(positionText)
-                        .font(SharedStyle.Fonts.sub1)
-                        .foregroundStyle(SharedStyle.Colors.Text.sub)
-                        .monospacedDigit()
-                    Spacer(minLength: 0)
-                    if case .failed = state {
-                        Text(String(localized: "Chat.Attachments.downloadFailed", defaultValue: "Download failed"))
-                            .font(SharedStyle.Fonts.sub1)
-                            .foregroundStyle(SharedStyle.Colors.Status.red)
-                    } else if case .notLoaded = state, attachment.size > 0 {
-                        Text(AttachmentFormatting.byteCount(attachment.size))
-                            .font(SharedStyle.Fonts.sub1)
-                            .foregroundStyle(SharedStyle.Colors.Text.sub)
-                    }
-                }
-            }
-            .frame(minWidth: 140)
-        }
-        .padding(.vertical, 4)
-        .frame(maxWidth: 240)
-        .onChange(of: state) { _, newState in
-            if case .loaded(let fileURL, _) = newState, player.pendingPlay {
-                player.play(fileURL)
-            }
-        }
-        .onDisappear {
-            player.stop()
-        }
-    }
-
-    private var totalMilliseconds: Int64 {
-        if player.durationMilliseconds > 0 { return player.durationMilliseconds }
-        return attachment.durationMilliseconds
-    }
-
-    private var progressFraction: Double {
-        guard totalMilliseconds > 0 else { return 0 }
-        return min(1, max(0, Double(player.positionMilliseconds) / Double(totalMilliseconds)))
-    }
-
-    private var positionText: String {
-        let position = AttachmentFormatting.duration(milliseconds: player.positionMilliseconds)
-        let total = AttachmentFormatting.duration(milliseconds: totalMilliseconds)
-        return player.isPlaying || player.positionMilliseconds > 0 ? "\(position) / \(total)" : total
-    }
-
-    private func toggle() {
-        switch state {
-        case .loaded(let fileURL, _):
-            if player.isPlaying {
-                player.pause()
-            } else {
-                player.play(fileURL)
-            }
-
-        case .loading:
-            player.pendingPlay = false
-            onCancel()
-
-        case .notLoaded, .failed:
-            player.pendingPlay = true
-            onLoad()
-        }
-    }
-}
-
-/// `AVAudioPlayer` behind an observable, on the main actor.
-@MainActor
-final class AttachmentVoicePlayer: NSObject, ObservableObject {
-    @Published private(set) var isPlaying = false
-    @Published private(set) var positionMilliseconds: Int64 = 0
-    @Published private(set) var durationMilliseconds: Int64 = 0
-    /// Play as soon as the file is loaded.
-    var pendingPlay = false
-
-    private var player: AVAudioPlayer?
-    private var ticker: Task<Void, Never>?
-
-    func play(_ fileURL: URL) {
-        pendingPlay = false
-        // A note being recorded: the playback category would stop its recorder.
-        guard !AVAudioRecorderCapture.isRecording else { return }
-        if player?.url != fileURL {
-            stop()
-            do {
-                try AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
-                try AVAudioSession.sharedInstance().setActive(true)
-                let player = try AVAudioPlayer(contentsOf: fileURL)
-                player.delegate = self
-                player.prepareToPlay()
-                self.player = player
-                durationMilliseconds = Int64(player.duration * 1000)
-            } catch {
-                return
-            }
-        }
-        guard let player else { return }
-        player.play()
-        isPlaying = true
-        ticker?.cancel()
-        ticker = Task { [weak self] in
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .milliseconds(250))
-                guard let self, let player = self.player else { return }
-                self.positionMilliseconds = Int64(player.currentTime * 1000)
-            }
-        }
-    }
-
-    func pause() {
-        player?.pause()
-        isPlaying = false
-        ticker?.cancel()
-        ticker = nil
-    }
-
-    func stop() {
-        player?.stop()
-        player = nil
-        isPlaying = false
-        positionMilliseconds = 0
-        ticker?.cancel()
-        ticker = nil
-        // The session is the recorder's now if a note records.
-        guard !AVAudioRecorderCapture.isRecording else { return }
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-    }
-}
-
-extension AttachmentVoicePlayer: AVAudioPlayerDelegate {
-    nonisolated func audioPlayerDidFinishPlaying(_: AVAudioPlayer, successfully _: Bool) {
-        Task { @MainActor [weak self] in
-            guard let self else { return }
-            self.isPlaying = false
-            self.positionMilliseconds = 0
-            self.ticker?.cancel()
-            self.ticker = nil
-            self.player?.currentTime = 0
         }
     }
 }

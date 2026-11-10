@@ -450,7 +450,8 @@ private extension ChatScreen {
                             send: { url, milliseconds in
                                 await viewModel.sendVoiceNote(fileURL: url, durationMilliseconds: milliseconds)
                             }
-                        )
+                        ),
+                        stickers: ComposerStickers(library: viewModel.stickerLibrary, send: viewModel.sendSticker)
                     )
                     .environment(\.composerLinkPreviews, viewModel.linkPreviews)
                 }

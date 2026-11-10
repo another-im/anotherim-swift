@@ -208,7 +208,6 @@ private extension ChatScreen {
                         openOccupant = nil
                         mention(nick)
                     })
-                    .presentationDetents([.medium, .large])
                 }
             }
             .alert(

@@ -156,6 +156,8 @@ final class ChatViewModel: ObservableObject {
     private var isAtBottom = true
     private var initialDisplayName: String?
     private var roomChange: AnyCancellable?
+    /// The room's `start` was called for this stay and waits for its `stop`.
+    private var holdsRoom = false
     private var marksChange: [AnyCancellable] = []
     /// The rows' pin glyphs and check circles, kept (ChatSelection.swift).
     private var marks = ChatRowMarks()
@@ -200,9 +202,18 @@ final class ChatViewModel: ObservableObject {
             draftText = entry.draft
             _ = draftSync.incoming(acc: owner.rawValue, jid: chatJID, text: entry.draft, stamp: entry.draftStamp)
         }
-        // The header, the banners and the composer read the room: its changes redraw them (never the rows, §0).
-        roomChange = room?.objectWillChange.sink { [weak self] _ in
-            self?.objectWillChange.send()
+        // The header, the banners and the composer read the room: a change to
+        // what they draw of it (`RoomChatFace`) redraws them, never the rows
+        // (§0), and an occupant's presence -- the members page's -- nothing.
+        // Compared once the change is made, on the next turn.
+        roomChange = room.map { room in
+            room.objectWillChange
+                .receive(on: DispatchQueue.main)
+                .map { [weak room] _ in room?.chatFace }
+                .prepend(room.chatFace)
+                .removeDuplicates()
+                .dropFirst()
+                .sink { [weak self] _ in self?.objectWillChange.send() }
         }
         // The pins and the selection mark the rows: the page draws them again.
         marksChange = [pins.objectWillChange, selection.objectWillChange].map {
@@ -354,7 +365,14 @@ final class ChatViewModel: ObservableObject {
             await pins.start(api: runtime.api, runtime: runtime)
             draftSync.setOpenChat(acc: owner.rawValue, jid: chatJID)
             if let room {
-                Task { await room.start() }
+                // Not once the screen went, nor twice for one stay: a start
+                // landing after `stop` left the room listening for good.
+                // Its own task, so the room's reads do not hold the history.
+                Task { [weak self] in
+                    guard let self, isActive, !holdsRoom else { return }
+                    holdsRoom = true
+                    await room.start()
+                }
             }
             Task { [weak self] in
                 // Not once the screen went: its stop has passed.
@@ -382,7 +400,10 @@ final class ChatViewModel: ObservableObject {
     func stop() {
         screens = max(screens - 1, 0)
         guard screens == 0 else { return }
-        room?.stop()
+        if holdsRoom {
+            holdsRoom = false
+            room?.stop()
+        }
         pins.stop()
         selection.clear()
         schedule.stop()

@@ -7,7 +7,6 @@ private final class FolderServer: @unchecked Sendable {
     private let lock = NSLock()
     private var rowsValue: [JSONValue] = []
     private var tagsValue: JSONValue = .null
-    private var matchValue: JSONValue = []
     private var searchValue: JSONValue = ["messages": []]
 
     var rows: [JSONValue] {
@@ -20,11 +19,6 @@ private final class FolderServer: @unchecked Sendable {
         set { lock.withLock { tagsValue = newValue } }
     }
 
-    var match: JSONValue {
-        get { lock.withLock { matchValue } }
-        set { lock.withLock { matchValue = newValue } }
-    }
-
     var search: JSONValue {
         get { lock.withLock { searchValue } }
         set { lock.withLock { searchValue = newValue } }
@@ -33,7 +27,7 @@ private final class FolderServer: @unchecked Sendable {
 
 // The chat list's folders (backend tags), the swipe's Mark as read, and the
 // message search under the chats: the built-in folders are judged from the
-// rows, a custom one by `tags match`; a read moves the read point to the
+// rows, a custom one by its filter applied here too (never `tags match`); a read moves the read point to the
 // newest message; a search finds messages a pause after the typing.
 @MainActor
 final class ChatListFoldersTests: XCTestCase {
@@ -52,8 +46,8 @@ final class ChatListFoldersTests: XCTestCase {
         return .object(fields)
     }
 
-    private func tag(_ id: String, _ name: String, builtin: Bool) -> JSONValue {
-        ["id": .string(id), "name": .string(name), "builtin": .bool(builtin), "filter": [:]]
+    private func tag(_ id: String, _ name: String, builtin: Bool, filter: JSONValue = [:]) -> JSONValue {
+        ["id": .string(id), "name": .string(name), "builtin": .bool(builtin), "filter": filter]
     }
 
     private var builtInTags: [JSONValue] {
@@ -72,7 +66,6 @@ final class ChatListFoldersTests: XCTestCase {
             case "nick get": return ""
             case "tags list": return server.tags
             case "tags active": return "all"
-            case "tags match": return server.match
             case "message search": return server.search
             default: return .null
             }
@@ -106,15 +99,15 @@ final class ChatListFoldersTests: XCTestCase {
         let unread = ChatListItem(owner: owner, entry: ChatEntry(["jid": "bob@example.org", "unread": 2]))
         let room = ChatListItem(owner: owner, entry: ChatEntry(["jid": "team@conference.example.org?join", "groupchat": true]))
 
-        XCTAssertTrue(ChatsListViewModel.folder("all", shows: plain, matches: nil))
-        XCTAssertFalse(ChatsListViewModel.folder("unread", shows: plain, matches: nil))
-        XCTAssertTrue(ChatsListViewModel.folder("unread", shows: unread, matches: nil))
-        XCTAssertFalse(ChatsListViewModel.folder("groupchats", shows: unread, matches: nil))
-        XCTAssertTrue(ChatsListViewModel.folder("groupchats", shows: room, matches: nil))
-        // A custom folder: what `tags match` said, nothing while it has not.
-        XCTAssertFalse(ChatsListViewModel.folder("work", shows: plain, matches: nil))
-        XCTAssertTrue(ChatsListViewModel.folder("work", shows: plain, matches: [plain.id]))
-        XCTAssertFalse(ChatsListViewModel.folder("work", shows: unread, matches: [plain.id]))
+        XCTAssertTrue(ChatsListViewModel.folder("all", shows: plain, filter: nil))
+        XCTAssertFalse(ChatsListViewModel.folder("unread", shows: plain, filter: nil))
+        XCTAssertTrue(ChatsListViewModel.folder("unread", shows: unread, filter: nil))
+        XCTAssertFalse(ChatsListViewModel.folder("groupchats", shows: unread, filter: nil))
+        XCTAssertTrue(ChatsListViewModel.folder("groupchats", shows: room, filter: nil))
+        // A custom folder: its filter, applied to the row.
+        XCTAssertTrue(ChatsListViewModel.folder("work", shows: plain, filter: ["chats": ["ann@example.org"]]))
+        XCTAssertFalse(ChatsListViewModel.folder("work", shows: unread, filter: ["chats": ["ann@example.org"]]))
+        XCTAssertTrue(ChatsListViewModel.folder("work", shows: unread, filter: [:]))
     }
 
     func testAMutedChatCountsOnlyForAMention() {
@@ -146,27 +139,37 @@ final class ChatListFoldersTests: XCTestCase {
         XCTAssertEqual(jids(model), ["bob@example.org"])
     }
 
-    func testACustomFolderFromAnotherDeviceDrawsWhatTagsMatchSays() async throws {
+    // anotherim-js's tag-filter.ts: the filter is applied to the rows the
+    // list holds, so a catch-up's bursts ask the backend nothing.
+    func testACustomFolderFromAnotherDeviceIsFilteredHereAndNothingIsAsked() async throws {
         let server = FolderServer()
         server.tags = .array(builtInTags)
         server.rows = [row("ann@example.org", activity: 300), row("bob@example.org", activity: 200)]
         let (model, transport) = try await model(server)
 
-        server.match = [["acc": .string(account), "jid": "bob@example.org"]]
         transport.emit("tags", "Changed", [
             "active": "work",
-            "tags": .array(builtInTags + [tag("work", "Work", builtin: false)])
+            "tags": .array(builtInTags + [tag("work", "Work", builtin: false, filter: ["jid": "bob@*", "chats": ["carol@example.org"]])])
         ])
         await eventually { model.folders.map(\.id) == ["all", "unread", "groupchats", "work"] }
         XCTAssertEqual(model.activeFolderID, "work")
         XCTAssertEqual(model.folders.last?.title, "Work")
         await eventually { jids(model) == ["bob@example.org"] }
-        XCTAssertFalse(model.isFolderPending)
+
+        // Bursts of rows: drawn by the filter, the chips counted, nothing asked.
+        for index in 0 ..< 5 {
+            transport.emit("chatlist", "Item", ["acc": .string(account), "jid": "carol@example.org", "item": row("carol@example.org", activity: Int64(400 + index), unread: 1)])
+            try await Task.sleep(for: .milliseconds(60))
+        }
+        await eventually { jids(model) == ["carol@example.org", "bob@example.org"] }
+        XCTAssertEqual(model.folderUnreadCounts["work"], 1)
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertTrue(transport.calls("tags", "match").isEmpty)
 
         // The folder removed elsewhere: back to every chat.
         transport.emit("tags", "Changed", ["active": "work", "tags": .array(builtInTags)])
         await eventually { model.activeFolderID == "all" }
-        XCTAssertEqual(jids(model), ["ann@example.org", "bob@example.org"])
+        XCTAssertEqual(jids(model), ["carol@example.org", "ann@example.org", "bob@example.org"])
     }
 
     func testABackendWithoutTagsKeepsTheBuiltInFolders() async throws {

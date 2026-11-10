@@ -17,6 +17,8 @@ struct StickerPictureView: View {
 
     @State private var image: UIImage?
     @State private var failed = false
+    /// Taps on the download glyph; each asks again, as the reader's own.
+    @State private var taps = 0
 
     var body: some View {
         ZStack {
@@ -31,7 +33,8 @@ struct StickerPictureView: View {
                     .lineLimit(1)
             } else if failed {
                 Button {
-                    load(automatic: false)
+                    failed = false
+                    taps += 1
                 } label: {
                     placeholder.overlay {
                         Image(systemName: "arrow.down.circle")
@@ -45,9 +48,11 @@ struct StickerPictureView: View {
                 placeholder
             }
         }
-        .task(id: url) {
+        // The view's own task: a cell scrolled away cancels its ask, and
+        // `StickerPictures` the download once no cell waits on it.
+        .task(id: Load(url: url, taps: taps)) {
             guard image == nil, StickerRules.isStill(mime: mime, url: url) else { return }
-            await fetch(automatic: true)
+            await fetch(automatic: taps == 0)
         }
         .accessibilityLabel(name.isEmpty ? String(localized: "Stickers.sticker", defaultValue: "Sticker") : name)
     }
@@ -57,13 +62,14 @@ struct StickerPictureView: View {
             .fill(SharedStyle.Colors.Elements.inactive.opacity(0.12))
     }
 
-    private func load(automatic: Bool) {
-        failed = false
-        Task { await fetch(automatic: automatic) }
+    private struct Load: Hashable {
+        let url: String
+        let taps: Int
     }
 
     private func fetch(automatic: Bool) async {
         let got = await pictures.image(url: url, from: from, automatic: automatic)
+        guard !Task.isCancelled else { return }
         image = got
         failed = got == nil
     }

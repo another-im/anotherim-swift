@@ -110,9 +110,6 @@ struct ChatHeaderIdentity<Avatar: View>: View {
     @Environment(\.isWideWindow) private var isWideWindow
     let name: String
     let line: ChatHeaderLine
-    /// Drawn after the name only while closed: on the phone the padlock is
-    /// no tool of its own, and the bar under the header says what is wrong.
-    let isEncrypted: Bool
     /// What the button opens, for VoiceOver ("Contact info", "Group info").
     let infoLabel: String
     let action: () -> Void
@@ -136,13 +133,6 @@ struct ChatHeaderIdentity<Avatar: View>: View {
                                 .fill(color)
                                 .frame(width: 8, height: 8)
                                 .accessibilityHidden(true)
-                        }
-
-                        if isEncrypted {
-                            Image(systemName: "lock.fill")
-                                .font(SharedStyle.Fonts.sub1)
-                                .foregroundStyle(SharedStyle.Colors.Text.sub)
-                                .accessibilityLabel(String(localized: .omemoPolicyEncrypted))
                         }
                     }
 

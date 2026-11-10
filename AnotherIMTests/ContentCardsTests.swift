@@ -197,10 +197,16 @@ final class ContentCardsTests: XCTestCase {
         XCTAssertEqual(LinkPreviewRules.cleanText("ab cdef", max: 4), "ab…", "no space left before the ellipsis")
     }
 
-    func testOnlyASmallDataPictureIsDrawn() {
+    func testOnlyASmallDataPictureIsDrawn() throws {
         let png = Self.pngURI()
         XCTAssertEqual(LinkPreviewRules.safeImage(png), png)
-        XCTAssertNotNil(LinkPreviewImageCache.image(png))
+        let preview = try XCTUnwrap(LinkPreviewRules.preview(url: "https://example.org", title: "", description: "", site: "", image: png))
+        // Decoded where the row was read, not by the card's body.
+        XCTAssertNotNil(LinkPreviewImageCache.cached(preview))
+        XCTAssertNotNil(LinkPreviewImageCache.image(preview))
+        // Keyed by the address and the URI's length: another page's is not it.
+        let other = TackyLinkPreview(url: "https://example.com", host: "example.com", site: "", title: "", summary: "", image: png)
+        XCTAssertNil(LinkPreviewImageCache.cached(other))
         XCTAssertEqual(LinkPreviewRules.safeImage("https://example.org/a.png"), "", "never a URL: nothing is fetched")
         XCTAssertEqual(LinkPreviewRules.safeImage(png.replacingOccurrences(of: "image/png", with: "image/svg+xml")), "")
         XCTAssertEqual(LinkPreviewRules.safeImage("data:image/png;base64,AAAA"), "", "bytes that are no picture")

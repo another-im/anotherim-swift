@@ -205,4 +205,115 @@ final class PrivacySettingsTests: XCTestCase {
         XCTAssertNil(frame.token)
         XCTAssertEqual(frame.args, ["acc": .string(account), "since": 1_700_000_000_250_000])
     }
+
+    // MARK: - Nothing written, nothing shown
+
+    func testASwitchNotWrittenIsNotShownFlipped() async {
+        let transport = FakeTransport()
+        // The backend never started: nothing can take the word.
+        let env = AppEnvironment.makeForTesting(transport: transport)
+        await env.setPrivacySwitch(.contactsFirst, on: true)
+        XCTAssertFalse(env.privacySettings.isOn(.contactsFirst))
+        XCTAssertNil(transport.last("setting", "set"))
+    }
+
+    // MARK: - Link previews in libtacky's default
+
+    func testLinkPreviewsSayWhetherOursAreFetched() {
+        var settings = AppPrivacySettings(deliveryReceipts: true, typingStatus: true, callsFromUnknown: true, messagesFromUnknown: true)
+        settings.read(["link_previews": "sender"])
+        XCTAssertTrue(settings.isOn(.linkPreviews))
+        XCTAssertFalse(settings.linkPreviewsSent, "the default shows received ones and fetches nothing")
+        settings.read([:])
+        XCTAssertTrue(settings.isOn(.linkPreviews))
+        XCTAssertFalse(settings.linkPreviewsSent)
+        settings.read(["link_previews": "always"])
+        XCTAssertTrue(settings.linkPreviewsSent)
+        settings.set(.linkPreviews, on: false)
+        XCTAssertFalse(settings.isOn(.linkPreviews))
+        XCTAssertFalse(settings.linkPreviewsSent)
+        settings.set(.linkPreviews, on: true)
+        XCTAssertTrue(settings.linkPreviewsSent)
+    }
+
+    // MARK: - Idle stamp in order
+
+    func testTheIdleStampIsSentWhenAwayAndClearedOnReturn() async throws {
+        let (backend, transport) = try await makeBackend()
+        let api = TackyAPI(backend: backend)
+        let report = IdleReport()
+        let away = Date(timeIntervalSince1970: 1_700_000_000)
+        let accounts = [account, "other@example.org"]
+
+        // Done when it returns: the caller suspends the sockets after it.
+        await report.wentAway(at: away, accounts: accounts, sharing: true, inCall: false, api: api)
+        let stamps = transport.calls("presence", "set_idle")
+        XCTAssertEqual(stamps.map { $0.args["acc"].stringValue }, accounts)
+        XCTAssertEqual(stamps.first?.args["since"].int64Value, IdleReport.microseconds(away))
+
+        await report.cameBack(api: api)
+        let cleared = transport.calls("presence", "set_idle").suffix(2)
+        XCTAssertEqual(cleared.map { $0.args["since"].int64Value }, [0, 0])
+        XCTAssertTrue(report.stamped.isEmpty)
+
+        // Nothing stamped, nothing to clear.
+        await report.cameBack(api: api)
+        XCTAssertEqual(transport.calls("presence", "set_idle").count, 4)
+    }
+
+    func testNoIdleStampOnACallOrWithTheSwitchOff() async throws {
+        let (backend, transport) = try await makeBackend()
+        let api = TackyAPI(backend: backend)
+        let report = IdleReport()
+        await report.wentAway(at: .now, accounts: [account], sharing: true, inCall: true, api: api)
+        await report.wentAway(at: .now, accounts: [account], sharing: false, inCall: false, api: api)
+        await report.cameBack(api: api)
+        XCTAssertTrue(transport.calls("presence", "set_idle").isEmpty)
+    }
+
+    // MARK: - The archive switch once online
+
+    func testTheArchiveSwitchAppearsWhenAnAccountComesOnline() async throws {
+        let (runtime, transport) = try await makeRuntime()
+        transport.answerRequests { frame in
+            frame.method == "prefs" ? ["default": "always", "always": [], "never": []] : .null
+        }
+        let jid = try BareJID(account)
+        let history = ServerHistory(runtime: runtime)
+        await history.load(accounts: [jid])
+        XCTAssertTrue(history.accounts.isEmpty)
+
+        let watching = Task { await history.reloadWhenReady { () -> [BareJID] in [jid] } }
+        defer { watching.cancel() }
+        await settle()
+        transport.emit("conn", "State", ["acc": .string(account), "state": "connected"])
+        await waitUntil { @MainActor in history.accounts == [self.account] }
+    }
+
+    func testEveryAccountsArchiveIsAskedAtOnce() async throws {
+        let transport = FakeTransport()
+        let runtime = XMPPRuntime(logger: AppLogger(), transport: transport)
+        try await runtime.start()
+        // Held unanswered until both asks are out: a serial load would
+        // never send the second.
+        transport.onSend = { [weak transport] frame in
+            guard let transport, frame.token != nil, frame.method == "prefs" else { return }
+            let asks = transport.calls("mam", "prefs")
+            guard asks.count == 2 else { return }
+            for ask in asks {
+                if let token = ask.token { transport.answer(token, ["default": "roster", "always": [], "never": []]) }
+            }
+        }
+        let other = "other@example.org"
+        for acc in [account, other] {
+            transport.emit("conn", "State", ["acc": .string(acc), "state": "connected"])
+        }
+        let jids = [try BareJID(account), try BareJID(other)]
+        for jid in jids {
+            await waitUntil { await runtime.state(for: jid) == .ready }
+        }
+        let history = ServerHistory(runtime: runtime)
+        await history.load(accounts: jids)
+        XCTAssertEqual(history.accounts, [account, other])
+    }
 }

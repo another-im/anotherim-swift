@@ -43,18 +43,24 @@ struct PrivacySettingsScreen: View {
             await env.reloadPrivacySwitches()
             await serverHistory.load(accounts: env.accounts.filter(\.enabled).map(\.bareJID))
         }
+        .task {
+            await serverHistory.reloadWhenReady { env.accounts.filter(\.enabled).map(\.bareJID) }
+        }
         .alert(Self.stopPreservingTitle, isPresented: $asksToStopPreserving) {
             TextField(Self.stopPreservingPhrase, text: $stopPhrase)
                 .autocorrectionDisabled()
             Button(.globalCancel, role: .cancel) {
                 stopPhrase = ""
             }
+            // Live only once the phrase is typed: a wrong one would close
+            // the alert with the switch still on and nothing said.
             Button(String(localized: "Privacy.preserveHistory.stop.delete", defaultValue: "Delete"), role: .destructive) {
                 let typed = stopPhrase
                 stopPhrase = ""
                 guard Self.confirmsStop(typed) else { return }
                 Task { await env.setPrivacySwitch(.preserveHistory, on: false) }
             }
+            .disabled(!Self.confirmsStop(stopPhrase))
         } message: {
             Text(Self.stopPreservingMessage)
         }
@@ -170,13 +176,7 @@ private extension PrivacySettingsScreen {
             subtitledToggleRow(
                 icon: "link",
                 title: String(localized: "Privacy.linkPreviews", defaultValue: "Link previews"),
-                subtitle: String(
-                    localized: "Privacy.linkPreviews.subtitle",
-                    defaultValue: """
-                    On, previews are shown and a link you send gets one: this device opens its page, so the site \
-                    sees your address; never in secret chats.
-                    """
-                ),
+                subtitle: linkPreviewsSubtitle,
                 isOn: switchBinding(.linkPreviews)
             )
 
@@ -195,6 +195,29 @@ private extension PrivacySettingsScreen {
         } header: {
             Text(String(localized: "Privacy.links.header", defaultValue: "Links and files"))
         }
+    }
+
+    /// The web's words, unless the switch is on in libtacky's default
+    /// `sender`: previews are shown and none is fetched, so they would
+    /// claim a disclosure that does not happen.
+    var linkPreviewsSubtitle: String {
+        if env.privacySettings.isOn(.linkPreviews), !env.privacySettings.linkPreviewsSent {
+            return String(
+                localized: "Privacy.linkPreviews.subtitle.received",
+                defaultValue: """
+                On, the previews a sender attached are shown; a link you send gets none, so this device opens no \
+                page. Turned off and on again, yours get one too: this device opens the page, and the site sees \
+                your address.
+                """
+            )
+        }
+        return String(
+            localized: "Privacy.linkPreviews.subtitle",
+            defaultValue: """
+            On, previews are shown and a link you send gets one: this device opens its page, so the site \
+            sees your address; never in secret chats.
+            """
+        )
     }
 
     /// Kept history: this device's earlier versions (`preserve_history`),

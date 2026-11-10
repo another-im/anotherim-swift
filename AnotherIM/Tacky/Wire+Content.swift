@@ -206,7 +206,10 @@ enum LinkPreviewRules {
         let summary = cleanText(description, max: maxDescription)
         let image = safeImage(image)
         guard !title.isEmpty || !summary.isEmpty || !image.isEmpty else { return nil }
-        return TackyLinkPreview(url: url, host: host, site: cleanText(site, max: maxSite), title: title, summary: summary, image: image)
+        let preview = TackyLinkPreview(url: url, host: host, site: cleanText(site, max: maxSite), title: title, summary: summary, image: image)
+        // Decoded now, where the row is read, rather than in a card's body.
+        if !image.isEmpty { LinkPreviewImageCache.prepare(preview) }
+        return preview
     }
 
     /// The http and https links of a text, as typed and as the detector

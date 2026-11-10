@@ -191,7 +191,7 @@ private struct ComposerLinkPreviewChipContent: View {
                     }
 
                 case let .preview(preview):
-                    if let image = LinkPreviewImageCache.image(preview.image) {
+                    if let image = LinkPreviewImageCache.image(preview) {
                         Image(uiImage: image)
                             .resizable()
                             .scaledToFill()

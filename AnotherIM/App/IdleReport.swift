@@ -1,5 +1,4 @@
 import Foundation
-import UIKit
 
 /// "Share when I was last active" (XEP-0319, anotherim-js state/idle.ts):
 /// our presence says since when we have not used the app, so contacts see
@@ -7,63 +6,63 @@ import UIKit
 ///
 /// The web watches the page for a five-minute pause; an iOS app is in use
 /// exactly while it is in front, so the moment it goes to the background is
-/// the idle time and its return clears it. The background notification is
-/// heard here rather than in the scene's lifecycle code, and the stamp is a
-/// notify sent at once, so it is on the wire ahead of the sockets' suspend,
-/// which waits on the store's relock first; a stream the server holds for
-/// XEP-0198 resumption then shows contacts the stamp. libtacky keeps none
-/// across a restart, so a cold start is in use without a word.
+/// the idle time and its return clears it. Both are driven from the scene's
+/// lifecycle code in order with the sockets: the stamp is sent before they
+/// are suspended (libtacky's `set_idle` sends our presence at once), so a
+/// stream the server holds for XEP-0198 resumption shows contacts the
+/// stamp; the clear goes after they are resumed. libtacky keeps none across
+/// a restart, so a cold start is in use without a word.
 ///
 /// The `send_idle` switch is read when the app leaves: off, nothing is sent
-/// (and a stamp sent before it was turned off is cleared on the return).
+/// (and a stamp sent before it was turned off is cleared on the return). On
+/// a live call the app is in use though in the background: no stamp.
 @MainActor
 final class IdleReport {
     static let shared = IdleReport()
 
-    private weak var env: AppEnvironment?
     /// The accounts a stamp went to and has not been cleared for.
-    private var stamped: Set<String> = []
-    private var observers: [NSObjectProtocol] = []
+    private(set) var stamped: Set<String> = []
 
-    private init() {}
+    init() {}
 
-    /// Report for this environment from now on; the store is open.
-    func attach(_ env: AppEnvironment) {
-        self.env = env
-        guard observers.isEmpty else { return }
-        let center = NotificationCenter.default
-        observers = [
-            center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { _ in
-                MainActor.assumeIsolated { IdleReport.shared.wentAway(at: .now) }
-            },
-            center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { _ in
-                MainActor.assumeIsolated { IdleReport.shared.cameBack() }
-            }
-        ]
+    /// The app went to the background: stamp this environment's enabled
+    /// accounts, before their sockets are suspended.
+    func wentAway(_ env: AppEnvironment, at date: Date) async {
+        guard env.isStoreOpen, let api = try? env.api() else { return }
+        await wentAway(
+            at: date,
+            accounts: env.accounts.filter(\.enabled).map(\.bareJID.rawValue),
+            sharing: env.privacySettings.isOn(.shareLastActive),
+            inCall: env.calls?.hasLiveCall == true,
+            api: api
+        )
     }
 
-    /// Stamp every enabled account with `date`, unless the switch is off.
-    func wentAway(at date: Date) {
-        guard let env, env.isStoreOpen, env.privacySettings.isOn(.shareLastActive), let api = try? env.api() else { return }
+    /// Stamp `accounts` with `date`, unless the switch is off or a call is
+    /// live.
+    func wentAway(at date: Date, accounts: [String], sharing: Bool, inCall: Bool, api: TackyAPI) async {
+        guard sharing, !inCall else { return }
         let since = Self.microseconds(date)
-        let accounts = env.accounts.filter(\.enabled).map(\.bareJID.rawValue)
         stamped.formUnion(accounts)
-        Task {
-            for acc in accounts {
-                await api.presenceSetIdle(acc, sinceMicroseconds: since)
-            }
+        for acc in accounts {
+            // Back in front meanwhile (a quick return): the rest stays unsaid.
+            guard stamped.contains(acc) else { continue }
+            await api.presenceSetIdle(acc, sinceMicroseconds: since)
         }
     }
 
-    /// In use again: clear what was stamped.
-    func cameBack() {
-        guard !stamped.isEmpty, let env, let api = try? env.api() else { return }
+    /// In use again, the sockets resumed: clear what was stamped.
+    func cameBack(_ env: AppEnvironment) async {
+        guard let api = try? env.api() else { return }
+        await cameBack(api: api)
+    }
+
+    func cameBack(api: TackyAPI) async {
+        guard !stamped.isEmpty else { return }
         let accounts = stamped
         stamped = []
-        Task {
-            for acc in accounts.sorted() {
-                await api.presenceSetIdle(acc, sinceMicroseconds: 0)
-            }
+        for acc in accounts.sorted() {
+            await api.presenceSetIdle(acc, sinceMicroseconds: 0)
         }
     }
 

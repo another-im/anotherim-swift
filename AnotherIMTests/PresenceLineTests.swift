@@ -241,4 +241,57 @@ final class PresenceLineTests: XCTestCase {
         XCTAssertTrue(set)
         XCTAssertEqual(transport.last("presence", "set")?.args, ["acc": .string(account), "show": "available", "status": "🎧 Music"])
     }
+
+    func testOfflineNothingIsSetAndThatIsSaid() async throws {
+        let (backend, transport) = try await makeBackend()
+        let api = TackyAPI(backend: backend)
+        transport.answerRequests { _ in "" }
+        let model = OwnStatusModel(acc: account, api: { api }, isOnline: { false })
+        let set = await model.set(show: "away", emoji: "", text: "Out")
+        XCTAssertFalse(set)
+        XCTAssertNotNil(model.errorMessage)
+        XCTAssertEqual(model.text, "")
+        XCTAssertTrue(transport.sentMethods.isEmpty, "no device-only status in place of the one status")
+    }
+
+    func testARefusedClearIsSaidWhileTheMoodStands() async throws {
+        let (backend, transport) = try await makeBackend()
+        let api = TackyAPI(backend: backend)
+        transport.onSend = { [weak transport] frame in
+            guard let transport, let token = frame.token else { return }
+            switch "\(frame.module) \(frame.method)" {
+            case "status clear": transport.fail(token, "forbidden")
+            case "status get": transport.answer(token, ["jid": "me@example.org", "emoji": "", "text": "Busy day"])
+            default: transport.answer(token, "")
+            }
+        }
+        let model = OwnStatusModel(acc: account, api: { api })
+        let set = await model.set(show: "available", emoji: "", text: "Busy day")
+        XCTAssertTrue(set)
+        let cleared = await model.set(show: "available", emoji: "", text: "")
+        XCTAssertFalse(cleared)
+        XCTAssertNotNil(model.errorMessage)
+        XCTAssertEqual(model.text, "Busy day")
+    }
+
+    func testAClearWithoutPEPTakesBackThisDevicesLine() async throws {
+        let (backend, transport) = try await makeBackend()
+        let api = TackyAPI(backend: backend)
+        transport.onSend = { [weak transport] frame in
+            guard let transport, let token = frame.token else { return }
+            switch frame.module {
+            case "status" where frame.method == "get": transport.answer(token, ["jid": "me@example.org", "emoji": "", "text": ""])
+            case "status": transport.fail(token, "feature-not-implemented")
+            default: transport.answer(token, "")
+            }
+        }
+        let model = OwnStatusModel(acc: account, api: { api })
+        let set = await model.set(show: "available", emoji: "🎧", text: "Music")
+        XCTAssertTrue(set)
+        let cleared = await model.set(show: "available", emoji: "", text: "")
+        XCTAssertTrue(cleared)
+        XCTAssertNil(model.errorMessage)
+        XCTAssertEqual(transport.last("presence", "set")?.args["follow_mood"], 1)
+        XCTAssertFalse(model.hasStatus)
+    }
 }

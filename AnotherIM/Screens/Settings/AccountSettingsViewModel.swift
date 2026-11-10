@@ -31,7 +31,12 @@ final class AccountSettingsViewModel: ObservableObject {
         self.appEnv = appEnv
         bareJID = account.bareJID
         self.account = account
-        ownStatus = OwnStatusModel(acc: account.bareJID.rawValue, api: { try? appEnv.api() })
+        let jid = account.bareJID
+        ownStatus = OwnStatusModel(
+            acc: jid.rawValue,
+            api: { try? appEnv.api() },
+            isOnline: { await (try? appEnv.xmppRuntime())?.state(for: jid).permitsOnlineActions == true }
+        )
         websocketURL = account.websocketURL
         savedWebsocketURL = account.websocketURL
     }

@@ -168,4 +168,28 @@ final class OwnSessionsTests: XCTestCase {
         XCTAssertFalse(list.managed)
         XCTAssertEqual(list.online.first?.here, true)
     }
+
+    func testAPageOpenedWhileConnectingLoadsOnceReady() async throws {
+        let (runtime, transport) = try await makeRuntime()
+        transport.answerRequests { frame in
+            switch "\(frame.module) \(frame.method)" {
+            case "clients supported": return false
+            case "presence resources": return [:]
+            case "conn bound_jid": return "me@example.org/phone-1"
+            default: return .null
+            }
+        }
+        let account = try BareJID("me@example.org")
+        let model = SessionsModel(runtime: runtime, account: account)
+        await model.load()
+        XCTAssertEqual(model.phase, .offline)
+
+        let watching = Task { await model.reloadWhenReady() }
+        defer { watching.cancel() }
+        await settle()
+        transport.emit("conn", "State", ["acc": "me@example.org", "state": "connected"])
+        await waitUntil { @MainActor in
+            if case .loaded = model.phase { true } else { false }
+        }
+    }
 }

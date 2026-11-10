@@ -15,7 +15,7 @@ struct ChatCardActions {
     var addContact: @MainActor (_ address: String, _ name: String) -> Void = { _, _ in }
     /// Copy, and say so.
     var copy: @MainActor (String) -> Void = { text in
-        UIPasteboard.general.string = text
+        UIPasteboard.general.setPrivateString(text)
     }
 
     /// The chat screen's: a chat pushed over it, Add contact as the
@@ -42,7 +42,7 @@ struct ChatCardActions {
                 }
             },
             copy: { text in
-                UIPasteboard.general.string = text
+                UIPasteboard.general.setPrivateString(text)
                 router.showStatusToast(.normal(
                     iconName: "document.on.document",
                     title: String(localized: "Chat.card.copied", defaultValue: "Copied")
@@ -171,21 +171,44 @@ enum ChatCardPreview {
 /// The pictures of link previews, decoded once each from the `data:` URI
 /// the message carried (nothing is fetched) and scaled down to what a card
 /// draws: a row is configured again and again while the chat scrolls, and
-/// decoding a picture each time would cost the scroll.
-@MainActor
+/// decoding a picture each time would cost the scroll. The decode happens
+/// where the row is read off the wire (`LinkPreviewRules.preview`, off the
+/// main thread), so a card's body finds it ready; keyed by the address and
+/// the URI's length, never the URI itself (up to 64 KB, copied and compared
+/// at each lookup). NSCache is safe from any thread.
 enum LinkPreviewImageCache {
-    private static let cache: NSCache<NSString, UIImage> = {
+    /// What a card draws at most, on the longer side.
+    static let cardPixels = 180
+
+    // NSCache locks inside: safe to share across threads.
+    nonisolated(unsafe) private static let cache: NSCache<NSString, UIImage> = {
         let cache = NSCache<NSString, UIImage>()
         cache.countLimit = 128
         return cache
     }()
 
-    /// The picture at most `pixels` on its longer side, or `nil` when the URI is no allowed picture.
-    static func image(_ uri: String, pixels: Int = 180) -> UIImage? {
-        guard !uri.isEmpty else { return nil }
-        let key = "\(pixels)|\(uri)" as NSString
-        if let hit = cache.object(forKey: key) { return hit }
-        guard let data = LinkPreviewRules.imageData(uri),
+    private static func key(_ preview: TackyLinkPreview, pixels: Int) -> NSString {
+        "\(pixels)|\(preview.image.utf8.count)|\(preview.url)" as NSString
+    }
+
+    /// The picture at most `pixels` on its longer side, or `nil` when the
+    /// preview has no allowed picture; decoded here only when it was not
+    /// ahead (evicted, or another size).
+    static func image(_ preview: TackyLinkPreview, pixels: Int = cardPixels) -> UIImage? {
+        guard !preview.image.isEmpty else { return nil }
+        return cached(preview, pixels: pixels) ?? prepare(preview, pixels: pixels)
+    }
+
+    /// The picture if it was decoded already.
+    static func cached(_ preview: TackyLinkPreview, pixels: Int = cardPixels) -> UIImage? {
+        cache.object(forKey: key(preview, pixels: pixels))
+    }
+
+    /// Decode the picture into the cache, ahead of any card.
+    @discardableResult
+    static func prepare(_ preview: TackyLinkPreview, pixels: Int = cardPixels) -> UIImage? {
+        guard !preview.image.isEmpty,
+              let data = LinkPreviewRules.imageData(preview.image),
               let source = CGImageSourceCreateWithData(data as CFData, nil),
               let thumb = CGImageSourceCreateThumbnailAtIndex(source, 0, [
                   kCGImageSourceCreateThumbnailFromImageAlways: true,
@@ -194,7 +217,7 @@ enum LinkPreviewImageCache {
               ] as CFDictionary)
         else { return nil }
         let image = UIImage(cgImage: thumb)
-        cache.setObject(image, forKey: key)
+        cache.setObject(image, forKey: key(preview, pixels: pixels))
         return image
     }
 }

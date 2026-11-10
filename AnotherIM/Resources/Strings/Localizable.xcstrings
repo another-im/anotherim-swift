@@ -9685,6 +9685,17 @@
         }
       }
     },
+    "Presence.offline" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect to set your status."
+          }
+        }
+      }
+    },
     "Presence.removeEmoji" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9936,6 +9947,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Messages from Unknown"
+          }
+        }
+      }
+    },
+    "Privacy.linkPreviews.subtitle.received" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On, the previews a sender attached are shown; a link you send gets none, so this device opens no page. Turned off and on again, yours get one too: this device opens the page, and the site sees your address."
           }
         }
       }

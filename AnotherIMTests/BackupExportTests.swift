@@ -109,4 +109,20 @@ final class BackupExportTests: XCTestCase {
         XCTAssertNil(model.result)
         XCTAssertFalse(model.busy)
     }
+
+    func testABackupLeftBehindIsSweptAndNothingElse() throws {
+        let manager = FileManager.default
+        let directory = manager.temporaryDirectory.appendingPathComponent("sweep-\(UUID().uuidString)", isDirectory: true)
+        try manager.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? manager.removeItem(at: directory) }
+        let staged = directory.appendingPathComponent("\(BackupExportModel.stagingPrefix)\(UUID().uuidString)", isDirectory: true)
+        try manager.createDirectory(at: staged, withIntermediateDirectories: true)
+        try Data("<xml/>".utf8).write(to: staged.appendingPathComponent("another-im-2026-11-10.xml"))
+        let restore = directory.appendingPathComponent("restore-1.aimbak")
+        try Data("x".utf8).write(to: restore)
+
+        BackupExportModel.sweepStaged(in: directory)
+        XCTAssertFalse(manager.fileExists(atPath: staged.path))
+        XCTAssertTrue(manager.fileExists(atPath: restore.path))
+    }
 }

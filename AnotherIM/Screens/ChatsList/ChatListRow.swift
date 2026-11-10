@@ -360,7 +360,7 @@ struct ChatListRow: View {
 
     private func openChat() {
         guard let peer = item.peer else { return }
-        router.showChat(in: chatPane, ChatViewModel(
+        router.showChat(in: chatPane, owner: item.owner, peer: peer, ChatViewModel(
             appEnv: env,
             owner: item.owner,
             peer: peer,

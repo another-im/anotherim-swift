@@ -218,15 +218,21 @@ final class ScrollEngineBehaviourTests: XCTestCase {
         let host = open(count: 400)
         let target = host.model.items[40].id
         host.model.scroll(.scrollToItem(id: target, position: .center, animated: true))
-        host.pump(1.0)
         let view = host.collectionView
-        let frame = try! XCTUnwrap(view.layoutAttributesForItem(at: IndexPath(item: 40, section: 0))?.frame) // swiftlint:disable:this force_try
-        let visibleMid = view.contentOffset.y + view.adjustedContentInset.top + (view.bounds.height - view.adjustedContentInset.top - view.adjustedContentInset.bottom) / 2
-        XCTAssertEqual(frame.midY, visibleMid, accuracy: 2)
+        let centering = { () -> (row: CGFloat, middle: CGFloat) in
+            let frame = view.layoutAttributesForItem(at: IndexPath(item: 40, section: 0))?.frame ?? .zero
+            let middle = view.contentOffset.y + view.adjustedContentInset.top + (view.bounds.height - view.adjustedContentInset.top - view.adjustedContentInset.bottom) / 2
+            return (frame.midY, middle)
+        }
+        // The animation lands when it lands: a loaded machine runs it late.
+        host.pump(until: { abs(centering().row - centering().middle) <= 2 && !view.isScrollAnimating })
+        host.pump(0.1)
+        XCTAssertEqual(centering().row, centering().middle, accuracy: 2)
         XCTAssertFalse(host.isAtBottom)
 
         host.model.scroll(.scrollToBottom(animated: true))
-        host.pump(1.0)
+        host.pump(until: { host.isAtBottom })
+        host.pump(0.1)
         XCTAssertTrue(host.isAtBottom, host.geometry)
         XCTAssertEqual(lastRowOverhang(host), 0, accuracy: 1)
         host.model.scroll(.scrollToItem(id: target, position: .top, animated: false))
@@ -260,6 +266,8 @@ final class ScrollEngineBehaviourTests: XCTestCase {
         host.collectionView.contentOffset.y -= 400
         host.pump(0.05)
         host.model.scroll(.scrollToBottom(animated: false))
+        // Told a main-queue turn after the list got there: waited for, not pumped for a fixed while.
+        host.pump(until: { host.model.atBottomChanges.count >= 2 })
         host.pump(0.05)
         XCTAssertEqual(host.model.atBottomChanges, [false, true])
     }

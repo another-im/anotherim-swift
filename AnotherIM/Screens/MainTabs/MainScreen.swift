@@ -88,6 +88,10 @@ struct MainScreen: View {
         // The list and the calls follow their events from the first draw
         // on: both badges count while another tab is up.
         .task {
+            // A chat opened from elsewhere finds its row in the list's.
+            appEnv.heldChatRow = { [weak chats = chatsListViewModel] owner, jid in
+                chats?.entry(owner: owner, jid: jid)
+            }
             await chatsListViewModel.activate()
         }
         .task {
@@ -239,16 +243,23 @@ final class ChatPane {
 
     /// The chat put in the pane. The same chat opened again keeps the one
     /// there, its place in the history with it, unless it is to land on a
-    /// message.
+    /// message. The pane holds the chat it shows open (`holdInPane`), so a
+    /// window made narrow and wide again finds it as it was.
     func show(_ chat: ChatViewModel) {
         if isShowing(owner: chat.owner, peer: chat.peer), chat.landingTimestamp == 0 {
             return
         }
+        guard chat !== self.chat else { return }
+        let going = self.chat
+        chat.holdInPane()
         self.chat = chat
+        going?.releaseFromPane()
     }
 
     func close() {
+        let going = chat
         chat = nil
+        going?.releaseFromPane()
     }
 
     func toggleInfo() {
@@ -294,6 +305,15 @@ extension AnyRouter {
                 ChatScreen(viewModel: chat())
             }
         }
+    }
+
+    /// The same, for a caller that knows the chat before its model: the
+    /// chat already in the pane is kept without a model made for it and
+    /// thrown away (`ChatPane.show` keeps the one there).
+    @MainActor
+    func showChat(in pane: ChatPane?, owner: BareJID, peer: BareJID, _ chat: @escaping @autoclosure () -> ChatViewModel) {
+        if let pane, pane.isShowing(owner: owner, peer: peer) { return }
+        showChat(in: pane, chat())
     }
 }
 

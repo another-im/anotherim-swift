@@ -18,6 +18,8 @@ struct ChatScreen: View {
     @Environment(\.infoPaneFits) private var infoPaneFits
     @EnvironmentObject private var env: AppEnvironment
     @StateObject private var viewModel: ChatViewModel
+    /// Tells a page pushed over the screen from the screen going (ChatScreenHold.swift).
+    @StateObject private var hold: ChatScreenHold
     @FocusState private var isInputFocused: Bool
 
     @State private var inputHeight: CGFloat = 0
@@ -35,11 +37,16 @@ struct ChatScreen: View {
     @State private var moderatingMessage: TackyMessage?
     @State private var moderationReason = ""
     @State private var openOccupant: OccupantReference?
+    /// The private chat the occupant's sheet asked for, opened once the
+    /// sheet is down: pushed while it was still going, the push was lost
+    /// or landed under it (the members page does the same).
+    @State private var privateChatAfterSheet: BareJID?
     @State private var rejoinPrompt: RoomJoinError?
     @State private var rejoinText = ""
 
     init(viewModel: ChatViewModel) {
         _viewModel = StateObject(wrappedValue: viewModel)
+        _hold = StateObject(wrappedValue: ChatScreenHold(chat: viewModel))
     }
 
     var body: some View {
@@ -159,12 +166,14 @@ struct ChatScreen: View {
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
         }
+        .onAppear {
+            hold.appeared()
+        }
         .task {
             await env.avatars.request(viewModel.peer, account: viewModel.owner)
-            await viewModel.start()
         }
         .onDisappear {
-            viewModel.stop()
+            hold.disappeared()
         }
     }
 }
@@ -199,17 +208,21 @@ private extension ChatScreen {
                     })
                 }
             }
-            .sheet(item: $openOccupant) { reference in
+            .sheet(item: $openOccupant, onDismiss: {
+                guard let jid = privateChatAfterSheet else { return }
+                privateChatAfterSheet = nil
+                openPrivateChat(jid)
+            }, content: { reference in
                 if let room = viewModel.room {
                     OccupantSheet(room: room, nick: reference.nick, onMessage: { jid in
+                        privateChatAfterSheet = jid
                         openOccupant = nil
-                        openPrivateChat(jid)
                     }, onMention: { nick in
                         openOccupant = nil
                         mention(nick)
                     })
                 }
-            }
+            })
             .alert(
                 rejoinPrompt == .passwordRequired
                     ? String(localized: "Rooms.join.password", defaultValue: "Password")
@@ -371,6 +384,7 @@ private extension ChatScreen {
             )
             // A cell's hosting configuration starts from an environment of its own.
             .environment(\.chatCardActions, .chat(router: router, chatPane: chatPane, env: env, owner: viewModel.owner))
+            .environment(\.attachmentStates, viewModel.attachmentStates)
 
         case .unreadableRun(let run):
             ChatScreenRowViewUnreadableRun(run: run)

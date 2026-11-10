@@ -17,8 +17,12 @@ struct AttachmentBubbleView: View {
     let chat: BareJID
 
     @EnvironmentObject private var env: AppEnvironment
+    @Environment(\.attachmentStates) private var hub
+    @Environment(\.scrollEngineRowResized) private var rowResized
     @State private var state: AttachmentState = .notLoaded
     @State private var preview: UIImage?
+    /// The preview's decode, which must not outlive the bubble.
+    @State private var previewTask: Task<Void, Never>?
     @State private var viewerURL: URL?
     @State private var shareItem: AttachmentFileItem?
     @State private var savedNotice = false
@@ -39,6 +43,22 @@ struct AttachmentBubbleView: View {
             }
             .onChange(of: state) { _, newState in
                 loadPreview(for: newState)
+            }
+            // The preview gave the picture its own proportions: the row is
+            // measured again, the reader kept where they are.
+            .onChange(of: boxSize) { _, _ in
+                if let preview, !attachment.isSticker, preview.size.height > 0 {
+                    AttachmentThumbCache.notePreviewAspect(preview.size.width / preview.size.height, url: attachment.url)
+                }
+                rowResized()
+            }
+            .onAppear {
+                // A decode cut off by a page pushed over the chat.
+                if preview == nil { loadPreview(for: state) }
+            }
+            .onDisappear {
+                previewTask?.cancel()
+                previewTask = nil
             }
             // Presented by QuickLook itself, with its Done button and swipe to
             // close (BUG_86: embedded in a sheet it had neither).
@@ -316,19 +336,33 @@ private extension AttachmentBubbleView {
         }
     }
 
+    /// The box's proportions from the row first -- the sender's thumbnail,
+    /// the size they declared -- so the box is the same before and after
+    /// the picture lands and the row is measured once; the preview's own
+    /// only for a picture that came with neither (kept for its next draw).
     var mediaAspectRatio: CGFloat {
-        if let preview, preview.size.height > 0 {
-            return preview.size.width / preview.size.height
-        }
         if let thumb = thumbImage, thumb.size.height > 0 {
             return thumb.size.width / thumb.size.height
         }
-        return attachment.declaredAspectRatio ?? 4.0 / 3.0
+        if let declared = attachment.declaredAspectRatio {
+            return declared
+        }
+        if let preview, preview.size.height > 0 {
+            return preview.size.width / preview.size.height
+        }
+        return AttachmentThumbCache.previewAspect(url: attachment.url) ?? 4.0 / 3.0
     }
 
+    /// Decoded once (AttachmentThumbCache.swift), not at every body.
     var thumbImage: UIImage? {
-        guard let data = attachment.thumbData else { return nil }
-        return UIImage(data: data)
+        AttachmentThumbCache.thumb(attachment)
+    }
+
+    /// What the row's height follows from: a sticker's box, a picture's proportions.
+    var boxSize: CGSize {
+        if attachment.isSticker { return stickerSize }
+        if attachment.isImage || attachment.isVideo { return CGSize(width: mediaAspectRatio, height: 1) }
+        return .zero
     }
 }
 
@@ -499,11 +533,21 @@ private extension AttachmentBubbleView {
         }
     }
 
+    /// The file's state, then its changes: through the chat screen's one
+    /// subscription (`AttachmentStateHub`), else a subscription of its own.
     func observe() async {
         guard let service else { return }
+        let states = hub?.states(of: attachment.url)
         let current = await service.state(of: attachment, account: owner)
         state = current
         loadPreview(for: current)
+        if let states {
+            for await next in states {
+                guard !Task.isCancelled else { return }
+                state = next
+            }
+            return
+        }
         let events = await service.events()
         for await event in events {
             guard !Task.isCancelled else { return }
@@ -513,6 +557,8 @@ private extension AttachmentBubbleView {
     }
 
     func loadPreview(for state: AttachmentState) {
+        previewTask?.cancel()
+        previewTask = nil
         guard case .loaded(let fileURL, let previewURL) = state else {
             preview = nil
             return
@@ -522,7 +568,7 @@ private extension AttachmentBubbleView {
         let source = attachment.isSticker ? fileURL : previewURL ?? (attachment.isVideo ? nil : fileURL)
         guard let source else { return }
         let isSticker = attachment.isSticker
-        Task {
+        previewTask = Task {
             // A sticker is the sender's file, drawn small: never decoded at
             // the size its header declares (`StickerDecoder`).
             let image = isSticker
@@ -530,6 +576,7 @@ private extension AttachmentBubbleView {
                 : await Task.detached(priority: .userInitiated) {
                     UIImage(contentsOfFile: source.path)?.preparingForDisplay()
                 }.value
+            guard !Task.isCancelled else { return }
             preview = image
         }
     }

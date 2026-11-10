@@ -43,7 +43,11 @@ final class ChatViewModel: ObservableObject {
     /// The window, oldest first. Not published: the list draws `items`,
     /// which every change here rebuilds or patches.
     private(set) var messages: [TackyMessage] = [] {
-        didSet { bouncedMemo = nil }
+        didSet {
+            bouncedMemo = nil
+            // The thumbnails of the rows that came, decoded ahead of their cells.
+            AttachmentThumbCache.prewarm(messages)
+        }
     }
     @Published private(set) var items: [ChatScreenItem] = [] {
         didSet { marks.set(items: items) }
@@ -79,6 +83,10 @@ final class ChatViewModel: ObservableObject {
     }
     /// The composer's link preview chip (ComposerLinkPreviewChip.swift).
     private(set) lazy var linkPreviews = ComposerLinkPreviews(appEnv: appEnv, acc: owner.rawValue)
+    /// The bubbles' files' states, one subscription for the chat (AttachmentStateHub.swift).
+    private(set) lazy var attachmentStates = AttachmentStateHub(account: owner) { [weak appEnv] in
+        try? appEnv?.attachmentService()
+    }
 
     let owner: BareJID
     let peer: BareJID
@@ -147,10 +155,17 @@ final class ChatViewModel: ObservableObject {
     private var vcardFetchRequested = false
     private var lifecycleObservers: [NSObjectProtocol] = []
     private var isActive = false
-    /// The screens showing the chat. The wide window's pane can hold two
-    /// for a moment, the one going and the one coming, and the going one's
-    /// stop may land after the coming one's start: only the last stops it.
+    /// The screens holding the chat, a covered one too (a page pushed over
+    /// it). The wide window's pane can hold two for a moment, the one going
+    /// and the one coming, and the going one's stop may land after the
+    /// coming one's start: only the last stops it.
     private var screens = 0
+    /// The screens of those on top, not covered: the chat is read while one is.
+    private var shownScreens = 0
+    /// The wide window's pane keeps the chat (`ChatPane`): a window made
+    /// narrow and wide again finds it open, as web keeps its open chat
+    /// (store.ts `#reseed`), not read again from its newest page.
+    private var heldByPane = false
     private var isVisible = false
     private var isAppActive = true
     private var isAtBottom = true
@@ -332,11 +347,25 @@ final class ChatViewModel: ObservableObject {
 
     // MARK: - Lifecycle
 
+    /// A screen holds the chat and shows it. The first opens it; another,
+    /// or the same one after the pane kept it, only shows what is open.
     func start() async {
+        attach()
+        await openIfNeeded()
+    }
+
+    /// `start`'s first half, at once: the screen counted and shown before
+    /// anything is awaited, so its `cover` or `stop` cannot come first.
+    func attach() {
         screens += 1
         isActive = true
-        isVisible = true
-        guard eventsTask == nil else { return }
+        show()
+    }
+
+    /// `start`'s second half: the subscription and the first page, unless
+    /// the chat is open already or every screen went meanwhile.
+    func openIfNeeded() async {
+        guard isActive, eventsTask == nil else { return }
 
         do {
             let runtime = try appEnv.xmppRuntime()
@@ -363,7 +392,6 @@ final class ChatViewModel: ObservableObject {
             observeLifecycle()
             await observeUploads()
             await pins.start(api: runtime.api, runtime: runtime)
-            draftSync.setOpenChat(acc: owner.rawValue, jid: chatJID)
             if let room {
                 // Not once the screen went, nor twice for one stay: a start
                 // landing after `stop` left the room listening for good.
@@ -395,11 +423,64 @@ final class ChatViewModel: ObservableObject {
         }
     }
 
-    /// The screen went away: the draft is published at once (NOTIFY.md §3),
-    /// the pages in flight are cancelled, the composer's chat state closed.
+    /// A screen of the chat is on top again (the page pushed over it went
+    /// back): the chat is read from here on. Nothing is read again: the
+    /// events kept the window while it was covered.
+    func show() {
+        shownScreens += 1
+        guard !isVisible else { return }
+        isVisible = true
+        draftSync.setOpenChat(acc: owner.rawValue, jid: chatJID)
+        markReadIfReading()
+    }
+
+    /// A page was pushed over the screen (the contact's, the members, the
+    /// encryption's), or the screen is going: the chat is no longer read,
+    /// the draft is published at once (NOTIFY.md §3) and the composer's
+    /// chat state closed. The window, the events and the pages in flight
+    /// stay, for the way back.
+    func cover() {
+        shownScreens = max(shownScreens - 1, 0)
+        if shownScreens == 0 { hide() }
+    }
+
+    private func hide() {
+        guard isVisible else { return }
+        isVisible = false
+        draftSync.setOpenChat(acc: nil, jid: nil)
+        draftSync.flushAll()
+        typingTask?.cancel()
+        typingTask = nil
+        if composingSent, let api = try? appEnv.api() {
+            composingSent = false
+            Task { await api.messageChatState(owner.rawValue, chat: chatJID, state: "inactive") }
+        }
+    }
+
+    /// A screen of the chat went for good (popped, or replaced in the pane):
+    /// with the last one, unless the pane keeps the chat, it closes.
     func stop() {
         screens = max(screens - 1, 0)
-        guard screens == 0 else { return }
+        guard screens == 0, !heldByPane else { return }
+        close()
+    }
+
+    /// The wide window's pane took the chat (`ChatPane.show`).
+    func holdInPane() {
+        heldByPane = true
+    }
+
+    /// The pane let the chat go: closed unless a screen still holds it.
+    func releaseFromPane() {
+        heldByPane = false
+        if screens == 0 { close() }
+    }
+
+    /// The chat closed: the subscriptions end, the pages in flight are
+    /// cancelled, and what `cover` does.
+    private func close() {
+        shownScreens = 0
+        hide()
         if holdsRoom {
             holdsRoom = false
             room?.stop()
@@ -408,12 +489,7 @@ final class ChatViewModel: ObservableObject {
         selection.clear()
         schedule.stop()
         isActive = false
-        isVisible = false
-        draftSync.setOpenChat(acc: nil, jid: nil)
-        draftSync.flushAll()
         cancelAll()
-        typingTask?.cancel()
-        typingTask = nil
         // Nobody is listening for the chat state that would end it.
         peerTypingTask?.cancel()
         peerTypingTask = nil
@@ -426,10 +502,6 @@ final class ChatViewModel: ObservableObject {
             NotificationCenter.default.removeObserver(observer)
         }
         lifecycleObservers.removeAll()
-        if composingSent, let api = try? appEnv.api() {
-            composingSent = false
-            Task { await api.messageChatState(owner.rawValue, chat: chatJID, state: "inactive") }
-        }
     }
 
     func clearLastError() {
@@ -858,13 +930,20 @@ final class ChatViewModel: ObservableObject {
         guard !withFiles.isEmpty, !isBlocked, let service = try? appEnv.attachmentService() else { return }
         let account = owner
         let chat = peer
-        // A room we keep is as trusted as a contact for the autofetch switch.
-        let isContact = entry?.source == "roster" || isGroupChat
+        let isContact = Self.autoFetchesAsContact(entry)
         Task {
             for message in withFiles {
                 await service.autoFetchIfAllowed(message, account: account, chat: chat, isContact: isContact)
             }
         }
+    }
+
+    /// Whether the autofetch switch treats the chat as a contact's: a
+    /// roster item only. libtacky never takes a room's occupant for a
+    /// contact (HANDBOOK, `http download -auto`), and refused every room
+    /// picture this asked it to fetch as one.
+    nonisolated static func autoFetchesAsContact(_ entry: ChatEntry?) -> Bool {
+        entry?.source == "roster"
     }
 
     /// A day's run of unreadable messages comes as `New`/`Edited` whenever a
@@ -910,6 +989,13 @@ final class ChatViewModel: ObservableObject {
         }
         heldTicks[timestamp] = nil
         return false
+    }
+
+    /// The catch-up bracket closed, or the session it was in ended: the
+    /// ticks it held land, and the next tick is not held.
+    private func endCatchup() {
+        releaseTicks()
+        catchupBusy = false
     }
 
     /// The ticks held through a catch-up (`heldTicks`), in one redraw.
@@ -1644,13 +1730,19 @@ final class ChatViewModel: ObservableObject {
 
     // MARK: - Blocking, mute, calls (header)
 
+    /// The chat's standing on the account's block list, as the app keeps
+    /// it (`AppEnvironment.blockedJIDs`, from `blocking Changed`); read
+    /// whole only while nothing was heard yet, and kept for the next chat.
     private func refreshBlocking() async {
         guard !isSelfChat, !isGroupChat, let api = try? appEnv.api() else {
             applyBlocked(false)
             return
         }
-        if let list = try? await api.blockingList(owner.rawValue) {
-            applyBlocked(list.contains { $0.lowercased() == chatJID })
+        if let blocked = appEnv.blockedJIDs[owner] {
+            applyBlocked(blocked.contains(chatJID))
+        } else if let list = try? await api.blockingList(owner.rawValue) {
+            appEnv.noteBlocked(account: owner, list: list)
+            applyBlocked(appEnv.blockedJIDs[owner]?.contains(chatJID) ?? false)
         }
     }
 
@@ -1714,8 +1806,12 @@ final class ChatViewModel: ObservableObject {
         canCall = !isGroupChat && isOnline && !isBlocked && !isSelfChat && (entry?.callable ?? false)
     }
 
-    /// The chat row, read once when the screen was opened without it.
+    /// The chat row, when the screen was opened without it: the chat
+    /// list's copy (`AppEnvironment.heldChatRow`), else read once.
     private func refreshEntryIfNeeded() async {
+        if entry == nil, let row = appEnv.heldChatRow?(owner, chatJID) ?? appEnv.heldChatRow?(owner, peer.rawValue) {
+            takeRow(row)
+        }
         guard entry == nil else {
             updateCanSend()
             return
@@ -1734,15 +1830,20 @@ final class ChatViewModel: ObservableObject {
         if let rows = try? await api.chatList(owner.rawValue),
            let row = rows.first(where: { RoomAddress.sameChat($0.jid, chatJID) })
         {
-            applyEntry(row)
-            if !isGroupChat { peerPresence.apply(row) }
-            // The name it carries, as a `chatlist Item` gives it.
-            if !isGroupChat, !isSelfChat, let name = normalized(row.name) { peerDisplayName = name }
+            takeRow(row)
         } else if !isGroupChat, !isSelfChat, let roster = try? await api.rosterGet(owner.rawValue) {
             let item = roster.first { $0.jid.lowercased() == chatJID }
             rosterStanding = .init(subscription: item?.subscription ?? "none", ask: item?.ask ?? "")
         }
         updateCanSend()
+    }
+
+    /// A row found for a chat opened without one: as a `chatlist Item`
+    /// gives it, its presence and the name it carries with it.
+    private func takeRow(_ row: ChatEntry) {
+        applyEntry(row)
+        if !isGroupChat { peerPresence.apply(row) }
+        if !isGroupChat, !isSelfChat, let name = normalized(row.name) { peerDisplayName = name }
     }
 
     /// Opened again -- from the contacts, a search hit, a member list -- a
@@ -1752,9 +1853,14 @@ final class ChatViewModel: ObservableObject {
         await api.chatReopen(owner.rawValue, jid: entry.jid)
     }
 
+    /// A row that carries no `draft` says nothing of it -- not that it was
+    /// taken back (a retraction is an empty draft, or `chats <Draft>`):
+    /// read as "" it blanked the composer. Web applies a row's draft only
+    /// when the key is there (draft-sync.ts, `item.draft !== undefined`).
     private func applyEntry(_ row: ChatEntry) {
         entry = row
         updateCanSend()
+        guard row.carriesDraft else { return }
         if let applied = draftSync.incoming(acc: owner.rawValue, jid: chatJID, text: row.draft, stamp: row.draftStamp) {
             draftText = applied
         }
@@ -1801,6 +1907,7 @@ final class ChatViewModel: ObservableObject {
     /// names this chat or every chat. A catch-up of other chats no longer
     /// wakes the open one for each of its rows.
     nonisolated static func wants(_ event: XMPPEvent, owner: BareJID, chatJID: String) -> Bool {
+        if case .backendDead = event.kind { return true }
         guard event.account == owner else { return false }
         let ours = { (jid: String) in RoomAddress.sameChat(jid, chatJID) }
         switch event.kind {
@@ -1838,6 +1945,24 @@ final class ChatViewModel: ObservableObject {
         }
     }
 
+    private func connectionChanged(_ state: XMPPConnectionState) async {
+        let wasOnline = isOnline
+        isOnline = state.permitsOnlineActions
+        updateCanSend()
+        peerPresence.setConnected(isOnline)
+        if case .ready = state {
+            // A reconnect retries the failed directions, never reloads.
+            // The block list comes as `blocking Changed` of itself, the
+            // OMEMO switch and devices as `omemo <Enabled>` and
+            // `<TrustList>`; only a stranger's card waits for a session.
+            retry()
+            if !wasOnline { await refreshPeerDisplayName() }
+        } else if !isOnline {
+            // A catch-up cut off by the drop never closes: what it held goes now.
+            endCatchup()
+        }
+    }
+
     /// The peer's chat state, to the header's line; a typing state lapses on its own.
     private func showPeerChatState(_ state: String) {
         peerTypingTask?.cancel()
@@ -1848,21 +1973,15 @@ final class ChatViewModel: ObservableObject {
 
     // swiftlint:disable:next cyclomatic_complexity
     private func handle(_ event: XMPPEvent) async {
+        if case .backendDead = event.kind {
+            endCatchup()
+            return
+        }
         guard event.account == owner else { return }
 
         switch event.kind {
         case .connectionState(let state):
-            let wasOnline = isOnline
-            isOnline = state.permitsOnlineActions
-            updateCanSend()
-            peerPresence.setConnected(isOnline)
-            if case .ready = state {
-                // A reconnect retries the failed directions, never reloads.
-                // The block list comes as `blocking Changed` of itself.
-                retry()
-                await refreshOMEMO()
-                if !wasOnline { await refreshPeerDisplayName() }
-            }
+            await connectionChanged(state)
 
         case .messageCatchupStarted(let jid):
             if jid.isEmpty || isThisChat(jid) {
@@ -1871,8 +1990,7 @@ final class ChatViewModel: ObservableObject {
 
         case .messageCatchupDone(let jid, _):
             if jid.isEmpty || isThisChat(jid) {
-                releaseTicks()
-                catchupBusy = false
+                endCatchup()
                 reconcile()
             }
 
@@ -1981,7 +2099,8 @@ final class ChatViewModel: ObservableObject {
             }
 
         case .blockingChanged(let list):
-            guard !isSelfChat else { return }
+            appEnv.noteBlocked(account: owner, list: list)
+            guard !isSelfChat, !isGroupChat else { return }
             applyBlocked(list.contains { $0.lowercased() == chatJID })
 
         case .omemoEnabled(let jid, let enabled):

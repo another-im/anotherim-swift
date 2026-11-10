@@ -42,7 +42,7 @@ struct ChatScreen: View {
 
     private var chatBody: some View {
         ScrollEngineListView(
-            items: markedItems,
+            items: viewModel.markedItems,
             cellContent: cellContent,
             isLoadingOlder: viewModel.isLoadingOlder,
             // On top of the device's own safe area, which the collection
@@ -467,10 +467,10 @@ private extension ChatScreen {
     /// Settings' "Ask to be a contact before messaging", or a bounce (ChatPresenceGate.swift).
     var presenceGate: ChatPresenceGateState {
         .state(
-            entry: viewModel.entry,
+            standing: viewModel.subscriptionStanding,
             isRoom: viewModel.isGroupChat,
             isSelfChat: viewModel.isSelfChat,
-            messages: viewModel.messages,
+            bounced: viewModel.strangerBounced,
             askFirst: env.privacySettings.isOn(.contactsFirst)
         )
     }
@@ -667,7 +667,7 @@ private extension ChatScreen {
                         onShowInfo: showConversationInfo
                     )
                 }
-                ChatPinnedBar(pins: viewModel.pins, window: viewModel.messages) { stamp in
+                ChatPinnedBar(pins: viewModel.pins, window: viewModel.pinnedRows) { stamp in
                     viewModel.goto(timestamp: stamp)
                 }
             }
@@ -788,11 +788,6 @@ private extension ChatScreen {
 private extension ChatScreen {
     var isSelecting: Bool {
         viewModel.selection.isActive
-    }
-
-    /// The rows with their pin glyphs and check circles (`ChatRowMarks`).
-    var markedItems: [ChatScreenItem] {
-        ChatRowMarks.apply(to: viewModel.items, pinned: viewModel.pins.pinnedKeys, selection: viewModel.selection)
     }
 
     /// The title opens the chat's info, except in selection mode.

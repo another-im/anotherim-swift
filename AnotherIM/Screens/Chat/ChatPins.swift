@@ -18,7 +18,9 @@ import Foundation
 ///
 /// The words the bar shows come from the row the chat's window holds, else
 /// from the store (`message goto -source local -limit 1`), kept here until
-/// the pin goes, so a pin older than the window still has its words.
+/// the pin goes, so a pin older than the window still has its words. An
+/// edit or a retraction is written into a kept row; one an event moves or
+/// takes away is dropped alone, and the bar reads it again.
 @MainActor
 final class ChatPinsModel: ObservableObject {
     /// What the bar knows of a pinned row: being read, read, or not in the store.
@@ -44,8 +46,17 @@ final class ChatPinsModel: ObservableObject {
 
     private var api: TackyAPI?
     private var eventsTask: Task<Void, Never>?
+    /// Counts the stops: a start that a stop overtook while it subscribed
+    /// lets its subscription go.
+    private var stops = 0
     /// A read of the list is out; `true` once another is wanted after it.
     private var refreshing: Bool?
+    /// The row reads out, by key, each with its own number: an answer to a
+    /// read since dropped (the row moved, the history cleared) is not kept.
+    private var rowReads: [TackyMessageKey: Int] = [:]
+    private var rowReadCount = 0
+    /// How often each kept row was dropped, for the bar's read to run again.
+    private var drops: [TackyMessageKey: Int] = [:]
 
     init(owner: BareJID, chatJID: String) {
         self.owner = owner
@@ -66,18 +77,27 @@ final class ChatPinsModel: ObservableObject {
         if eventsTask == nil, let runtime {
             let owner = owner
             let chatJID = chatJID
+            let stopped = stops
             let events = await runtime.events { ChatPinsModel.wants($0, owner: owner, chatJID: chatJID) }
-            eventsTask = Task { [weak self] in
+            let task = Task { [weak self] in
                 for await event in events {
                     guard !Task.isCancelled else { return }
                     self?.handle(event.kind)
                 }
+            }
+            // Stopped, or started again, while subscribing: this one ends
+            // at once rather than run beside the other for good.
+            if stopped != stops || eventsTask != nil {
+                task.cancel()
+            } else {
+                eventsTask = task
             }
         }
         refresh()
     }
 
     func stop() {
+        stops += 1
         eventsTask?.cancel()
         eventsTask = nil
     }
@@ -119,14 +139,37 @@ final class ChatPinsModel: ObservableObject {
         pins.reversed().filter { TackyMessageKey($0) != nil }
     }
 
-    /// The row of a pin: the one the window holds, else the one read from
-    /// the store, else `.loading` until `loadRow` has read it.
-    func row(for pin: TackyTypes.PinnedMessage, window: [TackyMessage]) -> Row {
+    /// The row of a pin: the one the window holds (its pinned rows by key,
+    /// `ChatRowMarks.pinnedRows`), else the one read from the store, else
+    /// `.loading` until `loadRow` has read it.
+    func row(for pin: TackyTypes.PinnedMessage, window: [TackyMessageKey: TackyMessage]) -> Row {
         guard let key = TackyMessageKey(pin) else { return .missing }
-        if let loaded = window.first(where: { TackyMessageKey($0) == key }) {
+        if let loaded = window[key] {
             return .stored(loaded)
         }
         return storedRows[key] ?? .loading
+    }
+
+    /// Whether the bar has to read a pin's row: neither the window nor this
+    /// model holds it, nor is a read out.
+    func needsRow(_ pin: TackyTypes.PinnedMessage, window: [TackyMessageKey: TackyMessage]) -> Bool {
+        guard let key = TackyMessageKey(pin) else { return false }
+        return window[key] == nil && storedRows[key] == nil
+    }
+
+    /// What the bar's read of a pin's row is keyed by: the row, whether the
+    /// window holds it, and how often its kept row was dropped -- so the
+    /// read runs again for the same pin when the window lets the row go or
+    /// an event drops it, and not when the read itself starts.
+    struct RowRead: Hashable {
+        let key: TackyMessageKey?
+        let inWindow: Bool
+        let drops: Int
+    }
+
+    func rowRead(_ pin: TackyTypes.PinnedMessage, window: [TackyMessageKey: TackyMessage]) -> RowRead {
+        let key = TackyMessageKey(pin)
+        return RowRead(key: key, inWindow: key.map { window[$0] != nil } ?? false, drops: key.flatMap { drops[$0] } ?? 0)
     }
 
     /// Read a pin's row from the store when nothing holds it yet.
@@ -137,6 +180,9 @@ final class ChatPinsModel: ObservableObject {
             return
         }
         storedRows[key] = .loading
+        rowReadCount += 1
+        let read = rowReadCount
+        rowReads[key] = read
         let found: Row
         do {
             let rows = try await api.messageStoredRow(owner.rawValue, chat: chatJID, timestamp: pin.timestamp)
@@ -145,9 +191,23 @@ final class ChatPinsModel: ObservableObject {
         } catch {
             found = .missing
         }
-        // Forgotten while out (the pin gone, the history cleared): not kept.
-        guard storedRows[key] == .loading else { return }
-        storedRows[key] = found
+        // Forgotten while out (the pin gone, the history cleared, the row
+        // moved and read again): not kept.
+        guard rowReads[key] == read, storedRows[key] == .loading else { return }
+        rowReads[key] = nil
+        // The bar went, or its read was superseded: nothing was learned.
+        storedRows[key] = Task.isCancelled ? nil : found
+    }
+
+    /// Drop kept rows, and the reads out for them, so the bar reads them again.
+    private func forget(_ drop: (TackyMessageKey) -> Bool) {
+        rowReads = rowReads.filter { !drop($0.key) }
+        let kept = storedRows.filter { !drop($0.key) }
+        guard kept.count != storedRows.count else { return }
+        for key in storedRows.keys where kept[key] == nil {
+            drops[key, default: 0] += 1
+        }
+        storedRows = kept
     }
 
     /// The one line the bar shows for a row: its words, the deletion's, or
@@ -233,19 +293,30 @@ final class ChatPinsModel: ObservableObject {
     }
 
     /// A list from an answer or an event. The rows read for pins no longer
-    /// there are dropped, and the bar starts again from the newest pin when
-    /// the one it showed went.
+    /// there are dropped, and those read at a stamp their pin no longer
+    /// carries (read again at the new one); the bar starts again from the
+    /// newest pin when the one it showed went.
     func set(_ list: [TackyTypes.PinnedMessage]) {
         guard list != pins else { return }
         let before = current
+        let readAt = Self.stamps(pins)
         pins = list
-        let kept = pinnedKeys
-        storedRows = storedRows.filter { kept.contains($0.key) }
+        let stamps = Self.stamps(list)
+        forget { stamps[$0] == nil || stamps[$0] != readAt[$0] }
         if let before, let at = shown.firstIndex(where: { TackyMessageKey($0) == TackyMessageKey(before) }) {
             cursor = at
         } else {
             cursor = 0
         }
+    }
+
+    /// The stamp each pin carries, by the key of the row it names.
+    private nonisolated static func stamps(_ pins: [TackyTypes.PinnedMessage]) -> [TackyMessageKey: Int64] {
+        var stamps: [TackyMessageKey: Int64] = [:]
+        for pin in pins {
+            if let key = TackyMessageKey(pin) { stamps[key] = pin.timestamp }
+        }
+        return stamps
     }
 
     // MARK: - Events
@@ -266,6 +337,9 @@ final class ChatPinsModel: ObservableObject {
         case .messageNew(let jid, _), .messageRemoved(let jid, _), .messageDeleted(let jid, _), .messageConfirmed(let jid, _, _, _):
             return ours(jid)
 
+        case .messageEdited(let jid, _), .messageRetracted(let jid, _, _, _):
+            return ours(jid)
+
         default:
             return false
         }
@@ -282,14 +356,60 @@ final class ChatPinsModel: ObservableObject {
 
         case .messageCleared:
             // The pins stay, naming rows that are gone.
-            storedRows = [:]
+            forget { _ in true }
             if !pins.isEmpty { refresh() }
+
+        case .messageEdited(_, let message):
+            // An edit re-sends the row (pins.ts): written into the one kept.
+            keep { $0.timestamp == message.timestamp || TackyMessageKey($0) == TackyMessageKey(message) ? message : nil }
+
+        case .messageRetracted(_, let timestamp, _, _):
+            // A retraction leaves its tombstone: the bar says "Message deleted".
+            keep { row in
+                guard row.timestamp == timestamp else { return nil }
+                var fields = row.raw.objectValue
+                fields["retracted"] = .bool(true)
+                fields["content"] = nil
+                return TackyMessage(.object(fields))
+            }
 
         default:
             if Self.isStale(pins, after: kind) {
-                storedRows = storedRows.filter { $0.value == .loading }
+                // Only the rows the event names are read again (pins.ts `#forget`).
+                let named = Self.named(pins, by: kind)
+                forget { named.contains($0) }
                 refresh()
             }
+        }
+    }
+
+    /// A kept row's new form, where `change` gives one.
+    private func keep(_ change: (TackyMessage) -> TackyMessage?) {
+        var rows = storedRows
+        for (key, row) in storedRows {
+            guard case .stored(let message) = row, let changed = change(message), changed != message else { continue }
+            rows[key] = .stored(changed)
+        }
+        if rows != storedRows { storedRows = rows }
+    }
+
+    /// The keys of the pins whose rows an event moves or takes away; every
+    /// pin for an expiry that names no stamp (`message Expired`, its
+    /// `timestamp` optional, comes as `messageRemoved` of 0).
+    nonisolated static func named(_ pins: [TackyTypes.PinnedMessage], by kind: XMPPEventKind) -> Set<TackyMessageKey> {
+        let keyed = pins.compactMap { pin in TackyMessageKey(pin).map { (pin, $0) } }
+        switch kind {
+        case .messageConfirmed(_, let timestamp, _, _):
+            return Set(keyed.filter { $0.0.timestamp == timestamp }.map(\.1))
+
+        case .messageRemoved(_, let timestamp):
+            return Set(keyed.filter { timestamp == 0 || $0.0.timestamp == timestamp }.map(\.1))
+
+        case .messageDeleted(_, let ids):
+            return Set(keyed.filter { ids.contains($0.0.messageId ?? "") }.map(\.1))
+
+        default:
+            return []
         }
     }
 
@@ -305,7 +425,8 @@ final class ChatPinsModel: ObservableObject {
             return moved != 0 && moved != timestamp && stamps.contains(timestamp)
 
         case .messageRemoved(_, let timestamp):
-            return stamps.contains(timestamp)
+            // 0: an expiry naming no stamp, read again as web does for any.
+            return timestamp == 0 || stamps.contains(timestamp)
 
         case .messageDeleted(_, let ids):
             let rows = Set(pins.compactMap(\.messageId).filter { !$0.isEmpty })

@@ -9,8 +9,9 @@ import SwiftUI
 /// inset, so the reader keeps their place when the bar comes or goes.
 struct ChatPinnedBar: View {
     @ObservedObject var pins: ChatPinsModel
-    /// The rows the chat's window holds, for the shown pin's words.
-    let window: [TackyMessage]
+    /// The pinned rows the chat's window holds, by key, for the shown pin's
+    /// words (`ChatViewModel.pinnedRows`, kept with the rows' marks).
+    let window: [TackyMessageKey: TackyMessage]
     /// Go to the message at this stamp (`ChatViewModel.goto(timestamp:)`).
     let onGoto: (Int64) -> Void
 
@@ -50,8 +51,10 @@ struct ChatPinnedBar: View {
                     .fill(SharedStyle.Colors.Shape.separator)
                     .frame(height: 0.5)
             }
-            .task(id: TackyMessageKey(pin)) {
-                if row == .loading { await pins.loadRow(pin) }
+            // Again for the same pin when its kept row was dropped (moved,
+            // the history cleared) or the window let it go.
+            .task(id: pins.rowRead(pin, window: window)) {
+                if pins.needsRow(pin, window: window) { await pins.loadRow(pin) }
             }
         }
     }

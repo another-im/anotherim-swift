@@ -42,8 +42,12 @@ final class ChatViewModel: ObservableObject {
 
     /// The window, oldest first. Not published: the list draws `items`,
     /// which every change here rebuilds or patches.
-    private(set) var messages: [TackyMessage] = []
-    @Published private(set) var items: [ChatScreenItem] = []
+    private(set) var messages: [TackyMessage] = [] {
+        didSet { bouncedMemo = nil }
+    }
+    @Published private(set) var items: [ChatScreenItem] = [] {
+        didSet { marks.set(items: items) }
+    }
     /// The chat row, when the list had it or the backend gave it since.
     @Published private(set) var entry: ChatEntry?
     @Published private(set) var isInitialLoading = false
@@ -139,6 +143,12 @@ final class ChatViewModel: ObservableObject {
     private var initialDisplayName: String?
     private var roomChange: AnyCancellable?
     private var marksChange: [AnyCancellable] = []
+    /// The rows' pin glyphs and check circles, kept (ChatSelection.swift).
+    private var marks = ChatRowMarks()
+    /// `strangerBounced` for the window as it is; `nil` once it changed.
+    private var bouncedMemo: Bool?
+    /// The roster's standing, read for a chat that has no row.
+    @Published private(set) var rosterStanding: ChatPresenceGateState.Standing?
     private var scheduleChange: AnyCancellable?
     private var presenceChange: AnyCancellable?
     /// A message the screen lands on when it opens, a search hit's (the
@@ -183,7 +193,10 @@ final class ChatViewModel: ObservableObject {
         // The pins and the selection mark the rows: the page draws them again.
         marksChange = [pins.objectWillChange, selection.objectWillChange].map {
             $0.sink { [weak self] _ in self?.objectWillChange.send() }
-        }
+        } + [
+            pins.$pins.sink { [weak self] list in self?.marks.set(pinned: Set(list.compactMap(TackyMessageKey.init))) },
+            selection.$picked.sink { [weak self] picked in self?.marks.set(picked: picked.isEmpty ? nil : Set(picked.keys)) }
+        ]
         pins.onError = { [weak self] text in self?.lastError = text }
         // The header's menu and the Send button's read the schedule: its changes redraw them.
         scheduleChange = schedule.objectWillChange.sink { [weak self] _ in
@@ -204,6 +217,28 @@ final class ChatViewModel: ObservableObject {
     }
 
     // MARK: - Derived
+
+    /// The rows as the list draws them: `items` with the pins and the check
+    /// circles, the same array until one of them changes (`ChatRowMarks`).
+    var markedItems: [ChatScreenItem] { marks.rows }
+
+    /// The pinned rows the window holds, by key, for the pinned bar.
+    var pinnedRows: [TackyMessageKey: TackyMessage] { marks.pinnedRows }
+
+    /// Whether the server bounced our newest send as a stranger's
+    /// (ChatPresenceGate.swift): the window scanned once per change, not
+    /// on every redraw of the page.
+    var strangerBounced: Bool {
+        if let bouncedMemo { return bouncedMemo }
+        let bounced = ChatPresenceGateState.strangerBounced(messages)
+        bouncedMemo = bounced
+        return bounced
+    }
+
+    /// The gate's standing: the chat row's, else the roster's.
+    var subscriptionStanding: ChatPresenceGateState.Standing? {
+        entry.map { ChatPresenceGateState.Standing(subscription: $0.subscription, ask: $0.ask) } ?? rosterStanding
+    }
 
     var isSelfChat: Bool {
         !isGroupChat && (peer == owner || entry?.selfChat == true)
@@ -287,12 +322,18 @@ final class ChatViewModel: ObservableObject {
             let owner = owner
             let chatJID = chatJID
             let events = await runtime.events { ChatViewModel.wants($0, owner: owner, chatJID: chatJID) }
-            eventsTask = Task { [weak self] in
+            let task = Task { [weak self] in
                 for await event in events {
                     guard !Task.isCancelled else { return }
                     await self?.handle(event)
                 }
             }
+            // Stopped, or started again, while subscribing: this start ends here.
+            guard isActive, eventsTask == nil else {
+                task.cancel()
+                return
+            }
+            eventsTask = task
             observeLifecycle()
             await observeUploads()
             await pins.start(api: runtime.api, runtime: runtime)
@@ -300,7 +341,11 @@ final class ChatViewModel: ObservableObject {
             if let room {
                 Task { await room.start() }
             }
-            Task { await schedule.start(runtime: runtime) }
+            Task { [weak self] in
+                // Not once the screen went: its stop has passed.
+                guard let self, isActive else { return }
+                await schedule.start(runtime: runtime)
+            }
 
             await refreshBlocking()
             open()
@@ -798,8 +843,9 @@ final class ChatViewModel: ObservableObject {
         return message.timestamp <= newestTimestamp || atTail
     }
 
-    /// A row gone with no tombstone (`message Removed`).
+    /// A row gone with no tombstone (`message Removed`), and from the selection.
     private func removeRow(_ timestamp: Int64) {
+        selection.drop { $0.timestamp == timestamp }
         guard let at = ChatScreenLayout.index(of: timestamp, in: messages) else { return }
         messages.remove(at: at)
         rebuildItems()
@@ -809,6 +855,7 @@ final class ChatViewModel: ObservableObject {
     /// with one rebuild of the list.
     private func removeRows(ids: Set<String>) {
         guard !ids.isEmpty else { return }
+        selection.drop { ids.contains($0.rowID) }
         let before = messages.count
         messages.removeAll { !$0.rowID.isEmpty && ids.contains($0.rowID) }
         if messages.count != before { rebuildItems() }
@@ -1553,7 +1600,18 @@ final class ChatViewModel: ObservableObject {
 
     /// The chat row, read once when the screen was opened without it.
     private func refreshEntryIfNeeded() async {
-        guard entry == nil, let api = try? appEnv.api() else {
+        guard entry == nil else {
+            updateCanSend()
+            return
+        }
+        await rereadEntry()
+    }
+
+    /// The chat row read again; with none (a stranger written to from a
+    /// contact page or a search), the roster's standing for the presence
+    /// gate, so the first message is not sent only to bounce.
+    private func rereadEntry() async {
+        guard let api = try? appEnv.api() else {
             updateCanSend()
             return
         }
@@ -1561,6 +1619,9 @@ final class ChatViewModel: ObservableObject {
            let row = rows.first(where: { RoomAddress.sameChat($0.jid, chatJID) })
         {
             applyEntry(row)
+        } else if !isGroupChat, !isSelfChat, let roster = try? await api.rosterGet(owner.rawValue) {
+            let item = roster.first { $0.jid.lowercased() == chatJID }
+            rosterStanding = .init(subscription: item?.subscription ?? "none", ask: item?.ask ?? "")
         }
         updateCanSend()
     }
@@ -1767,6 +1828,7 @@ final class ChatViewModel: ObservableObject {
         case .messageCleared(let jid):
             guard jid.isEmpty || isThisChat(jid) else { return }
             refreshWindow()
+            selection.clear()
 
         case .messageOwnRead(let jid, let timestamp):
             guard isThisChat(jid) else { return }
@@ -1811,6 +1873,9 @@ final class ChatViewModel: ObservableObject {
             await refreshPeerDisplayName()
 
         case .vcardUpdate, .rosterChanged:
+            // A roster push re-sends the chat's row (chatlist <Item>); a
+            // roster read whole (`clear`) only says the list changed: read it.
+            if case .rosterChanged(let action, let jid) = event.kind, action == "clear" || jid.isEmpty { await rereadEntry() }
             await refreshPeerDisplayName()
 
         case .presenceChanged, .presenceOwn, .statusChanged:

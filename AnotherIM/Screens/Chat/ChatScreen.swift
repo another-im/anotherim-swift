@@ -20,7 +20,11 @@ struct ChatScreen: View {
     @StateObject private var viewModel: ChatViewModel
     /// Tells a page pushed over the screen from the screen going (ChatScreenHold.swift).
     @StateObject private var hold: ChatScreenHold
-    @FocusState private var isInputFocused: Bool
+    /// Whether the composer has the keyboard. Plain state, not a
+    /// FocusState: the composer on a Mac or an iPad is a UIKit view
+    /// (ChatComposerField), which SwiftUI's focus does not reach, and a
+    /// FocusState no SwiftUI field is bound to stays false.
+    @State private var isInputFocused = false
 
     @State private var inputHeight: CGFloat = 0
     /// The padlock's "Not encrypted" picked: asked before it is put in force.

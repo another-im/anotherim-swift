@@ -58,7 +58,10 @@ XCFRAMEWORK := $(PACKAGE_DIR)/AnotherTacky.xcframework
 
 # The slices and the deployment target. project.yml's deploymentTarget is the
 # same 18.1; the simulator slice is arm64 only (project.yml's EXCLUDED_ARCHS).
-IOS_SDKS ?= iphoneos iphonesimulator
+# maccatalyst is the Mac Catalyst slice app-catalyst and run-catalyst link: the
+# iOS ABI on the Mac, which the backend's platforms/ios.mk builds since the
+# local patch on its 1.2.7 (tacky's local/catalyst-slice).
+IOS_SDKS ?= iphoneos iphonesimulator maccatalyst
 IOS_MIN  ?= 18.1
 
 # What platforms/ios.mk is told, on the command line: its XC_DIR is assigned
@@ -106,11 +109,13 @@ RESULTS   ?= build/AnotherIM.xcresult
 # iOS: any simulator, so no device or signing is needed.
 IOS_DESTINATION   ?= generic/platform=iOS Simulator
 # macOS: the iPhone/iPad app on an Apple-silicon Mac ("Designed for iPad"),
-# which runs the device slice; a Mac Catalyst or native macOS build would need
-# a slice the backend's platforms/ios.mk does not build. CHECK ON THE MAC:
-# `xcodebuild -project AnotherIM.xcodeproj -scheme AnotherIM -showdestinations`
-# prints the spelling the installed Xcode takes.
+# which runs the device slice. `xcodebuild -project AnotherIM.xcodeproj
+# -scheme AnotherIM -showdestinations` prints the spelling the installed
+# Xcode takes.
 MACOS_DESTINATION ?= platform=macOS,arch=arm64,variant=Designed for iPad
+# Mac Catalyst: the app as a Mac app "Optimized for Mac" (project.yml), over
+# the backend's maccatalyst slice.
+CATALYST_DESTINATION ?= platform=macOS,arch=arm64,variant=Mac Catalyst
 # The device archive.
 ARCHIVE_DESTINATION ?= generic/platform=iOS
 # The simulator the run, test and ui-test targets use: SIM, a simulator's
@@ -152,11 +157,12 @@ BUNDLE_ID := im.narayana.anotherim.ios
 # Where a build leaves the app (DerivedData's Products).
 SIM_APP    = $(DERIVED)/Build/Products/$(CONFIG)-iphonesimulator/AnotherIM.app
 DEVICE_APP = $(DERIVED)/Build/Products/$(CONFIG)-iphoneos/AnotherIM.app
+CATALYST_APP = $(DERIVED)/Build/Products/$(CONFIG)-maccatalyst/AnotherIM.app
 
 XCB = $(XCODEBUILD) -project $(PROJECT) -scheme $(SCHEME) -derivedDataPath $(DERIVED) $(XCODEBUILD_FLAGS)
 
 .PHONY: help all deps tacky-checkout check-make backend xcframework project \
-        app app-ios app-macos run-macos app-sim run-sim app-device run-device archive \
+        app app-ios app-macos run-macos app-catalyst run-catalyst app-sim run-sim app-device run-device archive \
         test ui-test clean clean-backend distclean
 
 .DEFAULT_GOAL := help
@@ -262,12 +268,29 @@ app-macos: $(PACKAGE) project
 ##   build/macos/AnotherIM.app/{Wrapper/AnotherIM.app, WrappedBundle}.
 MACOS_APP := build/macos/AnotherIM.app
 run-macos:
-	-pkill -f 'Wrapper/AnotherIM.app/AnotherIM'
+	-pkill -f $(MAC_APPS)
 	$(MAKE) app-macos BUILD_SIGNING= XCODEBUILD_FLAGS='$(DEVICE_FLAGS) $(XCODEBUILD_FLAGS)'
 	rm -rf build/macos && mkdir -p $(MACOS_APP)/Wrapper
 	ditto $(DERIVED)/Build/Products/$(CONFIG)-iphoneos/AnotherIM.app $(MACOS_APP)/Wrapper/AnotherIM.app
 	ln -s Wrapper/AnotherIM.app $(MACOS_APP)/WrappedBundle
 	open $(MACOS_APP)
+
+## app-catalyst: the app as a Mac Catalyst app (CATALYST_DESTINATION,
+##   BUILD_SIGNING, CONFIG); unsigned by default, so it builds anywhere
+app-catalyst: $(PACKAGE) project
+	$(XCB) -configuration $(CONFIG) -destination '$(CATALYST_DESTINATION)' $(BUILD_SIGNING) build
+
+## run-catalyst: the Mac Catalyst app built for this Mac, signed with the
+##   team's development profile (Xcode makes or updates it: DEVICE_FLAGS),
+##   then opened. It has the Designed-for-iPad app's bundle id and team, so
+##   macOS gives it that app's container and the profile in it, accounts and
+##   history; the backend holds the profile's lock, so a copy of either
+##   build already running is quit first (MAC_APPS).
+MAC_APPS := 'Wrapper/AnotherIM.app/AnotherIM$$|-maccatalyst/AnotherIM.app/Contents/MacOS/AnotherIM$$'
+run-catalyst:
+	-pkill -f $(MAC_APPS)
+	$(MAKE) app-catalyst BUILD_SIGNING= XCODEBUILD_FLAGS='$(DEVICE_FLAGS) $(XCODEBUILD_FLAGS)'
+	open '$(CATALYST_APP)'
 
 ## archive: a Release device archive at build/AnotherIM.xcarchive, signed as
 ##   project.yml says unless ARCHIVE_SIGNING says otherwise (ARCHIVE,

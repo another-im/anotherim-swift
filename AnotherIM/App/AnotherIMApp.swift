@@ -19,6 +19,7 @@ struct AnotherIMApp: App {
                 .environmentObject(appDelegate.env)
                 .environmentObject(appDelegate.env.avatars)
                 .preferredColorScheme(appearance.colorScheme)
+                .modifier(MacIdiomControls())
                 .onChange(of: scenePhase) { _, phase in
                     Task {
                         await appDelegate.env.handleScenePhase(phase)
@@ -30,6 +31,13 @@ struct AnotherIMApp: App {
                     appDelegate.env.links.receive(url)
                 }
                 .onAppear(perform: MainScreen.widenFirstMacWindow)
+                // The Mac's title bar hidden, the page under it (MacWindowChrome).
+                .background {
+                    if MacWindowChrome.drawsUnderTitlebar {
+                        MacWindowChromeAttacher()
+                            .frame(width: 0, height: 0)
+                    }
+                }
                 .task {
                     await appDelegate.env.bootstrap()
                     await appDelegate.env.bootstrapPushNotifications()

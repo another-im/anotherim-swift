@@ -45,12 +45,20 @@ struct MainScreen: View {
             let width = geometry.size.width
             let isWide = width >= Self.wideWidth
             let infoFits = width >= Self.railWidth + Self.listWidth + Self.chatMinimumWidth + Self.infoWidth
+            // On the Mac the wide window's panes run under the hidden title
+            // bar, as anotherim-js's do, and the rail's top is left to the
+            // traffic lights: the title bar's height, which the window gives
+            // as its top safe area (none in full screen). Read from the
+            // window alone, never from a bar, so no bar can move it
+            // (MacWindowChrome). A narrow window keeps its panes below.
+            let titlebarRoom = isWide && MacWindowChrome.drawsUnderTitlebar ? geometry.safeAreaInsets.top : 0
             HStack(spacing: 0) {
                 if isWide {
                     MainRail(
                         selectedTab: $selectedTab,
                         chats: chatsListViewModel,
-                        calls: callsListViewModel
+                        calls: callsListViewModel,
+                        topRoom: titlebarRoom
                     )
                     .frame(width: Self.railWidth)
                     PaneSeparator()
@@ -81,6 +89,7 @@ struct MainScreen: View {
                     }
                 }
             }
+            .ignoresSafeArea(.container, edges: titlebarRoom > 0 ? .top : [])
             .environment(\.chatPane, isWide ? pane : nil)
             .environment(\.isWideWindow, isWide)
             .environment(\.infoPaneFits, infoFits)
@@ -141,14 +150,14 @@ extension MainScreen {
     /// list and the chat side by side.
     static let firstMacWindowSize = CGSize(width: 1100, height: 720)
 
-    /// A Mac opens the iPad app's window at the size of an iPad in
-    /// portrait, under the two panes' line once its title bar is taken.
+    /// A Mac opens the app's window at the size of an iPad in portrait,
+    /// under the two panes' line once its title bar is taken.
     /// The first window is made wide enough for both (its least size raised
     /// for a moment, then let down to a phone's); the size the reader gives
     /// it after is the system's to keep.
     static func widenFirstMacWindow() {
         let key = "MainScreen.didWidenFirstMacWindow"
-        guard ProcessInfo.processInfo.isiOSAppOnMac, !UserDefaults.standard.bool(forKey: key),
+        guard ProcessInfo.processInfo.isMacCatalystApp, !UserDefaults.standard.bool(forKey: key),
               let scene = UIApplication.shared.connectedScenes.lazy.compactMap({ $0 as? UIWindowScene }).first,
               let restrictions = scene.sizeRestrictions
         else { return }

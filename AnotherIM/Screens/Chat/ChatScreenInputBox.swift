@@ -11,7 +11,8 @@ import UIKit
 /// sound, or scheduled (ScheduleMessageSheet.swift).
 struct ChatScreenInputBox: View {
     @Environment(\.isWideWindow) private var isWideWindow
-    @FocusState.Binding var isFocused: Bool
+    /// Whether the composer has the keyboard, in either field.
+    @Binding var isFocused: Bool
     /// The chat's draft (NOTIFY.md §3); edits go through the view model's `setDraftText`.
     @Binding var text: String
     let isEnabled: Bool
@@ -49,6 +50,8 @@ struct ChatScreenInputBox: View {
     @State private var selectedAttachments: [PickedAttachment] = []
     @State private var showsScheduleSheet = false
     @State private var showsStickers = false
+    /// The iPhone's SwiftUI field's focus, kept in step with `isFocused`.
+    @FocusState private var textFieldFocused: Bool
     @StateObject private var recorder = VoiceRecorder()
 
     var body: some View {
@@ -175,27 +178,7 @@ private extension ChatScreenInputBox {
                 .disabled(!canOpenAttachmentPicker)
             }
 
-            TextField(
-                "",
-                text: textBinding,
-                prompt: Text(String(localized: .chatTextfieldPrompt))
-                    .foregroundStyle(SharedStyle.Colors.Shape.separator),
-                axis: .vertical
-            )
-            .textFieldStyle(.plain)
-            .font(SharedStyle.Fonts.body1)
-            .foregroundStyle(SharedStyle.Colors.Text.main)
-            .tint(SharedStyle.Colors.Shape.black)
-            .focused($isFocused)
-            // A hardware keyboard (a Mac, an iPad's) sends on Return, as
-            // anotherim-js does, Shift-Return breaking the line; the
-            // on-screen keyboard's Return makes no key press and breaks it.
-            .onKeyPress(.return, phases: .down) { press in
-                guard !press.modifiers.contains(.shift) else { return .ignored }
-                sendMessage()
-                return .handled
-            }
-            .lineLimit(1 ... 10)
+            textField
             .padding(.horizontal, SharedStyle.Padding.medium)
             .padding(.vertical, SharedStyle.Padding.small)
             .materialBackground()
@@ -220,6 +203,75 @@ private extension ChatScreenInputBox {
             } else {
                 sendButton
             }
+        }
+    }
+
+    /// The words' field: SwiftUI's on the iPhone, where Return on the
+    /// on-screen keyboard breaks the line; elsewhere (the Mac, an iPad)
+    /// ChatComposerField, whose Return sends, Shift- or Option-Return
+    /// breaking the line as in anotherim-js, and whose Cmd-V or Ctrl-V of
+    /// a picture or a file attaches it.
+    @ViewBuilder
+    var textField: some View {
+        if Self.usesKeyboardField {
+            keyboardField
+        } else {
+            TextField(
+                "",
+                text: textBinding,
+                prompt: Text(String(localized: .chatTextfieldPrompt))
+                    .foregroundStyle(SharedStyle.Colors.Shape.separator),
+                axis: .vertical
+            )
+            .textFieldStyle(.plain)
+            .font(SharedStyle.Fonts.body1)
+            .foregroundStyle(SharedStyle.Colors.Text.main)
+            .tint(SharedStyle.Colors.Shape.black)
+            .focused($textFieldFocused)
+            .lineLimit(1 ... 10)
+            .onAppear { textFieldFocused = isFocused }
+            .onChange(of: isFocused) { _, focused in
+                if textFieldFocused != focused { textFieldFocused = focused }
+            }
+            .onChange(of: textFieldFocused) { _, focused in
+                if isFocused != focused { isFocused = focused }
+            }
+        }
+    }
+
+    /// Everywhere but the iPhone: a Mac, and an iPad, which a keyboard
+    /// case or a Magic Keyboard usually types on.
+    static var usesKeyboardField: Bool {
+        UIDevice.current.userInterfaceIdiom != .phone
+    }
+
+    /// ChatComposerField with the prompt over it while empty.
+    var keyboardField: some View {
+        let isEmpty = (editingMessage != nil ? editText : text).isEmpty
+        return ChatComposerField(
+            text: textBinding,
+            isFocused: $isFocused,
+            isEnabled: isEnabled,
+            onSubmit: { sendMessage() },
+            onPasteAttachments: canOpenAttachmentPicker ? { pasteAttachments($0) } : nil
+        )
+        .overlay(alignment: .topLeading) {
+            if isEmpty {
+                Text(String(localized: .chatTextfieldPrompt))
+                    .font(SharedStyle.Fonts.body1)
+                    .foregroundStyle(SharedStyle.Colors.Shape.separator)
+                    .allowsHitTesting(false)
+            }
+        }
+    }
+
+    /// A pasted picture or file goes to the chat as the picker's would.
+    func pasteAttachments(_ attachments: [PickedAttachment]) {
+        let allowed = attachments.filter { allowsFileAttachments || $0.mime.hasPrefix("image/") }
+        let picked = Array(allowed.prefix(attachmentLimit))
+        guard !picked.isEmpty else { return }
+        Task { @MainActor in
+            await onAddAttachments(picked)
         }
     }
 

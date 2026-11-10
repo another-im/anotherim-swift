@@ -5,10 +5,15 @@ import SwiftUI
 /// A member's picture with their presence dot on its corner (anotherim-js
 /// muc-details.ts `.pic.face`): their own avatar where the room shows who
 /// they are, else letters keyed by the nick, as the chat draws authors.
+/// The picture observes its own (account, JID) alone (`PeerAvatarView`):
+/// every member observing the whole service redrew the list for each
+/// picture that came in.
 struct RoomMemberAvatar: View {
-    @EnvironmentObject private var avatars: AvatarService
+    /// Not observed (`PeerAvatarView`).
+    let avatars: AvatarService
     let row: RoomPresentation.MemberRow
-    @ObservedObject var authors: RoomAuthorsModel
+    /// The letters' key where the room hides the JID (`RoomAuthorsModel.letterKey`).
+    let letterKey: BareJID?
     let owner: BareJID
     var size: SharedListRowIconSize = .small
     /// What the dot's ring is cut from: the row's background.
@@ -35,9 +40,8 @@ struct RoomMemberAvatar: View {
 
     @ViewBuilder private var picture: some View {
         if let jid = realJID {
-            SharedAvatarView(iconType: avatars.iconType(for: jid, account: owner), iconSize: size, letterSource: row.displayName)
-                .task(id: jid) { await avatars.request(jid, account: owner) }
-        } else if let key = authors.letterKey(forNick: row.displayName) {
+            PeerAvatarView(avatars: avatars, jid: jid, account: owner, iconSize: size, letterSource: row.displayName)
+        } else if let key = letterKey {
             SharedAvatarView(iconType: .charCircle(key), iconSize: size, letterSource: row.displayName)
         }
     }
@@ -79,19 +83,33 @@ enum RoomPeopleStyle {
 /// One member (muc-details.ts `#occupant`): the picture and its dot, the
 /// nick in its XEP-0392 colour with "(you)" and the rank's mark, and under
 /// it the real JID where the room gives it, else their own status, quoted.
+/// Drawn from values, not the room: a presence redraws the rows it changed.
 struct RoomMemberRowView: View {
     let row: RoomPresentation.MemberRow
-    @ObservedObject var room: RoomViewModel
+    let avatars: AvatarService
+    let owner: BareJID
+    /// The nick's colour, `#rrggbb`; `nil` until known.
+    let color: String?
+    let letterKey: BareJID?
     var isIgnored = false
+
+    init(row: RoomPresentation.MemberRow, room: RoomViewModel, avatars: AvatarService, isIgnored: Bool = false) {
+        self.row = row
+        self.avatars = avatars
+        owner = room.owner
+        color = room.authors.colors[row.nick]
+        letterKey = room.authors.letterKey(forNick: row.displayName)
+        self.isIgnored = isIgnored
+    }
 
     var body: some View {
         HStack(spacing: SharedStyle.Spacing.default) {
-            RoomMemberAvatar(row: row, authors: room.authors, owner: room.owner)
+            RoomMemberAvatar(avatars: avatars, row: row, letterKey: letterKey, owner: owner)
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: SharedStyle.Spacing.medium) {
                     Text(row.displayName)
                         .font(SharedStyle.Fonts.body2semibold)
-                        .foregroundStyle(room.authors.color(forNick: row.nick) ?? SharedStyle.Colors.Text.main)
+                        .foregroundStyle(color.flatMap(Color.init(hexString:)) ?? SharedStyle.Colors.Text.main)
                         .lineLimit(1)
                         .layoutPriority(1)
                     if row.isSelf {
@@ -125,6 +143,14 @@ struct RoomMemberRowView: View {
         if !row.jid.isEmpty { return row.jid }
         let status = row.status.trimmingCharacters(in: .whitespacesAndNewlines)
         return status.isEmpty ? "" : "“\(status)”"
+    }
+}
+
+extension RoomMemberRowView: @MainActor Equatable {
+    /// What the row draws, for `.equatable()` (as `ChatListRow`).
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.row == rhs.row && lhs.avatars === rhs.avatars && lhs.owner == rhs.owner
+            && lhs.color == rhs.color && lhs.letterKey == rhs.letterKey && lhs.isIgnored == rhs.isIgnored
     }
 }
 

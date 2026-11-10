@@ -9,7 +9,10 @@ import UIKit
 /// kick, a ban or a membership taken away is confirmed and may carry a reason.
 struct OccupantSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var env: AppEnvironment
     @ObservedObject var room: RoomViewModel
+    /// The nick's colour in the header.
+    @ObservedObject private var authors: RoomAuthorsModel
     /// The occupant's nick; `""` for a member who is out (then `memberJID` names them).
     let nick: String
     var memberJID: String?
@@ -19,6 +22,15 @@ struct OccupantSheet: View {
 
     @State private var pending: PendingOccupantAction?
     @State private var copied = false
+
+    init(room: RoomViewModel, nick: String, memberJID: String? = nil, onMessage: @escaping (BareJID) -> Void, onMention: ((String) -> Void)? = nil) {
+        self.room = room
+        _authors = ObservedObject(wrappedValue: room.authors)
+        self.nick = nick
+        self.memberJID = memberJID
+        self.onMessage = onMessage
+        self.onMention = onMention
+    }
 
     var body: some View {
         NavigationStack {
@@ -69,7 +81,7 @@ struct OccupantSheet: View {
 
     /// The row the members page would draw for them, so the card says what the list says.
     private var row: RoomPresentation.MemberRow? {
-        let rows = RoomPresentation.memberSections(room.state, query: "").flatMap(\.rows)
+        let rows = room.memberRows
         if !nick.isEmpty {
             return rows.first { $0.occupant?.nick == nick }
         }
@@ -79,12 +91,15 @@ struct OccupantSheet: View {
 
     private func header(_ row: RoomPresentation.MemberRow) -> some View {
         VStack(spacing: SharedStyle.Spacing.small) {
-            RoomMemberAvatar(row: row, authors: room.authors, owner: room.owner, size: .large, ring: Color(.systemGroupedBackground))
+            RoomMemberAvatar(
+                avatars: env.avatars, row: row, letterKey: authors.letterKey(forNick: row.displayName),
+                owner: room.owner, size: .large, ring: Color(.systemGroupedBackground)
+            )
                 .padding(.bottom, SharedStyle.Spacing.small)
             HStack(alignment: .firstTextBaseline, spacing: SharedStyle.Spacing.medium) {
                 Text(row.displayName)
                     .font(SharedStyle.Fonts.head2semibold)
-                    .foregroundStyle(room.authors.color(forNick: row.nick) ?? SharedStyle.Colors.Text.main)
+                    .foregroundStyle(authors.color(forNick: row.nick) ?? SharedStyle.Colors.Text.main)
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
                 if row.isSelf {

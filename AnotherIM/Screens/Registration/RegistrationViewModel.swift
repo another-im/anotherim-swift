@@ -342,7 +342,7 @@ private extension RegistrationViewModel {
     func subscribeIfNeeded(runtime: XMPPRuntime) -> Task<Void, Never> {
         if let subscribed { return subscribed }
         let task = Task { [weak self] in
-            let events = await runtime.events()
+            let events = await runtime.events(where: RegistrationViewModel.wants)
             guard let self, !Task.isCancelled else { return }
             self.eventsTask = Task { [weak self] in
                 for await event in events {
@@ -353,6 +353,15 @@ private extension RegistrationViewModel {
         }
         subscribed = task
         return task
+    }
+
+    /// The kinds `handle` acts on, picked on the runtime: the `register`
+    /// events alone (whose token is checked in `handle`).
+    nonisolated static func wants(_ event: XMPPEvent) -> Bool {
+        switch event.kind {
+        case .registerForm, .registerMediaReady, .registerSuccess, .registerError: return true
+        default: return false
+        }
     }
 
     func handle(_ event: XMPPEvent, runtime: XMPPRuntime) async {

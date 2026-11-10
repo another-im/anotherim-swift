@@ -209,7 +209,8 @@ final class AccountSettingsViewModel: ObservableObject {
 private extension AccountSettingsViewModel {
     func startEventsIfNeeded(runtime: XMPPRuntime) async {
         guard eventsTask == nil else { return }
-        let events = await runtime.events()
+        let owner = bareJID
+        let events = await runtime.events { AccountSettingsViewModel.wants($0, account: owner) }
         eventsTask = Task { [weak self] in
             for await event in events {
                 guard !Task.isCancelled else { return }
@@ -245,6 +246,24 @@ private extension AccountSettingsViewModel {
             // A cancelled task (a restarted `.task`) is not the person's error.
         } catch {
             errorMessage = XMPPError.from(error).message
+        }
+    }
+
+    /// The kinds `handle` acts on, of this account alone, picked on the runtime.
+    nonisolated static func wants(_ event: XMPPEvent, account: BareJID) -> Bool {
+        guard event.account == account else { return false }
+        switch event.kind {
+        case .accountAdded, .accountRemoved, .accountEnabled, .accountDisabled, .connectionState:
+            return true
+
+        case .statusChanged, .presenceOwn, .authError, .connError, .disconnected:
+            return true
+
+        case .nickChanged(let jid):
+            return jid.caseInsensitiveCompare(account.rawValue) == .orderedSame
+
+        default:
+            return false
         }
     }
 

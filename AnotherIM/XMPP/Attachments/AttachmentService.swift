@@ -94,7 +94,13 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
         started = true
         let runtime = runtime
         runtimeEventTask = Task { [weak self] in
-            let events = await runtime.events()
+            // Only the two kinds acted on below wake the service.
+            let events = await runtime.events { event in
+                switch event.kind {
+                case .storageLocked, .accountRemoved: return true
+                default: return false
+                }
+            }
             for await event in events {
                 guard !Task.isCancelled, let self else { return }
                 switch event.kind {

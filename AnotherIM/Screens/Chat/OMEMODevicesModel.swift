@@ -242,12 +242,32 @@ final class OMEMODevicesModel: ObservableObject {
 
     private func startEventsIfNeeded() async {
         guard eventsTask == nil, let runtime = try? env.xmppRuntime() else { return }
-        let events = await runtime.events()
+        let owner = owner
+        let peer = peer
+        let events = await runtime.events { OMEMODevicesModel.wants($0, owner: owner, peer: peer) }
         eventsTask = Task { [weak self] in
             for await event in events {
                 guard !Task.isCancelled, let self else { return }
                 await self.handle(event)
             }
+        }
+    }
+
+    /// The kinds `handle` acts on, picked on the runtime: the account's
+    /// OMEMO news about this peer, its own identity and its connection.
+    /// A catch-up's trust lists of every other contact never wake it.
+    nonisolated static func wants(_ event: XMPPEvent, owner: BareJID, peer: BareJID) -> Bool {
+        guard event.account == owner else { return false }
+        let isPeer = { (jid: String) in jid.lowercased() == peer.rawValue }
+        switch event.kind {
+        case .omemoTrustList(let jid, _), .omemoEnabled(let jid, _), .omemoTrustChanged(let jid, _), .omemoFingerprintChanged(let jid, _, _):
+            return isPeer(jid)
+
+        case .omemoBlindTrust, .omemoIdentityReady, .connectionState:
+            return true
+
+        default:
+            return false
         }
     }
 

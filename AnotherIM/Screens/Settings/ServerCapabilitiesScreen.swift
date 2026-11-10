@@ -195,7 +195,15 @@ final class ServerCapabilitiesViewModel: ObservableObject {
 private extension ServerCapabilitiesViewModel {
     func startEventsIfNeeded(runtime: XMPPRuntime) async {
         guard eventsTask == nil else { return }
-        let events = await runtime.events()
+        // This account's connection and features, picked on the runtime.
+        let account = account
+        let events = await runtime.events { event in
+            guard event.account == account else { return false }
+            switch event.kind {
+            case .capsServerFeatures, .connectionState, .authError, .connError, .disconnected: return true
+            default: return false
+            }
+        }
         eventsTask = Task { [weak self] in
             for await event in events {
                 guard !Task.isCancelled, let self else { return }

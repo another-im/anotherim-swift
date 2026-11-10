@@ -125,11 +125,24 @@ final class BlockingStore: ObservableObject {
     }
 }
 
+extension BlockingStore {
+    /// The kinds `handle` acts on, picked on the runtime.
+    nonisolated static func wants(_ event: XMPPEvent) -> Bool {
+        switch event.kind {
+        case .blockingChanged, .connectionState(.ready), .accountRemoved, .accountDisabled:
+            return true
+
+        default:
+            return false
+        }
+    }
+}
+
 private extension BlockingStore {
     func startEventsIfNeeded(runtime: XMPPRuntime) {
         guard eventsTask == nil else { return }
         eventsTask = Task { @MainActor [weak self] in
-            let events = await runtime.events()
+            let events = await runtime.events(where: BlockingStore.wants)
             for await event in events {
                 guard !Task.isCancelled, let self else { return }
                 await self.handle(event)

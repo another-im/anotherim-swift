@@ -55,8 +55,10 @@ struct SharedMessageDeliveryIndicator: View {
             case .delivered:
                 checkmarks(count: 2, color: paleColor.opacity(0.55))
 
+            // A third tick for read (the user, 2026-11-10: delivered and read
+            // were the same pair, told apart only by a shade).
             case .read:
-                checkmarks(count: 2, color: brightColor)
+                checkmarks(count: 3, color: brightColor)
             }
         }
         .font(SharedStyle.Fonts.sub1)

@@ -656,6 +656,17 @@
         }
       }
     },
+    "Chat.scheduled.chip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld scheduled"
+          }
+        }
+      }
+    },
     "Chat.scheduled.delete" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -839,6 +850,17 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Microphone access is off. Allow it in Settings to record voice messages."
+          }
+        }
+      }
+    },
+    "Chat.voice.discarded" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The voice message was deleted: the chat was left while it recorded."
           }
         }
       }

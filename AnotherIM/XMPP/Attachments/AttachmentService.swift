@@ -452,13 +452,21 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
         if let failure { throw failure }
     }
 
-    /// A recorded voice note: `kind: "voice"` with its length.
+    /// A recorded voice note: `kind: "voice"` with its length. Recorded
+    /// offline it stays a failed upload to retry, as one cut off mid-upload
+    /// does: it cannot be recorded again. An empty file is deleted.
     func sendVoiceNote(fileURL: URL, durationMilliseconds: Int64, account: BareJID, chat: String) async throws {
-        let picked = try PickedAttachment.file(
-            fileURL,
-            voiceDurationMilliseconds: max(0, durationMilliseconds),
-            temporary: true
-        )
+        let picked: PickedAttachment
+        do {
+            picked = try PickedAttachment.file(fileURL, voiceDurationMilliseconds: max(0, durationMilliseconds), temporary: true)
+        } catch {
+            try? FileManager.default.removeItem(at: fileURL)
+            throw error
+        }
+        let key = UploadKey(account: account, id: picked.id)
+        if suspendedAccounts.contains(account), register(picked, caption: nil, key: key, chat: chat) {
+            failUpload(key, error: XMPPError.offline)
+        }
         try await send(picked, account: account, chat: chat)
     }
 
@@ -545,26 +553,23 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
     private func runUpload(_ key: UploadKey) async throws -> Uploaded {
         let task = Task { try await self.performUpload(key) }
         uploads[key]?.task = task
-        let uploaded: Uploaded
         do {
-            uploaded = try await withTaskCancellationHandler {
-                try await task.value
-            } onCancel: {
-                task.cancel()
-            }
+            return try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
         } catch {
-            guard let entry = uploads[key] else { throw error }
-            uploads[key]?.task = nil
-            let pending = entry.pending
-            uploads[key]?.pending = PendingUpload(
-                id: pending.id, chat: pending.chat, name: pending.name,
-                fraction: pending.fraction, error: Self.message(of: error), finished: false
-            )
-            publishUpload(key)
-            logger.log("[attachment]", .warn, "upload failed", ["account": key.account.rawValue], ("error", error))
+            failUpload(key, error: error)
             throw error
         }
-        return uploaded
+    }
+
+    /// The upload stays listed with the reason and a retry.
+    private func failUpload(_ key: UploadKey, error: any Error) {
+        guard let pending = uploads[key]?.pending else { return }
+        uploads[key]?.task = nil
+        uploads[key]?.pending = PendingUpload(
+            id: pending.id, chat: pending.chat, name: pending.name, fraction: pending.fraction, error: Self.message(of: error), finished: false
+        )
+        publishUpload(key)
+        logger.log("[attachment]", .warn, "upload failed", ["account": key.account.rawValue], ("error", error))
     }
 
     private func performUpload(_ key: UploadKey) async throws -> Uploaded {

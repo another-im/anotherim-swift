@@ -91,6 +91,41 @@ final class AttachmentRoomSendTests: XCTestCase {
         XCTAssertEqual(sent.args["kind"], "voice")
     }
 
+    func testAVoiceNoteRecordedOfflineStaysAFailedUploadToRetry() async throws {
+        let fixture = try await makeWorkingService()
+        let account = try BareJID("ann@example.org")
+        await fixture.service.suspendAccount(account)
+
+        do {
+            try await fixture.service.sendVoiceNote(fileURL: fixture.file, durationMilliseconds: 60_000, account: account, chat: Self.room)
+            XCTFail("offline: nothing goes")
+        } catch {}
+
+        // Kept, with its reason, and the recording with it: it cannot be made again.
+        let pending = await fixture.service.pendingUploads(account: account, chat: Self.room)
+        let failed = try XCTUnwrap(pending.first)
+        XCTAssertNotNil(failed.error)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: fixture.file.path))
+
+        // Back online, the retry sends it as a voice note.
+        await fixture.service.resumeAccount(account)
+        try await fixture.service.retryUpload(id: failed.id, account: account)
+        XCTAssertEqual(fixture.transport.last("message", "send_file")?.args["kind"], "voice")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: fixture.file.path), "sent: the temporary recording goes")
+    }
+
+    func testAnEmptyRecordingIsDeleted() async throws {
+        let fixture = try await makeWorkingService()
+        let empty = fixture.file.deletingLastPathComponent().appendingPathComponent("voice.m4a")
+        FileManager.default.createFile(atPath: empty.path, contents: Data())
+
+        do {
+            try await fixture.service.sendVoiceNote(fileURL: empty, durationMilliseconds: 1000, account: try BareJID("ann@example.org"), chat: Self.room)
+            XCTFail("an empty file is no note")
+        } catch {}
+        XCTAssertFalse(FileManager.default.fileExists(atPath: empty.path))
+    }
+
     func testAFileGoesWithItsHashAndItsCaptionAttached() async throws {
         let fixture = try await makeWorkingService()
         let account = try BareJID("ann@example.org")

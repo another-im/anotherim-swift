@@ -1,9 +1,13 @@
+import Combine
 import SwiftUI
 
 /// What the composer needs to record voice notes; `nil` hides the mic.
 struct ComposerVoiceNotes {
     /// Whether a call holds the microphone now.
     let isInCall: @MainActor () -> Bool
+    /// Fires before the calls change (`CallsModel.objectWillChange`): a
+    /// call gone live stops a note under way (`VoiceRecorder.callsChanged`).
+    var callChanges: ObservableObjectPublisher?
     /// The recorded file and its length in milliseconds (ChatViewModel.sendVoiceNote).
     let send: @MainActor (URL, Int64) async -> Void
 }
@@ -20,6 +24,9 @@ struct VoiceRecordButton: View {
     @GestureState private var isTouching = false
     /// Whether this touch already pressed the recorder.
     @State private var pressed = false
+    /// Whether this touch came down on Send (a locked note's button), which
+    /// sends on the lift, not the touch that locked it.
+    @State private var pressedSend = false
 
     var body: some View {
         Image(systemName: iconName)
@@ -40,11 +47,14 @@ struct VoiceRecordButton: View {
                     lockHint
                 }
             }
-            .gesture(holdGesture, including: isEnabled ? .all : .subviews)
+            // Kept while a note records: taken away mid-hold, the touch would
+            // read as cancelled and throw the note away.
+            .gesture(holdGesture, including: isEnabled || recorder.isRecording ? .all : .subviews)
             .onChange(of: isTouching) { _, touching in
                 // Gone without `onEnded`: the system cancelled the touch.
                 if !touching, pressed {
                     pressed = false
+                    pressedSend = false
                     recorder.abandonPress()
                 }
             }
@@ -67,12 +77,14 @@ struct VoiceRecordButton: View {
                     recorder.drag(value.translation)
                 } else {
                     pressed = true
+                    pressedSend = recorder.isLocked
                     recorder.press()
                 }
             }
             .onEnded { _ in
                 pressed = false
-                recorder.release()
+                recorder.release(fromSend: pressedSend)
+                pressedSend = false
             }
     }
 

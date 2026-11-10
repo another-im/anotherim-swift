@@ -219,12 +219,15 @@ struct ChatReactionKind: Equatable {
     }
 }
 
-/// The reactions as one small pill on the bubble's foot line (message-row.ts
-/// `#reactions`; the user, 2026-11-09: "smaller, centred with the shield,
-/// the time and the ticks, all on one line"): one kind is its emoji and
-/// count, a tap toggles ours; two or more fold into the most given and
-/// "+N", a tap on it the whole list, where a tap toggles ours of a kind.
+/// The reactions on the bubble's foot line, as Telegram draws them: each
+/// kind its emoji and how many gave it, the most given first, ours tinted;
+/// a tap toggles ours. Three kinds at most stand side by side (the user,
+/// 2026-11-09: "smaller ... all on one line"; 2026-11-10: the counter, "like
+/// in telegram"); the rest fold into "+N", a tap on it the whole list.
 struct ChatReactionsPill: View {
+    /// The kinds drawn before the rest fold into "+N".
+    static let shownKinds = 3
+
     let kinds: [ChatReactionKind]
     let canReact: Bool
     /// The bubble's words' colour, for our own reaction's count.
@@ -232,8 +235,22 @@ struct ChatReactionsPill: View {
     let onReact: (String) -> Void
 
     var body: some View {
-        if let top = kinds.first {
-            if kinds.count > 1 {
+        let shown = kinds.prefix(kinds.count > Self.shownKinds ? Self.shownKinds - 1 : Self.shownKinds)
+        let folded = kinds.dropFirst(shown.count)
+        HStack(spacing: 4) {
+            ForEach(Array(shown), id: \.emoji) { kind in
+                if canReact {
+                    Button {
+                        onReact(kind.emoji)
+                    } label: {
+                        chip(kind)
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    chip(kind)
+                }
+            }
+            if !folded.isEmpty {
                 Menu {
                     ForEach(kinds, id: \.emoji) { kind in
                         Button {
@@ -248,39 +265,39 @@ struct ChatReactionsPill: View {
                         .disabled(!canReact)
                     }
                 } label: {
-                    pill(top.emoji, "+\(kinds.count - 1)", mine: kinds.contains(where: \.mine))
+                    capsule(mine: folded.contains(where: \.mine)) {
+                        Text("+\(folded.count)")
+                            .font(SharedStyle.Fonts.sub1)
+                            .monospacedDigit()
+                            .foregroundStyle(folded.contains(where: \.mine) ? tint : SharedStyle.Colors.Text.sub)
+                    }
                 }
                 .menuStyle(.button)
                 .buttonStyle(.plain)
-            } else if canReact {
-                Button {
-                    onReact(top.emoji)
-                } label: {
-                    pill(top.emoji, top.count > 1 ? top.count.formatted() : "", mine: top.mine)
-                }
-                .buttonStyle(.plain)
-            } else {
-                pill(top.emoji, top.count > 1 ? top.count.formatted() : "", mine: top.mine)
             }
         }
     }
 
-    private func pill(_ emoji: String, _ count: String, mine: Bool) -> some View {
-        HStack(spacing: 2) {
-            Text(emoji)
+    private func chip(_ kind: ChatReactionKind) -> some View {
+        capsule(mine: kind.mine) {
+            Text(kind.emoji)
                 .font(.system(size: 14))
-            if !count.isEmpty {
-                Text(count)
-                    .font(SharedStyle.Fonts.sub1)
-                    .monospacedDigit()
-                    .foregroundStyle(mine ? tint : SharedStyle.Colors.Text.sub)
-            }
+            Text(kind.count.formatted())
+                .font(SharedStyle.Fonts.sub1)
+                .monospacedDigit()
+                .foregroundStyle(kind.mine ? tint : SharedStyle.Colors.Text.sub)
         }
-        .padding(.horizontal, 5)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func capsule(mine: Bool, @ViewBuilder _ content: () -> some View) -> some View {
+        HStack(spacing: 2) {
+            content()
+        }
+        .padding(.horizontal, 6)
         .padding(.vertical, 2)
         .background(mine ? tint.opacity(0.14) : SharedStyle.Colors.Elements.inactive.opacity(0.08), in: Capsule())
         .contentShape(Capsule())
-        .accessibilityElement(children: .combine)
     }
 }
 

@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import XCTest
 @testable import AnotherIM
@@ -6,6 +7,8 @@ import XCTest
 /// acts on, picked on the runtime before they are queued for the main
 /// actor (`XMPPRuntime.events(where:)`): a catch-up is hundreds of presence,
 /// OMEMO and chat list events, and every screen listening woke for each.
+/// And a picture observed per pair: an `avatar Update` redraws the views of
+/// its pair alone (web's avatars.ts).
 @MainActor
 final class EventFilterTests: XCTestCase {
     private let owner = try! BareJID("me@example.org") // swiftlint:disable:this force_try
@@ -24,6 +27,13 @@ final class EventFilterTests: XCTestCase {
         XCTAssertFalse(CallsModel.wants(event("conn", "State", ["state": "connecting"])))
         XCTAssertFalse(CallsModel.wants(event("presence", "Changed")))
         XCTAssertFalse(CallsModel.wants(event("chatlist", "Item")))
+    }
+
+    func testTheAvatarsTakeTheirOwnEvents() {
+        XCTAssertTrue(AvatarService.wants(event("avatar", "Update", ["hash": "abc"])))
+        XCTAssertTrue(AvatarService.wants(event("account", "Removed")))
+        XCTAssertFalse(AvatarService.wants(event("presence", "Changed")))
+        XCTAssertFalse(AvatarService.wants(event("message", "New")))
     }
 
     func testTheBlockListTakesItsChangesAndTheSession() {
@@ -72,5 +82,28 @@ final class EventFilterTests: XCTestCase {
         XCTAssertFalse(wants(event("roster", "Changed", ["action": "set", "jid": "ann@example.org"])))
         XCTAssertTrue(wants(event("roster", "Changed", ["action": "clear", "jid": ""])))
         XCTAssertTrue(wants(event("chatlist", "Item", ["item": ["jid": "ann@example.org", "name": "Ann"]])))
+    }
+
+    func testAnAvatarUpdateRedrawsItsOwnPairAlone() async throws {
+        let transport = FakeTransport()
+        transport.answerRequests { _ in .null }
+        let env = AppEnvironment.makeForTesting(transport: transport)
+        try await env.xmppRuntime().start()
+        env.avatars.start()
+        let bob = try BareJID("bob@example.org")
+        let annSlot = env.avatars.slot(for: peer, account: owner)
+        let bobSlot = env.avatars.slot(for: bob, account: owner)
+        XCTAssertTrue(annSlot === env.avatars.slot(for: peer, account: owner), "one slot per pair, kept")
+
+        var bobChanges = 0
+        let subscription = bobSlot.objectWillChange.sink { _ in bobChanges += 1 }
+        defer { subscription.cancel() }
+        // Let the service's subscription reach the runtime before the event.
+        try await Task.sleep(for: .milliseconds(50))
+        transport.emit("avatar", "Update", ["acc": "me@example.org", "jid": "ann@example.org", "hash": "0123abcd"])
+        await waitUntil { await MainActor.run { annSlot.hasAvatar } }
+        XCTAssertTrue(env.avatars.hasAvatar(for: peer, account: owner))
+        XCTAssertEqual(bobChanges, 0)
+        XCTAssertFalse(bobSlot.hasAvatar)
     }
 }

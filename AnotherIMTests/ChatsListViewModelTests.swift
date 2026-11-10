@@ -24,7 +24,9 @@ private final class ChatListServer: @unchecked Sendable {
 // The chat list never loses a chat (web's store, `#rowsIn`/`#takeChats`):
 // a row is only dropped by `chatlist Remove`, an answer of `chatlist get`
 // never undoes a row that landed while it was out, a failed or empty answer
-// keeps the rows, and a burst of rows is one publish.
+// keeps the rows, and a burst of rows is one publish. It asks the backend
+// as little as web does: one `chatlist get` shared while it is out, nothing
+// per row for a name.
 @MainActor
 final class ChatsListViewModelTests: XCTestCase {
     private let account = "me@example.org"
@@ -117,24 +119,48 @@ final class ChatsListViewModelTests: XCTestCase {
         XCTAssertEqual(model.totalUnreadCount, 3)
     }
 
-    func testAnOlderAnswerDoesNotReplaceANewerOne() async throws {
+    // web's api.ts `chatList`: a read still out answers whoever asks
+    // meanwhile, and a burst of `Changed` is one read.
+    func testAReadOutIsSharedAndChangedTogetherIsOneRead() async throws {
         let server = ChatListServer()
         server.rows = [row("ann@example.org", activity: 100, text: "a")]
         let (model, transport) = try await model(server)
+        XCTAssertEqual(transport.calls("chatlist", "get").count, 1)
 
         server.hold = true
-        transport.emit("chatlist", "Changed", ["acc": .string(account)])
+        for _ in 0 ..< 3 {
+            transport.emit("chatlist", "Changed", ["acc": .string(account)])
+        }
         let firstRequest = await heldRequest(transport, after: 1)
         let first = try XCTUnwrap(firstRequest)
-        transport.emit("conn", "State", ["acc": .string(account), "state": "connected"])
-        let secondRequest = await heldRequest(transport, after: 2)
-        let second = try XCTUnwrap(secondRequest)
+        // A clear while it is out asks again: the read out is shared.
+        transport.emit("message", "Cleared", ["acc": .string(account), "jid": "bob@example.org"])
+        try await Task.sleep(for: ChatsListViewModel.reloadDelay * 3)
+        XCTAssertEqual(transport.calls("chatlist", "get").count, 2)
 
-        transport.answer(second, [row("ann@example.org", activity: 300, text: "c")])
+        transport.answer(first, [row("ann@example.org", activity: 300, text: "c")])
         await eventually { entry(model, "ann@example.org")?.lastActivity == 300 }
-        transport.answer(first, [row("ann@example.org", activity: 200, text: "b")])
         await settle()
-        XCTAssertEqual(entry(model, "ann@example.org")?.lastActivity, 300)
+        XCTAssertEqual(transport.calls("chatlist", "get").count, 2)
+
+        // Once answered, the next change reads again.
+        server.hold = false
+        server.rows = [row("ann@example.org", activity: 400, text: "d")]
+        transport.emit("chatlist", "Changed", ["acc": .string(account)])
+        await eventually { entry(model, "ann@example.org")?.lastActivity == 400 }
+        XCTAssertEqual(transport.calls("chatlist", "get").count, 3)
+    }
+
+    // A session that comes up right after the list was read is not read
+    // again, and its block list is the backend's `blocking Changed`.
+    func testASessionUpRightAfterTheReadAsksNothing() async throws {
+        let server = ChatListServer()
+        server.rows = [row("ann@example.org", activity: 100, text: "a")]
+        let (_, transport) = try await model(server)
+        transport.emit("conn", "State", ["acc": .string(account), "state": "connected"])
+        try await Task.sleep(for: .milliseconds(150))
+        XCTAssertEqual(transport.calls("chatlist", "get").count, 1)
+        XCTAssertEqual(transport.calls("blocking", "list").count, 1)
     }
 
     // MARK: - Rows are kept
@@ -155,10 +181,9 @@ final class ChatsListViewModelTests: XCTestCase {
 
         // A row that is not listed is kept, and drawn again once it is.
         item(transport, row("carol@example.org"))
-        await settle()
-        try await Task.sleep(for: .milliseconds(150))
+        let owner = try BareJID(account)
+        await eventually { model.entry(owner: owner, jid: "carol@example.org") != nil }
         XCTAssertNil(entry(model, "carol@example.org"))
-        XCTAssertNotNil(model.entry(owner: try BareJID(account), jid: "carol@example.org"))
         item(transport, row("carol@example.org", activity: 300, text: "hi"))
         await eventually { entry(model, "carol@example.org") != nil }
 
@@ -229,30 +254,76 @@ final class ChatsListViewModelTests: XCTestCase {
         }
         await eventually { rows(model).count == 31 }
         try await Task.sleep(for: .milliseconds(200))
-        XCTAssertEqual(publishes, 1)
+        // One frame gathers them; a slow simulator may take two to hand them over.
+        XCTAssertLessThanOrEqual(publishes, 2)
         XCTAssertEqual(model.totalUnreadCount, 30)
         XCTAssertEqual(rows(model).first?.jid, "user29@example.org", "newest first")
         XCTAssertTrue(transport.calls("chatlist", "get").count == 1, "a row is no reason to read the list again")
     }
 
-    func testARoomIsAskedItsNameOncePerSession() async throws {
+    // A steady stream of rows lands at most once per `steadyGap` (web's
+    // batch.ts `steadyTimer`), and a row after a quiet spell within a frame.
+    func testASteadyStreamOfRowsLandsInFewPublishes() async throws {
         let server = ChatListServer()
         let (model, transport) = try await model(server)
-        let room = "team@conference.example.org?join"
-        func roomRow(_ activity: Int64) -> JSONValue {
-            var fields = row(room, activity: activity, text: "m").objectValue
-            fields["groupchat"] = true
-            return .object(fields)
-        }
 
-        item(transport, roomRow(100))
-        await eventually { entry(model, room) != nil }
-        await waitUntil { transport.calls("muc", "room_info").count == 1 }
-        for index in 0 ..< 5 {
-            item(transport, roomRow(Int64(101 + index)))
-            try await Task.sleep(for: .milliseconds(100))
+        var publishes = 0
+        let subscription = model.$chats.dropFirst().sink { _ in publishes += 1 }
+        defer { subscription.cancel() }
+        for index in 0 ..< 20 {
+            item(transport, row("user\(index)@example.org", activity: Int64(200 + index), text: "m"))
+            try await Task.sleep(for: .milliseconds(30))
         }
-        XCTAssertEqual(transport.calls("muc", "room_info").count, 1)
+        await eventually { rows(model).count == 20 }
+        XCTAssertLessThanOrEqual(publishes, 5, "20 rows over 600 ms, one publish per 250 ms")
+        XCTAssertGreaterThanOrEqual(publishes, 2)
+    }
+
+    func testTheBurstWaitsAFrameAfterQuietAndTheGapWhileBusy() {
+        let now = ContinuousClock.now
+        XCTAssertEqual(ChatsListViewModel.flushWait(lastFlush: nil, now: now), ChatsListViewModel.batchDelay)
+        XCTAssertEqual(ChatsListViewModel.flushWait(lastFlush: now - .seconds(5), now: now), ChatsListViewModel.batchDelay)
+        XCTAssertEqual(ChatsListViewModel.flushWait(lastFlush: now - .milliseconds(50), now: now), .milliseconds(200))
+    }
+
+    // web's chat-list.ts: `c.name || shortJid(c.jid)`; `ChatEntry.name`
+    // carries the roster name, a published or carried nick and a room's
+    // name, and a changed nick comes back as the row.
+    func testARowIsNamedByTheBackendAloneAndNothingIsAsked() async throws {
+        let server = ChatListServer()
+        server.rows = [row("ann@example.org", activity: 100, text: "a")]
+        let (model, transport) = try await model(server)
+        let room = "team@conference.example.org?join"
+        var roomFields = row(room, activity: 90, text: "m").objectValue
+        roomFields["groupchat"] = true
+        item(transport, .object(roomFields))
+        await eventually { entry(model, room) != nil }
+        let names = { Dictionary(uniqueKeysWithValues: (model.chats.values.first ?? []).map { ($0.entry.jid, model.displayName(for: $0)) }) }
+        XCTAssertEqual(names()["ann@example.org"], "ann")
+        XCTAssertEqual(names()[room], "team")
+
+        transport.emit("nick", "Changed", ["acc": .string(account), "jid": "ann@example.org"])
+        item(transport, row("ann@example.org", activity: 100, text: "a", name: "Ann"))
+        await eventually { names()["ann@example.org"] == "Ann" }
+        await settle()
+        XCTAssertTrue(transport.calls("nick", "get").isEmpty)
+        XCTAssertTrue(transport.calls("vcard", "fetch").isEmpty)
+        XCTAssertTrue(transport.calls("muc", "room_info").isEmpty)
+    }
+
+    func testTheListIsWokenOnlyByWhatItHandles() {
+        func event(_ module: String, _ name: String, _ args: JSONValue = ["acc": "me@example.org", "jid": "ann@example.org"]) -> XMPPEvent {
+            XMPPEvent(TackyEvent(module: module, name: name, args: args))
+        }
+        XCTAssertTrue(ChatsListViewModel.wants(event("chatlist", "Item")))
+        XCTAssertTrue(ChatsListViewModel.wants(event("chatlist", "Changed")))
+        XCTAssertTrue(ChatsListViewModel.wants(event("blocking", "Changed")))
+        XCTAssertTrue(ChatsListViewModel.wants(event("message", "CatchupStarted", ["acc": "me@example.org", "jid": ""])))
+        XCTAssertFalse(ChatsListViewModel.wants(event("message", "CatchupStarted")), "one chat's bracket")
+        XCTAssertFalse(ChatsListViewModel.wants(event("presence", "Changed")))
+        XCTAssertFalse(ChatsListViewModel.wants(event("nick", "Changed")))
+        XCTAssertFalse(ChatsListViewModel.wants(event("message", "New")))
+        XCTAssertFalse(ChatsListViewModel.wants(event("omemo", "TrustList")))
     }
 
     // MARK: - Decoding

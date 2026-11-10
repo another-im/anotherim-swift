@@ -10,7 +10,8 @@ struct ChatListRow: View {
     @EnvironmentObject private var env: AppEnvironment
     @Environment(\.router) private var router
     @Environment(\.chatPane) private var chatPane
-    @ObservedObject var avatars: AvatarService
+    /// Not observed: the picture observes its own pair (`PeerAvatarView`).
+    let avatars: AvatarService
 
     let item: ChatListItem
     let displayName: String
@@ -74,11 +75,7 @@ struct ChatListRow: View {
     /// pinned chat stays among the others, marked by its pin and a tint.
     private var row: some View {
         HStack(spacing: SharedStyle.Spacing.default) {
-            SharedAvatarView(
-                iconType: iconType,
-                iconSize: .chatList,
-                letterSource: item.isSelfChat ? nil : displayName
-            )
+            avatar
 
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline, spacing: SharedStyle.Spacing.medium) {
@@ -142,11 +139,6 @@ struct ChatListRow: View {
         .background(rowBackground)
         .contentShape(Rectangle())
         .onTapGesture(perform: tapped)
-        .task {
-            if let peer = item.peer {
-                await avatars.request(peer, account: item.owner)
-            }
-        }
         .contextMenu {
             menuContent
         }
@@ -330,9 +322,12 @@ struct ChatListRow: View {
         }
     }
 
-    private var iconType: SharedListRowIconType {
-        guard let peer = item.peer else { return .none }
-        return avatars.iconType(for: peer, account: item.owner)
+    @ViewBuilder private var avatar: some View {
+        if let peer = item.peer {
+            PeerAvatarView(avatars: avatars, jid: peer, account: item.owner, iconSize: .chatList, letterSource: item.isSelfChat ? nil : displayName)
+        } else {
+            SharedAvatarView(iconType: .none, iconSize: .chatList)
+        }
     }
 
     private var previewText: String {
@@ -469,6 +464,25 @@ extension ChatListRow {
             }
         }
         return actions
+    }
+}
+
+// MARK: - Skipping unchanged rows
+
+extension ChatListRow: @MainActor Equatable {
+    /// What the row draws, for `.equatable()`: SwiftUI cannot compare the
+    /// actions (closures), so a list redrawn for one row's change drew
+    /// every row again. Each action is compared by whether it is there; the
+    /// closures of an equal row act on the same chat. A stored property
+    /// added to the row that changes what it draws belongs here too.
+    static func == (lhs: ChatListRow, rhs: ChatListRow) -> Bool {
+        lhs.item == rhs.item && lhs.displayName == rhs.displayName && lhs.isBlocked == rhs.isBlocked
+            && lhs.swipeOpenEdge == rhs.swipeOpenEdge && lhs.isAnySwipeOpen == rhs.isAnySwipeOpen
+            && lhs.avatars === rhs.avatars
+            && (lhs.onBlock == nil) == (rhs.onBlock == nil) && (lhs.onUnblock == nil) == (rhs.onUnblock == nil)
+            && (lhs.onClose == nil) == (rhs.onClose == nil) && (lhs.onMarkRead == nil) == (rhs.onMarkRead == nil)
+            && (lhs.onMarkUnread == nil) == (rhs.onMarkUnread == nil)
+            && (lhs.onAcceptInvite == nil) == (rhs.onAcceptInvite == nil) && (lhs.onDeclineInvite == nil) == (rhs.onDeclineInvite == nil)
     }
 }
 

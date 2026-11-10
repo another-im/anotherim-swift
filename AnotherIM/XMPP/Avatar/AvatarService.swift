@@ -17,18 +17,31 @@ import UIKit
 /// Publishing (A2): centre-crop to 128×128, PNG, `avatar publish`; the new
 /// picture arriving as an `Update` is the confirmation. `avatar Progress`
 /// is a status line per account (`progressMessage(for:)`).
+///
+/// Observed per pair, as web's `avatars.ts` notifies per (account, JID):
+/// a view that draws one picture observes that pair's `AvatarSlot`
+/// (`PeerAvatarView`), so an `Update` redraws the views of its pair and no
+/// other -- every chat list row observed the whole service and was drawn
+/// again for every picture of a catch-up. The service itself still tells
+/// its own observers once per turn that something changed (the screens
+/// that read `iconType(for:account:)` of one or two pairs).
 @MainActor
 final class AvatarService: ObservableObject {
     /// The edge of a published picture, as `QImageAvatarEncoder::kEdge`.
     static let publishEdge = 128
 
-    private struct Key: Hashable, Sendable {
+    fileprivate struct Key: Hashable, Sendable {
         let account: BareJID
         let jid: BareJID
     }
 
-    @Published private var images: [Key: UIImage] = [:]
-    @Published private var hashes: [Key: String] = [:]
+    private var images: [Key: UIImage] = [:]
+    private var hashes: [Key: String] = [:]
+    /// The pairs a view observes, made on first ask and kept: a view holds
+    /// its slot, so a slot is never replaced, only refilled.
+    private var slots: [Key: AvatarSlot] = [:]
+    /// The coarse `objectWillChange` for the whole service is sent once per turn.
+    private var changeAnnounced = false
     @Published private var updatingAccounts = Set<BareJID>()
     @Published private(set) var progressMessages: [BareJID: String] = [:]
 
@@ -56,11 +69,22 @@ final class AvatarService: ObservableObject {
     func start() {
         guard eventTask == nil, let runtime else { return }
         eventTask = Task { @MainActor [weak self] in
-            let events = await runtime.events()
+            let events = await runtime.events(where: AvatarService.wants)
             for await event in events {
                 guard !Task.isCancelled, let self else { return }
                 self.handle(event)
             }
+        }
+    }
+
+    /// The kinds `handle` acts on, picked on the runtime.
+    nonisolated static func wants(_ event: XMPPEvent) -> Bool {
+        switch event.kind {
+        case .avatarUpdate, .avatarProgress, .backendDead, .accountRemoved:
+            return true
+
+        default:
+            return false
         }
     }
 
@@ -73,6 +97,15 @@ final class AvatarService: ObservableObject {
         let key = Key(account: account, jid: jid)
         guard visible.insert(key).inserted else { return }
         await runtime.api.avatarVisible(account.rawValue, jid: jid.rawValue)
+    }
+
+    /// The pair's slot, to observe it alone (`PeerAvatarView`).
+    func slot(for jid: BareJID, account: BareJID) -> AvatarSlot {
+        let key = Key(account: account, jid: jid)
+        if let slot = slots[key] { return slot }
+        let slot = AvatarSlot(jid: jid, image: images[key], hasAvatar: hashes[key] != nil)
+        slots[key] = slot
+        return slot
     }
 
     func iconType(for jid: BareJID, account: BareJID) -> SharedListRowIconType {
@@ -152,8 +185,8 @@ final class AvatarService: ObservableObject {
             throw XMPPError.from(error)
         }
         let key = Key(account: account, jid: account)
-        hashes.removeValue(forKey: key)
-        images.removeValue(forKey: key)
+        setHash(nil, for: key)
+        setImage(nil, for: key)
         progressMessages.removeValue(forKey: account)
     }
 
@@ -173,8 +206,10 @@ final class AvatarService: ObservableObject {
 
     func removeAccount(_ account: BareJID) {
         visible = visible.filter { $0.account != account }
-        hashes = hashes.filter { $0.key.account != account }
-        images = images.filter { $0.key.account != account }
+        for key in Set(hashes.keys).union(images.keys) where key.account == account {
+            setHash(nil, for: key)
+            setImage(nil, for: key)
+        }
         updatingAccounts.remove(account)
         progressMessages.removeValue(forKey: account)
     }
@@ -187,8 +222,10 @@ final class AvatarService: ObservableObject {
         }
         fetches.removeAll()
         visible.removeAll()
-        hashes.removeAll()
-        images.removeAll()
+        for key in Set(hashes.keys).union(images.keys) {
+            setHash(nil, for: key)
+            setImage(nil, for: key)
+        }
         byHash.removeAll()
         updatingAccounts.removeAll()
         progressMessages.removeAll()
@@ -203,13 +240,13 @@ private extension AvatarService {
             guard let account = event.account, let jid = try? BareJID(chat: jidText) else { return }
             let key = Key(account: account, jid: jid)
             if hash.isEmpty {
-                hashes.removeValue(forKey: key)
-                images.removeValue(forKey: key)
+                setHash(nil, for: key)
+                setImage(nil, for: key)
                 return
             }
-            hashes[key] = hash
+            setHash(hash, for: key)
             if let image = byHash[hash] {
-                images[key] = image
+                setImage(image, for: key)
             } else {
                 // The old picture stays on screen until the new bytes are here.
                 ensureLoaded(hash: hash, account: account)
@@ -275,8 +312,84 @@ private extension AvatarService {
         }
         byHash[hash] = image
         for (key, wanted) in hashes where wanted == hash {
-            images[key] = image
+            setImage(image, for: key)
         }
+    }
+
+    /// The pair's picture, to its slot, and the coarse signal.
+    func setImage(_ image: UIImage?, for key: Key) {
+        guard images[key] !== image else { return }
+        announceChange()
+        images[key] = image
+        slots[key]?.image = image
+    }
+
+    func setHash(_ hash: String?, for key: Key) {
+        guard hashes[key] != hash else { return }
+        announceChange()
+        hashes[key] = hash
+        slots[key]?.hasAvatar = hash != nil
+    }
+
+    /// `objectWillChange` once for every change made in this turn: a
+    /// burst of `Update`s redraws a screen that observes the service once.
+    func announceChange() {
+        guard !changeAnnounced else { return }
+        changeAnnounced = true
+        objectWillChange.send()
+        Task { @MainActor [weak self] in
+            self?.changeAnnounced = false
+        }
+    }
+}
+
+/// One (account, JID)'s picture, for the view that draws it: published
+/// only when that pair's picture changes (`AvatarService.slot`).
+@MainActor
+final class AvatarSlot: ObservableObject {
+    let jid: BareJID
+    @Published fileprivate(set) var image: UIImage?
+    /// Whether a picture is on record (its hash), even while its bytes are fetched.
+    @Published fileprivate(set) var hasAvatar: Bool
+
+    fileprivate init(jid: BareJID, image: UIImage?, hasAvatar: Bool) {
+        self.jid = jid
+        self.image = image
+        self.hasAvatar = hasAvatar
+    }
+
+    /// As `AvatarService.iconType(for:account:)` answers for the pair.
+    var iconType: SharedListRowIconType {
+        guard let image else { return .charCircle(jid) }
+        return .image(Image(uiImage: image), .clear)
+    }
+}
+
+/// A contact's or a room's picture that observes its own pair alone
+/// (`AvatarSlot`) and places the pair's `visible` mark when it appears:
+/// `SharedAvatarView` with `avatars.iconType(for:account:)` and
+/// `.task { await avatars.request(...) }`, without redrawing for every other
+/// picture that arrives.
+struct PeerAvatarView: View {
+    let avatars: AvatarService
+    @ObservedObject private var slot: AvatarSlot
+    let account: BareJID
+    let iconSize: SharedListRowIconSize
+    let letterSource: String?
+
+    init(avatars: AvatarService, jid: BareJID, account: BareJID, iconSize: SharedListRowIconSize, letterSource: String? = nil) {
+        self.avatars = avatars
+        _slot = ObservedObject(wrappedValue: avatars.slot(for: jid, account: account))
+        self.account = account
+        self.iconSize = iconSize
+        self.letterSource = letterSource
+    }
+
+    var body: some View {
+        SharedAvatarView(iconType: slot.iconType, iconSize: iconSize, letterSource: letterSource)
+            .task(id: "\(account.rawValue)|\(slot.jid.rawValue)") {
+                await avatars.request(slot.jid, account: account)
+            }
     }
 }
 

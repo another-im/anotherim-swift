@@ -251,8 +251,10 @@ final class RoomEventTests: XCTestCase {
     }
 
     func testContentKindsAndTheReasonField() {
-        XCTAssertEqual(TackyMessageContent(["type": "location", "body": "Here"]).type, .other)
-        XCTAssertEqual(TackyMessage(["timestamp": 1, "content": ["type": "location", "body": "Here"]]).body, "Here", "unknown kinds keep their text")
+        // A place is a card since the content cards; a poll is still a kind this app does not draw.
+        XCTAssertEqual(TackyMessageContent(["type": "location", "body": "Here"]).type, .location)
+        XCTAssertEqual(TackyMessageContent(["type": "poll", "body": "Here"]).type, .other)
+        XCTAssertEqual(TackyMessage(["timestamp": 1, "content": ["type": "poll", "body": "Here"]]).body, "Here", "unknown kinds keep their text")
         XCTAssertEqual(TackyMessageContent([:]).type, .text)
         XCTAssertEqual(TackyMessageContent(["type": "call", "reason": "busy"]).reason, "busy")
         XCTAssertEqual(TackyMessage(["timestamp": 1, "content": ["type": "call", "state": "missed"]]).body, "")

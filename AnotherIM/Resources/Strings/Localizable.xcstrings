@@ -3562,6 +3562,171 @@
         }
       }
     },
+    "Chat.card.contact" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contact"
+          }
+        }
+      }
+    },
+    "Chat.card.contact.add" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add contact"
+          }
+        }
+      }
+    },
+    "Chat.card.contact.message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Message"
+          }
+        }
+      }
+    },
+    "Chat.card.copied" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copied"
+          }
+        }
+      }
+    },
+    "Chat.card.link.label" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Link preview: %@"
+          }
+        }
+      }
+    },
+    "Chat.card.location" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Location"
+          }
+        }
+      }
+    },
+    "Chat.card.location.about" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "About the place"
+          }
+        }
+      }
+    },
+    "Chat.card.location.copyCoordinates" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy coordinates"
+          }
+        }
+      }
+    },
+    "Chat.card.location.heading" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "heading %lld°"
+          }
+        }
+      }
+    },
+    "Chat.card.location.live" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live location"
+          }
+        }
+      }
+    },
+    "Chat.card.location.liveEnded" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live location ended"
+          }
+        }
+      }
+    },
+    "Chat.card.location.liveUntil" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live until %@"
+          }
+        }
+      }
+    },
+    "Chat.card.location.openInMaps" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open in maps"
+          }
+        }
+      }
+    },
+    "Chat.card.location.updated" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "updated %@"
+          }
+        }
+      }
+    },
+    "Chat.card.location.within" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "within %lld m"
+          }
+        }
+      }
+    },
     "Chat.date.today" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3679,6 +3844,50 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Message retracted"
+          }
+        }
+      }
+    },
+    "Chat.linkPreview.loading" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loading…"
+          }
+        }
+      }
+    },
+    "Chat.linkPreview.offer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A preview goes with the link when you send it"
+          }
+        }
+      }
+    },
+    "Chat.linkPreview.remove" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove link preview"
+          }
+        }
+      }
+    },
+    "Chat.linkPreview.show" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show preview"
           }
         }
       }
@@ -4851,6 +5060,17 @@
         }
       }
     },
+    "ChatsList.preview.contact" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contact: %@"
+          }
+        }
+      }
+    },
     "ChatsList.preview.forwarded" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4858,6 +5078,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Forwarded: %@"
+          }
+        }
+      }
+    },
+    "ChatsList.preview.liveLocation" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live location: %@"
+          }
+        }
+      }
+    },
+    "ChatsList.preview.location" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Location: %@"
           }
         }
       }

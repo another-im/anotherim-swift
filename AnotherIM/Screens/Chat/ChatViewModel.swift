@@ -69,6 +69,8 @@ final class ChatViewModel: ObservableObject {
     @Published private(set) var highlightedTimestamp: Int64?
     /// The composer's words; edited through `setDraftText` so the draft rule hears it.
     @Published private(set) var draftText = ""
+    /// The composer's link preview chip (ComposerLinkPreviewChip.swift).
+    private(set) lazy var linkPreviews = ComposerLinkPreviews(appEnv: appEnv, acc: owner.rawValue)
 
     let owner: BareJID
     let peer: BareJID
@@ -1019,9 +1021,10 @@ final class ChatViewModel: ObservableObject {
         // A refusal (before anything is stored, a mention out of the body)
         // is shown as the error.
         let sendAcc = owner.rawValue, sendChat = chatJID, replyTimestamp = replyTo.map(\.timestamp)
+        let linkPreview = linkPreviews.take(body)
         Task { [weak self] in
             do {
-                try await api.messageSend(sendAcc, chat: sendChat, body: body, replyToTimestamp: replyTimestamp, mentions: mentions, silent: silent)
+                try await api.messageSend(sendAcc, chat: sendChat, body: body, replyToTimestamp: replyTimestamp, mentions: mentions, silent: silent, linkPreview: linkPreview)
             } catch {
                 self?.setError(error, operation: "message.send")
             }

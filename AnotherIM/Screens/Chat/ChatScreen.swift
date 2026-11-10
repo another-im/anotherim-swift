@@ -358,6 +358,8 @@ private extension ChatScreen {
                     viewModel.selection.toggle(message)
                 }
             )
+            // A cell's hosting configuration starts from an environment of its own.
+            .environment(\.chatCardActions, .chat(router: router, env: env, owner: viewModel.owner))
 
         case .unreadableRun(let run):
             ChatScreenRowViewUnreadableRun(run: run)
@@ -428,6 +430,7 @@ private extension ChatScreen {
                             await viewModel.sendMessage(text, replyTo: replyTo, silent: silent)
                         }
                     )
+                    .environment(\.composerLinkPreviews, viewModel.linkPreviews)
                 }
             }
         }

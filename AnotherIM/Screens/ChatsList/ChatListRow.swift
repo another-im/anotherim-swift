@@ -474,6 +474,8 @@ enum ChatMessagePreview {
             text = String(localized: .chatMessageDeleted)
         } else if let call {
             text = callPreview(call)
+        } else if let card = ChatCardPreview.text(for: message) {
+            text = card
         } else {
             text = message.body
             if text.isEmpty, message.content?.type == .media {

@@ -331,6 +331,9 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
     /// rules notifications and `unread_mentions` follow (noping, a role
     /// mention only from a moderator, our nick in the text).
     let mentionsMe: Bool
+    /// The link previews the sender attached (XEP-0511), as the cards under
+    /// the words draw them (`LinkPreviewRules.shown`); none on a tombstone.
+    let linkPreviews: [TackyLinkPreview]
     let styled: JSONValue
     let raw: JSONValue
     /// Which reading of the wire this is: a copy of the same one has the
@@ -384,6 +387,9 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
         occupantID = value["occupant_id"].stringValue
         mentions = value["mentions"].arrayValue.map(TackyTypes.Mention.init(fromWire:))
         mentionsMe = value["mentions_me"].boolValue
+        linkPreviews = retracted || value["link_metadata"].isNull ? [] : LinkPreviewRules.shown(
+            body: content.map { $0.type == .media ? $0.caption : $0.body } ?? "", list: value["link_metadata"]
+        )
         styled = value["styled"]
         raw = value
     }
@@ -487,6 +493,7 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
             && lhs.forwardDate == rhs.forwardDate && lhs.forwardFrom == rhs.forwardFrom && lhs.occupantID == rhs.occupantID
             && lhs.mentionsMe == rhs.mentionsMe && lhs.reactions == rhs.reactions && lhs.content == rhs.content
             && lhs.mentions == rhs.mentions && lhs.moderatedBy == rhs.moderatedBy && lhs.moderationReason == rhs.moderationReason
+            && lhs.linkPreviews == rhs.linkPreviews
     }
 }
 
@@ -517,7 +524,10 @@ enum TackyContentType: String, Equatable, Sendable {
     /// possible, under the chat's `auto` mode. No sender (`from_jid` empty),
     /// never unread or notified; `body` is libtacky's English line.
     case omemoSession = "omemo_session"
-    /// A kind this app does not draw (`location`, `poll`, …): its `body` is the fallback text.
+    /// A shared place and a shared contact (libtacky 1.1.5), drawn as cards (`TackyContentCard`).
+    case location
+    case contact
+    /// A kind this app does not draw (`poll`, `service`, …): its `body` is the fallback text.
     case other
 }
 
@@ -551,6 +561,8 @@ struct TackyMessageContent: Equatable, Sendable {
     let crypto: Int
     let firstTimestamp: Int64
     let lastTimestamp: Int64
+    /// `location` and `contact`: what their cards draw.
+    let card: TackyContentCard?
 
     init(_ value: JSONValue) {
         let wireType = value["type"].stringValue
@@ -577,6 +589,7 @@ struct TackyMessageContent: Equatable, Sendable {
         count = value["count"].isNull ? notForUs + crypto + value["unknown_sender"].intValue : value["count"].intValue
         firstTimestamp = value["first_ts"].int64Value
         lastTimestamp = value["last_ts"].int64Value
+        card = TackyContentCard(type: type, value)
     }
 
     static func == (lhs: TackyMessageContent, rhs: TackyMessageContent) -> Bool {
@@ -591,6 +604,7 @@ struct TackyMessageContent: Equatable, Sendable {
             && lhs.active == rhs.active && lhs.live == rhs.live
             && lhs.count == rhs.count && lhs.notForUs == rhs.notForUs && lhs.crypto == rhs.crypto
             && lhs.firstTimestamp == rhs.firstTimestamp && lhs.lastTimestamp == rhs.lastTimestamp
+            && lhs.card == rhs.card
     }
 }
 

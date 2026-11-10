@@ -79,7 +79,7 @@ targets:
         NSPhotoLibraryUsageDescription: Allow another.im to access photos and videos you choose to send as attachments
         PHPhotoLibraryPreventAutomaticLimitedAccessAlert: true
         NSCameraUsageDescription: Allow another.im to use the camera for attachment photos, videos, video calls and scanning a sign-in code
-        NSMicrophoneUsageDescription: Allow another.im to use the microphone for audio and video calls
+        NSMicrophoneUsageDescription: Allow another.im to use the microphone for voice messages and for audio and video calls
         NSLocalNetworkUsageDescription: Allow another.im to reach devices on your local network, so a call between two phones on the same Wi-Fi connects directly
         NSLocationWhenInUseUsageDescription: Allow app to take your geo to send it in attachment
         NSLocationAlwaysAndWhenInUseUsageDescription: Allow app to take your geo to send it in attachment

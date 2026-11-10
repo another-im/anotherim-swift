@@ -86,6 +86,8 @@ enum XMPPEventKind: Equatable, Sendable {
     case messageBlocked(from: String, reason: String)
     /// `file Update` for a transfer the backend carries (unused by this app, which does its own HTTP).
     case fileUpdate(JSONValue)
+    /// `schedule Changed {chat, count}`: the chat's scheduled messages changed, here or elsewhere.
+    case scheduleChanged(chat: String, count: Int)
 
     // -- people --
     /// `roster Changed {action: add|update|remove|clear, jid?}`.
@@ -302,6 +304,7 @@ struct XMPPEvent: Equatable, Sendable {
         case ("message", "Cleared"): return .messageCleared(jid: jid)
         case ("message", "Blocked"): return .messageBlocked(from: args["from"].stringValue, reason: args["reason"].stringValue)
         case ("file", "Update"): return .fileUpdate(args)
+        case ("schedule", "Changed"): return .scheduleChanged(chat: args["chat"].stringValue, count: args["count"].intValue)
 
         case ("roster", "Changed"): return .rosterChanged(action: args["action"].stringValue, jid: jid)
 

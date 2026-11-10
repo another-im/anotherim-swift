@@ -304,6 +304,622 @@
         }
       }
     },
+    "Chat.schedule.backInField" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The message is back in the field."
+          }
+        }
+      }
+    },
+    "Chat.schedule.changeTime" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Change time"
+          }
+        }
+      }
+    },
+    "Chat.schedule.confirm" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Schedule"
+          }
+        }
+      }
+    },
+    "Chat.schedule.dayAt" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ at %2$@"
+          }
+        }
+      }
+    },
+    "Chat.schedule.inEightHours" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "In 8 hours"
+          }
+        }
+      }
+    },
+    "Chat.schedule.inOneHour" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "In 1 hour"
+          }
+        }
+      }
+    },
+    "Chat.schedule.menu" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Schedule message…"
+          }
+        }
+      }
+    },
+    "Chat.schedule.pastTime" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Pick a time in the future."
+          }
+        }
+      }
+    },
+    "Chat.schedule.pick" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Pick date and time"
+          }
+        }
+      }
+    },
+    "Chat.schedule.refused.keys" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The encryption keys are still being fetched. Try again in a moment."
+          }
+        }
+      }
+    },
+    "Chat.schedule.refused.notSubscribed" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Messages to a room can be scheduled only while you are subscribed to it."
+          }
+        }
+      }
+    },
+    "Chat.schedule.refused.other" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Could not schedule the message: %@"
+          }
+        }
+      }
+    },
+    "Chat.schedule.refused.tooMany" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Too many scheduled messages already."
+          }
+        }
+      }
+    },
+    "Chat.schedule.save" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Save"
+          }
+        }
+      }
+    },
+    "Chat.schedule.silent" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Without sound"
+          }
+        }
+      }
+    },
+    "Chat.schedule.silent.subtitle" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "They get it without a sound or a vibration."
+          }
+        }
+      }
+    },
+    "Chat.schedule.title" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Schedule message"
+          }
+        }
+      }
+    },
+    "Chat.schedule.today" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Today"
+          }
+        }
+      }
+    },
+    "Chat.schedule.todayAt" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Today at %@"
+          }
+        }
+      }
+    },
+    "Chat.schedule.tomorrow" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Tomorrow"
+          }
+        }
+      }
+    },
+    "Chat.schedule.tomorrowAt" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Tomorrow at %@"
+          }
+        }
+      }
+    },
+    "Chat.schedule.tomorrowMorning" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Tomorrow at 9:00"
+          }
+        }
+      }
+    },
+    "Chat.schedule.tooFar" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "That time is too far ahead to schedule."
+          }
+        }
+      }
+    },
+    "Chat.schedule.unavailable.checking" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Checking whether this chat can be scheduled…"
+          }
+        }
+      }
+    },
+    "Chat.schedule.unavailable.forward" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "A forward cannot be scheduled"
+          }
+        }
+      }
+    },
+    "Chat.schedule.unavailable.matrix" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Encrypted Matrix chats cannot be scheduled"
+          }
+        }
+      }
+    },
+    "Chat.schedule.unavailable.notSubscribed" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Subscribed rooms only"
+          }
+        }
+      }
+    },
+    "Chat.schedule.unavailable.offline" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Available once you are online"
+          }
+        }
+      }
+    },
+    "Chat.schedule.unavailable.pm" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Private messages in a room cannot be scheduled"
+          }
+        }
+      }
+    },
+    "Chat.schedule.unavailable.secret" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Secret chats cannot be scheduled"
+          }
+        }
+      }
+    },
+    "Chat.schedule.unavailable.server" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Your server cannot schedule messages"
+          }
+        }
+      }
+    },
+    "Chat.schedule.whenToSend" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "When to send"
+          }
+        }
+      }
+    },
+    "Chat.scheduled.delete" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Delete"
+          }
+        }
+      }
+    },
+    "Chat.scheduled.delete.message" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "It will not be sent."
+          }
+        }
+      }
+    },
+    "Chat.scheduled.delete.title" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Delete scheduled message?"
+          }
+        }
+      }
+    },
+    "Chat.scheduled.done" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Done"
+          }
+        }
+      }
+    },
+    "Chat.scheduled.edit" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Edit"
+          }
+        }
+      }
+    },
+    "Chat.scheduled.editTitle" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Edit scheduled message"
+          }
+        }
+      }
+    },
+    "Chat.scheduled.empty" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "No scheduled messages in this chat."
+          }
+        }
+      }
+    },
+    "Chat.scheduled.failed" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Not scheduled"
+          }
+        }
+      }
+    },
+    "Chat.scheduled.failedWithError" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Not scheduled: %@"
+          }
+        }
+      }
+    },
+    "Chat.scheduled.menu" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Scheduled messages"
+          }
+        }
+      }
+    },
+    "Chat.scheduled.ok" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "OK"
+          }
+        }
+      }
+    },
+    "Chat.scheduled.sendNow" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Send now"
+          }
+        }
+      }
+    },
+    "Chat.scheduled.sends" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Sends %@"
+          }
+        }
+      }
+    },
+    "Chat.scheduled.title" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Scheduled messages — %@"
+          }
+        }
+      }
+    },
+    "Chat.scheduled.uploading" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Uploading…"
+          }
+        }
+      }
+    },
+    "Chat.voice.cancel" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Delete the voice message"
+          }
+        }
+      }
+    },
+    "Chat.voice.denied" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Microphone access is off. Allow it in Settings to record voice messages."
+          }
+        }
+      }
+    },
+    "Chat.voice.failed" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The voice message could not be recorded: %@"
+          }
+        }
+      }
+    },
+    "Chat.voice.gestureHint" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Release to send, slide up to lock, slide away to cancel"
+          }
+        }
+      }
+    },
+    "Chat.voice.holdHint" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Hold to record a voice message"
+          }
+        }
+      }
+    },
+    "Chat.voice.inCall" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "A voice message cannot be recorded during a call."
+          }
+        }
+      }
+    },
+    "Chat.voice.record" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Record a voice message"
+          }
+        }
+      }
+    },
+    "Chat.voice.recording" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Recording a voice message"
+          }
+        }
+      }
+    },
+    "Chat.voice.send" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Send the voice message"
+          }
+        }
+      }
+    },
     "ChatsList.actions.markUnread" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {

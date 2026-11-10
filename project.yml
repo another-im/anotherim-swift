@@ -70,6 +70,14 @@ targets:
       path: Info.plist
       properties:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        # An iPad, and a Mac running the iPad app, take any shape: the
+        # window is resized, and a wide one has the list and the chat side
+        # by side (MainScreen).
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
         UILaunchStoryboardName: launchscreen.storyboard
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
@@ -133,7 +141,9 @@ targets:
       groups:
         - sharedVersioning
       base:
-        TARGETED_DEVICE_FAMILY: 1
+        # iPhone and iPad: on a Mac the iPad app gets a window that resizes
+        # ("Designed for iPad"); the iPhone one is a fixed phone.
+        TARGETED_DEVICE_FAMILY: "1,2"
         DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
         PRODUCT_BUNDLE_IDENTIFIER: im.narayana.anotherim.ios
         CODE_SIGN_ENTITLEMENTS: AnotherIM/AnotherIM.entitlements

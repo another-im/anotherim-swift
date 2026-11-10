@@ -29,6 +29,7 @@ struct AnotherIMApp: App {
                 .onOpenURL { url in
                     appDelegate.env.links.receive(url)
                 }
+                .onAppear(perform: MainScreen.widenFirstMacWindow)
                 .task {
                     await appDelegate.env.bootstrap()
                     await appDelegate.env.bootstrapPushNotifications()

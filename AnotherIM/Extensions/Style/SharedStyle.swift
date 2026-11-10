@@ -81,7 +81,11 @@ enum SharedStyle {
         }
 
         enum Elements {
+            /// anotherim-js's `--accent`: the accent as words, icons and edges.
             static let active = Color(.Material.Elements.active)
+            /// Its `--accent-fill`: the accent under white words (a button,
+            /// a badge, the open chat's row), deeper than `active` in Night.
+            static let activeFill = Color(.Material.Elements.activeFill)
             static let inactive = Color(.Material.Elements.inactive)
         }
 
@@ -214,6 +218,8 @@ enum SharedStyle {
         /// The whole bar below the status bar: the row and the gap under it.
         static let barHeight: CGFloat = height + Spacing.small
         static let actionsHeight: CGFloat = 44
+        /// The wide window's bar: a Mac toolbar's height, no gap under it.
+        static let wideHeight: CGFloat = 52
     }
 
     enum SearchBar {

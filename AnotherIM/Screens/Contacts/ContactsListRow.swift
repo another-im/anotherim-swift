@@ -3,6 +3,7 @@ import SwiftUI
 
 struct ContactsListRow: View {
     @Environment(\.router) private var router
+    @Environment(\.chatPane) private var chatPane
     @EnvironmentObject private var env: AppEnvironment
     @ObservedObject private var avatars: AvatarService
 
@@ -245,14 +246,12 @@ private extension ContactsListRow {
     }
 
     func startChat() {
-        router.showScreen(.push) { _ in
-            ChatScreen(viewModel: .init(
-                appEnv: env,
-                owner: owner,
-                peer: jid,
-                displayName: displayName
-            ))
-        }
+        router.showChat(in: chatPane, .init(
+            appEnv: env,
+            owner: owner,
+            peer: jid,
+            displayName: displayName
+        ))
     }
 }
 

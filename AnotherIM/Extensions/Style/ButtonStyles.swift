@@ -19,7 +19,7 @@ struct PrimaryButtonStyle: ButtonStyle {
             .foregroundStyle(SharedStyle.Colors.Text.primaryButton)
             .background {
                 RoundedRectangle(cornerRadius: ButtonSizes.cornerRadius)
-                    .foregroundStyle(isEnabled ? SharedStyle.Colors.Elements.active : SharedStyle.Colors.Shape.separator)
+                    .foregroundStyle(isEnabled ? SharedStyle.Colors.Elements.activeFill : SharedStyle.Colors.Shape.separator)
             }
             .contentShape(Rectangle())
             .scaleEffect(configuration.isPressed ? ButtonSizes.scaleEffect : 1.0)

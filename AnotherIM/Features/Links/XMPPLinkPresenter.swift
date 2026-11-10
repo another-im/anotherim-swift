@@ -41,6 +41,7 @@ struct XMPPLinkPresenter: ViewModifier {
 
     @EnvironmentObject private var env: AppEnvironment
     @Environment(\.router) private var router
+    @Environment(\.chatPane) private var chatPane
     @State private var sheet: LinkSheet?
     @State private var working = false
 
@@ -232,9 +233,7 @@ struct XMPPLinkPresenter: ViewModifier {
         if let body, model.draftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             model.setDraftText(body)
         }
-        router.showScreen(.push) { _ in
-            ChatScreen(viewModel: model)
-        }
+        router.showChat(in: chatPane, model)
     }
 
     private func addContact(_ jidText: String, name: String?, authority: BareJID?) async {
@@ -252,15 +251,11 @@ struct XMPPLinkPresenter: ViewModifier {
     }
 
     private func openRoom(owner: BareJID, room: BareJID) {
-        router.showScreen(.push) { _ in
-            ChatScreen(viewModel: ChatViewModel(appEnv: env, owner: owner, peer: room, isRoom: true))
-        }
+        router.showChat(in: chatPane, ChatViewModel(appEnv: env, owner: owner, peer: room, isRoom: true))
     }
 
     private func openChat(owner: BareJID, peer: BareJID) {
-        router.showScreen(.push) { _ in
-            ChatScreen(viewModel: ChatViewModel(appEnv: env, owner: owner, peer: peer))
-        }
+        router.showChat(in: chatPane, ChatViewModel(appEnv: env, owner: owner, peer: peer))
     }
 
     /// The account a link acts from (`XMPPLinkOwner`), and the chat row it

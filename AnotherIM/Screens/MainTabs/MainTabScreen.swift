@@ -1,109 +1,147 @@
 import SwiftUI
 
-/// The four tabs, on the system's tab bar. The models are made once and
-/// kept; the chat list and the calls follow their events from the first
-/// draw (both badges count while another tab is up), the contacts only
-/// while their tab is selected.
+/// The four tabs. On a phone (and a narrow window) on the system's tab bar;
+/// in the wide window the rail (`MainRail`) picks the tab and this shows it
+/// alone in the list column. The models are `MainScreen`'s, which also
+/// follows their events.
 struct MainTabScreen: View {
-    /// Not observed: the tabs read the environment themselves, and only the
-    /// accounts revision is acted on here (`onReceive`), so no other
-    /// published change of the environment redraws the tab bar.
-    private let appEnv: AppEnvironment
-    @StateObject private var contactsViewModel: ContactsListViewModel
-    @StateObject private var chatsListViewModel: ChatsListViewModel
-    @StateObject private var callsListViewModel: CallsListViewModel
-    @StateObject private var settingsViewModel: SettingsViewModel
-    @State private var selectedTab: MainTab = .chats
-
-    init(appEnv: AppEnvironment) {
-        self.appEnv = appEnv
-        _contactsViewModel = StateObject(wrappedValue: ContactsListViewModel(appEnv: appEnv))
-        _chatsListViewModel = StateObject(wrappedValue: ChatsListViewModel(appEnv: appEnv))
-        _callsListViewModel = StateObject(wrappedValue: CallsListViewModel(appEnv: appEnv))
-        _settingsViewModel = StateObject(wrappedValue: SettingsViewModel(appEnv: appEnv))
-    }
+    @Environment(\.isWideWindow) private var isWideWindow
+    @Binding var selectedTab: MainTab
+    @ObservedObject var contacts: ContactsListViewModel
+    @ObservedObject var chats: ChatsListViewModel
+    @ObservedObject var calls: CallsListViewModel
+    let settings: SettingsViewModel
 
     var body: some View {
-        // The system's tab bar (the user, 2026-11-10: the drawn one "looks
-        // ugly"), in Telegram's order: Liquid Glass on iOS 26, the classic
-        // bar before it, badges and VoiceOver its own. The tabs are built
-        // the first time they are shown and kept; the contacts follow their
-        // events only while selected (`activate`/`deactivate` below).
+        if isWideWindow {
+            screen(for: selectedTab)
+        } else {
+            tabBar
+        }
+    }
+
+    /// The system's tab bar (the user, 2026-11-10: the drawn one "looks
+    /// ugly"), in Telegram's order: Liquid Glass on iOS 26, the classic bar
+    /// before it, badges and VoiceOver its own. The tabs are built the first
+    /// time they are shown and kept.
+    private var tabBar: some View {
         TabView(selection: $selectedTab) {
             Tab(MainTab.contacts.title, systemImage: MainTab.contacts.icon, value: MainTab.contacts) {
-                ContactsListScreen(viewModel: contactsViewModel)
+                screen(for: .contacts)
             }
 
             Tab(MainTab.calls.title, systemImage: MainTab.calls.icon, value: MainTab.calls) {
-                CallsListScreen(
-                    viewModel: callsListViewModel,
-                    isActive: selectedTab == .calls
-                )
+                screen(for: .calls)
             }
-            .badge(Int(clamping: callsListViewModel.totalUnseenMissedCount))
+            .badge(Int(clamping: calls.totalUnseenMissedCount))
 
             Tab(MainTab.chats.title, systemImage: MainTab.chats.icon, value: MainTab.chats) {
-                ChatsListScreen(
-                    viewModel: chatsListViewModel,
-                    onNewChat: {
-                        selectedTab = .contacts
-                    }
-                )
+                screen(for: .chats)
             }
-            .badge(Int(clamping: chatsListViewModel.totalUnreadCount))
+            .badge(Int(clamping: chats.totalUnreadCount))
 
             Tab(MainTab.settings.title, systemImage: MainTab.settings.icon, value: MainTab.settings) {
-                SettingsScreen(
-                    viewModel: settingsViewModel,
-                    presentation: .tab
-                )
+                screen(for: .settings)
             }
         }
         // Our accent, not the system's blue, on the selected tab and the badges' bar.
         .tint(SharedStyle.Colors.Elements.active)
-        // The list and the calls follow their events from the first draw
-        // on: both badges count while another tab is up.
-        .task {
-            await chatsListViewModel.activate()
+    }
+
+    @ViewBuilder
+    private func screen(for tab: MainTab) -> some View {
+        switch tab {
+        case .contacts:
+            ContactsListScreen(viewModel: contacts)
+
+        case .calls:
+            CallsListScreen(viewModel: calls, isActive: selectedTab == .calls)
+
+        case .chats:
+            ChatsListScreen(viewModel: chats, onNewChat: { selectedTab = .contacts })
+
+        case .settings:
+            SettingsScreen(viewModel: settings, presentation: .tab)
         }
-        .task {
-            await callsListViewModel.activate()
-        }
-        .task(id: selectedTab) {
-            if selectedTab == .contacts {
-                await contactsViewModel.activate()
-            }
-        }
-        .onChange(of: selectedTab) { old, _ in
-            if old == .contacts {
-                contactsViewModel.deactivate()
-            }
-        }
-        // The messages opened again after a stay away, the screens kept:
-        // the lists read again what came meanwhile.
-        .onReceive(NotificationCenter.default.publisher(for: .appMessagesReopened)) { _ in
-            Task {
-                await chatsListViewModel.refresh()
-            }
-            Task {
-                await callsListViewModel.refresh()
-            }
-            if selectedTab == .contacts {
-                Task {
-                    await contactsViewModel.refresh()
+    }
+}
+
+/// The wide window's rail, as Telegram for macOS has it: the chat folders
+/// with their unread counts, then the contacts and the calls, the settings
+/// at the foot.
+struct MainRail: View {
+    @Binding var selectedTab: MainTab
+    @ObservedObject var chats: ChatsListViewModel
+    @ObservedObject var calls: CallsListViewModel
+
+    var body: some View {
+        VStack(spacing: SharedStyle.Spacing.small) {
+            ForEach(chats.folders) { folder in
+                item(
+                    title: folder.title,
+                    icon: Self.icon(of: folder),
+                    badge: chats.folderUnreadCounts[folder.id] ?? 0,
+                    isSelected: selectedTab == .chats && chats.activeFolderID == folder.id
+                ) {
+                    selectedTab = .chats
+                    chats.selectFolder(folder.id)
                 }
             }
+            item(tab: .contacts)
+            item(tab: .calls, badge: Int(clamping: calls.totalUnseenMissedCount))
+            Spacer(minLength: 0)
+            item(tab: .settings)
         }
-        .onReceive(appEnv.$accountsRevision.removeDuplicates().dropFirst()) { _ in
-            Task {
-                await chatsListViewModel.accountsDidChange()
+        .padding(.vertical, SharedStyle.Padding.default)
+        .padding(.horizontal, SharedStyle.Spacing.small)
+        .frame(maxHeight: .infinity)
+        .background(SharedStyle.Colors.Background.light)
+    }
+
+    private func item(tab: MainTab, badge: Int = 0) -> some View {
+        item(title: tab.title, icon: tab.icon, badge: badge, isSelected: selectedTab == tab) {
+            selectedTab = tab
+        }
+    }
+
+    private func item(title: String, icon: String, badge: Int, isSelected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 4) {
+                Image(systemName: icon)
+                    .font(.system(size: 20))
+                    .frame(height: 26)
+                    .overlay(alignment: .topTrailing) {
+                        if badge > 0 {
+                            SharedUnreadBadge(count: UInt64(badge))
+                                .offset(x: 12, y: -6)
+                        }
+                    }
+                Text(title)
+                    .font(SharedStyle.Fonts.sub1)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
-            Task {
-                await contactsViewModel.accountsDidChange()
+            .foregroundStyle(isSelected ? SharedStyle.Colors.Elements.active : SharedStyle.Colors.Text.sub)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, SharedStyle.Spacing.small)
+            .background {
+                if isSelected {
+                    RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default)
+                        .fill(SharedStyle.Colors.Elements.active.opacity(0.12))
+                }
             }
-            Task {
-                await callsListViewModel.accountsDidChange()
-            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private static func icon(of folder: ChatListFolder) -> String {
+        switch folder.id {
+        case ChatListFolder.allID: return "bubble.left.and.bubble.right"
+        case ChatListFolder.unreadID: return "text.bubble"
+        case ChatListFolder.groupsID: return "person.2"
+        default: return "folder"
         }
     }
 }

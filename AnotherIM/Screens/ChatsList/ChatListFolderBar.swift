@@ -52,7 +52,7 @@ struct ChatListFolderBar: View {
             .padding(.vertical, 7)
             .background {
                 Capsule()
-                    .fill(isActive ? AnyShapeStyle(SharedStyle.Colors.Elements.active) : AnyShapeStyle(.fill.tertiary))
+                    .fill(isActive ? AnyShapeStyle(SharedStyle.Colors.Elements.activeFill) : AnyShapeStyle(.fill.tertiary))
             }
             .contentShape(Capsule())
         }

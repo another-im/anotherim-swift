@@ -12,6 +12,10 @@ import UIKit
 /// button, the older-page pill, and the sheets (reactions, forward).
 struct ChatScreen: View {
     @Environment(\.router) private var router
+    @Environment(\.chatPane) private var chatPane
+    @Environment(\.isChatPaneRoot) private var isChatPaneRoot
+    @Environment(\.isWideWindow) private var isWideWindow
+    @Environment(\.infoPaneFits) private var infoPaneFits
     @EnvironmentObject private var env: AppEnvironment
     @StateObject private var viewModel: ChatViewModel
     @FocusState private var isInputFocused: Bool
@@ -182,7 +186,7 @@ private extension ChatScreen {
                 viewModel.room?.toast = nil
             }
             .onChange(of: viewModel.room?.didForget) { _, forgot in
-                if forgot == true { router.dismissScreen() }
+                if forgot == true { close() }
             }
             .sheet(isPresented: captchaBinding) {
                 if let room = viewModel.room, let challenge = room.captcha {
@@ -362,7 +366,7 @@ private extension ChatScreen {
                 }
             )
             // A cell's hosting configuration starts from an environment of its own.
-            .environment(\.chatCardActions, .chat(router: router, env: env, owner: viewModel.owner))
+            .environment(\.chatCardActions, .chat(router: router, chatPane: chatPane, env: env, owner: viewModel.owner))
 
         case .unreadableRun(let run):
             ChatScreenRowViewUnreadableRun(run: run)
@@ -518,14 +522,33 @@ private extension ChatScreen {
                 .accessibilityLabel(String(localized: .contactInfoActionVideoCall))
             }
 
-            Menu {
-                headerMenu
-            } label: {
-                SharedAvatarView(
-                    iconType: env.avatars.iconType(for: viewModel.peer, account: viewModel.owner),
-                    iconSize: .medium,
-                    letterSource: viewModel.isSelfChat ? nil : viewModel.title
-                )
+            if isWideWindow {
+                // Telegram for macOS's header: the info panel's switch and a
+                // menu, no picture.
+                SharedTopBarButton(image: Image(systemName: "sidebar.right")) {
+                    showConversationInfo()
+                }
+                .accessibilityLabel(String(localized: "Chat.info.toggle", defaultValue: "Info"))
+                Menu {
+                    headerMenu
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(SharedStyle.Fonts.icon)
+                        .foregroundStyle(SharedStyle.Colors.Elements.active)
+                        .frame(width: SharedStyle.TopBar.actionsHeight, height: SharedStyle.TopBar.actionsHeight)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel(String(localized: "Chat.menu", defaultValue: "More"))
+            } else {
+                Menu {
+                    headerMenu
+                } label: {
+                    SharedAvatarView(
+                        iconType: env.avatars.iconType(for: viewModel.peer, account: viewModel.owner),
+                        iconSize: .medium,
+                        letterSource: viewModel.isSelfChat ? nil : viewModel.title
+                    )
+                }
             }
         }
     }
@@ -803,6 +826,15 @@ private extension ChatScreen {
         viewModel.selection.isActive
     }
 
+    /// Back off the chat: its pane emptied when it is the pane's, else popped.
+    func close() {
+        if isChatPaneRoot {
+            chatPane?.close()
+        } else {
+            router.dismissScreen()
+        }
+    }
+
     /// The title opens the chat's info, except in selection mode.
     var headerTitleAction: (() -> Void)? {
         if isSelecting { return nil }
@@ -813,7 +845,8 @@ private extension ChatScreen {
         isSelecting ? nil : viewModel.room?.subtitle ?? viewModel.subtitle
     }
 
-    /// Back, or in selection mode the cross that ends it.
+    /// Back (none at the root of the wide window's pane), or in selection
+    /// mode the cross that ends it.
     @ViewBuilder
     var headerLeading: some View {
         if isSelecting {
@@ -822,7 +855,7 @@ private extension ChatScreen {
             }
             .accessibilityLabel(String(localized: "Chat.selection.clear", defaultValue: "Clear selection"))
             .accessibilityIdentifier("chat.selection.clear")
-        } else {
+        } else if !isChatPaneRoot {
             SharedTopBarButton(
                 image: Image(systemName: "chevron.left"),
                 action: {
@@ -872,32 +905,17 @@ private extension ChatScreen {
 
 // MARK: - Navigation and confirmations
 private extension ChatScreen {
+    /// The chat's info: the wide window's panel opened or shut where it
+    /// fits beside the chat, else the page pushed over the chat.
     func showConversationInfo() {
         isInputFocused = false
-
-        if let room = viewModel.room {
-            router.showScreen(.push) { _ in
-                RoomInfoScreen(room: room, onMention: mention)
-            }
+        if isChatPaneRoot, infoPaneFits, let chatPane {
+            chatPane.toggleInfo()
             return
         }
-
-        if viewModel.isSelfChat {
-            guard let account = env.accounts.first(where: { $0.bareJID == viewModel.owner }) else { return }
-            router.showScreen(.push) { _ in
-                AccountSettingsScreen(
-                    viewModel: AccountSettingsViewModel(appEnv: env, account: account)
-                )
-            }
-            return
-        }
-
-        router.showScreen(.push) { _ in
-            ContactInfoScreen(viewModel: .init(
-                appEnv: env,
-                owner: viewModel.owner,
-                peerJID: viewModel.peer
-            ))
+        if viewModel.isSelfChat, !env.accounts.contains(where: { $0.bareJID == viewModel.owner }) { return }
+        router.showScreen(.push) { [viewModel, env] _ in
+            ChatInfoPage(chat: viewModel, env: env, onMention: mention)
         }
     }
 

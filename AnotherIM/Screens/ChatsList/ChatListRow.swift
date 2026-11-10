@@ -9,6 +9,7 @@ import SwiftUI
 struct ChatListRow: View {
     @EnvironmentObject private var env: AppEnvironment
     @Environment(\.router) private var router
+    @Environment(\.chatPane) private var chatPane
     @ObservedObject var avatars: AvatarService
 
     let item: ChatListItem
@@ -90,7 +91,7 @@ struct ChatListRow: View {
                     if entry.isRoom {
                         Image(systemName: "person.2.fill")
                             .font(SharedStyle.Fonts.sub1)
-                            .foregroundStyle(SharedStyle.Colors.Text.sub)
+                            .foregroundStyle(subColor)
                             .accessibilityLabel(String(localized: "ChatsList.group", defaultValue: "Group"))
                     }
 
@@ -101,7 +102,7 @@ struct ChatListRow: View {
                     if let date = entry.lastActivityDate {
                         Text(date.chatListDateString())
                             .font(SharedStyle.Fonts.body4)
-                            .foregroundStyle(hasUnread && !isMuted ? SharedStyle.Colors.Elements.active : SharedStyle.Colors.Text.sub)
+                            .foregroundStyle(isOpenInPane ? subColor : hasUnread && !isMuted ? SharedStyle.Colors.Elements.active : SharedStyle.Colors.Text.sub)
                     }
                 }
 
@@ -158,14 +159,14 @@ struct ChatListRow: View {
             if isBlocked {
                 Image(systemName: "hand.raised.fill")
                     .font(SharedStyle.Fonts.body4)
-                    .foregroundStyle(SharedStyle.Colors.Text.sub)
+                    .foregroundStyle(subColor)
                     .accessibilityLabel(String(localized: "Chat.status.blocked"))
             }
 
             if isMuted {
                 Image(systemName: "bell.slash.fill")
                     .font(SharedStyle.Fonts.body4)
-                    .foregroundStyle(SharedStyle.Colors.Text.sub)
+                    .foregroundStyle(subColor)
                     .accessibilityLabel(String(localized: "ChatsList.muted", defaultValue: "Muted"))
             }
 
@@ -174,7 +175,7 @@ struct ChatListRow: View {
                     .font(.system(size: 11, weight: .bold))
                     .foregroundStyle(Color.white)
                     .frame(width: 20, height: 20)
-                    .background(SharedStyle.Colors.Elements.active, in: Circle())
+                    .background(SharedStyle.Colors.Elements.activeFill, in: Circle())
                     .opacity(isMuted ? 0.45 : 1)
                     .accessibilityLabel(String(localized: "ChatsList.mentioned", defaultValue: "Mentioned"))
             }
@@ -193,7 +194,7 @@ struct ChatListRow: View {
                 Image(systemName: "pin.fill")
                     .font(SharedStyle.Fonts.body4)
                     .rotationEffect(.degrees(45))
-                    .foregroundStyle(SharedStyle.Colors.Text.sub)
+                    .foregroundStyle(subColor)
                     .accessibilityLabel(String(localized: "ChatsList.pinned", defaultValue: "Pinned"))
             }
         }
@@ -205,7 +206,7 @@ struct ChatListRow: View {
         HStack(alignment: .firstTextBaseline, spacing: SharedStyle.Spacing.small) {
             encryptionStatusView
             Text(previewText)
-                .foregroundStyle(SharedStyle.Colors.Text.sub)
+                .foregroundStyle(subColor)
                 .font(SharedStyle.Fonts.body3)
                 .lineLimit(2, reservesSpace: false)
         }
@@ -213,16 +214,6 @@ struct ChatListRow: View {
 
     private var hasUnread: Bool {
         entry.unread > 0 || entry.markedUnread
-    }
-
-    /// A pinned chat's faint tint of the accent; the list's ground otherwise.
-    private var rowBackground: some View {
-        ZStack {
-            SharedStyle.Colors.Background.light
-            if entry.pinned > 0 {
-                SharedStyle.Colors.Elements.active.opacity(0.06)
-            }
-        }
     }
 
     @ViewBuilder private var menuContent: some View {
@@ -300,7 +291,7 @@ struct ChatListRow: View {
         if let last = entry.lastMessage, !last.retracted, last.call == nil, !last.isEncrypted {
             Image(systemName: "lock.open")
                 .font(SharedStyle.Fonts.body4)
-                .foregroundStyle(SharedStyle.Colors.Elements.inactive)
+                .foregroundStyle(isOpenInPane ? subColor : SharedStyle.Colors.Elements.inactive)
                 .accessibilityLabel(String(localized: .chatsListStatusEncryptionPlaintext))
         }
     }
@@ -311,7 +302,7 @@ struct ChatListRow: View {
             Text(String(localized: "ChatsList.draft", defaultValue: "Draft:"))
                 .foregroundStyle(SharedStyle.Colors.Status.red)
             Text(firstDraftLine)
-                .foregroundStyle(SharedStyle.Colors.Text.sub)
+                .foregroundStyle(subColor)
         }
         .font(SharedStyle.Fonts.body3)
         .lineLimit(2)
@@ -329,6 +320,7 @@ struct ChatListRow: View {
     /// A room's join state on its name, as web colours it: refused red,
     /// cut off orange, not (yet) in grey.
     private var nameColor: Color {
+        if isOpenInPane { return .white }
         guard entry.isRoom else { return SharedStyle.Colors.Text.main }
         switch entry.roomState {
         case "error": return SharedStyle.Colors.Status.red
@@ -362,15 +354,42 @@ struct ChatListRow: View {
 
     private func openChat() {
         guard let peer = item.peer else { return }
-        router.showScreen(.push) { _ in
-            ChatScreen(viewModel: ChatViewModel(
-                appEnv: env,
-                owner: item.owner,
-                peer: peer,
-                entry: entry,
-                displayName: displayName
-            ))
+        router.showChat(in: chatPane, ChatViewModel(
+            appEnv: env,
+            owner: item.owner,
+            peer: peer,
+            entry: entry,
+            displayName: displayName
+        ))
+    }
+}
+
+// MARK: - The open chat's mark
+private extension ChatListRow {
+    /// A pinned chat's faint tint of the accent; the chat open in the wide
+    /// window's pane filled with it, white on it, as Telegram for macOS
+    /// marks the open chat; the list's ground otherwise.
+    var rowBackground: some View {
+        ZStack {
+            SharedStyle.Colors.Background.light
+            if isOpenInPane {
+                RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default)
+                    .fill(SharedStyle.Colors.Elements.activeFill)
+                    .padding(.horizontal, SharedStyle.Spacing.small)
+            } else if entry.pinned > 0 {
+                SharedStyle.Colors.Elements.active.opacity(0.06)
+            }
         }
+    }
+
+    /// The secondary text: grey, or white over the open chat's fill.
+    var subColor: Color {
+        isOpenInPane ? .white.opacity(0.8) : SharedStyle.Colors.Text.sub
+    }
+
+    var isOpenInPane: Bool {
+        guard let chatPane, let peer = item.peer else { return false }
+        return chatPane.isShowing(owner: item.owner, peer: peer)
     }
 }
 

@@ -9,6 +9,7 @@ import UIKit
 /// opens the keys), the mic while the field is empty (VoiceRecorder.swift),
 /// and Send's menu: without sound, or scheduled (ScheduleMessageSheet.swift).
 struct ChatScreenInputBox: View {
+    @Environment(\.isWideWindow) private var isWideWindow
     @FocusState.Binding var isFocused: Bool
     /// The chat's draft (NOTIFY.md §3); edits go through the view model's `setDraftText`.
     @Binding var text: String
@@ -159,7 +160,8 @@ private extension ChatScreenInputBox {
                 .accessibilityLabel(.globalCancel)
             } else {
                 TextInputActionButton(
-                    iconName: "plus",
+                    // Telegram for macOS's paperclip in the wide window.
+                    iconName: isWideWindow ? "paperclip" : "plus",
                     foregroundStyle: canOpenAttachmentPicker
                         ? SharedStyle.Colors.Elements.active
                         : SharedStyle.Colors.Elements.inactive,
@@ -181,6 +183,14 @@ private extension ChatScreenInputBox {
             .foregroundStyle(SharedStyle.Colors.Text.main)
             .tint(SharedStyle.Colors.Shape.black)
             .focused($isFocused)
+            // A hardware keyboard (a Mac, an iPad's) sends on Return, as
+            // anotherim-js does, Shift-Return breaking the line; the
+            // on-screen keyboard's Return makes no key press and breaks it.
+            .onKeyPress(.return, phases: .down) { press in
+                guard !press.modifiers.contains(.shift) else { return .ignored }
+                sendMessage()
+                return .handled
+            }
             .lineLimit(1 ... 10)
             .padding(.horizontal, SharedStyle.Padding.medium)
             .padding(.vertical, SharedStyle.Padding.small)

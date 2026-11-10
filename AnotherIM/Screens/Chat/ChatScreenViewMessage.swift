@@ -270,9 +270,10 @@ private extension ChatScreenViewMessage {
                 }
             }
             if !message.body.isEmpty {
-                Text(message.mentions.isEmpty ? AttributedString(message.body) : MentionText.attributed(message.body, mentions: message.mentions, tint: SharedStyle.Colors.Elements.active))
+                // Our own bubble is the accent in Night: a mention on it in the bubble's words' colour.
+                Text(message.mentions.isEmpty ? AttributedString(message.body) : MentionText.attributed(message.body, mentions: message.mentions, tint: isOwn ? metaColor : SharedStyle.Colors.Elements.active))
                     .font(SharedStyle.Fonts.body2)
-                    .foregroundStyle(SharedStyle.Colors.Text.main)
+                    .foregroundStyle(metaColor)
                     .multilineTextAlignment(.leading)
                     .lineLimit(nil)
                     .textSelection(.enabled)

@@ -3,6 +3,7 @@ import SwiftUI
 
 struct ContactsListScreen: View {
     @Environment(\.router) private var router
+    @Environment(\.chatPane) private var chatPane
     @EnvironmentObject private var env: AppEnvironment
     @ObservedObject private var viewModel: ContactsListViewModel
     @State private var showsInvite = false
@@ -299,13 +300,11 @@ struct ContactsListScreen: View {
     }
 
     private func openSelfChat(owner: BareJID) {
-        router.showScreen(.push) { _ in
-            ChatScreen(viewModel: .init(
-                appEnv: env,
-                owner: owner,
-                peer: owner
-            ))
-        }
+        router.showChat(in: chatPane, .init(
+            appEnv: env,
+            owner: owner,
+            peer: owner
+        ))
     }
 
     private var emptyContactsView: some View {

@@ -4,6 +4,8 @@ import SwiftUI
 struct ChatsListScreen: View {
     @EnvironmentObject private var env: AppEnvironment
     @Environment(\.router) private var router
+    @Environment(\.chatPane) private var chatPane
+    @Environment(\.isWideWindow) private var isWideWindow
     @ObservedObject private var viewModel: ChatsListViewModel
     private let onNewChat: () -> Void
     @State private var showsNewGroup = false
@@ -18,6 +20,30 @@ struct ChatsListScreen: View {
     }
 
     var body: some View {
+        Group {
+            if isWideWindow {
+                wideList
+            } else {
+                phoneList
+            }
+        }
+        .background(SharedStyle.Colors.Background.light)
+        .sheet(isPresented: $showsNewGroup) {
+            NewGroupSheet(onCreated: openRoom)
+                .environmentObject(env)
+        }
+        .sheet(isPresented: $showsJoinGroup) {
+            JoinRoomSheet(onJoined: openRoom)
+                .environmentObject(env)
+        }
+        .sheet(isPresented: $showsInvite) {
+            InviteContactSheet(env: env)
+        }
+    }
+
+    /// The phone's list: the search revealed by pulling it down, the title
+    /// over it with the folders under.
+    private var phoneList: some View {
         SharedRevealScrollView(
             revealHeight: SharedStyle.SearchBar.height,
             canKeepRevealPresented: {
@@ -27,32 +53,10 @@ struct ChatsListScreen: View {
                 SharedSearchBar(text: $viewModel.searchString)
             },
             content: {
-                if !viewModel.hasLoaded {
-                    ProgressView()
-                        .containerRelativeFrame([.horizontal, .vertical])
-                } else if viewModel.loadError != nil, !viewModel.hasAnyChats {
-                    errorView
-                } else if !viewModel.hasVisibleRows, viewModel.messageHits.isEmpty {
-                    if !viewModel.searchString.isEmpty {
-                        emptySearchResultsView
-                    } else if viewModel.isFolderPending {
-                        ProgressView()
-                            .containerRelativeFrame([.horizontal, .vertical])
-                    } else if viewModel.hasAnyChats {
-                        emptyFolderView
-                    } else {
-                        emptyChatsView
-                    }
-                } else {
-                    chatsView
-                }
+                listContent
             }
         )
-        .onScrollPhaseChange { _, phase in
-            // Scrolling the list shuts an open row.
-            guard swipedRow != nil, phase == .tracking || phase == .interacting else { return }
-            withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) { swipedRow = nil }
-        }
+        .onScrollPhaseChange(closeSwipeOnScroll)
         .refreshable {
             await viewModel.refresh()
         }
@@ -60,30 +64,7 @@ struct ChatsListScreen: View {
             title: String(localized: .chatsListTitle),
             subtitle: topBarSubtitle,
             trailing: {
-                Menu {
-                    Button(String(localized: .chatsListNewChat), systemImage: "person", action: onNewChat)
-                    Button(String(localized: "Rooms.new.title", defaultValue: "New group"), systemImage: "person.3") {
-                        showsNewGroup = true
-                    }
-                    Button(String(localized: "Rooms.join.title", defaultValue: "Join a group"), systemImage: "rectangle.portrait.and.arrow.forward") {
-                        showsJoinGroup = true
-                    }
-                    Button(String(localized: "Invite.menu", defaultValue: "Invite a contact…"), systemImage: "qrcode") {
-                        showsInvite = true
-                    }
-                } label: {
-                    Image(systemName: "square.and.pencil")
-                        .font(SharedStyle.Fonts.icon)
-                        .symbolRenderingMode(.hierarchical)
-                        .foregroundStyle(SharedStyle.Colors.Elements.active)
-                        .frame(width: SharedStyle.TopBar.actionsHeight, height: SharedStyle.TopBar.actionsHeight)
-                        .background {
-                            Circle()
-                                .fill(SharedStyle.Colors.Background.light)
-                                .shadow(color: .black.opacity(0.08), radius: 10, x: 0, y: 4)
-                        }
-                }
-                .accessibilityLabel(String(localized: .chatsListNewChat))
+                newChatMenu
             },
             expandable: { _ in
                 // The folders while there is a list to sort and no search over it.
@@ -100,31 +81,17 @@ struct ChatsListScreen: View {
                 }
             }
         )
-        .background(SharedStyle.Colors.Background.light)
-        .sheet(isPresented: $showsNewGroup) {
-            NewGroupSheet(onCreated: openRoom)
-                .environmentObject(env)
-        }
-        .sheet(isPresented: $showsJoinGroup) {
-            JoinRoomSheet(onJoined: openRoom)
-                .environmentObject(env)
-        }
-        .sheet(isPresented: $showsInvite) {
-            InviteContactSheet(env: env)
-        }
     }
 
     /// A room just made or joined: straight into its chat.
     private func openRoom(owner: BareJID, room: BareJID) {
-        router.showScreen(.push) { _ in
-            ChatScreen(viewModel: ChatViewModel(
-                appEnv: env,
-                owner: owner,
-                peer: room,
-                entry: viewModel.entry(owner: owner, jid: RoomAddress.chat(room.rawValue)),
-                isRoom: true
-            ))
-        }
+        router.showChat(in: chatPane, ChatViewModel(
+            appEnv: env,
+            owner: owner,
+            peer: room,
+            entry: viewModel.entry(owner: owner, jid: RoomAddress.chat(room.rawValue)),
+            isRoom: true
+        ))
     }
 
     private var topBarSubtitle: String? {
@@ -207,9 +174,7 @@ struct ChatsListScreen: View {
         guard let peer = try? BareJID(ChatEntry.stripJoin(hit.chatJID)) else { return }
         let chat = ChatViewModel(appEnv: env, owner: hit.owner, peer: peer, entry: entry, displayName: name, isRoom: isRoom)
         chat.landingTimestamp = hit.message.timestamp
-        router.showScreen(.push) { _ in
-            ChatScreen(viewModel: chat)
-        }
+        router.showChat(in: chatPane, chat)
     }
 
     /// The row's close, from its menu or its swipe (web's `closeEntry`):
@@ -322,5 +287,94 @@ struct ChatsListScreen: View {
             .buttonStyle(.borderedProminent)
         }
         .containerRelativeFrame([.horizontal, .vertical])
+    }
+}
+
+// MARK: - The wide window's list, and what both lists share
+private extension ChatsListScreen {
+    /// The wide window's list, as Telegram for macOS has it: the search
+    /// field always over it beside the new-chat button, no title, the
+    /// folders in the rail (`MainRail`).
+    var wideList: some View {
+        ScrollView {
+            listContent
+        }
+        .onScrollPhaseChange(closeSwipeOnScroll)
+        .toolbar(.hidden, for: .navigationBar)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            VStack(spacing: 0) {
+                HStack(spacing: SharedStyle.Spacing.small) {
+                    SharedSearchBar(text: $viewModel.searchString)
+                    newChatMenu
+                }
+                .padding(.leading, SharedStyle.Padding.default)
+                .padding(.trailing, SharedStyle.Spacing.small)
+                if let subtitle = topBarSubtitle {
+                    Text(subtitle)
+                        .font(SharedStyle.Fonts.sub1)
+                        .foregroundStyle(SharedStyle.Colors.Text.sub)
+                        .padding(.bottom, SharedStyle.Spacing.small)
+                }
+            }
+            .background(SharedStyle.Colors.Background.light)
+        }
+    }
+
+    @ViewBuilder var listContent: some View {
+        if !viewModel.hasLoaded {
+            ProgressView()
+                .containerRelativeFrame([.horizontal, .vertical])
+        } else if viewModel.loadError != nil, !viewModel.hasAnyChats {
+            errorView
+        } else if !viewModel.hasVisibleRows, viewModel.messageHits.isEmpty {
+            if !viewModel.searchString.isEmpty {
+                emptySearchResultsView
+            } else if viewModel.isFolderPending {
+                ProgressView()
+                    .containerRelativeFrame([.horizontal, .vertical])
+            } else if viewModel.hasAnyChats {
+                emptyFolderView
+            } else {
+                emptyChatsView
+            }
+        } else {
+            chatsView
+        }
+    }
+
+    /// Scrolling the list shuts an open row.
+    func closeSwipeOnScroll(_: ScrollPhase, _ phase: ScrollPhase) {
+        guard swipedRow != nil, phase == .tracking || phase == .interacting else { return }
+        withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) { swipedRow = nil }
+    }
+
+    var newChatMenu: some View {
+        Menu {
+            Button(String(localized: .chatsListNewChat), systemImage: "person", action: onNewChat)
+            Button(String(localized: "Rooms.new.title", defaultValue: "New group"), systemImage: "person.3") {
+                showsNewGroup = true
+            }
+            Button(String(localized: "Rooms.join.title", defaultValue: "Join a group"), systemImage: "rectangle.portrait.and.arrow.forward") {
+                showsJoinGroup = true
+            }
+            Button(String(localized: "Invite.menu", defaultValue: "Invite a contact…"), systemImage: "qrcode") {
+                showsInvite = true
+            }
+        } label: {
+            Image(systemName: "square.and.pencil")
+                .font(SharedStyle.Fonts.icon)
+                .symbolRenderingMode(.hierarchical)
+                .foregroundStyle(SharedStyle.Colors.Elements.active)
+                .frame(width: SharedStyle.TopBar.actionsHeight, height: SharedStyle.TopBar.actionsHeight)
+                .background {
+                    // A bare glyph in the wide window, as its other buttons.
+                    if !isWideWindow {
+                        Circle()
+                            .fill(SharedStyle.Colors.Background.light)
+                            .shadow(color: .black.opacity(0.08), radius: 10, x: 0, y: 4)
+                    }
+                }
+        }
+        .accessibilityLabel(String(localized: .chatsListNewChat))
     }
 }

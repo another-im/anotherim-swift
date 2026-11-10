@@ -18,15 +18,14 @@ struct ChatCardActions {
         UIPasteboard.general.setPrivateString(text)
     }
 
-    /// The chat screen's: a chat pushed over it, Add contact as the
-    /// Contacts tab presents it, a toast for what was copied.
+    /// The chat screen's: a chat pushed over it (or put in the wide
+    /// window's pane), Add contact as the Contacts tab presents it, a toast
+    /// for what was copied.
     @MainActor
-    static func chat(router: AnyRouter, env: AppEnvironment, owner: BareJID) -> ChatCardActions {
+    static func chat(router: AnyRouter, chatPane: ChatPane?, env: AppEnvironment, owner: BareJID) -> ChatCardActions {
         ChatCardActions(
             openChat: { jid in
-                router.showScreen(.push) { _ in
-                    ChatScreen(viewModel: ChatViewModel(appEnv: env, owner: owner, peer: jid))
-                }
+                router.showChat(in: chatPane, ChatViewModel(appEnv: env, owner: owner, peer: jid))
             },
             addContact: { address, name in
                 let model = AddContactViewModel(appEnv: env)
@@ -35,9 +34,7 @@ struct ChatCardActions {
                 model.contactName = name
                 router.showScreen(.fullScreenCover) { _ in
                     AddContactScreen(viewModel: model) { selfChat in
-                        router.showScreen(.push) { _ in
-                            ChatScreen(viewModel: ChatViewModel(appEnv: env, owner: selfChat, peer: selfChat))
-                        }
+                        router.showChat(in: chatPane, ChatViewModel(appEnv: env, owner: selfChat, peer: selfChat))
                     }
                 }
             },

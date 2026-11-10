@@ -12,6 +12,8 @@ import UIKit
 /// history, stop sharing, block, remove) are under More.
 struct ContactInfoScreen: View {
     @Environment(\.router) private var router
+    @Environment(\.isInfoPanelRoot) private var isInfoPanelRoot
+    @Environment(\.chatPane) private var chatPane
     @EnvironmentObject private var env: AppEnvironment
     @EnvironmentObject private var avatars: AvatarService
     @StateObject private var viewModel: ContactInfoViewModel
@@ -41,12 +43,10 @@ struct ContactInfoScreen: View {
         .sharedTopBar(
             title: String(localized: .contactInfoTitle),
             leading: {
-                SharedTopBarButton(
-                    image: Image(systemName: "chevron.left"),
-                    action: {
-                        router.dismissScreen()
-                    }
-                )
+                InfoPageBackButton()
+            },
+            trailing: {
+                InfoPanelCloseButton()
             }
         )
         .task {
@@ -62,7 +62,7 @@ struct ContactInfoScreen: View {
         }
         .onChange(of: viewModel.didRemoveContact) { _, didRemove in
             guard didRemove else { return }
-            router.dismissScreen()
+            if isInfoPanelRoot { chatPane?.closeInfo() } else { router.dismissScreen() }
         }
         .sheet(isPresented: $showsQRCode) {
             ContactAddressQRSheet(name: viewModel.displayName, jid: viewModel.peerJID.rawValue)
@@ -428,14 +428,12 @@ private extension ContactInfoScreen {
     }
 
     func openChat() {
-        router.showScreen(.push) { _ in
-            ChatScreen(viewModel: .init(
-                appEnv: env,
-                owner: viewModel.owner,
-                peer: viewModel.peerJID,
-                displayName: viewModel.displayName
-            ))
-        }
+        router.showChat(in: chatPane, .init(
+            appEnv: env,
+            owner: viewModel.owner,
+            peer: viewModel.peerJID,
+            displayName: viewModel.displayName
+        ))
     }
 
     func showEncryption() {

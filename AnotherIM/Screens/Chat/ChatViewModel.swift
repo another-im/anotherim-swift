@@ -140,6 +140,10 @@ final class ChatViewModel: ObservableObject {
     private var vcardFetchRequested = false
     private var lifecycleObservers: [NSObjectProtocol] = []
     private var isActive = false
+    /// The screens showing the chat. The wide window's pane can hold two
+    /// for a moment, the one going and the one coming, and the going one's
+    /// stop may land after the coming one's start: only the last stops it.
+    private var screens = 0
     private var isVisible = false
     private var isAppActive = true
     private var isAtBottom = true
@@ -311,6 +315,7 @@ final class ChatViewModel: ObservableObject {
     // MARK: - Lifecycle
 
     func start() async {
+        screens += 1
         isActive = true
         isVisible = true
         guard eventsTask == nil else { return }
@@ -368,6 +373,8 @@ final class ChatViewModel: ObservableObject {
     /// The screen went away: the draft is published at once (NOTIFY.md §3),
     /// the pages in flight are cancelled, the composer's chat state closed.
     func stop() {
+        screens = max(screens - 1, 0)
+        guard screens == 0 else { return }
         room?.stop()
         pins.stop()
         selection.clear()

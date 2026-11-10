@@ -47,12 +47,10 @@ struct AccountSettingsScreen: View {
             title: String(localized: .settingsAccountTitle),
             subtitle: nil,
             leading: {
-                SharedTopBarButton(
-                    image: Image(systemName: "chevron.left"),
-                    action: {
-                        router.dismissScreen()
-                    }
-                )
+                InfoPageBackButton()
+            },
+            trailing: {
+                InfoPanelCloseButton()
             }
         )
         .task(id: env.accountsRevision) {

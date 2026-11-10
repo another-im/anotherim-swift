@@ -12,6 +12,7 @@ import UIKit
 /// card, the "…" (or a long press) their menu.
 struct RoomMembersScreen: View {
     @Environment(\.router) private var router
+    @Environment(\.chatPane) private var chatPane
     @EnvironmentObject private var env: AppEnvironment
     @ObservedObject var room: RoomViewModel
     /// "@nick" into the chat's field; `nil` where the page was not opened from the chat.
@@ -214,9 +215,7 @@ struct RoomMembersScreen: View {
     }
 
     private func openChat(_ jid: BareJID) {
-        router.showScreen(.push) { _ in
-            ChatScreen(viewModel: ChatViewModel(appEnv: env, owner: room.owner, peer: jid))
-        }
+        router.showChat(in: chatPane, ChatViewModel(appEnv: env, owner: room.owner, peer: jid))
     }
 }
 

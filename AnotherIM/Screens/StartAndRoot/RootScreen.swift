@@ -12,7 +12,8 @@ enum RootState: Equatable {
 }
 
 /// The root switch over `AppEnvironment.rootState`: the storage gate (PIN
-/// setup or unlock), the welcome card, the tabs. The certificate-approval
+/// setup or unlock), the welcome card, the tabs (and the chat beside them
+/// in a wide window, `MainScreen`). The certificate-approval
 /// sheet of the FFI app went with it (TACKY-MIGRATION.md §5, D3) and came
 /// back as the backend's: a certificate its TLS refused arrives as `account
 /// CertificateUntrusted` and is asked about here (CertificatePromptSheet,
@@ -83,11 +84,8 @@ struct RootScreen: View {
             }
 
         case .main:
-            RouterView { _ in
-                MainTabScreen(appEnv: env)
-                    .id(env.clientScopeRevision)
-                    .xmppLinks(.main)
-            }
+            MainScreen(appEnv: env)
+                .id(env.clientScopeRevision)
 
         case .failed(let reason):
             VStack(spacing: 16) {

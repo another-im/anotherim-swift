@@ -118,6 +118,20 @@ final class ChatWindowTests: XCTestCase {
         model.stop()
     }
 
+    func testTheChatStopsWithTheLastScreenShowingIt() async throws {
+        let first = row(base)
+        let (model, transport) = try await makeModel { _ in [first] }
+        await waitUntil { await MainActor.run { model.messages.count == 1 } }
+
+        // The wide window's pane, a chat swapped in: the coming screen starts
+        // it before the going one stops it.
+        await model.start()
+        model.stop()
+        transport.emit("message", "New", ["acc": "me@example.org", "jid": "ann@example.org", "message": row(base + hour)])
+        await waitUntil { await MainActor.run { model.messages.count == 2 } }
+        model.stop()
+    }
+
     func testAStatusRedrawsItsRowAlone() async throws {
         let all = (0 ..< 10).map { row(base + Int64($0) * hour, outgoing: true) }
         let (model, transport) = try await makeModel { _ in all }

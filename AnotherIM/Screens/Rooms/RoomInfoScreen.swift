@@ -51,9 +51,10 @@ struct RoomInfoScreen: View {
         .sharedTopBar(
             title: String(localized: "Rooms.info.title", defaultValue: "Group info"),
             leading: {
-                SharedTopBarButton(image: Image(systemName: "chevron.left")) {
-                    router.dismissScreen()
-                }
+                InfoPageBackButton()
+            },
+            trailing: {
+                InfoPanelCloseButton()
             }
         )
         .task {

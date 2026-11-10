@@ -81,6 +81,7 @@ private struct SharedTopBarModifier<Leading: View, Trailing: View, Expandable: V
 
 // MARK: - Top bar
 private struct SharedTopBarView<Leading: View, Trailing: View, Expandable: View>: View {
+    @Environment(\.isWideWindow) private var isWideWindow
     let title: String?
     let subtitle: String?
     let titleAction: (() -> Void)?
@@ -94,7 +95,7 @@ private struct SharedTopBarView<Leading: View, Trailing: View, Expandable: View>
 
     var body: some View {
         VStack(spacing: 0) {
-            SharedTopBarRowLayout(spacing: SharedStyle.Spacing.small) {
+            SharedTopBarRowLayout(spacing: SharedStyle.Spacing.small, titleLeads: isWideWindow) {
                 HStack(spacing: SharedStyle.Spacing.small) {
                     leading()
                 }
@@ -105,12 +106,12 @@ private struct SharedTopBarView<Leading: View, Trailing: View, Expandable: View>
                     trailing()
                 }
             }
-            .frame(height: SharedStyle.TopBar.height)
+            .frame(height: isWideWindow ? SharedStyle.TopBar.wideHeight : SharedStyle.TopBar.height)
             // A row of fixed height: its text stops growing at the largest
             // non-accessibility size, as the system's bars do.
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             .padding(.horizontal, SharedStyle.Padding.default)
-            .padding(.bottom, SharedStyle.TopBar.barHeight - SharedStyle.TopBar.height)
+            .padding(.bottom, isWideWindow ? 0 : SharedStyle.TopBar.barHeight - SharedStyle.TopBar.height)
 
             expandable($scrollGeometry)
         }
@@ -118,7 +119,8 @@ private struct SharedTopBarView<Leading: View, Trailing: View, Expandable: View>
             background.view.ignoresSafeArea(edges: .top)
         }
         .overlay(alignment: .bottom) {
-            if showSeparator {
+            // The wide window's panes are ruled off, as Telegram for macOS's are.
+            if showSeparator || isWideWindow {
                 Rectangle()
                     .fill(SharedStyle.Colors.Shape.separator)
                     .frame(height: 1)
@@ -127,10 +129,10 @@ private struct SharedTopBarView<Leading: View, Trailing: View, Expandable: View>
     }
 
     private var titleView: some View {
-        VStack(spacing: 0) {
+        VStack(alignment: isWideWindow ? .leading : .center, spacing: 0) {
             if let title {
                 Text(title)
-                    .font(SharedStyle.Fonts.title1)
+                    .font(isWideWindow ? SharedStyle.Fonts.title2semibold : SharedStyle.Fonts.title1)
                     .foregroundStyle(SharedStyle.Colors.Text.main)
                     .lineLimit(1)
                     .contentShape(Rectangle())
@@ -158,9 +160,11 @@ private struct SharedTopBarView<Leading: View, Trailing: View, Expandable: View>
 /// bar while it fits between the wider side and its mirror; a longer one
 /// (a chat's name beside three buttons) takes all the room between the two
 /// sides instead, as the system's navigation bar does, rather than being
-/// cut to a few letters.
+/// cut to a few letters. In the wide window the title always takes that
+/// room, from its leading edge, as Telegram for macOS sets a chat's name.
 private struct SharedTopBarRowLayout: Layout {
     let spacing: CGFloat
+    var titleLeads = false
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
         let height = subviews.map { $0.sizeThatFits(.unspecified).height }.max() ?? 0
@@ -186,7 +190,15 @@ private struct SharedTopBarRowLayout: Layout {
             anchor: .trailing,
             proposal: ProposedViewSize(width: trailingWidth, height: bounds.height)
         )
-        if wanted <= centredWidth {
+        if titleLeads {
+            let start = bounds.minX + leadingWidth + (leadingWidth > 0 ? spacing : 0)
+            let end = bounds.maxX - trailingWidth - (trailingWidth > 0 ? spacing : 0)
+            title.place(
+                at: CGPoint(x: start, y: bounds.midY),
+                anchor: .leading,
+                proposal: ProposedViewSize(width: max(0, end - start), height: bounds.height)
+            )
+        } else if wanted <= centredWidth {
             title.place(
                 at: CGPoint(x: bounds.midX, y: bounds.midY),
                 anchor: .center,
@@ -207,6 +219,7 @@ private struct SharedTopBarRowLayout: Layout {
 
 // MARK: - Top bar button
 struct SharedTopBarButton: View {
+    @Environment(\.isWideWindow) private var isWideWindow
     let image: Image
     let isEnabled: Bool
     let action: () -> Void
@@ -230,16 +243,18 @@ struct SharedTopBarButton: View {
                     height: SharedStyle.TopBar.actionsHeight
                 )
                 .background {
-                    Circle()
-                        .fill(SharedStyle.Colors.Background.light)
-                        .shadow(
-                            color: .black.opacity(0.08),
-                            radius: 10,
-                            x: 0,
-                            y: 4
-                        )
+                    // The wide window's buttons are bare glyphs, as a Mac's toolbar draws them.
+                    if !isWideWindow {
+                        Circle()
+                            .fill(SharedStyle.Colors.Background.light)
+                            .shadow(
+                                color: .black.opacity(0.08),
+                                radius: 10,
+                                x: 0,
+                                y: 4
+                            )
+                    }
                 }
-                .contentShape(Circle())
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)

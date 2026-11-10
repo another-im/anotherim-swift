@@ -234,7 +234,7 @@ private extension ChatAttachmentPicker {
                 .foregroundStyle(SharedStyle.Colors.Text.primaryButton)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, SharedStyle.Padding.medium)
-                .background(SharedStyle.Colors.Elements.active, in: RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default))
+                .background(SharedStyle.Colors.Elements.activeFill, in: RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default))
             }
             .buttonStyle(.plain)
             .disabled(isImporting)

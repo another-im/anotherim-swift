@@ -77,6 +77,26 @@ final class TackyAPITests: XCTestCase {
             ["id": "ios-2", "url": "https://up.example/g", "path": "/tmp/x", "acc": "ann@example.org", "auto": 1]
         )
 
+        // The autofetch rule judges the sender, and a sticker by the stickers' switch.
+        _ = try await api.httpDownload(
+            id: "ios-3", url: "https://up.example/s", path: "/tmp/s", maxBytes: 0, acc: "ann@example.org",
+            automatic: true, from: "bob@example.org", sticker: true
+        )
+        XCTAssertEqual(
+            transport.last("http", "download")?.args,
+            ["id": "ios-3", "url": "https://up.example/s", "path": "/tmp/s", "acc": "ann@example.org", "auto": 1,
+                "from": "bob@example.org", "sticker": 1]
+        )
+        // A fetch the reader asked for names neither.
+        _ = try await api.httpDownload(
+            id: "ios-4", url: "https://up.example/s", path: "/tmp/s", maxBytes: 0, acc: "ann@example.org",
+            automatic: false, from: "bob@example.org", sticker: true
+        )
+        XCTAssertEqual(
+            transport.last("http", "download")?.args,
+            ["id": "ios-4", "url": "https://up.example/s", "path": "/tmp/s", "acc": "ann@example.org"]
+        )
+
         await api.httpCancel("ios-2")
         let cancel = try XCTUnwrap(transport.last("http", "cancel"))
         XCTAssertNil(cancel.token)

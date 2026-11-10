@@ -62,6 +62,19 @@ final class AttachmentRoomSendTests: XCTestCase {
         }
     }
 
+    func testAnAutomaticFetchNamesWhoSharedTheFile() throws {
+        let account = try BareJID("ann@example.org")
+        let chat = try BareJID("bob@example.org")
+        let ours = TackyMessage(["timestamp": 1, "is_outgoing": true, "from_jid": "ann@example.org"])
+        let theirs = TackyMessage(["timestamp": 2, "is_outgoing": false, "from_jid": "bob@example.org"])
+        let occupant = TackyMessage(["timestamp": 3, "is_outgoing": false, "from_jid": "room@muc.example.org/carol"])
+        let unnamed = TackyMessage(["timestamp": 4, "is_outgoing": false])
+        XCTAssertEqual(AttachmentService.sender(of: ours, account: account, chat: chat), "ann@example.org")
+        XCTAssertEqual(AttachmentService.sender(of: theirs, account: account, chat: chat), "bob@example.org")
+        XCTAssertEqual(AttachmentService.sender(of: occupant, account: account, chat: chat), "room@muc.example.org/carol")
+        XCTAssertEqual(AttachmentService.sender(of: unnamed, account: account, chat: chat), "bob@example.org")
+    }
+
     func testAFileInARoomAsksForTheSlotAndSendsToTheRoomsChat() async throws {
         let fixture = try await makeWorkingService()
         let account = try BareJID("ann@example.org")

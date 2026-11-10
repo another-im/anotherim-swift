@@ -239,14 +239,15 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
     /// sends are exempt from the switch and the contact rule (the file is
     /// yours), everyone else's need the switch on and a roster entry; the
     /// size cap of the current network applies to all of them.
-    func autoFetchIfAllowed(_ message: TackyMessage, account: BareJID, chat _: BareJID, isContact: Bool) async {
+    func autoFetchIfAllowed(_ message: TackyMessage, account: BareJID, chat: BareJID, isContact: Bool) async {
         let attachments = message.attachments.filter(\.isFetchable)
         guard !attachments.isEmpty else { return }
         if !message.isOutgoing {
             guard policy.enabled, isContact else { return }
         }
+        let sender = Self.sender(of: message, account: account, chat: chat)
         for attachment in attachments {
-            _ = await startFetch(attachment, account: account, automatic: true)
+            _ = await startFetch(attachment, account: account, automatic: true, sender: sender)
         }
     }
 
@@ -268,7 +269,7 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
 
     /// The download in flight for the attachment, started here or earlier;
     /// `nil` when nothing needs doing or the policy says no.
-    private func startFetch(_ attachment: TackyAttachment, account: BareJID, automatic: Bool) async -> Task<Void, Never>? {
+    private func startFetch(_ attachment: TackyAttachment, account: BareJID, automatic: Bool, sender: String? = nil) async -> Task<Void, Never>? {
         guard attachment.isFetchable, let httpsURL = attachment.httpsURL else { return nil }
         guard !suspendedAccounts.contains(account) else { return nil }
         let key = Key(account: account, storeKey: AttachmentStore.key(for: attachment.url))
@@ -293,7 +294,7 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
         let id = UUID()
         publish(key, url: attachment.url, state: .loading(fraction: 0))
         let task = Task {
-            await self.performDownload(attachment, httpsURL: httpsURL, key: key, id: id, automatic: automatic, maximumByteCount: cap)
+            await self.performDownload(attachment, httpsURL: httpsURL, key: key, id: id, automatic: automatic, sender: sender, maximumByteCount: cap)
         }
         downloads[key] = Download(id: id, url: attachment.url, automatic: automatic, task: task)
         return task
@@ -305,6 +306,7 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
         key: Key,
         id: UUID,
         automatic: Bool,
+        sender: String?,
         maximumByteCount: Int64
     ) async {
         let url = attachment.url
@@ -323,7 +325,9 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
                 to: downloadURL,
                 maximumByteCount: maximumByteCount,
                 account: key.account,
-                automatic: automatic
+                automatic: automatic,
+                sender: sender,
+                isSticker: attachment.isSticker
             ) { [weak self] fraction in
                 Task { await self?.downloadProgressed(key, id: id, url: url, fraction: fraction) }
             }
@@ -656,17 +660,6 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
         // Keep our own copy, so the bubble is loaded the moment the row arrives.
         await keepSentCopy(plainURL: plainURL, picked: picked, shareURL: shareURL, account: key.account)
         return Uploaded(picked: picked, url: shareURL, thumb: thumb, hash: hash)
-    }
-
-    /// SHA-256 of a file, base64, read a MiB at a time.
-    private nonisolated static func sha256(fileAt url: URL) async throws -> String {
-        let handle = try FileHandle(forReadingFrom: url)
-        defer { try? handle.close() }
-        var hasher = SHA256()
-        while let chunk = try handle.read(upToCount: 1 << 20), !chunk.isEmpty {
-            hasher.update(data: chunk)
-        }
-        return Data(hasher.finalize()).base64EncodedString()
     }
 
     private func keepSentCopy(plainURL: URL, picked: PickedAttachment, shareURL: String, account: BareJID) async {

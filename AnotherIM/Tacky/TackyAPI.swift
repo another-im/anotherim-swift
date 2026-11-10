@@ -205,16 +205,21 @@ extension TackyAPI {
         path: String,
         maxBytes: Int64,
         acc: String?,
-        automatic: Bool
+        automatic: Bool,
+        from: String? = nil,
+        sticker: Bool = false
     ) async throws -> TackyTypes.HttpDownloadReply {
-        try await backend.call(
+        let automatic = automatic && acc != nil
+        return try await backend.call(
             TackyWire.Http.download(
                 id: id,
                 url: url,
                 acc: acc,
-                auto: automatic && acc != nil ? true : nil,
+                auto: automatic ? true : nil,
+                from: automatic ? from : nil,
                 maxBytes: maxBytes > 0 ? Int(maxBytes) : nil,
-                path: path
+                path: path,
+                sticker: automatic && sticker ? true : nil
             ),
             timeout: Self.transferTimeout
         )

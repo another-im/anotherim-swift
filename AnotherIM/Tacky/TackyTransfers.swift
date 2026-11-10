@@ -63,13 +63,17 @@ actor TackyTransfers {
     /// of 0 means no cap; a cap stops the transfer as soon as the announced
     /// length or the bytes written exceed it, with `.tooLarge`. `automatic`
     /// is a fetch the app decided on: the backend keeps it, redirects
-    /// included, to the account's domain unless the reader allowed any host.
+    /// included, to the account's domain unless the reader allowed any host;
+    /// `sender` is who shared the file, which the backend's rule needs then,
+    /// and a sticker is judged by the stickers' own switch.
     func download(
         from url: URL,
         to destinationURL: URL,
         maximumByteCount: Int64,
         account: BareJID,
         automatic: Bool,
+        sender: String? = nil,
+        isSticker: Bool = false,
         onProgress: @escaping @Sendable (Double) -> Void
     ) async throws {
         try? FileManager.default.removeItem(at: destinationURL)
@@ -80,7 +84,9 @@ actor TackyTransfers {
                 path: destinationURL.path,
                 maxBytes: maximumByteCount,
                 acc: account.rawValue,
-                automatic: automatic
+                automatic: automatic,
+                from: sender,
+                sticker: isSticker
             )
         }
         guard 200 ..< 300 ~= reply.status, !reply.path.isEmpty else {

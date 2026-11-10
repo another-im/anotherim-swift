@@ -1,0 +1,60 @@
+# another.im for iOS: Privacy Policy
+
+Last updated: 10 November 2026
+
+another.im is an XMPP messenger published by Narayana OÜ ("we"). This policy explains what the iOS app does with your data. In short: we run no accounts, no analytics and no ads, and we cannot read your messages.
+
+## Who holds your data
+
+another.im is a client for XMPP, an open and federated chat standard. You sign in to an XMPP server of your choice, which may be run by anyone (a provider, your organisation or yourself). **That server, not us, stores your account, contact list, and the messages and files it relays or archives**, under its own privacy policy. Please read your provider's policy.
+
+We do not run a central account system. We do not receive your password, contact list or messages.
+
+## What stays on your device
+
+The app keeps your accounts, messages, contacts, keys and downloaded files in an encrypted store on your iPhone. The store opens with your device passcode or Face ID / Touch ID. Uninstalling the app deletes it. A backup you export from the app is written where you choose to share it, and you can protect it with a passphrase.
+
+## End-to-end encryption
+
+One-to-one chats and groups that allow it are encrypted end to end with OMEMO. Their content can be read only on the devices of the people in the conversation, not by servers along the way and not by us. Messages you choose to send without encryption, and data your server needs to deliver messages (addresses, times, sizes), are visible to the servers involved.
+
+## Push notifications
+
+To wake the app when a message or call arrives, the app registers with our push service, push.another.im, which forwards a signal to Apple's Push Notification service (APNs).
+
+- **What we receive:** your account's address (JID), the device's APNs tokens, and a public key generated on your device.
+- **What a notification carries:** a short summary sealed to that key, which only your device can open. We cannot read it.
+- **Not received:** we do not receive your messages, contacts or password.
+- **Retention:** we keep the registration while push is on for your account. Turning notifications off for an account, signing out or removing the app ends it.
+
+Apple handles delivery under its own policy.
+
+## Calls
+
+Voice and video calls connect directly between devices where possible, using your server's relay (TURN) where available. When your server offers none, the app falls back to public STUN servers run by Google (stun.l.google.com) and Cloudflare (stun.cloudflare.com). Those servers see your IP address and nothing of the call's content. Call media is encrypted (DTLS-SRTP).
+
+## Optional features that contact other services
+
+- **Link previews:** when previews are on, the app fetches the title and image of a link you send, from the website you linked, and the website sees your IP address. You can turn previews off in Settings → Privacy.
+- **Sign-in via SSO:** this is used only if you choose it. The app then opens the sign-in broker (by default sso.gosplan.ee) in a system browser sheet, to create or sign in to an account at a provider.
+- **Files you send:** attachments go to your XMPP server's upload service and are encrypted when the chat is.
+
+## Permissions
+
+The app asks for the camera, the microphone, photos, local network and location only when you use the feature that needs them: sending photos and videos, calls, scanning a sign-in code, a direct call on your Wi-Fi, or sharing a location. What it takes is sent only to the people you choose.
+
+## Analytics, tracking and ads
+
+There are none. The app contains no analytics, crash-reporting or advertising SDKs and does not track you across apps or websites. Diagnostic logs exist only in development builds and leave your device only if you share them yourself.
+
+## Children
+
+The app is not directed at children under 13, and we do not knowingly collect their data.
+
+## Your rights
+
+Your account data lives with your XMPP provider. Ask them to access or delete it, or delete the account from the app where your server allows it. For the push registration described above, or any question about this policy, contact us at https://dev.another.im/another-im/anotherim-swift/issues. Under the GDPR you may also complain to the Estonian Data Protection Inspectorate (aki.ee).
+
+## Changes
+
+We will publish changes to this policy here and update the date above.

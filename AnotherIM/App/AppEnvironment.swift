@@ -272,6 +272,27 @@ extension AppEnvironment {
         calls?.setCallsFromUnknownEnabled(enabled)
         await runtime?.api.settingSet("calls_from_strangers", value: enabled ? "1" : "0")
     }
+
+    /// One of the switches libtacky's setting table holds (`PrivacySwitch`),
+    /// written as anotherim-js's Preferences writes it: the backend keeps
+    /// it, so no copy goes to the defaults and nothing writes it again at
+    /// the next start. Turning `preserve_history` off purges what was kept;
+    /// the screen asks first.
+    func setPrivacySwitch(_ setting: PrivacySwitch, on: Bool) async {
+        privacySettings.backend[setting] = on
+        await runtime?.api.settingSet(setting.key, value: setting.stored(on: on))
+    }
+
+    /// Read those switches from the backend in one request: at each store
+    /// open, and again when the privacy page shows, so a value another
+    /// frontend or a restored backup wrote is what the page shows. An
+    /// unanswered read keeps what was there.
+    func reloadPrivacySwitches() async {
+        guard isStoreOpen, let runtime,
+              let values = try? await runtime.api.settingGetMany(PrivacySwitch.allCases.map(\.key))
+        else { return }
+        privacySettings.backend = PrivacySwitch.read(values)
+    }
 }
 
 // MARK: - Interface settings
@@ -415,6 +436,10 @@ extension AppEnvironment {
         await runtime.api.settingSet("send_chat_markers", value: privacySettings.deliveryReceipts ? "1" : "0")
         await runtime.api.settingSet("messages_from_strangers", value: privacySettings.messagesFromUnknown ? "1" : "0")
         await runtime.api.settingSet("calls_from_strangers", value: privacySettings.callsFromUnknown ? "1" : "0")
+        // The switches the backend keeps are read, not written; and while
+        // the app is away our presence says since when (XEP-0319).
+        await reloadPrivacySwitches()
+        IdleReport.shared.attach(self)
         // libtacky's OTR secret chats (1.1.0) are on unless turned off, and
         // this app has no UI for them: an offer would be a chat row it cannot
         // open. Off, an OTR message is the foreign-encryption notice.

@@ -1,0 +1,208 @@
+import Foundation
+import XCTest
+@testable import AnotherIM
+
+/// The privacy page's switches (anotherim-js views/preferences.ts): each
+/// toggle's `setting set` key and word, what a stored word reads as, the
+/// typed phrase before history stops being kept, the XEP-0441 archive switch,
+/// and the XEP-0319 idle stamp.
+@MainActor
+final class PrivacySettingsTests: XCTestCase {
+    private let account = "me@example.org"
+
+    private struct Written {
+        let setting: PrivacySwitch
+        let on: Bool
+        let args: JSONValue
+
+        init(_ setting: PrivacySwitch, _ on: Bool, _ args: JSONValue) {
+            self.setting = setting
+            self.on = on
+            self.args = args
+        }
+    }
+
+    // MARK: - Keys and words
+
+    func testEachSwitchWritesTheWebsKeyAndWord() async throws {
+        let transport = FakeTransport()
+        let env = AppEnvironment.makeForTesting(transport: transport)
+        try await env.xmppRuntime().start()
+
+        // Each switch, turned which way, and the key and word written.
+        let cases: [Written] = [
+            Written(.contactsFirst, true, ["key": "contacts_first", "value": "1"]),
+            Written(.contactsFirst, false, ["key": "contacts_first", "value": "0"]),
+            Written(.shareLastActive, false, ["key": "send_idle", "value": "0"]),
+            Written(.shareLastActive, true, ["key": "send_idle", "value": "1"]),
+            Written(.linkPreviews, true, ["key": "link_previews", "value": "always"]),
+            Written(.linkPreviews, false, ["key": "link_previews", "value": "never"]),
+            Written(.legacyFileMetadata, false, ["key": "legacy_file_metadata", "value": "0"]),
+            Written(.preserveHistory, false, ["key": "preserve_history", "value": "0"]),
+            Written(.preserveHistory, true, ["key": "preserve_history", "value": "1"])
+        ]
+        for written in cases {
+            await env.setPrivacySwitch(written.setting, on: written.on)
+            let frame = try XCTUnwrap(transport.last("setting", "set"))
+            // A notify, installation-wide: no token, no account.
+            XCTAssertNil(frame.token)
+            XCTAssertEqual(frame.args, written.args, "\(written.setting) \(written.on)")
+            XCTAssertEqual(env.privacySettings.isOn(written.setting), written.on)
+        }
+    }
+
+    func testAWordNeverWrittenKeepsTheDefault() {
+        let read = PrivacySwitch.read([:])
+        XCTAssertEqual(read[.contactsFirst], false)
+        XCTAssertEqual(read[.shareLastActive], true)
+        XCTAssertEqual(read[.linkPreviews], true)
+        XCTAssertEqual(read[.legacyFileMetadata], true)
+        XCTAssertEqual(read[.preserveHistory], true)
+        XCTAssertEqual(read, PrivacySwitch.defaults)
+    }
+
+    func testStoredWordsReadAsTheWebReadsThem() {
+        let read = PrivacySwitch.read([
+            "contacts_first": "yes",
+            "send_idle": "0",
+            // libtacky's own default, the old "Show received": on.
+            "link_previews": "sender",
+            "legacy_file_metadata": "0",
+            "preserve_history": "1"
+        ])
+        XCTAssertEqual(read[.contactsFirst], true)
+        XCTAssertEqual(read[.shareLastActive], false)
+        XCTAssertEqual(read[.linkPreviews], true)
+        XCTAssertEqual(read[.legacyFileMetadata], false)
+        XCTAssertEqual(read[.preserveHistory], true)
+        XCTAssertFalse(PrivacySwitch.linkPreviews.isOn(stored: "never"))
+        XCTAssertFalse(PrivacySwitch.contactsFirst.isOn(stored: "0"))
+    }
+
+    func testTheSwitchesAreReadInOneRequest() async throws {
+        let (backend, transport) = try await makeBackend()
+        let api = TackyAPI(backend: backend)
+        transport.answerRequests { _ in ["send_idle": "0", "link_previews": ""] }
+        let values = try await api.settingGetMany(PrivacySwitch.allCases.map(\.key))
+        XCTAssertEqual(values, ["send_idle": "0", "link_previews": ""])
+        XCTAssertEqual(
+            transport.last("setting", "get_many")?.args,
+            ["keys": ["contacts_first", "send_idle", "link_previews", "legacy_file_metadata", "preserve_history"]]
+        )
+    }
+
+    // MARK: - Turning history preservation off
+
+    func testOnlyTheTypedPhraseStopsPreservingHistory() {
+        XCTAssertTrue(PrivacySettingsScreen.confirmsStop("Yes, I understand"))
+        XCTAssertTrue(PrivacySettingsScreen.confirmsStop("  yes, i understand "))
+        XCTAssertFalse(PrivacySettingsScreen.confirmsStop(""))
+        XCTAssertFalse(PrivacySettingsScreen.confirmsStop("Yes"))
+        XCTAssertFalse(PrivacySettingsScreen.confirmsStop("Yes I understand"))
+    }
+
+    // MARK: - Keep history on the server (XEP-0441)
+
+    private func connectedRuntime(_ reply: @escaping @Sendable (FakeTransport.SentFrame) -> JSONValue?) async throws -> (XMPPRuntime, FakeTransport) {
+        let (runtime, transport) = try await makeRuntime()
+        transport.answerRequests(reply)
+        transport.emit("conn", "State", ["acc": .string(account), "state": "connected"])
+        let jid = try BareJID(account)
+        await waitUntil { await runtime.state(for: jid) == .ready }
+        return (runtime, transport)
+    }
+
+    func testTheArchiveSwitchPassesTheListsBackWhole() async throws {
+        let (runtime, transport) = try await connectedRuntime { frame in
+            switch "\(frame.module) \(frame.method)" {
+            case "mam prefs":
+                return ["default": "roster", "always": ["a@example.org"], "never": ["b@example.org"]]
+
+            case "mam set_prefs":
+                return ["default": frame.args["default"], "always": frame.args["always"], "never": frame.args["never"]]
+
+            default:
+                return .null
+            }
+        }
+        let history = ServerHistory(runtime: runtime)
+        await history.load(accounts: [try BareJID(account), try BareJID("offline@example.org")])
+        // The account not connected is not covered, nor asked.
+        XCTAssertEqual(history.accounts, [account])
+        XCTAssertEqual(transport.calls("mam", "prefs").count, 1)
+        XCTAssertTrue(history.keeps)
+
+        await history.setKeep(false)
+        XCTAssertEqual(
+            transport.last("mam", "set_prefs")?.args,
+            ["acc": .string(account), "default": "never", "always": ["a@example.org"], "never": ["b@example.org"]]
+        )
+        XCTAssertFalse(history.keeps)
+
+        // Already off: nothing is sent again.
+        await history.setKeep(false)
+        XCTAssertEqual(transport.calls("mam", "set_prefs").count, 1)
+
+        await history.setKeep(true)
+        XCTAssertEqual(transport.last("mam", "set_prefs")?.args["default"], "always")
+        XCTAssertTrue(history.keeps)
+        XCTAssertNil(history.errorMessage)
+    }
+
+    func testARefusedArchiveChangeIsPutBackAndSaid() async throws {
+        let transport = FakeTransport()
+        let runtime = XMPPRuntime(logger: AppLogger(), transport: transport)
+        try await runtime.start()
+        transport.onSend = { [weak transport] frame in
+            guard let transport, let token = frame.token else { return }
+            if frame.method == "set_prefs" {
+                transport.fail(token, "forbidden")
+            } else {
+                transport.answer(token, frame.method == "prefs" ? ["default": "always", "always": [], "never": []] : .null)
+            }
+        }
+        transport.emit("conn", "State", ["acc": .string(account), "state": "connected"])
+        let jid = try BareJID(account)
+        await waitUntil { await runtime.state(for: jid) == .ready }
+
+        let history = ServerHistory(runtime: runtime)
+        await history.load(accounts: [jid])
+        await history.setKeep(false)
+        XCTAssertTrue(history.keeps)
+        XCTAssertNotNil(history.errorMessage)
+    }
+
+    func testAServerWithoutPreferencesHasNoSwitch() async throws {
+        let transport = FakeTransport()
+        let runtime = XMPPRuntime(logger: AppLogger(), transport: transport)
+        try await runtime.start()
+        transport.onSend = { [weak transport] frame in
+            guard let transport, let token = frame.token else { return }
+            if frame.method == "prefs" {
+                transport.fail(token, "feature-not-implemented")
+            } else {
+                transport.answer(token, .null)
+            }
+        }
+        transport.emit("conn", "State", ["acc": .string(account), "state": "connected"])
+        let jid = try BareJID(account)
+        await waitUntil { await runtime.state(for: jid) == .ready }
+
+        let history = ServerHistory(runtime: runtime)
+        await history.load(accounts: [jid])
+        XCTAssertTrue(history.accounts.isEmpty)
+    }
+
+    // MARK: - Idle time (XEP-0319)
+
+    func testTheIdleStampIsMicrosecondsAndANotify() async throws {
+        let (backend, transport) = try await makeBackend()
+        let api = TackyAPI(backend: backend)
+        let date = Date(timeIntervalSince1970: 1_700_000_000.25)
+        XCTAssertEqual(IdleReport.microseconds(date), 1_700_000_000_250_000)
+        await api.presenceSetIdle(account, sinceMicroseconds: IdleReport.microseconds(date))
+        let frame = try XCTUnwrap(transport.last("presence", "set_idle"))
+        XCTAssertNil(frame.token)
+        XCTAssertEqual(frame.args, ["acc": .string(account), "since": 1_700_000_000_250_000])
+    }
+}

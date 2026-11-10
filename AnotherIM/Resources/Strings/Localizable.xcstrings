@@ -7,6 +7,204 @@
     " " : {
 
     },
+    "Backup.action" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Back up"
+          }
+        }
+      }
+    },
+    "Backup.done" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Done"
+          }
+        }
+      }
+    },
+    "Backup.done.accounts" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Accounts"
+          }
+        }
+      }
+    },
+    "Backup.done.footer" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Keep it somewhere safe: it leaves this device only through Share, and is removed from here when this sheet closes."
+          }
+        }
+      }
+    },
+    "Backup.done.noAccounts" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "No account is in it."
+          }
+        }
+      }
+    },
+    "Backup.done.title" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Backed up"
+          }
+        }
+      }
+    },
+    "Backup.format" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "What to write"
+          }
+        }
+      }
+    },
+    "Backup.format.plain" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Portable document (.xml), for other XMPP software"
+          }
+        }
+      }
+    },
+    "Backup.format.sealed" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Encrypted backup (.aimbak)"
+          }
+        }
+      }
+    },
+    "Backup.passphrase" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Passphrase"
+          }
+        }
+      }
+    },
+    "Backup.passphrase.mismatch" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The two do not match yet."
+          }
+        }
+      }
+    },
+    "Backup.passphrase.repeat" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Repeat the passphrase"
+          }
+        }
+      }
+    },
+    "Backup.passwords" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Include account passwords"
+          }
+        }
+      }
+    },
+    "Backup.plain.caption" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Your accounts and messages as a portable XMPP document (XEP-0227) that other XMPP software can import. It is not encrypted: anyone who gets the file can read everything in it, including your passwords unless they are left out."
+          }
+        }
+      }
+    },
+    "Backup.sealed.caption" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Your accounts and messages on this device, in one encrypted file. It opens only with the passphrase set here, on this device or another; there is no way to recover it if the passphrase is lost."
+          }
+        }
+      }
+    },
+    "Backup.share" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Share…"
+          }
+        }
+      }
+    },
+    "Backup.title" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Back up"
+          }
+        }
+      }
+    },
+    "Backup.writing" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Writing %@…"
+          }
+        }
+      }
+    },
     "Chat.attachment.unreadable" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -326,6 +524,226 @@
         }
       }
     },
+    "Privacy.contactsFirst" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Ask to be a contact before messaging"
+          }
+        }
+      }
+    },
+    "Privacy.contactsFirst.subtitle" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "A chat with someone who has not accepted you shows a contact request instead of a message box. Servers that refuse messages from strangers make this the only way anyway."
+          }
+        }
+      }
+    },
+    "Privacy.history.header" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "History"
+          }
+        }
+      }
+    },
+    "Privacy.lastActive" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Share when I was last active"
+          }
+        }
+      }
+    },
+    "Privacy.lastActive.subtitle" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Contacts see how long ago you last used another.im. You see theirs either way."
+          }
+        }
+      }
+    },
+    "Privacy.legacyFileMetadata" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Keep metadata for legacy clients"
+          }
+        }
+      }
+    },
+    "Privacy.legacyFileMetadata.subtitle" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "For devices with only the old OMEMO, file names, sizes and types are sent unencrypted, and servers may read them. Off: files arrive unnamed on those devices."
+          }
+        }
+      }
+    },
+    "Privacy.linkPreviews" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Link previews"
+          }
+        }
+      }
+    },
+    "Privacy.linkPreviews.subtitle" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "On, previews are shown and a link you send gets one: this device opens its page, so the site sees your address; never in secret chats."
+          }
+        }
+      }
+    },
+    "Privacy.links.header" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Links and files"
+          }
+        }
+      }
+    },
+    "Privacy.preserveHistory" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Preserve complete history"
+          }
+        }
+      }
+    },
+    "Privacy.preserveHistory.stop.delete" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Delete"
+          }
+        }
+      }
+    },
+    "Privacy.preserveHistory.stop.message" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "This deletes from this device, for every account: earlier versions of edited messages; what retracted messages said, and their downloaded files; the cleared (archived) history of chats. From then on an edit overwrites the message, a retraction wipes it, and clearing a chat deletes its history. This cannot be undone. Type “Yes, I understand” to go on."
+          }
+        }
+      }
+    },
+    "Privacy.preserveHistory.stop.phrase" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Yes, I understand"
+          }
+        }
+      }
+    },
+    "Privacy.preserveHistory.stop.title" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Stop preserving history?"
+          }
+        }
+      }
+    },
+    "Privacy.preserveHistory.subtitle" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Keeps every earlier version of a message on this device: the text before each edit, and what a retracted message said. The sender is not told. Off: only the latest version is kept."
+          }
+        }
+      }
+    },
+    "Privacy.serverHistory" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Keep history on the server"
+          }
+        }
+      }
+    },
+    "Privacy.serverHistory.error" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Could not change the server’s history: %@"
+          }
+        }
+      }
+    },
+    "Privacy.serverHistory.subtitle" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Your server keeps your messages so your other devices and a new sign-in can catch up. Off: they cannot catch up on messages they missed."
+          }
+        }
+      }
+    },
+    "Privacy.serverHistory.subtitle.many" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Your servers keep your messages so your other devices and a new sign-in can catch up. Off: they cannot catch up on messages they missed. For every account."
+          }
+        }
+      }
+    },
     "Restore.caption" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -465,6 +883,259 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "This iPhone has no passcode, so it cannot ask for you: your messages open with this device's key alone, without any check. Turn the passcode on, and the next unlock gives them a key only you can open."
+          }
+        }
+      }
+    },
+    "Sessions.connectedSince" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Connected since %@"
+          }
+        }
+      }
+    },
+    "Sessions.form.pc" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Computer"
+          }
+        }
+      }
+    },
+    "Sessions.form.phone" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Phone"
+          }
+        }
+      }
+    },
+    "Sessions.form.tablet" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Tablet"
+          }
+        }
+      }
+    },
+    "Sessions.form.web" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Browser"
+          }
+        }
+      }
+    },
+    "Sessions.offline" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Connect to see your sessions."
+          }
+        }
+      }
+    },
+    "Sessions.online" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Online now"
+          }
+        }
+      }
+    },
+    "Sessions.push" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Push notifications"
+          }
+        }
+      }
+    },
+    "Sessions.revoke" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Revoke"
+          }
+        }
+      }
+    },
+    "Sessions.revoke.message" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ is signed out of this account and has to sign in again."
+          }
+        }
+      }
+    },
+    "Sessions.revoke.title" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "End this session?"
+          }
+        }
+      }
+    },
+    "Sessions.signedIn" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Signed in, not connected"
+          }
+        }
+      }
+    },
+    "Sessions.signedInOn" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Signed in %@"
+          }
+        }
+      }
+    },
+    "Sessions.status.lastSeen" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Last seen %@"
+          }
+        }
+      }
+    },
+    "Sessions.status.notConnected" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Not connected"
+          }
+        }
+      }
+    },
+    "Sessions.status.online" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Online"
+          }
+        }
+      }
+    },
+    "Sessions.status.waiting" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Waiting to reconnect"
+          }
+        }
+      }
+    },
+    "Sessions.thisDevice" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "this device"
+          }
+        }
+      }
+    },
+    "Sessions.title" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Sessions"
+          }
+        }
+      }
+    },
+    "Sessions.unknownApp" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Unknown app"
+          }
+        }
+      }
+    },
+    "Sessions.unmanaged" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Not offered by this server: these are your devices online now."
+          }
+        }
+      }
+    },
+    "Sessions.unsupported" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Not offered by this server"
+          }
+        }
+      }
+    },
+    "Settings.Account.backup" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Back up…"
           }
         }
       }

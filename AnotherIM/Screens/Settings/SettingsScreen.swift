@@ -139,7 +139,7 @@ private extension SettingsScreen {
                     actionIconType: .app,
                     action: {
                         router.showScreen(.push) { _ in
-                            PrivacySettingsScreen()
+                            PrivacySettingsScreen(appEnv: env)
                         }
                     }
                 )

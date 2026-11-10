@@ -133,12 +133,12 @@ final class ScrollEngineBehaviourTests: XCTestCase {
         patch(host, messages, 10)
         XCTAssertEqual(host.screenY(of: anchor.id), anchorY)
         XCTAssertTrue(host.isAtBottom)
-        // And one on the newest row, on screen: the row grows and stays at the composer.
+        // And one on the newest row, on screen: the row is measured again and stays at the composer.
         let before = host.visibleRows().last?.frame.height ?? 0
         messages[99] = ScrollEngineFixtures.message(index: 99, reactions: ["🎉": 3])
         patch(host, messages, 99)
         let after = host.visibleRows().last?.frame.height ?? 0
-        XCTAssertGreaterThan(after, before + 10, "the reaction strip is drawn under the bubble")
+        XCTAssertGreaterThanOrEqual(after, before, "the reaction pill shares the time line (anotherim-js), a hair taller at most")
         XCTAssertEqual(lastRowOverhang(host), 0, accuracy: 1)
     }
 

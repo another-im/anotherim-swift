@@ -92,4 +92,19 @@ final class MessageRowMarksTests: XCTestCase {
         let rows = configs(ChatScreenLayout.buildItems(messages))
         XCTAssertEqual(rows.map(\.showsAvatar), [true, false, true])
     }
+
+    // MARK: - Reactions
+
+    func testReactionKindsComeMostGivenFirst() {
+        let reactions = TackyReaction.parse([
+            "👍": ["reactors": ["a", "b"]], "❤️": ["reactors": ["c", "d", "e"]],
+            "😂": ["reactors": ["f", "g"], "mine": true], "🙈": ["reactors": []]
+        ])
+        let kinds = ChatReactionKind.kinds(reactions)
+        XCTAssertEqual(kinds.map(\.emoji), ["❤️", "👍", "😂"], "an even count by the emoji; a kind nobody gave is left out")
+        XCTAssertEqual(kinds.map(\.count), [3, 2, 2])
+        XCTAssertEqual(kinds.map(\.mine), [false, false, true])
+        let onlyOurs = TackyReaction.parse(["👀": ["reactors": [], "mine": true]])
+        XCTAssertEqual(ChatReactionKind.kinds(onlyOurs), [ChatReactionKind(emoji: "👀", count: 1, mine: true)])
+    }
 }

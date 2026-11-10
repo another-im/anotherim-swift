@@ -61,12 +61,12 @@ struct ChatScreenViewMessage: View {
     private var message: TackyMessage { container.message }
 
     var body: some View {
+        // Selection's circle at the row's far end, after ours and theirs
+        // alike (message-row.ts `.pick`).
         HStack(alignment: .bottom, spacing: SharedStyle.Spacing.small) {
-            ChatSelectionCircle(mark: container.config.selection)
             if isOwn {
                 Spacer(minLength: 0)
-            }
-            if !isOwn {
+            } else {
                 avatarGutter
             }
             messageStack
@@ -75,6 +75,7 @@ struct ChatScreenViewMessage: View {
             } else {
                 Spacer(minLength: 0)
             }
+            ChatSelectionCircle(mark: container.config.selection)
         }
         .padding(.horizontal, SharedStyle.Padding.small)
         .padding(.vertical, 4)
@@ -112,9 +113,6 @@ private extension ChatScreenViewMessage {
                 ChatCallLogView(call: call, date: message.date, isOwn: isOwn)
             } else {
                 bubbleView
-                if !message.retracted && !message.reactions.isEmpty {
-                    reactionStrip
-                }
                 if isOwn && message.isFailed && !message.retracted {
                     ChatFailedLine(message: message, canRetry: canRetry, onRetry: onRetry)
                 }
@@ -160,8 +158,12 @@ private extension ChatScreenViewMessage {
         }
     }
 
+    /// anotherim-js's order: the nick, the forward's line, the quote, the
+    /// content, then one foot line with the meta and the reactions. A
+    /// sticker has no bubble: its time on an accent pill over the
+    /// picture's corner, and only its reactions under it.
     var bubbleSurface: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        ChatBubbleColumn {
             senderNameView
             VStack(alignment: .leading, spacing: SharedStyle.Spacing.small) {
                 if message.isForward && !message.retracted {
@@ -173,11 +175,19 @@ private extension ChatScreenViewMessage {
                 messageContent
             }
             .padding(contentPadding)
-            metaRow
+            .overlay(alignment: .bottomTrailing) {
+                if isSticker {
+                    stickerMeta
+                }
+            }
+            if !isSticker || !reactionKinds.isEmpty {
+                footLine
+                    .layoutValue(key: ChatBubbleFoot.self, value: true)
+            }
         }
-        .background(bubbleBackground)
-        .clipShape(ChatMessageBubble(isOwn: isOwn))
-        .contentShape(ChatMessageBubble(isOwn: isOwn))
+        .background(isSticker ? AnyShapeStyle(Color.clear) : bubbleBackground)
+        .clipShape(ChatMessageBubble())
+        .contentShape(ChatMessageBubble())
         .contextMenu {
             if !isSelecting {
                 menuView
@@ -337,41 +347,74 @@ private extension ChatScreenViewMessage {
 
 // MARK: - Meta
 private extension ChatScreenViewMessage {
+    /// The meta at the bubble's right for ours and its left for theirs,
+    /// the reactions' pill at the other end (message-row.ts `.reaction-foot`).
+    var footLine: some View {
+        HStack(spacing: SharedStyle.Spacing.small) {
+            if isOwn {
+                reactionsPill
+                Spacer(minLength: 0)
+                if !isSticker { metaRow }
+            } else {
+                if !isSticker { metaRow }
+                Spacer(minLength: 0)
+                reactionsPill
+            }
+        }
+        .padding(metaPadding)
+    }
+
+    @ViewBuilder var reactionsPill: some View {
+        if !reactionKinds.isEmpty {
+            ChatReactionsPill(kinds: reactionKinds, canReact: canReact, tint: metaColor, onReact: onReact)
+        }
+    }
+
+    /// A sticker's time and marks on the accent, over its corner (the
+    /// user, 2026-10-25, of Telegram's sticker); always shown, as on a
+    /// screen with no hover in anotherim-js.
+    var stickerMeta: some View {
+        metaRow
+            .padding(.horizontal, 7)
+            .padding(.vertical, 1)
+            .background(SharedStyle.Colors.Elements.activeFill.opacity(0.9), in: Capsule())
+            .padding(6)
+    }
+
     var metaRow: some View {
         HStack(spacing: SharedStyle.Spacing.small) {
             Text(ChatDateFormatting.timeOfDayFormatter.string(from: message.date))
                 .font(SharedStyle.Fonts.sub1)
-                .foregroundStyle(metaColor)
+                .foregroundStyle(metaTint)
                 .opacity(0.7)
 
             // A live location's moves are corrections of its row: no "edited" for them.
             if message.edited && !message.retracted && message.location == nil {
                 Text(String(localized: .chatMessageEdited))
                     .font(SharedStyle.Fonts.sub1)
-                    .foregroundStyle(metaColor)
+                    .foregroundStyle(metaTint)
                     .opacity(0.7)
             }
 
             if container.config.isPinned {
-                ChatPinGlyph(color: metaColor)
+                ChatPinGlyph(color: metaTint)
             }
 
             if container.config.isReadHere {
-                ChatReadEye(color: metaColor)
+                ChatReadEye(color: metaTint)
             }
 
             if message.isEncrypted && !message.retracted {
                 Image(systemName: "lock.fill")
                     .font(SharedStyle.Fonts.sub1)
-                    .foregroundStyle(metaColor)
+                    .foregroundStyle(metaTint)
             }
 
             if let delivery = MessageDelivery.of(message) {
                 // The time's colour and strength, read as delivered: the eye says how far.
-                SharedMessageDeliveryIndicator(delivery: delivery, color: metaColor.opacity(0.7))
+                SharedMessageDeliveryIndicator(delivery: delivery, color: metaTint.opacity(0.7))
             }
         }
-        .padding(metaPadding)
     }
 }
 
@@ -508,49 +551,6 @@ private extension ChatScreenViewMessage {
             : String(localized: "Chat.message.actions.editCaption", defaultValue: "Edit caption")
     }
 
-    /// The reaction chips: emoji and count, ours tinted; a tap toggles ours (C5).
-    var reactionStrip: some View {
-        HStack(spacing: 4) {
-            ForEach(message.reactions.keys.sorted(), id: \.self) { emoji in
-                let reaction = message.reactions[emoji]
-                let count = reaction?.reactors.count ?? 0
-                let mine = reaction?.mine ?? false
-                if canReact {
-                    Button {
-                        onReact(emoji)
-                    } label: {
-                        reactionPill(emoji, count: max(count, mine ? 1 : 0), reactedByMe: mine)
-                    }
-                    .buttonStyle(.plain)
-                } else {
-                    reactionPill(emoji, count: max(count, mine ? 1 : 0), reactedByMe: mine)
-                }
-            }
-        }
-        .padding(.horizontal, 6)
-    }
-
-    func reactionPill(_ emoji: String, count: Int, reactedByMe: Bool) -> some View {
-        HStack(spacing: 2) {
-            Text(emoji)
-                .font(.system(size: 14))
-            if count > 0 {
-                Text(count.formatted())
-                    .font(SharedStyle.Fonts.sub1)
-                    .foregroundStyle(reactedByMe ? metaColor : SharedStyle.Colors.Text.sub)
-            }
-        }
-        .padding(.horizontal, 5)
-        .padding(.vertical, 2)
-        .background(
-            reactedByMe
-                ? metaColor.opacity(0.10)
-                : SharedStyle.Colors.Elements.inactive.opacity(0.05),
-            in: Capsule()
-        )
-        .contentShape(Capsule())
-    }
-
     var hasReply: Bool {
         !message.replyID.isEmpty || !message.replyBody.isEmpty || message.replyToTimestamp > 0
     }
@@ -575,6 +575,19 @@ private extension ChatScreenViewMessage {
         container.config.selection != .off
     }
 
+    /// The meta line's colour: white on a sticker's accent pill.
+    var metaTint: Color {
+        isSticker ? SharedStyle.Colors.Text.white : metaColor
+    }
+
+    var isSticker: Bool {
+        !message.retracted && message.attachments.contains(where: \.isSticker)
+    }
+
+    var reactionKinds: [ChatReactionKind] {
+        message.retracted ? [] : ChatReactionKind.kinds(message.reactions)
+    }
+
     var metaColor: Color {
         isOwn ? SharedStyle.Colors.Chat.outboundAttr : SharedStyle.Colors.Chat.inboundAttr
     }
@@ -597,7 +610,8 @@ private extension ChatScreenViewMessage {
     }
 
     var contentPadding: EdgeInsets {
-        .init(
+        if isSticker { return EdgeInsets() }
+        return .init(
             top: container.config.showsSenderName ? 4 : 8,
             leading: 10,
             bottom: 6,

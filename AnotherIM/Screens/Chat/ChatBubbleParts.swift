@@ -144,22 +144,143 @@ struct ChatReplyPanGesture: UIGestureRecognizerRepresentable {
     }
 }
 
+/// The bubble: every corner rounded alike, no tail and nothing that
+/// changes along a run (bubble-styles.ts `.bubble`, one `--radius-bubble`).
 struct ChatMessageBubble: Shape {
-    let isOwn: Bool
-
     func path(in rect: CGRect) -> Path {
-        Path(
-            UIBezierPath(
-                roundedRect: rect,
-                byRoundingCorners: isOwn
-                    ? [.topLeft, .topRight, .bottomLeft]
-                    : [.topLeft, .topRight, .bottomRight],
-                cornerRadii: .init(
-                    width: SharedStyle.CornerRadius.default,
-                    height: SharedStyle.CornerRadius.default
-                )
-            ).cgPath
-        )
+        RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default, style: .continuous).path(in: rect)
+    }
+}
+
+// MARK: - Bubble column
+/// Marks the bubble's foot line (the meta and the reactions), which
+/// `ChatBubbleColumn` lays out across the bubble's whole width.
+struct ChatBubbleFoot: LayoutValueKey {
+    static let defaultValue = false
+}
+
+/// The inside of a bubble, top to bottom: each part at the leading edge in
+/// its own width, as a block in anotherim-js; the bubble as wide as the
+/// widest. The foot line is the exception: it adds only its own natural
+/// width to that, then spans the whole, so its time sits at the bubble's
+/// right for ours and its left for theirs with the reactions at the far
+/// end (bubble-styles.ts `.meta`, message-row.ts `.reaction-foot`)
+/// without widening a short bubble to the column's limit, as a stretching
+/// frame in a stack would.
+struct ChatBubbleColumn: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
+        let width = columnWidth(proposal, subviews)
+        let inner = ProposedViewSize(width: width, height: nil)
+        let height = subviews.reduce(CGFloat.zero) { $0 + $1.sizeThatFits(inner).height }
+        return CGSize(width: width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
+        let inner = ProposedViewSize(width: bounds.width, height: nil)
+        var top = bounds.minY
+        for subview in subviews {
+            let size = subview.sizeThatFits(inner)
+            let width = subview[ChatBubbleFoot.self] ? bounds.width : min(size.width, bounds.width)
+            subview.place(at: CGPoint(x: bounds.minX, y: top), anchor: .topLeading, proposal: ProposedViewSize(width: width, height: size.height))
+            top += size.height
+        }
+    }
+
+    private func columnWidth(_ proposal: ProposedViewSize, _ subviews: Subviews) -> CGFloat {
+        let limit = proposal.width
+        var width = CGFloat.zero
+        for subview in subviews {
+            if subview[ChatBubbleFoot.self] {
+                let natural = subview.sizeThatFits(.unspecified).width
+                width = max(width, limit.map { min(natural, $0) } ?? natural)
+            } else {
+                width = max(width, subview.sizeThatFits(ProposedViewSize(width: limit, height: nil)).width)
+            }
+        }
+        return width
+    }
+}
+
+// MARK: - Reactions
+/// One kind of reaction on a row: its emoji, how many gave it, whether we did.
+struct ChatReactionKind: Equatable {
+    let emoji: String
+    let count: Int
+    let mine: Bool
+
+    /// The kinds given, most given first, an even count by the emoji
+    /// (message-row.ts `reactionKinds`, which breaks it by arrival; a
+    /// dictionary has none).
+    static func kinds(_ reactions: [String: TackyReaction]) -> [ChatReactionKind] {
+        reactions
+            .filter { !$0.value.reactors.isEmpty || $0.value.mine }
+            .map { ChatReactionKind(emoji: $0.key, count: max($0.value.reactors.count, $0.value.mine ? 1 : 0), mine: $0.value.mine) }
+            .sorted { $0.count != $1.count ? $0.count > $1.count : $0.emoji < $1.emoji }
+    }
+}
+
+/// The reactions as one small pill on the bubble's foot line (message-row.ts
+/// `#reactions`; the user, 2026-11-09: "smaller, centred with the shield,
+/// the time and the ticks, all on one line"): one kind is its emoji and
+/// count, a tap toggles ours; two or more fold into the most given and
+/// "+N", a tap on it the whole list, where a tap toggles ours of a kind.
+struct ChatReactionsPill: View {
+    let kinds: [ChatReactionKind]
+    let canReact: Bool
+    /// The bubble's words' colour, for our own reaction's count.
+    let tint: Color
+    let onReact: (String) -> Void
+
+    var body: some View {
+        if let top = kinds.first {
+            if kinds.count > 1 {
+                Menu {
+                    ForEach(kinds, id: \.emoji) { kind in
+                        Button {
+                            onReact(kind.emoji)
+                        } label: {
+                            if kind.mine {
+                                Label("\(kind.emoji) \(kind.count.formatted())", systemImage: "checkmark")
+                            } else {
+                                Text("\(kind.emoji) \(kind.count.formatted())")
+                            }
+                        }
+                        .disabled(!canReact)
+                    }
+                } label: {
+                    pill(top.emoji, "+\(kinds.count - 1)", mine: kinds.contains(where: \.mine))
+                }
+                .menuStyle(.button)
+                .buttonStyle(.plain)
+            } else if canReact {
+                Button {
+                    onReact(top.emoji)
+                } label: {
+                    pill(top.emoji, top.count > 1 ? top.count.formatted() : "", mine: top.mine)
+                }
+                .buttonStyle(.plain)
+            } else {
+                pill(top.emoji, top.count > 1 ? top.count.formatted() : "", mine: top.mine)
+            }
+        }
+    }
+
+    private func pill(_ emoji: String, _ count: String, mine: Bool) -> some View {
+        HStack(spacing: 2) {
+            Text(emoji)
+                .font(.system(size: 14))
+            if !count.isEmpty {
+                Text(count)
+                    .font(SharedStyle.Fonts.sub1)
+                    .monospacedDigit()
+                    .foregroundStyle(mine ? tint : SharedStyle.Colors.Text.sub)
+            }
+        }
+        .padding(.horizontal, 5)
+        .padding(.vertical, 2)
+        .background(mine ? tint.opacity(0.14) : SharedStyle.Colors.Elements.inactive.opacity(0.08), in: Capsule())
+        .contentShape(Capsule())
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -169,8 +290,8 @@ struct ChatMessageBubble: Shape {
 /// `frame(maxWidth:alignment:)` would be with that maximum. The list's own
 /// width, not the screen's: a narrow phone, a resized window on a Mac.
 private struct ChatBubbleWidthLayout: Layout {
-    /// About 70% of the screen before, now of the room the row leaves.
-    static let fraction: CGFloat = 0.75
+    /// anotherim-js's 78% (bubble-styles.ts `.bubble` max-width) of the room the row leaves.
+    static let fraction: CGFloat = 0.78
 
     let alignment: HorizontalAlignment
 

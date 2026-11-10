@@ -1,0 +1,351 @@
+import Foundation
+
+/// The 1:1 chat header's line under the name (anotherim-js views/chat-view.ts
+/// `#peerLine`, state/peer-presence.ts): the peer's one status (their mood,
+/// else a device's status), else their last seen, else the state alone, as
+/// `PersonLine` words it; "typing" while they type (XEP-0085), the presence
+/// line again once they stop. A chat state of `active`, `inactive` or `gone`
+/// is never words of its own: `active` (or typing) within the last five
+/// minutes makes them online (state/typing.ts `engaged`), `inactive` and
+/// `gone` end that.
+///
+/// Read from the chat row (`presence`, `status` and `idle_since`, which
+/// tacky re-emits when any moves), `status get` and `presence get` when the
+/// chat opens, `status <Changed>`, and `presence get` again at each
+/// `presence <Changed>` for the peer. In the chat with ourselves it is our
+/// own line (chat-view.ts `#ownLine`): our status, else Online -- never a
+/// last seen, this device being in the chat -- and Not available while the
+/// account is not connected.
+@MainActor
+final class ChatPeerPresence: ObservableObject {
+    @Published private(set) var line: PersonLine
+    /// The peer is typing: the header says so in place of the line.
+    @Published private(set) var isTyping = false
+
+    let acc: String
+    let jid: String
+    let isSelf: Bool
+    /// The clock, for the tests.
+    var now: () -> Date = Date.init
+
+    private var show = "offline"
+    /// The one status, emoji and text as one line (the row's `status`, `status get`).
+    private var oneStatus = ""
+    /// The best device's own <status/> (`presence get`), for a backend without the status module.
+    private var deviceStatus = ""
+    private var idleSince: Int64 = 0
+    /// When the peer last said `active`, `composing` or `paused`; nil after `inactive` or `gone`.
+    private var focusedAt: Date?
+    private var connected = false
+    private var api: TackyAPI?
+    private var clockTask: Task<Void, Never>?
+
+    init(acc: String, jid: String, isSelf: Bool, entry: ChatEntry?) {
+        self.acc = acc
+        self.jid = jid.lowercased()
+        self.isSelf = isSelf
+        line = PersonLine.make(show: "offline", status: "", idleSince: 0)
+        if let entry { take(entry) }
+        redraw()
+    }
+
+    deinit {
+        clockTask?.cancel()
+    }
+
+    /// What the header shows: typing, else the line.
+    var subtitle: String {
+        isTyping ? String(localized: .chatStatusComposing) : line.text
+    }
+
+    // MARK: Lifecycle
+
+    /// Ask what the row may not say yet, and keep the relative words fresh:
+    /// "Last seen 3 minutes ago" moves, and so does an `active` that is five
+    /// minutes old (chat-view.ts's minute check).
+    func start(api: TackyAPI, connected: Bool) {
+        self.api = api
+        self.connected = connected
+        redraw()
+        Task { await readStatus() }
+        Task { await readPresence() }
+        Task { await readGateway() }
+        clockTask?.cancel()
+        clockTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(30))
+                guard !Task.isCancelled else { return }
+                self?.redraw()
+            }
+        }
+    }
+
+    func stop() {
+        clockTask?.cancel()
+        clockTask = nil
+        isTyping = false
+    }
+
+    func setConnected(_ value: Bool) {
+        guard value != connected else { return }
+        connected = value
+        redraw()
+        if value {
+            Task { await readStatus() }
+            Task { await readPresence() }
+        }
+    }
+
+    // MARK: Inputs
+
+    /// The presence events a chat's model queues for this line: the peer's
+    /// presence (bare or full JID) and the account's clearing of every one,
+    /// our own presence, and the one status of the peer or of ourselves.
+    nonisolated static func wants(_ event: XMPPEvent, chatJID: String) -> Bool {
+        let bare = { (jid: String) in jid.split(separator: "/").first.map(String.init)?.lowercased() ?? "" }
+        switch event.kind {
+        case .presenceChanged(let jid):
+            return jid.isEmpty || bare(jid) == chatJID.lowercased()
+
+        case .presenceOwn:
+            return true
+
+        case .statusChanged(let status):
+            let whose = bare(status.jid ?? "")
+            return whose == chatJID.lowercased() || whose == event.account?.rawValue.lowercased()
+
+        default:
+            return false
+        }
+    }
+
+    /// The events `wants` let through.
+    func handle(_ event: XMPPEvent) {
+        switch event.kind {
+        case .presenceChanged(let jid):
+            presenceChanged(jid: jid, action: event.raw.args["action"].stringValue)
+
+        case .presenceOwn(let own):
+            apply(own)
+
+        case .statusChanged(let status):
+            apply(status)
+
+        default:
+            break
+        }
+    }
+
+    /// The chat row as the list has it now.
+    func apply(_ row: ChatEntry) {
+        take(row)
+        redraw()
+    }
+
+    /// `status <Changed>`: the peer's (or, in the chat with ourselves, our) one status.
+    func apply(_ event: TackyTypes.StatusChangedEvent) {
+        guard (event.jid ?? "").lowercased() == (isSelf ? acc.lowercased() : jid) else { return }
+        oneStatus = Self.joined(emoji: event.emoji ?? "", text: event.text ?? "")
+        redraw()
+    }
+
+    /// `presence <Changed>`: the peer's (`jid` theirs, bare or full), or every
+    /// presence of the account gone (`action: clear`).
+    func presenceChanged(jid changed: String, action: String) {
+        guard !isSelf else { return }
+        if action == "clear" {
+            // The session's presence is gone, not their mood (peer-presence.ts).
+            show = "offline"
+            deviceStatus = ""
+            idleSince = 0
+            redraw()
+            return
+        }
+        let bare = changed.split(separator: "/").first.map(String.init)?.lowercased() ?? ""
+        guard bare == jid else { return }
+        Task { await readPresence() }
+    }
+
+    /// `presence <Own>`: our show, for the chat with ourselves.
+    func apply(_ event: TackyTypes.PresenceOwnEvent) {
+        guard isSelf, let value = event.show else { return }
+        show = value.isEmpty ? "available" : value
+        redraw()
+    }
+
+    /// The peer's XEP-0085 chat state.
+    func chatState(_ state: String) {
+        switch state {
+        case "composing":
+            focusedAt = now()
+            isTyping = true
+
+        case "active", "paused":
+            focusedAt = now()
+            isTyping = false
+
+        default:
+            focusedAt = nil
+            isTyping = false
+        }
+        redraw()
+    }
+
+    /// A `composing` with nothing after it: read as `paused`.
+    func typingLapsed() {
+        isTyping = false
+        redraw()
+    }
+
+    // MARK: Reading
+
+    private func take(_ row: ChatEntry) {
+        guard !isSelf else { return }
+        show = row.raw["presence"].stringValue
+        oneStatus = row.raw["status"].stringValue
+        idleSince = row.raw["idle_since"].int64Value
+    }
+
+    private func readStatus() async {
+        guard let api, let one = try? await api.statusGet(acc, jid: isSelf ? acc : jid) else { return }
+        // A backend without the module answers nothing to read: the row's stands.
+        guard one.raw.object != nil else { return }
+        oneStatus = Self.joined(emoji: one.emoji, text: one.text)
+        redraw()
+    }
+
+    private func readPresence() async {
+        guard let api else { return }
+        if isSelf {
+            // Our show as we chose it (`presence own`); `status` is our one status's.
+            if let own = try? await api.presenceOwn(acc), let value = own["show"].string {
+                show = value.isEmpty ? "available" : value
+                redraw()
+            }
+            return
+        }
+        // Nothing to read (a backend without the module): the row's stands.
+        guard let best = try? await api.presenceGet(acc, jid: jid), !best.raw.isNull else { return }
+        if best.isOnline {
+            show = best.show.isEmpty ? "available" : best.show
+            deviceStatus = best.status
+            idleSince = best.idleSince
+        } else {
+            show = "offline"
+            deviceStatus = ""
+        }
+        redraw()
+    }
+
+    // MARK: Gateways
+
+    /// Whether the peer is behind a gateway (`behind`) or is one (`itself`), once known.
+    private var gateway: (behind: Bool, itself: Bool)?
+
+    private func readGateway() async {
+        guard !isSelf, let api, let kind = await GatewayDomains.shared.kind(of: jid, acc: acc, api: api) else { return }
+        gateway = kind
+        redraw()
+    }
+
+    private func readLastActivity() {
+        guard let api else { return }
+        Task {
+            if await LastActivityCache.shared.ask(acc: acc, jid: jid, api: api) { redraw() }
+        }
+    }
+
+    // MARK: Drawing
+
+    private func redraw() {
+        let now = now()
+        let engaged = focusedAt.map { now.timeIntervalSince($0) < PersonLine.activeInterval } ?? false
+        let next: PersonLine
+        if isSelf {
+            let own = connected ? (show == "offline" ? "available" : show) : "offline"
+            let engagedHere = connected && (own == "available" || own == "chat")
+            next = PersonLine.make(show: own, status: oneStatus, idleSince: 0, now: now, engaged: engagedHere)
+        } else {
+            let status = oneStatus.isEmpty ? deviceStatus : oneStatus
+            var gone: PersonLine.Gateway?
+            if !engaged, let gateway {
+                let seen = LastActivityCache.shared.seen(acc: acc, jid: jid, now: now)
+                gone = PersonLine.gatewaySeen(
+                    show: show, status: status, idleSince: idleSince,
+                    behindGateway: gateway.behind, isGateway: gateway.itself,
+                    lastActivity: seen.date, now: now
+                )
+                if seen.stale, gateway.behind, show != "available", show != "chat" { readLastActivity() }
+            }
+            next = PersonLine.make(show: show, status: status, idleSince: idleSince, now: now, engaged: engaged, gateway: gone)
+        }
+        if next != line { line = next }
+    }
+
+    /// The line as it travels: the emoji, a space, the text (one-status.ts `joinStatus`).
+    static func joined(emoji: String, text: String) -> String {
+        "\(emoji.trimmingCharacters(in: .whitespaces)) \(text.trimmingCharacters(in: .whitespaces))"
+            .trimmingCharacters(in: .whitespaces)
+    }
+}
+
+/// Which domains are gateways (anotherim-js state/gateway-chat.ts): a
+/// contact's domain other than our server's whose disco#info has a
+/// `gateway` identity, asked once per domain per session.
+@MainActor
+final class GatewayDomains {
+    static let shared = GatewayDomains()
+
+    private var known: [String: Bool] = [:]
+
+    /// `behind`: the JID's domain is a gateway; `itself`: the JID is one.
+    /// Nil while not known, or for a JID on our own server.
+    func kind(of jid: String, acc: String, api: TackyAPI) async -> (behind: Bool, itself: Bool)? {
+        let bare = jid.split(separator: "/").first.map(String.init) ?? jid
+        let parts = bare.split(separator: "@", maxSplits: 1).map(String.init)
+        let domain = parts.count == 2 ? parts[1] : bare
+        let ownDomain = acc.split(separator: "@").last.map(String.init) ?? ""
+        guard !domain.isEmpty, domain != ownDomain, bare != acc else { return nil }
+        let key = "\(acc)\n\(domain)"
+        if known[key] == nil {
+            // Not answered (offline, refused): asked again next time.
+            guard let info = try? await api.discoInfo(acc, jid: domain) else { return nil }
+            known[key] = info.identities.contains { $0["category"]?.stringValue == "gateway" }
+        }
+        let isGateway = known[key] ?? false
+        return parts.count == 2 ? (isGateway, false) : (false, isGateway)
+    }
+}
+
+/// When a gateway's contact was last online, from XEP-0012 (`roster
+/// last_activity`; last-activity.ts): asked once per contact per ten
+/// minutes, and only for a contact behind a gateway -- a plain contact's
+/// server rarely keeps the time and the question would tell it we looked.
+@MainActor
+final class LastActivityCache {
+    static let shared = LastActivityCache()
+    static let reask: TimeInterval = 10 * 60
+
+    private var known: [String: (at: Date, seen: Date?)] = [:]
+    private var asking: Set<String> = []
+
+    /// What is known, and whether it is time to ask again.
+    func seen(acc: String, jid: String, now: Date) -> (date: Date?, stale: Bool) {
+        let key = "\(acc)\n\(jid)"
+        let entry = known[key]
+        let stale = !asking.contains(key) && (entry.map { now.timeIntervalSince($0.at) > Self.reask } ?? true)
+        return (entry?.seen, stale)
+    }
+
+    /// Ask; true when the answer is in (a refusal is remembered as nothing known).
+    func ask(acc: String, jid: String, api: TackyAPI) async -> Bool {
+        let key = "\(acc)\n\(jid)"
+        guard !asking.contains(key) else { return false }
+        asking.insert(key)
+        defer { asking.remove(key) }
+        let answer = try? await api.rosterLastActivity(acc, jid: jid)
+        let seconds = answer?.seconds ?? 0
+        known[key] = (Date(), seconds > 0 ? Date().addingTimeInterval(-TimeInterval(seconds)) : nil)
+        return seconds > 0
+    }
+}

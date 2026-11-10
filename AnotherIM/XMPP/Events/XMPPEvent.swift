@@ -96,6 +96,10 @@ enum XMPPEventKind: Equatable, Sendable {
     case rosterSubscribe(jid: String, type: String, nick: String, status: String, preauth: Bool)
     /// `presence Changed {jid}` (or `{action: clear}`).
     case presenceChanged(jid: String)
+    /// `presence Own`: our own show or status moved, on this device or by our mood.
+    case presenceOwn(TackyTypes.PresenceOwnEvent)
+    /// `status Changed`: a JID's one status (their mood, else a device's status) moved, ours included.
+    case statusChanged(TackyTypes.StatusChangedEvent)
     case nickChanged(jid: String)
     case vcardUpdate
     /// `vcard Changed {jid}`: a contact's profile we hold changed; `vcard fetch` reads it again.
@@ -327,6 +331,8 @@ struct XMPPEvent: Equatable, Sendable {
         let jid = event.jid
         switch (event.module, event.name) {
         case ("presence", "Changed"): return .presenceChanged(jid: jid)
+        case ("presence", "Own"): return event.decode(TackyTypes.PresenceOwnEvent.self).map(XMPPEventKind.presenceOwn) ?? .other
+        case ("status", "Changed"): return event.decode(TackyTypes.StatusChangedEvent.self).map(XMPPEventKind.statusChanged) ?? .other
         case ("nick", "Changed"): return .nickChanged(jid: jid)
         case ("vcard", "Update"): return .vcardUpdate
         case ("vcard", "Changed"): return .vcardChanged(jid: jid)

@@ -13,8 +13,8 @@ final class AccountSettingsViewModel: ObservableObject {
     @Published private(set) var connection: XMPPConnectionState = .stopped
     @Published var nickname = ""
     @Published private(set) var savedNickname = ""
-    /// Our own presence text (`presence own`), kept by the backend.
-    @Published private(set) var savedStatusMessage = ""
+    /// Our show and one status, and the sheet that sets them (OwnStatusSheet.swift).
+    let ownStatus: OwnStatusModel
     /// Who sees our profile (`vcard visibility`); nil until read, or offline.
     @Published private(set) var visibility: ProfileVisibility?
     @Published var websocketURL = ""
@@ -31,6 +31,7 @@ final class AccountSettingsViewModel: ObservableObject {
         self.appEnv = appEnv
         bareJID = account.bareJID
         self.account = account
+        ownStatus = OwnStatusModel(acc: account.bareJID.rawValue, api: { try? appEnv.api() })
         websocketURL = account.websocketURL
         savedWebsocketURL = account.websocketURL
     }
@@ -116,23 +117,6 @@ final class AccountSettingsViewModel: ObservableObject {
             try await runtime.api.vcardSetVisibility(self.bareJID.rawValue, level: level.rawValue)
         }
         if succeeded { visibility = level }
-    }
-
-    func canSaveStatusMessage(_ draft: String) -> Bool {
-        account?.enabled == true && draft.trimmingCharacters(in: .whitespacesAndNewlines) != savedStatusMessage
-    }
-
-    /// `presence set {acc, show: available, status}`: sent now when online,
-    /// at the next connect otherwise; the backend keeps it across restarts.
-    func saveStatusMessage(_ draft: String) async -> Bool {
-        let value = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        let succeeded = await perform(requireOnline: false) { runtime in
-            try await runtime.api.presenceSet(self.bareJID.rawValue, status: value)
-        }
-        if succeeded {
-            savedStatusMessage = value
-        }
-        return succeeded
     }
 
     // MARK: Connection settings
@@ -250,9 +234,7 @@ private extension AccountSettingsViewModel {
                 return
             }
             await refreshNick(runtime: runtime)
-            if let own = try? await runtime.api.presenceOwn(bareJID.rawValue) {
-                savedStatusMessage = own["status"].stringValue
-            }
+            await ownStatus.load()
             await refreshVisibility(runtime: runtime)
         } catch is CancellationError {
             // A cancelled task (a restarted `.task`) is not the person's error.
@@ -273,7 +255,16 @@ private extension AccountSettingsViewModel {
             if case .ready = state {
                 await refreshNick(runtime: runtime)
                 await refreshVisibility(runtime: runtime)
+                await ownStatus.load()
             }
+
+        case .statusChanged(let status):
+            guard event.account == bareJID else { return }
+            ownStatus.apply(status)
+
+        case .presenceOwn(let own):
+            guard event.account == bareJID else { return }
+            ownStatus.apply(own)
 
         case .authError, .connError, .disconnected:
             guard event.account == bareJID else { return }

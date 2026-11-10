@@ -62,7 +62,6 @@ final class ChatViewModel: ObservableObject {
     @Published private(set) var omemoEnabled: Bool?
     /// The peer's devices as `omemo trust_list` reports them; `nil` until it answers.
     @Published private(set) var omemoDevices: [OmemoTrustRow]?
-    @Published private(set) var subtitle = String(localized: .chatStatusInactive)
     @Published private(set) var peerDisplayName: String?
     @Published private(set) var lastError: String?
     @Published private(set) var scrollRequest: ChatScrollRequest?
@@ -87,6 +86,8 @@ final class ChatViewModel: ObservableObject {
     let selection = ChatSelectionModel()
     /// The chat's scheduled messages and whether it can be scheduled (ChatSchedule.swift).
     let schedule: ChatSchedule
+    /// The 1:1 header's line under the name (ChatPeerPresence.swift).
+    let peerPresence: ChatPeerPresence
 
     // MARK: Private state
 
@@ -139,6 +140,7 @@ final class ChatViewModel: ObservableObject {
     private var roomChange: AnyCancellable?
     private var marksChange: [AnyCancellable] = []
     private var scheduleChange: AnyCancellable?
+    private var presenceChange: AnyCancellable?
     /// A message the screen lands on when it opens, a search hit's (the
     /// chat list's message search); 0 opens on the newest page. Taken once.
     var landingTimestamp: Int64 = 0
@@ -162,6 +164,7 @@ final class ChatViewModel: ObservableObject {
         room = isGroupChat ? RoomViewModel(appEnv: appEnv, owner: owner, room: peer, entry: entry) : nil
         pins = ChatPinsModel(owner: owner, chatJID: chatJID)
         schedule = ChatSchedule(owner: owner, chat: chatJID, api: { try? appEnv.api() })
+        peerPresence = ChatPeerPresence(acc: owner.rawValue, jid: peer.rawValue, isSelf: !isGroupChat && (peer == owner || entry?.selfChat == true), entry: entry)
         self.entry = entry
         initialDisplayName = displayName
         peerDisplayName = displayName
@@ -186,6 +189,10 @@ final class ChatViewModel: ObservableObject {
         scheduleChange = schedule.objectWillChange.sink { [weak self] _ in
             self?.objectWillChange.send()
         }
+        // The header reads the peer's line: its changes redraw it.
+        presenceChange = peerPresence.objectWillChange.sink { [weak self] _ in
+            self?.objectWillChange.send()
+        }
     }
 
     deinit {
@@ -200,6 +207,12 @@ final class ChatViewModel: ObservableObject {
 
     var isSelfChat: Bool {
         !isGroupChat && (peer == owner || entry?.selfChat == true)
+    }
+
+    /// The 1:1 header's line: blocked, else typing, else the peer's
+    /// presence line (ChatPeerPresence.swift); a room's is the room model's.
+    var subtitle: String {
+        isBlocked ? String(localized: "Chat.status.blocked") : peerPresence.subtitle
     }
 
     var title: String {
@@ -269,6 +282,7 @@ final class ChatViewModel: ObservableObject {
             self.runtime = runtime
             isOnline = await runtime.state(for: owner).permitsOnlineActions
             updateCanSend()
+            if !isGroupChat { peerPresence.start(api: runtime.api, connected: isOnline) }
 
             let owner = owner
             let chatJID = chatJID
@@ -320,9 +334,7 @@ final class ChatViewModel: ObservableObject {
         // Nobody is listening for the chat state that would end it.
         peerTypingTask?.cancel()
         peerTypingTask = nil
-        if subtitle == String(localized: .chatStatusComposing) {
-            subtitle = String(localized: .chatStatusInactive)
-        }
+        peerPresence.stop()
         eventsTask?.cancel()
         eventsTask = nil
         uploadsTask?.cancel()
@@ -996,9 +1008,7 @@ final class ChatViewModel: ObservableObject {
             try? await Task.sleep(for: timeout)
             guard !Task.isCancelled, let self else { return }
             peerTypingTask = nil
-            if subtitle == String(localized: .chatStatusComposing) {
-                subtitle = String(localized: .chatStatusInactive)
-            }
+            peerPresence.typingLapsed()
         }
     }
 
@@ -1486,11 +1496,6 @@ final class ChatViewModel: ObservableObject {
 
     private func applyBlocked(_ blocked: Bool) {
         isBlocked = blocked
-        if blocked {
-            subtitle = String(localized: "Chat.status.blocked")
-        } else if subtitle == String(localized: "Chat.status.blocked") {
-            subtitle = String(localized: .chatStatusInactive)
-        }
         updateCanSend()
     }
 
@@ -1640,26 +1645,20 @@ final class ChatViewModel: ObservableObject {
         case .chatListItem(let row):
             return ours(row.jid)
 
+        case .presenceChanged, .presenceOwn, .statusChanged:
+            return ChatPeerPresence.wants(event, chatJID: chatJID)
+
         default:
             return false
         }
     }
 
-    /// The subtitle for the peer's chat state; a typing state lapses on its own.
+    /// The peer's chat state, to the header's line; a typing state lapses on its own.
     private func showPeerChatState(_ state: String) {
         peerTypingTask?.cancel()
         peerTypingTask = nil
-        switch state {
-        case "composing":
-            subtitle = String(localized: .chatStatusComposing)
-            expirePeerTyping()
-
-        case "active":
-            subtitle = String(localized: .chatStatusActive)
-
-        default:
-            subtitle = String(localized: .chatStatusInactive)
-        }
+        peerPresence.chatState(state)
+        if state == "composing" { expirePeerTyping() }
     }
 
     // swiftlint:disable:next cyclomatic_complexity
@@ -1671,6 +1670,7 @@ final class ChatViewModel: ObservableObject {
             let wasOnline = isOnline
             isOnline = state.permitsOnlineActions
             updateCanSend()
+            peerPresence.setConnected(isOnline)
             if case .ready = state {
                 // A reconnect retries the failed directions, never reloads.
                 retry()
@@ -1775,6 +1775,7 @@ final class ChatViewModel: ObservableObject {
         case .chatListItem(let row):
             guard isThisChat(row.jid) else { return }
             applyEntry(row)
+            peerPresence.apply(row)
             if let name = normalized(row.name) {
                 peerDisplayName = name
             }
@@ -1811,6 +1812,9 @@ final class ChatViewModel: ObservableObject {
 
         case .vcardUpdate, .rosterChanged:
             await refreshPeerDisplayName()
+
+        case .presenceChanged, .presenceOwn, .statusChanged:
+            peerPresence.handle(event)
 
         default:
             break

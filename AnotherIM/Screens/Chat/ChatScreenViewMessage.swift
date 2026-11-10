@@ -248,6 +248,10 @@ private extension ChatScreenViewMessage {
             RoomInviteCard(invite: invite, isOwn: isOwn, onAccept: onAcceptInvite, onDecline: onDeclineInvite)
         } else if let callInvite = message.callInvite {
             RoomCallInviteCard(invite: callInvite, isOwn: isOwn, onJoin: onJoinCall, onDecline: onDeclineCall)
+        } else if let location = message.location {
+            ChatLocationCard(location: location, updated: message.editedTimestamp > 0 ? dateFromMicroseconds(message.editedTimestamp) : message.date)
+        } else if let card = message.contactCard {
+            ChatContactCard(avatars: avatars, card: card, owner: owner)
         } else {
             if !message.attachments.isEmpty {
                 VStack(alignment: .leading, spacing: SharedStyle.Spacing.small) {
@@ -269,6 +273,9 @@ private extension ChatScreenViewMessage {
                     .foregroundStyle(SharedStyle.Colors.Chat.systemText)
                     .multilineTextAlignment(.leading)
                     .lineLimit(nil)
+            }
+            ForEach(message.linkPreviews, id: \.url) { preview in
+                ChatLinkPreviewCard(preview: preview, accent: metaColor)
             }
         }
     }
@@ -317,7 +324,8 @@ private extension ChatScreenViewMessage {
                 .foregroundStyle(metaColor)
                 .opacity(0.7)
 
-            if message.edited && !message.retracted {
+            // A live location's moves are corrections of its row: no "edited" for them.
+            if message.edited && !message.retracted && message.location == nil {
                 Text(String(localized: .chatMessageEdited))
                     .font(SharedStyle.Fonts.sub1)
                     .foregroundStyle(metaColor)

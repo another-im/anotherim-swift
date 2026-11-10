@@ -51,6 +51,7 @@ struct ChatScreenInputBox: View {
                     action: nil
                 )
             }
+            ComposerLinkPreviewChip(text: text, isEditing: editingMessage != nil)
             inputRow
         }
         .contentShape(Rectangle())

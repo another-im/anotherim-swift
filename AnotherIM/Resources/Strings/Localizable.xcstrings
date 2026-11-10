@@ -4937,6 +4937,50 @@
         }
       }
     },
+    "Chat.presenceGate.ask" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is not a contact yet. Ask first; messages to strangers are not delivered here."
+          }
+        }
+      }
+    },
+    "Chat.presenceGate.bounced" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server did not deliver your message: %@ has not accepted you as a contact yet. Ask first."
+          }
+        }
+      }
+    },
+    "Chat.presenceGate.send" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send request"
+          }
+        }
+      }
+    },
+    "Chat.presenceGate.waiting" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for %@ to accept your contact request. Messages can be sent once they do."
+          }
+        }
+      }
+    },
     "Chat.reactions.category.activities" : {
       "extractionState" : "manual",
       "localizations" : {

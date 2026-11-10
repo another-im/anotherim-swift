@@ -384,6 +384,10 @@ private extension ChatScreen {
                 ChatBlockedGate {
                     Task { await viewModel.unblock() }
                 }
+            } else if presenceGate != .open {
+                ChatPresenceGate(state: presenceGate, name: viewModel.title) {
+                    Task { try? await env.api().rosterAdd(viewModel.owner.rawValue, jid: viewModel.peer.rawValue) }
+                }
             } else if let room = viewModel.room, let gate = roomGate {
                 RoomComposerGate(kind: gate) {
                     if gate == .visitor {
@@ -459,6 +463,17 @@ private extension ChatScreen {
         } action: { newHeight in
             inputHeight = newHeight
         }
+    }
+
+    /// Settings' "Ask to be a contact before messaging", or a bounce (ChatPresenceGate.swift).
+    var presenceGate: ChatPresenceGateState {
+        .state(
+            entry: viewModel.entry,
+            isRoom: viewModel.isGroupChat,
+            isSelfChat: viewModel.isSelfChat,
+            messages: viewModel.messages,
+            askFirst: env.privacySettings.isOn(.contactsFirst)
+        )
     }
 
     /// The composer's words, edited through the view model so the draft rule hears every keystroke.

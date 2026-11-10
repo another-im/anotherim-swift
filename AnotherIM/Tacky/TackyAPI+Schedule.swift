@@ -93,13 +93,15 @@ extension TackyAPI {
         at: Int64,
         replyToTimestamp: Int64? = nil,
         mentions: [TackyTypes.Mention] = [],
-        silent: Bool = false
+        silent: Bool = false,
+        linkPreview: Bool? = nil
     ) async throws -> Int64 {
         try await backend.call(TackyWire.Message.send(
             acc: acc,
             body: body,
             chat: chat,
             at: at,
+            linkPreview: linkPreview,
             mentions: mentions.isEmpty ? nil : mentions,
             replyToTs: replyToTimestamp,
             silent: silent ? true : nil

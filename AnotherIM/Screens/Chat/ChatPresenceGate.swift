@@ -1,0 +1,103 @@
+import SwiftUI
+
+/// "Ask to be a contact before messaging" (anotherim-js state/presence-gate.ts
+/// and views/contacts-first.ts): where the server bounces a message to anyone
+/// who has not granted us their presence (mod_block_strangers), a 1:1 chat
+/// with such a person has no composer, only the request or the wait for it.
+///
+/// Rooms, the self chat and anyone who granted us their presence (`to`,
+/// `both`) keep the composer; so does everyone else while the switch is off,
+/// unless the server has just bounced a message, which asks even then.
+enum ChatPresenceGateState: Equatable {
+    case open
+    case ask
+    case waiting
+    case bounced
+
+    static func state(
+        entry: ChatEntry?,
+        isRoom: Bool,
+        isSelfChat: Bool,
+        messages: [TackyMessage],
+        askFirst: Bool
+    ) -> Self {
+        // A chat whose row is not read yet keeps its composer until it is.
+        guard !isRoom, !isSelfChat, let entry else { return .open }
+        if entry.subscription == "to" || entry.subscription == "both" { return .open }
+        let bounced = strangerBounced(messages)
+        if !askFirst, !bounced { return .open }
+        if entry.ask == "subscribe" { return .waiting }
+        return bounced ? .bounced : .ask
+    }
+
+    /// The newest outgoing row decides: bounced as a stranger (`failed` with
+    /// the server's `policy-violation`), or through; pending rows say nothing.
+    static func strangerBounced(_ messages: [TackyMessage]) -> Bool {
+        for message in messages.reversed() where message.isOutgoing {
+            switch message.serverStatus {
+            case "failed":
+                return message.failReason == "policy-violation"
+
+            case "sent", "delivered", "acked":
+                return false
+
+            default:
+                continue
+            }
+        }
+        return false
+    }
+
+    /// The gate's line, in the web's words.
+    func text(name: String) -> String {
+        switch self {
+        case .open:
+            ""
+
+        case .ask:
+            String(
+                localized: "Chat.presenceGate.ask",
+                defaultValue: "\(name) is not a contact yet. Ask first; messages to strangers are not delivered here."
+            )
+
+        case .waiting:
+            String(
+                localized: "Chat.presenceGate.waiting",
+                defaultValue: "Waiting for \(name) to accept your contact request. Messages can be sent once they do."
+            )
+
+        case .bounced:
+            String(
+                localized: "Chat.presenceGate.bounced",
+                defaultValue: "The server did not deliver your message: \(name) has not accepted you as a contact yet. Ask first."
+            )
+        }
+    }
+}
+
+/// The gate in the composer's place: its line and, unless a request is
+/// already out, Send request (a roster add, which asks for their presence).
+struct ChatPresenceGate: View {
+    let state: ChatPresenceGateState
+    let name: String
+    let onAsk: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: SharedStyle.Spacing.halfBig) {
+            Text(state.text(name: name))
+                .font(SharedStyle.Fonts.body3)
+                .foregroundStyle(SharedStyle.Colors.Text.sub)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.updatesFrequently)
+            if state != .waiting {
+                Button(String(localized: "Chat.presenceGate.send", defaultValue: "Send request"), action: onAsk)
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, SharedStyle.Padding.medium)
+        .padding(.vertical, SharedStyle.Padding.small)
+        .materialBackground()
+    }
+}

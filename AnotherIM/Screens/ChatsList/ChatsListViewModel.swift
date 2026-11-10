@@ -321,6 +321,9 @@ final class ChatsListViewModel: ObservableObject {
         } else {
             await api.chatUnpin(item.owner.rawValue, jid: item.entry.jid)
         }
+        if item.entry.isRoom {
+            await RoomPinMirror.shared.pin(api, acc: item.owner.rawValue, chat: item.entry.jid, pinned: pinned)
+        }
     }
 }
 
@@ -781,13 +784,14 @@ private extension ChatsListViewModel {
         }
     }
 
-    /// Pinned rows first (by their pin order), then by the last activity, newest first.
-    static func sorted(_ items: [ChatListItem]) -> [ChatListItem] {
+    /// Pinned rows first, by their place (`pinned` is 1-based from the top,
+    /// as every other client draws it), then by the last activity, newest first.
+    internal static func sorted(_ items: [ChatListItem]) -> [ChatListItem] {
         items.sorted { lhs, rhs in
             let lhsPinned = lhs.entry.pinned > 0
             let rhsPinned = rhs.entry.pinned > 0
             if lhsPinned != rhsPinned { return lhsPinned }
-            if lhsPinned, lhs.entry.pinned != rhs.entry.pinned { return lhs.entry.pinned > rhs.entry.pinned }
+            if lhsPinned, lhs.entry.pinned != rhs.entry.pinned { return lhs.entry.pinned < rhs.entry.pinned }
             if lhs.entry.lastActivity != rhs.entry.lastActivity { return lhs.entry.lastActivity > rhs.entry.lastActivity }
             return lhs.entry.jid < rhs.entry.jid
         }

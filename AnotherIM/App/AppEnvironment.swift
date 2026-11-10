@@ -448,6 +448,8 @@ extension AppEnvironment {
         await runtime.api.settingSet("calls_from_strangers", value: privacySettings.callsFromUnknown ? "1" : "0")
         // The switches the backend keeps are read, not written.
         await reloadPrivacySwitches()
+        // A room's pin also lives in its bookmark, for the account's other clients.
+        await RoomPinMirror.shared.attach(runtime)
         // libtacky's OTR secret chats (1.1.0) are on unless turned off, and
         // this app has no UI for them: an offer would be a chat row it cannot
         // open. Off, an OTR message is the foreign-encryption notice.

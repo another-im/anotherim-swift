@@ -171,6 +171,12 @@ extension TackyAPI {
         ))
     }
 
+    /// Pin or unpin a room in its bookmark (XEP-0469), on every client of the
+    /// account that reads it; fails on a room with no bookmark.
+    func bookmarksPin(_ acc: String, jid: String, pinned: Bool) async throws {
+        _ = try await backend.call(TackyWire.Bookmarks.pin(acc: acc, jid: jid, pinned: pinned))
+    }
+
     /// The nickname new bookmarks get; `""` when none was set.
     func bookmarksDefaultNick(_ acc: String) async throws -> String {
         try await backend.call(TackyWire.Bookmarks.defaultNick(acc: acc))

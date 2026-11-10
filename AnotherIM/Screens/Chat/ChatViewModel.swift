@@ -1588,6 +1588,9 @@ final class ChatViewModel: ObservableObject {
         } else {
             await api.chatUnpin(owner.rawValue, jid: entry?.jid ?? chatJID)
         }
+        if isGroupChat {
+            await RoomPinMirror.shared.pin(api, acc: owner.rawValue, chat: chatJID, pinned: pinned)
+        }
     }
 
     /// Ring the peer through the calls model (the calls person's `startCall`).

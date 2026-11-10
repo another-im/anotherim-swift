@@ -34,12 +34,37 @@ extension View {
         scrollGeometry: Binding<ScrollGeometry?> = .constant(nil)
     ) -> some View {
         modifier(SharedTopBarModifier(
-            title: title,
-            subtitle: subtitle,
-            titleAction: titleAction,
             background: background,
             showSeparator: showsSeparator,
+            identityLeads: false,
             leading: leading,
+            identity: { SharedTopBarTitle(title: title, subtitle: subtitle, action: titleAction) },
+            trailing: trailing,
+            expandable: expandable,
+            scrollGeometry: scrollGeometry
+        ))
+    }
+
+    /// A bar whose middle is the caller's own view, set at the leading edge
+    /// on the phone as in the wide window: a chat's picture, name and line
+    /// (anotherim-js views/chat-view.ts `#header`, Signal's header), which
+    /// a centred title would leave floating between the back button and
+    /// the tools.
+    func sharedTopBar<Leading: View, Identity: View, Trailing: View, Expandable: View>(
+        background: SharedTopBarBackground = .material(.ultraThinMaterial),
+        showsSeparator: Bool = false,
+        @ViewBuilder leading: @escaping () -> Leading = { EmptyView() },
+        @ViewBuilder identity: @escaping () -> Identity,
+        @ViewBuilder trailing: @escaping () -> Trailing = { EmptyView() },
+        @ViewBuilder expandable: @escaping (Binding<ScrollGeometry?>) -> Expandable = { _ in EmptyView() },
+        scrollGeometry: Binding<ScrollGeometry?> = .constant(nil)
+    ) -> some View {
+        modifier(SharedTopBarModifier(
+            background: background,
+            showSeparator: showsSeparator,
+            identityLeads: true,
+            leading: leading,
+            identity: identity,
             trailing: trailing,
             expandable: expandable,
             scrollGeometry: scrollGeometry
@@ -48,13 +73,12 @@ extension View {
 }
 
 // MARK: - Modifier
-private struct SharedTopBarModifier<Leading: View, Trailing: View, Expandable: View>: ViewModifier {
-    let title: String?
-    let subtitle: String?
-    let titleAction: (() -> Void)?
+private struct SharedTopBarModifier<Leading: View, Identity: View, Trailing: View, Expandable: View>: ViewModifier {
     let background: SharedTopBarBackground
     let showSeparator: Bool
+    let identityLeads: Bool
     let leading: () -> Leading
+    let identity: () -> Identity
     let trailing: () -> Trailing
     let expandable: (Binding<ScrollGeometry?>) -> Expandable
 
@@ -65,12 +89,11 @@ private struct SharedTopBarModifier<Leading: View, Trailing: View, Expandable: V
             .toolbar(.hidden, for: .navigationBar)
             .safeAreaInset(edge: .top, spacing: 0) {
                 SharedTopBarView(
-                    title: title,
-                    subtitle: subtitle,
-                    titleAction: titleAction,
                     background: background,
                     showSeparator: showSeparator,
+                    identityLeads: identityLeads,
                     leading: leading,
+                    identity: identity,
                     trailing: trailing,
                     expandable: expandable,
                     scrollGeometry: $scrollGeometry
@@ -80,14 +103,13 @@ private struct SharedTopBarModifier<Leading: View, Trailing: View, Expandable: V
 }
 
 // MARK: - Top bar
-private struct SharedTopBarView<Leading: View, Trailing: View, Expandable: View>: View {
+private struct SharedTopBarView<Leading: View, Identity: View, Trailing: View, Expandable: View>: View {
     @Environment(\.isWideWindow) private var isWideWindow
-    let title: String?
-    let subtitle: String?
-    let titleAction: (() -> Void)?
     let background: SharedTopBarBackground
     let showSeparator: Bool
+    let identityLeads: Bool
     let leading: () -> Leading
+    let identity: () -> Identity
     let trailing: () -> Trailing
     let expandable: (Binding<ScrollGeometry?>) -> Expandable
 
@@ -95,12 +117,12 @@ private struct SharedTopBarView<Leading: View, Trailing: View, Expandable: View>
 
     var body: some View {
         VStack(spacing: 0) {
-            SharedTopBarRowLayout(spacing: SharedStyle.Spacing.small, titleLeads: isWideWindow) {
+            SharedTopBarRowLayout(spacing: SharedStyle.Spacing.small, titleLeads: isWideWindow || identityLeads) {
                 HStack(spacing: SharedStyle.Spacing.small) {
                     leading()
                 }
 
-                titleView
+                identity()
 
                 HStack(spacing: SharedStyle.Spacing.small) {
                     trailing()
@@ -127,8 +149,18 @@ private struct SharedTopBarView<Leading: View, Trailing: View, Expandable: View>
             }
         }
     }
+}
 
-    private var titleView: some View {
+// MARK: - Title
+/// The plain middle of a bar: a title and a line under it, centred on the
+/// phone, at the leading edge in the wide window.
+private struct SharedTopBarTitle: View {
+    @Environment(\.isWideWindow) private var isWideWindow
+    let title: String?
+    let subtitle: String?
+    let action: (() -> Void)?
+
+    var body: some View {
         VStack(alignment: isWideWindow ? .leading : .center, spacing: 0) {
             if let title {
                 Text(title)
@@ -137,7 +169,7 @@ private struct SharedTopBarView<Leading: View, Trailing: View, Expandable: View>
                     .lineLimit(1)
                     .contentShape(Rectangle())
                     .onTapGesture {
-                        titleAction?()
+                        action?()
                     }
             }
 
@@ -148,7 +180,7 @@ private struct SharedTopBarView<Leading: View, Trailing: View, Expandable: View>
                     .lineLimit(1)
                     .contentShape(Rectangle())
                     .onTapGesture {
-                        titleAction?()
+                        action?()
                     }
             }
         }
@@ -219,14 +251,17 @@ private struct SharedTopBarRowLayout: Layout {
 
 // MARK: - Top bar button
 struct SharedTopBarButton: View {
-    @Environment(\.isWideWindow) private var isWideWindow
     let image: Image
     let isEnabled: Bool
+    let isOn: Bool
     let action: () -> Void
 
-    init(image: Image, isEnabled: Bool = true, action: @escaping () -> Void) {
+    /// `isOn` marks a switch that is on (the wide window's info panel
+    /// open), as anotherim-js's pressed tool wears the accent.
+    init(image: Image, isEnabled: Bool = true, isOn: Bool = false, action: @escaping () -> Void) {
         self.image = image
         self.isEnabled = isEnabled
+        self.isOn = isOn
         self.action = action
     }
 
@@ -234,31 +269,54 @@ struct SharedTopBarButton: View {
         Button {
             action()
         } label: {
-            image
-                .font(SharedStyle.Fonts.icon)
-                .symbolRenderingMode(.hierarchical)
-                .foregroundStyle(SharedStyle.Colors.Elements.active)
-                .frame(
-                    width: SharedStyle.TopBar.actionsHeight,
-                    height: SharedStyle.TopBar.actionsHeight
-                )
-                .background {
-                    // The wide window's buttons are bare glyphs, as a Mac's toolbar draws them.
-                    if !isWideWindow {
-                        Circle()
-                            .fill(SharedStyle.Colors.Background.light)
-                            .shadow(
-                                color: .black.opacity(0.08),
-                                radius: 10,
-                                x: 0,
-                                y: 4
-                            )
-                    }
-                }
-                .contentShape(Circle())
+            SharedTopBarButtonLabel(image: image, isOn: isOn)
         }
         .buttonStyle(.plain)
         .disabled(!isEnabled)
         .opacity(isEnabled ? 1 : 0.4)
+    }
+}
+
+/// A bar button's face, for a `Menu` to wear as well as a `Button`: on the
+/// phone an accent glyph on a floating disc; in the wide window a bare
+/// glyph in the line's dim colour, the accent once on, and a highlight
+/// under the pointer -- anotherim-js's `.tool` (views/shared-styles.ts),
+/// as a Mac's toolbar draws its items.
+struct SharedTopBarButtonLabel: View {
+    @Environment(\.isWideWindow) private var isWideWindow
+    let image: Image
+    var isOn = false
+    /// A tint of the glyph's own (the wide window's open padlock wears the warning).
+    var tint: Color?
+
+    var body: some View {
+        image
+            .font(SharedStyle.Fonts.icon)
+            .symbolRenderingMode(.hierarchical)
+            .foregroundStyle(glyphColor)
+            .frame(
+                width: SharedStyle.TopBar.actionsHeight,
+                height: SharedStyle.TopBar.actionsHeight
+            )
+            .background {
+                if !isWideWindow {
+                    Circle()
+                        .fill(SharedStyle.Colors.Background.light)
+                        .shadow(
+                            color: .black.opacity(0.08),
+                            radius: 10,
+                            x: 0,
+                            y: 4
+                        )
+                }
+            }
+            .contentShape(isWideWindow ? AnyShape(RoundedRectangle(cornerRadius: 8)) : AnyShape(Circle()))
+            .hoverEffect(.highlight)
+    }
+
+    private var glyphColor: Color {
+        if let tint { return tint }
+        if isOn || !isWideWindow { return SharedStyle.Colors.Elements.active }
+        return SharedStyle.Colors.Text.sub
     }
 }

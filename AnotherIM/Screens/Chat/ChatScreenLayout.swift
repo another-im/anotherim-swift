@@ -131,8 +131,8 @@ enum ChatScreenLayout {
                 config: .init(
                     senderDisplayName: senderDisplayName(for: current, isGroupChat: isGroupChat),
                     showsSenderName: shouldShowSenderName(isGroupChat: isGroupChat, isOwn: isOwn, groupPosition: groupPosition),
-                    showsAvatar: shouldShowAvatar(isGroupChat: isGroupChat, isOwn: isOwn, groupPosition: groupPosition),
-                    reservesAvatarSpace: isGroupChat,
+                    showsAvatar: shouldShowAvatar(current, groupPosition: groupPosition),
+                    reservesAvatarSpace: true,
                     isHighlighted: highlightedTimestamp == current.timestamp
                 )
             )
@@ -241,9 +241,12 @@ enum ChatScreenLayout {
         }
     }
 
-    /// Whether two rows of one day run together: one author, both said.
+    /// Whether two rows of one day run together: one author, both said. A
+    /// call's record and a group call's invite stand on their own and end
+    /// the run before them, as a notice does (chat-view.ts `runEnd`).
     private static func canGroup(lhs: TackyMessage?, rhs: TackyMessage?, isGroupChat: Bool) -> Bool {
         guard let lhs, let rhs, !lhs.isUnreadableRun, !rhs.isUnreadableRun, !lhs.isNotice, !rhs.isNotice else { return false }
+        guard !standsAlone(lhs), !standsAlone(rhs) else { return false }
         return senderKey(for: lhs, isGroupChat: isGroupChat) == senderKey(for: rhs, isGroupChat: isGroupChat)
     }
 
@@ -269,8 +272,16 @@ enum ChatScreenLayout {
         return String(bare.split(separator: "@", maxSplits: 1).first ?? Substring(bare))
     }
 
-    private static func shouldShowAvatar(isGroupChat: Bool, isOwn: Bool, groupPosition: GroupPosition) -> Bool {
-        guard isGroupChat, !isOwn else { return false }
+    private static func standsAlone(_ message: TackyMessage) -> Bool {
+        message.call != nil || message.callInvite != nil
+    }
+
+    /// The picture goes at the foot of a run of one sender's messages, in
+    /// a 1:1 as in a room, ours (the account's, on our side) as theirs
+    /// (chat-view.ts `showAvatar`); a call's record keeps the gutter empty
+    /// (call-log-row.ts).
+    private static func shouldShowAvatar(_ message: TackyMessage, groupPosition: GroupPosition) -> Bool {
+        guard !standsAlone(message) else { return false }
         switch groupPosition {
         case .single, .last:
             return true

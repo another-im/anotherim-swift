@@ -149,7 +149,7 @@ enum ChatRowSelection: Equatable, Sendable {
     case picked
 }
 
-/// The pin glyph and the check circle, written into the rows' configs so a
+/// The pin glyph, the check circle and the read eye, written into the rows' configs so a
 /// change reconfigures and measures again exactly the rows it touches: a
 /// row is configured once (ScrollEngine), and the circle narrows the room
 /// the bubble has, which may wrap its words again.
@@ -168,6 +168,9 @@ struct ChatRowMarks {
     private var pinned: Set<TackyMessageKey> = []
     /// The picked keys; `nil` outside selection mode.
     private var picked: Set<TackyMessageKey>?
+    /// Whether the window reaches the chat's newest row: only then is the
+    /// newest read row in it the newest read at all (chat-view.ts `atTail`).
+    private var atTail = true
 
     mutating func set(items: [ChatScreenItem]) {
         self.items = items
@@ -186,23 +189,32 @@ struct ChatRowMarks {
         mark()
     }
 
+    mutating func set(atTail: Bool) {
+        guard atTail != self.atTail else { return }
+        self.atTail = atTail
+        mark()
+    }
+
     private mutating func mark() {
-        rows = Self.apply(to: items, pinned: pinned, picked: picked)
+        let readHere = atTail ? Self.newestRead(in: items) : nil
+        rows = Self.apply(to: items, pinned: pinned, picked: picked, readHere: readHere)
         pinnedRows = Self.pinnedRows(in: items, pinned: pinned)
     }
 
     static func apply(
         to items: [ChatScreenItem],
         pinned: Set<TackyMessageKey>,
-        picked: Set<TackyMessageKey>?
+        picked: Set<TackyMessageKey>?,
+        readHere: Int64? = nil
     ) -> [ChatScreenItem] {
-        guard !pinned.isEmpty || picked != nil else { return items }
+        guard !pinned.isEmpty || picked != nil || readHere != nil else { return items }
         return items.map { item in
             guard case .message(let container) = item else { return item }
             let message = container.message
             let key = TackyMessageKey(message)
             var config = container.config
             config.isPinned = key.map(pinned.contains) ?? false
+            config.isReadHere = message.timestamp == readHere
             if let picked {
                 if !ChatSelectionModel.isSelectable(message) {
                     config.selection = .unavailable
@@ -213,6 +225,21 @@ struct ChatRowMarks {
             guard config != container.config else { return item }
             return .message(ChatMessageContainerItem(message: message, config: config))
         }
+    }
+
+    /// The stamp of the newest of our own messages the other side has read,
+    /// Conversations' "read up to this point" (message-row.ts `newestRead`):
+    /// a call record is no message of ours, and a send still going or
+    /// failed is not read because a later one was.
+    static func newestRead(in items: [ChatScreenItem]) -> Int64? {
+        for case .message(let container) in items.reversed() {
+            let message = container.message
+            guard message.isOutgoing, message.call == nil else { continue }
+            if MessageDelivery(serverStatus: message.serverStatus, remoteStatus: message.remoteStatus) == .read {
+                return message.timestamp
+            }
+        }
+        return nil
     }
 
     static func pinnedRows(in items: [ChatScreenItem], pinned: Set<TackyMessageKey>) -> [TackyMessageKey: TackyMessage] {

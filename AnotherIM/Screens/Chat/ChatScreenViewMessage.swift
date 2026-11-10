@@ -66,9 +66,13 @@ struct ChatScreenViewMessage: View {
             if isOwn {
                 Spacer(minLength: 0)
             }
-            leadingAccessory
-            messageStack
             if !isOwn {
+                avatarGutter
+            }
+            messageStack
+            if isOwn {
+                avatarGutter
+            } else {
                 Spacer(minLength: 0)
             }
         }
@@ -87,10 +91,13 @@ struct ChatScreenViewMessage: View {
 
 // MARK: - Layout
 private extension ChatScreenViewMessage {
+    /// The sender's picture in a gutter on the bubble's own side, theirs
+    /// at the left and ours at the right, at the foot of a run
+    /// (bubble-styles.ts `.gutter`); the rest of the run keeps it empty.
     @ViewBuilder
-    var leadingAccessory: some View {
-        if !isOwn && container.config.reservesAvatarSpace {
-            ZStack(alignment: .bottomLeading) {
+    var avatarGutter: some View {
+        if container.config.reservesAvatarSpace {
+            ZStack(alignment: .bottom) {
                 if container.config.showsAvatar {
                     avatarView
                 }
@@ -107,6 +114,9 @@ private extension ChatScreenViewMessage {
                 bubbleView
                 if !message.retracted && !message.reactions.isEmpty {
                     reactionStrip
+                }
+                if isOwn && message.isFailed && !message.retracted {
+                    ChatFailedLine(message: message, canRetry: canRetry, onRetry: onRetry)
                 }
             }
         }
@@ -346,20 +356,19 @@ private extension ChatScreenViewMessage {
                 ChatPinGlyph(color: metaColor)
             }
 
+            if container.config.isReadHere {
+                ChatReadEye(color: metaColor)
+            }
+
             if message.isEncrypted && !message.retracted {
                 Image(systemName: "lock.fill")
                     .font(SharedStyle.Fonts.sub1)
                     .foregroundStyle(metaColor)
             }
 
-            if isOwn && !message.retracted {
-                SharedMessageDeliveryIndicator(
-                    serverStatus: message.serverStatus,
-                    // A room has no read receipts: "sent" (its echo) is all there is (§3.5).
-                    remoteStatus: isGroupChat ? "" : message.remoteStatus,
-                    paleColor: metaColor,
-                    brightColor: metaColor
-                )
+            if let delivery = MessageDelivery.of(message) {
+                // The time's colour and strength, read as delivered: the eye says how far.
+                SharedMessageDeliveryIndicator(delivery: delivery, color: metaColor.opacity(0.7))
             }
         }
         .padding(metaPadding)
@@ -370,7 +379,12 @@ private extension ChatScreenViewMessage {
 private extension ChatScreenViewMessage {
     @ViewBuilder
     var avatarView: some View {
-        if isGroupChat {
+        if isOwn {
+            // Ours is the account's picture, in a room too (chat-view.ts
+            // `ownInRoom`: not one the room's presence may lack a hash for).
+            SharedAvatarView(iconType: avatars.iconType(for: owner, account: owner), iconSize: .extraSmall)
+                .task { await avatars.request(owner, account: owner) }
+        } else if isGroupChat {
             // A room author: their own avatar where the room shows their JID, else letters by nick.
             if let jid = authors.realJID(forNick: message.nick) {
                 SharedAvatarView(iconType: avatars.iconType(for: jid, account: owner), iconSize: .extraSmall, letterSource: message.nick)
@@ -385,6 +399,7 @@ private extension ChatScreenViewMessage {
                 iconType: avatars.iconType(for: chat, account: owner),
                 iconSize: .extraSmall
             )
+            .task { await avatars.request(chat, account: owner) }
         }
     }
 
@@ -592,209 +607,5 @@ private extension ChatScreenViewMessage {
 
     var metaPadding: EdgeInsets {
         .init(top: 0, leading: 10, bottom: 8, trailing: 10)
-    }
-}
-
-// MARK: - Call log row
-/// A call that ended, as its history row records it (`content.type == "call"`,
-/// C19 / the JS `call-log-row`): the phrase, the duration when it connected.
-struct ChatCallLogView: View {
-    let call: TackyCallLog
-    let date: Date
-    let isOwn: Bool
-
-    var body: some View {
-        HStack(spacing: SharedStyle.Spacing.small) {
-            Image(systemName: iconName)
-                .font(SharedStyle.Fonts.body2)
-                .foregroundStyle(iconColor)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(ChatMessagePreview.callPhrase(call))
-                    .font(SharedStyle.Fonts.body3semibold)
-                    .foregroundStyle(SharedStyle.Colors.Text.main)
-                HStack(spacing: 4) {
-                    Text(ChatDateFormatting.timeOfDayFormatter.string(from: date))
-                    if call.durationMilliseconds > 0 {
-                        Text("·")
-                        Text(durationText)
-                    }
-                }
-                .font(SharedStyle.Fonts.sub1)
-                .foregroundStyle(SharedStyle.Colors.Text.sub)
-            }
-        }
-        .padding(.horizontal, SharedStyle.Padding.medium)
-        .padding(.vertical, SharedStyle.Padding.small)
-        .materialBackground(cornerRadius: SharedStyle.CornerRadius.default)
-    }
-
-    private var iconName: String {
-        if call.video { return "video.fill" }
-        switch call.state {
-        case .missed, .unanswered, .failed: return "phone.down.fill"
-        default: return isOwn ? "phone.arrow.up.right" : "phone.arrow.down.left"
-        }
-    }
-
-    private var iconColor: Color {
-        switch call.state {
-        case .missed, .failed: return SharedStyle.Colors.Status.red
-        case .unanswered, .declined: return SharedStyle.Colors.Status.orange
-        case .ended, .otherDevice: return SharedStyle.Colors.Elements.active
-        }
-    }
-
-    private var durationText: String {
-        let seconds = Int(call.durationMilliseconds / 1000)
-        let minutes = seconds / 60
-        let rest = seconds % 60
-        if minutes >= 60 {
-            return String(format: "%d:%02d:%02d", minutes / 60, minutes % 60, rest)
-        }
-        return String(format: "%d:%02d", minutes, rest)
-    }
-}
-
-private struct ChatReplyPanGesture: UIGestureRecognizerRepresentable {
-    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
-        let converter: UIGestureRecognizerRepresentableCoordinateSpaceConverter
-        var isEnabled: Bool
-        var bubbleWidth: CGFloat
-
-        init(
-            converter: UIGestureRecognizerRepresentableCoordinateSpaceConverter,
-            isEnabled: Bool,
-            bubbleWidth: CGFloat
-        ) {
-            self.converter = converter
-            self.isEnabled = isEnabled
-            self.bubbleWidth = bubbleWidth
-        }
-
-        func gestureRecognizerShouldBegin(_: UIGestureRecognizer) -> Bool {
-            guard
-                isEnabled,
-                bubbleWidth > 0,
-                let velocity = converter.localVelocity,
-                converter.localTranslation != nil
-            else {
-                return false
-            }
-            return velocity.x < 0 && abs(velocity.x) > abs(velocity.y)
-        }
-
-        func gestureRecognizer(_: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
-            otherGestureRecognizer.view is UIScrollView
-        }
-    }
-
-    let isEnabled: Bool
-    let bubbleWidth: CGFloat
-    let onChanged: (CGFloat) -> Void
-    let onEnded: (Bool) -> Void
-
-    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator {
-        Coordinator(
-            converter: converter,
-            isEnabled: isEnabled,
-            bubbleWidth: bubbleWidth
-        )
-    }
-
-    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
-        let gestureRecognizer = UIPanGestureRecognizer()
-        gestureRecognizer.maximumNumberOfTouches = 1
-        gestureRecognizer.delegate = context.coordinator
-        return gestureRecognizer
-    }
-
-    func updateUIGestureRecognizer(
-        _: UIPanGestureRecognizer,
-        context: Context
-    ) {
-        context.coordinator.isEnabled = isEnabled
-        context.coordinator.bubbleWidth = bubbleWidth
-    }
-
-    func handleUIGestureRecognizerAction(
-        _ gestureRecognizer: UIPanGestureRecognizer,
-        context: Context
-    ) {
-        let distance = max(0, -(context.converter.localTranslation?.x ?? 0))
-
-        switch gestureRecognizer.state {
-        case .began, .changed:
-            onChanged(distance)
-
-        case .ended:
-            onEnded(distance >= 44)
-
-        case .cancelled, .failed:
-            onEnded(false)
-
-        default:
-            break
-        }
-    }
-}
-
-private struct ChatMessageBubble: Shape {
-    let isOwn: Bool
-
-    func path(in rect: CGRect) -> Path {
-        Path(
-            UIBezierPath(
-                roundedRect: rect,
-                byRoundingCorners: isOwn
-                    ? [.topLeft, .topRight, .bottomLeft]
-                    : [.topLeft, .topRight, .bottomRight],
-                cornerRadii: .init(
-                    width: SharedStyle.CornerRadius.default,
-                    height: SharedStyle.CornerRadius.default
-                )
-            ).cgPath
-        )
-    }
-}
-
-// MARK: - Bubble width
-/// The bubble's column: at most `fraction` of the width the row offers it
-/// (the list's width less the row's padding and the avatar), as
-/// `frame(maxWidth:alignment:)` would be with that maximum. The list's own
-/// width, not the screen's: a narrow phone, a resized window on a Mac.
-private struct ChatBubbleWidthLayout: Layout {
-    /// About 70% of the screen before, now of the room the row leaves.
-    static let fraction: CGFloat = 0.75
-
-    let alignment: HorizontalAlignment
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
-        guard let subview = subviews.first else { return .zero }
-        guard let width = proposal.width, width.isFinite else {
-            return subview.sizeThatFits(proposal)
-        }
-        let maxWidth = width * Self.fraction
-        let size = subview.sizeThatFits(ProposedViewSize(width: maxWidth, height: proposal.height))
-        return CGSize(width: max(maxWidth, size.width), height: size.height)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
-        guard let subview = subviews.first else { return }
-        let childProposal = ProposedViewSize(width: bounds.width, height: bounds.height)
-        if alignment == .trailing {
-            subview.place(at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing, proposal: childProposal)
-        } else {
-            subview.place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading, proposal: childProposal)
-        }
-    }
-}
-
-private struct ChatBubbleWidth: ViewModifier {
-    let isOwn: Bool
-
-    func body(content: Content) -> some View {
-        ChatBubbleWidthLayout(alignment: isOwn ? .trailing : .leading) {
-            content
-        }
     }
 }

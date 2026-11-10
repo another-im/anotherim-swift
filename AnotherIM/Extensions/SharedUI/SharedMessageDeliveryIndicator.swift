@@ -1,82 +1,53 @@
 import SwiftUI
 
-/// The delivery glyph of an outgoing row, from the wire's `server_status`
-/// (`pending`, `sent`, `delivered`, `read`, `failed`, `""`) and
-/// `remote_status` (the peer's receipt / displayed marker, when it names one).
-struct SharedMessageDeliveryIndicator: View {
-    let serverStatus: String
-    let remoteStatus: String
-    let paleColor: Color
-    let brightColor: Color
+// MARK: - State
+/// An outgoing row's delivery, by anotherim-js's rule (message-row.ts
+/// `deliveryStatus`, the Qt client's `fmtStatus`): `server_status` answers
+/// whether the server has this exact message, and the empty string is the
+/// yes -- an incoming row, a carbon, a confirmed send all carry nothing.
+/// `failed` did not reach it; `pending`, `uploading` and `scheduled` are on
+/// their way. Once the server has it, the peer's own word (`remote_status`:
+/// a receipt, `delivered`, or a displayed marker, `read`) outranks it, being
+/// the later fact. A room's rows are read too: libtacky marks ours `read`
+/// by the first displayed marker that covers them (HANDBOOK `<Readers>`).
+enum MessageDelivery: Equatable, Sendable {
+    case sending
+    case sent
+    case delivered
+    case read
+    case failed
 
-    init(
-        serverStatus: String,
-        remoteStatus: String = "",
-        paleColor: Color = SharedStyle.Colors.Text.sub,
-        brightColor: Color = SharedStyle.Colors.Elements.active
-    ) {
-        self.serverStatus = serverStatus
-        self.remoteStatus = remoteStatus
-        self.paleColor = paleColor
-        self.brightColor = brightColor
-    }
+    init(serverStatus: String, remoteStatus: String) {
+        switch serverStatus {
+        case "failed":
+            self = .failed
 
-    /// The row's standing, the peer's word winning over the server's.
-    private var phase: Phase {
-        if serverStatus == "failed" { return .failed }
-        if remoteStatus == "read" || remoteStatus == "displayed" || serverStatus == "read" { return .read }
-        if remoteStatus == "delivered" || remoteStatus == "received" || serverStatus == "delivered" { return .delivered }
-        if serverStatus == "pending" { return .pending }
-        return .sent
-    }
+        case "pending", "uploading", "scheduled":
+            self = .sending
 
-    private enum Phase {
-        case pending
-        case sent
-        case delivered
-        case read
-        case failed
-    }
-
-    var body: some View {
-        Group {
-            switch phase {
-            case .pending:
-                ProgressView()
-                    .controlSize(.mini)
-
-            case .failed:
-                Image(systemName: "exclamationmark.circle.fill")
-                    .foregroundStyle(SharedStyle.Colors.Status.red)
-
-            case .sent:
-                checkmarks(count: 1, color: paleColor.opacity(0.55))
-
-            case .delivered:
-                checkmarks(count: 2, color: paleColor.opacity(0.55))
-
-            // A third tick for read (the user, 2026-11-10: delivered and read
-            // were the same pair, told apart only by a shade).
-            case .read:
-                checkmarks(count: 3, color: brightColor)
+        default:
+            // `sent`, `delivered` and `read` in `server_status` are older
+            // backends' words for the same facts; read them as such.
+            if remoteStatus == "read" || remoteStatus == "displayed" || serverStatus == "read" {
+                self = .read
+            } else if remoteStatus == "delivered" || remoteStatus == "received" || serverStatus == "delivered" {
+                self = .delivered
+            } else {
+                self = .sent
             }
         }
-        .font(SharedStyle.Fonts.sub1)
-        .accessibilityLabel(accessibilityLabel)
     }
 
-    private func checkmarks(count: Int, color: Color) -> some View {
-        HStack(spacing: -4) {
-            ForEach(0 ..< count, id: \.self) { _ in
-                Image(systemName: "checkmark")
-            }
-        }
-        .foregroundStyle(color)
+    /// The tick a row carries; `nil` for none: someone else's row, a
+    /// withdrawn one, a call record (chat-list.ts `tickStatus`).
+    static func of(_ message: TackyMessage) -> MessageDelivery? {
+        guard message.isOutgoing, !message.retracted, message.call == nil else { return nil }
+        return MessageDelivery(serverStatus: message.serverStatus, remoteStatus: message.remoteStatus)
     }
 
-    private var accessibilityLabel: String {
-        switch phase {
-        case .pending:
+    var accessibilityLabel: String {
+        switch self {
+        case .sending:
             return String(localized: .chatsListStatusDeliveryPending)
 
         case .sent:
@@ -91,5 +62,93 @@ struct SharedMessageDeliveryIndicator: View {
         case .failed:
             return String(localized: .chatsListStatusDeliveryFailed)
         }
+    }
+}
+
+// MARK: - Glyph
+/// The delivery tick, as anotherim-js draws it: a clock while it goes, one
+/// check for sent, the pair for delivered and for read, a red mark for a
+/// send that failed. In a bubble every check is the meta line's own colour,
+/// as the time is: how far the other side read is the one eye's to say
+/// (`ChatReadEye`), never a shade (message-row.ts `.tick`). In the chat list
+/// read is the pair in the accent (chat-list.ts `.tick--read`, the user,
+/// 2026-10-25: "read = two colored marks (0.7.0 behaviour)").
+///
+/// Every state takes the pair's room, so a row neither widens nor jumps
+/// when its tick moves on.
+struct SharedMessageDeliveryIndicator: View {
+    let delivery: MessageDelivery
+    /// The checks' colour, and the clock's.
+    let color: Color
+    /// Read's colour: the accent in the chat list, `color` in a bubble.
+    let readColor: Color
+
+    init(
+        delivery: MessageDelivery,
+        color: Color = SharedStyle.Colors.Text.sub,
+        readColor: Color? = nil
+    ) {
+        self.delivery = delivery
+        self.color = color
+        self.readColor = readColor ?? color
+    }
+
+    var body: some View {
+        ZStack(alignment: .trailing) {
+            checkmarks(count: 2).hidden()
+            glyph
+        }
+        .font(SharedStyle.Fonts.sub1)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(delivery.accessibilityLabel)
+    }
+
+    @ViewBuilder private var glyph: some View {
+        switch delivery {
+        case .sending:
+            Image(systemName: "clock")
+                .foregroundStyle(color)
+
+        case .failed:
+            Image(systemName: "exclamationmark.circle.fill")
+                .foregroundStyle(SharedStyle.Colors.Status.red)
+
+        case .sent:
+            checkmarks(count: 1)
+                .foregroundStyle(color)
+
+        case .delivered:
+            checkmarks(count: 2)
+                .foregroundStyle(color)
+
+        case .read:
+            checkmarks(count: 2)
+                .foregroundStyle(readColor)
+        }
+    }
+
+    private func checkmarks(count: Int) -> some View {
+        HStack(spacing: -4) {
+            ForEach(0 ..< count, id: \.self) { _ in
+                Image(systemName: "checkmark")
+            }
+        }
+    }
+}
+
+/// "Read up to here": the one eye in the chat, on the newest of our
+/// messages the other side has read, right before the lock, at half the
+/// meta line's strength (message-row.ts `#readEye`; the user, 2026-10-25:
+/// "should be only ONE eye - in the last read message"; 2026-10-27:
+/// "semi-transparent"). Which row has it is `ChatRowMarks`' to say.
+struct ChatReadEye: View {
+    let color: Color
+
+    var body: some View {
+        Image(systemName: "eye.fill")
+            .font(SharedStyle.Fonts.sub1)
+            .foregroundStyle(color)
+            .opacity(0.5)
+            .accessibilityLabel(String(localized: "Chat.message.readHere", defaultValue: "Read up to here"))
     }
 }

@@ -281,9 +281,16 @@ struct ChatListRow: View {
             : String(localized: "ChatsList.actions.close", defaultValue: "Close chat")
     }
 
+    /// Our own newest message's tick (chat-list.ts `tickStatus`): sent and
+    /// delivered dim, read the pair in the accent, no eye; white on the
+    /// open chat's accent-filled row.
     @ViewBuilder private var deliveryStatus: some View {
-        if let last = entry.lastMessage, last.isOutgoing, !last.retracted, last.call == nil {
-            SharedMessageDeliveryIndicator(serverStatus: last.serverStatus, remoteStatus: last.remoteStatus)
+        if let last = entry.lastMessage, let delivery = MessageDelivery.of(last) {
+            SharedMessageDeliveryIndicator(
+                delivery: delivery,
+                color: subColor,
+                readColor: isOpenInPane ? .white : SharedStyle.Colors.Elements.active
+            )
         }
     }
 

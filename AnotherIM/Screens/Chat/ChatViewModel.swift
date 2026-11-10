@@ -57,7 +57,9 @@ final class ChatViewModel: ObservableObject {
     /// An older page came back empty: the archive is dry for now.
     @Published private(set) var olderExhausted = false
     /// The window holds the chat's newest row.
-    @Published private(set) var atTail = true
+    @Published private(set) var atTail = true {
+        didSet { marks.set(atTail: atTail) }
+    }
     @Published private(set) var isOnline = false
     @Published private(set) var isBlocked = false
     @Published private(set) var canSend = false

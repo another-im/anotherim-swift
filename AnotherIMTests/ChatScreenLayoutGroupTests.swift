@@ -36,10 +36,10 @@ final class ChatScreenLayoutGroupTests: XCTestCase {
         XCTAssertEqual(rows.map(\.senderDisplayName), ["ann", "anna", "ann"], "each row keeps the nick it was sent under")
     }
 
-    func testOurOwnRowsShowNoNameOrAvatar() {
+    func testOurOwnRowsShowNoNameButTheirFootHasOurPicture() {
         let rows = configs(ChatScreenLayout.buildItems([row(1, nick: "me", outgoing: true), row(2, nick: "me", outgoing: true)], isGroupChat: true))
         XCTAssertEqual(rows.map(\.showsSenderName), [false, false])
-        XCTAssertEqual(rows.map(\.showsAvatar), [false, false])
+        XCTAssertEqual(rows.map(\.showsAvatar), [false, true], "anotherim-js: ours at the foot of our run too")
     }
 
     func testANicklessRowIsNamedFromItsOccupantJID() {

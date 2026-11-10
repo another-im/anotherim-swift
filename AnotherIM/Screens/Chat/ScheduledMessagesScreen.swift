@@ -29,7 +29,7 @@ struct ScheduledMessagesScreen: View {
                 }
         }
         .sheet(item: $changing) { message in
-            ScheduleMessageSheet(mode: .change, maxAt: schedule.support?.maxAt ?? 0, startAt: message.scheduledAt) { at, _ in
+            ScheduleMessageSheet(mode: .change, horizon: schedule.horizon, startAt: message.scheduledAt) { at, _ in
                 Task { await schedule.reschedule(message, at: at) }
             }
         }
@@ -197,5 +197,35 @@ private struct ScheduledMessageEditor: View {
         }
         .presentationDetents([.medium, .large])
         .onAppear { focused = true }
+    }
+}
+
+/// Over the composer while the chat has scheduled messages (anotherim-js
+/// chat-view.ts `#scheduledChip`): "N scheduled", red with a warning when
+/// one of them failed; a tap opens the list. Without it a message scheduled
+/// leaves the composer with no trace in the chat.
+struct ScheduledMessagesChip: View {
+    @ObservedObject var schedule: ChatSchedule
+    let action: () -> Void
+
+    var body: some View {
+        if !schedule.messages.isEmpty {
+            let failed = schedule.messages.contains(where: \.isFailed)
+            Button(action: action) {
+                Label(
+                    String(localized: "Chat.scheduled.chip", defaultValue: "\(schedule.messages.count) scheduled"),
+                    systemImage: failed ? "exclamationmark.triangle" : "clock"
+                )
+                .font(SharedStyle.Fonts.body4)
+                .foregroundStyle(failed ? SharedStyle.Colors.Status.red : SharedStyle.Colors.Text.main)
+                .padding(.horizontal, SharedStyle.Padding.medium)
+                .padding(.vertical, SharedStyle.Padding.small)
+                // A pill, as web's.
+                .materialBackground(cornerRadius: 100)
+            }
+            .buttonStyle(.plain)
+            .frame(maxWidth: .infinity)
+            .accessibilityHint(String(localized: "Chat.scheduled.menu", defaultValue: "Scheduled messages"))
+        }
     }
 }

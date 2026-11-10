@@ -67,7 +67,10 @@ final class ChatViewModel: ObservableObject {
     @Published private(set) var scrollRequest: ChatScrollRequest?
     @Published private(set) var highlightedTimestamp: Int64?
     /// The composer's words; edited through `setDraftText` so the draft rule hears it.
-    @Published private(set) var draftText = ""
+    /// Every new draft, typed or put there, reaches the link chip.
+    @Published private(set) var draftText = "" {
+        didSet { linkPreviews.typed(draftText) }
+    }
     /// The composer's link preview chip (ComposerLinkPreviewChip.swift).
     private(set) lazy var linkPreviews = ComposerLinkPreviews(appEnv: appEnv, acc: owner.rawValue)
 
@@ -1034,6 +1037,9 @@ final class ChatViewModel: ObservableObject {
         typingTask = nil
         composingSent = false
         let mentions = room.map { RoomMentions.mentions(in: body, room: $0.roomJID, nicks: $0.state.mentionCandidates.map(\.nick)) } ?? []
+        // Taken before the field empties, which forgets the chip.
+        let linkChip = linkPreviews.entry
+        let linkPreview = linkPreviews.take(body)
         draftText = ""
         draftSync.onSent(acc: owner.rawValue, jid: chatJID)
         // The composer does not wait for the reply: it comes once the row is
@@ -1042,7 +1048,6 @@ final class ChatViewModel: ObservableObject {
         // A refusal (before anything is stored, a mention out of the body)
         // is shown as the error.
         let sendAcc = owner.rawValue, sendChat = chatJID, replyTimestamp = replyTo.map(\.timestamp)
-        let linkPreview = linkPreviews.take(body)
         Task { [weak self] in
             do {
                 if let at {
@@ -1052,7 +1057,7 @@ final class ChatViewModel: ObservableObject {
                 }
             } catch where at != nil {
                 // A scheduling refused at once: the reason, and the words back in the field.
-                self?.scheduleRefused(error, body: body)
+                self?.scheduleRefused(error, body: body, linkChip: linkChip)
             } catch {
                 self?.setError(error, operation: "message.send")
             }
@@ -1159,6 +1164,8 @@ final class ChatViewModel: ObservableObject {
 
     func sendVoiceNote(fileURL: URL, durationMilliseconds: Int64) async {
         guard let service = try? appEnv.attachmentService() else {
+            // No service to keep it as a failed upload: the recording goes.
+            try? FileManager.default.removeItem(at: fileURL)
             lastError = XMPPError.notRunning.message
             return
         }
@@ -1823,8 +1830,11 @@ final class ChatViewModel: ObservableObject {
 
     // MARK: - Errors
 
-    private func scheduleRefused(_ error: any Error, body: String) {
-        if draftText.isEmpty { setDraftText(body) }
+    private func scheduleRefused(_ error: any Error, body: String, linkChip: ComposerLinkPreviews.Entry?) {
+        if draftText.isEmpty {
+            setDraftText(body)
+            linkPreviews.restore(linkChip)
+        }
         lastError = ScheduleRules.refusalText(error) + " "
             + String(localized: "Chat.schedule.backInField", defaultValue: "The message is back in the field.")
         appEnv.logChatError(operation: "message.schedule", owner: owner, dialog: peer, error: error)

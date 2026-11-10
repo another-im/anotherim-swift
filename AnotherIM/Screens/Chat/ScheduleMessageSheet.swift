@@ -4,12 +4,14 @@ import SwiftUI
 /// the Send button's menu, and as "Change time" from a scheduled message.
 /// Three presets -- in an hour, in eight hours, tomorrow at nine -- each
 /// with the time it means under it, then a date and a time of one's own,
-/// none past what the chat's scheduler takes (`maxAt`). A "Without sound"
+/// none past what the chat's scheduler takes (`horizon`). A "Without sound"
 /// switch goes with a new one, as in Telegram, since the two combine; a
 /// change of time keeps the message as it was sent.
 ///
 /// It sends nothing itself: `onPick` gets the time in microseconds and the
-/// switch, and the sheet closes.
+/// switch, and the sheet closes. A preset counts from the moment it is
+/// tapped, and every time is checked then: a sheet left open past a
+/// preset's time does not send it into the past.
 struct ScheduleMessageSheet: View {
     enum Mode {
         /// A new one, from the composer.
@@ -19,8 +21,8 @@ struct ScheduleMessageSheet: View {
     }
 
     let mode: Mode
-    /// The latest time the scheduler takes (microseconds); 0 for none known.
-    let maxAt: Int64
+    /// How far ahead the scheduler takes a message (microseconds, `ChatSchedule.horizon`); 0 for no limit known.
+    let horizon: Int64
     /// The time a change starts from (microseconds), 0 for a new one.
     var startAt: Int64 = 0
     let onPick: (Int64, Bool) -> Void
@@ -36,9 +38,9 @@ struct ScheduleMessageSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    presetRow(String(localized: "Chat.schedule.inOneHour", defaultValue: "In 1 hour"), at: presets.inOneHour)
-                    presetRow(String(localized: "Chat.schedule.inEightHours", defaultValue: "In 8 hours"), at: presets.inEightHours)
-                    presetRow(String(localized: "Chat.schedule.tomorrowMorning", defaultValue: "Tomorrow at 9:00"), at: presets.tomorrowMorning)
+                    presetRow(String(localized: "Chat.schedule.inOneHour", defaultValue: "In 1 hour"), \.inOneHour)
+                    presetRow(String(localized: "Chat.schedule.inEightHours", defaultValue: "In 8 hours"), \.inEightHours)
+                    presetRow(String(localized: "Chat.schedule.tomorrowMorning", defaultValue: "Tomorrow at 9:00"), \.tomorrowMorning)
                 } header: {
                     Text(String(localized: "Chat.schedule.whenToSend", defaultValue: "When to send"))
                 }
@@ -54,9 +56,10 @@ struct ScheduleMessageSheet: View {
                     Button(
                         mode == .change
                             ? String(localized: "Chat.schedule.save", defaultValue: "Save")
-                            : String(localized: "Chat.schedule.confirm", defaultValue: "Schedule"),
-                        action: pickCustom
-                    )
+                            : String(localized: "Chat.schedule.confirm", defaultValue: "Schedule")
+                    ) {
+                        done(ScheduleRules.microseconds(picked))
+                    }
                     if let problem {
                         Text(problem)
                             .font(SharedStyle.Fonts.body4)
@@ -93,13 +96,15 @@ struct ScheduleMessageSheet: View {
         .presentationDragIndicator(.visible)
         .onAppear {
             opened = Date()
-            // The picker starts on the time being changed, else an hour from now.
-            picked = startAt > 0 ? ScheduleRules.date(startAt) : opened.addingTimeInterval(3600)
+            // The picker starts on the time being changed, else an hour from
+            // now; a time already past (a failed one) starts at now, the
+            // picker's lower bound.
+            picked = startAt > 0 ? max(ScheduleRules.date(startAt), opened) : opened.addingTimeInterval(3600)
         }
     }
 
-    private var presets: ScheduleRules.Presets {
-        ScheduleRules.presets(now: opened)
+    private var maxAt: Int64 {
+        ScheduleRules.maxAt(horizon: horizon, now: opened)
     }
 
     private var pickerRange: ClosedRange<Date> {
@@ -107,9 +112,11 @@ struct ScheduleMessageSheet: View {
         return opened ... max(opened, upper)
     }
 
-    private func presetRow(_ title: String, at: Int64) -> some View {
-        Button {
-            done(at)
+    private func presetRow(_ title: String, _ preset: KeyPath<ScheduleRules.Presets, Int64>) -> some View {
+        let at = ScheduleRules.presets(now: opened)[keyPath: preset]
+        return Button {
+            // Counted from the tap: the sheet may have been open a while.
+            done(ScheduleRules.presets(now: Date())[keyPath: preset])
         } label: {
             HStack(spacing: SharedStyle.Spacing.default) {
                 Image(systemName: "clock")
@@ -126,16 +133,12 @@ struct ScheduleMessageSheet: View {
         .disabled(maxAt > 0 && at > maxAt)
     }
 
-    private func pickCustom() {
-        let at = ScheduleRules.microseconds(picked)
-        if let problem = ScheduleRules.problem(at: at, now: Date(), maxAt: maxAt) {
+    private func done(_ at: Int64) {
+        let now = Date()
+        if let problem = ScheduleRules.problem(at: at, now: now, maxAt: ScheduleRules.maxAt(horizon: horizon, now: now)) {
             self.problem = problem
             return
         }
-        done(at)
-    }
-
-    private func done(_ at: Int64) {
         onPick(at, silent)
         dismiss()
     }

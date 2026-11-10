@@ -8,7 +8,9 @@ import Foundation
 /// own doing -- one read at a time, a change during one read once more
 /// after it. Whether the chat can be scheduled (`schedule supported`) is
 /// asked once per connection: an answer of `offline` is not kept, and a
-/// reconnect asks again, since the scheduler may have become known.
+/// reconnect asks again, since the scheduler may have become known. Its
+/// `max_at` is kept as the horizon it means (`max_at` less the time asked),
+/// so a sheet opened days later still offers all of it.
 ///
 /// A change made here (send now, cancel, a new time, new words) is drawn
 /// at once as it will be, then the list is read again: a refusal is said
@@ -19,6 +21,9 @@ final class ChatSchedule: ObservableObject {
     @Published private(set) var messages: [ScheduledMessage] = []
     /// `nil` while not asked yet (or asked while signed out).
     @Published private(set) var support: TackyTypes.ScheduleSupport?
+    /// How far ahead the scheduler takes a message, in microseconds from
+    /// now; 0 for no limit known (`ScheduleRules.horizon`).
+    @Published private(set) var horizon: Int64 = 0
     /// A refusal in words, for the screen to show once.
     @Published var lastError: String?
 
@@ -31,6 +36,10 @@ final class ChatSchedule: ObservableObject {
     private var isReading = false
     private var readAgain = false
     private var isAsking = false
+    /// Moved by every change that makes a list in flight stale (the list
+    /// emptied by `<Changed>` count 0, a change drawn here): such a list
+    /// is not applied when it lands.
+    private var generation: UInt64 = 0
 
     init(owner: BareJID, chat: String, api: @escaping @MainActor () -> TackyAPI?) {
         self.owner = owner
@@ -83,6 +92,7 @@ final class ChatSchedule: ObservableObject {
         case .scheduleChanged(_, let count):
             // Nothing left: no need to ask.
             if count == 0 {
+                generation &+= 1
                 messages = []
             } else {
                 await read()
@@ -110,9 +120,11 @@ final class ChatSchedule: ObservableObject {
             let answer = try await api.scheduleSupported(owner.rawValue, chat: chat)
             // An answer for an account signed out is not kept: asked again once online.
             support = answer.reason == "offline" ? nil : answer
+            horizon = ScheduleRules.horizon(maxAt: answer.maxAt, askedAt: Date())
         } catch {
             // A refusal (a backend that has no scheduler): nothing can be scheduled.
             support = TackyTypes.ScheduleSupport(maxAt: 0, reason: "unsupported", supported: false)
+            horizon = 0
         }
     }
 
@@ -127,7 +139,8 @@ final class ChatSchedule: ObservableObject {
         defer { isReading = false }
         repeat {
             readAgain = false
-            if let rows = try? await api.scheduleList(owner.rawValue, chat: chat), rows != messages {
+            let asked = generation
+            if let rows = try? await api.scheduleList(owner.rawValue, chat: chat), asked == generation, rows != messages {
                 messages = rows
             }
         } while readAgain
@@ -173,6 +186,7 @@ final class ChatSchedule: ObservableObject {
         call: (TackyAPI, String, String) async throws -> Void
     ) async {
         guard let api = api() else { return }
+        generation &+= 1
         if let guess {
             messages = messages.map { $0.id == message.id ? guess : $0 }.sorted(by: ScheduledMessage.byTime)
         } else {
@@ -233,6 +247,20 @@ enum ScheduleRules {
             inEightHours: microseconds(now.addingTimeInterval(8 * 3600)),
             tomorrowMorning: microseconds(morning)
         )
+    }
+
+    /// The scheduler's `max_at` (microseconds, 0 for none) as a span from
+    /// the time it was asked: an absolute `max_at` kept for a connection's
+    /// life would shrink by every day the connection lasts.
+    static func horizon(maxAt: Int64, askedAt: Date) -> Int64 {
+        guard maxAt > 0 else { return 0 }
+        // Already past: nothing ahead is taken, but a limit is still known.
+        return max(1, maxAt - microseconds(askedAt))
+    }
+
+    /// The latest time the scheduler takes as of `now`; 0 for no limit known.
+    static func maxAt(horizon: Int64, now: Date) -> Int64 {
+        horizon > 0 ? microseconds(now) + horizon : 0
     }
 
     /// Whether a picked time can be scheduled: ahead of now and not past the

@@ -552,6 +552,8 @@ final class AttachmentVoicePlayer: NSObject, ObservableObject {
 
     func play(_ fileURL: URL) {
         pendingPlay = false
+        // A note being recorded: the playback category would stop its recorder.
+        guard !AVAudioRecorderCapture.isRecording else { return }
         if player?.url != fileURL {
             stop()
             do {
@@ -593,6 +595,8 @@ final class AttachmentVoicePlayer: NSObject, ObservableObject {
         positionMilliseconds = 0
         ticker?.cancel()
         ticker = nil
+        // The session is the recorder's now if a note records.
+        guard !AVAudioRecorderCapture.isRecording else { return }
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 }

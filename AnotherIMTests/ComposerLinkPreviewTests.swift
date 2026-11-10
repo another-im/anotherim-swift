@@ -91,6 +91,49 @@ final class ComposerLinkPreviewTests: XCTestCase {
         XCTAssertEqual(model.chip(for: "https://example.org/a"), .offer(url: "https://example.org/a", host: "example.org", loading: false))
     }
 
+    func testAnotherFirstLinkForgetsWhatWasDoneAboutTheLast() {
+        let model = makeModel()
+        model.dismiss(for: "https://example.org/a")
+        // B put before A: B is offered, and the send does not carry A's cross over to it.
+        XCTAssertEqual(model.chip(for: "https://example.org/b https://example.org/a"), .offer(url: "https://example.org/b", host: "example.org", loading: false))
+        XCTAssertNil(model.entry)
+        XCTAssertNil(model.take("https://example.org/b https://example.org/a"))
+
+        // A removed, deleted, and pasted again: offered again.
+        model.dismiss(for: "https://example.org/a")
+        model.typed("")
+        XCTAssertEqual(model.chip(for: "https://example.org/a"), .offer(url: "https://example.org/a", host: "example.org", loading: false))
+
+        // The cross holds only while A is the first link of what is sent.
+        model.dismiss(for: "https://example.org/a")
+        XCTAssertNil(model.take("https://example.org/b and https://example.org/a"))
+    }
+
+    func testARefusedSchedulingPutsTheCrossBackWithTheWords() async {
+        let model = makeModel()
+        let text = "see https://example.org/a"
+        model.dismiss(for: text)
+        let taken = model.entry
+        XCTAssertEqual(model.take(text), false)
+        model.typed("")
+        // The words come back, and the cross with them.
+        model.typed(text)
+        model.restore(taken)
+        XCTAssertNil(model.chip)
+        XCTAssertEqual(model.take(text), false)
+
+        // A fetch out when they went lost its answer: offered afresh, not stuck loading.
+        let fetching = makeModel()
+        fetching.show(for: text)
+        let asked = fetching.entry
+        XCTAssertNil(fetching.take(text))
+        fetching.typed("")
+        await settle()
+        fetching.typed(text)
+        fetching.restore(asked)
+        XCTAssertEqual(fetching.chip, .offer(url: "https://example.org/a", host: "example.org", loading: false))
+    }
+
     // MARK: - Frames
 
     func testTheSendAndThePreviewFrames() async throws {
@@ -115,5 +158,23 @@ final class ComposerLinkPreviewTests: XCTestCase {
         let setting = await api.linkPreviewSetting()
         XCTAssertEqual(setting, .always)
         XCTAssertEqual(transport.last("setting", "get")?.args["key"], "link_previews")
+    }
+}
+
+/// The draft as the chat hands it over (`typed`), then the chip's question.
+private extension ComposerLinkPreviews {
+    func chip(for text: String) -> Chip? {
+        typed(text)
+        return chip
+    }
+
+    func show(for text: String) {
+        typed(text)
+        show()
+    }
+
+    func dismiss(for text: String) {
+        typed(text)
+        dismiss()
     }
 }

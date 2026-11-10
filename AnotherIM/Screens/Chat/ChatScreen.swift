@@ -398,6 +398,7 @@ private extension ChatScreen {
                 }
             } else {
                 VStack(spacing: SharedStyle.Spacing.small) {
+                    ScheduledMessagesChip(schedule: viewModel.schedule, action: showScheduledMessages)
                     if !viewModel.pendingUploads.isEmpty {
                         ChatPendingUploadsView(
                             uploads: viewModel.pendingUploads,
@@ -438,6 +439,7 @@ private extension ChatScreen {
                         },
                         voiceNotes: ComposerVoiceNotes(
                             isInCall: { env.calls?.hasLiveCall ?? false },
+                            callChanges: env.calls?.objectWillChange,
                             send: { url, milliseconds in
                                 await viewModel.sendVoiceNote(fileURL: url, durationMilliseconds: milliseconds)
                             }
@@ -620,11 +622,13 @@ private extension ChatScreen {
     @ViewBuilder
     var scheduledMessagesItem: some View {
         if !viewModel.schedule.messages.isEmpty {
-            Button(String(localized: "Chat.scheduled.menu", defaultValue: "Scheduled messages"), systemImage: "clock") {
-                router.showScreen(.sheet) { _ in
-                    ScheduledMessagesScreen(schedule: viewModel.schedule, chatName: viewModel.title)
-                }
-            }
+            Button(String(localized: "Chat.scheduled.menu", defaultValue: "Scheduled messages"), systemImage: "clock", action: showScheduledMessages)
+        }
+    }
+
+    func showScheduledMessages() {
+        router.showScreen(.sheet) { _ in
+            ScheduledMessagesScreen(schedule: viewModel.schedule, chatName: viewModel.title)
         }
     }
 

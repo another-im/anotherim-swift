@@ -11,9 +11,10 @@ import SwiftUI
 /// with `link_preview` 0: nothing attached, nothing fetched. libtacky keeps
 /// an answer ten minutes, so the send reuses the page it read for the chip.
 ///
-/// One chat's composer: the chat view model owns it (`ChatViewModel.linkPreviews`).
-/// The chip is worked out from the words each time it is drawn, so the
-/// draft needs no hook into this model.
+/// One chat's composer: the chat view model owns it (`ChatViewModel.linkPreviews`)
+/// and tells it every new draft (`typed`, web's `typed()`): the first link
+/// is found there once, not on every redraw, and what was done about a
+/// link is forgotten as soon as the draft's first link is another.
 @MainActor
 final class ComposerLinkPreviews: ObservableObject {
     /// What the chip shows for the words in the field.
@@ -37,6 +38,8 @@ final class ComposerLinkPreviews: ObservableObject {
 
     @Published private(set) var setting: TackyLinkPreviewSetting
     @Published private(set) var entry: Entry?
+    /// The draft's first https address, `""` for none.
+    @Published private(set) var link = ""
 
     private let fetch: @MainActor (String) async throws -> TackyTypes.LinkMetadata
     private var watchTask: Task<Void, Never>?
@@ -84,11 +87,19 @@ final class ComposerLinkPreviews: ObservableObject {
         if setting != .always { entry = nil }
     }
 
-    /// The chip for these words: the address offered, its preview, or none
-    /// (no https link, the setting off, removed, or nothing to show).
-    func chip(for text: String) -> Chip? {
-        guard isActive else { return nil }
+    /// The draft changed: its first link is found again, and the chip's
+    /// entry goes when that link is no longer the one it was about.
+    func typed(_ text: String) {
         let url = LinkPreviewRules.firstHttpsLink(text)
+        if url != link { link = url }
+        if let entry, entry.url != url { self.entry = nil }
+    }
+
+    /// The chip for the draft: the address offered, its preview, or none
+    /// (no https link, the setting off, removed, or nothing to show).
+    var chip: Chip? {
+        guard isActive else { return nil }
+        let url = link
         guard !url.isEmpty else { return nil }
         guard let entry, entry.url == url else {
             return .offer(url: url, host: LinkPreviewRules.webHost(url) ?? url, loading: false)
@@ -99,9 +110,9 @@ final class ComposerLinkPreviews: ObservableObject {
     }
 
     /// Show preview: the one fetch before Send, at the user's asking.
-    func show(for text: String) {
+    func show() {
         guard isActive else { return }
-        let url = LinkPreviewRules.firstHttpsLink(text)
+        let url = link
         guard !url.isEmpty else { return }
         if let entry, entry.url == url, entry.asked || entry.dismissed { return }
         entry = Entry(url: url, asked: true)
@@ -112,20 +123,29 @@ final class ComposerLinkPreviews: ObservableObject {
     }
 
     /// The cross: this address goes without a preview.
-    func dismiss(for text: String) {
-        let url = LinkPreviewRules.firstHttpsLink(text)
-        guard !url.isEmpty else { return }
-        entry = Entry(url: url, dismissed: true)
+    func dismiss() {
+        guard !link.isEmpty else { return }
+        entry = Entry(url: link, dismissed: true)
     }
 
     /// The words go: `false` when they go without a preview (the chip was
-    /// removed from an address they still have), else `nil`, which leaves
-    /// it to the setting; the chip goes with them.
+    /// removed from the address that is still their first), else `nil`,
+    /// which leaves it to the setting; the chip goes with them.
     func take(_ body: String) -> Bool? {
         let taken = entry
         entry = nil
-        guard isActive, let taken, taken.dismissed, body.contains(taken.url) else { return nil }
+        guard isActive, let taken, taken.dismissed, LinkPreviewRules.firstHttpsLink(body) == taken.url else { return nil }
         return false
+    }
+
+    /// The words came back (a scheduling refused): what was done about
+    /// their link comes back with them, so a resend does not attach a
+    /// preview the user removed. A fetch that was out when they went has
+    /// lost its answer: that link is offered afresh.
+    func restore(_ taken: Entry?) {
+        guard let taken, taken.url == link, entry == nil else { return }
+        if taken.asked, taken.preview == nil, !taken.failed { return }
+        entry = taken
     }
 
     private func settle(_ url: String, _ meta: TackyTypes.LinkMetadata?) {
@@ -152,22 +172,20 @@ final class ComposerLinkPreviews: ObservableObject {
 struct ComposerLinkPreviewChip: View {
     @Environment(\.composerLinkPreviews) private var model
 
-    let text: String
     let isEditing: Bool
 
     var body: some View {
         if let model, !isEditing {
-            ComposerLinkPreviewChipContent(model: model, text: text)
+            ComposerLinkPreviewChipContent(model: model)
         }
     }
 }
 
 private struct ComposerLinkPreviewChipContent: View {
     @ObservedObject var model: ComposerLinkPreviews
-    let text: String
 
     var body: some View {
-        if let chip = model.chip(for: text) {
+        if let chip = model.chip {
             HStack(spacing: SharedStyle.Spacing.halfBig) {
                 Capsule()
                     .fill(SharedStyle.Colors.Elements.active)
@@ -183,7 +201,7 @@ private struct ComposerLinkPreviewChipContent: View {
                             .accessibilityLabel(String(localized: "Chat.linkPreview.loading", defaultValue: "Loading…"))
                     } else {
                         Button(String(localized: "Chat.linkPreview.show", defaultValue: "Show preview")) {
-                            model.show(for: text)
+                            model.show()
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
@@ -203,7 +221,7 @@ private struct ComposerLinkPreviewChipContent: View {
                     Spacer(minLength: 0)
                 }
                 Button {
-                    model.dismiss(for: text)
+                    model.dismiss()
                 } label: {
                     Image(systemName: "xmark")
                         .font(SharedStyle.Fonts.body3)

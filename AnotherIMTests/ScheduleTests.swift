@@ -97,6 +97,21 @@ final class ScheduleTests: XCTestCase {
         XCTAssertEqual(ScheduleRules.days(of: rows, calendar: utc).map { $0.map(\.timestamp) }, [[0, 1], [24, 25], [72]])
     }
 
+    func testTheHorizonIsASpanFromWhenItWasAsked() {
+        let nowUS = ScheduleRules.microseconds(now)
+        let week: Int64 = 7 * 86_400 * 1_000_000
+        let horizon = ScheduleRules.horizon(maxAt: nowUS + week, askedAt: now)
+        XCTAssertEqual(horizon, week)
+        // Three days into the connection the whole week is still offered.
+        let later = now.addingTimeInterval(3 * 86_400)
+        XCTAssertEqual(ScheduleRules.maxAt(horizon: horizon, now: later), ScheduleRules.microseconds(later) + week)
+        XCTAssertNil(ScheduleRules.problem(at: nowUS + week + 86_400_000_000, now: later, maxAt: ScheduleRules.maxAt(horizon: horizon, now: later)))
+        // No limit known stays none; one already past still limits.
+        XCTAssertEqual(ScheduleRules.horizon(maxAt: 0, askedAt: now), 0)
+        XCTAssertEqual(ScheduleRules.maxAt(horizon: 0, now: later), 0)
+        XCTAssertEqual(ScheduleRules.horizon(maxAt: nowUS - 5, askedAt: now), 1)
+    }
+
     // MARK: - Frames
 
     func testTheScheduleFramesNameTheChatAndTheRowByItsStamp() async throws {
@@ -209,6 +224,26 @@ final class ScheduleTests: XCTestCase {
         await schedule.handle(XMPPEvent(TackyEvent(module: "schedule", name: "Changed", args: ["acc": .string(Self.account), "chat": .string(Self.chat), "count": 1])))
         XCTAssertEqual(schedule.messages.map(\.timestamp), [2])
         XCTAssertEqual(transport.calls("schedule", "list").count, reads + 1)
+    }
+
+    func testAListInFlightWhenTheLastOneGoesIsNotApplied() async throws {
+        let (backend, transport) = try await makeBackend()
+        let api = TackyAPI(backend: backend)
+        // The list is held until the test answers it.
+        let held = Locked<[JSONValue]>([])
+        transport.onSend = { frame in
+            guard let token = frame.token, frame.module == "schedule", frame.method == "list" else { return }
+            held.value.append(token)
+        }
+        let schedule = ChatSchedule(owner: try BareJID(Self.account), chat: Self.chat, api: { api })
+
+        let reading = Task { await schedule.read() }
+        await waitUntil { held.value.count == 1 }
+        // Sent meanwhile: the scheduler says none is left.
+        await schedule.handle(XMPPEvent(TackyEvent(module: "schedule", name: "Changed", args: ["acc": .string(Self.account), "chat": .string(Self.chat), "count": 0])))
+        transport.answer(try XCTUnwrap(held.value.first), Self.listReply)
+        await reading.value
+        XCTAssertTrue(schedule.messages.isEmpty, "the stale list does not bring the sent one back")
     }
 
     private static func row(timestamp: Int64, at: Int64) -> ScheduledMessage {

@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 import UIKit
 
@@ -59,7 +60,7 @@ struct ChatScreenInputBox: View {
                     action: nil
                 )
             }
-            ComposerLinkPreviewChip(text: text, isEditing: editingMessage != nil)
+            ComposerLinkPreviewChip(isEditing: editingMessage != nil)
             if let notice = recorder.notice {
                 Text(notice)
                     .font(SharedStyle.Fonts.body4)
@@ -73,12 +74,13 @@ struct ChatScreenInputBox: View {
         }
         .contentShape(Rectangle())
         .sheet(isPresented: $showsScheduleSheet) {
-            ScheduleMessageSheet(mode: .send, maxAt: schedule?.support?.maxAt ?? 0) { at, silent in
+            ScheduleMessageSheet(mode: .send, horizon: schedule?.horizon ?? 0) { at, silent in
                 sendMessage(silent: silent, at: at)
             }
         }
         .onAppear(perform: connectRecorder)
-        .onDisappear(perform: recorder.cancel)
+        .onDisappear(perform: recorder.dismiss)
+        .onReceive(callChanges) { recorder.callsChanged() }
         .sheet(isPresented: $showsAttachmentPicker, onDismiss: commitAttachmentSelection) {
             ChatAttachmentPicker(
                 selection: $selectedAttachments,
@@ -241,6 +243,15 @@ private extension ChatScreenInputBox {
         guard voiceNotes != nil else { return false }
         if recorder.isRecording { return true }
         return editingMessage == nil && replyingToMessage == nil && !hasContent && canAttach && !isSending
+    }
+
+    /// Read on the next turn, once the change is made (`objectWillChange`
+    /// fires before it); the main queue, not the run loop, so a held
+    /// finger (the run loop tracking it) does not hold it back.
+    var callChanges: AnyPublisher<Void, Never> {
+        (voiceNotes?.callChanges?.eraseToAnyPublisher() ?? Empty().eraseToAnyPublisher())
+            .receive(on: DispatchQueue.main)
+            .eraseToAnyPublisher()
     }
 
     func connectRecorder() {

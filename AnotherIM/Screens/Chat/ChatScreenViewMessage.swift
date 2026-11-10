@@ -6,14 +6,19 @@ import UIKit
 /// `AttachmentBubbleView`, the attachments people's view), the body, the
 /// meta row (time, edited, lock, delivery), the reaction chips, and the context menu with the quick reactions.
 struct ChatScreenViewMessage: View {
-    @ObservedObject var avatars: AvatarService
+    /// Not observed: each picture follows its own slot (`PeerAvatarView`),
+    /// so a picture changing elsewhere redraws no bubble.
+    let avatars: AvatarService
     @State private var replySwipeOffset: CGFloat = 0
     @State private var replySwipeArmed = false
     @State private var replySwipeBubbleWidth: CGFloat = 0
 
     let owner: BareJID
     let chat: BareJID
-    let container: ChatMessageContainerItem
+    /// The row, with what takes work to read off it worked out once per
+    /// configuration of the cell (`$container`), not at every body: a
+    /// reply swipe draws the body again at every frame.
+    @ChatBubbleRow var container: ChatMessageContainerItem
     let canRetry: Bool
     let canReply: Bool
     let canReact: Bool
@@ -239,14 +244,14 @@ private extension ChatScreenViewMessage {
     var forwardHeader: some View {
         HStack(spacing: 4) {
             Image(systemName: "arrowshape.turn.up.right")
-            Text(forwardText)
+            Text(forwardText(when: $container.forwardWhen))
                 .lineLimit(2)
         }
         .font(SharedStyle.Fonts.sub1)
         .foregroundStyle(metaColor)
     }
 
-    var forwardText: String {
+    func forwardText(when: String?) -> String {
         let author: String
         if !message.forwardAuthor.isEmpty {
             author = message.forwardAuthor
@@ -255,9 +260,7 @@ private extension ChatScreenViewMessage {
             let bare = String(from.split(separator: "/", maxSplits: 1).first ?? Substring(from)).lowercased()
             author = bare == owner.rawValue ? String(localized: .chatMessageYou) : (bare.split(separator: "@").first.map(String.init) ?? from)
         }
-        if message.forwardDate > 0 {
-            let date = Date(timeIntervalSince1970: TimeInterval(message.forwardDate))
-            let when = date.formatted(date: .abbreviated, time: .shortened)
+        if let when {
             return String(localized: "Chat.message.forwardedFromWithDate", defaultValue: "Forwarded from \(author), \(when)")
         }
         return String(localized: "Chat.message.forwardedFrom", defaultValue: "Forwarded from \(author)")
@@ -291,8 +294,7 @@ private extension ChatScreenViewMessage {
             }
             // A sticker's words are its name, the picture's alt, not a body.
             if !message.body.isEmpty && !isSticker {
-                // Our own bubble is the accent in Night: a mention on it in the bubble's words' colour.
-                Text(message.mentions.isEmpty ? AttributedString(message.body) : MentionText.attributed(message.body, mentions: message.mentions, tint: isOwn ? metaColor : SharedStyle.Colors.Elements.active))
+                Text($container.bodyText)
                     .font(SharedStyle.Fonts.body2)
                     .foregroundStyle(metaColor)
                     .multilineTextAlignment(.leading)
@@ -426,24 +428,18 @@ private extension ChatScreenViewMessage {
         if isOwn {
             // Ours is the account's picture, in a room too (chat-view.ts
             // `ownInRoom`: not one the room's presence may lack a hash for).
-            SharedAvatarView(iconType: avatars.iconType(for: owner, account: owner), iconSize: .extraSmall)
-                .task { await avatars.request(owner, account: owner) }
+            PeerAvatarView(avatars: avatars, jid: owner, account: owner, iconSize: .extraSmall)
         } else if isGroupChat {
             // A room author: their own avatar where the room shows their JID, else letters by nick.
             if let jid = authors.realJID(forNick: message.nick) {
-                SharedAvatarView(iconType: avatars.iconType(for: jid, account: owner), iconSize: .extraSmall, letterSource: message.nick)
-                    .task { await avatars.request(jid, account: owner) }
+                PeerAvatarView(avatars: avatars, jid: jid, account: owner, iconSize: .extraSmall, letterSource: message.nick)
                     .onTapGesture(perform: onOpenAuthor)
             } else if let key = authors.letterKey(forNick: message.nick) {
                 SharedAvatarView(iconType: .charCircle(key), iconSize: .extraSmall, letterSource: message.nick)
                     .onTapGesture(perform: onOpenAuthor)
             }
         } else {
-            SharedAvatarView(
-                iconType: avatars.iconType(for: chat, account: owner),
-                iconSize: .extraSmall
-            )
-            .task { await avatars.request(chat, account: owner) }
+            PeerAvatarView(avatars: avatars, jid: chat, account: owner, iconSize: .extraSmall)
         }
     }
 
@@ -583,11 +579,11 @@ private extension ChatScreenViewMessage {
     }
 
     var isSticker: Bool {
-        !message.retracted && message.attachments.contains(where: \.isSticker)
+        $container.isSticker
     }
 
     var reactionKinds: [ChatReactionKind] {
-        message.retracted ? [] : ChatReactionKind.kinds(message.reactions)
+        $container.reactionKinds
     }
 
     var metaColor: Color {
@@ -623,5 +619,40 @@ private extension ChatScreenViewMessage {
 
     var metaPadding: EdgeInsets {
         .init(top: 0, leading: 10, bottom: 8, trailing: 10)
+    }
+}
+
+// MARK: - Worked out once per row
+/// A bubble's row and what its body reads off it more than once or at a
+/// cost: whether it is a sticker, its reaction kinds, its words with the
+/// mentions marked, the forward's date in words.
+@MainActor
+@propertyWrapper
+struct ChatBubbleRow {
+    struct Derived {
+        let isSticker: Bool
+        let reactionKinds: [ChatReactionKind]
+        let bodyText: AttributedString
+        let forwardWhen: String?
+    }
+
+    let wrappedValue: ChatMessageContainerItem
+    let projectedValue: Derived
+
+    init(wrappedValue: ChatMessageContainerItem) {
+        self.wrappedValue = wrappedValue
+        let message = wrappedValue.message
+        // Our own bubble is the accent in Night: a mention on it in the bubble's words' colour.
+        let mentionTint = message.isOutgoing ? SharedStyle.Colors.Chat.outboundAttr : SharedStyle.Colors.Elements.active
+        projectedValue = Derived(
+            isSticker: !message.retracted && message.attachments.contains(where: \.isSticker),
+            reactionKinds: message.retracted ? [] : ChatReactionKind.kinds(message.reactions),
+            bodyText: message.mentions.isEmpty
+                ? AttributedString(message.body)
+                : MentionText.attributed(message.body, mentions: message.mentions, tint: mentionTint),
+            forwardWhen: message.isForward && message.forwardDate > 0
+                ? Date(timeIntervalSince1970: TimeInterval(message.forwardDate)).formatted(date: .abbreviated, time: .shortened)
+                : nil
+        )
     }
 }

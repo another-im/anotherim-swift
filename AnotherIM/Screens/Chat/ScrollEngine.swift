@@ -36,6 +36,23 @@ extension ScrollEngineRow {
     var isPassedOver: Bool { false }
 }
 
+/// A row's content says it is another height now, its data unchanged (a
+/// picture's own proportions known once its preview is decoded). A row is
+/// measured once per content and width; this opens the measurement again
+/// for the row it is in, the reader kept where they are.
+struct ScrollEngineRowResize {
+    fileprivate let action: @MainActor () -> Void
+
+    @MainActor func callAsFunction() {
+        action()
+    }
+}
+
+extension EnvironmentValues {
+    /// Set on each row the list hosts; nothing outside one.
+    @Entry var scrollEngineRowResized = ScrollEngineRowResize(action: {})
+}
+
 @MainActor final class ScrollEngineController: UIViewController {
     let layout = ScrollEngineLayout()
     lazy var collectionView = UICollectionView(frame: .zero, collectionViewLayout: layout)
@@ -168,8 +185,16 @@ extension ScrollEngineRow {
             cell.contentConfiguration = nil
             return cell
         }
+        let resized = ScrollEngineRowResize { [weak self, weak cell] in
+            guard let self, let cell else { return }
+            rowResized(cell)
+        }
+        // The row's own identity: a reused cell draws row B with B's state,
+        // not with the @State row A left in it.
         cell.contentConfiguration = UIHostingConfiguration {
             parent.cellContent(item)
+                .id(item.id)
+                .environment(\.scrollEngineRowResized, resized)
         }
         .margins(.all, 0)
         return cell
@@ -406,6 +431,24 @@ private extension ScrollEngineCoordinator {
             } else {
                 remember(index: indexPath.item, height: preferred.size.height)
             }
+        }
+    }
+
+    /// A row's content changed its height under the same data
+    /// (`ScrollEngineRowResize`): measured again once SwiftUI has laid it
+    /// out, the reader kept in place as for any measured row. During a
+    /// batch update or an animated scroll it waits to be measured as it
+    /// shows, an estimate again.
+    func rowResized(_ cell: UICollectionViewCell) {
+        DispatchQueue.main.async { [weak self, weak cell] in
+            guard let self, let cell, let controller,
+                  let indexPath = controller.collectionView.indexPath(for: cell)
+            else { return }
+            if isBusy {
+                controller.layout.rows.invalidateMeasurement(at: indexPath.item)
+                return
+            }
+            measureReconfigured([indexPath], in: controller)
         }
     }
 

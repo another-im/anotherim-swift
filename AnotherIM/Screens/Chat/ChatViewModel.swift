@@ -43,7 +43,11 @@ final class ChatViewModel: ObservableObject {
     /// The window, oldest first. Not published: the list draws `items`,
     /// which every change here rebuilds or patches.
     private(set) var messages: [TackyMessage] = [] {
-        didSet { bouncedMemo = nil }
+        didSet {
+            bouncedMemo = nil
+            // The thumbnails of the rows that came, decoded ahead of their cells.
+            AttachmentThumbCache.prewarm(messages)
+        }
     }
     @Published private(set) var items: [ChatScreenItem] = [] {
         didSet { marks.set(items: items) }
@@ -79,6 +83,10 @@ final class ChatViewModel: ObservableObject {
     }
     /// The composer's link preview chip (ComposerLinkPreviewChip.swift).
     private(set) lazy var linkPreviews = ComposerLinkPreviews(appEnv: appEnv, acc: owner.rawValue)
+    /// The bubbles' files' states, one subscription for the chat (AttachmentStateHub.swift).
+    private(set) lazy var attachmentStates = AttachmentStateHub(account: owner) { [weak appEnv] in
+        try? appEnv?.attachmentService()
+    }
 
     let owner: BareJID
     let peer: BareJID

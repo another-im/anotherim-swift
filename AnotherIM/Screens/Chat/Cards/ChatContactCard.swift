@@ -13,7 +13,8 @@ import SwiftUI
 /// always offers it (the sheet tells), since a roster read arriving after
 /// the row was measured would change its height.
 struct ChatContactCard: View {
-    @ObservedObject var avatars: AvatarService
+    /// Not observed: the picture follows its own slot (`PeerAvatarView`).
+    let avatars: AvatarService
     @Environment(\.chatCardActions) private var actions
 
     let card: TackyContactCard
@@ -83,8 +84,7 @@ struct ChatContactCard: View {
     @ViewBuilder
     private var picture: some View {
         if let jid {
-            SharedAvatarView(iconType: avatars.iconType(for: jid, account: owner), iconSize: .small, letterSource: card.displayName)
-                .task { await avatars.request(jid, account: owner) }
+            PeerAvatarView(avatars: avatars, jid: jid, account: owner, iconSize: .small, letterSource: card.displayName)
         } else {
             Image(systemName: "person.crop.circle.fill")
                 .font(.system(size: 32))

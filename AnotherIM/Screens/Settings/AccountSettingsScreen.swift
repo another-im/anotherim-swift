@@ -22,6 +22,7 @@ struct AccountSettingsScreen: View {
     @State private var showsClearHistoryAlert = false
     @State private var showsLocalRemovalAlert = false
     @State private var showsServerDeletionAlert = false
+    @State private var showsBackupSheet = false
 
     init(viewModel: AccountSettingsViewModel) {
         _viewModel = StateObject(wrappedValue: viewModel)
@@ -105,6 +106,9 @@ struct AccountSettingsScreen: View {
                     }
                 }
             }
+        }
+        .sheet(isPresented: $showsBackupSheet) {
+            BackupExportSheet(appEnv: env)
         }
         .sheet(isPresented: $showsEndpointSheet) {
             AccountEndpointSheet(
@@ -406,6 +410,18 @@ private extension AccountSettingsScreen {
                 }
             )
             .disabled(!viewModel.canUseServerControls || viewModel.isWorking)
+
+            // The whole install, every account in it, as the web's Backup
+            // card writes it (views/backup-sheet.ts).
+            SharedListAttributedRow(
+                iconName: "externaldrive",
+                title: String(localized: "Settings.Account.backup", defaultValue: "Back up…"),
+                actionIconType: .app,
+                action: {
+                    showsBackupSheet = true
+                }
+            )
+            .disabled(viewModel.isWorking)
         } header: {
             Text(.settingsAccountActionsHeader)
         } footer: {
@@ -425,6 +441,17 @@ private extension AccountSettingsScreen {
                 action: {
                     router.showScreen(.push) { _ in
                         AccountSecurityScreen(account: account.bareJID, isEnabled: account.enabled)
+                    }
+                }
+            )
+
+            SharedListAttributedRow(
+                iconName: "laptopcomputer.and.iphone",
+                title: String(localized: "Sessions.title", defaultValue: "Sessions"),
+                actionIconType: .app,
+                action: {
+                    router.showScreen(.push) { _ in
+                        SessionsScreen(appEnv: env, account: account.bareJID)
                     }
                 }
             )

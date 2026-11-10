@@ -61,16 +61,21 @@ struct ChatScreenViewMessage: View {
     private var message: TackyMessage { container.message }
 
     var body: some View {
+        // Selection's circle at the row's far end, after ours and theirs
+        // alike (message-row.ts `.pick`).
         HStack(alignment: .bottom, spacing: SharedStyle.Spacing.small) {
-            ChatSelectionCircle(mark: container.config.selection)
             if isOwn {
                 Spacer(minLength: 0)
+            } else {
+                avatarGutter
             }
-            leadingAccessory
             messageStack
-            if !isOwn {
+            if isOwn {
+                avatarGutter
+            } else {
                 Spacer(minLength: 0)
             }
+            ChatSelectionCircle(mark: container.config.selection)
         }
         .padding(.horizontal, SharedStyle.Padding.small)
         .padding(.vertical, 4)
@@ -87,10 +92,13 @@ struct ChatScreenViewMessage: View {
 
 // MARK: - Layout
 private extension ChatScreenViewMessage {
+    /// The sender's picture in a gutter on the bubble's own side, theirs
+    /// at the left and ours at the right, at the foot of a run
+    /// (bubble-styles.ts `.gutter`); the rest of the run keeps it empty.
     @ViewBuilder
-    var leadingAccessory: some View {
-        if !isOwn && container.config.reservesAvatarSpace {
-            ZStack(alignment: .bottomLeading) {
+    var avatarGutter: some View {
+        if container.config.reservesAvatarSpace {
+            ZStack(alignment: .bottom) {
                 if container.config.showsAvatar {
                     avatarView
                 }
@@ -105,8 +113,8 @@ private extension ChatScreenViewMessage {
                 ChatCallLogView(call: call, date: message.date, isOwn: isOwn)
             } else {
                 bubbleView
-                if !message.retracted && !message.reactions.isEmpty {
-                    reactionStrip
+                if isOwn && message.isFailed && !message.retracted {
+                    ChatFailedLine(message: message, canRetry: canRetry, onRetry: onRetry)
                 }
             }
         }
@@ -150,8 +158,12 @@ private extension ChatScreenViewMessage {
         }
     }
 
+    /// anotherim-js's order: the nick, the forward's line, the quote, the
+    /// content, then one foot line with the meta and the reactions. A
+    /// sticker has no bubble: its time on an accent pill over the
+    /// picture's corner, and only its reactions under it.
     var bubbleSurface: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        ChatBubbleColumn {
             senderNameView
             VStack(alignment: .leading, spacing: SharedStyle.Spacing.small) {
                 if message.isForward && !message.retracted {
@@ -162,25 +174,20 @@ private extension ChatScreenViewMessage {
                 }
                 messageContent
             }
-            .padding(isStickerRow ? EdgeInsets() : contentPadding)
-            if !isStickerRow {
-                metaRow
+            .padding(contentPadding)
+            .overlay(alignment: .bottomTrailing) {
+                if isSticker {
+                    stickerMeta
+                }
+            }
+            if !isSticker || !reactionKinds.isEmpty {
+                footLine
+                    .layoutValue(key: ChatBubbleFoot.self, value: true)
             }
         }
-        // A sticker has no bubble: its picture on the chat's ground, the
-        // time and marks on a pill of the bubble's colour over its bottom
-        // right (anotherim-js message-row.ts `.bubble--sticker`; no hover
-        // here, so the pill stays).
-        .overlay(alignment: .bottomTrailing) {
-            if isStickerRow {
-                metaRow
-                    .background(Capsule().fill(bubbleBackground).opacity(0.9))
-                    .padding(6)
-            }
-        }
-        .background(isStickerRow ? AnyShapeStyle(Color.clear) : bubbleBackground)
-        .clipShape(isStickerRow ? AnyShape(Rectangle()) : AnyShape(ChatMessageBubble(isOwn: isOwn)))
-        .contentShape(isStickerRow ? AnyShape(Rectangle()) : AnyShape(ChatMessageBubble(isOwn: isOwn)))
+        .background(isSticker ? AnyShapeStyle(Color.clear) : bubbleBackground)
+        .clipShape(ChatMessageBubble())
+        .contentShape(ChatMessageBubble())
         .contextMenu {
             if !isSelecting {
                 menuView
@@ -283,7 +290,7 @@ private extension ChatScreenViewMessage {
                 }
             }
             // A sticker's words are its name, the picture's alt, not a body.
-            if !message.body.isEmpty && !isStickerRow {
+            if !message.body.isEmpty && !isSticker {
                 // Our own bubble is the accent in Night: a mention on it in the bubble's words' colour.
                 Text(message.mentions.isEmpty ? AttributedString(message.body) : MentionText.attributed(message.body, mentions: message.mentions, tint: isOwn ? metaColor : SharedStyle.Colors.Elements.active))
                     .font(SharedStyle.Fonts.body2)
@@ -341,42 +348,74 @@ private extension ChatScreenViewMessage {
 
 // MARK: - Meta
 private extension ChatScreenViewMessage {
+    /// The meta at the bubble's right for ours and its left for theirs,
+    /// the reactions' pill at the other end (message-row.ts `.reaction-foot`).
+    var footLine: some View {
+        HStack(spacing: SharedStyle.Spacing.small) {
+            if isOwn {
+                reactionsPill
+                Spacer(minLength: 0)
+                if !isSticker { metaRow }
+            } else {
+                if !isSticker { metaRow }
+                Spacer(minLength: 0)
+                reactionsPill
+            }
+        }
+        .padding(metaPadding)
+    }
+
+    @ViewBuilder var reactionsPill: some View {
+        if !reactionKinds.isEmpty {
+            ChatReactionsPill(kinds: reactionKinds, canReact: canReact, tint: metaColor, onReact: onReact)
+        }
+    }
+
+    /// A sticker's time and marks on the accent, over its corner (the
+    /// user, 2026-10-25, of Telegram's sticker); always shown, as on a
+    /// screen with no hover in anotherim-js.
+    var stickerMeta: some View {
+        metaRow
+            .padding(.horizontal, 7)
+            .padding(.vertical, 1)
+            .background(SharedStyle.Colors.Elements.activeFill.opacity(0.9), in: Capsule())
+            .padding(6)
+    }
+
     var metaRow: some View {
         HStack(spacing: SharedStyle.Spacing.small) {
             Text(ChatDateFormatting.timeOfDayFormatter.string(from: message.date))
                 .font(SharedStyle.Fonts.sub1)
-                .foregroundStyle(metaColor)
+                .foregroundStyle(metaTint)
                 .opacity(0.7)
 
             // A live location's moves are corrections of its row: no "edited" for them.
             if message.edited && !message.retracted && message.location == nil {
                 Text(String(localized: .chatMessageEdited))
                     .font(SharedStyle.Fonts.sub1)
-                    .foregroundStyle(metaColor)
+                    .foregroundStyle(metaTint)
                     .opacity(0.7)
             }
 
             if container.config.isPinned {
-                ChatPinGlyph(color: metaColor)
+                ChatPinGlyph(color: metaTint)
+            }
+
+            if container.config.isReadHere {
+                ChatReadEye(color: metaTint)
             }
 
             if message.isEncrypted && !message.retracted {
                 Image(systemName: "lock.fill")
                     .font(SharedStyle.Fonts.sub1)
-                    .foregroundStyle(metaColor)
+                    .foregroundStyle(metaTint)
             }
 
-            if isOwn && !message.retracted {
-                SharedMessageDeliveryIndicator(
-                    serverStatus: message.serverStatus,
-                    // A room has no read receipts: "sent" (its echo) is all there is (§3.5).
-                    remoteStatus: isGroupChat ? "" : message.remoteStatus,
-                    paleColor: metaColor,
-                    brightColor: metaColor
-                )
+            if let delivery = MessageDelivery.of(message) {
+                // The time's colour and strength, read as delivered: the eye says how far.
+                SharedMessageDeliveryIndicator(delivery: delivery, color: metaTint.opacity(0.7))
             }
         }
-        .padding(metaPadding)
     }
 }
 
@@ -384,7 +423,12 @@ private extension ChatScreenViewMessage {
 private extension ChatScreenViewMessage {
     @ViewBuilder
     var avatarView: some View {
-        if isGroupChat {
+        if isOwn {
+            // Ours is the account's picture, in a room too (chat-view.ts
+            // `ownInRoom`: not one the room's presence may lack a hash for).
+            SharedAvatarView(iconType: avatars.iconType(for: owner, account: owner), iconSize: .extraSmall)
+                .task { await avatars.request(owner, account: owner) }
+        } else if isGroupChat {
             // A room author: their own avatar where the room shows their JID, else letters by nick.
             if let jid = authors.realJID(forNick: message.nick) {
                 SharedAvatarView(iconType: avatars.iconType(for: jid, account: owner), iconSize: .extraSmall, letterSource: message.nick)
@@ -399,6 +443,7 @@ private extension ChatScreenViewMessage {
                 iconType: avatars.iconType(for: chat, account: owner),
                 iconSize: .extraSmall
             )
+            .task { await avatars.request(chat, account: owner) }
         }
     }
 
@@ -507,49 +552,6 @@ private extension ChatScreenViewMessage {
             : String(localized: "Chat.message.actions.editCaption", defaultValue: "Edit caption")
     }
 
-    /// The reaction chips: emoji and count, ours tinted; a tap toggles ours (C5).
-    var reactionStrip: some View {
-        HStack(spacing: 4) {
-            ForEach(message.reactions.keys.sorted(), id: \.self) { emoji in
-                let reaction = message.reactions[emoji]
-                let count = reaction?.reactors.count ?? 0
-                let mine = reaction?.mine ?? false
-                if canReact {
-                    Button {
-                        onReact(emoji)
-                    } label: {
-                        reactionPill(emoji, count: max(count, mine ? 1 : 0), reactedByMe: mine)
-                    }
-                    .buttonStyle(.plain)
-                } else {
-                    reactionPill(emoji, count: max(count, mine ? 1 : 0), reactedByMe: mine)
-                }
-            }
-        }
-        .padding(.horizontal, 6)
-    }
-
-    func reactionPill(_ emoji: String, count: Int, reactedByMe: Bool) -> some View {
-        HStack(spacing: 2) {
-            Text(emoji)
-                .font(.system(size: 14))
-            if count > 0 {
-                Text(count.formatted())
-                    .font(SharedStyle.Fonts.sub1)
-                    .foregroundStyle(reactedByMe ? metaColor : SharedStyle.Colors.Text.sub)
-            }
-        }
-        .padding(.horizontal, 5)
-        .padding(.vertical, 2)
-        .background(
-            reactedByMe
-                ? metaColor.opacity(0.10)
-                : SharedStyle.Colors.Elements.inactive.opacity(0.05),
-            in: Capsule()
-        )
-        .contentShape(Capsule())
-    }
-
     var hasReply: Bool {
         !message.replyID.isEmpty || !message.replyBody.isEmpty || message.replyToTimestamp > 0
     }
@@ -571,12 +573,21 @@ private extension ChatScreenViewMessage {
     }
 
     /// A sticker (XEP-0449), drawn without a bubble.
-    var isStickerRow: Bool {
-        message.isSticker && !message.retracted && !message.attachments.isEmpty
-    }
-
     var isSelecting: Bool {
         container.config.selection != .off
+    }
+
+    /// The meta line's colour: white on a sticker's accent pill.
+    var metaTint: Color {
+        isSticker ? SharedStyle.Colors.Text.white : metaColor
+    }
+
+    var isSticker: Bool {
+        !message.retracted && message.attachments.contains(where: \.isSticker)
+    }
+
+    var reactionKinds: [ChatReactionKind] {
+        message.retracted ? [] : ChatReactionKind.kinds(message.reactions)
     }
 
     var metaColor: Color {
@@ -601,7 +612,8 @@ private extension ChatScreenViewMessage {
     }
 
     var contentPadding: EdgeInsets {
-        .init(
+        if isSticker { return EdgeInsets() }
+        return .init(
             top: container.config.showsSenderName ? 4 : 8,
             leading: 10,
             bottom: 6,
@@ -610,151 +622,6 @@ private extension ChatScreenViewMessage {
     }
 
     var metaPadding: EdgeInsets {
-        if isStickerRow { return .init(top: 2, leading: 7, bottom: 2, trailing: 7) }
-        return .init(top: 0, leading: 10, bottom: 8, trailing: 10)
-    }
-}
-
-private struct ChatReplyPanGesture: UIGestureRecognizerRepresentable {
-    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
-        let converter: UIGestureRecognizerRepresentableCoordinateSpaceConverter
-        var isEnabled: Bool
-        var bubbleWidth: CGFloat
-
-        init(
-            converter: UIGestureRecognizerRepresentableCoordinateSpaceConverter,
-            isEnabled: Bool,
-            bubbleWidth: CGFloat
-        ) {
-            self.converter = converter
-            self.isEnabled = isEnabled
-            self.bubbleWidth = bubbleWidth
-        }
-
-        func gestureRecognizerShouldBegin(_: UIGestureRecognizer) -> Bool {
-            guard
-                isEnabled,
-                bubbleWidth > 0,
-                let velocity = converter.localVelocity,
-                converter.localTranslation != nil
-            else {
-                return false
-            }
-            return velocity.x < 0 && abs(velocity.x) > abs(velocity.y)
-        }
-
-        func gestureRecognizer(_: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
-            otherGestureRecognizer.view is UIScrollView
-        }
-    }
-
-    let isEnabled: Bool
-    let bubbleWidth: CGFloat
-    let onChanged: (CGFloat) -> Void
-    let onEnded: (Bool) -> Void
-
-    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator {
-        Coordinator(
-            converter: converter,
-            isEnabled: isEnabled,
-            bubbleWidth: bubbleWidth
-        )
-    }
-
-    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
-        let gestureRecognizer = UIPanGestureRecognizer()
-        gestureRecognizer.maximumNumberOfTouches = 1
-        gestureRecognizer.delegate = context.coordinator
-        return gestureRecognizer
-    }
-
-    func updateUIGestureRecognizer(
-        _: UIPanGestureRecognizer,
-        context: Context
-    ) {
-        context.coordinator.isEnabled = isEnabled
-        context.coordinator.bubbleWidth = bubbleWidth
-    }
-
-    func handleUIGestureRecognizerAction(
-        _ gestureRecognizer: UIPanGestureRecognizer,
-        context: Context
-    ) {
-        let distance = max(0, -(context.converter.localTranslation?.x ?? 0))
-
-        switch gestureRecognizer.state {
-        case .began, .changed:
-            onChanged(distance)
-
-        case .ended:
-            onEnded(distance >= 44)
-
-        case .cancelled, .failed:
-            onEnded(false)
-
-        default:
-            break
-        }
-    }
-}
-
-private struct ChatMessageBubble: Shape {
-    let isOwn: Bool
-
-    func path(in rect: CGRect) -> Path {
-        Path(
-            UIBezierPath(
-                roundedRect: rect,
-                byRoundingCorners: isOwn
-                    ? [.topLeft, .topRight, .bottomLeft]
-                    : [.topLeft, .topRight, .bottomRight],
-                cornerRadii: .init(
-                    width: SharedStyle.CornerRadius.default,
-                    height: SharedStyle.CornerRadius.default
-                )
-            ).cgPath
-        )
-    }
-}
-
-// MARK: - Bubble width
-/// The bubble's column: at most `fraction` of the width the row offers it
-/// (the list's width less the row's padding and the avatar), as
-/// `frame(maxWidth:alignment:)` would be with that maximum. The list's own
-/// width, not the screen's: a narrow phone, a resized window on a Mac.
-private struct ChatBubbleWidthLayout: Layout {
-    /// About 70% of the screen before, now of the room the row leaves.
-    static let fraction: CGFloat = 0.75
-
-    let alignment: HorizontalAlignment
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
-        guard let subview = subviews.first else { return .zero }
-        guard let width = proposal.width, width.isFinite else {
-            return subview.sizeThatFits(proposal)
-        }
-        let maxWidth = width * Self.fraction
-        let size = subview.sizeThatFits(ProposedViewSize(width: maxWidth, height: proposal.height))
-        return CGSize(width: max(maxWidth, size.width), height: size.height)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
-        guard let subview = subviews.first else { return }
-        let childProposal = ProposedViewSize(width: bounds.width, height: bounds.height)
-        if alignment == .trailing {
-            subview.place(at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing, proposal: childProposal)
-        } else {
-            subview.place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading, proposal: childProposal)
-        }
-    }
-}
-
-private struct ChatBubbleWidth: ViewModifier {
-    let isOwn: Bool
-
-    func body(content: Content) -> some View {
-        ChatBubbleWidthLayout(alignment: isOwn ? .trailing : .leading) {
-            content
-        }
+        .init(top: 0, leading: 10, bottom: 8, trailing: 10)
     }
 }

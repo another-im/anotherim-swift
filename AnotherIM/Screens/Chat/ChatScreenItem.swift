@@ -78,6 +78,9 @@ struct ChatMessageContainerItem: Equatable, Sendable {
         var isPinned = false
         /// The check circle of selection mode (`ChatRowMarks`, ChatSelection.swift).
         var selection: ChatRowSelection = .off
+        /// The newest of our rows the other side has read, which wears the
+        /// chat's one eye (`ChatRowMarks`, message-row.ts `readHere`).
+        var isReadHere = false
     }
 
     let message: TackyMessage

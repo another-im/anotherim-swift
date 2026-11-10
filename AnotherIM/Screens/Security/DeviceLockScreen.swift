@@ -24,6 +24,7 @@ final class DeviceLockModel: ObservableObject {
     let mode: Mode
 
     private let env: AppEnvironment
+    /// Asked since the app last became active; cleared when it leaves.
     private var promptedOnce = false
 
     init(mode: Mode, env: AppEnvironment) {
@@ -89,11 +90,20 @@ final class DeviceLockModel: ObservableObject {
         }
     }
 
-    /// The sheet once, as the screen first appears.
+    /// The sheet once each time the app comes to the front while locked.
+    /// Asked only as the screen appeared, a Mac's launch (the window not yet
+    /// key) had the system turn it down, and the screen then waited on its
+    /// button: the Touch ID key the reader pressed, with no sheet up, put
+    /// the Mac to sleep (the user, 2026-11-10).
     func promptOnce() async {
         guard !promptedOnce else { return }
         promptedOnce = true
         await run()
+    }
+
+    /// The app left the front: the next time it comes back asks again.
+    func resign() {
+        promptedOnce = false
     }
 
     /// The system's sheet, then the store. A cancelled sheet says nothing.
@@ -136,6 +146,7 @@ final class DeviceLockModel: ObservableObject {
 }
 
 struct DeviceLockScreen: View {
+    @Environment(\.scenePhase) private var scenePhase
     @StateObject private var model: DeviceLockModel
     @State private var confirmingReset = false
 
@@ -232,7 +243,15 @@ struct DeviceLockScreen: View {
             ))
         }
         .task {
+            guard scenePhase == .active else { return }
             await model.promptOnce()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                Task { await model.promptOnce() }
+            } else if phase == .background {
+                model.resign()
+            }
         }
     }
 }

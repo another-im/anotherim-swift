@@ -419,7 +419,6 @@ private extension ChatScreen {
                             viewModel.isGroupChat && !message.nick.isEmpty ? message.nick : viewModel.title
                         },
                         encryptionEnabled: viewModel.encryptionSwitch,
-                        onToggleEncryption: viewModel.toggleEncryption,
                         onOpenSecurity: showEncryptionDetails,
                         onCancelEditing: {
                             editingMessage = nil

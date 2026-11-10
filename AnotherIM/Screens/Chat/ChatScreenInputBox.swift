@@ -22,7 +22,6 @@ struct ChatScreenInputBox: View {
     let replyAuthorName: (TackyMessage) -> String
     /// `nil` hides the padlock (not a 1:1, or not known yet).
     let encryptionEnabled: Bool?
-    let onToggleEncryption: @MainActor () -> Void
     let onOpenSecurity: @MainActor () -> Void
     let onCancelEditing: @MainActor () -> Void
     let onCancelReplying: @MainActor () -> Void
@@ -192,8 +191,8 @@ private extension ChatScreenInputBox {
                 }
             }
 
-            if let encryptionEnabled, editingMessage == nil {
-                encryptionButton(enabled: encryptionEnabled)
+            if encryptionEnabled == false, editingMessage == nil {
+                plaintextWarning
             }
 
             if showsMic {
@@ -254,25 +253,19 @@ private extension ChatScreenInputBox {
         }
     }
 
-    /// F2: the per-chat OMEMO switch. Tap toggles, a long press opens the keys.
-    func encryptionButton(enabled: Bool) -> some View {
+    /// The chat goes unencrypted: an open lock, which opens the keys page
+    /// (where encryption is turned back on). The composer no longer toggles
+    /// encryption itself -- a stray tap turned it off (the user, 2026-11-10);
+    /// an encrypted chat shows nothing here.
+    var plaintextWarning: some View {
         TextInputActionButton(
-            iconName: enabled ? "lock.fill" : "lock.open",
-            foregroundStyle: enabled ? SharedStyle.Colors.Elements.active : SharedStyle.Colors.Elements.inactive,
+            iconName: "lock.open",
+            foregroundStyle: SharedStyle.Colors.Status.orange,
             backgroundStyle: nil,
-            action: onToggleEncryption
+            action: onOpenSecurity
         )
         .disabled(!isEnabled)
-        .accessibilityLabel(
-            enabled
-                ? String(localized: .omemoPolicyEncrypted)
-                : String(localized: .omemoPolicyDisabledThis)
-        )
-        .contextMenu {
-            Button(String(localized: "Chat.omemo.keys", defaultValue: "OMEMO keys…"), systemImage: "key") {
-                onOpenSecurity()
-            }
-        }
+        .accessibilityLabel(String(localized: .omemoPolicyDisabledThis))
     }
 
     func autofocusIfNeeded() {

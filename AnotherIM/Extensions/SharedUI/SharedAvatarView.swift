@@ -29,7 +29,7 @@ enum SharedListRowIconSize {
             return 44.0
 
         case .chatList:
-            return 54.0
+            return 50.0
 
         case .large:
             return 100.0

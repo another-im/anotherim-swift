@@ -83,7 +83,7 @@ struct ChatListRow: View {
                 HStack(alignment: .firstTextBaseline, spacing: SharedStyle.Spacing.medium) {
                     Text(displayName)
                         .foregroundStyle(nameColor)
-                        .font(SharedStyle.Fonts.title1)
+                        .font(SharedStyle.Fonts.title2semibold)
                         .italic(entry.isRoom && entry.roomState == "joining")
                         .lineLimit(1)
 
@@ -100,7 +100,7 @@ struct ChatListRow: View {
 
                     if let date = entry.lastActivityDate {
                         Text(date.chatListDateString())
-                            .font(SharedStyle.Fonts.body3)
+                            .font(SharedStyle.Fonts.body4)
                             .foregroundStyle(hasUnread && !isMuted ? SharedStyle.Colors.Elements.active : SharedStyle.Colors.Text.sub)
                     }
                 }
@@ -128,7 +128,7 @@ struct ChatListRow: View {
                                 previewLine
                             }
                         }
-                        .frame(maxWidth: .infinity, minHeight: previewHeight, alignment: .topLeading)
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
 
                         marks
                             .padding(.top, 2)
@@ -137,7 +137,7 @@ struct ChatListRow: View {
             }
         }
         .padding(.horizontal, SharedStyle.Padding.default)
-        .padding(.vertical, 10)
+        .padding(.vertical, SharedStyle.Padding.small)
         .background(rowBackground)
         .contentShape(Rectangle())
         .onTapGesture(perform: tapped)
@@ -210,9 +210,6 @@ struct ChatListRow: View {
                 .lineLimit(2, reservesSpace: false)
         }
     }
-
-    /// Two lines of the preview's type, so every row is as tall as Signal's.
-    @ScaledMetric(relativeTo: .subheadline) private var previewHeight: CGFloat = 36
 
     private var hasUnread: Bool {
         entry.unread > 0 || entry.markedUnread

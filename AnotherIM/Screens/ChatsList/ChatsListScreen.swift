@@ -331,9 +331,6 @@ private extension ChatsListScreen {
         } else if !viewModel.hasVisibleRows, viewModel.messageHits.isEmpty {
             if !viewModel.searchString.isEmpty {
                 emptySearchResultsView
-            } else if viewModel.isFolderPending {
-                ProgressView()
-                    .containerRelativeFrame([.horizontal, .vertical])
             } else if viewModel.hasAnyChats {
                 emptyFolderView
             } else {

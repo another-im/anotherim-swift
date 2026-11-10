@@ -6,7 +6,7 @@ import XCTest
 /// picker's rules (search, recents, tabs, sections), a received sticker
 /// row's marks, and the account's library over a fake backend.
 final class StickerTests: XCTestCase {
-    private static let packJSON: JSONValue = [
+    static let packJSON: JSONValue = [
         "id": "P1", "name": "Cats", "summary": "Meow", "held": 1,
         "uri": "xmpp:ann@example.org?pubsub;action=retrieve;node=urn:xmpp:stickers:0;item=P1",
         "stickers": [
@@ -15,7 +15,7 @@ final class StickerTests: XCTestCase {
         ]
     ]
 
-    private static var pack: TackyTypes.StickerPack {
+    static var pack: TackyTypes.StickerPack {
         TackyTypes.StickerPack(fromWire: packJSON)
     }
 

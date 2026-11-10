@@ -22,6 +22,7 @@ struct StickerPacksScreen: View {
     @State private var prompt: Prompt?
     @State private var promptText = ""
     @State private var actionError: String?
+    @State private var actions = StickerViewTasks()
 
     /// Which of the menu's two questions is up.
     enum Prompt: Identifiable {
@@ -101,6 +102,7 @@ struct StickerPacksScreen: View {
             Text(actionError ?? "")
         }
         .task { await library.readCatalogue() }
+        .onDisappear { actions.cancelAll() }
     }
 }
 
@@ -113,8 +115,9 @@ private extension StickerPacksScreen {
                     .font(SharedStyle.Fonts.body3)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
             }
+            let ownURLs = StickerRules.ownURLs(library.packs ?? [])
             ForEach(packs, id: \.id) { pack in
-                row(pack)
+                row(pack, ownURLs: ownURLs)
             }
         } else {
             HStack {
@@ -125,7 +128,7 @@ private extension StickerPacksScreen {
         }
     }
 
-    func row(_ pack: TackyTypes.StickerPack) -> some View {
+    func row(_ pack: TackyTypes.StickerPack, ownURLs: Set<String>) -> some View {
         let held = library.holds(pack)
         let owner = StickerRules.packOwner(pack.uri)
         return HStack(spacing: SharedStyle.Spacing.default) {
@@ -149,7 +152,7 @@ private extension StickerPacksScreen {
                                 mime: sticker.mime,
                                 name: sticker.name ?? "",
                                 pictures: library.pictures,
-                                from: held && StickerRules.ownsURL(url, ownPacks: library.packs ?? []) ? "" : (owner.isEmpty ? "?" : owner)
+                                from: held && ownURLs.contains(url) ? "" : (owner.isEmpty ? "?" : owner)
                             )
                             .frame(width: 48, height: 48)
                         }
@@ -226,12 +229,8 @@ private extension StickerPacksScreen {
     }
 
     func run(_ body: @escaping @MainActor () async throws -> Void) {
-        Task {
-            do {
-                try await body()
-            } catch {
-                actionError = XMPPError.from(error).message
-            }
+        actions.run(body) { error in
+            actionError = XMPPError.from(error).message
         }
     }
 }

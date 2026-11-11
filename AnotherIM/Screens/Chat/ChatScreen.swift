@@ -437,8 +437,6 @@ private extension ChatScreen {
                         replyAuthorName: { message in
                             viewModel.isGroupChat && !message.nick.isEmpty ? message.nick : viewModel.title
                         },
-                        encryptionEnabled: viewModel.encryptionSwitch,
-                        onOpenSecurity: showEncryptionDetails,
                         onCancelEditing: {
                             editingMessage = nil
                         },

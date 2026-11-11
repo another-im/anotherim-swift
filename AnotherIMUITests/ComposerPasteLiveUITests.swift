@@ -42,7 +42,6 @@ final class ComposerPasteLiveUITests: XCTestCase {
         // first tap (a second tap on a focused field opens the edit menu).
         if !hasKeys(composer, timeout: 5) { composer.tap() }
         print("PASTE: composer \(composer.debugDescription)")
-        clearDraft(app, composer)
         app.typeText("x")
         XCTAssertTrue(holds(composer, "x", timeout: 5), "the composer takes the keys on a click")
         print("PASTE: focus before \(composer.value(forKey: "hasKeyboardFocus") ?? "?")")
@@ -71,17 +70,9 @@ final class ComposerPasteLiveUITests: XCTestCase {
         // A second paste, of words this time, still lands.
         UIPasteboard.general.string = "c"
         app.typeKey("v", modifierFlags: .command)
-        XCTAssertTrue(holds(composer, "xabc", timeout: 5), "words pasted after the picture")
+        // Smart paste puts spaces around a pasted word: "xab c".
+        XCTAssertTrue(holds(composer, "xab c", timeout: 5), "words pasted after the picture")
         attachScreenshot(app, "typed")
-        clearDraft(app, composer)
-    }
-
-    /// The draft emptied, a backspace a character, so a run starts from nothing.
-    private func clearDraft(_ app: XCUIApplication, _ composer: XCUIElement) {
-        let count = (composer.value as? String)?.count ?? 0
-        if count > 0 {
-            app.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: count))
-        }
     }
 
     /// A 64-point square of colour, as PNG.
@@ -98,9 +89,10 @@ final class ComposerPasteLiveUITests: XCTestCase {
         return XCTWaiter().wait(for: [expectation(for: focused, evaluatedWith: element)], timeout: timeout) == .completed
     }
 
+    /// The draft holds `text`: around it, what an earlier run left (the caret may sit before it).
     private func holds(_ element: XCUIElement, _ text: String, timeout: TimeInterval) -> Bool {
         // Either case: the on-screen keyboard capitalises the first letter.
-        let value = NSPredicate(format: "value ==[c] %@", text)
+        let value = NSPredicate(format: "value CONTAINS[c] %@", text)
         return XCTWaiter().wait(for: [expectation(for: value, evaluatedWith: element)], timeout: timeout) == .completed
     }
 

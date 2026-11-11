@@ -17,6 +17,23 @@ final class ChatComposerTests: XCTestCase {
         XCTAssertNil(ComposerKeys.action(keyCode: .keyboardReturnOrEnter, modifiers: .alternate, isComposing: false))
     }
 
+    /// A Mac's text system puts a plain Return's new line in before
+    /// pressesBegan hears it: Return and Ctrl-Return send as key commands
+    /// that go first; Shift- and Option-Return have none and break the line.
+    @MainActor
+    func testReturnSendsAheadOfTheTextSystem() throws {
+        let view = ComposerTextView()
+        var sent = 0
+        view.onSubmit = { sent += 1 }
+        let returns = try XCTUnwrap(view.keyCommands).filter { $0.input == "\r" }
+        XCTAssertEqual(Set(returns.map(\.modifierFlags.rawValue)), Set(ComposerKeys.sendModifiers.map(\.rawValue)))
+        XCTAssertTrue(returns.allSatisfy(\.wantsPriorityOverSystemBehavior))
+        XCTAssertFalse(returns.contains { !$0.modifierFlags.isDisjoint(with: [.shift, .alternate]) })
+        let plain = try XCTUnwrap(returns.first { $0.modifierFlags.isEmpty })
+        view.perform(plain.action)
+        XCTAssertEqual(sent, 1)
+    }
+
     func testAnInputMethodStillComposingKeepsItsReturn() {
         XCTAssertNil(ComposerKeys.action(keyCode: .keyboardReturnOrEnter, modifiers: [], isComposing: true))
     }

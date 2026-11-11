@@ -22,6 +22,10 @@ enum ComposerKeys {
         guard !isComposing, keyCode == .keyboardReturnOrEnter || keyCode == .keypadEnter else { return nil }
         return modifiers.isDisjoint(with: [.shift, .alternate]) ? .send : nil
     }
+
+    /// The Returns ComposerTextView's key commands send on: alone, with
+    /// Ctrl, and with Cmd.
+    static let sendModifiers: [UIKeyModifierFlags] = [[], .control, .command]
 }
 
 /// How a paste is taken: a file or a picture goes to the chat as an
@@ -276,6 +280,27 @@ final class ComposerTextView: UITextView {
     var pasteboard = UIPasteboard.general
     /// The presses taken here, so their ends are not passed on either.
     private var taken: Set<UIPress> = []
+
+    /// Return and Ctrl-Return send ahead of the text system: on a Mac the
+    /// text input context inserts a plain Return's new line before
+    /// `pressesBegan` hears it, so only Cmd-Return reached ComposerKeys
+    /// (the user, 2026-11-12: "neither Enter or Ctrl+Enter sending ... in
+    /// desktop default behaviour it should be just Enter"). Shift- and
+    /// Option-Return have no command and break the line; none while an
+    /// input method composes, whose Return picks the candidate.
+    override var keyCommands: [UIKeyCommand]? {
+        guard markedTextRange == nil else { return super.keyCommands }
+        let sends = ComposerKeys.sendModifiers.map { modifiers in
+            let command = UIKeyCommand(input: "\r", modifierFlags: modifiers, action: #selector(sendFromKeyCommand))
+            command.wantsPriorityOverSystemBehavior = true
+            return command
+        }
+        return sends + (super.keyCommands ?? [])
+    }
+
+    @objc private func sendFromKeyCommand() {
+        onSubmit()
+    }
 
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         var rest = presses

@@ -14,6 +14,7 @@ struct ContactInfoScreen: View {
     @Environment(\.router) private var router
     @Environment(\.isInfoPanelRoot) private var isInfoPanelRoot
     @Environment(\.chatPane) private var chatPane
+    @Environment(\.sharedModal) private var modal
     @EnvironmentObject private var env: AppEnvironment
     @EnvironmentObject private var avatars: AvatarService
     @StateObject private var viewModel: ContactInfoViewModel
@@ -42,15 +43,7 @@ struct ContactInfoScreen: View {
         .listSectionSpacing(.compact)
         .contentMargins(.top, SharedStyle.Spacing.halfBig, for: .scrollContent)
         .background(SharedStyle.Colors.Background.light)
-        .sharedTopBar(
-            title: String(localized: .contactInfoTitle),
-            leading: {
-                InfoPageBackButton()
-            },
-            trailing: {
-                InfoPanelCloseButton()
-            }
-        )
+        .sharedPageBar(title: String(localized: .contactInfoTitle))
         .task {
             await viewModel.activate()
             await avatars.request(viewModel.peerJID, account: viewModel.owner)
@@ -64,7 +57,13 @@ struct ContactInfoScreen: View {
         }
         .onChange(of: viewModel.didRemoveContact) { _, didRemove in
             guard didRemove else { return }
-            if isInfoPanelRoot { chatPane?.closeInfo() } else { router.dismissScreen() }
+            if isInfoPanelRoot {
+                chatPane?.closeInfo()
+            } else if let modal {
+                modal.close(from: router)
+            } else {
+                router.dismissScreen()
+            }
         }
         .sheet(isPresented: $showsQRCode) {
             ContactAddressQRSheet(name: viewModel.displayName, jid: viewModel.peerJID.rawValue)
@@ -429,13 +428,12 @@ private extension ContactInfoScreen {
         ))
     }
 
+    /// The chat, on the window: out of the modal first where the page is in one.
     func openChat() {
-        router.showChat(in: chatPane, owner: viewModel.owner, peer: viewModel.peerJID, .init(
-            appEnv: env,
-            owner: viewModel.owner,
-            peer: viewModel.peerJID,
-            displayName: viewModel.displayName
-        ))
+        let (owner, peer, name) = (viewModel.owner, viewModel.peerJID, viewModel.displayName)
+        router.leaveModal(modal) { [env, chatPane] router in
+            router.showChat(in: chatPane, owner: owner, peer: peer, .init(appEnv: env, owner: owner, peer: peer, displayName: name))
+        }
     }
 
     func showEncryption() {

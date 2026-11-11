@@ -11,7 +11,7 @@ import UIKit
 /// media and notifications; the owner's and admins' pages; leave, delete.
 struct RoomInfoScreen: View {
     @Environment(\.router) private var router
-    @Environment(\.isInfoPanelRoot) private var isInfoPanelRoot
+    @Environment(\.sharedModal) private var modal
     @EnvironmentObject private var env: AppEnvironment
     @ObservedObject var room: RoomViewModel
     /// The nicks' colours, for the rows drawn from values.
@@ -31,8 +31,6 @@ struct RoomInfoScreen: View {
     @State private var showsLeave = false
     @State private var avatarItem: PhotosPickerItem?
     @State private var inviteFailures: [String: String] = [:]
-    /// A Mention on the members page above: back to the chat once it is popped.
-    @State private var leavesForMention = false
 
     init(room: RoomViewModel, onMention: ((String) -> Void)? = nil) {
         self.room = room
@@ -56,31 +54,16 @@ struct RoomInfoScreen: View {
         .listSectionSpacing(.compact)
         .contentMargins(.top, SharedStyle.Spacing.halfBig, for: .scrollContent)
         .background(SharedStyle.Colors.Background.light)
-        .sharedTopBar(
-            title: String(localized: "Rooms.info.title", defaultValue: "Group info"),
-            leading: {
-                InfoPageBackButton()
-            },
-            trailing: {
-                InfoPanelCloseButton()
-            }
-        )
+        .sharedPageBar(title: String(localized: "Rooms.info.title", defaultValue: "Group info"))
         .task {
             await room.start()
-        }
-        .onAppear {
-            // Once: the page is shown again later without a mention. At the
-            // root of the wide window's panel there is nothing to go back
-            // from; the chat beside it takes the mention.
-            guard leavesForMention else { return }
-            leavesForMention = false
-            if !isInfoPanelRoot { router.dismissScreen() }
         }
         .onDisappear {
             room.stop()
         }
         .onChange(of: room.didForget) { _, forgot in
-            if forgot { router.dismissScreenStack() }
+            guard forgot else { return }
+            if let modal { modal.close(from: router) } else { router.dismissScreenStack() }
         }
         .onChange(of: avatarItem) { _, item in
             guard let item else { return }
@@ -547,14 +530,13 @@ private extension RoomInfoScreen {
         editingNick = true
     }
 
+    /// The members in the modal: the next page of the one this page is
+    /// in, else a modal of their own over the panel. A Mention there closes
+    /// it, and the chat's field takes the nick.
     func showMembers() {
-        let mention = onMention.map { mention in
-            { (nick: String) in
-                leavesForMention = true
-                mention(nick)
-            }
+        router.showModal(in: modal, size: .list) { [room, env, onMention] in
+            RoomMembersScreen(room: room, env: env, onMention: onMention)
         }
-        router.showScreen(.push) { _ in RoomMembersScreen(room: room, env: env, onMention: mention) }
     }
 
     func showSettings() {

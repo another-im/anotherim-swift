@@ -127,16 +127,6 @@ extension ChatSelectionActions {
     }
 }
 
-/// The messages the forward picker sends on, one or several picked ones.
-struct ChatForwardBatch: Identifiable {
-    let id = UUID()
-    let messages: [TackyMessage]
-
-    init(_ messages: [TackyMessage]) {
-        self.messages = messages
-    }
-}
-
 // MARK: - Row marks
 
 /// How a message row is drawn in selection mode.

@@ -4,7 +4,9 @@ import UIKit
 
 /// The composer: the text field over the chat's draft (a binding into the
 /// view model, so a draft from another device can land in it), the
-/// attachment picker, the reply banner, the edit mode, and the OMEMO
+/// attachment picker, the reply banner, a forward waiting for a comment
+/// (ChatForwardPicker.swift: Send sends the words, then the forward,
+/// with nothing typed too), the edit mode, and the OMEMO
 /// padlock (F2: drawn once the state is known, tap toggles, a long press
 /// opens the keys), the mic while the field is empty (VoiceRecorder.swift),
 /// the sticker picker (StickerPickerView.swift), and Send's menu: without
@@ -42,6 +44,9 @@ struct ChatScreenInputBox: View {
     var voiceNotes: ComposerVoiceNotes?
     /// The sticker picker's packs and its send; `nil` hides its button.
     var stickers: ComposerStickers?
+    /// Messages forwarded here, over the field until sent or dropped.
+    var forwarding: ChatPendingForward?
+    var onCancelForwarding: @MainActor () -> Void = {}
 
     @State private var editText = ""
     @State private var isSending = false
@@ -58,6 +63,16 @@ struct ChatScreenInputBox: View {
         VStack(alignment: .leading, spacing: SharedStyle.Spacing.small) {
             if editingMessage != nil {
                 editingHeader
+            } else if let forwarding {
+                ChatReplyPreview(
+                    author: forwarding.author,
+                    quotedBody: forwarding.body,
+                    retracted: false,
+                    attachments: forwarding.attachments,
+                    icon: "arrowshape.turn.up.right",
+                    accentColor: SharedStyle.Colors.Elements.active,
+                    action: nil
+                )
             } else if let replyingToMessage {
                 ChatReplyPreview(
                     author: replyingToMessage.isOutgoing ? String(localized: .chatMessageYou) : replyAuthorName(replyingToMessage),
@@ -156,12 +171,12 @@ private extension ChatScreenInputBox {
                 )
                 .disabled(isSending)
                 .accessibilityLabel(.globalCancel)
-            } else if replyingToMessage != nil {
+            } else if forwarding != nil || replyingToMessage != nil {
                 TextInputActionButton(
                     iconName: "xmark",
                     foregroundStyle: SharedStyle.Colors.Elements.active,
                     backgroundStyle: nil,
-                    action: onCancelReplying
+                    action: forwarding != nil ? onCancelForwarding : onCancelReplying
                 )
                 .disabled(isSending)
                 .accessibilityLabel(.globalCancel)
@@ -279,7 +294,7 @@ private extension ChatScreenInputBox {
         TextInputActionButton(
             iconName: editingMessage != nil
                 ? "checkmark"
-                : (hasContent ? "paperplane.fill" : "paperplane"),
+                : (hasContent || forwarding != nil ? "paperplane.fill" : "paperplane"),
             foregroundStyle: editingMessage != nil
                 ? (canSend ? SharedStyle.Colors.Avatar.fernInk : SharedStyle.Colors.Elements.inactive)
                 : (canSend ? SharedStyle.Colors.Elements.active : SharedStyle.Colors.Elements.inactive),
@@ -298,7 +313,7 @@ private extension ChatScreenInputBox {
                 ) {
                     sendMessage(silent: true)
                 }
-                if let schedule, onSchedule != nil {
+                if let schedule, onSchedule != nil, forwarding == nil {
                     ScheduleSendMenuItem(schedule: schedule) {
                         showsScheduleSheet = true
                     }
@@ -339,7 +354,7 @@ private extension ChatScreenInputBox {
     var showsMic: Bool {
         guard voiceNotes != nil else { return false }
         if recorder.isRecording { return true }
-        return editingMessage == nil && replyingToMessage == nil && !hasContent && canAttach && !isSending
+        return editingMessage == nil && replyingToMessage == nil && forwarding == nil && !hasContent && canAttach && !isSending
     }
 
     /// Read on the next turn, once the change is made (`objectWillChange`
@@ -377,7 +392,7 @@ private extension ChatScreenInputBox {
     }
 
     func autofocusIfNeeded() {
-        guard autofocusAllowed, isEnabled else { return }
+        guard autofocusAllowed || forwarding != nil, isEnabled else { return }
         withTransaction(Transaction(animation: nil)) {
             isFocused = true
         }
@@ -412,12 +427,13 @@ private extension ChatScreenInputBox {
         if let editingMessage, editingMessage.isCaptioned {
             return trimmedText != editingMessage.body
         }
-        return hasContent
+        return hasContent || (editingMessage == nil && forwarding != nil)
     }
 
     var canOpenAttachmentPicker: Bool {
         editingMessage == nil
             && replyingToMessage == nil
+            && forwarding == nil
             && !isSending
             && canAttach
             && isEnabled

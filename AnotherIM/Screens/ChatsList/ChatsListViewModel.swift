@@ -343,10 +343,21 @@ final class ChatsListViewModel: ObservableObject {
 extension ChatsListViewModel {
     /// Which rows the list draws: every chat, rooms included, except one the
     /// user closed (`chatlist close`, as web's "Leave and close"); it comes
-    /// back with its next message. The chat screen's forward picker applies
-    /// the same rule. Applied when drawing only: the rows stay kept.
+    /// back with its next message. The forward picker lists a conversation
+    /// by the same rule. Applied when drawing only: the rows stay kept.
     nonisolated static func isListed(_ entry: ChatEntry) -> Bool {
         RoomPresentation.isListed(entry)
+    }
+
+    /// The list's order of two rows (`sorted`), for a list of chats elsewhere
+    /// (the forward picker's) to keep it.
+    nonisolated static func precedes(_ lhs: ChatEntry, _ rhs: ChatEntry) -> Bool {
+        let lhsPinned = lhs.pinned > 0
+        let rhsPinned = rhs.pinned > 0
+        if lhsPinned != rhsPinned { return lhsPinned }
+        if lhsPinned, lhs.pinned != rhs.pinned { return lhs.pinned < rhs.pinned }
+        if lhs.lastActivity != rhs.lastActivity { return lhs.lastActivity > rhs.lastActivity }
+        return lhs.jid < rhs.jid
     }
 
     /// A `chatlist Item` over the row it replaces. A row the backend made
@@ -780,14 +791,7 @@ private extension ChatsListViewModel {
     /// Pinned rows first, by their place (`pinned` is 1-based from the top,
     /// as every other client draws it), then by the last activity, newest first.
     internal static func sorted(_ items: [ChatListItem]) -> [ChatListItem] {
-        items.sorted { lhs, rhs in
-            let lhsPinned = lhs.entry.pinned > 0
-            let rhsPinned = rhs.entry.pinned > 0
-            if lhsPinned != rhsPinned { return lhsPinned }
-            if lhsPinned, lhs.entry.pinned != rhs.entry.pinned { return lhs.entry.pinned < rhs.entry.pinned }
-            if lhs.entry.lastActivity != rhs.entry.lastActivity { return lhs.entry.lastActivity > rhs.entry.lastActivity }
-            return lhs.entry.jid < rhs.entry.jid
-        }
+        items.sorted { precedes($0.entry, $1.entry) }
     }
 
     /// The rows drawn: listed, not blocked, matching the search; published

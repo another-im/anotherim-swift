@@ -197,7 +197,7 @@ struct CallHistoryRow: View {
     }
 
     private func openContact() {
-        router.showScreen(.push) { _ in
+        router.showModal {
             ContactInfoScreen(viewModel: ContactInfoViewModel(
                 appEnv: env,
                 owner: item.owner,

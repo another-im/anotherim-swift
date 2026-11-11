@@ -9,10 +9,12 @@ import UIKit
 /// and the people this account blocks under Ignored, dimmed. A row is the
 /// picture with its presence dot, the nick in its colour with "(you)" and
 /// the rank's mark, and the real JID under it; a tap opens the member's
-/// card, the "…" (or a long press) their menu.
+/// card, the "…" (or a long press) their menu. Shown in the modal
+/// (`SharedModal`), which a chat opened or a Mention from here closes.
 struct RoomMembersScreen: View {
     @Environment(\.router) private var router
     @Environment(\.chatPane) private var chatPane
+    @Environment(\.sharedModal) private var modal
     @EnvironmentObject private var env: AppEnvironment
     @ObservedObject var room: RoomViewModel
     /// The nicks' colours and letters: the rows are drawn from values.
@@ -77,17 +79,14 @@ struct RoomMembersScreen: View {
         .listSectionSpacing(.compact)
         .background(SharedStyle.Colors.Background.light)
         .scrollDismissesKeyboard(.immediately)
-        .sharedTopBar(
+        .sharedPageBar(
             title: String(localized: "Rooms.members.title", defaultValue: "Members"),
             subtitle: total > 0 ? total.formatted() : nil,
-            leading: {
-                SharedTopBarButton(image: Image(systemName: "chevron.left")) {
-                    router.dismissScreen()
-                }
-            },
-            expandable: { _ in
-                RoomPeopleFindField(text: $query, count: query.isEmpty ? nil : RoomPeople.filterCount(shown: shown, total: total))
-            }
+            search: SharedPageSearch(
+                text: $query,
+                prompt: String(localized: "Rooms.people.find", defaultValue: "Find someone"),
+                count: query.isEmpty ? nil : RoomPeople.filterCount(shown: shown, total: total)
+            )
         )
         .task {
             await room.start()
@@ -187,8 +186,7 @@ struct RoomMembersScreen: View {
             openChat(jid)
 
         case .mention(let nick):
-            onMention?(nick)
-            router.dismissScreen()
+            mention(nick)
         }
     }
 
@@ -198,8 +196,7 @@ struct RoomMembersScreen: View {
             if let peer = try? BareJID(jid) { openChat(peer) }
 
         case .mention(let nick):
-            onMention?(nick)
-            router.dismissScreen()
+            mention(nick)
 
         case .action(let action):
             let nick = row.occupant?.nick ?? ""
@@ -215,8 +212,19 @@ struct RoomMembersScreen: View {
         }
     }
 
+    /// A chat on the window: the modal goes first.
     private func openChat(_ jid: BareJID) {
-        router.showChat(in: chatPane, ChatViewModel(appEnv: env, owner: room.owner, peer: jid))
+        router.leaveModal(modal) { [env, room, chatPane] router in
+            router.showChat(in: chatPane, ChatViewModel(appEnv: env, owner: room.owner, peer: jid))
+        }
+    }
+
+    /// "@nick" into the chat's field, the page gone first.
+    private func mention(_ nick: String) {
+        router.leaveModal(modal) { [onMention] router in
+            onMention?(nick)
+            if modal == nil { router.dismissScreen() }
+        }
     }
 }
 
@@ -266,47 +274,6 @@ extension RoomMemberListRow: @MainActor Equatable {
     /// What the row draws; its actions act on the same member while it is.
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.member == rhs.member && lhs.items == rhs.items
-    }
-}
-
-/// The members page's find field: slim, under the title, the glass inside
-/// it and "2 of 14" at its end while it filters (muc-details.ts `.filter`).
-struct RoomPeopleFindField: View {
-    @Binding var text: String
-    let count: String?
-
-    var body: some View {
-        HStack(spacing: SharedStyle.Spacing.halfBig) {
-            Image(systemName: "magnifyingglass")
-                .foregroundStyle(SharedStyle.Colors.Text.sub)
-                .accessibilityHidden(true)
-            TextField(String(localized: "Rooms.people.find", defaultValue: "Find someone"), text: $text)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .submitLabel(.search)
-            if let count {
-                Text(count)
-                    .foregroundStyle(SharedStyle.Colors.Text.sub)
-                    .lineLimit(1)
-                    .fixedSize()
-            }
-            if !text.isEmpty {
-                Button {
-                    text = ""
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(SharedStyle.Colors.Text.sub)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(String(localized: .globalCancel))
-            }
-        }
-        .font(SharedStyle.Fonts.body3)
-        .padding(.horizontal, SharedStyle.Spacing.default)
-        .frame(minHeight: 36)
-        .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default, style: .continuous))
-        .padding(.horizontal, SharedStyle.Padding.default)
-        .padding(.bottom, SharedStyle.Spacing.halfBig)
     }
 }
 

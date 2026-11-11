@@ -12,6 +12,8 @@ struct ChatReplyPreview: View {
     let retracted: Bool
     let attachments: [TackyAttachment]
     var kind: String = ""
+    /// The mark before the author: a reply's arrow, or a forward's.
+    var icon = "arrowshape.turn.up.left"
     let accentColor: Color
     let action: (() -> Void)?
 
@@ -47,7 +49,7 @@ private extension ChatReplyPreview {
 
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: SharedStyle.Spacing.small) {
-                    Image(systemName: "arrowshape.turn.up.left")
+                    Image(systemName: icon)
                     Text(author)
                         .lineLimit(1)
                 }

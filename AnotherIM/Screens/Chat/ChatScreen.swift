@@ -9,7 +9,8 @@ import UIKit
 /// The chat page: the history list (`ScrollEngineListView` over the view
 /// model's rows), the composer or the blocked gate, the header with the
 /// call buttons and the menu (mute, pin, block, contact), the jump-to-latest
-/// button, the older-page pill, and the sheets (reactions, forward).
+/// button, the older-page pill, the sheets (reactions, history), and the
+/// modals (`SharedModal`: the chat's info, the members, the forward).
 struct ChatScreen: View {
     @Environment(\.router) private var router
     @Environment(\.chatPane) private var chatPane
@@ -36,7 +37,6 @@ struct ChatScreen: View {
     @State private var editingMessage: TackyMessage?
     @State private var replyingToMessage: TackyMessage?
     @State private var reactionPickerMessage: TackyMessage?
-    @State private var forwarding: ChatForwardBatch?
     @State private var historyMessage: TackyMessage?
     @State private var moderatingMessage: TackyMessage?
     @State private var moderationReason = ""
@@ -158,17 +158,6 @@ struct ChatScreen: View {
             MessageHistorySheet(load: { try await viewModel.revisions(of: message) })
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
-        }
-        .sheet(item: $forwarding) { batch in
-            ChatForwardPicker(
-                owner: viewModel.owner,
-                loadTargets: viewModel.forwardTargets,
-                onForward: { targets in
-                    viewModel.forward(batch.messages, to: targets)
-                }
-            )
-            .presentationDetents([.medium, .large])
-            .presentationDragIndicator(.visible)
         }
         .onAppear {
             hold.appeared()
@@ -323,7 +312,7 @@ private extension ChatScreen {
                 onForward: {
                     Task { @MainActor in
                         await Task.yield()
-                        forwarding = ChatForwardBatch([message])
+                        showForward([message])
                     }
                 },
                 onDelete: {
@@ -460,7 +449,10 @@ private extension ChatScreen {
                         onPickerError: viewModel.reportAttachmentPickerError,
                         onEdit: viewModel.edit,
                         onSend: { text, replyTo, silent in
-                            await viewModel.sendMessage(text, replyTo: replyTo, silent: silent)
+                            if viewModel.pendingForward != nil {
+                                return await viewModel.sendPendingForward(comment: text, silent: silent)
+                            }
+                            return await viewModel.sendMessage(text, replyTo: replyTo, silent: silent)
                         },
                         schedule: viewModel.schedule,
                         onSchedule: { text, replyTo, at, silent in
@@ -473,7 +465,9 @@ private extension ChatScreen {
                                 await viewModel.sendVoiceNote(fileURL: url, durationMilliseconds: milliseconds)
                             }
                         ),
-                        stickers: ComposerStickers(library: viewModel.stickerLibrary, send: viewModel.sendSticker)
+                        stickers: ComposerStickers(library: viewModel.stickerLibrary, send: viewModel.sendSticker),
+                        forwarding: viewModel.pendingForward,
+                        onCancelForwarding: { viewModel.pendingForward = nil }
                     )
                     .environment(\.composerLinkPreviews, viewModel.linkPreviews)
                 }
@@ -979,7 +973,7 @@ private extension ChatScreen {
             },
             onForward: {
                 viewModel.selection.clear()
-                forwarding = ChatForwardBatch(picked)
+                showForward(picked)
             },
             onCopy: { viewModel.selection.copy(picked) },
             onDelete: { confirmDelete(picked) },
@@ -994,7 +988,7 @@ private extension ChatScreen {
 // MARK: - Navigation and confirmations
 private extension ChatScreen {
     /// The chat's info: the wide window's panel opened or shut where it
-    /// fits beside the chat, else the page pushed over the chat.
+    /// fits beside the chat, else the modal over the window.
     func showConversationInfo() {
         isInputFocused = false
         if isChatPaneRoot, infoPaneFits, let chatPane {
@@ -1002,7 +996,7 @@ private extension ChatScreen {
             return
         }
         if viewModel.isSelfChat, !env.accounts.contains(where: { $0.bareJID == viewModel.owner }) { return }
-        router.showScreen(.push) { [viewModel, env] _ in
+        router.showModal { [viewModel, env] in
             ChatInfoPage(chat: viewModel, env: env, onMention: mention)
         }
     }
@@ -1069,10 +1063,45 @@ private extension ChatScreen {
         }
     }
 
-    /// The members page (the web's People button), whose Mention lands in the field here.
+    /// The members in the modal (the web's People button), whose Mention lands in the field here.
     func showMembers(_ room: RoomViewModel) {
         isInputFocused = false
-        router.showScreen(.push) { _ in RoomMembersScreen(room: room, env: env, onMention: mention) }
+        router.showModal(size: .list) { [env] in
+            RoomMembersScreen(room: room, env: env, onMention: mention)
+        }
+    }
+
+    /// The forward window (ChatForwardPicker.swift) for `messages`: one chat
+    /// picked opens with them over its composer, several get them at once.
+    func showForward(_ messages: [TackyMessage]) {
+        isInputFocused = false
+        router.showModal(size: .list) { [viewModel] in
+            ChatForwardPicker(owner: viewModel.owner, loadTargets: viewModel.forwardTargets) { targets, comment in
+                if targets.count == 1, let target = targets.first {
+                    pendForward(messages, to: target)
+                } else {
+                    viewModel.forward(messages, to: targets.map(\.jid), comment: comment)
+                }
+            }
+        }
+    }
+
+    /// The one chat picked opens, the forward waiting over its composer.
+    func pendForward(_ messages: [TackyMessage], to target: ForwardTarget) {
+        guard let peer = try? BareJID(chat: target.jid),
+              let pending = ChatPendingForward(messages, sourceChat: viewModel.chatJID, author: forwardAuthor)
+        else { return }
+        let chat = ChatViewModel(appEnv: env, owner: viewModel.owner, peer: peer, isRoom: target.isRoom)
+        chat.pendingForward = pending
+        router.showChat(in: chatPane, chat)
+    }
+
+    /// Who wrote a message, as the forward's bar names them: a forward's
+    /// own author, "You", a room's nick, the chat's title.
+    func forwardAuthor(_ message: TackyMessage) -> String {
+        if !message.forwardAuthor.isEmpty { return message.forwardAuthor }
+        if message.isOutgoing { return String(localized: .chatMessageYou) }
+        return viewModel.isGroupChat && !message.nick.isEmpty ? message.nick : viewModel.title
     }
 
     func mention(_ nick: String) {
@@ -1193,92 +1222,4 @@ private extension ChatScreen {
 struct OccupantReference: Identifiable, Equatable {
     let nick: String
     var id: String { nick }
-}
-
-// MARK: - Forward picker
-/// C7: the account's chats, Saved messages first, with a search; every
-/// ticked chat gets one `message forward` in list order.
-struct ChatForwardPicker: View {
-    @Environment(\.dismiss) private var dismiss
-
-    let owner: BareJID
-    let loadTargets: @MainActor () async -> [ChatEntry]
-    let onForward: ([String]) -> Void
-
-    @State private var entries: [ChatEntry] = []
-    @State private var selected: Set<String> = []
-    @State private var query = ""
-    @State private var isLoading = true
-
-    var body: some View {
-        NavigationStack {
-            Group {
-                if isLoading {
-                    ProgressView()
-                } else if filtered.isEmpty {
-                    ContentUnavailableView(String(localized: .chatsListSearchEmptyTitle), systemImage: "magnifyingglass")
-                } else {
-                    List(filtered) { entry in
-                        Button {
-                            if selected.contains(entry.jid) {
-                                selected.remove(entry.jid)
-                            } else {
-                                selected.insert(entry.jid)
-                            }
-                        } label: {
-                            HStack {
-                                Text(name(of: entry))
-                                    .foregroundStyle(SharedStyle.Colors.Text.main)
-                                    .lineLimit(1)
-                                Spacer()
-                                if selected.contains(entry.jid) {
-                                    Image(systemName: "checkmark.circle.fill")
-                                        .foregroundStyle(SharedStyle.Colors.Elements.active)
-                                } else {
-                                    Image(systemName: "circle")
-                                        .foregroundStyle(SharedStyle.Colors.Elements.inactive)
-                                }
-                            }
-                        }
-                    }
-                    .listStyle(.plain)
-                }
-            }
-            .searchable(text: $query)
-            .navigationTitle(String(localized: "Chat.message.actions.forward", defaultValue: "Forward…"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(String(localized: .globalCancel)) {
-                        dismiss()
-                    }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(String(localized: "Chat.forward.send", defaultValue: "Send")) {
-                        onForward(entries.map(\.jid).filter { selected.contains($0) })
-                        dismiss()
-                    }
-                    .disabled(selected.isEmpty)
-                }
-            }
-        }
-        .task {
-            entries = await loadTargets()
-            isLoading = false
-        }
-    }
-
-    private var filtered: [ChatEntry] {
-        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !needle.isEmpty else { return entries }
-        return entries.filter { name(of: $0).lowercased().contains(needle) || $0.jid.lowercased().contains(needle) }
-    }
-
-    private func name(of entry: ChatEntry) -> String {
-        if entry.selfChat || entry.bareJID == owner.rawValue {
-            return String(localized: .chatsListSelfNotes)
-        }
-        if !entry.name.isEmpty { return entry.name }
-        return (try? BareJID(chat: entry.jid))?.localpart ?? entry.bareJID
-    }
 }

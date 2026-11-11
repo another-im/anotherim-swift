@@ -238,7 +238,7 @@ private extension ContactsListRow {
     }
 
     func showContactInfo() {
-        router.showScreen(.push) { _ in
+        router.showModal {
             ContactInfoScreen(viewModel: .init(
                 appEnv: env,
                 owner: owner,

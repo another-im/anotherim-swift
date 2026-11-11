@@ -76,6 +76,9 @@ final class ChatViewModel: ObservableObject {
     @Published private(set) var lastError: String?
     @Published private(set) var scrollRequest: ChatScrollRequest?
     @Published private(set) var highlightedTimestamp: Int64?
+    /// Messages from another chat forwarded here, over the composer for a
+    /// comment until Send or the cross (ChatForwardPicker.swift).
+    @Published var pendingForward: ChatPendingForward?
     /// The composer's words; edited through `setDraftText` so the draft rule hears it.
     /// Every new draft, typed or put there, reaches the link chip.
     @Published private(set) var draftText = "" {
@@ -1489,14 +1492,23 @@ final class ChatViewModel: ObservableObject {
     }
 
     /// Several messages go oldest first to each chat in turn, from one task
-    /// so the order holds.
-    func forward(_ messages: [TackyMessage], to targets: [String]) {
+    /// so the order holds; a `comment` goes to each ahead of its forwards,
+    /// as a message of its own (anotherim-js `forwardWithComment`).
+    func forward(_ messages: [TackyMessage], to targets: [String], comment: String = "") {
         let stamps = messages.filter { !$0.retracted }.sorted { $0.timestamp < $1.timestamp }.map(\.timestamp)
         guard !stamps.isEmpty, let api = try? appEnv.api() else { return }
         let acc = owner.rawValue
         let chat = chatJID
-        Task {
+        let words = comment.trimmingCharacters(in: .whitespacesAndNewlines)
+        Task { [weak self] in
             for target in targets {
+                if !words.isEmpty {
+                    do {
+                        _ = try await api.messageSend(acc, chat: target, body: words)
+                    } catch {
+                        self?.setError(error, operation: "message.send")
+                    }
+                }
                 for timestamp in stamps {
                     await api.messageForward(acc, chat: chat, timestamp: timestamp, to: target)
                 }
@@ -1504,18 +1516,27 @@ final class ChatViewModel: ObservableObject {
         }
     }
 
-    /// The account's chats a message can be forwarded to (rooms left out, Saved messages first).
-    func forwardTargets() async -> [ChatEntry] {
+    /// The pending forward sent from the composer: its words first, when
+    /// there are any, then the messages, oldest first.
+    func sendPendingForward(comment: String, silent: Bool) async -> Bool {
+        guard let pending = pendingForward, let api = try? appEnv.api() else { return false }
+        if !comment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            guard await sendMessage(comment, silent: silent) else { return false }
+        }
+        pendingForward = nil
+        let acc = owner.rawValue
+        let target = chatJID
+        for timestamp in pending.timestamps {
+            await api.messageForward(acc, chat: pending.sourceChat, timestamp: timestamp, to: target)
+        }
+        return true
+    }
+
+    /// The account's chats and contacts a message here can be forwarded to (`ForwardTargets`).
+    func forwardTargets() async -> [ForwardTarget] {
         guard let api = try? appEnv.api() else { return [] }
         do {
-            // Every contact, not only the conversations the list shows; a room as listed.
-            let entries = try await api.chatList(owner.rawValue).filter { entry in
-                !entry.jid.isEmpty && !entry.closed && (!entry.isRoom || ChatsListViewModel.isListed(entry))
-            }
-            return entries.sorted { lhs, rhs in
-                if lhs.selfChat != rhs.selfChat { return lhs.selfChat }
-                return lhs.lastActivity > rhs.lastActivity
-            }
+            return ForwardTargets.rows(try await api.chatList(owner.rawValue), owner: owner, source: chatJID)
         } catch {
             setError(error, operation: "chatlist.get")
             return []

@@ -45,16 +45,7 @@ struct AccountSettingsScreen: View {
             }
         }
         .background(SharedStyle.Colors.Background.light)
-        .sharedTopBar(
-            title: String(localized: .settingsAccountTitle),
-            subtitle: nil,
-            leading: {
-                InfoPageBackButton()
-            },
-            trailing: {
-                InfoPanelCloseButton()
-            }
-        )
+        .sharedPageBar(title: String(localized: .settingsAccountTitle))
         .task(id: env.accountsRevision) {
             await viewModel.activate()
             if let account = viewModel.account {

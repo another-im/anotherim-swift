@@ -1,0 +1,244 @@
+import SwiftfulRouting
+import SwiftUI
+
+/// The app's one modal: what opens over the window rather than beside or
+/// in place of the chat -- a contact's page from the lists, the chat's info
+/// where the wide window has no room for its panel, a room's members, the
+/// forward picker, and whatever comes later (service discovery and the
+/// like). anotherim-js draws every such dialog in one frame (views/sheet.ts
+/// `<aim-sheet>`): a card over a scrim on a desktop, the whole window at
+/// phone width. Here the frame is the system's own: a sheet on the iPhone,
+/// a centred window of `SharedModalSize` over the dimmed window on an iPad
+/// or a Mac, where Esc closes it.
+///
+/// Opened with `AnyRouter.showModal(in:size:_:)`; a page already in a modal
+/// opens the next one in it, pushed. Each page draws its bar with
+/// `sharedPageBar(...)`: Back where it was pushed, the cross wherever it
+/// is in a modal (or at the root of the wide window's info panel), and a
+/// find field under the title when it has one. A page that leaves for the
+/// window -- a chat opened, a nick mentioned in the composer -- closes the
+/// modal first (`AnyRouter.leaveModal`), and what it asked for is done on
+/// the opener's router once the modal is down: done while it was going,
+/// the push was lost or landed under it.
+@MainActor
+final class SharedModal {
+    /// The router of the page that opened the modal.
+    let opener: AnyRouter
+    private var afterClose: ((AnyRouter) -> Void)?
+
+    init(opener: AnyRouter) {
+        self.opener = opener
+    }
+
+    /// Down from any of its pages (`router` is the page's), then `next` on
+    /// the opener's router.
+    func close(from router: AnyRouter, then next: ((AnyRouter) -> Void)? = nil) {
+        afterClose = next
+        router.dismissEnvironment()
+    }
+
+    fileprivate func didClose() {
+        let next = afterClose
+        afterClose = nil
+        next?(opener)
+    }
+}
+
+/// The modal's size on an iPad or a Mac: anotherim-js's card, a fixed width
+/// and a list's height, never past the window. The iPhone's sheet has the
+/// screen's.
+struct SharedModalSize: PresentationSizing {
+    let width: CGFloat
+    let height: CGFloat
+
+    /// A list to pick from or read through (chat-picker.ts's 560).
+    static let list = SharedModalSize(width: 560, height: 680)
+    /// A page of facts and actions (sheet.ts's 480).
+    static let page = SharedModalSize(width: 480, height: 680)
+
+    func proposedSize(for root: PresentationSizingRoot, context: PresentationSizingContext) -> ProposedViewSize {
+        ProposedViewSize(width: width, height: height)
+    }
+}
+
+extension EnvironmentValues {
+    /// The modal the page is in; nil outside one.
+    @Entry var sharedModal: SharedModal?
+    /// Set on the page at the root of a modal: it has no way back.
+    @Entry var isModalRoot = false
+}
+
+extension AnyRouter {
+    /// `content` in the modal: a new one over the window, or, from a page
+    /// already in one (`modal`), its next page.
+    @MainActor
+    func showModal<Content: View>(
+        in modal: SharedModal? = nil,
+        size: SharedModalSize = .page,
+        @ViewBuilder _ content: @escaping () -> Content
+    ) {
+        if let modal {
+            showScreen(.push) { _ in
+                content()
+                    .environment(\.sharedModal, modal)
+            }
+            return
+        }
+        let modal = SharedModal(opener: self)
+        showScreen(.sheet, onDismiss: {
+            MainActor.assumeIsolated { modal.didClose() }
+        }, destination: { _ in
+            content()
+                .environment(\.sharedModal, modal)
+                .environment(\.isModalRoot, true)
+                .presentationSizing(size)
+        })
+    }
+
+    /// Something a page does on the window (`next`, given the router to do
+    /// it on): from a modal, once the modal is down, on its opener's
+    /// router; elsewhere at once, on this one.
+    @MainActor
+    func leaveModal(_ modal: SharedModal?, then next: @escaping (AnyRouter) -> Void) {
+        if let modal {
+            modal.close(from: self, then: next)
+        } else {
+            next(self)
+        }
+    }
+}
+
+// MARK: - The page's bar
+/// A find field under a page's title.
+struct SharedPageSearch {
+    let text: Binding<String>
+    let prompt: String
+    /// "2 of 14" at the field's end while it filters.
+    var count: String?
+    /// Takes the keys as the page comes, in the wide window (on a phone the
+    /// keyboard would pop before anything was asked for).
+    var focusesOnAppear = false
+}
+
+extension View {
+    /// A page's bar, wherever the page is: pushed, Back at its leading
+    /// edge; in a modal, the cross (Esc on a keyboard) that closes it from
+    /// any of its pages -- at the trailing edge as `<aim-sheet>` has it, at
+    /// the leading one for a full-height picker (`closeLeads`, sheet.ts's
+    /// `close-first`); at the root of the wide window's info panel, the
+    /// cross that shuts the panel. `search` puts a find field under the
+    /// title.
+    func sharedPageBar<Trailing: View>(
+        title: String,
+        subtitle: String? = nil,
+        search: SharedPageSearch? = nil,
+        closeLeads: Bool = false,
+        @ViewBuilder trailing: @escaping () -> Trailing = { EmptyView() }
+    ) -> some View {
+        sharedTopBar(
+            title: title,
+            subtitle: subtitle,
+            leading: {
+                PageBackButton()
+                if closeLeads {
+                    PageCloseButton()
+                }
+            },
+            trailing: {
+                trailing()
+                if !closeLeads {
+                    PageCloseButton()
+                }
+            },
+            expandable: { _ in
+                if let search {
+                    SharedPageSearchField(search: search)
+                }
+            }
+        )
+    }
+}
+
+/// Back, on a pushed page; none at the root of a modal or of the info panel.
+private struct PageBackButton: View {
+    @Environment(\.router) private var router
+    @Environment(\.isInfoPanelRoot) private var isInfoPanelRoot
+    @Environment(\.isModalRoot) private var isModalRoot
+
+    var body: some View {
+        if !isInfoPanelRoot, !isModalRoot {
+            SharedTopBarButton(image: Image(systemName: "chevron.left")) {
+                router.dismissScreen()
+            }
+        }
+    }
+}
+
+/// The cross: the modal's on each of its pages, the info panel's at its root.
+private struct PageCloseButton: View {
+    @Environment(\.router) private var router
+    @Environment(\.sharedModal) private var modal
+    @Environment(\.isInfoPanelRoot) private var isInfoPanelRoot
+    @Environment(\.chatPane) private var chatPane
+
+    var body: some View {
+        if let modal {
+            button { modal.close(from: router) }
+                .keyboardShortcut(.cancelAction)
+        } else if isInfoPanelRoot {
+            button { chatPane?.closeInfo() }
+        }
+    }
+
+    private func button(_ action: @escaping () -> Void) -> some View {
+        SharedTopBarButton(image: Image(systemName: "xmark"), action: action)
+            .accessibilityLabel(String(localized: "Main.info.close", defaultValue: "Close"))
+    }
+}
+
+/// The find field: slim, under the title, the glass inside it and the
+/// count at its end while it filters (muc-details.ts `.filter`, the chat
+/// picker's `.picker-search`).
+struct SharedPageSearchField: View {
+    @Environment(\.isWideWindow) private var isWideWindow
+    let search: SharedPageSearch
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        HStack(spacing: SharedStyle.Spacing.halfBig) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(SharedStyle.Colors.Text.sub)
+                .accessibilityHidden(true)
+            TextField(search.prompt, text: search.text)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .submitLabel(.search)
+                .focused($isFocused)
+            if let count = search.count {
+                Text(count)
+                    .foregroundStyle(SharedStyle.Colors.Text.sub)
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+            if !search.text.wrappedValue.isEmpty {
+                Button {
+                    search.text.wrappedValue = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(SharedStyle.Colors.Text.sub)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(String(localized: .globalCancel))
+            }
+        }
+        .font(SharedStyle.Fonts.body3)
+        .padding(.horizontal, SharedStyle.Spacing.default)
+        .frame(minHeight: 36)
+        .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default, style: .continuous))
+        .padding(.horizontal, SharedStyle.Padding.default)
+        .padding(.bottom, SharedStyle.Spacing.halfBig)
+        .onAppear {
+            if search.focusesOnAppear, isWideWindow { isFocused = true }
+        }
+    }
+}

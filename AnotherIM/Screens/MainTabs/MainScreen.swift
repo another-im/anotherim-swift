@@ -181,8 +181,8 @@ private struct PaneSeparator: View {
     }
 }
 
-/// The right-hand pane: the open chat, with its own stack for what it opens
-/// (the contact's page, a room's members), or the ground and a word while
+/// The right-hand pane: the open chat, with its own stack for what it
+/// pushes (a room's encryption page), or the ground and a word while
 /// no chat is open. Another chat opened replaces the stack.
 private struct ChatPaneView: View {
     let pane: ChatPane
@@ -222,8 +222,8 @@ private struct ChatInfoPaneView: View {
     }
 }
 
-/// A chat's info page, wherever it is shown: pushed over the chat on a phone,
-/// in the wide window's panel.
+/// A chat's info page, wherever it is shown: in the wide window's panel
+/// where it fits beside the chat, else in the modal (`SharedModal`).
 struct ChatInfoPage: View {
     let chat: ChatViewModel
     let env: AppEnvironment
@@ -323,35 +323,5 @@ extension AnyRouter {
     func showChat(in pane: ChatPane?, owner: BareJID, peer: BareJID, _ chat: @escaping @autoclosure () -> ChatViewModel) {
         if let pane, pane.isShowing(owner: owner, peer: peer) { return }
         showChat(in: pane, chat())
-    }
-}
-
-/// An info page's way back: Back where it was pushed, nothing at the root
-/// of the wide window's info panel, which `InfoPanelCloseButton` shuts.
-struct InfoPageBackButton: View {
-    @Environment(\.router) private var router
-    @Environment(\.isInfoPanelRoot) private var isInfoPanelRoot
-
-    var body: some View {
-        if !isInfoPanelRoot {
-            SharedTopBarButton(image: Image(systemName: "chevron.left")) {
-                router.dismissScreen()
-            }
-        }
-    }
-}
-
-/// The cross at the info panel's top, as Telegram for macOS has it.
-struct InfoPanelCloseButton: View {
-    @Environment(\.isInfoPanelRoot) private var isInfoPanelRoot
-    @Environment(\.chatPane) private var chatPane
-
-    var body: some View {
-        if isInfoPanelRoot {
-            SharedTopBarButton(image: Image(systemName: "xmark")) {
-                chatPane?.closeInfo()
-            }
-                .accessibilityLabel(String(localized: "Main.info.close", defaultValue: "Close"))
-        }
     }
 }

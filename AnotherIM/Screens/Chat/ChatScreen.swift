@@ -146,6 +146,7 @@ struct ChatScreen: View {
         }
         .sheet(item: $reactionPickerMessage) { message in
             ChatReactionPicker(
+                preferences: EmojiPreferences.for(environment: env),
                 selectedReactions: Set(message.reactions.filter { $0.value.mine }.map(\.key)),
                 onSelect: { reaction in
                     viewModel.react(reaction, on: message)

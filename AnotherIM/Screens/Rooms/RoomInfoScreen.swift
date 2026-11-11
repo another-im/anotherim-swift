@@ -54,7 +54,14 @@ struct RoomInfoScreen: View {
         .listSectionSpacing(.compact)
         .contentMargins(.top, SharedStyle.Spacing.halfBig, for: .scrollContent)
         .background(SharedStyle.Colors.Background.light)
-        .sharedPageBar(title: String(localized: "Rooms.info.title", defaultValue: "Group info"))
+        .sharedPageBar(
+            title: String(localized: "Rooms.info.title", defaultValue: "Group info"),
+            peer: SharedPagePeer(
+                name: room.title,
+                line: .room(subtitle: room.subtitle, typists: []),
+                avatar: AnyView(PeerAvatarView(avatars: env.avatars, jid: room.room, account: room.owner, iconSize: .small, letterSource: room.title))
+            )
+        )
         .task {
             await room.start()
         }
@@ -530,10 +537,17 @@ private extension RoomInfoScreen {
         editingNick = true
     }
 
-    /// The members in the modal: the next page of the one this page is
-    /// in, else a modal of their own over the panel. A Mention there closes
-    /// it, and the chat's field takes the nick.
+    /// The members: the next page of the modal this page is in, or of the
+    /// wide window's info panel, as Telegram for macOS opens them in its
+    /// info column. A Mention there goes back, and the chat's field takes
+    /// the nick.
     func showMembers() {
+        if modal == nil {
+            router.showScreen(.push) { [room, env, onMention] _ in
+                RoomMembersScreen(room: room, env: env, onMention: onMention)
+            }
+            return
+        }
         router.showModal(in: modal, size: .list) { [room, env, onMention] in
             RoomMembersScreen(room: room, env: env, onMention: onMention)
         }

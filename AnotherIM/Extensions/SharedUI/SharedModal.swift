@@ -3,9 +3,10 @@ import SwiftUI
 
 /// The app's one modal: what opens over the window rather than beside or
 /// in place of the chat -- a contact's page from the lists, the chat's info
-/// where the wide window has no room for its panel, a room's members, the
-/// forward picker, and whatever comes later (service discovery and the
-/// like). anotherim-js draws every such dialog in one frame (views/sheet.ts
+/// and a room's members where the window is not wide (the wide one opens
+/// them in its info panel, at its right, as Telegram for macOS does: they
+/// are about the chat open beside it), the forward picker, and whatever
+/// comes later (service discovery and the like). anotherim-js draws every such dialog in one frame (views/sheet.ts
 /// `<aim-sheet>`): a card over a scrim on a desktop, the whole window at
 /// phone width. Here the frame is the system's own: a sheet on the iPhone,
 /// a centred window of `SharedModalSize` over the dimmed window on an iPad
@@ -120,6 +121,19 @@ struct SharedPageSearch {
     var focusesOnAppear = false
 }
 
+/// The one peer a page is about (a contact's page, a group's): once the
+/// page's big picture and name have scrolled away, the bar wears them as
+/// the chat header does (`ChatHeaderIdentityLabel`), in place of the title.
+struct SharedPagePeer {
+    let name: String
+    let line: ChatHeaderLine
+    let avatar: AnyView
+
+    /// How far the page scrolls before the bar takes the peer: the big
+    /// picture and the name under it gone under the bar.
+    static let revealOffset: CGFloat = SharedListRowIconSize.large.size + 40
+}
+
 extension View {
     /// A page's bar, wherever the page is: pushed, Back at its leading
     /// edge; in a modal, the cross (Esc on a keyboard) that closes it from
@@ -127,35 +141,89 @@ extension View {
     /// the leading one for a full-height picker (`closeLeads`, sheet.ts's
     /// `close-first`); at the root of the wide window's info panel, the
     /// cross that shuts the panel. `search` puts a find field under the
-    /// title.
+    /// title; `peer` is who the page is about, for the bar once the page
+    /// has scrolled.
+    ///
+    /// In a modal it is the chat header's bar (the user, 2026-11-11: "use
+    /// same style as chat header"): the title at the leading edge between
+    /// the same discs, and on a phone's sheet, which has no status bar
+    /// over it, room for the grabber over the row. A page pushed among the
+    /// settings keeps its centred title, as the pages beside it have.
     func sharedPageBar<Trailing: View>(
         title: String,
         subtitle: String? = nil,
         search: SharedPageSearch? = nil,
         closeLeads: Bool = false,
+        peer: SharedPagePeer? = nil,
         @ViewBuilder trailing: @escaping () -> Trailing = { EmptyView() }
     ) -> some View {
-        sharedTopBar(
+        modifier(SharedPageBar(
             title: title,
             subtitle: subtitle,
-            leading: {
-                PageBackButton()
-                if closeLeads {
-                    PageCloseButton()
-                }
-            },
-            trailing: {
-                trailing()
-                if !closeLeads {
-                    PageCloseButton()
-                }
-            },
-            expandable: { _ in
-                if let search {
-                    SharedPageSearchField(search: search)
+            search: search,
+            closeLeads: closeLeads,
+            peer: peer,
+            trailing: trailing
+        ))
+    }
+}
+
+private struct SharedPageBar<Trailing: View>: ViewModifier {
+    @Environment(\.sharedModal) private var modal
+    @Environment(\.isWideWindow) private var isWideWindow
+    let title: String
+    let subtitle: String?
+    let search: SharedPageSearch?
+    let closeLeads: Bool
+    let peer: SharedPagePeer?
+    let trailing: () -> Trailing
+    @State private var showsPeer = false
+
+    func body(content: Content) -> some View {
+        content
+            .onScrollGeometryChange(for: Bool.self) { geometry in
+                geometry.contentOffset.y + geometry.contentInsets.top > SharedPagePeer.revealOffset
+            } action: { _, scrolledPast in
+                guard peer != nil, scrolledPast != showsPeer else { return }
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    showsPeer = scrolledPast
                 }
             }
-        )
+            .sharedTopBar(
+                leads: modal != nil,
+                onSheet: modal != nil && !isWideWindow,
+                leading: {
+                    PageBackButton()
+                    if closeLeads {
+                        PageCloseButton()
+                    }
+                },
+                identity: {
+                    // One view for the bar's row, the two crossing in it.
+                    ZStack(alignment: .leading) {
+                        if showsPeer, let peer {
+                            ChatHeaderIdentityLabel(name: peer.name, line: peer.line) {
+                                peer.avatar
+                            }
+                            .transition(.opacity)
+                        } else {
+                            SharedTopBarTitle(title: title, subtitle: subtitle, leads: modal != nil)
+                                .transition(.opacity)
+                        }
+                    }
+                },
+                trailing: {
+                    trailing()
+                    if !closeLeads {
+                        PageCloseButton()
+                    }
+                },
+                expandable: { _ in
+                    if let search {
+                        SharedPageSearchField(search: search)
+                    }
+                }
+            )
     }
 }
 

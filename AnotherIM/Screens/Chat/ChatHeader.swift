@@ -107,7 +107,6 @@ enum ChatHeaderPadlock: Equatable {
 /// bar up to the tools (the user, 2026-10-12: "let to open contact info
 /// not only with clicking on exact chat name but in whole header").
 struct ChatHeaderIdentity<Avatar: View>: View {
-    @Environment(\.isWideWindow) private var isWideWindow
     let name: String
     let line: ChatHeaderLine
     /// What the button opens, for VoiceOver ("Contact info", "Group info").
@@ -117,34 +116,47 @@ struct ChatHeaderIdentity<Avatar: View>: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 10) {
-                avatar()
-                    .accessibilityHidden(true)
-
-                VStack(alignment: .leading, spacing: 1) {
-                    HStack(spacing: SharedStyle.Spacing.medium) {
-                        Text(name)
-                            .font(isWideWindow ? SharedStyle.Fonts.title2semibold : SharedStyle.Fonts.body2semibold)
-                            .foregroundStyle(SharedStyle.Colors.Text.main)
-                            .lineLimit(1)
-
-                        if let tone = line.dotTone, let color = ContactInfoHeader<EmptyView>.toneColor(tone) {
-                            Circle()
-                                .fill(color)
-                                .frame(width: 8, height: 8)
-                                .accessibilityHidden(true)
-                        }
-                    }
-
-                    ChatHeaderLineView(line: line)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .contentShape(Rectangle())
+            ChatHeaderIdentityLabel(name: name, line: line, avatar: avatar)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityHint(infoLabel)
         .accessibilityIdentifier("chat.header.info")
+    }
+}
+
+/// The identity's face, which a page about the same peer wears in its own
+/// bar once its big picture has scrolled away (`SharedPagePeer`).
+struct ChatHeaderIdentityLabel<Avatar: View>: View {
+    @Environment(\.isWideWindow) private var isWideWindow
+    let name: String
+    let line: ChatHeaderLine
+    @ViewBuilder let avatar: () -> Avatar
+
+    var body: some View {
+        HStack(spacing: 10) {
+            avatar()
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: SharedStyle.Spacing.medium) {
+                    Text(name)
+                        .font(isWideWindow ? SharedStyle.Fonts.title2semibold : SharedStyle.Fonts.body2semibold)
+                        .foregroundStyle(SharedStyle.Colors.Text.main)
+                        .lineLimit(1)
+
+                    if let tone = line.dotTone, let color = ContactInfoHeader<EmptyView>.toneColor(tone) {
+                        Circle()
+                            .fill(color)
+                            .frame(width: 8, height: 8)
+                            .accessibilityHidden(true)
+                    }
+                }
+
+                ChatHeaderLineView(line: line)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 }
 

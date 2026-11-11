@@ -37,6 +37,7 @@ extension View {
             background: background,
             showSeparator: showsSeparator,
             identityLeads: false,
+            onSheet: false,
             leading: leading,
             identity: { SharedTopBarTitle(title: title, subtitle: subtitle, action: titleAction) },
             trailing: trailing,
@@ -49,10 +50,15 @@ extension View {
     /// on the phone as in the wide window: a chat's picture, name and line
     /// (anotherim-js views/chat-view.ts `#header`, Signal's header), which
     /// a centred title would leave floating between the back button and
-    /// the tools.
+    /// the tools. `leads: false` centres it on the phone after all (a page
+    /// pushed among the settings, `sharedPageBar`). `onSheet` is a sheet's
+    /// bar, which has no status bar over it: room over the row, clear of
+    /// the sheet's rounded top, and the grabber in it.
     func sharedTopBar<Leading: View, Identity: View, Trailing: View, Expandable: View>(
         background: SharedTopBarBackground = .material(.ultraThinMaterial),
         showsSeparator: Bool = false,
+        leads: Bool = true,
+        onSheet: Bool = false,
         @ViewBuilder leading: @escaping () -> Leading = { EmptyView() },
         @ViewBuilder identity: @escaping () -> Identity,
         @ViewBuilder trailing: @escaping () -> Trailing = { EmptyView() },
@@ -62,7 +68,8 @@ extension View {
         modifier(SharedTopBarModifier(
             background: background,
             showSeparator: showsSeparator,
-            identityLeads: true,
+            identityLeads: leads,
+            onSheet: onSheet,
             leading: leading,
             identity: identity,
             trailing: trailing,
@@ -77,6 +84,7 @@ private struct SharedTopBarModifier<Leading: View, Identity: View, Trailing: Vie
     let background: SharedTopBarBackground
     let showSeparator: Bool
     let identityLeads: Bool
+    let onSheet: Bool
     let leading: () -> Leading
     let identity: () -> Identity
     let trailing: () -> Trailing
@@ -92,6 +100,7 @@ private struct SharedTopBarModifier<Leading: View, Identity: View, Trailing: Vie
                     background: background,
                     showSeparator: showSeparator,
                     identityLeads: identityLeads,
+                    onSheet: onSheet,
                     leading: leading,
                     identity: identity,
                     trailing: trailing,
@@ -108,6 +117,7 @@ private struct SharedTopBarView<Leading: View, Identity: View, Trailing: View, E
     let background: SharedTopBarBackground
     let showSeparator: Bool
     let identityLeads: Bool
+    let onSheet: Bool
     let leading: () -> Leading
     let identity: () -> Identity
     let trailing: () -> Trailing
@@ -133,12 +143,23 @@ private struct SharedTopBarView<Leading: View, Identity: View, Trailing: View, E
             // non-accessibility size, as the system's bars do.
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             .padding(.horizontal, SharedStyle.Padding.default)
+            .padding(.top, onSheet ? SharedStyle.TopBar.sheetTopRoom : 0)
             .padding(.bottom, isWideWindow ? 0 : SharedStyle.TopBar.barHeight - SharedStyle.TopBar.height)
 
             expandable($scrollGeometry)
         }
         .background {
             background.view.ignoresSafeArea(edges: .top)
+        }
+        .overlay(alignment: .top) {
+            // The system's grabber, drawn here: the router's sheet hides it.
+            if onSheet {
+                Capsule()
+                    .fill(SharedStyle.Colors.Text.sub.opacity(0.5))
+                    .frame(width: 36, height: 5)
+                    .padding(.top, 5)
+                    .accessibilityHidden(true)
+            }
         }
         .overlay(alignment: .bottom) {
             // The wide window's panes are ruled off, as Telegram for macOS's are.
@@ -153,15 +174,16 @@ private struct SharedTopBarView<Leading: View, Identity: View, Trailing: View, E
 
 // MARK: - Title
 /// The plain middle of a bar: a title and a line under it, centred on the
-/// phone, at the leading edge in the wide window.
-private struct SharedTopBarTitle: View {
+/// phone, at the leading edge in the wide window and where the bar `leads`.
+struct SharedTopBarTitle: View {
     @Environment(\.isWideWindow) private var isWideWindow
     let title: String?
     let subtitle: String?
-    let action: (() -> Void)?
+    var action: (() -> Void)?
+    var leads = false
 
     var body: some View {
-        VStack(alignment: isWideWindow ? .leading : .center, spacing: 0) {
+        VStack(alignment: isWideWindow || leads ? .leading : .center, spacing: 0) {
             if let title {
                 Text(title)
                     .font(isWideWindow ? SharedStyle.Fonts.title2semibold : SharedStyle.Fonts.title1)

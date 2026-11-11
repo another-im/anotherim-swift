@@ -18,8 +18,8 @@ struct MainScreen: View {
     /// The list column's width, as Telegram for macOS draws it at its default.
     static let listWidth: CGFloat = 320
     static let infoWidth: CGFloat = 320
-    /// What the chat keeps beside an open info panel; with less the panel's
-    /// button pushes the info over the chat instead.
+    /// What the chat keeps beside an open info panel; with less the panel
+    /// is laid over the chat's right side instead, a drawer.
     static let chatMinimumWidth: CGFloat = 440
 
     /// Not observed: the screens read the environment themselves, and only
@@ -82,6 +82,11 @@ struct MainScreen: View {
                     PaneSeparator()
                     ChatPaneView(pane: pane)
                         .frame(maxWidth: .infinity)
+                        .overlay(alignment: .trailing) {
+                            if !infoFits, pane.isInfoOpen, pane.chat != nil {
+                                InfoDrawer(pane: pane)
+                            }
+                        }
                     if infoFits, pane.isInfoOpen, pane.chat != nil {
                         PaneSeparator()
                         ChatInfoPaneView(pane: pane)
@@ -92,7 +97,10 @@ struct MainScreen: View {
             .ignoresSafeArea(.container, edges: titlebarRoom > 0 ? .top : [])
             .environment(\.chatPane, isWide ? pane : nil)
             .environment(\.isWideWindow, isWide)
-            .environment(\.infoPaneFits, infoFits)
+            // The drawer is for the chat it was opened over.
+            .onChange(of: pane.chat.map(ObjectIdentifier.init)) {
+                if !infoFits { pane.closeInfo() }
+            }
         }
         // The list and the calls follow their events from the first draw
         // on: both badges count while another tab is up.
@@ -204,21 +212,50 @@ private struct ChatPaneView: View {
     }
 }
 
+/// The info panel where the window has no room for it beside the chat:
+/// laid over the chat's right side, ruled off and shadowed, as a drawer.
+/// Every page about the open chat goes to the window's right, wide or
+/// not, rather than to a card in the middle of it.
+private struct InfoDrawer: View {
+    let pane: ChatPane
+
+    var body: some View {
+        HStack(spacing: 0) {
+            PaneSeparator()
+            ChatInfoPaneView(pane: pane)
+        }
+        .frame(width: MainScreen.infoWidth + 1)
+        .shadow(color: .black.opacity(0.15), radius: 16, x: -4, y: 0)
+    }
+}
+
 /// The panel at the window's right, as Telegram for macOS opens it from a
 /// chat's header: the contact's page, the group's info, or the account's
-/// for the chat with ourselves, with its own stack for what they open.
+/// for the chat with ourselves, with its own stack for what they open --
+/// a group's members among them, asked for from the chat's menu too.
 private struct ChatInfoPaneView: View {
     @EnvironmentObject private var env: AppEnvironment
     let pane: ChatPane
 
     var body: some View {
-        RouterView { _ in
+        RouterView { router in
             if let chat = pane.chat {
                 ChatInfoPage(chat: chat, env: env)
                     .environment(\.isInfoPanelRoot, true)
+                    .onAppear { showMembersIfAsked(chat, on: router) }
+                    .onChange(of: pane.membersAsked) { showMembersIfAsked(chat, on: router) }
             }
         }
         .id(pane.chat.map(ObjectIdentifier.init))
+    }
+
+    private func showMembersIfAsked(_ chat: ChatViewModel, on router: AnyRouter) {
+        guard pane.membersAsked else { return }
+        pane.membersAsked = false
+        guard let room = chat.room else { return }
+        router.showScreen(.push) { [env] _ in
+            RoomMembersScreen(room: room, env: env, onMention: { chat.mention($0) })
+        }
     }
 }
 
@@ -279,6 +316,15 @@ final class ChatPane {
         isInfoOpen = false
     }
 
+    /// Set to open the group's members in the panel; the panel unsets it.
+    var membersAsked = false
+
+    /// The members in the panel, opened for them (the chat's menu).
+    func showMembers() {
+        isInfoOpen = true
+        membersAsked = true
+    }
+
     func isShowing(owner: BareJID, peer: BareJID) -> Bool {
         chat?.owner == owner && chat?.peer == peer
     }
@@ -295,8 +341,6 @@ extension EnvironmentValues {
     /// look of Telegram for macOS's -- their titles at the leading edge, bare
     /// buttons, a search field over the list, the folders in the rail.
     @Entry var isWideWindow = false
-    /// The wide window has room for the info panel beside the chat.
-    @Entry var infoPaneFits = false
     /// Set on the page at the root of the info panel: it closes the panel
     /// where a pushed page would go back.
     @Entry var isInfoPanelRoot = false

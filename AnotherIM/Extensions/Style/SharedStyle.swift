@@ -217,6 +217,9 @@ enum SharedStyle {
         static let height: CGFloat = 52
         /// The whole bar below the status bar: the row and the gap under it.
         static let barHeight: CGFloat = height + Spacing.small
+        /// Over a sheet's bar, which has no status bar above it: the
+        /// grabber's room, clear of the sheet's rounded top.
+        static let sheetTopRoom: CGFloat = 12
         static let actionsHeight: CGFloat = 44
         /// The wide window's bar: a Mac toolbar's height, no gap under it.
         static let wideHeight: CGFloat = 52

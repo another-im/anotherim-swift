@@ -43,7 +43,7 @@ struct ContactInfoScreen: View {
         .listSectionSpacing(.compact)
         .contentMargins(.top, SharedStyle.Spacing.halfBig, for: .scrollContent)
         .background(SharedStyle.Colors.Background.light)
-        .sharedPageBar(title: String(localized: .contactInfoTitle))
+        .sharedPageBar(title: String(localized: .contactInfoTitle), peer: barPeer)
         .task {
             await viewModel.activate()
             await avatars.request(viewModel.peerJID, account: viewModel.owner)
@@ -159,6 +159,23 @@ struct ContactInfoScreen: View {
 // MARK: - Sections
 
 private extension ContactInfoScreen {
+    /// The contact as the chat header shows them, for the bar once the page has scrolled.
+    var barPeer: SharedPagePeer {
+        SharedPagePeer(
+            name: viewModel.displayName,
+            line: .contact(
+                presence: ContactInfoViewModel.headerLine(viewModel.peerPresence.line, lastSeen: viewModel.lastSeen),
+                isTyping: false,
+                isBlocked: viewModel.isBlocked
+            ),
+            avatar: AnyView(SharedAvatarView(
+                iconType: avatars.iconType(for: viewModel.peerJID, account: viewModel.owner),
+                iconSize: .small,
+                letterSource: viewModel.displayName
+            ))
+        )
+    }
+
     var headerSection: some View {
         Section {
             VStack(spacing: SharedStyle.Spacing.big) {

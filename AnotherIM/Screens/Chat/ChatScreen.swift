@@ -16,7 +16,6 @@ struct ChatScreen: View {
     @Environment(\.chatPane) private var chatPane
     @Environment(\.isChatPaneRoot) private var isChatPaneRoot
     @Environment(\.isWideWindow) private var isWideWindow
-    @Environment(\.infoPaneFits) private var infoPaneFits
     @EnvironmentObject private var env: AppEnvironment
     @StateObject private var viewModel: ChatViewModel
     /// Tells a page pushed over the screen from the screen going (ChatScreenHold.swift).
@@ -661,7 +660,7 @@ private extension ChatScreen {
 
     /// The wide window's info panel is open beside this chat: its switch wears the accent.
     var isInfoPanelOpen: Bool {
-        isChatPaneRoot && infoPaneFits && chatPane?.isInfoOpen == true
+        isChatPaneRoot && chatPane?.isInfoOpen == true
     }
 
     /// The chat header's menu: the same Mute / Unmute entries as the row's (NOTIFY.md §2).
@@ -988,11 +987,11 @@ private extension ChatScreen {
 
 // MARK: - Navigation and confirmations
 private extension ChatScreen {
-    /// The chat's info: the wide window's panel opened or shut where it
-    /// fits beside the chat, else the modal over the window.
+    /// The chat's info: the wide window's panel opened or shut, beside the
+    /// chat or over its right side, else the modal over the window.
     func showConversationInfo() {
         isInputFocused = false
-        if isChatPaneRoot, infoPaneFits, let chatPane {
+        if isChatPaneRoot, let chatPane {
             chatPane.toggleInfo()
             return
         }
@@ -1064,9 +1063,14 @@ private extension ChatScreen {
         }
     }
 
-    /// The members in the modal (the web's People button), whose Mention lands in the field here.
+    /// The members (the web's People button), whose Mention lands in the
+    /// field here: in the wide window's info panel, else in the modal.
     func showMembers(_ room: RoomViewModel) {
         isInputFocused = false
+        if isChatPaneRoot, let chatPane {
+            chatPane.showMembers()
+            return
+        }
         router.showModal(size: .list) { [env] in
             RoomMembersScreen(room: room, env: env, onMention: mention)
         }

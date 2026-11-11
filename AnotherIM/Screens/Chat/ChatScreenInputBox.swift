@@ -235,7 +235,7 @@ private extension ChatScreenInputBox {
                 "",
                 text: textBinding,
                 prompt: Text(String(localized: .chatTextfieldPrompt))
-                    .foregroundStyle(SharedStyle.Colors.Shape.separator),
+                    .foregroundStyle(SharedStyle.Colors.Text.placeholder),
                 axis: .vertical
             )
             .textFieldStyle(.plain)
@@ -274,7 +274,7 @@ private extension ChatScreenInputBox {
             if isEmpty {
                 Text(String(localized: .chatTextfieldPrompt))
                     .font(SharedStyle.Fonts.body1)
-                    .foregroundStyle(SharedStyle.Colors.Shape.separator)
+                    .foregroundStyle(SharedStyle.Colors.Text.placeholder)
                     .allowsHitTesting(false)
             }
         }

@@ -448,20 +448,7 @@ private extension ChatScreenViewMessage {
     @ViewBuilder
     var menuView: some View {
         if canReact {
-            ControlGroup {
-                ForEach(ChatReactionCatalog.quick, id: \.self) { emoji in
-                    Button(emoji) {
-                        onReact(emoji)
-                    }
-                }
-                Button(action: onMoreReactions) {
-                    Image(systemName: "ellipsis")
-                }
-                .accessibilityLabel(Text(String(localized: "Chat.reactions.more")))
-            }
-            .controlGroupStyle(.compactMenu)
-
-            Divider()
+            ChatQuickReactions(mine: Set(reactionKinds.filter(\.mine).map(\.emoji)), onReact: onReact, onMore: onMoreReactions)
         }
 
         if canReply {

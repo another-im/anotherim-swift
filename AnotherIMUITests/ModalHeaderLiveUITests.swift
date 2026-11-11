@@ -1,8 +1,8 @@
 import XCTest
 
 /// The chat header beside the contact page it opens, for the eye: the chat
-/// with its header, the page at its top and scrolled, where the bar takes
-/// the contact's picture and name; on an iPad, the page in the wide
+/// with its header, the page at its top and, at a large type size,
+/// scrolled, where the bar takes the contact's picture and name; on an iPad, the page in the wide
 /// window's info panel beside the chat (landscape) and laid over it as a
 /// drawer (portrait). Screenshots go to MODAL_SHOTS_DIR, named after
 /// MODAL_SHOTS_TAG. Runs only with ANOTHERIM_LIVE_MODAL=1, signed in as the
@@ -28,6 +28,9 @@ final class ModalHeaderLiveUITests: XCTestCase {
 
         let rows = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", peer))
         XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 120), "the peer's chat in the list")
+        // The system's notifications prompt, on a fresh simulator.
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"]
+        if allow.waitForExistence(timeout: 5) { allow.tap() }
         rows.firstMatch.tap()
         let identity = app.buttons["chat.header.info"]
         XCTAssertTrue(identity.waitForExistence(timeout: 20), "the chat header")
@@ -37,11 +40,24 @@ final class ModalHeaderLiveUITests: XCTestCase {
         identity.tap()
         sleep(2)
         shot(app, isPad ? "info-panel" : "contact-page")
-        app.swipeUp()
-        sleep(2)
-        shot(app, isPad ? "info-panel-scrolled" : "contact-page-scrolled")
 
-        guard isPad else { return }
+        guard isPad else {
+            // At a large type size the page is long enough to scroll its
+            // picture and name away, and the bar takes them.
+            app.terminate()
+            app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
+            app.launch()
+            try UIFlow.passPinScreen(app)
+            XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 60))
+            rows.firstMatch.tap()
+            XCTAssertTrue(identity.waitForExistence(timeout: 20))
+            identity.tap()
+            sleep(2)
+            app.swipeUp(velocity: .slow)
+            sleep(2)
+            shot(app, "contact-page-scrolled")
+            return
+        }
         XCUIDevice.shared.orientation = .portrait
         sleep(3)
         shot(app, "info-drawer")

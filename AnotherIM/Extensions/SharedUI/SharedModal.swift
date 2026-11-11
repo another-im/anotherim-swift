@@ -89,11 +89,10 @@ extension AnyRouter {
         showScreen(.sheet, onDismiss: {
             MainActor.assumeIsolated { modal.didClose() }
         }, destination: { _ in
-            SharedModalRoot(size: size) {
-                content()
-            }
-            .environment(\.sharedModal, modal)
-            .environment(\.isModalRoot, true)
+            content()
+                .environment(\.sharedModal, modal)
+                .environment(\.isModalRoot, true)
+                .presentationSizing(size)
         })
     }
 
@@ -107,21 +106,6 @@ extension AnyRouter {
         } else {
             next(self)
         }
-    }
-}
-
-/// The modal's first page in its frame: the card's size where the window
-/// is wide, the grabber on a sheet, which says the sheet can be pulled
-/// down and stands in the room its page's bar leaves over the row.
-private struct SharedModalRoot<Content: View>: View {
-    @Environment(\.isWideWindow) private var isWideWindow
-    let size: SharedModalSize
-    @ViewBuilder let content: () -> Content
-
-    var body: some View {
-        content()
-            .presentationSizing(size)
-            .presentationDragIndicator(isWideWindow ? .hidden : .visible)
     }
 }
 
@@ -207,7 +191,7 @@ private struct SharedPageBar<Trailing: View>: ViewModifier {
             }
             .sharedTopBar(
                 leads: modal != nil,
-                topRoom: modal != nil && !isWideWindow ? SharedStyle.TopBar.sheetTopRoom : 0,
+                onSheet: modal != nil && !isWideWindow,
                 leading: {
                     PageBackButton()
                     if closeLeads {

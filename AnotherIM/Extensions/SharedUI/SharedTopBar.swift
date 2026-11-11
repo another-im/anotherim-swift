@@ -37,7 +37,7 @@ extension View {
             background: background,
             showSeparator: showsSeparator,
             identityLeads: false,
-            topRoom: 0,
+            onSheet: false,
             leading: leading,
             identity: { SharedTopBarTitle(title: title, subtitle: subtitle, action: titleAction) },
             trailing: trailing,
@@ -51,14 +51,14 @@ extension View {
     /// (anotherim-js views/chat-view.ts `#header`, Signal's header), which
     /// a centred title would leave floating between the back button and
     /// the tools. `leads: false` centres it on the phone after all (a page
-    /// pushed among the settings, `sharedPageBar`); `topRoom` is the room
-    /// over the row where nothing else gives it -- a sheet's top, which has
-    /// no status bar over it.
+    /// pushed among the settings, `sharedPageBar`). `onSheet` is a sheet's
+    /// bar, which has no status bar over it: room over the row, clear of
+    /// the sheet's rounded top, and the grabber in it.
     func sharedTopBar<Leading: View, Identity: View, Trailing: View, Expandable: View>(
         background: SharedTopBarBackground = .material(.ultraThinMaterial),
         showsSeparator: Bool = false,
         leads: Bool = true,
-        topRoom: CGFloat = 0,
+        onSheet: Bool = false,
         @ViewBuilder leading: @escaping () -> Leading = { EmptyView() },
         @ViewBuilder identity: @escaping () -> Identity,
         @ViewBuilder trailing: @escaping () -> Trailing = { EmptyView() },
@@ -69,7 +69,7 @@ extension View {
             background: background,
             showSeparator: showsSeparator,
             identityLeads: leads,
-            topRoom: topRoom,
+            onSheet: onSheet,
             leading: leading,
             identity: identity,
             trailing: trailing,
@@ -84,7 +84,7 @@ private struct SharedTopBarModifier<Leading: View, Identity: View, Trailing: Vie
     let background: SharedTopBarBackground
     let showSeparator: Bool
     let identityLeads: Bool
-    let topRoom: CGFloat
+    let onSheet: Bool
     let leading: () -> Leading
     let identity: () -> Identity
     let trailing: () -> Trailing
@@ -100,7 +100,7 @@ private struct SharedTopBarModifier<Leading: View, Identity: View, Trailing: Vie
                     background: background,
                     showSeparator: showSeparator,
                     identityLeads: identityLeads,
-                    topRoom: topRoom,
+                    onSheet: onSheet,
                     leading: leading,
                     identity: identity,
                     trailing: trailing,
@@ -117,7 +117,7 @@ private struct SharedTopBarView<Leading: View, Identity: View, Trailing: View, E
     let background: SharedTopBarBackground
     let showSeparator: Bool
     let identityLeads: Bool
-    let topRoom: CGFloat
+    let onSheet: Bool
     let leading: () -> Leading
     let identity: () -> Identity
     let trailing: () -> Trailing
@@ -143,13 +143,23 @@ private struct SharedTopBarView<Leading: View, Identity: View, Trailing: View, E
             // non-accessibility size, as the system's bars do.
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             .padding(.horizontal, SharedStyle.Padding.default)
-            .padding(.top, topRoom)
+            .padding(.top, onSheet ? SharedStyle.TopBar.sheetTopRoom : 0)
             .padding(.bottom, isWideWindow ? 0 : SharedStyle.TopBar.barHeight - SharedStyle.TopBar.height)
 
             expandable($scrollGeometry)
         }
         .background {
             background.view.ignoresSafeArea(edges: .top)
+        }
+        .overlay(alignment: .top) {
+            // The system's grabber, drawn here: the router's sheet hides it.
+            if onSheet {
+                Capsule()
+                    .fill(SharedStyle.Colors.Text.sub.opacity(0.5))
+                    .frame(width: 36, height: 5)
+                    .padding(.top, 5)
+                    .accessibilityHidden(true)
+            }
         }
         .overlay(alignment: .bottom) {
             // The wide window's panes are ruled off, as Telegram for macOS's are.

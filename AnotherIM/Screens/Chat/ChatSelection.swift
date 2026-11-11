@@ -148,7 +148,8 @@ enum ChatRowSelection: Equatable, Sendable {
 /// the rows nor the marks (a keystroke, a presence tick) then hands the
 /// engine the very array it drew (ScrollEngine `sameStorage`), where a
 /// fresh one cost a row-by-row diff of the whole window. Marked again only
-/// when the rows, the pinned keys or the picked keys change.
+/// when the rows, the pinned keys, the picked keys or the eye's
+/// readers change.
 struct ChatRowMarks {
     /// The rows as the list draws them.
     private(set) var rows: [ChatScreenItem] = []
@@ -161,6 +162,17 @@ struct ChatRowMarks {
     /// Whether the window reaches the chat's newest row: only then is the
     /// newest read row in it the newest read at all (chat-view.ts `atTail`).
     private var atTail = true
+    /// Read receipts on (Settings, Privacy; libtacky's `send_chat_markers`):
+    /// off, no eye at all, as no marker of ours goes out (chat-view.ts
+    /// `readKey`; the user, 2026-10-31: "a way to disable read indicator
+    /// completely").
+    private var counting = true
+    /// A room's readers (ChatReaders.swift); `nil` in a 1:1 chat or until read.
+    private var readers: [ChatRoomReader]?
+    /// The eye's row and who read it, as last marked: a reader's move that
+    /// changes neither marks no row again.
+    private var readHere: Int64?
+    private var readBy = ChatReadBy.none
 
     mutating func set(items: [ChatScreenItem]) {
         self.items = items
@@ -185,9 +197,23 @@ struct ChatRowMarks {
         mark()
     }
 
+    mutating func set(counting: Bool) {
+        guard counting != self.counting else { return }
+        self.counting = counting
+        mark()
+    }
+
+    mutating func set(readers: [ChatRoomReader]?) {
+        guard readers != self.readers else { return }
+        self.readers = readers
+        guard ChatReadersModel.readBy(readers, timestamp: readHere ?? 0) != readBy else { return }
+        mark()
+    }
+
     private mutating func mark() {
-        let readHere = atTail ? Self.newestRead(in: items) : nil
-        rows = Self.apply(to: items, pinned: pinned, picked: picked, readHere: readHere)
+        readHere = atTail && counting ? Self.newestRead(in: items) : nil
+        readBy = ChatReadersModel.readBy(readers, timestamp: readHere ?? 0)
+        rows = Self.apply(to: items, pinned: pinned, picked: picked, readHere: readHere, readBy: readBy)
         pinnedRows = Self.pinnedRows(in: items, pinned: pinned)
     }
 
@@ -195,7 +221,8 @@ struct ChatRowMarks {
         to items: [ChatScreenItem],
         pinned: Set<TackyMessageKey>,
         picked: Set<TackyMessageKey>?,
-        readHere: Int64? = nil
+        readHere: Int64? = nil,
+        readBy: ChatReadBy = .none
     ) -> [ChatScreenItem] {
         guard !pinned.isEmpty || picked != nil || readHere != nil else { return items }
         return items.map { item in
@@ -205,6 +232,7 @@ struct ChatRowMarks {
             var config = container.config
             config.isPinned = key.map(pinned.contains) ?? false
             config.isReadHere = message.timestamp == readHere
+            config.readBy = config.isReadHere ? readBy : .none
             if let picked {
                 if !ChatSelectionModel.isSelectable(message) {
                     config.selection = .unavailable

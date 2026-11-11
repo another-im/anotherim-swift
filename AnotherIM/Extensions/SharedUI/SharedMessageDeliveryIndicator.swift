@@ -142,13 +142,48 @@ struct SharedMessageDeliveryIndicator: View {
 /// `#readEye`; the user, 2026-10-25: "should be only ONE eye - in the last
 /// read message"; 2026-11-11: "two ticks plus the eye, in same style as
 /// other glyphs in chat bubble"). Which row has it is `ChatRowMarks`' to say.
+///
+/// In a room, how many read it follows the eye in the meta line's own
+/// figures (2026-10-29: "just (eye) 10"), and the two are a control: who
+/// read it shows on hovering a pointer (the system's tooltip, a Mac's or an
+/// iPad's) and in the menu a click or a tap opens. A 1:1 chat's one reader
+/// has no name to show: the eye stays alone.
 struct ChatReadEye: View {
     let color: Color
+    var readBy: ChatReadBy = .none
 
     var body: some View {
+        if readBy.names.isEmpty {
+            glyph
+                .accessibilityLabel(String(localized: "Chat.message.readHere", defaultValue: "Read up to here"))
+        } else {
+            Menu {
+                Section(readBy.title) {
+                    ForEach(Array(readBy.names.enumerated()), id: \.offset) { _, name in
+                        Text(name)
+                    }
+                }
+            } label: {
+                HStack(spacing: 2) {
+                    glyph
+                    Text(readBy.count.formatted())
+                        .font(SharedStyle.Fonts.sub1)
+                        .monospacedDigit()
+                        .foregroundStyle(color)
+                }
+                .contentShape(Rectangle())
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .help("\(readBy.title)\n\(readBy.names.joined(separator: ", "))")
+            .accessibilityLabel(readBy.title)
+            .accessibilityHint(readBy.names.joined(separator: ", "))
+        }
+    }
+
+    private var glyph: some View {
         Image(systemName: "eye.fill")
             .font(SharedStyle.Fonts.sub1)
             .foregroundStyle(color)
-            .accessibilityLabel(String(localized: "Chat.message.readHere", defaultValue: "Read up to here"))
     }
 }

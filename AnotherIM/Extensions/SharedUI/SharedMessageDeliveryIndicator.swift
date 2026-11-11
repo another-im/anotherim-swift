@@ -137,10 +137,11 @@ struct SharedMessageDeliveryIndicator: View {
 }
 
 /// "Read up to here": the one eye in the chat, on the newest of our
-/// messages the other side has read, right before the lock, at half the
-/// meta line's strength (message-row.ts `#readEye`; the user, 2026-10-25:
-/// "should be only ONE eye - in the last read message"; 2026-10-27:
-/// "semi-transparent"). Which row has it is `ChatRowMarks`' to say.
+/// messages the other side has read, right before the lock, drawn as the
+/// meta line's other glyphs are, the pin and the lock (message-row.ts
+/// `#readEye`; the user, 2026-10-25: "should be only ONE eye - in the last
+/// read message"; 2026-11-11: "two ticks plus the eye, in same style as
+/// other glyphs in chat bubble"). Which row has it is `ChatRowMarks`' to say.
 struct ChatReadEye: View {
     let color: Color
 
@@ -148,7 +149,6 @@ struct ChatReadEye: View {
         Image(systemName: "eye.fill")
             .font(SharedStyle.Fonts.sub1)
             .foregroundStyle(color)
-            .opacity(0.5)
             .accessibilityLabel(String(localized: "Chat.message.readHere", defaultValue: "Read up to here"))
     }
 }

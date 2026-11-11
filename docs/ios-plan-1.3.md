@@ -1,7 +1,8 @@
 # iOS plan: libtacky 1.3 and MatrixRTC calls in anotherim-swift
 
 *Written 2026-11-11 on the Linux workspace, which has no Xcode, and revised
-the same day with the user's answers. This is a brief for a Claude agent
+the same day with the user's answers (the last two: the Mac app is Mac
+Catalyst, and the new strings are English only). This is a brief for a Claude agent
 working on the user's Mac, with Xcode installed. Everything below was read from
 the repositories as they stood that day. Nothing here was built or run. Where a
 fact was not checked first-hand, it is marked **unverified**.*
@@ -11,8 +12,11 @@ Repositories (clone them from the forge; this brief assumes nothing else on the 
 - `ssh://git@dev.another.im:3022/another-im/anotherim-swift.git` is the app. It nests libtacky as the submodule `tacky/`.
 - `ssh://git@dev.another.im:3022/another-im/libtacky.git` is the backend. **Read only from this work** (rule R1).
 
-The app is one Swift codebase for the iPhone and the Mac. The Mac build is
-covered in "The Mac" below, and every phase keeps it green.
+The app is one Swift codebase for the iPhone and the Mac. The Mac app is
+**Mac Catalyst** (the user, 2026-11-11: "latest invention was the catalyst
+app"), brought in by merging `origin/experimental/catalyst` in Phase 1. It is
+covered in "The Mac" below, and every phase keeps both the iOS and the
+Catalyst builds green.
 
 ---
 
@@ -21,12 +25,12 @@ covered in "The Mac" below, and every phase keeps it green.
 | # | Rule |
 |---|---|
 | R1 | **Never edit libtacky from the Swift repo.** Do not edit the files under `tacky/`, and do not commit or push to libtacky. Every gap you find in libtacky goes into the report as an issue text (title + 3–6 lines) for the user to file. The one allowed change is the submodule pointer (re-pin). If `api.py gen` rewrites a file inside `tacky/`, run `git -C tacky checkout -- .` before committing. |
-| R2 | Branches: `feat/libtacky-13` off **`origin/experimental/ann`** (see "Base branch"), then `feat/matrixrtc-ios` off `feat/libtacky-13`. Never commit to `experimental/ann` or `master`. Push only these two branches, and never force-push anything else. Open no PR unless the user asks. |
-| R3 | Each phase ends **green and committable**: the app builds for the simulator **and for the Mac** (`gmake app-ios app-macos`), `gmake test` passes, and the phase is one commit (or a few). Do not start the next phase on red. |
+| R2 | Branches: `feat/libtacky-13` off **`origin/experimental/ann`** (see "Base branch"), with `origin/experimental/catalyst` merged into it (Phase 1), then `feat/matrixrtc-ios` off `feat/libtacky-13`. Never commit to `experimental/ann`, `experimental/catalyst` or `master`. Push only these two branches, and never force-push anything else. Open no PR unless the user asks. |
+| R3 | Each phase ends **green and committable**: the app builds for the simulator **and as the Mac Catalyst app** (`gmake app-ios app-catalyst`), `gmake test` passes, and the phase is one commit (or a few). Do not start the next phase on red. The one exception is Phase 1's re-pin commit, made before the Catalyst merge exists (Phase 1, step 2). |
 | R4 | Commit style follows the repo's history: **one prose paragraph** saying what changed, why, and what was tested ("Built and tested on the Mac: …", or what was not). No bullet lists and no Conventional-Commit prefixes. Use the Mac's configured git identity, and do not change git config. |
 | R5 | No TestFlight upload, App Store archive, Mac `.dmg` or release tag unless the user says so. Local Debug builds, simulator runs, runs on the user's own device and unsigned local Mac runs are fine. |
 | R6 | No unasked features. Build what this plan lists. Put ideas under "open questions" in the report. |
-| R7 | UI copy is short: one short line at most (≤ 60 characters, never two lines), no explanatory subtitles. New strings go into `AnotherIM/Resources/Strings/Localizable.xcstrings`. On the base that catalogue is **English only** (1445 keys, `en` alone), so add `en`. Add ru, uk, et and es from the table in Phase 4 only if the catalogue has gained those languages by then. Estonian and Spanish use informal address. |
+| R7 | UI copy is short: one short line at most (≤ 60 characters, never two lines), no explanatory subtitles. New strings go into `AnotherIM/Resources/Strings/Localizable.xcstrings` in **English only** (user decision, 2026-11-11). The Swift app gets its i18n separately, outside this plan, so add no other language, even if the catalogue has gained some by then. |
 | R8 | Release builds must not log keys, SDP or ICE credentials. Log key indexes and participant ids only. |
 | R9 | **No plaintext media in an encrypted call.** A frame that has no key to encrypt or decrypt it is dropped, never sent or shown in the clear. The UI shows "Waiting for keys" in its place (Phase 3b, Phase 4). |
 
@@ -46,11 +50,13 @@ The user named it: "the last active branch for ann". `feat/ui-redesign` no longe
 | WebRTC | `stasel/WebRTC`, `majorVersion: 140.0.0` (M140) | the same |
 | calls code | `AnotherIM/App/Calls/` | the same paths |
 | group-call UI | `AnotherIM/Screens/Rooms/GroupCallScreen.swift` (participant list, no video tiles) | |
-| Mac | `gmake app-macos`: the iOS app on an Apple-silicon Mac, "Designed for iPad" | |
+| Mac | none of its own: `gmake app-macos` ("Designed for iPad") only. The Catalyst app is on `origin/experimental/catalyst` (see "The Mac") | |
 
-Work on ann only. Do not merge master into it (it would be a merge of 107
-commits nobody asked for). If ann moves on the forge while you work, rebase
-your two branches onto its new tip before Phase 5 and say so in the report.
+Work on ann plus the one merge of `origin/experimental/catalyst` (Phase 1).
+Do not merge master into it (it would be a merge of 107 commits nobody asked
+for). If ann moves on the forge while you work, bring your two branches up to
+its new tip before Phase 5 (rebase, or merge ann in if the rebase would have
+to replay the Catalyst merge's resolutions) and say which in the report.
 
 ### The Swift app on ann
 
@@ -63,7 +69,7 @@ Layout:
 
 How the app talks to libtacky:
 
-- `tacky/` is a submodule. `gmake backend` runs `make -C tacky -f platforms/ios.mk libtacky-ios` with `IOS_SDKS = iphoneos iphonesimulator`, and every output goes under `build/backend/`. The result is `build/backend/AnotherTacky/` (an xcframework and Package.swift, C module `CTacky`, `tacky.h`).
+- `tacky/` is a submodule. `gmake backend` runs `make -C tacky -f platforms/ios.mk libtacky-ios` with `IOS_SDKS = iphoneos iphonesimulator` (after the Catalyst merge, `iphoneos iphonesimulator maccatalyst`), and every output goes under `build/backend/`. The result is `build/backend/AnotherTacky/` (an xcframework and Package.swift, C module `CTacky`, `tacky.h`).
 - C API used: `tacky_create`, `tacky_send` and `tacky_destroy` only (`TackyTransport.swift`).
 - `TackyConfiguration.arguments(...)` passes `-media-backend host`, `-media-ice-restart 1`, `-transfer builtin` among others.
 - The wire is regenerated by libtacky's `tools/api/api.py gen --swift FILE`.
@@ -84,16 +90,27 @@ What `WebRTCWrapper` does today, and what matters for MatrixRTC:
 
 ### The Mac
 
-- ann builds the Mac app as **"Designed for iPad"** on an Apple-silicon Mac: `gmake app-macos`, destination `platform=macOS,arch=arm64,variant=Designed for iPad`. It runs the iOS **device** slice, so it needs nothing new from libtacky. The README lists it, and the Makefile marks the destination's spelling "CHECK ON THE MAC" (`xcodebuild -showdestinations`). ann's `TARGETED_DEVICE_FAMILY` is `1` (iPhone), so Xcode may call it "Designed for iPhone": use whatever destination `-showdestinations` prints.
-- **Mac Catalyst is not on ann.** `origin/experimental/catalyst` (7032da7, 2026-10-10) has `SUPPORTS_MACCATALYST`, `TARGETED_DEVICE_FAMILY "1,2"`, `gmake app-catalyst` and `IOS_SDKS … maccatalyst`. It forked from ann's line on 2026-10-10 and is 162 commits behind ann, with 8 of its own, 6 of them large UI and push features. It pins libtacky `fc0bf407` on libtacky's `experimental/catalyst`, whose `platforms/ios.mk` builds the `maccatalyst` slice (libtacky d68972dc). **That slice is in neither libtacky develop nor integ/1.3.**
-- **Decision: do not merge `experimental/catalyst`.** It cannot build on the 1.3 pin without a libtacky change (R1), it would drag in UI and push work this plan does not cover (R6), and its 8-against-162 split would conflict across the tree. The Mac build in this plan is `gmake app-macos` (Designed for iPad). Put "port the maccatalyst slice (d68972dc) into integ/1.3" in the report as an issue text, so Catalyst can follow later as its own step.
-- LiveKitWebRTC 150.7871.06 ships slices `ios-arm64`, `ios-arm64_x86_64-simulator`, **`ios-arm64_x86_64-maccatalyst`**, **`macos-arm64_x86_64`**, `tvos-*` and `xros-*` (read from the release zip's directory). Its Package.swift declares `.iOS(.v13)`, `.macOS(.v10_15)` and `.macCatalyst(.v14)`. So it fits both the Designed-for-iPad build (`ios-arm64`) and a later Catalyst build.
-- Permissions on the Mac: a Designed-for-iPad app uses the iOS `Info.plist` keys, which ann already has (`NSCameraUsageDescription`, `NSMicrophoneUsageDescription`, `NSLocalNetworkUsageDescription`). macOS asks for camera and microphone access on first use, with no extra entitlement. A later Catalyst build would need `com.apple.security.device.camera` and `com.apple.security.device.audio-input` under App Sandbox. That is not in scope. Do not edit entitlements (signing is the user's).
-- CallKit and PushKit on the Mac in Designed-for-iPad mode are **unverified**. The catalyst branch notes "the Mac has no PushKit" and replaced CallKit with an in-app controller there. Check that a call on the Mac connects audio. If CallKit does not activate the audio session on the Mac, report it, and do not port the catalyst branch's controller (R6).
+- **Decision (the user, 2026-11-11): the Mac app is Mac Catalyst**, not "Designed for iPad". ann has no Catalyst build of its own: its `gmake app-macos` builds the iOS app "Designed for iPad". That target may stay in the Makefile, but this plan neither runs nor fixes it. The Mac build here is **`gmake app-catalyst`**.
+- **The Catalyst app is `origin/experimental/catalyst`** (7032da7). It forked from ann's line at f74f670e (2026-10-10) and its last commit is from 2026-10-10 too. It has **8 commits of its own** and is **162 behind** ann (6312b68). Its Mac pieces:
+  - `Makefile`: `IOS_SDKS ?= iphoneos iphonesimulator maccatalyst`, `CATALYST_DESTINATION ?= platform=macOS,arch=arm64,variant=Mac Catalyst`, and the target `app-catalyst` (`$(XCB) -configuration $(CONFIG) -destination '$(CATALYST_DESTINATION)' $(BUILD_SIGNING) build`).
+  - `project.yml`: `SUPPORTS_MACCATALYST: true` on the app and the notification service, `TARGETED_DEVICE_FAMILY: "1,2"`, `DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: false` on both (the Mac keeps the iOS bundle id and so the APNs topic), `CODE_SIGN_ENTITLEMENTS[sdk=macosx*]` per configuration (see "Permissions and entitlements" below), iPad orientations, and `remote-notification` in `UIBackgroundModes`.
+  - code: `MacWindowChrome`, `AppLayout` (desktop or mobile at run time) with `AnotherIM/Desktop/` and `AnotherIM/Mobile/`, `AppPushRegistrar` (push through the account's apushd, with `apushCalls: also` on the Mac), and `InAppCallController`, which stands in for CallKit on the Mac. The Mac has no PushKit, and CallKit does not work there.
+  - The branch built warning-free there: a clean Catalyst build, the iOS build and the tests, `swiftlint` clean, 411 tests (commit 3dde956). Nobody has run it on a real Mac yet (its own words).
+- **The libtacky slice.** The catalyst branch pinned libtacky `fc0bf407` on libtacky's `experimental/catalyst`, whose maccatalyst slice is d68972dc: `Makefile`, `platforms/ios.mk` and `tcl.mk`. The slice uses the macosx SDK, clang's `arm64-apple-ios<IOS_MIN>-macabi` target, Rust's `aarch64-apple-ios-macabi` and `.macCatalyst(.v18)` in the generated Package.swift. **libtacky 1.3 carries it:** it is being merged into `integ/1.3` on 2026-11-11, so the pin this plan asks for (`v1.3.0`, or the `integ/1.3` tip after that merge) builds the maccatalyst slice. Check the pin in Phase 1, step 1. **If the pin lacks the slice, stop and report.** Do not work around it, and do not pin libtacky's `experimental/catalyst` (R1).
+- **LiveKitWebRTC: use its maccatalyst slice.** 150.7871.06 ships `ios-arm64`, `ios-arm64_x86_64-simulator`, **`ios-arm64_x86_64-maccatalyst`**, `macos-arm64_x86_64`, `tvos-*` and `xros-*` (read from the release zip's directory). Its Package.swift declares `.iOS(.v13)`, `.macOS(.v10_15)` and `.macCatalyst(.v14)`. The Catalyst build must link `ios-arm64_x86_64-maccatalyst`, not the `macos-*` slice. Confirm this once in Phase 2: `vtool -show-build` on the built app's LiveKitWebRTC binary (under `Debug-maccatalyst/AnotherIM.app/Contents/Frameworks/`) prints platform `MACCATALYST`.
+- **Permissions and entitlements on the Mac (Catalyst):**
+  - Usage strings: Catalyst reads the iOS `Info.plist` keys, which ann already has (`NSCameraUsageDescription`, `NSMicrophoneUsageDescription`, `NSLocalNetworkUsageDescription`). macOS asks for camera and microphone access on first use.
+  - Entitlements: the Catalyst app's entitlement files must carry **`com.apple.security.device.camera`**, **`com.apple.security.device.audio-input`** and **`com.apple.security.network.client`** (outgoing connections: XMPP, the SFU, TURN). All three `true`, in both `AnotherIM/AnotherIM-Catalyst-Debug.entitlements` and `AnotherIM/AnotherIM-Catalyst-Release.entitlements`. They take effect under App Sandbox or the Hardened Runtime (a signed or notarized build). An unsigned Debug run works without them, so add them now, before a signed build silently loses camera, microphone or network.
+  - **The files are not in git.** `project.yml` names them, but `.gitignore` has `*.entitlements`, and XcodeGen generates only the target's own `entitlements:` file (`AnotherIM/AnotherIM.entitlements`). The catalyst branch built with copies that lived only on that Mac. In a fresh clone, create them:
+    - The app's two files: what the iOS `entitlements:` block in `project.yml` lists (app group, keychain groups), plus `com.apple.developer.aps-environment` and `aps-environment` (`development` in Debug, `production` in Release, as the catalyst branch's README, "Push", says), plus the three keys above.
+    - The extension's `AnotherIMNotificationService/AnotherIMNotificationService-Catalyst.entitlements`: its iOS block plus `com.apple.security.app-sandbox` (a macOS app extension must be sandboxed to load), and `com.apple.security.network.client` if it opens a connection.
+    - Commit all three with `git add -f`, so that the next clone builds.
+  - Signing stays the user's: create no certificates or profiles, and change nothing else in the entitlements.
+- **Calls on the Mac** go through the catalyst branch's `InAppCallController` (ringtone, Answer, Answer with video, Decline, the audio session activated by hand). iOS keeps CallKit and PushKit. Keep that split. With LiveKitWebRTC (Phase 2), re-check the controller's manual audio-session activation with `useManualAudio`.
 
 ### libtacky 1.3
 
-- The line is the branch **`integ/1.3`**, **ce99a393** on the forge on 2026-11-11. It will be tagged **v1.3.0**. Pin v1.3.0 if the tag exists by then, else the forge's `integ/1.3` tip. Write the hash in the commit.
+- The line is the branch **`integ/1.3`**, **ce99a393** on the forge on 2026-11-11. It will be tagged **v1.3.0**. Pin v1.3.0 if the tag exists by then, else the forge's `integ/1.3` tip, which must be later than the maccatalyst merge (see "The Mac"). Write the hash in the commit.
 - **Wire API delta v1.2.7 (ann's pin) → ce99a393: purely additive.** The schemas were diffed: nothing was removed, no method changed its arguments, their order or its reply, and the Swift generator (`tools/api/bindings.py`) is unchanged. Expect **no** hand-written Swift breakage.
   - added methods and events: `library version`, `message send_direct`, `message <EditRefused>`, `calls frame_state`, `calls <MediaKeyRingOpen> <MediaFrameKey> <MediaFrameKeyIndex> <MediaFrameRatchet> <MediaSifTrailer> <MediaKeyRingClose> <MediaFrameCryptor> <MediaFrameTransform>` (the page's, not iOS's).
   - added types: `LibraryVersion`, `GroupcallFocus`.
@@ -106,7 +123,8 @@ What `WebRTCWrapper` does today, and what matters for MatrixRTC:
   - `groupcall start` and `join` on a Matrix chat answer `{TACKY NOT_BUILT matrixrtc}` in a build without MatrixRTC.
 - `library version` returns `{version, protocols[], known[]}`, and `tacky_protocols()` with `TACKY_PROTOCOL_*` bits is new in `embed/tacky.h`. The protocols are `omemo olm otr mtproto matrixrtc`, each a make knob `WITH_<P>` (`protocols.mk`), all on by default. `WITH_MATRIXRTC` follows `WITH_OLM`.
 - iOS build (`platforms/ios.mk`), compared with v1.2.7:
-  - Each slice now also builds the Rust crates `tacky-otr`, `tacky-mtproto` and `tacky-matrixrtc`. The same two rustup targets suffice.
+  - Each slice now also builds the Rust crates `tacky-otr`, `tacky-mtproto` and `tacky-matrixrtc`.
+  - The `maccatalyst` slice is built when `IOS_SDKS` names it, which the merged Makefile does. It needs a third rustup target, `aarch64-apple-ios-macabi`, next to `aarch64-apple-ios` and `aarch64-apple-ios-sim`.
   - The protocols are folded into each slice's `libtacky-<sdk>.a`, so no new linker flags are expected (**unverified** on a Mac).
   - LibreSSL is 4.4.0, as at v1.2.7. ann's Makefile passes no `WITH_*`, so all protocols are on, which is what we want.
 - Client options the host app passes (`tacky/xmpp/client/client.tcl`, handed to the host backend's `open`):
@@ -160,23 +178,22 @@ Read in `tacky/xmpp/modules/matrixrtc.tcl` (`OnJoined`, `Publish`, `PlayTrack`, 
 1. Tools, as in the app's README:
    - Xcode 16.1 or later with an iOS simulator runtime, and `xcode-select -p` pointing at it.
    - `brew install make cmake ninja xcodegen swiftlint`. GNU make is `gmake`, because macOS's own make 3.81 is too old.
-   - rustup with `rustup target add aarch64-apple-ios aarch64-apple-ios-sim`.
+   - rustup with `rustup target add aarch64-apple-ios aarch64-apple-ios-sim aarch64-apple-ios-macabi` (the last one for the Catalyst slice).
    - Network for the first build: Tcl, tcllib and LibreSSL tarballs, SwiftPM, and later the 687 MB LiveKitWebRTC zip.
    - No Tcl is needed. A `tclsh9.0` on PATH is used if present, otherwise built under `build/backend/host`.
 2. `git clone --recurse-submodules ssh://git@dev.another.im:3022/another-im/anotherim-swift.git`,
    then `git fetch --all` and `git checkout -b feat/libtacky-13 origin/experimental/ann`.
    Check that the tip is 6312b68 or a descendant, and that `git ls-tree HEAD tacky` shows 49b4c635.
    If the forge has a branch `plan/matrixrtc-1.3`, it is ann plus this file only, and you may branch from it instead.
-3. A baseline build on ann, **before changing anything**: `gmake backend app-ios app-macos test`.
+3. A baseline build on ann, **before changing anything**: `gmake backend app-ios test`.
+   ann has no Catalyst build yet, so the iOS baseline is the whole baseline.
    If the baseline is already red, stop and report it. Do not fix unrelated breakage without asking.
-   Run `xcodebuild -project AnotherIM.xcodeproj -scheme AnotherIM -showdestinations` once, and if the
-   Mac destination is spelt differently from `MACOS_DESTINATION`, pass it on the command line
-   (`gmake app-macos MACOS_DESTINATION='…'`). Do not edit the Makefile just for that.
 4. Signing is the user's: `project.yml` has `DEVELOPMENT_TEAM: K78H7BT98L`.
-   - Simulator and Mac builds run unsigned (`BUILD_SIGNING=CODE_SIGNING_ALLOWED=NO`), tests ad hoc (`TEST_SIGNING`).
+   - Simulator and Catalyst builds run unsigned (`BUILD_SIGNING=CODE_SIGNING_ALLOWED=NO`), tests ad hoc (`TEST_SIGNING`).
    - For a physical device, `gmake run-device DEVICE_ID=<UDID>` (automatic signing, `-allowProvisioningUpdates`).
-   - Ask the user to plug in a device and trust it. Do not create certificates or profiles, and do not edit entitlements.
-5. Expect the backend build to take long: LibreSSL, Tcl, and seven Rust crates (core, crypto, omemo, olm, otr, mtproto, matrixrtc) × 2 slices.
+   - Ask the user to plug in a device and trust it. Do not create certificates or profiles.
+   - Touch entitlements only as "Permissions and entitlements" in "The Mac" says.
+5. Expect the backend build to take long: LibreSSL, Tcl, and seven Rust crates (core, crypto, omemo, olm, otr, mtproto, matrixrtc) × 3 slices once Catalyst is in.
    Use `JOBS=$(sysctl -n hw.ncpu)`.
 
 ---
@@ -187,6 +204,7 @@ Read in `tacky/xmpp/modules/matrixrtc.tcl` (`OnJoined`, `Publish`, `PlayTrack`, 
    - `git -C tacky fetch origin --tags`, then `git -C tacky checkout <v1.3.0 or the integ/1.3 hash>`.
    - `git -C tacky submodule update --init` for its own third-party pin. The iOS build does not read it, but keep the tree consistent.
    - `git add tacky`.
+   - Check that the pin carries the maccatalyst slice: `grep -q aarch64-apple-ios-macabi tacky/platforms/ios.mk`. **If it does not, stop and report** (see "The Mac").
 2. Regenerate the bindings from inside the submodule:
    `cd tacky && python3 tools/api/api.py gen --swift ../AnotherIM/Tacky/Generated/TackyWire.swift && cd ..`.
    `gen` also writes `tacky/core/methods.tcl`. If `git -C tacky status` shows anything, restore it (R1).
@@ -196,9 +214,42 @@ Read in `tacky/xmpp/modules/matrixrtc.tcl` (`OnJoined`, `Publish`, `PlayTrack`, 
    - `file_never_plain` is on by default (since 1.2.9), so every upload is encrypted. A plain-only recipient path fails with words that libtacky gives.
    - `message <EditRefused>`, `muc <Left failed=…>` and `groupcall` events with `kind` arrive. Make sure unknown events and unknown fields are ignored, not fatal (`XMPPEvent` falls through today; `GroupCallEvent.from` returns nil for unknown names).
 5. `TACKY_VERSION`, the About footer: the build step stamps `git describe` of `tacky/` and needs no change.
-6. Green: `gmake backend app-ios app-macos test`, plus a manual smoke on the simulator and on the Mac: log in, send, receive, and a 1:1 audio call against a second client. Do not package anything (R5).
-7. Commit: one paragraph naming the libtacky hash, the regenerated wire, any fixes, and what ran.
+6. Green on iOS: `gmake backend app-ios test`, then commit the re-pin. Write one paragraph naming the libtacky hash, the regenerated wire, any fixes, and what ran. There is no Catalyst build to keep green yet (R3's exception).
+7. **Merge the Catalyst app:** `git merge --no-ff origin/experimental/catalyst` into `feat/libtacky-13`. Do not rebase the catalyst branch, and do not cherry-pick it in pieces. See "Merging experimental/catalyst" below for how to settle the conflicts.
+8. Green on both: `gmake backend app-ios app-catalyst test`, with all three slices in the xcframework. Then a manual smoke on the simulator **and on the Mac (Catalyst)**: log in, send, receive, and a 1:1 audio call against a second client. Do not package anything (R5).
+9. Commit the merge. Write one paragraph that names the catalyst tip (7032da7), says how each conflict area was settled, lists what was dropped as a duplicate of ann's work, and says what ran.
 
+### Merging `experimental/catalyst`
+
+The survey (`git diff --name-status` from the merge base f74f670e, read on
+2026-11-11):
+
+- **catalyst's 8 commits touch 133 files**: 53 added, 79 modified and 1 renamed (`MainTabsScreen` → `Mobile/MobileTabsScreen`).
+- **ann touches 229 files** since the same base.
+- **71 files are touched by both.** Expect conflicts in most of them.
+- The added files mostly merge cleanly: `AnotherIM/Desktop/` (8), `AnotherIM/Mobile/` (4), `Screens/Main/AppLayout.swift`, `App/MacWindowChrome.swift`, `App/AppPushRegistrar.swift`, `App/Calls/InAppCallController.swift`, the `desk*` colour sets, `logoMark`, and 14 test files.
+- The files both sides changed most (ann's side, lines added/removed):
+  - `Tacky/Generated/TackyWire.swift` (+11842/−3907)
+  - `App/AppEnvironment.swift` (+781/−83)
+  - `Screens/Chat/ChatViewModel.swift` (+584/−72)
+  - `Screens/ChatsList/ChatsListViewModel.swift` (+530/−77)
+  - `Screens/Chat/ScrollEngine.swift` (+440/−578)
+  - `Screens/ChatsList/ChatListRow.swift`, `Screens/Contacts/ContactInfoScreen.swift`, `Screens/Chat/ChatScreen.swift`, `Screens/Rooms/RoomMembersScreen.swift`, `Tacky/TackyAPI.swift`
+  - also `AppDelegate`, `AppPushConfiguration`, `CallsModel`, `SharedStyle`, `SharedTopBar`, `WelcomeScreen`, `RegistrationScreen`, the notification service, `Makefile`, `project.yml` and `README.md`.
+- **Both branches built the same features, separately.** catalyst built a sign-in screen, pinned messages, pinned chats, a presence line, the composer's Return and paste, a Signal-like chat look and reply bubbles. ann rebuilt most of these a month later: aef4c2d sign-in, 445c309 pins and multi-select, 6312b68 pinned chats, 4d7a9a4 presence, 11c0ee8/8b96a49 composer, 05c4ba8 Signal measure.
+
+How to settle the conflicts, area by area:
+
+1. **`tacky`** (submodule): keep ours, the 1.3 pin from step 1. Never catalyst's fc0bf407.
+2. **`TackyWire.swift`**: never hand-merge it. Take ours, re-run `api.py gen` against the pin, and restore `tacky/` (R1).
+3. **`Makefile`**: ann's file, plus catalyst's three additions: `maccatalyst` in `IOS_SDKS`, `CATALYST_DESTINATION`, and the `app-catalyst` target with its `.PHONY` entry. Keep ann's other targets (`app-sim`, `run-sim`, `app-device`, `run-device`, `ui-test`) as they are. Leave `app-macos` alone, apart from its comment: ann's says the backend builds no Catalyst slice, which is no longer true.
+4. **`project.yml`**: ann's file, plus catalyst's Catalyst settings as listed in "The Mac" (`SUPPORTS_MACCATALYST` on both targets, `TARGETED_DEVICE_FAMILY "1,2"`, `DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: false`, the `[sdk=macosx*]` entitlements, the iPad orientations, `remote-notification`). Keep ann's own changes, such as `ENABLE_USER_SCRIPT_SANDBOXING: NO`. Run `gmake project` afterwards. Create the Catalyst entitlement files as "The Mac" says.
+5. **A feature both sides built: ann's version wins.** ann is the user's current line and a month newer. Drop catalyst's duplicate code and its tests when nothing calls them any more. Keep whatever the Mac needs to run ann's version, such as a `#if targetEnvironment(macCatalyst)` branch or `Platform.web` sizing.
+6. **Mac-only pieces from catalyst come in**: `MacWindowChrome`, `AppLayout` with `Desktop/` and `Mobile/`, `InAppCallController`, and the Mac push path in `AppPushRegistrar` (`apushCalls: also`, no PushKit). Hook them into ann's screens wherever catalyst hooked them into its own. Where ann restyled a screen that a Desktop view hands over to (ChatHeader, ChatsListTopBar, ChatListRowStyle), ann's look stays on the phone and the Desktop view adapts to it.
+7. **Push and calls** (`AppDelegate`, `AppPushConfiguration`, `AppEnvironment`, `CallsModel`, the notification service): on iOS, ann's behaviour stays exactly as it is. On the Mac, catalyst's path is added, behind `targetEnvironment(macCatalyst)` where the two differ.
+8. **The fixes for Mac hangs** (472d2f1 and 3073364: the top bar's width, and the reveal-scroll feedback loop): keep them in ann's versions of those views if ann still has the same structure. If ann rewrote the view, check on the Mac that it does not hang.
+9. **Tests**: both sides' tests stay and pass, except catalyst's tests of code dropped under rule 5.
+10. **When the rules above do not decide a conflict** (two product behaviours, and neither branch's choice is clearly a duplicate), stop and ask the user, naming both sides. Do not pick one yourself (R6).
 ---
 
 ## Phase 2: replace stasel/WebRTC with LiveKitWebRTC (`feat/matrixrtc-ios`)
@@ -214,21 +265,25 @@ Branch `feat/matrixrtc-ios` off `feat/libtacky-13`.
    In every target that listed `- package: WebRTC`, use `- package: LiveKitWebRTC` with
    `product: LiveKitWebRTC`. Then `gmake project`.
    **Do not ship both frameworks.** Two copies of libwebrtc would each drive the audio session.
+   The Catalyst build must link the package's `ios-arm64_x86_64-maccatalyst` slice. Check it with
+   `vtool -show-build` (see "The Mac").
 2. Swift changes:
    - `@preconcurrency import WebRTC` becomes `@preconcurrency import LiveKitWebRTC`.
    - Rename every WebRTC symbol listed under "The Swift app on ann" with the `LK` prefix: classes, protocols, **enums** (`LKRTCSdpType` …), **constants** (`kLKRTCMediaConstraints…`) and `LKRTCInitializeSSL()`.
    - **Keep** the app's own `RTCVideoTrackBox`, `RTCReceiverBox` and `RTCTransceiverBox`. Rename them to `WebRTC…Box` only if a name now clashes.
    - `RTCPeerConnectionState` also appears in the generated `TackyWire.swift` as a **doc word**, not a type. Leave it.
 3. M140 → M150 is an upgrade of ten milestones. Re-test what used to work:
-   - CallKit activation through `audioSessionDidActivate` with `useManualAudio`
+   - CallKit activation through `audioSessionDidActivate` with `useManualAudio` (iOS)
+   - on the Mac, `InAppCallController`'s manual activation of the audio session, with `useManualAudio`
    - the speaker override
    - camera capture and switch (on the Mac, the built-in camera)
    - renegotiation and the ICE restart (`restartIce`)
    - the `statistics` keys used for the ICE path log (`selectedCandidatePairId` …)
 4. Licence: add LiveKitWebRTC (MIT) and the webrtc-sdk notices (BSD-3, Apache-2.0) wherever the
    README or COPYING lists third parties. Remove stasel's entry.
-5. Green: `gmake app-ios app-macos test`. Then a manual 1:1 audio call and video call against anotherim-js or
-   Conversations, both directions: on the iPhone with a CallKit answer from the lock screen, and on the Mac.
+5. Green: `gmake app-ios app-catalyst test`. Then a manual 1:1 audio call and video call against anotherim-js or
+   Conversations, both directions: on the iPhone with a CallKit answer from the lock screen, and on the Mac
+   (Catalyst) with `InAppCallController`'s Answer.
    Make this a separate commit before Phase 3.
 
 ---
@@ -347,18 +402,19 @@ video tiles; this phase gives it tiles for `kind == matrixrtc` only.
    - if your pin has L13: a mute mark from `audio_muted`/`video_muted`, and a speaking ring from `<AudioLevels>`.
 5. Warnings by `code` show as the existing notice or toast.
 
-Strings (R7). Add them to `AnotherIM/Resources/Strings/Localizable.xcstrings`:
+Strings (R7). Add them to `AnotherIM/Resources/Strings/Localizable.xcstrings`, **in English only**.
+The app's i18n is separate work, outside this plan:
 
-| key idea | en | ru | uk | et | es |
-|---|---|---|---|---|---|
-| no-e2ee | This device can't encrypt this call. | Это устройство не может зашифровать звонок. | Цей пристрій не може зашифрувати дзвінок. | See seade ei saa kõnet krüpteerida. | Este dispositivo no puede cifrar la llamada. |
-| no-focus | No call server for this chat. | Для этого чата нет сервера звонков. | Для цього чату немає сервера дзвінків. | Selle vestluse jaoks pole kõneserverit. | No hay servidor de llamadas para este chat. |
-| focus-untrusted | The call's server isn't trusted. | Серверу звонка нельзя доверять. | Серверу дзвінка не можна довіряти. | Kõne serverit ei usaldata. | El servidor de la llamada no es de confianza. |
-| not built | Calls aren't available in this build. | Звонки недоступны в этой сборке. | Дзвінки недоступні в цій збірці. | Kõned pole selles versioonis saadaval. | Las llamadas no están disponibles en esta versión. |
-| server line | Server: %@ | Сервер: %@ | Сервер: %@ | Server: %@ | Servidor: %@ |
-| shield ok | Encrypted | Зашифровано | Зашифровано | Krüpteeritud | Cifrado |
-| waiting | Waiting for keys | Ожидание ключей | Очікування ключів | Ootan võtmeid | Esperando las claves |
-| failed | Can't decrypt | Не удаётся расшифровать | Не вдається розшифрувати | Ei saa dekrüpteerida | No se puede descifrar |
+| key idea | en |
+|---|---|
+| no-e2ee | This device can't encrypt this call. |
+| no-focus | No call server for this chat. |
+| focus-untrusted | The call's server isn't trusted. |
+| not built | Calls aren't available in this build. |
+| server line | Server: %@ |
+| shield ok | Encrypted |
+| waiting | Waiting for keys |
+| failed | Can't decrypt |
 
 Reuse the existing strings for Call, Join, Leave, mute, camera and the like. Do not add new ones for them.
 
@@ -370,7 +426,7 @@ the tile states (not encrypted / missingKey → "Waiting for keys", decryptionFa
 
 ## Phase 5: testing on the Mac, and the report
 
-1. Automated: `gmake test`, `gmake app-ios app-macos`, and `swiftlint lint` clean.
+1. Automated: `gmake test`, `gmake app-ios app-catalyst`, and `swiftlint lint` clean. Both builds should print no warnings, as the catalyst branch left them.
 2. **The test server is our own sandbox.** The coordinator runs it on the LAN, and its details come in a separate
    file, **`SANDBOX.md`**, handed to you with this plan (not in this repository). Before any manual test:
    - read `SANDBOX.md` in full;
@@ -379,26 +435,30 @@ the tile states (not encrypted / missingKey → "Waiting for keys", decryptionFa
    - use its accounts (XMPP accounts for the app, Matrix accounts for Element), and nothing else;
    - test against **Element Web and Element Call served by the sandbox**, at the URLs `SANDBOX.md` gives, in a browser on the Mac.
    If `SANDBOX.md` is missing, or the sandbox does not answer, stop before the manual matrix and ask.
-3. Devices: the Mac app (Designed for iPad), the simulator, and the user's iPhone if available. The simulator has no camera.
+3. Devices: the Mac app (Mac Catalyst, `Debug-maccatalyst/AnotherIM.app`), the simulator, and the user's iPhone if available. The simulator has no camera.
 
 | Check | Expect |
 |---|---|
-| DM call app → Element Web/Call, then Element → app (ringing via `Invited`), on the iPhone (or simulator) **and** on the Mac | Audio both ways, then video both ways. Your shield is Encrypted on both sides, and Element shows the call as encrypted. |
+| DM call app → Element Web/Call, then Element → app (ringing via `Invited`), on the iPhone (or simulator) **and** on the Mac (Catalyst) | Audio both ways, then video both ways. Your shield is Encrypted on both sides, and Element shows the call as encrypted. |
 | Room call with 3 (app + 2 Element) | Every remote video renders on the right tile, and each participant's shield goes Encrypted. One leaves: the others keep media with no gap (key rotation). One joins late: they get keys and see us. |
 | **No key, no media (R9)** | Join while a member's key is withheld (`SANDBOX.md` may give a way; otherwise block that Element device with `matrix trust … blocked`): their tile shows "Waiting for keys" and never a plain frame. Element shows us as undecryptable, not as plain video. |
 | Late key | `missingKey`, then `ok` once their key arrives (watch the `frameCryptorState` log). |
 | Plaintext leak check | With the debug log on, confirm that each send cryptor existed and had a key before its track was enabled. If the sandbox lets you inspect the SFU-side stream, frames must not be plain VP8. |
 | Camera off/on, mute, speaker, lock the phone during a call, a network switch | No crash, media resumes, and the camera's frames are still encrypted after toggling. |
-| Mac specifics | The camera and microphone prompts appear once and are honoured; the built-in camera works; audio routes to the Mac's output without CallKit trouble (report what you see). |
-| 1:1 Jingle call (regression) | As in Phase 2, on the iPhone and on the Mac. |
+| Catalyst: build | `gmake app-catalyst` is warning-free, and the xcframework and LiveKitWebRTC slices linked are `maccatalyst` (`vtool -show-build`). |
+| Catalyst: permissions | The camera and microphone prompts appear once and are honoured. The built-in camera works. The Catalyst entitlement files carry `com.apple.security.device.camera`, `com.apple.security.device.audio-input` and `com.apple.security.network.client` (check with `codesign -d --entitlements - ` on an ad-hoc signed build). |
+| Catalyst: room call with 3 | As the room call row, with the app on the Mac: tiles, shields, the leave and the late join. |
+| Catalyst: incoming calls | A 1:1 call and a MatrixRTC `Invited` ring in the running app (`InAppCallController`'s ringtone and Answer). Audio routes to the Mac's output, and nothing involves CallKit. |
+| Catalyst: window | The desktop layout (`AppLayout`) at 720 pt and wider, the mobile layout below that. No hang and no 100% CPU while the call screen is open or the window is resized. |
+| 1:1 Jingle call (regression) | As in Phase 2, on the iPhone and on the Mac (Catalyst). |
 
 4. Report to the user (in chat, not as a file in the repo):
    - both branch names with their tip hashes, and whether they are pushed (feature branches only)
-   - the libtacky hash pinned, and whether it had L13
+   - the libtacky hash pinned, and whether it had L13 (it carries the maccatalyst slice, or you stopped)
+   - how the catalyst merge was settled: the conflict areas, what was dropped as a duplicate of ann's work, and any questions you stopped on
    - what ran: tests, the manual matrix above with pass/fail per row, and devices with OS versions (iOS, macOS)
    - issue texts for anything libtacky got wrong, ready to paste, and the open questions
-   - the Catalyst issue text ("port the maccatalyst slice of libtacky d68972dc into integ/1.3")
-   - nothing merged into ann or master, nothing uploaded
+   - nothing merged into ann, catalyst or master, nothing uploaded
 
 ---
 
@@ -422,7 +482,7 @@ If something in this table does not hold at your pin, write an issue text for it
 
 1. **ann moves.** It is an active branch. Rebase onto its tip before Phase 5 if it moved, and keep the rebase in the report.
 2. **LiveKitWebRTC size and milestone.** The download is about 687 MB, and M150 is ten milestones above M140. Audio-session regressions with CallKit are the likeliest.
-3. **The Mac's call path** (Designed for iPad, CallKit there) is unverified. It may need work the plan does not cover; report it instead of building it.
+3. **The Catalyst merge and the Mac's call path.** The merge joins 8 old commits with 162 newer ones, and 71 files are touched by both. Nobody has run `InAppCallController` on a real Mac. Follow the conflict rules in Phase 1, and stop on what they do not decide. If the Mac's call path needs work this plan does not cover, report it instead of building it.
 4. **Spec churn on Element's side** (MatrixRTC membership formats, `m.rtc.encryption_key` vs `io.element.call.encryption_keys`). These are libtacky's, but they show up here as "no key" in interop.
 5. **SFU publish rights.** A SFU may grant `canPublish: false` to our users, which gives one-way media. That is not an app bug. Note it if it happens.
 6. **Dropping frames before a key** (R9) makes a slow key exchange visible as a black tile. That is intended; report how long "Waiting for keys" lasted in the interop rows.
@@ -430,22 +490,22 @@ If something in this table does not hold at your pin, write an issue text for it
 
 ## Open questions (put the answers in the report, or ask the user)
 
-- Q1: Catalyst later: once libtacky's integ line has the maccatalyst slice, should the Catalyst build (experimental/catalyst's project.yml changes only) be ported onto ann as its own branch?
+- Q1: Closed (the user, 2026-11-11): the Mac app is Mac Catalyst. `experimental/catalyst` is merged in Phase 1, on libtacky 1.3's maccatalyst slice.
 - Q2: Should the 1:1 Jingle pcs also get the VP8-first and no-AV1 codec order, or only SFU pcs?
 - Q3: Push the feature branches to the forge for review? Default: push them, and leave them unmerged.
-- Q4: The string catalogue is English only on ann. Add ru, uk, et and es for the new strings now, or keep en until the app is translated as a whole?
+- Q4: Closed (the user, 2026-11-11): the MatrixRTC strings are English only. The Swift app adds its own i18n separately, outside this plan (R7).
 
 ---
 
 ## Summary (10 lines)
 
-1. Base is origin/experimental/ann (6312b68, libtacky v1.2.7, stasel M140); branches feat/libtacky-13, then feat/matrixrtc-ios; never commit to ann or master.
-2. The Mac app is the same codebase built "Designed for iPad" (gmake app-macos); every phase keeps app-ios and app-macos green. Do not merge experimental/catalyst (its maccatalyst slice is not in libtacky 1.3).
-3. Phase 1: re-pin tacky/ to v1.3.0 or the forge integ/1.3 tip (ce99a393 or later) and regenerate TackyWire.swift; the API delta from 1.2.7 is additive only, so no Swift breakage is expected.
-4. The iOS build adds the otr, mtproto and matrixrtc crates per slice; build with gmake backend app-ios app-macos test.
-5. Phase 2: replace stasel/WebRTC with LiveKitWebRTC 150.x (LK prefix on classes, enums, constants and C functions; it has iOS, Catalyst and macOS slices), keep the app's own *Box types, re-test 1:1 calls on iPhone and Mac.
+1. Base is origin/experimental/ann (6312b68, libtacky v1.2.7, stasel M140); branches feat/libtacky-13, then feat/matrixrtc-ios; never commit to ann, catalyst or master.
+2. The Mac app is Mac Catalyst (gmake app-catalyst); every phase keeps app-ios and app-catalyst green; Catalyst entitlements carry camera, audio-input and network.client.
+3. Phase 1: re-pin tacky/ to v1.3.0 or the forge integ/1.3 tip after its maccatalyst merge (stop if the slice is missing), regenerate TackyWire.swift (additive delta), then merge origin/experimental/catalyst: ann wins on duplicated features, catalyst brings the Mac pieces.
+4. The iOS build adds the otr, mtproto and matrixrtc crates per slice, plus a maccatalyst slice (rustup aarch64-apple-ios-macabi); build with gmake backend app-ios app-catalyst test.
+5. Phase 2: replace stasel/WebRTC with LiveKitWebRTC 150.x (LK prefix on classes, enums, constants and C functions; Catalyst links its maccatalyst slice), keep the app's own *Box types, re-test 1:1 calls on iPhone (CallKit) and Mac (InAppCallController).
 6. Phase 3a: SFU pcs are named by createPeer's sfu argument: sendonly publisher with mic and camera attached, recvonly subscriber, attachAudio on remote = play, a renderer per track, VP8 first and no AV1, then pass -media-sfu-caps.
 7. Phase 3b: openKeyRing … setFrameCryptor on LKRTCFrameCryptor with HKDF, ring 256 and discardFrameWhenCryptorNotReady true; pass -media-frame-e2ee cryptor; no plaintext media ever, tracks stay disabled until keyed.
 8. Phase 4: the Matrix chat call button goes through groupcall start (gated on library version matrixrtc); GroupCallScreen gets tiles by participants[].stream, a shield, and "Waiting for keys".
-9. Phase 5: unit tests plus a new two-wrapper loopback, then manual calls against Element Web and Element Call on the coordinator's sandbox (read SANDBOX.md, trust its CA, add its hosts, use its accounts), on iPhone and Mac.
+9. Phase 5: unit tests plus a new two-wrapper loopback, then manual calls against Element Web and Element Call on the coordinator's sandbox (read SANDBOX.md, trust its CA, add its hosts, use its accounts), on iPhone and the Catalyst Mac app, with Catalyst rows of their own.
 10. libtacky G1–G5 are fixed in integ/1.3 (use them); L13 (audio levels, mute state, camera on mid-call) only if present at your pin.

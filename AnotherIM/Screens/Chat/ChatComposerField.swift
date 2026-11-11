@@ -197,12 +197,21 @@ struct ChatComposerField: UIViewRepresentable {
         }
         view.isEditable = isEnabled
         view.isSelectable = isEnabled
-        // The keyboard follows `isFocused`, after this pass: a view is
-        // asked to take it only once it is in a window.
-        if isFocused != view.isFirstResponder {
-            let wants = isFocused
-            DispatchQueue.main.async { [weak view] in
-                guard let view, view.window != nil, wants != view.isFirstResponder else { return }
+        // The keyboard follows `isFocused` when the screen changes it, after
+        // this pass: a view is asked to take it only once it is in a window.
+        // Not whenever the two differ: on the Mac a click makes the view
+        // first responder and a pass runs before textViewDidBeginEditing
+        // sets `isFocused`, and the resign that pass asked for took the
+        // keys back from every click (2026-11-12, after a pasted picture:
+        // "it beeps and I can't type"). The binding is read again when the
+        // ask is carried out, so a click in between wins.
+        let coordinator = context.coordinator
+        if isFocused != coordinator.askedFocus {
+            coordinator.askedFocus = isFocused
+            DispatchQueue.main.async { [weak view, weak coordinator] in
+                guard let view, let coordinator, view.window != nil else { return }
+                let wants = coordinator.parent.isFocused
+                guard wants == coordinator.askedFocus, wants != view.isFirstResponder else { return }
                 if wants {
                     view.becomeFirstResponder()
                 } else {
@@ -226,6 +235,9 @@ struct ChatComposerField: UIViewRepresentable {
 
     final class Coordinator: NSObject, UITextViewDelegate {
         var parent: ChatComposerField
+        /// `isFocused` as last carried to the view, or as the view last
+        /// reported it: what a change of the binding is measured against.
+        var askedFocus = false
 
         init(parent: ChatComposerField) {
             self.parent = parent
@@ -239,12 +251,14 @@ struct ChatComposerField: UIViewRepresentable {
         }
 
         func textViewDidBeginEditing(_: UITextView) {
+            askedFocus = true
             if !parent.isFocused {
                 parent.isFocused = true
             }
         }
 
         func textViewDidEndEditing(_: UITextView) {
+            askedFocus = false
             if parent.isFocused {
                 parent.isFocused = false
             }

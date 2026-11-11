@@ -1,4 +1,5 @@
 import ImageIO
+import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 import XCTest
@@ -114,6 +115,50 @@ final class ChatComposerTests: XCTestCase {
         XCTAssertEqual(view.text, "")
     }
 
+    /// A click on the Mac makes the view first responder, and a pass of
+    /// the screen runs before textViewDidBeginEditing tells the binding:
+    /// the field keeps the keys (it used to ask them back in that pass,
+    /// and every click beeped and lost them).
+    @MainActor
+    func testAClickKeepsTheKeysThoughAPassRunsBeforeTheBindingHears() throws {
+        let model = ComposerFocusModel()
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 400, height: 200))
+        window.windowScene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let host = UIHostingController(rootView: ComposerFocusHost(model: model))
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+        let view = try XCTUnwrap(Self.descendants(of: window).compactMap { $0 as? ComposerTextView }.first)
+        let delegate = try XCTUnwrap(view.delegate)
+        XCTAssertFalse(view.isFirstResponder)
+
+        // The click: first responder, then a pass, then the delegate.
+        view.delegate = nil
+        XCTAssertTrue(view.becomeFirstResponder())
+        model.text = "a"
+        host.view.setNeedsLayout()
+        host.view.layoutIfNeeded()
+        XCTAssertEqual(view.text, "a", "the pass ran")
+        view.delegate = delegate
+        delegate.textViewDidBeginEditing?(view)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+        XCTAssertTrue(view.isFirstResponder, "the click keeps the keys")
+        XCTAssertTrue(model.isFocused)
+
+        // The screen still moves the keys when it changes the binding.
+        model.isFocused = false
+        RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+        XCTAssertFalse(view.isFirstResponder, "the screen took the keys")
+        model.isFocused = true
+        RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+        XCTAssertTrue(view.isFirstResponder, "the screen gave them back")
+    }
+
+    private static func descendants(of view: UIView) -> [UIView] {
+        view.subviews + view.subviews.flatMap(descendants)
+    }
+
     private static func picture(_ type: UTType, width: Int = 4, height: Int = 3) -> Data? {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
@@ -137,6 +182,21 @@ final class ChatComposerTests: XCTestCase {
               let height = properties[kCGImagePropertyPixelHeight] as? Int
         else { return nil }
         return (type, CGSize(width: width, height: height))
+    }
+}
+
+/// The composer's draft and focus, as the chat screen holds them.
+@MainActor
+private final class ComposerFocusModel: ObservableObject {
+    @Published var text = ""
+    @Published var isFocused = false
+}
+
+private struct ComposerFocusHost: View {
+    @ObservedObject var model: ComposerFocusModel
+
+    var body: some View {
+        ChatComposerField(text: $model.text, isFocused: $model.isFocused, isEnabled: true, onSubmit: {}, onPasteAttachments: nil)
     }
 }
 

@@ -213,9 +213,13 @@ struct ChatComposerField: UIViewRepresentable {
         if isFocused != coordinator.askedFocus {
             coordinator.askedFocus = isFocused
             DispatchQueue.main.async { [weak view, weak coordinator] in
-                guard let view, let coordinator, view.window != nil else { return }
+                guard let view, let coordinator else { return }
                 let wants = coordinator.parent.isFocused
-                guard wants == coordinator.askedFocus, wants != view.isFirstResponder else { return }
+                guard wants == coordinator.askedFocus else { return }
+                // A chat opened at launch asks before its field is in a
+                // window: the field takes the keys once it is in one.
+                view.focusesInWindow = wants && view.window == nil
+                guard view.window != nil, wants != view.isFirstResponder else { return }
                 if wants {
                     view.becomeFirstResponder()
                 } else {
@@ -280,6 +284,15 @@ final class ComposerTextView: UITextView {
     var pasteboard = UIPasteboard.general
     /// The presses taken here, so their ends are not passed on either.
     private var taken: Set<UIPress> = []
+    /// Asked for the keys before it was in a window: taken on arrival.
+    var focusesInWindow = false
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        guard window != nil, focusesInWindow else { return }
+        focusesInWindow = false
+        becomeFirstResponder()
+    }
 
     /// Return and Ctrl-Return send ahead of the text system: on a Mac the
     /// text input context inserts a plain Return's new line before

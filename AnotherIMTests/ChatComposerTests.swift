@@ -1,3 +1,4 @@
+import ImageIO
 import UIKit
 import UniformTypeIdentifiers
 import XCTest
@@ -44,5 +45,136 @@ final class ChatComposerTests: XCTestCase {
         XCTAssertEqual(ComposerPaste.choice(for: [UTType.utf8PlainText.identifier]), .text)
         XCTAssertEqual(ComposerPaste.choice(for: [UTType.html.identifier, UTType.rtf.identifier]), .text)
         XCTAssertEqual(ComposerPaste.choice(for: []), .text)
+    }
+
+    /// A Finder file and a copied picture: only the URL and the one
+    /// picture type are read, never the pasteboard's `items`, which on the
+    /// Mac has the copying app make every type it offers (Cmd-V hung the
+    /// computer, 2026-11-11).
+    func testAPasteReadsOneRepresentationPerItem() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("composer-paste-\(UUID().uuidString).txt")
+        try Data("words".utf8).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let png = try XCTUnwrap(Self.picture(UTType.png))
+        let pasteboard = RecordingPasteboard(items: [
+            [UTType.fileURL.identifier: file.dataRepresentation, "com.apple.icns": Data(count: 8), UTType.utf8PlainText.identifier: Data("a.txt".utf8)],
+            [UTType.tiff.identifier: Data(count: 8), UTType.png.identifier: png, UTType.pdf.identifier: Data(count: 8)]
+        ])
+
+        XCTAssertTrue(ComposerPaste.hasAttachments(pasteboard))
+        XCTAssertEqual(pasteboard.reads, [])
+        let pasted = ComposerPaste.pasted(from: pasteboard)
+
+        XCTAssertFalse(pasteboard.readAllItems)
+        XCTAssertEqual(pasteboard.reads, [UTType.fileURL.identifier, UTType.png.identifier])
+        XCTAssertEqual(pasted, [.file(file), .image(png, type: UTType.png.identifier, mime: "image/png", index: 1)])
+        let attachments = ComposerPaste.attachments(from: pasted)
+        XCTAssertEqual(attachments.map(\.name), [file.lastPathComponent, "Pasted image 2.png"])
+        XCTAssertEqual(attachments.last?.source, .data(png))
+    }
+
+    func testWordsAloneAreNotReadAsAttachments() {
+        let pasteboard = RecordingPasteboard(items: [[UTType.utf8PlainText.identifier: Data("hello".utf8), UTType.html.identifier: Data("<b>hello</b>".utf8)]])
+        XCTAssertFalse(ComposerPaste.hasAttachments(pasteboard))
+        XCTAssertEqual(ComposerPaste.pasted(from: pasteboard), [])
+        XCTAssertEqual(pasteboard.reads, [])
+    }
+
+    /// A Mac screenshot (TIFF) goes as PNG, an iPhone photo (HEIC) as
+    /// JPEG, a large one too, converted by ImageIO with its size kept.
+    func testPicturesAreConvertedWithTheirSize() throws {
+        let tiff = try XCTUnwrap(Self.picture(UTType.tiff))
+        let png = try XCTUnwrap(ComposerPaste.imageData(tiff, from: UTType.tiff.identifier, as: "image/png"))
+        XCTAssertEqual(Self.typeAndSize(png)?.type, UTType.png.identifier)
+
+        let large = try XCTUnwrap(Self.picture(UTType.heic, width: 6000, height: 4000))
+        let jpeg = try XCTUnwrap(ComposerPaste.imageData(large, from: UTType.heic.identifier, as: "image/jpeg"))
+        let converted = try XCTUnwrap(Self.typeAndSize(jpeg))
+        XCTAssertEqual(converted.type, UTType.jpeg.identifier)
+        XCTAssertEqual(converted.size, CGSize(width: 6000, height: 4000))
+
+        XCTAssertNil(ComposerPaste.imageData(Data(count: 16), from: UTType.tiff.identifier, as: "image/png"))
+    }
+
+    /// The text view's paste of words alone is the text view's own; of a
+    /// picture, it goes to the chat and the words stay as they were.
+    @MainActor
+    func testThePastedPictureGoesToTheChat() async throws {
+        let png = try XCTUnwrap(Self.picture(UTType.png))
+        let view = ComposerTextView()
+        view.pasteboard = RecordingPasteboard(items: [[UTType.png.identifier: png]])
+        let pasted = expectation(description: "pasted")
+        view.onPasteAttachments = { attachments in
+            XCTAssertEqual(attachments.map(\.name), ["Pasted image.png"])
+            pasted.fulfill()
+        }
+        XCTAssertTrue(view.canPerformAction(#selector(UIResponderStandardEditActions.paste(_:)), withSender: nil))
+        view.paste(nil)
+        await fulfillment(of: [pasted], timeout: 5)
+        XCTAssertEqual(view.text, "")
+    }
+
+    private static func picture(_ type: UTType, width: Int = 4, height: Int = 3) -> Data? {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let image = UIGraphicsImageRenderer(size: CGSize(width: width, height: height), format: format).image { context in
+            UIColor.systemTeal.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        }
+        let output = NSMutableData()
+        guard let cgImage = image.cgImage,
+              let destination = CGImageDestinationCreateWithData(output, type.identifier as CFString, 1, nil)
+        else { return nil }
+        CGImageDestinationAddImage(destination, cgImage, nil)
+        return CGImageDestinationFinalize(destination) ? output as Data : nil
+    }
+
+    private static func typeAndSize(_ data: Data) -> (type: String, size: CGSize)? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let type = CGImageSourceGetType(source) as String?,
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? Int,
+              let height = properties[kCGImagePropertyPixelHeight] as? Int
+        else { return nil }
+        return (type, CGSize(width: width, height: height))
+    }
+}
+
+/// A pasteboard that records which representations are read, standing in
+/// for the Mac's, where each is made on demand by the app that copied it.
+private final class RecordingPasteboard: UIPasteboard {
+    private let stored: [[String: Data]]
+    private(set) var reads: [String] = []
+    private(set) var readAllItems = false
+
+    init(items: [[String: Data]]) {
+        stored = items
+        super.init()
+    }
+
+    override var numberOfItems: Int {
+        stored.count
+    }
+
+    override var types: [String] {
+        stored.flatMap(\.keys)
+    }
+
+    override func types(forItemSet itemSet: IndexSet?) -> [[String]]? {
+        (itemSet ?? IndexSet(integersIn: stored.indices)).map { Array(stored[$0].keys) }
+    }
+
+    override func data(forPasteboardType pasteboardType: String, inItemSet itemSet: IndexSet?) -> [Data]? {
+        reads.append(pasteboardType)
+        return (itemSet ?? IndexSet(integersIn: stored.indices)).compactMap { stored[$0][pasteboardType] }
+    }
+
+    override var items: [[String: Any]] {
+        get {
+            readAllItems = true
+            reads += stored.flatMap(\.keys)
+            return stored
+        }
+        set {}
     }
 }

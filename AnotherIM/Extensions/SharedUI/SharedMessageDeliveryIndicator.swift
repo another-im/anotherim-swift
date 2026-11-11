@@ -164,14 +164,7 @@ struct ChatReadEye: View {
                     }
                 }
             } label: {
-                HStack(spacing: 2) {
-                    glyph
-                    Text(readBy.count.formatted())
-                        .font(SharedStyle.Fonts.sub1)
-                        .monospacedDigit()
-                        .foregroundStyle(color)
-                }
-                .contentShape(Rectangle())
+                counted
             }
             .menuStyle(.button)
             .buttonStyle(.plain)
@@ -179,6 +172,20 @@ struct ChatReadEye: View {
             .accessibilityLabel(readBy.title)
             .accessibilityHint(readBy.names.joined(separator: ", "))
         }
+    }
+
+    /// The eye and how many read it, the menu's label.
+    var counted: some View {
+        HStack(spacing: 2) {
+            glyph
+            Text(readBy.count.formatted())
+                .font(SharedStyle.Fonts.sub1)
+                .monospacedDigit()
+                .foregroundStyle(color)
+                // Never "…" for a count: the meta line gives it its room.
+                .fixedSize()
+        }
+        .contentShape(Rectangle())
     }
 
     private var glyph: some View {

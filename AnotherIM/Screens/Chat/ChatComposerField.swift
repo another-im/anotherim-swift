@@ -1,3 +1,4 @@
+import ImageIO
 import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
@@ -57,46 +58,86 @@ enum ComposerPaste {
     }
 
     /// Whether this pasteboard holds anything that goes as an attachment.
+    /// Its types alone are looked at, nothing is read: the Mac asks this
+    /// on every check of Edit > Paste.
     static func hasAttachments(_ pasteboard: UIPasteboard) -> Bool {
         pasteboard.types.contains { type in
             choice(for: [type]) != .text
         }
     }
 
-    /// The pasteboard's files and pictures, ready for the chat; empty for words alone.
-    static func attachments(from pasteboard: UIPasteboard) -> [PickedAttachment] {
-        var picked: [PickedAttachment] = []
-        for (index, item) in pasteboard.items.enumerated() {
-            switch choice(for: Array(item.keys)) {
+    /// One pasteboard item taken as an attachment, before it is made one.
+    enum Pasted: Equatable, Sendable {
+        case file(URL)
+        /// A picture's bytes as they were copied, under `type`, to go as `mime`; `index` is the item's.
+        case image(Data, type: String, mime: String, index: Int)
+    }
+
+    /// The pasteboard's files and pictures, one representation read per
+    /// item: the file's URL or the one picture type `choice` picks; empty
+    /// for words alone. Never the pasteboard's `items`, which reads every
+    /// representation of every item: on the Mac each is made on demand by
+    /// the app that copied it (a Finder file's icon, a picture as TIFF,
+    /// PDF and every other type the system can convert it to, a promised
+    /// file written out), and a Cmd-V of a picture or a file hung the
+    /// whole computer (2026-11-11).
+    static func pasted(from pasteboard: UIPasteboard) -> [Pasted] {
+        let count = pasteboard.numberOfItems
+        guard count > 0, let typesByItem = pasteboard.types(forItemSet: IndexSet(integersIn: 0 ..< count)) else { return [] }
+        var pasted: [Pasted] = []
+        for (index, types) in typesByItem.enumerated() {
+            let item = IndexSet(integer: index)
+            switch choice(for: types) {
             case .text:
                 continue
 
             case .file:
-                let value = item[UTType.fileURL.identifier]
-                let url = (value as? URL)
-                    ?? (value as? Data).flatMap { URL(dataRepresentation: $0, relativeTo: nil) }
-                    ?? (value as? String).flatMap { URL(string: $0) }
-                if let url, let attachment = try? PickedAttachment.file(url, temporary: false) {
-                    picked.append(attachment)
+                let data = pasteboard.data(forPasteboardType: UTType.fileURL.identifier, inItemSet: item)?.first
+                if let url = data.flatMap({ URL(dataRepresentation: $0, relativeTo: nil) }), url.isFileURL {
+                    // Finder copies a file reference (file:///.file/id=…).
+                    pasted.append(.file((url as NSURL).filePathURL ?? url))
                 }
 
             case let .image(type, mime):
-                if let data = imageData(item[type], from: type, as: mime) {
-                    let suffix = index == 0 ? "" : " \(index + 1)"
-                    let ext = mime == "image/png" ? "png" : "jpg"
-                    picked.append(.data(data, name: "Pasted image\(suffix).\(ext)", declaredMIME: mime))
+                if let data = pasteboard.data(forPasteboardType: type, inItemSet: item)?.first, !data.isEmpty {
+                    pasted.append(.image(data, type: type, mime: mime, index: index))
                 }
             }
         }
-        return picked
+        return pasted
     }
 
-    private static func imageData(_ value: Any?, from type: String, as mime: String) -> Data? {
-        let data = (value as? Data) ?? (value as? UIImage).flatMap { $0.pngData() }
-        let sameType = (type == UTType.png.identifier && mime == "image/png") || (type == UTType.jpeg.identifier && mime == "image/jpeg")
-        if sameType, value is Data { return data }
-        guard let image = (value as? UIImage) ?? data.flatMap(UIImage.init(data:)) else { return nil }
-        return mime == "image/png" ? image.pngData() : image.jpegData(compressionQuality: 0.9)
+    /// The pasted files and pictures, ready for the chat. A picture not
+    /// in the type it goes as is converted by ImageIO, decoded once and
+    /// never drawn: it may be a 6000-by-4000 photo. Meant for a background
+    /// task.
+    static func attachments(from pasted: [Pasted]) -> [PickedAttachment] {
+        pasted.compactMap { item in
+            switch item {
+            case let .file(url):
+                return try? PickedAttachment.file(url, temporary: false)
+
+            case let .image(data, type, mime, index):
+                guard let converted = imageData(data, from: type, as: mime) else { return nil }
+                let suffix = index == 0 ? "" : " \(index + 1)"
+                let ext = mime == "image/png" ? "png" : "jpg"
+                return .data(converted, name: "Pasted image\(suffix).\(ext)", declaredMIME: mime)
+            }
+        }
+    }
+
+    static func imageData(_ data: Data, from type: String, as mime: String) -> Data? {
+        let target = mime == "image/png" ? UTType.png : UTType.jpeg
+        if type == target.identifier { return data }
+        let output = NSMutableData()
+        guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
+              CGImageSourceGetCount(source) > 0,
+              let destination = CGImageDestinationCreateWithData(output, target.identifier as CFString, 1, nil)
+        else { return nil }
+        let properties = target == .jpeg ? [kCGImageDestinationLossyCompressionQuality: PhotoAttachmentImport.jpegQuality] as CFDictionary : nil
+        CGImageDestinationAddImageFromSource(destination, source, 0, properties)
+        guard CGImageDestinationFinalize(destination) else { return nil }
+        return output as Data
     }
 }
 
@@ -217,6 +258,8 @@ struct ChatComposerField: UIViewRepresentable {
 final class ComposerTextView: UITextView {
     var onSubmit: () -> Void = {}
     var onPasteAttachments: (([PickedAttachment]) -> Void)?
+    /// Where a paste comes from: the general pasteboard but in tests.
+    var pasteboard = UIPasteboard.general
     /// The presses taken here, so their ends are not passed on either.
     private var taken: Set<UIPress> = []
 
@@ -260,20 +303,31 @@ final class ComposerTextView: UITextView {
     }
 
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
-        if action == #selector(paste(_:)), onPasteAttachments != nil, ComposerPaste.hasAttachments(.general) {
+        if action == #selector(paste(_:)), onPasteAttachments != nil, ComposerPaste.hasAttachments(pasteboard) {
             return isEditable
         }
         return super.canPerformAction(action, withSender: sender)
     }
 
+    /// A file or a picture is read here, its one representation, and made
+    /// an attachment off the main thread; words paste as in any text view.
     override func paste(_ sender: Any?) {
-        if let onPasteAttachments, ComposerPaste.hasAttachments(.general) {
-            let attachments = ComposerPaste.attachments(from: .general)
+        guard let onPasteAttachments, ComposerPaste.hasAttachments(pasteboard) else {
+            super.paste(sender)
+            return
+        }
+        let pasted = ComposerPaste.pasted(from: pasteboard)
+        guard !pasted.isEmpty else {
+            super.paste(sender)
+            return
+        }
+        Task { @MainActor in
+            let attachments = await Task.detached(priority: .userInitiated) {
+                ComposerPaste.attachments(from: pasted)
+            }.value
             if !attachments.isEmpty {
                 onPasteAttachments(attachments)
-                return
             }
         }
-        super.paste(sender)
     }
 }

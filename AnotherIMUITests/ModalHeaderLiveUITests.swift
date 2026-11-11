@@ -5,7 +5,7 @@ import XCTest
 /// scrolled, where the bar takes the contact's picture and name; on an iPad, the page in the wide
 /// window's info panel beside the chat (landscape) and laid over it as a
 /// drawer (portrait). Screenshots go to MODAL_SHOTS_DIR, named after
-/// MODAL_SHOTS_TAG. Runs only with ANOTHERIM_LIVE_MODAL=1, signed in as the
+/// MODAL_SHOTS_TAG, in the app appearance MODAL_APPEARANCE (light, dark). Runs only with ANOTHERIM_LIVE_MODAL=1, signed in as the
 /// account the live scroll test registered (`ScrollEngineLiveUITests`).
 @MainActor
 final class ModalHeaderLiveUITests: XCTestCase {
@@ -22,6 +22,9 @@ final class ModalHeaderLiveUITests: XCTestCase {
         let isPad = UIDevice.current.userInterfaceIdiom == .pad
         XCUIDevice.shared.orientation = isPad ? .landscapeLeft : .portrait
         let app = XCUIApplication()
+        // The app's own appearance setting outranks the simulator's.
+        let appearance = ProcessInfo.processInfo.environment["MODAL_APPEARANCE"].map { ["-AppAppearance", $0] } ?? []
+        app.launchArguments = appearance
         app.launch()
         try UIFlow.passPinScreen(app)
         signIn(app)
@@ -45,7 +48,7 @@ final class ModalHeaderLiveUITests: XCTestCase {
             // At a large type size the page is long enough to scroll its
             // picture and name away, and the bar takes them.
             app.terminate()
-            app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
+            app.launchArguments = appearance + ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
             app.launch()
             try UIFlow.passPinScreen(app)
             XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 60))

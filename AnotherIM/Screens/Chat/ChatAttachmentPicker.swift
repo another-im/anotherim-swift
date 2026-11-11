@@ -9,9 +9,9 @@ import UniformTypeIdentifiers
 /// The composer's attachment sheet: the photo library in a grid with a live
 /// camera tile, a Files picker behind the segmented control, and an optional
 /// caption. Everything it hands back is a `PickedAttachment` pointing at the
-/// app's own temporary copy, so the chat can pass it straight to
-/// `AttachmentService` (two or more pictures and clips as one album, other
-/// files one by one; the caption attached either way).
+/// app's own temporary copy. The composer puts what it hands back in its
+/// tray (ComposerTray.swift), to go with the next Send, the field's words
+/// the caption; the sheet's own caption is for other callers.
 struct ChatAttachmentPicker: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase

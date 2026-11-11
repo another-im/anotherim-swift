@@ -8,9 +8,11 @@ import UIKit
 /// (ChatForwardPicker.swift: Send sends the words, then the forward,
 /// with nothing typed too), the edit mode, and the OMEMO
 /// padlock (F2: drawn once the state is known, tap toggles, a long press
-/// opens the keys), the mic while the field is empty (VoiceRecorder.swift),
-/// the sticker picker (StickerPickerView.swift), and Send's menu: without
-/// sound, or scheduled (ScheduleMessageSheet.swift).
+/// opens the keys), the tray of files waiting for Send (ComposerTray.swift:
+/// a pick or a paste lands there, the words go as their caption), the mic
+/// while there is nothing to send (VoiceRecorder.swift), the sticker
+/// picker (StickerPickerView.swift), and Send's menu: without sound, or
+/// scheduled (ScheduleMessageSheet.swift).
 struct ChatScreenInputBox: View {
     @Environment(\.isWideWindow) private var isWideWindow
     /// Whether the composer has the keyboard, in either field.
@@ -21,7 +23,10 @@ struct ChatScreenInputBox: View {
     let canAttach: Bool
     let allowsFileAttachments: Bool
     let autofocusAllowed: Bool
+    /// The most files the tray holds.
     let attachmentLimit: Int
+    /// The files picked or pasted, sent with the next Send.
+    @ObservedObject var tray: ComposerTray
     let editingMessage: TackyMessage?
     let replyingToMessage: TackyMessage?
     /// The name the reply banner gives the quoted author ("You" for our own).
@@ -31,7 +36,6 @@ struct ChatScreenInputBox: View {
     let onOpenSecurity: @MainActor () -> Void
     let onCancelEditing: @MainActor () -> Void
     let onCancelReplying: @MainActor () -> Void
-    let onAddAttachments: @MainActor ([PickedAttachment]) async -> Void
     let onPickerError: @MainActor (any Error) -> Void
     let onEdit: @MainActor (TackyMessage, String) async -> Bool
     /// The words, the reply, and whether it goes without sound.
@@ -84,6 +88,9 @@ struct ChatScreenInputBox: View {
                 )
             }
             ComposerLinkPreviewChip(isEditing: editingMessage != nil)
+            if !tray.isEmpty {
+                ComposerTrayView(tray: tray)
+            }
             if let notice = recorder.notice {
                 Text(notice)
                     .font(SharedStyle.Fonts.body4)
@@ -108,8 +115,10 @@ struct ChatScreenInputBox: View {
             ChatAttachmentPicker(
                 selection: $selectedAttachments,
                 selectionLimit: attachmentLimit,
-                existingSelectionCount: 0,
+                existingSelectionCount: tray.items.count,
                 allowsFiles: allowsFileAttachments,
+                // The field is the caption, as in anotherim-js.
+                allowsCaption: false,
                 onError: onPickerError
             )
             .presentationDetents([.fraction(2.0 / 3.0), .large])
@@ -280,21 +289,17 @@ private extension ChatScreenInputBox {
         }
     }
 
-    /// A pasted picture or file goes to the chat as the picker's would.
+    /// A pasted picture or file goes into the tray as the picker's would;
+    /// the field keeps the keys, for the caption.
     func pasteAttachments(_ attachments: [PickedAttachment]) {
-        let allowed = attachments.filter { allowsFileAttachments || $0.mime.hasPrefix("image/") }
-        let picked = Array(allowed.prefix(attachmentLimit))
-        guard !picked.isEmpty else { return }
-        Task { @MainActor in
-            await onAddAttachments(picked)
-        }
+        tray.add(attachments, allowsFiles: allowsFileAttachments, limit: attachmentLimit)
     }
 
     var sendButton: some View {
         TextInputActionButton(
             iconName: editingMessage != nil
                 ? "checkmark"
-                : (hasContent || forwarding != nil ? "paperplane.fill" : "paperplane"),
+                : (hasContent || forwarding != nil || !tray.isEmpty ? "paperplane.fill" : "paperplane"),
             foregroundStyle: editingMessage != nil
                 ? (canSend ? SharedStyle.Colors.Avatar.fernInk : SharedStyle.Colors.Elements.inactive)
                 : (canSend ? SharedStyle.Colors.Elements.active : SharedStyle.Colors.Elements.inactive),
@@ -305,8 +310,10 @@ private extension ChatScreenInputBox {
         )
         .disabled(!canSend)
         .contextMenu {
-            // A long press: the same words, with no sound at the other end (urn:tacky:silent:0).
-            if editingMessage == nil, canSend {
+            // A long press: the same words, with no sound at the other end
+            // (urn:tacky:silent:0). Not with files queued: a file goes with
+            // a sound and now (AttachmentService).
+            if editingMessage == nil, canSend, tray.isEmpty {
                 Button(
                     String(localized: "Chat.send.silent", defaultValue: "Send without sound"),
                     systemImage: "bell.slash"
@@ -354,7 +361,7 @@ private extension ChatScreenInputBox {
     var showsMic: Bool {
         guard voiceNotes != nil else { return false }
         if recorder.isRecording { return true }
-        return editingMessage == nil && replyingToMessage == nil && forwarding == nil && !hasContent && canAttach && !isSending
+        return editingMessage == nil && replyingToMessage == nil && forwarding == nil && !hasContent && tray.isEmpty && canAttach && !isSending
     }
 
     /// Read on the next turn, once the change is made (`objectWillChange`
@@ -421,13 +428,15 @@ private extension ChatScreenInputBox {
         !trimmedText.isEmpty
     }
 
-    /// A caption may be emptied: that removes it.
+    /// A caption may be emptied: that removes it. Files in the tray send
+    /// with an empty field, but never with an edit (ComposerTray.canSend).
     var canSend: Bool {
         guard isEnabled, !isSending else { return false }
         if let editingMessage, editingMessage.isCaptioned {
             return trimmedText != editingMessage.body
         }
-        return hasContent || (editingMessage == nil && forwarding != nil)
+        let editing = editingMessage != nil
+        return ComposerTray.canSend(words: trimmedText, trayCount: tray.items.count, editing: editing) || (!editing && forwarding != nil)
     }
 
     var canOpenAttachmentPicker: Bool {
@@ -437,6 +446,7 @@ private extension ChatScreenInputBox {
             && !isSending
             && canAttach
             && isEnabled
+            && tray.items.count < attachmentLimit
     }
 
     func openAttachmentPicker() {
@@ -445,13 +455,11 @@ private extension ChatScreenInputBox {
         showsAttachmentPicker = true
     }
 
+    /// What the picker handed back goes into the tray, not out.
     func commitAttachmentSelection() {
         let selected = selectedAttachments
         selectedAttachments = []
-        guard !selected.isEmpty else { return }
-        Task { @MainActor in
-            await onAddAttachments(selected)
-        }
+        tray.add(selected, allowsFiles: allowsFileAttachments, limit: attachmentLimit)
     }
 
     func sendMessage(silent: Bool = false, at: Int64? = nil) {

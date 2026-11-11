@@ -432,6 +432,7 @@ private extension ChatScreen {
                         allowsFileAttachments: env.attachmentSettings.accessFromFiles,
                         autofocusAllowed: env.interfaceSettings.chatAutofocus,
                         attachmentLimit: 8,
+                        tray: viewModel.tray,
                         editingMessage: editingMessage,
                         replyingToMessage: replyingToMessage,
                         replyAuthorName: { message in
@@ -445,12 +446,14 @@ private extension ChatScreen {
                         onCancelReplying: {
                             replyingToMessage = nil
                         },
-                        onAddAttachments: viewModel.sendAttachments,
                         onPickerError: viewModel.reportAttachmentPickerError,
                         onEdit: viewModel.edit,
                         onSend: { text, replyTo, silent in
                             if viewModel.pendingForward != nil {
                                 return await viewModel.sendPendingForward(comment: text, silent: silent)
+                            }
+                            if !viewModel.tray.isEmpty {
+                                return await viewModel.sendTray(text, replyTo: replyTo)
                             }
                             return await viewModel.sendMessage(text, replyTo: replyTo, silent: silent)
                         },

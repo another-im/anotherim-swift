@@ -426,7 +426,7 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
         finishUpload(key, removeFile: true)
     }
 
-    /// Several pictures and clips as one album (`message send_album`), the
+    /// Several files as one album (`message send_album`), the
     /// caption with them. Each is uploaded first, one at a time; what
     /// uploaded goes out (one file as a plain share) with the caption, and
     /// a failed one stays a `PendingUpload` whose retry sends it on its own

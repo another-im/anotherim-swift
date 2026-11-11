@@ -129,6 +129,7 @@ struct PickedAttachment: Identifiable, Equatable, Sendable {
     let temporary: Bool
 
     init(
+        id: String = UUID().uuidString.lowercased(),
         source: Source,
         name: String,
         mime: String,
@@ -137,7 +138,7 @@ struct PickedAttachment: Identifiable, Equatable, Sendable {
         voiceDurationMilliseconds: Int64? = nil,
         temporary: Bool = false
     ) {
-        id = UUID().uuidString.lowercased()
+        self.id = id
         self.source = source
         self.name = name
         self.mime = mime

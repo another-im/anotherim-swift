@@ -2,10 +2,12 @@ import UIKit
 import XCTest
 
 /// A picture pasted into the composer with Cmd-V, on the live server, on an
-/// iPad (the composer the Mac has, ChatComposerField): the composer keeps
-/// the keys -- it takes typing at once, and again once the upload's row has
-/// come and gone (the Mac, 2026-11-11: after a pasted screenshot nothing
-/// could be typed or pasted). The account and the chat of
+/// iPad (the composer the Mac has, ChatComposerField): it waits in the tray
+/// over the field (ComposerTray.swift) and the composer keeps the keys --
+/// it takes typing at once, Return sends the picture with the words as its
+/// caption, and it takes typing again once the upload's row has come and
+/// gone (the Mac, 2026-11-11: after a pasted screenshot nothing could be
+/// typed or pasted). The account and the chat of
 /// ScrollEngineLiveUITests; the picture is sent to its sender, a test
 /// account. Runs only with ANOTHERIM_LIVE_PASTE=1.
 @MainActor
@@ -53,10 +55,13 @@ final class ComposerPasteLiveUITests: XCTestCase {
         sleep(2)
         attachScreenshot(app, "pasted")
         print("PASTE: focus after the paste \(composer.value(forKey: "hasKeyboardFocus") ?? "?")")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Remove Pasted image")).firstMatch.exists, "in the tray")
         app.typeText("a")
         XCTAssertTrue(holds(composer, "xa", timeout: 5), "typed after the paste")
 
-        // The upload's row over the composer, then gone once the share is sent.
+        // Return sends the tray, the words its caption; the upload's row
+        // over the composer, then gone once the share is sent.
+        app.typeText("\n")
         let upload = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Pasted image")).firstMatch
         print("PASTE: upload row \(upload.waitForExistence(timeout: 10))")
         attachScreenshot(app, "uploading")
@@ -65,13 +70,13 @@ final class ComposerPasteLiveUITests: XCTestCase {
         attachScreenshot(app, "uploaded")
         print("PASTE: focus after the upload \(composer.value(forKey: "hasKeyboardFocus") ?? "?")")
         app.typeText("b")
-        XCTAssertTrue(holds(composer, "xab", timeout: 5), "typed after the upload")
+        XCTAssertTrue(holds(composer, "b", timeout: 5), "typed after the upload")
 
         // A second paste, of words this time, still lands.
         UIPasteboard.general.string = "c"
         app.typeKey("v", modifierFlags: .command)
-        // Smart paste puts spaces around a pasted word: "xab c".
-        XCTAssertTrue(holds(composer, "xab c", timeout: 5), "words pasted after the picture")
+        // Smart paste puts spaces around a pasted word: "b c".
+        XCTAssertTrue(holds(composer, "b c", timeout: 5), "words pasted after the picture")
         attachScreenshot(app, "typed")
     }
 

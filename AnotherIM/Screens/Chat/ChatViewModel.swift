@@ -79,6 +79,8 @@ final class ChatViewModel: ObservableObject {
     /// Messages from another chat forwarded here, over the composer for a
     /// comment until Send or the cross (ChatForwardPicker.swift).
     @Published var pendingForward: ChatPendingForward?
+    /// The files waiting over the composer for Send (ComposerTray.swift), kept with the chat.
+    let tray: ComposerTray
     /// The composer's words; edited through `setDraftText` so the draft rule hears it.
     /// Every new draft, typed or put there, reaches the link chip.
     @Published private(set) var draftText = "" {
@@ -211,6 +213,7 @@ final class ChatViewModel: ObservableObject {
         pins = ChatPinsModel(owner: owner, chatJID: chatJID)
         readers = isGroupChat ? ChatReadersModel(owner: owner, chatJID: chatJID) : nil
         schedule = ChatSchedule(owner: owner, chat: chatJID, api: { try? appEnv.api() })
+        tray = appEnv.composerTrays.tray(account: owner, chat: chatJID)
         peerPresence = ChatPeerPresence(acc: owner.rawValue, jid: peer.rawValue, isSelf: !isGroupChat && (peer == owner || entry?.selfChat == true), entry: entry)
         self.entry = entry
         initialDisplayName = displayName
@@ -1310,18 +1313,48 @@ final class ChatViewModel: ObservableObject {
         try await appEnv.api().messageRevisions(owner.rawValue, chat: chatJID, timestamp: message.timestamp)
     }
 
-    /// A picked file goes straight to the attachment service, which uploads
-    /// and sends it with its caption (the row arrives as `message New`); two
-    /// or more pictures and clips go as one album. To `chatJID`, as text
-    /// goes: a room's bare JID would be a 1:1 chat with the room (BUG_86).
-    func sendAttachments(_ picked: [PickedAttachment]) async {
+    /// Send with files in the tray: they and the words go as
+    /// `ComposerTray.outgoing` pairs them -- an album or a file, the words
+    /// its caption, or a reply of their own -- and only now are they
+    /// uploaded. The composer does not wait for the upload: its progress
+    /// is the chat's `pendingUploads`.
+    func sendTray(_ text: String, replyTo: TackyMessage? = nil) async -> Bool {
+        guard !tray.isEmpty else { return await sendMessage(text, replyTo: replyTo) }
+        // Refused as `sendMessage` refuses words, the tray kept for later.
+        guard canSend else {
+            lastError = isBlocked ? String(localized: "Chat.Error.blocked") : String(localized: .omemoSyncSetupFailed)
+            return false
+        }
+        if let room, !room.canSend {
+            lastError = String(localized: "Rooms.send.notAllowed", defaultValue: "You cannot write in this group right now.")
+            return false
+        }
+        let outgoing = ComposerTray.outgoing(words: text, items: tray.take(), replying: replyTo != nil)
+        if let words = outgoing.words {
+            _ = await sendMessage(words, replyTo: replyTo)
+        } else {
+            draftText = ""
+            draftSync.onSent(acc: owner.rawValue, jid: chatJID)
+        }
+        Task { [weak self] in
+            await self?.sendAttachments(outgoing.files, albumCaption: outgoing.caption)
+        }
+        return true
+    }
+
+    /// The files to the attachment service, which uploads and sends them
+    /// (the row arrives as `message New`): two or more as one album with
+    /// `albumCaption` under them, as anotherim-js sends a tray of two or
+    /// more; one with its own caption. To `chatJID`, as text goes: a room's
+    /// bare JID would be a 1:1 chat with the room (BUG_86).
+    func sendAttachments(_ picked: [PickedAttachment], albumCaption: String? = nil) async {
         guard !picked.isEmpty else { return }
         guard let service = try? appEnv.attachmentService() else {
             lastError = XMPPError.notRunning.message
             return
         }
-        if picked.count > 1, picked.allSatisfy({ ($0.isImage || $0.isVideo) && !$0.isVoiceNote }) {
-            let caption = picked.lazy.compactMap(\.caption).first { !$0.isEmpty }
+        if picked.count > 1, !picked.contains(where: \.isVoiceNote) {
+            let caption = albumCaption ?? picked.lazy.compactMap(\.caption).first { !$0.isEmpty }
             do {
                 try await service.sendAlbum(picked, caption: caption, account: owner, chat: chatJID)
             } catch is CancellationError {

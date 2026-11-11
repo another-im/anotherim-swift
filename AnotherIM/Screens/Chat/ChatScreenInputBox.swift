@@ -6,13 +6,13 @@ import UIKit
 /// view model, so a draft from another device can land in it), the
 /// attachment picker, the reply banner, a forward waiting for a comment
 /// (ChatForwardPicker.swift: Send sends the words, then the forward,
-/// with nothing typed too), the edit mode, and the OMEMO
-/// padlock (F2: drawn once the state is known, tap toggles, a long press
-/// opens the keys), the tray of files waiting for Send (ComposerTray.swift:
-/// a pick or a paste lands there, the words go as their caption), the mic
-/// while there is nothing to send (VoiceRecorder.swift), the sticker
-/// picker (StickerPickerView.swift), and Send's menu: without sound, or
-/// scheduled (ScheduleMessageSheet.swift).
+/// with nothing typed too), the edit mode (the OMEMO padlock is the
+/// header's alone: the user, 2026-11-12, "omemo lock icon duplicated:
+/// remove from input bar"), the tray of files waiting for Send
+/// (ComposerTray.swift: a pick or a paste lands there, the words go as
+/// their caption), the mic while there is nothing to send
+/// (VoiceRecorder.swift), the sticker picker (StickerPickerView.swift),
+/// and Send's menu: without sound, or scheduled (ScheduleMessageSheet.swift).
 struct ChatScreenInputBox: View {
     @Environment(\.isWideWindow) private var isWideWindow
     /// Whether the composer has the keyboard, in either field.
@@ -31,9 +31,6 @@ struct ChatScreenInputBox: View {
     let replyingToMessage: TackyMessage?
     /// The name the reply banner gives the quoted author ("You" for our own).
     let replyAuthorName: (TackyMessage) -> String
-    /// `nil` hides the padlock (not a 1:1, or not known yet).
-    let encryptionEnabled: Bool?
-    let onOpenSecurity: @MainActor () -> Void
     let onCancelEditing: @MainActor () -> Void
     let onCancelReplying: @MainActor () -> Void
     let onPickerError: @MainActor (any Error) -> Void
@@ -218,10 +215,6 @@ private extension ChatScreenInputBox {
                 stickerButton(stickers)
             }
 
-            if encryptionEnabled == false, editingMessage == nil {
-                plaintextWarning
-            }
-
             if showsMic {
                 VoiceRecordButton(recorder: recorder, isEnabled: isEnabled)
             } else {
@@ -381,21 +374,6 @@ private extension ChatScreenInputBox {
                 await voiceNotes.send(url, milliseconds)
             }
         }
-    }
-
-    /// The chat goes unencrypted: an open lock, which opens the keys page
-    /// (where encryption is turned back on). The composer no longer toggles
-    /// encryption itself -- a stray tap turned it off (the user, 2026-11-10);
-    /// an encrypted chat shows nothing here.
-    var plaintextWarning: some View {
-        TextInputActionButton(
-            iconName: "lock.open",
-            foregroundStyle: SharedStyle.Colors.Status.orange,
-            backgroundStyle: nil,
-            action: onOpenSecurity
-        )
-        .disabled(!isEnabled)
-        .accessibilityLabel(String(localized: .omemoPolicyDisabledThis))
     }
 
     func autofocusIfNeeded() {

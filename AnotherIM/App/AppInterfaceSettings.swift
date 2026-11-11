@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import UIKit
 
 enum AppAppearance: String, CaseIterable, Identifiable {
     case system
@@ -42,9 +43,13 @@ struct AppInterfaceSettings: Equatable {
 
     static func load(from defaults: UserDefaults = .standard) -> AppInterfaceSettings {
         AppInterfaceSettings(
+            // On by default where a hardware keyboard is the rule (the Mac,
+            // an iPad), as a desktop messenger's field takes the keys when a
+            // chat opens (the user, 2026-11-12); off on the iPhone, where it
+            // would pop the keyboard over the chat.
             chatAutofocus: AppSettingsDefaults.value(
                 forKey: Keys.chatAutofocus,
-                defaultValue: false,
+                defaultValue: UIDevice.current.userInterfaceIdiom != .phone,
                 defaults: defaults
             )
         )

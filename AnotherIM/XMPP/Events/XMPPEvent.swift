@@ -68,6 +68,8 @@ enum XMPPEventKind: Equatable, Sendable {
     case messageRetracted(jid: String, timestamp: Int64, moderatedBy: String, reason: String)
     /// The chat's read point moved (from this or another device).
     case messageOwnRead(jid: String, timestamp: Int64)
+    /// `message Readers`: one reader of a room read further (ChatReaders.swift).
+    case messageReaders(TackyTypes.MessageReadersEvent)
     /// The chat's newest timestamp; rejoin the live tail when reached.
     case messageTail(jid: String, timestamp: Int64)
     /// A row leaves the chat with no tombstone: a day's unreadable run moved
@@ -290,6 +292,7 @@ struct XMPPEvent: Equatable, Sendable {
             )
 
         case ("message", "OwnRead"): return .messageOwnRead(jid: jid, timestamp: args["timestamp"].int64Value)
+        case ("message", "Readers"): return event.decode(TackyTypes.MessageReadersEvent.self).map(XMPPEventKind.messageReaders) ?? .other
         case ("message", "Tail"): return .messageTail(jid: jid, timestamp: args["timestamp"].int64Value)
 
         // A disappearing message's end, the app keeping no history of it

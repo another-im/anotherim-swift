@@ -81,6 +81,8 @@ struct ChatMessageContainerItem: Equatable, Sendable {
         /// The newest of our rows the other side has read, which wears the
         /// chat's one eye (`ChatRowMarks`, message-row.ts `readHere`).
         var isReadHere = false
+        /// Who in a room read the eye's row, the count after it (ChatReaders.swift).
+        var readBy: ChatReadBy = .none
     }
 
     let message: TackyMessage

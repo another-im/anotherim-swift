@@ -406,7 +406,7 @@ private extension ChatScreenViewMessage {
             }
 
             if container.config.isReadHere {
-                ChatReadEye(color: metaTint)
+                ChatReadEye(color: metaTint, readBy: container.config.readBy)
             }
 
             if message.isEncrypted && !message.retracted {

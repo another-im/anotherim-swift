@@ -726,6 +726,12 @@ extension TackyAPI {
         try await backend.call(TackyWire.Message.ownRead(acc: acc, chat: chat)).timestamp ?? 0
     }
 
+    /// Who read a room, each occupant's newest XEP-0333 displayed marker,
+    /// newest read first; empty for a 1:1 chat (ChatReaders.swift).
+    func messageReaders(_ acc: String, chat: String) async throws -> [TackyTypes.MessageReader] {
+        try await backend.call(TackyWire.Message.readers(acc: acc, chat: chat))
+    }
+
     /// The XEP-0333 `displayed` marker to the peer in a 1:1 (and the XEP-0490
     /// read point for our other devices); in a room only the XEP-0490 read point.
     func messageMarkDisplayed(_ acc: String, chat: String, timestamp: Int64) async {

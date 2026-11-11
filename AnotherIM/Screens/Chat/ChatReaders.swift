@@ -1,0 +1,215 @@
+import Foundation
+
+/// How many read the row the eye is on, and who, by name, newest read
+/// first (anotherim-js chat-view.ts `#readBy`): the count after the eye,
+/// the names in its menu. Empty draws the eye alone: a 1:1 chat, whose one
+/// reader is the row's own `remote_status`, or a room whose readers are
+/// not read yet.
+struct ChatReadBy: Equatable, Sendable {
+    let names: [String]
+
+    static let none = ChatReadBy(names: [])
+
+    var count: Int { names.count }
+    /// "Read by 10 people".
+    var title: String {
+        String(localized: "Chat.message.readBy", defaultValue: "Read by \(count) people")
+    }
+}
+
+/// One reader of a room as the eye shows them: their name worked out once,
+/// when they came, so marking the rows walks no room state.
+struct ChatRoomReader: Equatable, Sendable {
+    /// libtacky's key, stable across nick changes (`MessageReader.reader`).
+    let reader: String
+    let name: String
+    /// The stamp of the newest message they read: every one at or before it is read.
+    let timestamp: Int64
+}
+
+/// Who read the open room (anotherim-js state/readers.ts; the user,
+/// 2026-10-29: "(eye) 1 which means "1 person read it". in public chats we
+/// can have "10 persons read it". just (eye) 10"). libtacky keeps each
+/// occupant's newest XEP-0333 displayed marker as their read point
+/// (`message readers`) and tells each move as `message <Readers>`; a reader
+/// of a later message read every one before it. The list is read once as
+/// the room opens and kept current by the event: no row asks for its own.
+/// A reconnect and a cleared history read it again, for what came meanwhile.
+@MainActor
+final class ChatReadersModel: ObservableObject {
+    /// The room's readers, newest read first; `nil` until read.
+    @Published private(set) var readers: [ChatRoomReader]?
+
+    let owner: BareJID
+    /// The room's `room@service?join`, as every `message` frame names it.
+    let chatJID: String
+    /// A reader's name: the nick they marked under, else what the room
+    /// knows of their real JID, else the JID, else libtacky's key.
+    var name: (TackyTypes.MessageReader) -> String = ChatReadersModel.plainName
+
+    private var api: TackyAPI?
+    private var eventsTask: Task<Void, Never>?
+    /// Counts the stops: a start a stop overtook lets its subscription go.
+    private var stops = 0
+    /// A read of the list is out; `true` once another is wanted after it.
+    private var refreshing: Bool?
+    /// Moves told while the list was being read, laid over its answer.
+    private var pending: [TackyTypes.MessageReader] = []
+
+    init(owner: BareJID, chatJID: String) {
+        self.owner = owner
+        self.chatJID = chatJID
+    }
+
+    deinit {
+        eventsTask?.cancel()
+    }
+
+    // MARK: - Lifecycle
+
+    func start(api: TackyAPI, runtime: XMPPRuntime?) async {
+        self.api = api
+        if eventsTask == nil, let runtime {
+            let owner = owner
+            let chatJID = chatJID
+            let stopped = stops
+            let events = await runtime.events { ChatReadersModel.wants($0, owner: owner, chatJID: chatJID) }
+            let task = Task { [weak self] in
+                for await event in events {
+                    guard !Task.isCancelled else { return }
+                    self?.handle(event.kind)
+                }
+            }
+            if stopped != stops || eventsTask != nil {
+                task.cancel()
+            } else {
+                eventsTask = task
+            }
+        }
+        // Read again on every open: the moves while it was closed went untold.
+        refresh()
+    }
+
+    func stop() {
+        stops += 1
+        eventsTask?.cancel()
+        eventsTask = nil
+    }
+
+    /// Read the list again, keeping the one held until the answer; one
+    /// read at a time, and one more after it when asked meanwhile.
+    func refresh() {
+        guard let api else { return }
+        if refreshing != nil {
+            refreshing = true
+            return
+        }
+        refreshing = false
+        pending = []
+        let acc = owner.rawValue
+        let jid = chatJID
+        Task { [weak self] in
+            let list = try? await api.messageReaders(acc, chat: jid)
+            guard let self else { return }
+            if let list { set(list) }
+            let again = refreshing == true
+            refreshing = nil
+            if again { refresh() }
+        }
+    }
+
+    /// An answer of `message readers`, with the moves told while it was out.
+    func set(_ list: [TackyTypes.MessageReader]) {
+        let rows = pending.reduce(list) { Self.merged($0, with: $1) }
+        pending = []
+        let shown = Self.sorted(rows.filter { !isOurs($0) }.map(resolve))
+        if shown != readers { readers = shown }
+    }
+
+    // MARK: - Events
+
+    nonisolated static func wants(_ event: XMPPEvent, owner: BareJID, chatJID: String) -> Bool {
+        guard event.account == owner else { return false }
+        switch event.kind {
+        case .connectionState(.ready):
+            return true
+
+        case .messageReaders(let moved):
+            return RoomAddress.sameChat(moved.jid ?? "", chatJID)
+
+        case .messageCleared(let jid):
+            return jid.isEmpty || RoomAddress.sameChat(jid, chatJID)
+
+        default:
+            return false
+        }
+    }
+
+    /// One event for this room (`wants` picked it).
+    func handle(_ kind: XMPPEventKind) {
+        switch kind {
+        case .messageReaders(let moved):
+            guard let reader = Self.reader(moved) else { return }
+            if refreshing != nil { pending.append(reader) }
+            guard var list = readers, !isOurs(reader) else { return }
+            let row = resolve(reader)
+            if let held = list.first(where: { $0.reader == row.reader }), held.timestamp > row.timestamp { return }
+            list.removeAll { $0.reader == row.reader }
+            list.append(row)
+            let shown = Self.sorted(list)
+            if shown != readers { readers = shown }
+
+        case .connectionState(.ready), .messageCleared:
+            refresh()
+
+        default:
+            break
+        }
+    }
+
+    // MARK: - The rules
+
+    /// The reader an event tells of; `nil` for one naming nobody.
+    nonisolated static func reader(_ moved: TackyTypes.MessageReadersEvent) -> TackyTypes.MessageReader? {
+        guard let key = moved.reader, !key.isEmpty else { return nil }
+        return TackyTypes.MessageReader(nick: moved.nick ?? "", reader: key, realJid: moved.realJid ?? "", timestamp: moved.timestamp ?? 0)
+    }
+
+    /// `list` with `moved` in its reader's place: one entry per reader, at
+    /// the further of the two read points (an answer may be newer than a
+    /// move told while it was out).
+    nonisolated static func merged(_ list: [TackyTypes.MessageReader], with moved: TackyTypes.MessageReader) -> [TackyTypes.MessageReader] {
+        if let held = list.first(where: { $0.reader == moved.reader }), held.timestamp > moved.timestamp { return list }
+        return [moved] + list.filter { $0.reader != moved.reader }
+    }
+
+    /// Newest read first, as libtacky answers; equal stamps by name, so
+    /// a redraw never shuffles them.
+    nonisolated static func sorted(_ list: [ChatRoomReader]) -> [ChatRoomReader] {
+        list.sorted { $0.timestamp != $1.timestamp ? $0.timestamp > $1.timestamp : $0.name < $1.name }
+    }
+
+    /// Who read the message at `timestamp`: every reader whose read point
+    /// is at or past it (state/readers.ts `readersOf`).
+    nonisolated static func readBy(_ list: [ChatRoomReader]?, timestamp: Int64) -> ChatReadBy {
+        guard let list, timestamp > 0 else { return .none }
+        return ChatReadBy(names: list.filter { $0.timestamp >= timestamp }.map(\.name))
+    }
+
+    /// The nick, else the real JID, else libtacky's key (chat-view.ts `#readBy`).
+    nonisolated static func plainName(_ reader: TackyTypes.MessageReader) -> String {
+        if !reader.nick.isEmpty { return reader.nick }
+        if !reader.realJid.isEmpty { return reader.realJid }
+        return reader.reader
+    }
+
+    /// libtacky counts none of our own markers; a marker from another of
+    /// our devices, should an older backend pass one, is no reader either.
+    private func isOurs(_ reader: TackyTypes.MessageReader) -> Bool {
+        !reader.realJid.isEmpty && reader.realJid.lowercased() == owner.rawValue
+    }
+
+    private func resolve(_ reader: TackyTypes.MessageReader) -> ChatRoomReader {
+        ChatRoomReader(reader: reader.reader, name: name(reader), timestamp: reader.timestamp)
+    }
+}

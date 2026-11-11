@@ -123,6 +123,29 @@
         }
       }
     },
+    "Chat.message.readBy" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Read by %lld person"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Read by %lld people"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "Chat.forward.count" : {
       "extractionState" : "manual",
       "localizations" : {

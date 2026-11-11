@@ -6279,62 +6279,95 @@
         }
       }
     },
-    "Chat.reactions.category.activities" : {
+    "Chat.reactions.add" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Activities & Objects"
+            "value" : "Add reaction"
           }
         }
       }
     },
-    "Chat.reactions.category.gestures" : {
+    "Chat.reactions.group.activities" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gestures & People"
+            "value" : "Activities"
           }
         }
       }
     },
-    "Chat.reactions.category.hearts" : {
+    "Chat.reactions.group.flags" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hearts"
+            "value" : "Flags"
           }
         }
       }
     },
-    "Chat.reactions.category.nature" : {
+    "Chat.reactions.group.food" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nature & Food"
+            "value" : "Food & drink"
           }
         }
       }
     },
-    "Chat.reactions.category.smileys" : {
+    "Chat.reactions.group.nature" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Smileys"
+            "value" : "Animals & nature"
           }
         }
       }
     },
-    "Chat.reactions.category.symbols" : {
+    "Chat.reactions.group.objects" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Objects"
+          }
+        }
+      }
+    },
+    "Chat.reactions.group.people" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "People & body"
+          }
+        }
+      }
+    },
+    "Chat.reactions.group.smileys" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Smileys & emotion"
+          }
+        }
+      }
+    },
+    "Chat.reactions.group.symbols" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -6345,13 +6378,79 @@
         }
       }
     },
-    "Chat.reactions.more" : {
+    "Chat.reactions.group.travel" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "More reactions"
+            "value" : "Travel & places"
+          }
+        }
+      }
+    },
+    "Chat.reactions.loadFailed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The emoji did not load."
+          }
+        }
+      }
+    },
+    "Chat.reactions.noMatch" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No emoji matches that."
+          }
+        }
+      }
+    },
+    "Chat.reactions.recent" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recently used"
+          }
+        }
+      }
+    },
+    "Chat.reactions.results" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search results"
+          }
+        }
+      }
+    },
+    "Chat.reactions.retry" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Try again"
+          }
+        }
+      }
+    },
+    "Chat.reactions.search" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search emoji"
           }
         }
       }
@@ -6363,6 +6462,83 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Reactions"
+          }
+        }
+      }
+    },
+    "Chat.reactions.tone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skin tone"
+          }
+        }
+      }
+    },
+    "Chat.reactions.tone.dark" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dark skin tone"
+          }
+        }
+      }
+    },
+    "Chat.reactions.tone.light" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Light skin tone"
+          }
+        }
+      }
+    },
+    "Chat.reactions.tone.medium" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Medium skin tone"
+          }
+        }
+      }
+    },
+    "Chat.reactions.tone.mediumDark" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Medium-dark skin tone"
+          }
+        }
+      }
+    },
+    "Chat.reactions.tone.mediumLight" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Medium-light skin tone"
+          }
+        }
+      }
+    },
+    "Chat.reactions.tone.none" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No skin tone"
           }
         }
       }

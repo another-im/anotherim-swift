@@ -4,11 +4,12 @@ import UIKit
 
 /// The contact details page (porting guide D1), laid out after anotherim-js
 /// contact-info.ts: the picture, the name and the chat header's line; the
-/// tiles -- Message, Call, Video, Encryption and More; the facts (the
-/// address with copy and QR, what their vCard says, where they are
-/// online); a request to answer or make; one line about encryption and the
-/// chat's media. Their OMEMO keys are on the security sheet the Encryption
-/// tile and row open; the less used actions (rename, share, mute, clear
+/// tiles -- Message, Call, Video and More; the facts (the address with copy
+/// and QR, what their vCard says, where they are online); a request to
+/// answer or make; one line about encryption and the chat's media. Their
+/// OMEMO keys are on the page that line opens, pushed in the panel or the
+/// modal the contact's page is in (the user, 2026-11-12: the Encryption
+/// tile went, the line opening the same); the less used actions (rename, share, mute, clear
 /// history, stop sharing, block, remove) are under More.
 struct ContactInfoScreen: View {
     @Environment(\.router) private var router
@@ -204,7 +205,7 @@ private extension ContactInfoScreen {
         .listRowBackground(Color.clear)
     }
 
-    /// Five tiles share a phone's width, so their captions stop growing a little above the default size.
+    /// Four tiles share a phone's width, so their captions stop growing a little above the default size.
     var tiles: some View {
         HStack(spacing: SharedStyle.Spacing.halfBig) {
             Button(action: openChat) {
@@ -228,10 +229,6 @@ private extension ContactInfoScreen {
                 }
                 .buttonStyle(ContactActionTileStyle())
                 .disabled(!viewModel.canCall)
-            }
-
-            if let omemo = viewModel.omemo {
-                ContactEncryptionTile(model: omemo, action: showEncryption)
             }
 
             Menu {
@@ -454,13 +451,7 @@ private extension ContactInfoScreen {
     }
 
     func showEncryption() {
-        router.showScreen(.fullScreenCover) { _ in
-            ChatOMEMOSecuritySheet(
-                env: env,
-                owner: viewModel.owner,
-                peer: viewModel.peerJID
-            )
-        }
+        router.showEncryption(.contact(owner: viewModel.owner, peer: viewModel.peerJID), env: env, in: modal)
     }
 
     func showAttachments() {

@@ -1002,19 +1002,22 @@ private extension ChatScreen {
         }
     }
 
+    /// The OMEMO keys: in the wide window's info panel, over the chat's
+    /// info with Back to it; else pushed over the chat, Back to it.
     func showEncryptionDetails() {
+        let subject: EncryptionPageSubject
         if let room = viewModel.room {
-            router.showScreen(.push) { _ in RoomEncryptionScreen(room: room) }
+            subject = .room(room)
+        } else {
+            guard viewModel.supportsOMEMO else { return }
+            subject = .contact(owner: viewModel.owner, peer: viewModel.peer)
+        }
+        isInputFocused = false
+        if isChatPaneRoot, let chatPane {
+            chatPane.showEncryption()
             return
         }
-        guard viewModel.supportsOMEMO else { return }
-        router.showScreen(.fullScreenCover) { _ in
-            ChatOMEMOSecuritySheet(
-                env: env,
-                owner: viewModel.owner,
-                peer: viewModel.peer
-            )
-        }
+        router.showEncryption(subject, env: env, in: nil)
     }
 
     /// The gate's main button: Join, Try again, Verify… or Ask to write.

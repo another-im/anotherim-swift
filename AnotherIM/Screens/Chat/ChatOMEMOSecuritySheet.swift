@@ -1,7 +1,46 @@
 import SwiftfulRouting
 import SwiftUI
 
-/// The per-chat encryption sheet (porting guide §F1 and §F2): the switch
+/// Whose OMEMO keys a page shows: a contact's devices, or every member's
+/// of a group.
+enum EncryptionPageSubject {
+    case contact(owner: BareJID, peer: BareJID)
+    case room(RoomViewModel)
+}
+
+/// The keys page for `subject`, wherever it is opened.
+struct EncryptionPage: View {
+    let subject: EncryptionPageSubject
+    let env: AppEnvironment
+
+    var body: some View {
+        switch subject {
+        case let .contact(owner, peer):
+            ChatOMEMOSecuritySheet(env: env, owner: owner, peer: peer)
+
+        case let .room(room):
+            RoomEncryptionScreen(room: room)
+        }
+    }
+}
+
+extension AnyRouter {
+    /// The keys, as the next page of the container the opener is in, with
+    /// Back to it: pushed in the modal `modal` (the contact's page on a
+    /// phone's sheet, or in the window's modal), else on this router's
+    /// stack -- the wide window's info panel, or the chat's. Never a sheet
+    /// or a window of its own (the user, 2026-11-12).
+    @MainActor
+    func showEncryption(_ subject: EncryptionPageSubject, env: AppEnvironment, in modal: SharedModal?) {
+        if let modal {
+            showModal(in: modal) { EncryptionPage(subject: subject, env: env) }
+        } else {
+            showScreen(.push) { _ in EncryptionPage(subject: subject, env: env) }
+        }
+    }
+}
+
+/// The per-chat encryption page (porting guide §F1 and §F2): the switch
 /// that says whether messages to `peer` are encrypted, the peer's devices
 /// with a three-way trust picker each ("Set all" from two changeable
 /// devices, a compromised device locked and labelled), every fingerprint
@@ -12,9 +51,11 @@ import SwiftUI
 /// asks `omemo trust_list` / `is_enabled` / `blind_trust` / `own_fingerprint` /
 /// `device_id`, re-reads on `omemo TrustList`, `TrustChanged`,
 /// `FingerprintChanged` and on the account becoming `ready`, and has the
-/// backend repeat its state (`omemo pull`) when the sheet attaches.
+/// backend repeat its state (`omemo pull`) when the page attaches.
+///
+/// Opened through `AnyRouter.showEncryption(_:in:)`, the next page of
+/// whatever the contact's page or the chat is in.
 struct ChatOMEMOSecuritySheet: View {
-    @Environment(\.router) private var router
     @StateObject private var model: OMEMODevicesModel
 
     init(env: AppEnvironment, owner: BareJID, peer: BareJID) {
@@ -28,18 +69,7 @@ struct ChatOMEMOSecuritySheet: View {
             thisDeviceSection
         }
         .background(SharedStyle.Colors.Background.light)
-        .sharedTopBar(
-            title: String(localized: .omemoSecurityTitle),
-            subtitle: model.peer.rawValue,
-            leading: {
-                SharedTopBarButton(
-                    image: Image(systemName: "xmark"),
-                    action: {
-                        router.dismissScreen()
-                    }
-                )
-            }
-        )
+        .sharedPageBar(title: String(localized: .omemoSecurityTitle), subtitle: model.peer.rawValue)
         .task {
             await model.attach()
         }

@@ -116,27 +116,11 @@ struct ContactActionTileStyle: ButtonStyle {
     }
 }
 
-/// The Encryption tile: a closed padlock while messages to them are
-/// encrypted, an open one while not (the web's `off` tile).
-struct ContactEncryptionTile: View {
-    @ObservedObject var model: OMEMODevicesModel
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            ContactActionTileLabel(
-                systemImage: model.isEnabled == false ? "lock.open" : "lock.fill",
-                title: String(localized: .contactInfoEncryptionSection)
-            )
-        }
-        .buttonStyle(ContactActionTileStyle())
-    }
-}
-
 // MARK: - Rows
 
 /// The one line about OMEMO on the page ("Encrypted · 3 devices, 1 not
-/// verified"); the keys themselves are on the security sheet it opens.
+/// verified"); the keys themselves are on the page it opens, the only way
+/// to them from here (the Encryption tile went, 2026-11-12).
 struct ContactEncryptionRow: View {
     @ObservedObject var model: OMEMODevicesModel
     let action: () -> Void

@@ -40,6 +40,8 @@ enum AppAppearance: String, CaseIterable, Identifiable {
 
 struct AppInterfaceSettings: Equatable {
     var chatAutofocus: Bool
+    /// The text size, a step of `TextScale.steps` over the platform's own.
+    var textSize: Double
 
     static func load(from defaults: UserDefaults = .standard) -> AppInterfaceSettings {
         AppInterfaceSettings(
@@ -51,12 +53,14 @@ struct AppInterfaceSettings: Equatable {
                 forKey: Keys.chatAutofocus,
                 defaultValue: UIDevice.current.userInterfaceIdiom != .phone,
                 defaults: defaults
-            )
+            ),
+            textSize: TextScale.stored(in: defaults)
         )
     }
 
     func save(to defaults: UserDefaults = .standard) {
         defaults.set(chatAutofocus, forKey: Keys.chatAutofocus)
+        defaults.set(textSize, forKey: TextScale.defaultsKey)
     }
 }
 

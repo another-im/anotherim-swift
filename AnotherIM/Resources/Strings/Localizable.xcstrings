@@ -10678,6 +10678,50 @@
         }
       }
     },
+    "Preferences.Interface.textSize.default" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Default"
+          }
+        }
+      }
+    },
+    "Preferences.Interface.textSize.footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The size of the text across the app. The default follows the system's text size."
+          }
+        }
+      }
+    },
+    "Preferences.Interface.textSize.header" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text Size"
+          }
+        }
+      }
+    },
+    "Preferences.Interface.textSize.preview" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hi! This is how your messages and chats will read."
+          }
+        }
+      }
+    },
     "Presence.clearStatus" : {
       "extractionState" : "manual",
       "localizations" : {

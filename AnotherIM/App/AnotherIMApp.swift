@@ -20,6 +20,7 @@ struct AnotherIMApp: App {
                 .environmentObject(appDelegate.env.avatars)
                 .preferredColorScheme(appearance.colorScheme)
                 .modifier(MacIdiomControls())
+                .modifier(TextScaleBody())
                 .onChange(of: scenePhase) { _, phase in
                     Task {
                         await appDelegate.env.handleScenePhase(phase)

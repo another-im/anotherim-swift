@@ -56,11 +56,13 @@ struct SharedAvatarView: View {
     }
 
     var body: some View {
+        // With the reader's text size, so the text beside it keeps its measure.
+        let side = SharedStyle.Fonts.element(iconSize.size)
         switch iconType {
         case .charCircle(let jid):
             SharedLetterAvatarView(
                 jid: jid,
-                size: iconSize.size,
+                size: side,
                 letterSource: letterSource
             )
 
@@ -68,14 +70,14 @@ struct SharedAvatarView: View {
             image
                 .resizable()
                 .scaledToFill()
-                .frame(width: iconSize.size, height: iconSize.size)
+                .frame(width: side, height: side)
                 .clipShape(Circle())
                 .foregroundStyle(color)
 
         case .none:
             Rectangle()
                 .fill(Color.clear)
-                .frame(width: 0.1, height: iconSize.size)
+                .frame(width: 0.1, height: side)
         }
     }
 }

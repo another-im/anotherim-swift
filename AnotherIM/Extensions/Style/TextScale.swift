@@ -46,15 +46,15 @@ final class TextScale {
         self.step = step
         self.factor = factor
         fonts = SharedStyle.FontSet(factor: factor, followsDynamicType: Self.followsDynamicType)
-        if !Self.followsDynamicType {
-            // The Mac's system text size changed: its body size with it.
-            NotificationCenter.default.addObserver(
-                forName: UIContentSizeCategory.didChangeNotification,
-                object: nil,
-                queue: .main
-            ) { _ in
-                MainActor.assumeIsolated { TextScale.shared.redraw() }
-            }
+        // The system's text size changed: on the Mac its body size, and
+        // the sizes drawn once from Dynamic Type (the system body, the
+        // composer's) everywhere.
+        NotificationCenter.default.addObserver(
+            forName: UIContentSizeCategory.didChangeNotification,
+            object: nil,
+            queue: .main
+        ) { _ in
+            MainActor.assumeIsolated { TextScale.shared.redraw(force: true) }
         }
     }
 
@@ -73,9 +73,9 @@ final class TextScale {
         redraw()
     }
 
-    private func redraw() {
+    private func redraw(force: Bool = false) {
         let factor = Self.platformFactor * step
-        guard factor != self.factor else { return }
+        guard force || factor != self.factor else { return }
         self.factor = factor
         fonts = SharedStyle.FontSet(factor: factor, followsDynamicType: Self.followsDynamicType)
     }
@@ -93,9 +93,9 @@ final class TextScale {
     }
 
     /// The iPhone's body size, which the type scale was drawn beside.
-    static let phoneBodySize: CGFloat = 17
+    nonisolated static let phoneBodySize: CGFloat = 17
     /// The Mac's (NSFont.systemFontSize), for an iPad's wide window.
-    static let macBodySize: CGFloat = 13
+    nonisolated static let macBodySize: CGFloat = 13
 
     /// 1 on the iPhone; the Mac's proportion elsewhere: on the Mac the
     /// system's own body size (13pt unless its text size is changed) over
@@ -111,5 +111,14 @@ final class TextScale {
             return Double(macBodySize / phoneBodySize)
         }
         return 1
+    }
+}
+
+/// The app's root: a text with no font of its own is drawn in the system
+/// body at the text size (`SharedStyle.Fonts.systemBody`), as one drawn
+/// with a `SharedStyle.Fonts` font is.
+struct TextScaleBody: ViewModifier {
+    func body(content: Content) -> some View {
+        content.font(SharedStyle.Fonts.systemBody)
     }
 }

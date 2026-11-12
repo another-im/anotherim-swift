@@ -181,6 +181,10 @@ enum SharedStyle {
         static var sub1: Font { TextScale.shared.fonts.sub1 }
         static var sub2: Font { TextScale.shared.fonts.sub2 }
         static var icon: Font { TextScale.shared.fonts.icon }
+        /// The system's body (SF, not rounded) at the factor: what a
+        /// text with no font of its own is drawn in (`TextScaleBody`) --
+        /// the lists' and settings' rows, plain buttons and labels.
+        static var systemBody: Font { TextScale.shared.fonts.systemBody }
 
         /// A size drawn beside the text (a glyph's frame, an avatar):
         /// `value` at the default text size, scaled with the reader's step.
@@ -214,6 +218,7 @@ enum SharedStyle {
         let sub1: Font
         let sub2: Font
         let icon: Font
+        let systemBody: Font
         let body1UIFont: UIFont
 
         init(factor: Double, followsDynamicType: Bool) {
@@ -242,6 +247,12 @@ enum SharedStyle {
             sub1 = scaled(11, .regular, relativeTo: .caption2)
             sub2 = scaled(8, .regular, relativeTo: .caption2)
             icon = scaled(20, .regular, relativeTo: .title3)
+            if factor == 1, followsDynamicType {
+                systemBody = .body
+            } else {
+                let body = UIFont.systemFont(ofSize: TextScale.phoneBodySize * factor)
+                systemBody = Font(followsDynamicType ? UIFontMetrics(forTextStyle: .body).scaledFont(for: body) : body)
+            }
 
             let size = 18 * factor
             let system = UIFont.systemFont(ofSize: size)

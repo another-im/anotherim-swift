@@ -37,8 +37,14 @@ final class TextSizeLiveUITests: XCTestCase {
         sleep(2)
         shot(app, "list")
 
-        rows.firstMatch.tap()
+        // The name in the row: on a phone the row's first match is the
+        // list around it, which a tap does not open.
+        let name = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", peer)).firstMatch
         let identity = app.buttons["chat.header.info"]
+        for _ in 0 ..< 3 where !identity.exists {
+            (name.exists ? name : rows.firstMatch).tap()
+            _ = identity.waitForExistence(timeout: 10)
+        }
         XCTAssertTrue(identity.waitForExistence(timeout: 20), "the chat header")
         sleep(3)
         shot(app, "chat")
@@ -56,8 +62,13 @@ final class TextSizeLiveUITests: XCTestCase {
         sleep(2)
         shot(app, "info-back")
 
-        // The padlock, with the panel shut first: the keys come in it.
-        identity.tap()
+        // The padlock, with the panel (the modal, on a phone) shut first:
+        // the keys come in the panel, or pushed over the chat.
+        if isPad {
+            identity.tap()
+        } else {
+            goBack(app)
+        }
         sleep(1)
         let lock = app.buttons["chat.header.lock"]
         if lock.waitForExistence(timeout: 5) {
@@ -75,9 +86,10 @@ final class TextSizeLiveUITests: XCTestCase {
 
     /// Back where the page was pushed, else the cross of a sheet.
     private func goBack(_ app: XCUIApplication) {
+        // The topmost: a sheet's bar comes after the window's under it.
         for name in ["chevron.left", "Back", "xmark", "Close"] {
-            let button = app.buttons[name].firstMatch
-            if button.exists, button.isHittable {
+            let buttons = app.buttons.matching(identifier: name).allElementsBoundByIndex
+            if let button = buttons.reversed().first(where: { $0.exists && $0.isHittable }) {
                 button.tap()
                 return
             }

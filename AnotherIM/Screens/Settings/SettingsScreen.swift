@@ -142,6 +142,8 @@ private extension SettingsScreen {
                     }
                 )
 
+                muteAllRow
+
                 SharedListAttributedRow(
                     iconName: "apple.logo",
                     title: String(localized: .settingsGeneralIos),
@@ -300,6 +302,53 @@ private extension SettingsScreen {
             SignInScreen(model: SignInModel(env: env, context: .addAccount))
                 .environmentObject(env)
         }
+    }
+
+    /// Mute all: every chat's notice silent on this device, for the same
+    /// spans as one chat's Mute, or Unmute all while it holds.
+    var muteAllRow: some View {
+        Menu {
+            if env.isAllMuted {
+                Button(
+                    String(localized: "Settings.General.unmuteAll", defaultValue: "Unmute all chats"),
+                    systemImage: "bell"
+                ) {
+                    env.setMuteAll(nil)
+                }
+            } else {
+                ForEach(MuteChoice.all) { choice in
+                    Button(choice.title) {
+                        env.setMuteAll(choice)
+                    }
+                }
+            }
+        } label: {
+            SharedListAttributedRow(
+                leadingItem: { SharedSettingsItemSystemIcon(iconName: env.isAllMuted ? "bell.slash" : "bell") },
+                title: String(localized: "Settings.General.muteAll", defaultValue: "Mute all chats"),
+                trailingItem: {
+                    Text(muteAllStatus)
+                        .font(SharedStyle.Fonts.body2)
+                        .foregroundStyle(SharedStyle.Colors.Text.sub)
+                }
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("settings.muteAll")
+    }
+
+    /// Off, for ever, or until when: today's time alone, a later day's date too.
+    var muteAllStatus: String {
+        guard env.isAllMuted else {
+            return String(localized: "Settings.General.muteAll.off", defaultValue: "Off")
+        }
+        guard let until = env.allMutedUntil else {
+            return String(localized: "Chat.mute.forever", defaultValue: "Forever")
+        }
+        let time = Calendar.current.isDateInToday(until)
+            ? until.formatted(date: .omitted, time: .shortened)
+            : until.formatted(date: .abbreviated, time: .shortened)
+        return String(localized: "Settings.General.muteAll.until", defaultValue: "Until \(time)")
     }
 
     func openURL(_ value: String) {

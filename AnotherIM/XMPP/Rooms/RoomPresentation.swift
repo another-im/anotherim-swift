@@ -301,8 +301,18 @@ enum RoomPresentation {
         }
         return MemberSection.allCases.compactMap { section in
             guard let list = grouped[section], !list.isEmpty else { return nil }
-            return (section, list.sorted { $0.displayName.localizedCaseInsensitiveCompare($1.displayName) == .orderedAscending })
+            return (section, sortedByName(list))
         }
+    }
+
+    /// The rows by name, case and accents aside: each key worked out once,
+    /// not twice per comparison (a 500-occupant room's page sorted for
+    /// seconds); equal names by their rows' ids, so a redraw never
+    /// shuffles them.
+    static func sortedByName(_ rows: [MemberRow]) -> [MemberRow] {
+        rows.map { (key: $0.displayName.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil), row: $0) }
+            .sorted { $0.key != $1.key ? $0.key < $1.key : $0.row.id < $1.row.id }
+            .map(\.row)
     }
 
     static func section(of row: MemberRow) -> MemberSection {

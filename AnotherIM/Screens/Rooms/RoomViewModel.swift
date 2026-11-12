@@ -33,7 +33,7 @@ final class RoomViewModel: ObservableObject {
     /// reads. Published by hand (`set`): a burst of other people's presences
     /// lands as one redraw, not one per presence (`publishWait`).
     private(set) var state: RoomState {
-        didSet { sectionsCache = [:] }
+        didSet { jidNames = nil }
     }
     /// Ticks while someone is typing, so a stale `composing` falls away.
     @Published private(set) var now = Date()
@@ -66,17 +66,26 @@ final class RoomViewModel: ObservableObject {
     private var buffered: [XMPPEvent]?
     /// How often a `composing` is checked for staleness.
     var typingTick: Duration = .seconds(5)
-    /// A held publish of `state` (`publishSoon`), and when the last one landed.
+    /// A held flush (`flushSoon`), and when the last one landed.
     private var publishTask: Task<Void, Never>?
     private var lastHeldPublish: ContinuousClock.Instant?
+    /// What the held flush does: draw `state`, and work out the authors'
+    /// real JIDs and the newcomers' colours.
+    private var holdsPublish = false
+    private var holdsAuthors = false
+    /// bare JID → nick for `displayName(ofJID:)`, worked out when first
+    /// asked after a change: the readers' names ask per marker.
+    private var jidNames: [String: String]?
     private struct SectionsKey: Hashable {
         let query: String
         let blocked: Set<String>
     }
 
     /// The member list's sections per query and block list, worked out
-    /// once per state: the members page, the card and the info page each
-    /// ask on every redraw (`memberSections(query:blocked:)`).
+    /// once per drawn state: the members page, the card and the info page
+    /// each ask on every redraw (`memberSections(query:blocked:)`). Cleared
+    /// when the state is drawn, not when it changes, so an authors' change
+    /// mid-burst redraws the page from the list it holds.
     private var sectionsCache: [SectionsKey: [RoomPresentation.MemberGroup]] = [:]
     /// How many times the sections were worked out rather than reused.
     private(set) var sectionBuilds = 0
@@ -231,14 +240,12 @@ final class RoomViewModel: ObservableObject {
         if let names = try? await api.authorGet(owner.rawValue, chat: chatJID) {
             authors.setNames(names)
         }
-        await refreshColors()
+        refreshRealJIDs()
+        await askColors()
     }
 
-    /// The real JIDs the room shows, and the colours of the nicks never
-    /// asked for; a failed ask is forgotten, so the next change asks again.
-    private func refreshColors() async {
-        let nicks = Set(state.occupants.keys).union(state.members?.compactMap(\.nick) ?? [])
-            .filter { !$0.isEmpty && authors.colors[$0] == nil && !colorsAsked.contains($0) }
+    /// The real JIDs the room shows, once per flush.
+    private func refreshRealJIDs() {
         var jids: [String: String] = [:]
         for occupant in state.occupants.values {
             if let jid = occupant.jid, !jid.isEmpty {
@@ -246,6 +253,13 @@ final class RoomViewModel: ObservableObject {
             }
         }
         authors.setRealJIDs(jids)
+    }
+
+    /// The colours of the nicks never asked for, in one ask; a failed ask
+    /// is forgotten, so the next change asks again.
+    private func askColors() async {
+        let nicks = Set(state.occupants.keys).union(state.members?.compactMap(\.nick) ?? [])
+            .filter { !$0.isEmpty && authors.colors[$0] == nil && !colorsAsked.contains($0) }
         guard !nicks.isEmpty, let api = environment.api() else { return }
         colorsAsked.formUnion(nicks)
         if let colors = try? await api.colorBatch(jids: [], nicks: Array(nicks)) {
@@ -336,7 +350,10 @@ final class RoomViewModel: ObservableObject {
         }
         switch event {
         case .presence, .nickChanged, .joined:
-            await refreshColors()
+            // With the burst, not awaited here: per presence it held the
+            // events and redrew every row and the members page.
+            holdsAuthors = true
+            flushSoon()
 
         default:
             break
@@ -344,18 +361,19 @@ final class RoomViewModel: ObservableObject {
     }
 
     /// Take the next state. `held`: another occupant's presence, whose
-    /// redraw waits for the burst it comes in (`publishSoon`); anything
+    /// redraw waits for the burst it comes in (`flushSoon`); anything
     /// else -- our own standing, the room's -- is drawn at once.
     private func set(_ next: RoomState, held: Bool = false) {
         guard next != state else { return }
         if held {
             state = next
-            publishSoon()
+            holdsPublish = true
+            flushSoon()
         } else {
             objectWillChange.send()
-            publishTask?.cancel()
-            publishTask = nil
+            holdsPublish = false
             state = next
+            sectionsCache = [:]
         }
         authors.setCanModerate(next.abilities.canModerateMessages)
         if let notice = next.notice, notice.id != lastNoticeID {
@@ -381,49 +399,26 @@ final class RoomViewModel: ObservableObject {
     }
 }
 
-// MARK: - Derived
+// MARK: - The names of the room's people
 
 extension RoomViewModel {
-    var title: String {
-        if let name = entry?.name.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty { return name }
-        if let name = state.info?.name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty { return name }
-        return room.localpart ?? room.rawValue
-    }
-
-    var subtitle: String {
-        RoomPresentation.subtitle(state, now: now, isOnline: isOnline)
-    }
-
-    var banner: RoomPresentation.Banner? {
-        RoomPresentation.banner(state)
-    }
-
-    var abilities: RoomAbilities {
-        state.abilities
-    }
-
-    /// Whether the composer's send goes through: wherever the gate leaves
-    /// the composer up (`gate`), libtacky takes the message -- offline or
-    /// on the way in, it waits for the join (anotherim-js
-    /// state/chat-actions.ts `roomGate`).
-    var canSend: Bool {
-        gate == nil
-    }
-
-    var isMembersOnly: Bool {
-        state.info?.membersOnly ?? true
-    }
-
-    /// The display name of a bare JID for the encryption lines: a present occupant's nick, else the JID.
+    /// The display name of a bare JID for the encryption lines and the
+    /// readers: a present occupant's nick, else a member's, else the JID.
     func displayName(ofJID jid: String) -> String {
-        let bare = jid.lowercased()
-        if let occupant = state.occupants.values.first(where: { ($0.jid ?? "").lowercased().hasPrefix(bare + "/") || ($0.jid ?? "").lowercased() == bare }) {
-            return occupant.nick
+        let bare = jid.split(separator: "/", maxSplits: 1).first.map { $0.lowercased() } ?? ""
+        if let names = jidNames { return names[bare] ?? jid }
+        // A present occupant's nick (of two devices, the first by nick), then the member list's.
+        var names: [String: String] = [:]
+        for occupant in state.occupants.values.sorted(by: { $0.nick < $1.nick }) {
+            guard let key = occupant.jid?.split(separator: "/", maxSplits: 1).first?.lowercased(), !key.isEmpty, names[key] == nil else { continue }
+            names[key] = occupant.nick
         }
-        if let nick = state.members?.first(where: { $0.jid.lowercased() == bare })?.nick, !nick.isEmpty {
-            return nick
+        for member in state.members ?? [] {
+            guard let nick = member.nick, !nick.isEmpty, names[member.jid.lowercased()] == nil else { continue }
+            names[member.jid.lowercased()] = nick
         }
-        return jid
+        jidNames = names
+        return names[bare] ?? jid
     }
 }
 
@@ -459,7 +454,7 @@ extension RoomViewModel {
         return max(batchDelay, lastPublish + steadyGap - now)
     }
 
-    private func publishSoon() {
+    private func flushSoon() {
         guard publishTask == nil else { return }
         let wait = Self.publishWait(lastPublish: lastHeldPublish, now: .now)
         publishTask = Task { [weak self] in
@@ -467,7 +462,23 @@ extension RoomViewModel {
             guard let self, !Task.isCancelled else { return }
             publishTask = nil
             lastHeldPublish = .now
+            flush()
+        }
+    }
+
+    /// The held state drawn, its sections worked out again when next
+    /// asked, and the authors' real JIDs and colours for the burst: all
+    /// in one turn, so the page draws them once.
+    private func flush() {
+        if holdsPublish {
+            holdsPublish = false
             objectWillChange.send()
+            sectionsCache = [:]
+        }
+        if holdsAuthors {
+            holdsAuthors = false
+            refreshRealJIDs()
+            Task { [weak self] in await self?.askColors() }
         }
     }
 
@@ -476,7 +487,7 @@ extension RoomViewModel {
         guard publishTask != nil else { return }
         publishTask?.cancel()
         publishTask = nil
-        objectWillChange.send()
+        flush()
     }
 
     /// Another occupant came, went or changed their presence, and nothing

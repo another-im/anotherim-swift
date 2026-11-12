@@ -161,6 +161,10 @@ targets:
         # modules push to are the iOS app's.
         DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: false
         DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
+        # The Mac's Developer ID build runs under the hardened runtime; the
+        # export applies it anyway, this says so. Camera and microphone are
+        # asked for in the Catalyst entitlements.
+        ENABLE_HARDENED_RUNTIME[sdk=macosx*]: YES
         PRODUCT_BUNDLE_IDENTIFIER: im.narayana.anotherim.ios
         CODE_SIGN_ENTITLEMENTS: AnotherIM/AnotherIM.entitlements
         DEAD_CODE_STRIPPING: true
@@ -304,6 +308,7 @@ targets:
         CODE_SIGN_ENTITLEMENTS: AnotherIMNotificationService/AnotherIMNotificationService.entitlements
         # A macOS app extension must be sandboxed to be loaded.
         CODE_SIGN_ENTITLEMENTS[sdk=macosx*]: AnotherIMNotificationService/AnotherIMNotificationService-Catalyst.entitlements
+        ENABLE_HARDENED_RUNTIME[sdk=macosx*]: YES
         SWIFT_VERSION: "6"
         APPLICATION_EXTENSION_API_ONLY: true
     dependencies:

@@ -172,11 +172,6 @@ final class DraftSync {
         texts[Key(acc: acc, jid: jid)] ?? ""
     }
 
-    /// Whether a publish timer is pending for the chat (for tests).
-    func isPending(acc: String, jid: String) -> Bool {
-        timers[Key(acc: acc, jid: jid)] != nil
-    }
-
     /// An RFC 3339 stamp, or seconds, milliseconds or microseconds since the
     /// epoch; `nil` when unreadable or 0 (a retraction's: no stamp).
     /// libtacky stamps a draft in microseconds (chatsync.tcl, `clock

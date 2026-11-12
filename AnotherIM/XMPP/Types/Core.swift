@@ -279,11 +279,6 @@ struct PresenceContactSnapshot: Equatable, Identifiable, Sendable {
     }
 }
 
-struct NickSnapshot: Equatable, Sendable {
-    let jid: BareJID
-    let value: String?
-}
-
 struct VCardSnapshot: Equatable, Sendable {
     let jid: BareJID
     let fullName: String?
@@ -302,16 +297,4 @@ struct VCardSnapshot: Equatable, Sendable {
             nickname: info.nickname.isEmpty ? nil : info.nickname
         )
     }
-}
-
-struct VCardUpdate: Equatable, Sendable {
-    let fullName: String?
-    let nickname: String?
-}
-
-struct AvatarPublish: Equatable, Sendable {
-    let data: Data
-    let mimeType: String
-    let width: UInt32
-    let height: UInt32
 }

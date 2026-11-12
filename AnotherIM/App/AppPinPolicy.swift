@@ -19,32 +19,6 @@ enum AppPinPolicy {
 
     nonisolated(unsafe) static var defaults: UserDefaults = .standard
 
-    // MARK: Strength
-
-    /// Nil when the PIN will do, else why not (`AppLock::strengthProblem`):
-    /// all one digit, or a run up or down, which wraps (890123 too).
-    static func strengthProblem(_ pin: String) -> String? {
-        guard pin.count == length else {
-            return String(localized: "PinCode.strength.length", defaultValue: "The PIN must be \(length) digits long.")
-        }
-        let digits = pin.compactMap(\.wholeNumberValue)
-        guard digits.count == length else {
-            return String(localized: "PinCode.strength.digits", defaultValue: "The PIN may contain digits only.")
-        }
-        var same = true
-        var up = true
-        var down = true
-        for (prev, cur) in zip(digits, digits.dropFirst()) {
-            if cur != prev { same = false }
-            if cur != (prev + 1) % 10 { up = false }
-            if cur != (prev + 9) % 10 { down = false }
-        }
-        if same || up || down {
-            return String(localized: "PinCode.strength.predictable", defaultValue: "Please choose a less predictable PIN.")
-        }
-        return nil
-    }
-
     // MARK: Misses
 
     /// How long to wait after this many misses in a row: three are free,

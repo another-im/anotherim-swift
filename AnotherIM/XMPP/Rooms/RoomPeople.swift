@@ -139,12 +139,6 @@ enum RoomPeople {
         return all.filter { !$0.isDestructive } + all.filter(\.isDestructive)
     }
 
-    /// Whether a row has a menu at all: anyone but ourselves has one, and
-    /// our own row only for its address.
-    static func hasMenu(_ row: RoomPresentation.MemberRow, in state: RoomState, canMention: Bool) -> Bool {
-        !menu(for: row, in: state, canMention: canMention).isEmpty
-    }
-
     // MARK: The details page
 
     /// The Encryption information row's second line (muc-details.ts

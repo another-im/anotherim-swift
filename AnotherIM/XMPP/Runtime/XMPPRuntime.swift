@@ -275,11 +275,6 @@ actor XMPPRuntime {
         lastConnectionErrors.removeValue(forKey: jid)
     }
 
-    /// The outcome of a `login`.
-    enum LoginOutcome: Equatable, Sendable {
-        case connected
-    }
-
     /// Add and enable an account and wait for the first verdict: `ready`, or
     /// `conn AuthError` / `ConnError` / `Disconnected`. On failure the
     /// account is removed again (the FFI crate's throwaway login client, as

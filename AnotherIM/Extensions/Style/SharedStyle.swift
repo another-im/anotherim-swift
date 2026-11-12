@@ -287,13 +287,6 @@ enum SharedStyle {
         }
     }
 
-    enum UIFonts {
-        static let sub1: UIFont = {
-            let descriptor = UIFontDescriptor.preferredFontDescriptor(withTextStyle: .footnote).withDesign(.rounded) ?? UIFontDescriptor.preferredFontDescriptor(withTextStyle: .footnote)
-            return UIFont(descriptor: descriptor.withSize(10), size: 0)
-        }()
-    }
-
     enum Common {
         static let tabBarHeight: CGFloat = 60
         static let chatInputBottomPadding: CGFloat = 60

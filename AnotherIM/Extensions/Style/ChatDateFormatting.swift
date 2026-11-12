@@ -13,17 +13,21 @@ enum ChatDateFormatting {
         .autoupdatingCurrent
     }
 
-    static var autoupdatingTimeZone: TimeZone {
+    nonisolated static var autoupdatingTimeZone: TimeZone {
         .autoupdatingCurrent
     }
 
-    static let timeOfDayFormatter: DateFormatter = {
+    static let timeOfDayFormatter = timeOfDayFormatter(locale: autoupdatingLocale)
+
+    /// Hours and minutes as the locale and the person's 12- or 24-hour
+    /// setting have them ("jmm"): 14:05, or 2:05 PM.
+    nonisolated static func timeOfDayFormatter(locale: Locale) -> DateFormatter {
         let formatter = DateFormatter()
-        formatter.locale = autoupdatingLocale
+        formatter.locale = locale
         formatter.timeZone = autoupdatingTimeZone
-        formatter.dateFormat = "HH:mm"
+        formatter.setLocalizedDateFormatFromTemplate("jmm")
         return formatter
-    }()
+    }
 
     static let shortWeekdayFormatter: DateFormatter = {
         let formatter = DateFormatter()
@@ -37,7 +41,8 @@ enum ChatDateFormatting {
         let formatter = DateFormatter()
         formatter.locale = autoupdatingLocale
         formatter.timeZone = autoupdatingTimeZone
-        formatter.dateFormat = "dd.MM"
+        // 03.11, 11/03 or 3/11, in the locale's order.
+        formatter.setLocalizedDateFormatFromTemplate("ddMM")
         return formatter
     }()
 

@@ -1,0 +1,47 @@
+import Foundation
+
+// The records of `AttachmentService`'s uploads, out of its file for its
+// length: one per file on its way, from the tray's staging or Send's.
+extension AttachmentService {
+    struct UploadKey: Hashable, Sendable {
+        let account: BareJID
+        let id: String
+    }
+
+    struct Upload {
+        var pending: PendingUpload
+        let picked: PickedAttachment
+        /// Sent attached to the file (XEP-0367) when it goes out on its own.
+        var caption: String?
+        let createdAt: Date
+        /// Kept once it succeeded: its value is what went up, for Send.
+        var task: Task<Uploaded, any Error>?
+        /// Set while the file waits in a composer's tray, uploaded ahead of
+        /// Send (`stage`): its progress goes there, not to the chat's list,
+        /// and the file is the tray's.
+        var report: (@Sendable (PendingUpload) -> Void)?
+    }
+
+    /// A file on the upload service, not yet sent.
+    struct Uploaded {
+        let picked: PickedAttachment
+        let url: String
+        let thumb: AttachmentThumbnail?
+        /// The plaintext's SHA-256, base64; nil for an encrypted share.
+        let hash: String?
+    }
+
+    /// A file in an album, by what went up.
+    static func albumFile(_ file: Uploaded) -> TackyTypes.AlbumFile {
+        TackyTypes.AlbumFile(
+            hash: file.hash,
+            mime: file.picked.mime,
+            name: file.picked.name,
+            size: .number(Double(file.picked.size)),
+            thumb: file.thumb?.dataURI,
+            thumbHeight: file.thumb?.height,
+            thumbWidth: file.thumb?.width,
+            url: file.url
+        )
+    }
+}

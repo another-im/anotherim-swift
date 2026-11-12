@@ -63,8 +63,9 @@ final class AppEnvironment: ObservableObject {
     private(set) var calls: CallsModel?
     /// The rooms destroyed or found gone this session, whose chats offer no Join.
     let destroyedRooms = DestroyedRooms()
-    /// The files queued over each chat's composer, for the session (ComposerTray.swift).
-    let composerTrays = ComposerTrays()
+    /// The files queued over each chat's composer, for the session, each
+    /// uploaded as it is added (ComposerTray.swift).
+    private(set) lazy var composerTrays = ComposerTrays { [weak self] in try? self?.attachmentService() }
     /// Each account's block list, lowercased, as `blocking Changed` last
     /// said it (libtacky sends it on every connect) or a read noted it: a
     /// chat opened takes its standing from here, not `blocking list` whole.

@@ -29,34 +29,11 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
         let storeKey: String
     }
 
-    private struct UploadKey: Hashable, Sendable {
-        let account: BareJID
-        let id: String
-    }
-
     private struct Download {
         let id: UUID
         let url: String
         let automatic: Bool
         let task: Task<Void, Never>
-    }
-
-    private struct Upload {
-        var pending: PendingUpload
-        let picked: PickedAttachment
-        /// Sent attached to the file (XEP-0367) when it goes out on its own.
-        var caption: String?
-        let createdAt: Date
-        var task: Task<Uploaded, any Error>?
-    }
-
-    /// A file on the upload service, not yet sent.
-    private struct Uploaded {
-        let picked: PickedAttachment
-        let url: String
-        let thumb: AttachmentThumbnail?
-        /// The plaintext's SHA-256, base64; nil for an encrypted share.
-        let hash: String?
     }
 
     private let runtime: XMPPRuntime
@@ -400,50 +377,41 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
         return try? await store.installPreview(preview, key: key.storeKey, account: key.account)
     }
 
-    private nonisolated static func decrypt(fileAt sourceURL: URL, to destinationURL: URL, secret: AttachmentShareSecret) async throws {
-        let ciphertext = try Data(contentsOf: sourceURL, options: .mappedIfSafe)
-        let plaintext = try AttachmentCipher.open(ciphertext, secret: secret)
-        try plaintext.write(to: destinationURL, options: .atomic)
-    }
-
-    private nonisolated static func encrypt(fileAt sourceURL: URL, to destinationURL: URL, secret: AttachmentShareSecret) async throws {
-        let plaintext = try Data(contentsOf: sourceURL, options: .mappedIfSafe)
-        let ciphertext = try AttachmentCipher.seal(plaintext, secret: secret)
-        try ciphertext.write(to: destinationURL, options: .atomic)
-    }
-
     // MARK: - Uploading
 
     /// Ask for a slot, encrypt if the chat says so, PUT, and hand the URL to
     /// the backend to send (`message send_file`, the picked caption attached
-    /// to it). Returns once the share is sent; throws with the upload kept as
-    /// a failed `PendingUpload` the chat can retry or dismiss.
+    /// to it); a file staged from the tray sends what went up, waiting while
+    /// it goes. Returns once the share is sent; throws with the upload kept
+    /// as a failed `PendingUpload` the chat can retry or dismiss.
     func send(_ picked: PickedAttachment, account: BareJID, chat: String) async throws {
-        guard !suspendedAccounts.contains(account) else { throw XMPPError.offline }
         let key = UploadKey(account: account, id: picked.id)
-        guard register(picked, caption: picked.caption, key: key, chat: chat) else { return }
-        await sendFile(try await runUpload(key), caption: picked.caption, account: account, chat: chat)
+        guard adopt(picked, caption: picked.caption, key: key, chat: chat) else {
+            // Listed already: a voice note recorded offline, kept for its retry.
+            if suspendedAccounts.contains(account) { throw XMPPError.offline }
+            return
+        }
+        await sendFile(try await uploaded(key), caption: picked.caption, account: account, chat: chat)
         finishUpload(key, removeFile: true)
     }
 
     /// Several files as one album (`message send_album`), the
-    /// caption with them. Each is uploaded first, one at a time; what
-    /// uploaded goes out (one file as a plain share) with the caption, and
-    /// a failed one stays a `PendingUpload` whose retry sends it on its own
-    /// (the first of them with the caption when nothing went). Throws the
-    /// first failure after sending the rest.
+    /// caption with them. Each is uploaded first, one at a time, unless the
+    /// tray staged it already; what uploaded goes out (one file as a plain
+    /// share) with the caption, and a failed one stays a `PendingUpload`
+    /// whose retry sends it on its own (the first of them with the caption
+    /// when nothing went). Throws the first failure after sending the rest.
     func sendAlbum(_ picked: [PickedAttachment], caption: String?, account: BareJID, chat: String) async throws {
-        guard !suspendedAccounts.contains(account) else { throw XMPPError.offline }
         let keys = picked.compactMap { item -> UploadKey? in
             let key = UploadKey(account: account, id: item.id)
-            return register(item, caption: nil, key: key, chat: chat) ? key : nil
+            return adopt(item, caption: nil, key: key, chat: chat) ? key : nil
         }
         var sent: [Uploaded] = []
         var sentKeys: [UploadKey] = []
         var failure: (any Error)?
         for key in keys {
             do {
-                sent.append(try await runUpload(key))
+                sent.append(try await uploaded(key))
                 sentKeys.append(key)
             } catch is CancellationError {
                 throw CancellationError()
@@ -488,10 +456,7 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
         let key = UploadKey(account: account, id: id)
         guard let entry = uploads[key], entry.task == nil else { return }
         guard !suspendedAccounts.contains(account) else { throw XMPPError.offline }
-        uploads[key]?.pending = PendingUpload(
-            id: id, chat: entry.pending.chat, name: entry.pending.name, fraction: 0, error: nil, finished: false
-        )
-        publishUpload(key)
+        restartUpload(key)
         await sendFile(try await runUpload(key), caption: entry.caption, account: account, chat: entry.pending.chat)
         finishUpload(key, removeFile: true)
     }
@@ -507,26 +472,90 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
         finishUpload(key, removeFile: true)
     }
 
+    /// A file put in a composer's tray goes up at once (the user,
+    /// 2026-11-12): the slot, the cipher and the PUT as Send runs them, its
+    /// progress to `report` and no message made; `send` or `sendAlbum`
+    /// takes it over later. Again for a failed one, it runs again.
+    func stage(_ picked: PickedAttachment, account: BareJID, chat: String, report: @escaping @Sendable (PendingUpload) -> Void) async {
+        let key = UploadKey(account: account, id: picked.id)
+        if let entry = uploads[key] {
+            // Running, done, or Send's already: nothing to start.
+            guard entry.report != nil, entry.task == nil else { return }
+            restartUpload(key)
+        } else {
+            _ = register(picked, caption: nil, key: key, chat: chat, report: report)
+        }
+        guard !suspendedAccounts.contains(account) else { return failUpload(key, error: XMPPError.offline) }
+        // Up: told as the whole of it, whatever the PUT's last progress said.
+        guard (try? await runUpload(key)) != nil, let pending = uploads[key]?.pending else { return }
+        uploads[key]?.pending = PendingUpload(id: pending.id, chat: pending.chat, name: pending.name, fraction: 1, error: nil, finished: false)
+        publishUpload(key)
+    }
+
+    /// The tray's cross: the staged upload stopped and forgotten, with our
+    /// copy of what went up (the server's stays: XEP-0363 has no delete).
+    func unstage(id: String, account: BareJID) async {
+        let key = UploadKey(account: account, id: id)
+        guard let entry = uploads[key], entry.report != nil else { return }
+        entry.task?.cancel()
+        if let done = try? await entry.task?.value {
+            await store.remove(key: AttachmentStore.key(for: done.url), account: account)
+        }
+        finishUpload(key, removeFile: false)
+    }
+
     func pendingUploads(account: BareJID, chat: String) async -> [PendingUpload] {
         uploads
-            .filter { $0.key.account == account && $0.value.pending.chat == chat }
+            .filter { $0.key.account == account && $0.value.pending.chat == chat && $0.value.report == nil }
             .values
             .sorted { $0.createdAt < $1.createdAt }
             .map(\.pending)
     }
 
     /// Lists a new upload; false when one with its id is already listed.
-    private func register(_ picked: PickedAttachment, caption: String?, key: UploadKey, chat: String) -> Bool {
+    private func register(_ picked: PickedAttachment, caption: String?, key: UploadKey, chat: String, report: (@Sendable (PendingUpload) -> Void)? = nil) -> Bool {
         guard uploads[key] == nil else { return false }
         uploads[key] = Upload(
             pending: PendingUpload(id: picked.id, chat: chat, name: picked.name, fraction: 0, error: nil, finished: false),
             picked: picked,
             caption: caption,
             createdAt: Date(),
-            task: nil
+            task: nil,
+            report: report
         )
         publishUpload(key)
         return true
+    }
+
+    /// Send's hold on a file: one the tray staged is taken over (listed in
+    /// the chat from now, its file the service's to delete), any other
+    /// listed anew; false for one Send has already.
+    private func adopt(_ picked: PickedAttachment, caption: String?, key: UploadKey, chat: String) -> Bool {
+        guard uploads[key]?.report != nil else { return register(picked, caption: caption, key: key, chat: chat) }
+        uploads[key]?.report = nil
+        uploads[key]?.caption = caption
+        publishUpload(key)
+        return true
+    }
+
+    /// What went up for the file: a staged upload's, waited for while it
+    /// runs (its failure is listed by the `runUpload` staging awaits), else
+    /// a fresh upload (a staged one that failed runs again: Send asks).
+    private func uploaded(_ key: UploadKey) async throws -> Uploaded {
+        if let task = uploads[key]?.task { return try await task.value }
+        guard !suspendedAccounts.contains(key.account) else {
+            failUpload(key, error: XMPPError.offline)
+            throw XMPPError.offline
+        }
+        restartUpload(key)
+        return try await runUpload(key)
+    }
+
+    /// Back to nothing sent, before the upload runs again.
+    private func restartUpload(_ key: UploadKey) {
+        guard let pending = uploads[key]?.pending else { return }
+        uploads[key]?.pending = PendingUpload(id: pending.id, chat: pending.chat, name: pending.name, fraction: 0, error: nil, finished: false)
+        publishUpload(key)
     }
 
     private func sendFile(_ file: Uploaded, caption: String?, account: BareJID, chat: String) async {
@@ -547,19 +576,6 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
             caption: caption ?? ""
         )
         logger.log("[attachment]", .debug, "sent", ["account": account.rawValue, "bytes": String(picked.size), "hashed": file.hash == nil ? "0" : "1"])
-    }
-
-    private static func albumFile(_ file: Uploaded) -> TackyTypes.AlbumFile {
-        TackyTypes.AlbumFile(
-            hash: file.hash,
-            mime: file.picked.mime,
-            name: file.picked.name,
-            size: .number(Double(file.picked.size)),
-            thumb: file.thumb?.dataURI,
-            thumbHeight: file.thumb?.height,
-            thumbWidth: file.thumb?.width,
-            url: file.url
-        )
     }
 
     /// Uploads; the caller sends the file, then finishes the upload.
@@ -697,15 +713,17 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
         publishUpload(key)
     }
 
+    /// Off the list. A staged file is the tray's, never deleted here.
     private func finishUpload(_ key: UploadKey, removeFile: Bool) {
         guard let entry = uploads.removeValue(forKey: key) else { return }
-        if removeFile, entry.picked.temporary, let fileURL = entry.picked.fileURL {
+        if removeFile, entry.report == nil, entry.picked.temporary, let fileURL = entry.picked.fileURL {
             try? FileManager.default.removeItem(at: fileURL)
         }
         let pending = PendingUpload(
             id: entry.pending.id, chat: entry.pending.chat, name: entry.pending.name,
             fraction: entry.pending.fraction, error: entry.pending.error, finished: true
         )
+        if let report = entry.report { return report(pending) }
         yield(AttachmentEvent(account: key.account, upload: pending))
     }
 
@@ -767,6 +785,7 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
 
     private func publishUpload(_ key: UploadKey) {
         guard let entry = uploads[key] else { return }
+        if let report = entry.report { return report(entry.pending) }
         yield(AttachmentEvent(account: key.account, upload: entry.pending))
     }
 
@@ -774,27 +793,5 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
         for continuation in subscribers.values {
             continuation.yield(event)
         }
-    }
-
-    private static func secureURL(_ value: String) -> URL? {
-        guard
-            let url = URL(string: value),
-            url.scheme?.lowercased() == "https",
-            url.host?.isEmpty == false,
-            url.user == nil,
-            url.password == nil,
-            url.fragment == nil
-        else {
-            return nil
-        }
-        return url
-    }
-
-    private static func message(of error: any Error) -> String {
-        if let error = error as? AttachmentHTTPError { return error.localizedDescription }
-        if let error = error as? AttachmentCipher.CipherError { return error.localizedDescription }
-        if let error = error as? XMPPError { return error.message }
-        if let error = error as? TackyError { return XMPPError.from(error).message }
-        return error.localizedDescription
     }
 }

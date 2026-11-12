@@ -21,4 +21,41 @@ extension AttachmentService {
         }
         return Data(hasher.finalize()).base64EncodedString()
     }
+
+    nonisolated static func decrypt(fileAt sourceURL: URL, to destinationURL: URL, secret: AttachmentShareSecret) async throws {
+        let ciphertext = try Data(contentsOf: sourceURL, options: .mappedIfSafe)
+        let plaintext = try AttachmentCipher.open(ciphertext, secret: secret)
+        try plaintext.write(to: destinationURL, options: .atomic)
+    }
+
+    nonisolated static func encrypt(fileAt sourceURL: URL, to destinationURL: URL, secret: AttachmentShareSecret) async throws {
+        let plaintext = try Data(contentsOf: sourceURL, options: .mappedIfSafe)
+        let ciphertext = try AttachmentCipher.seal(plaintext, secret: secret)
+        try ciphertext.write(to: destinationURL, options: .atomic)
+    }
+
+    /// An https URL with a host and nothing else in it: no user, no
+    /// password, no fragment. What a slot's PUT and GET must be.
+    nonisolated static func secureURL(_ value: String) -> URL? {
+        guard
+            let url = URL(string: value),
+            url.scheme?.lowercased() == "https",
+            url.host?.isEmpty == false,
+            url.user == nil,
+            url.password == nil,
+            url.fragment == nil
+        else {
+            return nil
+        }
+        return url
+    }
+
+    /// The words for the reader of a transfer's failure.
+    nonisolated static func message(of error: any Error) -> String {
+        if let error = error as? AttachmentHTTPError { return error.localizedDescription }
+        if let error = error as? AttachmentCipher.CipherError { return error.localizedDescription }
+        if let error = error as? XMPPError { return error.message }
+        if let error = error as? TackyError { return XMPPError.from(error).message }
+        return error.localizedDescription
+    }
 }

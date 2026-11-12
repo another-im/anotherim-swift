@@ -96,6 +96,101 @@ final class ComposerTrayTests: XCTestCase {
         XCTAssertEqual(out.files.map(\.caption), [nil])
     }
 
+    // MARK: - Uploads ahead of Send
+
+    private func trayUploading() -> (ComposerTray, FakeTrayUploader) {
+        let tray = ComposerTray()
+        let uploader = FakeTrayUploader()
+        tray.uploader = uploader
+        return (tray, uploader)
+    }
+
+    private func report(_ item: PickedAttachment, fraction: Double = 0, error: String? = nil, finished: Bool = false) -> PendingUpload {
+        PendingUpload(id: item.id, chat: "ann@example.org", name: item.name, fraction: fraction, error: error, finished: finished)
+    }
+
+    func testAddingAFileStartsItsUploadAndTheTileFollowsIt() {
+        let (tray, uploader) = trayUploading()
+        let first = picture("1.png"), second = document()
+        tray.add([first, second])
+        XCTAssertEqual(uploader.staged, [first.id, second.id], "each goes up as it lands")
+        XCTAssertEqual(tray.uploads[first.id], .uploading(fraction: 0))
+
+        tray.note(report(first, fraction: 0.4))
+        XCTAssertEqual(tray.uploads[first.id], .uploading(fraction: 0.4))
+        tray.note(report(first, fraction: 1))
+        XCTAssertEqual(tray.uploads[first.id], .uploaded)
+        XCTAssertEqual(tray.uploads[second.id], .uploading(fraction: 0))
+    }
+
+    func testTheCrossStopsTheUploadAndDeletesTheCopyAfter() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("tray-\(UUID().uuidString).png")
+        try Data([1, 2, 3]).write(to: url)
+        let item = try PickedAttachment.file(url, temporary: true)
+        let (tray, uploader) = trayUploading()
+        tray.add([item])
+
+        tray.remove(id: item.id)
+        XCTAssertTrue(tray.isEmpty)
+        XCTAssertNil(tray.uploads[item.id])
+        XCTAssertEqual(uploader.unstaged, [item.id])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: url.path), "kept while the upload may still read it")
+        uploader.finishUnstaging()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+
+        // What the uploader says of it after is not heard.
+        tray.note(report(item, fraction: 1))
+        XCTAssertTrue(tray.uploads.isEmpty)
+    }
+
+    func testAFailureOffersARetryThatStartsItAgain() {
+        let (tray, uploader) = trayUploading()
+        let item = picture()
+        tray.add([item])
+        tray.retry(id: item.id)
+        XCTAssertEqual(uploader.staged, [item.id], "no retry while it goes")
+
+        tray.note(report(item, error: "PUT refused"))
+        XCTAssertEqual(tray.uploads[item.id], .failed("PUT refused"))
+        tray.retry(id: item.id)
+        XCTAssertEqual(uploader.staged, [item.id, item.id])
+        XCTAssertEqual(tray.uploads[item.id], .uploading(fraction: 0))
+
+        // Dropped under it (the store locked): failed too, for a retry.
+        tray.note(report(item, finished: true))
+        guard case .failed = tray.uploads[item.id] else { return XCTFail("a dropped upload is a failed one") }
+    }
+
+    func testSendTakesTheFilesWithTheirUploadsAndTheTrayForgetsThem() {
+        let (tray, uploader) = trayUploading()
+        let first = picture("1.png"), second = picture("2.png")
+        tray.add([first, second])
+        tray.note(report(first, fraction: 1))
+
+        XCTAssertEqual(tray.take().map(\.id), [first.id, second.id])
+        XCTAssertTrue(tray.uploads.isEmpty)
+        XCTAssertTrue(uploader.unstaged.isEmpty, "Send's now: neither stopped nor deleted")
+        tray.note(report(second, fraction: 1))
+        XCTAssertTrue(tray.uploads.isEmpty, "the chat's list follows it from here")
+    }
+
+    func testATrayWithNoUploaderLeavesTheUploadToSend() {
+        let tray = ComposerTray()
+        let item = picture()
+        tray.add([item])
+        XCTAssertNil(tray.uploads[item.id], "no tile progress, as before")
+    }
+
+    func testTheAppsTraysUploadThroughTheService() throws {
+        let tray = ComposerTrays().tray(account: try BareJID("me@example.org"), chat: "ann@example.org")
+        XCTAssertNotNil(tray.uploader)
+        let item = picture()
+        tray.add([item])
+        guard case .failed = tray.uploads[item.id] else {
+            return XCTFail("with no service running it says so, and Send uploads it then")
+        }
+    }
+
     // MARK: - Paste
 
     /// A picture pasted with Cmd-V or Ctrl-V lands in the tray, as the
@@ -150,5 +245,30 @@ private final class TrayPasteboard: UIPasteboard {
 
     override func data(forPasteboardType pasteboardType: String, inItemSet _: IndexSet?) -> [Data]? {
         pasteboardType == type ? [stored] : nil
+    }
+}
+
+/// Records what the tray asks; the test plays the reports back with `note`.
+@MainActor
+private final class FakeTrayUploader: ComposerTrayUploader {
+    private(set) var staged: [String] = []
+    private(set) var unstaged: [String] = []
+    private var pending: [@MainActor () -> Void] = []
+
+    func stage(_ item: PickedAttachment, tray _: ComposerTray) {
+        staged.append(item.id)
+    }
+
+    func unstage(_ item: PickedAttachment, then: @escaping @MainActor () -> Void) {
+        unstaged.append(item.id)
+        pending.append(then)
+    }
+
+    func finishUnstaging() {
+        let done = pending
+        pending = []
+        for then in done {
+            then()
+        }
     }
 }

@@ -1315,9 +1315,10 @@ final class ChatViewModel: ObservableObject {
 
     /// Send with files in the tray: they and the words go as
     /// `ComposerTray.outgoing` pairs them -- an album or a file, the words
-    /// its caption, or a reply of their own -- and only now are they
-    /// uploaded. The composer does not wait for the upload: its progress
-    /// is the chat's `pendingUploads`.
+    /// its caption, or a reply of their own -- with what the tray already
+    /// uploaded (`AttachmentService.stage`). The composer does not wait for
+    /// the uploads still going: the message goes when they end, and their
+    /// progress is the chat's `pendingUploads` from now.
     func sendTray(_ text: String, replyTo: TackyMessage? = nil) async -> Bool {
         guard !tray.isEmpty else { return await sendMessage(text, replyTo: replyTo) }
         // Refused as `sendMessage` refuses words, the tray kept for later.
@@ -1342,8 +1343,9 @@ final class ChatViewModel: ObservableObject {
         return true
     }
 
-    /// The files to the attachment service, which uploads and sends them
-    /// (the row arrives as `message New`): two or more as one album with
+    /// The files to the attachment service, which uploads them (or takes
+    /// over what the tray uploaded) and sends them (the row arrives as
+    /// `message New`): two or more as one album with
     /// `albumCaption` under them, as anotherim-js sends a tray of two or
     /// more; one with its own caption. To `chatJID`, as text goes: a room's
     /// bare JID would be a 1:1 chat with the room (BUG_86).

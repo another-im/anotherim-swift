@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import XCTest
 @testable import AnotherIM
@@ -66,6 +67,7 @@ final class ChatReadersTests: XCTestCase {
         readers.set([reader("jid:me@example.org", nick: "me", jid: "Me@example.org", at: 5), reader("occ:b", nick: "Bob", at: 3)])
         XCTAssertEqual(readers.readers?.map(\.name), ["Bob"])
         readers.handle(XMPPEvent(moved("jid:me@example.org", nick: "me", jid: account, at: 9)).kind)
+        readers.flush()
         XCTAssertEqual(readers.readers?.map(\.name), ["Bob"])
     }
 
@@ -87,17 +89,42 @@ final class ChatReadersTests: XCTestCase {
         let readers = try model()
         readers.set([reader("occ:a", nick: "Ann", at: 5), reader("occ:b", nick: "Bob", at: 3)])
         readers.handle(XMPPEvent(moved("occ:b", nick: "Bobby", at: 7)).kind)
+        readers.flush()
         XCTAssertEqual(readers.readers?.map(\.name), ["Bobby", "Ann"], "one entry a reader, newest read first")
         readers.handle(XMPPEvent(moved("occ:c", nick: "Cy", at: 6)).kind)
+        readers.flush()
         XCTAssertEqual(readers.readers?.map(\.name), ["Bobby", "Cy", "Ann"])
         readers.handle(XMPPEvent(moved("occ:a", nick: "Ann", at: 2)).kind)
+        readers.flush()
         XCTAssertEqual(readers.readers?.map(\.timestamp).last, base + 5, "a read point never goes back")
     }
 
     func testAMoveBeforeTheListIsReadWaitsForIt() throws {
         let readers = try model()
         readers.handle(XMPPEvent(moved("occ:a", nick: "Ann", at: 5)).kind)
+        readers.flush()
         XCTAssertNil(readers.readers, "a room not read yet is read whole")
+    }
+
+    func testABurstOfMarkersIsDrawnOnce() async throws {
+        let readers = try model()
+        readers.set([reader("occ:a", nick: "Ann", at: 1)])
+        var publishes = 0
+        let watch = readers.objectWillChange.sink { _ in publishes += 1 }
+        defer { watch.cancel() }
+        for index in 0 ..< 300 {
+            readers.handle(XMPPEvent(moved("occ:\(index % 100)", nick: "P\(index % 100)", at: Int64(10 + index))).kind)
+        }
+        XCTAssertEqual(publishes, 0, "held for the burst")
+        let clock = ContinuousClock()
+        let deadline = clock.now + .seconds(5)
+        while readers.readers?.count != 101, clock.now < deadline {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        print("readers burst: 300 markers, \(publishes) publishes")
+        XCTAssertEqual(publishes, 1, "one sort and one redraw for the lot")
+        XCTAssertEqual(readers.readers?.first?.timestamp, base + 309, "newest read first")
+        XCTAssertEqual(readers.readers?.last?.name, "Ann")
     }
 
     func testAnAnswerKeepsTheFurtherReadPoint() {

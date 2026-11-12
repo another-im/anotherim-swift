@@ -163,7 +163,7 @@ struct ChatScreen: View {
             hold.appeared()
         }
         .task {
-            await env.avatars.request(viewModel.peer, account: viewModel.owner)
+            await env.avatars.watch(viewModel.peer, account: viewModel.owner)
         }
         .onDisappear {
             hold.disappeared()

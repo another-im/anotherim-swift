@@ -410,7 +410,7 @@ private struct ContactAttachmentsThumbnail: View {
                     .resizable()
                     .scaledToFill()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if let data = attachment.thumbData, let thumb = UIImage(data: data) {
+            } else if let thumb = AttachmentThumbCache.thumb(attachment) {
                 Image(uiImage: thumb)
                     .resizable()
                     .scaledToFill()
@@ -428,9 +428,8 @@ private struct ContactAttachmentsThumbnail: View {
             }
             let source = previewURL ?? (attachment.isVideo ? nil : fileURL)
             guard let source else { return }
-            image = await Task.detached(priority: .userInitiated) {
-                UIImage(contentsOfFile: source.path)?.preparingThumbnail(of: CGSize(width: 320, height: 320))
-            }.value
+            // Someone else's file: never decoded past the cell (`PeerImageDecoder`).
+            image = await PeerImageDecoder.image(at: source, maxPixelSize: 320, limit: .picture)
         }
     }
 }

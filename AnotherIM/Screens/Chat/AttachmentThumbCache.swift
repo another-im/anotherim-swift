@@ -9,13 +9,22 @@ import UIKit
 /// URL and the URI's length, never the URI itself. NSCache is safe from
 /// any thread.
 ///
+/// The sender's picture is the sender's: decoded by `PeerImageDecoder`, so
+/// a thumbnail declaring thousands of pixels a side is refused, and none is
+/// decoded past the size a bubble draws.
+///
 /// Also kept: a picture's own proportions once its preview was decoded,
 /// so a bubble drawn again (scrolled away and back) has its box at once.
 enum AttachmentThumbCache {
+    /// The longest side decoded: a bubble's picture at its widest, as the
+    /// preview made from the file (`AttachmentMediaInspector`).
+    static let maximumPixelSize = AttachmentMediaInspector.previewMaximumPixelSize
+
     // NSCache locks inside: safe to share across threads.
     nonisolated(unsafe) private static let thumbs: NSCache<NSString, UIImage> = {
         let cache = NSCache<NSString, UIImage>()
         cache.countLimit = 256
+        cache.totalCostLimit = 32 * 1024 * 1024
         return cache
     }()
 
@@ -64,13 +73,14 @@ enum AttachmentThumbCache {
     @discardableResult
     private static func decode(_ attachment: TackyAttachment, key: NSString) -> UIImage? {
         if unreadable.object(forKey: key) != nil { return nil }
-        guard let data = attachment.thumbData, let image = UIImage(data: data) else {
+        guard let data = attachment.thumbData,
+              let image = PeerImageDecoder.image(from: data, maxPixelSize: maximumPixelSize, limit: .small)
+        else {
             unreadable.setObject(NSNull(), forKey: key)
             return nil
         }
-        let ready = image.preparingForDisplay() ?? image
-        thumbs.setObject(ready, forKey: key)
-        return ready
+        thumbs.setObject(image, forKey: key, cost: PeerImageDecoder.cost(of: image))
+        return image
     }
 
     /// A picture's width over its height, as its decoded preview showed it.

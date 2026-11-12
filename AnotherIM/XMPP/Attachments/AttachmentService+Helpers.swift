@@ -34,6 +34,35 @@ extension AttachmentService {
         try ciphertext.write(to: destinationURL, options: .atomic)
     }
 
+    /// The file as it goes up: a picture that says where it was taken is
+    /// copied to `scratchURL` without it (`ImageLocation`), its size, and
+    /// its type and name when it had to change; anything else as it is.
+    nonisolated static func withoutLocation(
+        _ picked: PickedAttachment,
+        at url: URL,
+        scratchURL: URL
+    ) throws -> (PickedAttachment, URL) {
+        guard picked.isImage, let type = try ImageLocation.removed(fromFileAt: url, to: scratchURL) else { return (picked, url) }
+        let size = (try FileManager.default.attributesOfItem(atPath: scratchURL.path)[.size] as? NSNumber)?.int64Value ?? 0
+        guard size > 0 else { throw AttachmentHTTPError.invalidSize }
+        let mime = type.preferredMIMEType ?? picked.mime
+        var name = picked.name
+        if mime != picked.mime, let fileExtension = type.preferredFilenameExtension {
+            name = (name as NSString).deletingPathExtension + "." + fileExtension
+        }
+        let cleaned = PickedAttachment(
+            id: picked.id,
+            source: .file(scratchURL),
+            name: name,
+            mime: mime,
+            size: size,
+            caption: picked.caption,
+            voiceDurationMilliseconds: picked.voiceDurationMilliseconds,
+            temporary: picked.temporary
+        )
+        return (cleaned, scratchURL)
+    }
+
     /// An https URL with a host and nothing else in it: no user, no
     /// password, no fragment. What a slot's PUT and GET must be.
     nonisolated static func secureURL(_ value: String) -> URL? {

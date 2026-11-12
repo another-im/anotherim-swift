@@ -53,7 +53,7 @@ struct ContactInfoScreen: View {
         .sharedPageBar(title: String(localized: .contactInfoTitle), peer: barPeer)
         .task {
             await viewModel.activate()
-            await avatars.request(viewModel.peerJID, account: viewModel.owner)
+            await avatars.watch(viewModel.peerJID, account: viewModel.owner)
         }
         .task {
             await viewModel.omemo?.attach()

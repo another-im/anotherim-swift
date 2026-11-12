@@ -237,20 +237,14 @@ private extension AttachmentMediaInspector {
         maximumPixelSize: Int,
         compressionQuality: CGFloat
     ) -> AttachmentThumbnail? {
-        guard let source else { return nil }
-        guard let image = CGImageSourceCreateThumbnailAtIndex(
-            source,
-            0,
-            [
-                kCGImageSourceCreateThumbnailFromImageAlways: true,
-                kCGImageSourceCreateThumbnailWithTransform: true,
-                kCGImageSourceThumbnailMaxPixelSize: maximumPixelSize
-            ] as CFDictionary
-        ) else {
-            return nil
-        }
-        guard let jpeg = UIImage(cgImage: image).jpegData(compressionQuality: compressionQuality) else { return nil }
-        return AttachmentThumbnail(jpeg: jpeg, width: image.width, height: image.height)
+        // A downloaded file is someone else's: one declaring too many pixels
+        // gets no preview rather than decoded whole (`PeerImageDecoder`).
+        guard let source,
+              let image = PeerImageDecoder.image(from: source, maxPixelSize: maximumPixelSize, limit: .picture),
+              let cgImage = image.cgImage,
+              let jpeg = image.jpegData(compressionQuality: compressionQuality)
+        else { return nil }
+        return AttachmentThumbnail(jpeg: jpeg, width: cgImage.width, height: cgImage.height)
     }
 
     /// The first frame of a video, scaled to fit `maximumPixelSize`.

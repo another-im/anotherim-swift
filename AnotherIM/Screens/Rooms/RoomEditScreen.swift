@@ -366,7 +366,11 @@ struct RoomCaptchaSheet: View {
     private var images: [String: UIImage] {
         var out: [String: UIImage] = [:]
         for (cid, media) in challenge.media {
-            if let base64 = media.data, let data = Data(base64Encoded: base64, options: .ignoreUnknownCharacters), let image = UIImage(data: data) {
+            // The service's picture (a CAPTCHA), never decoded past what the form draws.
+            if let base64 = media.data,
+               let data = Data(base64Encoded: base64, options: .ignoreUnknownCharacters),
+               let image = PeerImageDecoder.image(from: data, maxPixelSize: 600, limit: .small)
+            {
                 out[cid] = image
             }
         }

@@ -625,7 +625,7 @@ private struct RoomDetailRow: View {
 @MainActor
 enum RoomAvatarEncoding {
     static func png(from data: Data, edge: CGFloat = 512) -> Data? {
-        guard let image = UIImage(data: data) else { return nil }
+        guard let image = AvatarService.sourceImage(data) else { return nil }
         let scale = min(1, edge / max(image.size.width, image.size.height))
         let size = CGSize(width: max(1, image.size.width * scale), height: max(1, image.size.height * scale))
         let renderer = UIGraphicsImageRenderer(size: size)

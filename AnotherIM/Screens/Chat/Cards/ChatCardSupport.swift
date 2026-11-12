@@ -206,14 +206,8 @@ enum LinkPreviewImageCache {
     static func prepare(_ preview: TackyLinkPreview, pixels: Int = cardPixels) -> UIImage? {
         guard !preview.image.isEmpty,
               let data = LinkPreviewRules.imageData(preview.image),
-              let source = CGImageSourceCreateWithData(data as CFData, nil),
-              let thumb = CGImageSourceCreateThumbnailAtIndex(source, 0, [
-                  kCGImageSourceCreateThumbnailFromImageAlways: true,
-                  kCGImageSourceCreateThumbnailWithTransform: true,
-                  kCGImageSourceThumbnailMaxPixelSize: pixels
-              ] as CFDictionary)
+              let image = PeerImageDecoder.image(from: data, maxPixelSize: pixels, limit: .small)
         else { return nil }
-        let image = UIImage(cgImage: thumb)
         cache.setObject(image, forKey: key(preview, pixels: pixels))
         return image
     }

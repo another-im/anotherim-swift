@@ -1113,6 +1113,10 @@ extension TackyAPI {
         await backend.notify(TackyWire.Avatar.visible(acc: acc, jid: jid))
     }
 
+    func avatarInvisible(_ acc: String, jid: String) async {
+        await backend.notify(TackyWire.Avatar.invisible(acc: acc, jid: jid))
+    }
+
     func avatarRefresh(_ acc: String, jid: String) async {
         await backend.tell(TackyWire.Avatar.refresh(acc: acc, jid: jid))
     }

@@ -1,0 +1,115 @@
+import Observation
+import SwiftUI
+import UIKit
+
+/// The text size the reader picked (Settings › Interface), over the
+/// platform's own: one factor every `SharedStyle.Fonts` font is drawn at.
+///
+/// The type scale is an iPhone's (body1 is SF Rounded 18 beside a 17pt
+/// body). On the iPhone it stays so and follows Dynamic Type; the step
+/// scales on top. A Mac's text is smaller beside the same elements
+/// (13pt body, as Telegram for macOS has it), so on the Mac and on an
+/// iPad, whose wide window is the Mac's, the scale starts at the Mac's
+/// proportion: the system's body size over the iPhone's. A Mac takes its
+/// body size from the system, so its own text size setting carries; an
+/// iPad keeps Dynamic Type over the same proportion.
+///
+/// Observed: a font read in a view's body is read through `shared`, so
+/// every view drawn with one is drawn again when the step changes, in
+/// place, nothing reset.
+@MainActor
+@Observable
+final class TextScale {
+    static let shared = TextScale()
+
+    /// The steps offered, as factors over the platform's size.
+    nonisolated static let steps: [Double] = [0.8, 0.9, 1, 1.1, 1.2, 1.35, 1.5]
+    nonisolated static let defaultStep: Double = 1
+    nonisolated static let defaultsKey = "AppTextSize"
+
+    /// The reader's step.
+    private(set) var step: Double
+    /// The factor the type scale is drawn at: the platform's, by the step.
+    private(set) var factor: Double
+    /// The fonts at `factor`, made once per change.
+    private(set) var fonts: SharedStyle.FontSet
+
+    /// The type follows Dynamic Type (`relativeTo`): the iPhone's and the
+    /// iPad's. The Mac's sizes are fixed, its base read from the system.
+    nonisolated static var followsDynamicType: Bool {
+        !ProcessInfo.processInfo.isMacCatalystApp
+    }
+
+    private init(defaults: UserDefaults = .standard) {
+        let step = Self.stored(in: defaults)
+        let factor = Self.platformFactor * step
+        self.step = step
+        self.factor = factor
+        fonts = SharedStyle.FontSet(factor: factor, followsDynamicType: Self.followsDynamicType)
+        if !Self.followsDynamicType {
+            // The Mac's system text size changed: its body size with it.
+            NotificationCenter.default.addObserver(
+                forName: UIContentSizeCategory.didChangeNotification,
+                object: nil,
+                queue: .main
+            ) { _ in
+                MainActor.assumeIsolated { TextScale.shared.redraw() }
+            }
+        }
+    }
+
+    /// Elements drawn beside the text (avatars, the tiles' glyphs) grow and
+    /// shrink with the reader's step alone: at the default they keep their
+    /// designed size, the platform's text fitted to them.
+    var elementFactor: CGFloat {
+        CGFloat(step)
+    }
+
+    /// The step picked (`AppEnvironment.setTextSize`, which keeps it).
+    func setStep(_ step: Double) {
+        let step = Self.clamped(step)
+        guard step != self.step else { return }
+        self.step = step
+        redraw()
+    }
+
+    private func redraw() {
+        let factor = Self.platformFactor * step
+        guard factor != self.factor else { return }
+        self.factor = factor
+        fonts = SharedStyle.FontSet(factor: factor, followsDynamicType: Self.followsDynamicType)
+    }
+
+    /// The step kept in `defaults` (a launch argument's string too:
+    /// `-AppTextSize 1.2`), the default where none is.
+    nonisolated static func stored(in defaults: UserDefaults) -> Double {
+        guard defaults.object(forKey: defaultsKey) != nil else { return defaultStep }
+        return clamped(defaults.double(forKey: defaultsKey))
+    }
+
+    /// The nearest step offered.
+    nonisolated static func clamped(_ step: Double) -> Double {
+        steps.min { abs($0 - step) < abs($1 - step) } ?? defaultStep
+    }
+
+    /// The iPhone's body size, which the type scale was drawn beside.
+    static let phoneBodySize: CGFloat = 17
+    /// The Mac's (NSFont.systemFontSize), for an iPad's wide window.
+    static let macBodySize: CGFloat = 13
+
+    /// 1 on the iPhone; the Mac's proportion elsewhere: on the Mac the
+    /// system's own body size (13pt unless its text size is changed) over
+    /// the iPhone's, on an iPad the Mac's default.
+    static var platformFactor: Double {
+        if ProcessInfo.processInfo.isMacCatalystApp {
+            // A body as big as a phone's is not the Mac's measure (not
+            // optimised for the Mac): the Mac's default then.
+            let body = UIFont.preferredFont(forTextStyle: .body).pointSize
+            return Double((body < phoneBodySize ? body : macBodySize) / phoneBodySize)
+        }
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            return Double(macBodySize / phoneBodySize)
+        }
+        return 1
+    }
+}

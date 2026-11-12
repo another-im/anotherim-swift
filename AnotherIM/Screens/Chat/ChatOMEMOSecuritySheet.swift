@@ -100,7 +100,10 @@ struct ChatOMEMOSecuritySheet: View {
                 title: String(localized: "Omemo.chat.encrypt", defaultValue: "Encrypt messages"),
                 trailingItem: {
                     if let isEnabled = model.isEnabled {
+                        // A switch on the Mac too, as the other settings'
+                        // (MacIdiomControls), wherever the page is shown.
                         Toggle("", isOn: enabledBinding(isEnabled))
+                            .toggleStyle(.switch)
                             .labelsHidden()
                             .tint(SharedStyle.Colors.Elements.active)
                     } else {

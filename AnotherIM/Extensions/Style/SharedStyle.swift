@@ -157,42 +157,117 @@ enum SharedStyle {
     }
 
     /// The app's type scale. Each font is its design size at the default
-    /// Dynamic Type setting and grows and shrinks with it like the text
-    /// style it is `relativeTo`.
+    /// Dynamic Type setting, by the reader's text size and the platform's
+    /// proportion (`TextScale`), and grows and shrinks with Dynamic Type
+    /// like the text style it is `relativeTo` (not on the Mac, whose base
+    /// is the system's body size). Read in a view's body, a font is drawn
+    /// again when the text size changes.
+    @MainActor
     enum Fonts {
-        static let head1l = scaled(34, .light, relativeTo: .largeTitle)
-        static let head1r = scaled(34, .regular, relativeTo: .largeTitle)
-        static let head1semibold = scaled(34, .semibold, relativeTo: .largeTitle)
-        static let head2 = scaled(20, .regular, relativeTo: .title3)
-        static let head2semibold = scaled(20, .semibold, relativeTo: .title3)
-        static let title1 = scaled(18, .semibold, design: .default, relativeTo: .body)
-        static let title2semibold = scaled(16, .semibold, relativeTo: .callout)
-        static let body1 = scaled(18, .regular, relativeTo: .body)
-        static let body1semibold = scaled(18, .semibold, relativeTo: .body)
-        static let body2 = scaled(16, .regular, relativeTo: .callout)
-        static let body2semibold = scaled(16, .semibold, relativeTo: .callout)
-        static let body3 = scaled(14, .regular, relativeTo: .subheadline)
-        static let body3semibold = scaled(14, .semibold, relativeTo: .subheadline)
-        static let body4 = scaled(12, .regular, relativeTo: .caption)
-        static let sub1 = scaled(11, .regular, relativeTo: .caption2)
-        static let sub2 = scaled(8, .regular, relativeTo: .caption2)
-        static let icon = scaled(20, .regular, relativeTo: .title3)
+        static var head1l: Font { TextScale.shared.fonts.head1l }
+        static var head1r: Font { TextScale.shared.fonts.head1r }
+        static var head1semibold: Font { TextScale.shared.fonts.head1semibold }
+        static var head2: Font { TextScale.shared.fonts.head2 }
+        static var head2semibold: Font { TextScale.shared.fonts.head2semibold }
+        static var title1: Font { TextScale.shared.fonts.title1 }
+        static var title2semibold: Font { TextScale.shared.fonts.title2semibold }
+        static var body1: Font { TextScale.shared.fonts.body1 }
+        static var body1semibold: Font { TextScale.shared.fonts.body1semibold }
+        static var body2: Font { TextScale.shared.fonts.body2 }
+        static var body2semibold: Font { TextScale.shared.fonts.body2semibold }
+        static var body3: Font { TextScale.shared.fonts.body3 }
+        static var body3semibold: Font { TextScale.shared.fonts.body3semibold }
+        static var body4: Font { TextScale.shared.fonts.body4 }
+        static var sub1: Font { TextScale.shared.fonts.sub1 }
+        static var sub2: Font { TextScale.shared.fonts.sub2 }
+        static var icon: Font { TextScale.shared.fonts.icon }
+
+        /// A size drawn beside the text (a glyph's frame, an avatar):
+        /// `value` at the default text size, scaled with the reader's step.
+        static func element(_ value: CGFloat) -> CGFloat {
+            (value * TextScale.shared.elementFactor).rounded()
+        }
+
+        /// body1's face for UIKit (the Mac's composer): SF Rounded 18 by
+        /// the factor, with Dynamic Type where it applies.
+        static var body1UIFont: UIFont {
+            TextScale.shared.fonts.body1UIFont
+        }
+    }
+
+    /// The type scale at one factor (`TextScale`).
+    struct FontSet {
+        let head1l: Font
+        let head1r: Font
+        let head1semibold: Font
+        let head2: Font
+        let head2semibold: Font
+        let title1: Font
+        let title2semibold: Font
+        let body1: Font
+        let body1semibold: Font
+        let body2: Font
+        let body2semibold: Font
+        let body3: Font
+        let body3semibold: Font
+        let body4: Font
+        let sub1: Font
+        let sub2: Font
+        let icon: Font
+        let body1UIFont: UIFont
+
+        init(factor: Double, followsDynamicType: Bool) {
+            func scaled(
+                _ size: CGFloat,
+                _ weight: UIFont.Weight,
+                design: UIFontDescriptor.SystemDesign = .rounded,
+                relativeTo style: Font.TextStyle
+            ) -> Font {
+                Self.font(size * factor, weight, design: design, relativeTo: followsDynamicType ? style : nil)
+            }
+            head1l = scaled(34, .light, relativeTo: .largeTitle)
+            head1r = scaled(34, .regular, relativeTo: .largeTitle)
+            head1semibold = scaled(34, .semibold, relativeTo: .largeTitle)
+            head2 = scaled(20, .regular, relativeTo: .title3)
+            head2semibold = scaled(20, .semibold, relativeTo: .title3)
+            title1 = scaled(18, .semibold, design: .default, relativeTo: .body)
+            title2semibold = scaled(16, .semibold, relativeTo: .callout)
+            body1 = scaled(18, .regular, relativeTo: .body)
+            body1semibold = scaled(18, .semibold, relativeTo: .body)
+            body2 = scaled(16, .regular, relativeTo: .callout)
+            body2semibold = scaled(16, .semibold, relativeTo: .callout)
+            body3 = scaled(14, .regular, relativeTo: .subheadline)
+            body3semibold = scaled(14, .semibold, relativeTo: .subheadline)
+            body4 = scaled(12, .regular, relativeTo: .caption)
+            sub1 = scaled(11, .regular, relativeTo: .caption2)
+            sub2 = scaled(8, .regular, relativeTo: .caption2)
+            icon = scaled(20, .regular, relativeTo: .title3)
+
+            let size = 18 * factor
+            let system = UIFont.systemFont(ofSize: size)
+            let rounded = system.fontDescriptor.withDesign(.rounded).map { UIFont(descriptor: $0, size: size) } ?? system
+            body1UIFont = followsDynamicType ? UIFontMetrics(forTextStyle: .body).scaledFont(for: rounded) : rounded
+        }
 
         /// SwiftUI has no `system(size:relativeTo:)`, so the system font is
         /// named for `custom(_:size:relativeTo:)`, which scales with the
         /// view's Dynamic Type size. Only a name the system resolves back to
         /// the same face is used (the rounded faces' are; the default
         /// design's `.SFUI-*` names resolve to Times); otherwise the size is
-        /// scaled once, by the app's setting at launch.
-        private static func scaled(
+        /// scaled once, by the app's setting at launch. Without a `style`
+        /// the size is fixed (the Mac).
+        private static func font(
             _ size: CGFloat,
             _ weight: UIFont.Weight,
-            design: UIFontDescriptor.SystemDesign = .rounded,
-            relativeTo style: Font.TextStyle
+            design: UIFontDescriptor.SystemDesign,
+            relativeTo style: Font.TextStyle?
         ) -> Font {
             let system = UIFont.systemFont(ofSize: size, weight: weight)
             let descriptor = system.fontDescriptor.withDesign(design) ?? system.fontDescriptor
             let name = UIFont(descriptor: descriptor, size: size).fontName
+            guard let style else {
+                return .system(size: size, weight: Font.Weight(weight), design: Font.Design(design))
+            }
             if design != .default, UIFont(name: name, size: size)?.fontName == name {
                 return .custom(name, size: size, relativeTo: style)
             }

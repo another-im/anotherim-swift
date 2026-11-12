@@ -60,7 +60,7 @@ struct SharedSettingsItemSystemIcon: View {
             .font(SharedStyle.Fonts.head2semibold)
             .foregroundStyle(role.iconColor)
             .symbolRenderingMode(.hierarchical)
-            .frame(width: 24, height: 24, alignment: .center)
+            .frame(width: SharedStyle.Fonts.element(24), height: SharedStyle.Fonts.element(24), alignment: .center)
     }
 }
 

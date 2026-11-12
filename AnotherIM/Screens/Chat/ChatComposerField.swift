@@ -167,9 +167,7 @@ struct ChatComposerField: UIViewRepresentable {
     /// and the prompt over this one are drawn in: SF Rounded 18, scaled
     /// with the reader's text size.
     static var font: UIFont {
-        let system = UIFont.systemFont(ofSize: 18)
-        let rounded = system.fontDescriptor.withDesign(.rounded).map { UIFont(descriptor: $0, size: 18) } ?? system
-        return UIFontMetrics(forTextStyle: .body).scaledFont(for: rounded)
+        SharedStyle.Fonts.body1UIFont
     }
 
     func makeCoordinator() -> Coordinator {
@@ -194,6 +192,10 @@ struct ChatComposerField: UIViewRepresentable {
 
     func updateUIView(_ view: ComposerTextView, context: Context) {
         context.coordinator.parent = self
+        // The text size changed in the settings (read here, so observed).
+        if view.font != Self.font {
+            view.font = Self.font
+        }
         view.onSubmit = onSubmit
         view.onPasteAttachments = onPasteAttachments
         if view.text != text {

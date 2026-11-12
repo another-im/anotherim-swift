@@ -98,6 +98,11 @@ final class TextSizeLiveUITests: XCTestCase {
 
     private func openInterfaceSettings(_ app: XCUIApplication) {
         let settings = app.buttons.matching(NSPredicate(format: "label ==[c] %@", "Settings")).firstMatch
+        // On a phone the tabs are under the chat: back to them first.
+        for _ in 0 ..< 3 where !settings.exists {
+            goBack(app)
+            _ = settings.waitForExistence(timeout: 2)
+        }
         guard settings.waitForExistence(timeout: 5) else { return }
         settings.tap()
         let interface = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Interface")).firstMatch

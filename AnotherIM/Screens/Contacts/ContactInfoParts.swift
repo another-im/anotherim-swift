@@ -91,7 +91,7 @@ struct ContactActionTileLabel: View {
             Image(systemName: systemImage)
                 .font(SharedStyle.Fonts.icon)
                 .symbolRenderingMode(.hierarchical)
-                .frame(height: 24)
+                .frame(height: SharedStyle.Fonts.element(24))
             Text(title)
                 .font(SharedStyle.Fonts.body4)
                 .lineLimit(1)

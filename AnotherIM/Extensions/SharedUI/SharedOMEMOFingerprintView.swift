@@ -13,9 +13,18 @@ struct SharedOMEMOFingerprintView: View {
 
     var body: some View {
         if fingerprint.count == 64, fingerprint.allSatisfy(\.isHexDigit) {
-            VStack(spacing: SharedStyle.Spacing.small) {
-                fingerprintRow(0 ..< 4)
-                fingerprintRow(4 ..< 8)
+            // Four groups a line; two where a narrow column (the wide
+            // window's info panel) or a large text size has no room for four.
+            ViewThatFits(in: .horizontal) {
+                VStack(spacing: SharedStyle.Spacing.small) {
+                    fingerprintRow(0 ..< 4)
+                    fingerprintRow(4 ..< 8)
+                }
+                VStack(alignment: .leading, spacing: SharedStyle.Spacing.small) {
+                    ForEach([0 ..< 2, 2 ..< 4, 4 ..< 6, 6 ..< 8], id: \.lowerBound) { range in
+                        fingerprintRow(range)
+                    }
+                }
             }
             .textSelection(.enabled)
         } else if fingerprint.isEmpty {

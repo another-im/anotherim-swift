@@ -322,6 +322,13 @@ extension AppEnvironment {
         interfaceSettings.chatAutofocus = enabled
         interfaceSettings.save()
     }
+
+    /// The text size, kept and drawn at once, every screen in place.
+    func setTextSize(_ step: Double) {
+        interfaceSettings.textSize = TextScale.clamped(step)
+        interfaceSettings.save()
+        TextScale.shared.setStep(step)
+    }
 }
 
 // MARK: - Attachment settings

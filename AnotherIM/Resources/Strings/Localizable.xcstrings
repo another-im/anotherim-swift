@@ -7736,17 +7736,6 @@
         }
       }
     },
-    "ContactInfo.action.askStatus" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Ask to see their status"
-          }
-        }
-      }
-    },
     "ContactInfo.action.audioCall" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7846,39 +7835,6 @@
         }
       }
     },
-    "ContactInfo.encryption.changed" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld keys changed"
-          }
-        }
-      }
-    },
-    "ContactInfo.encryption.devices" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Encrypted · %lld devices"
-          }
-        }
-      }
-    },
-    "ContactInfo.encryption.noKeys" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Encrypted · no keys yet"
-          }
-        }
-      }
-    },
     "ContactInfo.encryption.off" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7890,28 +7846,6 @@
         }
       }
     },
-    "ContactInfo.encryption.oneChanged" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "1 key changed"
-          }
-        }
-      }
-    },
-    "ContactInfo.encryption.oneDevice" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Encrypted · 1 device"
-          }
-        }
-      }
-    },
     "ContactInfo.encryption.section" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7919,17 +7853,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Encryption"
-          }
-        }
-      }
-    },
-    "ContactInfo.encryption.unverified" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld not verified"
           }
         }
       }
@@ -7996,17 +7919,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Given name"
-          }
-        }
-      }
-    },
-    "ContactInfo.field.onlineOn" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Online on"
           }
         }
       }
@@ -9352,28 +9264,6 @@
     "No Media Access" : {
 
     },
-    "Omemo.chat.encrypt" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Encrypt messages"
-          }
-        }
-      }
-    },
-    "Omemo.chat.encryptFooter" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Messages to this contact are end-to-end encrypted with OMEMO for the devices you trust. Turning it off sends them in plain text."
-          }
-        }
-      }
-    },
     "Omemo.devices.blindTrust" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -9480,17 +9370,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "No keys seen for this contact yet."
-          }
-        }
-      }
-    },
-    "Omemo.devices.peerFooter" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Compare a fingerprint with the one shown on your contact's device before you trust it. A device whose key changed is locked until the contact's new key is checked."
           }
         }
       }
@@ -9682,17 +9561,6 @@
         }
       }
     },
-    "Omemo.security.actions.reset" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Reset sessions"
-          }
-        }
-      }
-    },
     "Omemo.security.actions.synchronize" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9744,17 +9612,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Your devices requiring review"
-          }
-        }
-      }
-    },
-    "Omemo.security.identities.section" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Encryption keys"
           }
         }
       }
@@ -13650,17 +13507,6 @@
         }
       }
     },
-    "Rooms.omemo.accept" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Accept the new key"
-          }
-        }
-      }
-    },
     "Rooms.omemo.blocked" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -13749,61 +13595,6 @@
         }
       }
     },
-    "Rooms.omemo.metadata" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "The server still sees who is in the group, when messages are sent, their size, and the group's name, topic and picture: those are not encrypted."
-          }
-        }
-      }
-    },
-    "Rooms.omemo.mode" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "OMEMO version"
-          }
-        }
-      }
-    },
-    "Rooms.omemo.mode.auto" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Automatic"
-          }
-        }
-      }
-    },
-    "Rooms.omemo.mode.legacy" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "OMEMO 0.3"
-          }
-        }
-      }
-    },
-    "Rooms.omemo.mode.modern" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "OMEMO 2"
-          }
-        }
-      }
-    },
     "Rooms.omemo.notSent" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -13811,39 +13602,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Not sent: it could not be encrypted for %@."
-          }
-        }
-      }
-    },
-    "Rooms.omemo.off" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Turn off"
-          }
-        }
-      }
-    },
-    "Rooms.omemo.off.message" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "New messages in this group will go out unencrypted."
-          }
-        }
-      }
-    },
-    "Rooms.omemo.off.title" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Turn encryption off?"
           }
         }
       }
@@ -13877,17 +13635,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "The group has not said what it is yet."
-          }
-        }
-      }
-    },
-    "Rooms.omemo.toggle" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "End-to-end encryption"
           }
         }
       }
@@ -16078,6 +15825,1211 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Sign in via SSO"
+          }
+        }
+      }
+    },
+    "Omemo.devices.keyPending" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Its key has not arrived yet, so there is nothing to decide."
+          }
+        }
+      }
+    },
+    "Omemo.trust.for" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trust for device %1$lld: %2$@"
+          }
+        }
+      }
+    },
+    "Omemo.devices.newKeyNote" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This device now uses a new key. Check it with the contact before you accept it."
+          }
+        }
+      }
+    },
+    "Omemo.devices.acceptKey" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accept new key"
+          }
+        }
+      }
+    },
+    "Omemo.devices.acceptKey.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accept the new key?"
+          }
+        }
+      }
+    },
+    "Omemo.devices.acceptKey.message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accept only after checking the fingerprint with the contact."
+          }
+        }
+      }
+    },
+    "Omemo.devices.inactiveKeys" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inactive keys"
+          }
+        }
+      }
+    },
+    "Omemo.devices.acceptKey.failed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The new key could not be accepted."
+          }
+        }
+      }
+    },
+    "Omemo.devices.clearInactive" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove unused keys…"
+          }
+        }
+      }
+    },
+    "Omemo.devices.setAllKeys" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set all keys…"
+          }
+        }
+      }
+    },
+    "Omemo.devices.clearInactive.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove unused keys?"
+          }
+        }
+      }
+    },
+    "Omemo.devices.remove" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove"
+          }
+        }
+      }
+    },
+    "Omemo.devices.clearInactive.failed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The inactive devices could not be cleared."
+          }
+        }
+      }
+    },
+    "Omemo.devices.clearInactive.message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "The keys of %lld device no device list names any more are deleted. One still in use adds itself back."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "The keys of %lld devices no device list names any more are deleted. Those in use add themselves back."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Omemo.devices.setAll.verifiedNote" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verified says you compared each key with the other person."
+          }
+        }
+      }
+    },
+    "Omemo.devices.setAll.set" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set"
+          }
+        }
+      }
+    },
+    "Omemo.devices.setAll.withRefused" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set, also the %lld not trusted"
+          }
+        }
+      }
+    },
+    "Omemo.devices.setAll.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set all keys to “%@”?"
+          }
+        }
+      }
+    },
+    "Omemo.level.verified" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verified"
+          }
+        }
+      }
+    },
+    "Omemo.level.accepted" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accepted"
+          }
+        }
+      }
+    },
+    "Omemo.level.untrusted" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not trusted"
+          }
+        }
+      }
+    },
+    "Omemo.level.verified.sub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "checked by you"
+          }
+        }
+      }
+    },
+    "Omemo.level.accepted.sub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "trusted, not checked"
+          }
+        }
+      }
+    },
+    "Omemo.trust.unused" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unused"
+          }
+        }
+      }
+    },
+    "Omemo.mode.both" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Both"
+          }
+        }
+      }
+    },
+    "Omemo.mode.modern" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OMEMO 0.9"
+          }
+        }
+      }
+    },
+    "Omemo.mode.legacy" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OMEMO 0.3 (axolotl)"
+          }
+        }
+      }
+    },
+    "Omemo.seen.never" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not seen yet"
+          }
+        }
+      }
+    },
+    "Omemo.seen.hour" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Last seen within the hour"
+          }
+        }
+      }
+    },
+    "Omemo.seen.hours" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Last seen %lld hour ago"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Last seen %lld hours ago"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Omemo.seen.days" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Last seen %lld day ago"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Last seen %lld days ago"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Omemo.seen.date" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Last seen on %@"
+          }
+        }
+      }
+    },
+    "Omemo.state.checking" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checking encryption…"
+          }
+        }
+      }
+    },
+    "Omemo.state.on" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Encrypted with OMEMO"
+          }
+        }
+      }
+    },
+    "Omemo.reason.explicit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turned on by you. Messages to %@ are end-to-end encrypted."
+          }
+        }
+      }
+    },
+    "Omemo.reason.fetching" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Messages to %@ are end-to-end encrypted. Their keys are being fetched."
+          }
+        }
+      }
+    },
+    "Omemo.reason.offByUser" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turned off by you. Messages to %@ are sent without end-to-end encryption."
+          }
+        }
+      }
+    },
+    "Omemo.reason.unsupported" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ doesn't support OMEMO, so messages are sent without end-to-end encryption."
+          }
+        }
+      }
+    },
+    "Omemo.reason.on" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Messages to %@ are end-to-end encrypted."
+          }
+        }
+      }
+    },
+    "Omemo.verify.show" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show this to them"
+          }
+        }
+      }
+    },
+    "Omemo.verify.showNote" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scanning it on their device marks this device trusted there."
+          }
+        }
+      }
+    },
+    "Omemo.verify.paste" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The code as text"
+          }
+        }
+      }
+    },
+    "Omemo.verify.verify" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verify"
+          }
+        }
+      }
+    },
+    "Omemo.verify.scan" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scan theirs"
+          }
+        }
+      }
+    },
+    "Omemo.verify.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verify keys"
+          }
+        }
+      }
+    },
+    "Omemo.verify.denied" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Camera access is off for another.im. Allow it in Settings, or paste the code below."
+          }
+        }
+      }
+    },
+    "Omemo.verify.noCamera" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "There is no camera to read a code with. Paste the code instead."
+          }
+        }
+      }
+    },
+    "Omemo.verify.someoneElse" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That code belongs to someone else."
+          }
+        }
+      }
+    },
+    "Omemo.verify.noMatch" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No key of theirs matches that code."
+          }
+        }
+      }
+    },
+    "Omemo.verify.oneDone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 key verified."
+          }
+        }
+      }
+    },
+    "Omemo.verify.done" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld key verified."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld keys verified."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "ContactInfo.sharing.theyAsk" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "They ask to see your status."
+          }
+        }
+      }
+    },
+    "ContactInfo.sharing.preapproved" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "They will see your status as soon as they ask."
+          }
+        }
+      }
+    },
+    "ContactInfo.sharing.noPreapproval" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your server shares your status only once they ask. Ask to see theirs first."
+          }
+        }
+      }
+    },
+    "Omemo.keys.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OMEMO keys"
+          }
+        }
+      }
+    },
+    "Omemo.keys.theirs" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@'s keys"
+          }
+        }
+      }
+    },
+    "Omemo.keys.verifyQR" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verify keys with a QR code"
+          }
+        }
+      }
+    },
+    "Omemo.keys.hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scan each other's code or compare keys another way before marking one verified. Tap a key to copy."
+          }
+        }
+      }
+    },
+    "Omemo.keys.yourDevices" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your devices"
+          }
+        }
+      }
+    },
+    "Rooms.nick.message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How this group sees you. Kept in the bookmark, so the next join uses it too."
+          }
+        }
+      }
+    },
+    "Chat.lock.hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opens the OMEMO keys; hold to choose the encryption"
+          }
+        }
+      }
+    },
+    "Chat.lock.off.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disable encryption?"
+          }
+        }
+      }
+    },
+    "Chat.lock.off.confirm" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disable encryption"
+          }
+        }
+      }
+    },
+    "Chat.lock.off.message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Messages here will be sent without end-to-end encryption, readable by the servers they pass through. You can turn encryption back on from the padlock at any time."
+          }
+        }
+      }
+    },
+    "Chat.call" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Call"
+          }
+        }
+      }
+    },
+    "Chat.info.toggle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Info"
+          }
+        }
+      }
+    },
+    "Chat.menu" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "More"
+          }
+        }
+      }
+    },
+    "Chat.lock.omemo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Encrypted (OMEMO)"
+          }
+        }
+      }
+    },
+    "Chat.lock.none" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not encrypted"
+          }
+        }
+      }
+    },
+    "ContactInfo.tile.encryption" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Encryption"
+          }
+        }
+      }
+    },
+    "ContactInfo.modernOnly.failed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not change the encryption: %@"
+          }
+        }
+      }
+    },
+    "ContactInfo.modernOnly.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only devices with modern encryption"
+          }
+        }
+      }
+    },
+    "ContactInfo.modernOnly.subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Older apps of theirs won't be able to read your messages."
+          }
+        }
+      }
+    },
+    "ContactInfo.field.devices" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Devices"
+          }
+        }
+      }
+    },
+    "ContactInfo.stopSeeing.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop seeing their status?"
+          }
+        }
+      }
+    },
+    "ContactInfo.stopSeeing.confirm" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop seeing"
+          }
+        }
+      }
+    },
+    "ContactInfo.stopSeeing.message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You will no longer see when %@ is online. You can ask again later."
+          }
+        }
+      }
+    },
+    "ContactInfo.tile.openChat" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open chat"
+          }
+        }
+      }
+    },
+    "ContactInfo.field.localTime" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Local time"
+          }
+        }
+      }
+    },
+    "ContactInfo.sharing.inContacts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In your contacts"
+          }
+        }
+      }
+    },
+    "ContactInfo.sharing.notInContacts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not in your contacts"
+          }
+        }
+      }
+    },
+    "ContactInfo.sharing.stranger" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You have a conversation with them but have never added them."
+          }
+        }
+      }
+    },
+    "ContactInfo.sharing.requestSent" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Request sent"
+          }
+        }
+      }
+    },
+    "ContactInfo.sharing.seeTheirs" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "See their status"
+          }
+        }
+      }
+    },
+    "ContactInfo.sharing.allowMine" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow them to see my status"
+          }
+        }
+      }
+    },
+    "ContactInfo.action.removeContact" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove contact…"
+          }
+        }
+      }
+    },
+    "ContactInfo.action.block" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Block…"
+          }
+        }
+      }
+    },
+    "ContactInfo.device.seenMinutes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "was seen %lld minute ago"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "was seen %lld minutes ago"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "ContactInfo.device.seenHours" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "was seen %lld hour ago"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "was seen %lld hours ago"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "ContactInfo.device.seenDate" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "was seen %@"
+          }
+        }
+      }
+    },
+    "ContactInfo.localTime.there" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ there"
+          }
+        }
+      }
+    },
+    "Main.pane.empty" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose a chat to start messaging"
+          }
+        }
+      }
+    },
+    "Rooms.modernOnly.subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Members on older apps won't be able to read your messages."
+          }
+        }
+      }
+    },
+    "Rooms.omemo.partlySent" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The last message did not reach everyone"
+          }
+        }
+      }
+    },
+    "Rooms.omemo.partlySent.note" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It went to the other members, but could not be encrypted to these."
+          }
+        }
+      }
+    },
+    "Rooms.omemo.blocked.note" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not sent: it could not be encrypted to every member. Try again later, or turn encryption off."
+          }
+        }
+      }
+    },
+    "Rooms.omemo.attention" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Need attention: %lld"
+          }
+        }
+      }
+    },
+    "Rooms.omemo.noMembers" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No other members are known yet."
+          }
+        }
+      }
+    },
+    "Rooms.omemo.membersDevices" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Members' devices"
+          }
+        }
+      }
+    },
+    "Rooms.omemo.keyCounts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keys: %1$lld, trusted: %2$lld"
+          }
+        }
+      }
+    },
+    "Rooms.omemo.compromised" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compromised keys: %lld"
+          }
+        }
+      }
+    },
+    "Rooms.omemo.noUsableKeys" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "no usable OMEMO keys"
+          }
+        }
+      }
+    },
+    "Rooms.omemo.undecidedHeld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Undecided keys are not encrypted to: trust or distrust them"
           }
         }
       }

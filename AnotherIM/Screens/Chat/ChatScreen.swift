@@ -1002,8 +1002,8 @@ private extension ChatScreen {
         }
     }
 
-    /// The OMEMO keys: in the wide window's info panel, over the chat's
-    /// info with Back to it; else pushed over the chat, Back to it.
+    /// The OMEMO keys: their modal over the window, the info panel (open
+    /// or not) left as it is.
     func showEncryptionDetails() {
         let subject: EncryptionPageSubject
         if let room = viewModel.room {
@@ -1013,11 +1013,7 @@ private extension ChatScreen {
             subject = .contact(owner: viewModel.owner, peer: viewModel.peer)
         }
         isInputFocused = false
-        if isChatPaneRoot, let chatPane {
-            chatPane.showEncryption()
-            return
-        }
-        router.showEncryption(subject, env: env, in: nil)
+        router.showEncryption(subject, env: env, from: nil, isWideWindow: isWideWindow)
     }
 
     /// The gate's main button: Join, Try again, Verify… or Ask to write.

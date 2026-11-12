@@ -979,6 +979,12 @@ struct OmemoTrustRow: Equatable, Sendable, Identifiable {
     let label: String
     /// The member the device belongs to, in a room's list (`trust_list` with the room's JID).
     let jid: String
+    /// A `trusted` key the user checked, rather than one trusted blindly.
+    let verified: Bool
+    /// The OMEMO versions the device speaks: `v2`, `legacy`.
+    let profiles: [String]
+    /// When the device was last heard from, seconds; 0 when never.
+    let lastActive: Int64
 
     var id: Int { device }
 
@@ -991,6 +997,9 @@ struct OmemoTrustRow: Equatable, Sendable, Identifiable {
         trust = value["trust"].stringValue
         pending = value["pending"].stringValue
         label = value["label"].stringValue
+        verified = value["verified"].boolValue
+        profiles = value["profiles"].stringArray
+        lastActive = value["last_active"].int64Value
     }
 }
 

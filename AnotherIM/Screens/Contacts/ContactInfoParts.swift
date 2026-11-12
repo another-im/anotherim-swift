@@ -118,28 +118,102 @@ struct ContactActionTileStyle: ButtonStyle {
 
 // MARK: - Rows
 
-/// The one line about OMEMO on the page ("Encrypted · 3 devices, 1 not
-/// verified"); the keys themselves are on the page it opens, the only way
-/// to them from here (the Encryption tile went, 2026-11-12).
-struct ContactEncryptionRow: View {
+/// The Encryption tile (contact-info.ts): the closed padlock while the
+/// chat is encrypted, the open one in the warning colour while not; it
+/// opens their OMEMO keys.
+struct ContactEncryptionTile: View {
     @ObservedObject var model: OMEMODevicesModel
     let action: () -> Void
 
     var body: some View {
-        let warns = ContactEncryptionSummary.needsAttention(enabled: model.isEnabled, devices: model.devices)
+        let off = (model.chatState?.enabled ?? model.isEnabled) == false
         Button(action: action) {
-            HStack(spacing: SharedStyle.Spacing.default) {
-                SharedSettingsItemSystemIcon(iconName: model.isEnabled == false ? "lock.open" : "lock.shield")
-                Text(ContactEncryptionSummary.text(enabled: model.isEnabled, devices: model.devices) ?? String(localized: .contactInfoEncryptionSection))
-                    .font(SharedStyle.Fonts.body2)
-                    .foregroundStyle(warns ? SharedStyle.Colors.Status.red : SharedStyle.Colors.Text.main)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                SharedSettingsAccessoryItem(type: .app)
-            }
-            .contentShape(Rectangle())
+            ContactActionTileLabel(
+                systemImage: off ? "lock.open.fill" : "lock.fill",
+                title: String(localized: "ContactInfo.tile.encryption", defaultValue: "Encryption"),
+                tint: off ? SharedStyle.Colors.Status.orange : SharedStyle.Colors.Elements.active
+            )
         }
-        .buttonStyle(.plain)
-        .environment(\.settingsRowRole, warns ? .destructive : .normal)
+        .buttonStyle(ContactActionTileStyle())
+        .accessibilityIdentifier("contact.tile.encryption")
+    }
+}
+
+/// "Only devices with modern encryption" (views/modern-only.ts): the
+/// chat's OMEMO mode as one switch, on `modern`, off `auto` (a `legacy`
+/// set elsewhere reads as off, and nothing here writes it). Greyed while
+/// offline or while the mode is being read; a refusal is said and the
+/// switch goes back.
+struct ContactModernOnlyRow: View {
+    @ObservedObject var model: OMEMODevicesModel
+    let isOnline: Bool
+    let onError: (String) -> Void
+
+    var body: some View {
+        Toggle(isOn: Binding(
+            get: { model.mode == .modern },
+            set: { on in
+                Task {
+                    do {
+                        try await model.setModernOnly(on)
+                    } catch {
+                        let reason = XMPPError.from(error).message
+                        onError(String(localized: "ContactInfo.modernOnly.failed", defaultValue: "Could not change the encryption: \(reason)"))
+                    }
+                }
+            }
+        )) {
+            Text(String(localized: "ContactInfo.modernOnly.title", defaultValue: "Only devices with modern encryption"))
+            Text(String(localized: "ContactInfo.modernOnly.subtitle", defaultValue: "Older apps of theirs won't be able to read your messages."))
+        }
+        .tint(SharedStyle.Colors.Elements.active)
+        .disabled(!isOnline || model.mode == nil)
+        .accessibilityIdentifier("contact.modernOnly")
+    }
+}
+
+/// "Devices": a line per device they are online on (views/device-rows.ts),
+/// its glyph, its name with the resource's own part dimmed after it, and
+/// when it was last used; no dots or states, the line under their name
+/// says those.
+struct ContactDevicesRow: View {
+    let devices: [ContactDevice]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: SharedStyle.Spacing.small) {
+            Text(String(localized: "ContactInfo.field.devices", defaultValue: "Devices"))
+                .font(SharedStyle.Fonts.body4)
+                .foregroundStyle(SharedStyle.Colors.Text.sub)
+            ForEach(devices) { device in
+                HStack(spacing: SharedStyle.Spacing.halfBig) {
+                    Image(systemName: device.systemImage)
+                        .foregroundStyle(SharedStyle.Colors.Text.sub)
+                        .frame(width: 20)
+                        .accessibilityHidden(true)
+                    (Text(device.name.isEmpty ? String(localized: "Omemo.devices.unnamed", defaultValue: "Unnamed device") : device.name)
+                        .foregroundStyle(SharedStyle.Colors.Text.main)
+                        + Text(verbatim: device.tag.map { " \($0)" } ?? "")
+                        .foregroundStyle(SharedStyle.Colors.Text.sub))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .layoutPriority(1)
+                    Spacer(minLength: SharedStyle.Spacing.small)
+                    if let seen = device.seenText() {
+                        Text(seen)
+                            .foregroundStyle(SharedStyle.Colors.Text.sub)
+                            .lineLimit(1)
+                    }
+                }
+                .font(SharedStyle.Fonts.body3)
+            }
+        }
+        .listRowInsets(EdgeInsets(
+            top: SharedStyle.Spacing.medium,
+            leading: SharedStyle.Padding.default,
+            bottom: SharedStyle.Spacing.medium,
+            trailing: SharedStyle.Padding.default
+        ))
+        .accessibilityElement(children: .combine)
     }
 }
 

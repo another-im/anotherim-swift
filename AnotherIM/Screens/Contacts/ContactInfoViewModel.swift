@@ -3,9 +3,10 @@ import Foundation
 /// One contact (porting guide D1): who the roster says they are, what they
 /// say of themselves (`nick get`, the public vCard), what the two of you
 /// share (`subscription`/`ask`), where they are online (`presence get` and
-/// `presence resources`), and whether they are blocked or muted. The line
-/// under the name is the chat header's (`ChatPeerPresence`), and the OMEMO
-/// devices are the security sheet's shared model.
+/// `presence resources`) and the time it is there (`caps time`), and whether
+/// they are blocked or muted. The line under the name is the chat header's
+/// (`ChatPeerPresence`), and the OMEMO devices are the keys window's shared
+/// model.
 @MainActor
 final class ContactInfoViewModel: ObservableObject {
     @Published private(set) var rosterItem: RosterContactSnapshot?
@@ -14,6 +15,10 @@ final class ContactInfoViewModel: ObservableObject {
     @Published private(set) var presence: PresenceContactSnapshot?
     /// When they were last online, from their server (XEP-0012); `nil` when not known.
     @Published private(set) var lastSeen: Date?
+    /// Their devices online, the one used last first; set by the sharing extension too.
+    @Published var devices: [ContactDevice] = []
+    /// The time where they are (XEP-0202); nil until a device of theirs told it.
+    @Published var localTime: ContactLocalTime?
     @Published private(set) var isBlocked = false
     @Published private(set) var isMuted = false
     @Published private(set) var blockingSupported = false
@@ -37,6 +42,8 @@ final class ContactInfoViewModel: ObservableObject {
     private var loadGeneration: UInt64 = 0
     private var vCardFetched = false
     private var lastSeenAsked = false
+    /// The local time was asked of their devices this connection.
+    var localTimeAsked = false
 
     init(
         appEnv: AppEnvironment,
@@ -69,14 +76,9 @@ final class ContactInfoViewModel: ObservableObject {
             ?? peerJID.rawValue
     }
 
-    /// The facts under the header: what their card says, and where they are online.
+    /// The facts under the header: what their card says.
     var profileFields: [ContactProfileField] {
-        ContactProfileField.fields(
-            card: card,
-            nick: nickName,
-            shownName: displayName,
-            resources: resources.map(\.resource)
-        )
+        ContactProfileField.fields(card: card, nick: nickName, shownName: displayName)
     }
 
     /// The account the contact is on, said only when there is more than one.
@@ -398,8 +400,12 @@ private extension ContactInfoViewModel {
         presence = best.isOnline
             ? Self.makePresence(jid: peerJID, best: best, resources: resources)
             : PresenceContactSnapshot.offline(peerJID)
+        devices = resources.filter { $0.value.isOnline }
+            .map { ContactDevice(resource: $0.key, presence: $0.value) }
+            .sorted(by: ContactDevice.byUse)
         if best.isOnline {
             forgetLastSeen()
+            await askLocalTime(runtime: runtime)
         } else {
             await askLastSeen(runtime: runtime)
         }
@@ -471,6 +477,7 @@ private extension ContactInfoViewModel {
             connection = state
             peerPresence.setConnected(state.permitsOnlineActions)
             if case .ready = state {
+                localTimeAsked = false
                 await reload(runtime: runtime)
             }
 
@@ -500,6 +507,7 @@ private extension ContactInfoViewModel {
         case .presenceChanged(let jidText):
             if event.raw.args["action"].stringValue == "clear" {
                 presence = PresenceContactSnapshot.offline(peerJID)
+                devices = []
                 forgetLastSeen()
             } else if jidText.isEmpty || (try? BareJID(Self.bare(jidText))) == peerJID {
                 await reloadPresence(runtime: runtime, generation: generation)
@@ -607,6 +615,14 @@ private extension ContactInfoViewModel {
         return String(jid[..<slash])
     }
 
+    func normalized(_ value: String?) -> String? {
+        guard let value else { return nil }
+        let normalized = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        return normalized.isEmpty ? nil : normalized
+    }
+}
+
+extension ContactInfoViewModel {
     @discardableResult
     func perform(operation: (XMPPRuntime) async throws -> Void) async -> Bool {
         guard !isWorking else { return false }
@@ -624,11 +640,5 @@ private extension ContactInfoViewModel {
             errorMessage = XMPPError.from(error).message
             return false
         }
-    }
-
-    func normalized(_ value: String?) -> String? {
-        guard let value else { return nil }
-        let normalized = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        return normalized.isEmpty ? nil : normalized
     }
 }

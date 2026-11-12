@@ -232,8 +232,8 @@ private struct InfoDrawer: View {
 /// The panel at the window's right, as Telegram for macOS opens it from a
 /// chat's header: the contact's page, the group's info, or the account's
 /// for the chat with ourselves, with its own stack for what they open --
-/// a group's members and the chat's OMEMO keys among them, asked for from
-/// the chat's menu and padlock too.
+/// a group's members among them, asked for from the chat's menu too. The
+/// OMEMO keys open over the window, not in here (`showEncryption`).
 private struct ChatInfoPaneView: View {
     @EnvironmentObject private var env: AppEnvironment
     let pane: ChatPane
@@ -260,10 +260,6 @@ private struct ChatInfoPaneView: View {
             router.showScreen(.push) { [env] _ in
                 RoomMembersScreen(room: room, env: env, onMention: { chat.mention($0) })
             }
-
-        case .encryption:
-            let subject: EncryptionPageSubject = chat.room.map { .room($0) } ?? .contact(owner: chat.owner, peer: chat.peer)
-            router.showEncryption(subject, env: env, in: nil)
         }
     }
 }
@@ -325,10 +321,9 @@ final class ChatPane {
         isInfoOpen = false
     }
 
-    /// A page over the panel's info: the group's members, the chat's keys.
+    /// A page over the panel's info: the group's members.
     enum Asked {
         case members
-        case encryption
     }
 
     /// Set to open a page in the panel; the panel unsets it.
@@ -338,13 +333,6 @@ final class ChatPane {
     func showMembers() {
         isInfoOpen = true
         asked = .members
-    }
-
-    /// The OMEMO keys in the panel, over the chat's info, with Back to it
-    /// (the chat header's padlock).
-    func showEncryption() {
-        isInfoOpen = true
-        asked = .encryption
     }
 
     func isShowing(owner: BareJID, peer: BareJID) -> Bool {

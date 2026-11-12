@@ -3,8 +3,9 @@ import XCTest
 @testable import AnotherIM
 
 /// The contact page after anotherim-js contact-info.ts: which facts it
-/// lists from a vCard, its one line about encryption, the header's last
-/// seen, and the model over `vcard fetch` and the chat row's mute.
+/// lists from a vCard, its devices and the time where they are, the OMEMO
+/// keys window's words, the header's last seen, and the model over `vcard
+/// fetch` and the chat row's mute.
 @MainActor
 final class ContactInfoTests: XCTestCase {
     private let now = Date(timeIntervalSince1970: 1_800_000_000)
@@ -43,10 +44,9 @@ final class ContactInfoTests: XCTestCase {
         card.orgUnit = "Unit"
         card.title = "Engineer"
         card.url = "example.org"
-        let fields = ContactProfileField.fields(card: card, nick: nil, shownName: "x", resources: ["phone", "", "laptop"])
-        XCTAssertEqual(fields.map(\.kind), [.email, .email, .phone, .organisation, .title, .website, .onlineOn])
+        let fields = ContactProfileField.fields(card: card, nick: nil, shownName: "x")
+        XCTAssertEqual(fields.map(\.kind), [.email, .email, .phone, .organisation, .title, .website])
         XCTAssertEqual(fields.first { $0.kind == .organisation }?.value, "Org, Unit")
-        XCTAssertEqual(fields.first { $0.kind == .onlineOn }?.value, "phone, laptop")
         XCTAssertEqual(Set(fields.map(\.id)).count, fields.count)
         XCTAssertEqual(fields.first { $0.kind == .phone }?.link, URL(string: "tel:+3725551234"))
         XCTAssertEqual(fields.first { $0.kind == .website }?.link, URL(string: "https://example.org"))
@@ -66,26 +66,94 @@ final class ContactInfoTests: XCTestCase {
         OMEMODevice(id: id, fingerprint: "ab", label: "", active: active, trust: trust)
     }
 
-    func testTheEncryptionLine() {
-        XCTAssertNil(ContactEncryptionSummary.text(enabled: nil, devices: []))
-        XCTAssertEqual(ContactEncryptionSummary.text(enabled: false, devices: [device(1, .trusted)]), "Not encrypted")
-        XCTAssertEqual(ContactEncryptionSummary.text(enabled: true, devices: []), "Encrypted · no keys yet")
-        XCTAssertEqual(ContactEncryptionSummary.text(enabled: true, devices: [device(1, .trusted)]), "Encrypted · 1 device")
-        let three = [device(1, .trusted), device(2, .undecided), device(3, .untrusted), device(4, .undecided, active: false)]
-        XCTAssertEqual(ContactEncryptionSummary.text(enabled: true, devices: three), "Encrypted · 3 devices, 1 not verified")
-        let changed = [device(1, .compromised(newFingerprint: "cd")), device(2, .undecided), device(3, .undecided)]
-        XCTAssertEqual(ContactEncryptionSummary.text(enabled: true, devices: changed), "Encrypted · 3 devices, 2 not verified, 1 key changed")
-        XCTAssertEqual(
-            ContactEncryptionSummary.text(enabled: true, devices: [device(1, .compromised(newFingerprint: "")), device(2, .compromised(newFingerprint: ""))]),
-            "Encrypted · 2 devices, 2 keys changed"
-        )
+    func testATrustLevelIsVerifiedAcceptedOrRefused() {
+        XCTAssertEqual(device(1, .trusted).level, .verified)
+        let blind = OMEMODevice(id: 2, fingerprint: "ab", label: "", active: true, trust: .trusted, verified: false)
+        XCTAssertEqual(blind.level, .accepted)
+        XCTAssertEqual(blind.trustWord, "Accepted")
+        XCTAssertEqual(blind.shieldSymbol, "shield")
+        XCTAssertEqual(device(3, .untrusted).level, .untrusted)
+        XCTAssertNil(device(4, .undecided).level)
+        XCTAssertEqual(device(4, .undecided).trustWord, "Undecided")
+        XCTAssertTrue(device(4, .undecided).hasTrustMenu)
+        XCTAssertFalse(device(5, .compromised(newFingerprint: "cd")).hasTrustMenu)
+        XCTAssertFalse(device(6, .undecided, active: false).hasTrustMenu)
+        XCTAssertEqual(device(6, .undecided, active: false).trustWord, "Unused")
     }
 
-    func testTheEncryptionLineWarnsOfAChangedKeyOrNoKeys() {
-        XCTAssertFalse(ContactEncryptionSummary.needsAttention(enabled: true, devices: [device(1, .undecided)]))
-        XCTAssertFalse(ContactEncryptionSummary.needsAttention(enabled: false, devices: []))
-        XCTAssertTrue(ContactEncryptionSummary.needsAttention(enabled: true, devices: []))
-        XCTAssertTrue(ContactEncryptionSummary.needsAttention(enabled: true, devices: [device(1, .compromised(newFingerprint: ""))]))
+    func testAKeyRowSaysItsVersionsAndWhenSeen() {
+        let both = OMEMODevice(id: 1, fingerprint: "ab", label: "", active: true, trust: .undecided, profiles: ["v2", "legacy"])
+        XCTAssertEqual(both.modeWord, "Both")
+        XCTAssertEqual(OMEMODevice(id: 1, fingerprint: "ab", label: "", active: true, trust: .undecided, profiles: ["legacy"]).modeWord, "OMEMO 0.3 (axolotl)")
+        XCTAssertNil(device(1, .trusted).modeWord)
+        XCTAssertEqual(device(1, .trusted).seenText(now: now), "Not seen yet")
+        let recent = OMEMODevice(id: 1, fingerprint: "ab", label: "", active: true, trust: .trusted, lastActive: now.addingTimeInterval(-600))
+        XCTAssertEqual(recent.seenText(now: now), "Last seen within the hour")
+        let hours = OMEMODevice(id: 1, fingerprint: "ab", label: "", active: true, trust: .trusted, lastActive: now.addingTimeInterval(-5 * 3600))
+        XCTAssertEqual(hours.seenText(now: now), "Last seen 5 hours ago")
+    }
+
+    func testTheKeysWindowSaysHowTheChatGoesOut() {
+        XCTAssertEqual(OMEMOChatWords.title(nil), "Checking encryption…")
+        let on = TackyTypes.OmemoChatState(enabled: true, explicit: false, jid: "a@b", legacyJids: [], peerSupports: "yes", profiles: [], reason: "default")
+        XCTAssertEqual(OMEMOChatWords.title(on), "Encrypted with OMEMO")
+        XCTAssertEqual(OMEMOChatWords.reason(on, name: "Lena"), "Messages to Lena are end-to-end encrypted.")
+        var off = on
+        off.enabled = false
+        off.reason = "peer_unsupported"
+        XCTAssertEqual(OMEMOChatWords.title(off), "Not encrypted")
+        XCTAssertEqual(OMEMOChatWords.reason(off, name: "Lena"), "Lena doesn't support OMEMO, so messages are sent without end-to-end encryption.")
+    }
+
+    func testAScannedCodeVerifiesTheMatchingKeysOnly() {
+        let devices = [
+            OMEMODevice(id: 11, fingerprint: "AABB CCDD", label: "", active: true, trust: .undecided),
+            OMEMODevice(id: 12, fingerprint: "eeff", label: "", active: true, trust: .undecided)
+        ]
+        let code = OMEMOKeyCode.uri(jid: "lena@example.org", device: 11, fingerprint: "aabbccdd")
+        XCTAssertEqual(code, "xmpp:lena@example.org?omemo-sid-11=aabbccdd")
+        XCTAssertEqual(OMEMOKeyCode.matches(code, contact: "lena@example.org", devices: devices)?.map(\.id), [11])
+        XCTAssertNil(OMEMOKeyCode.matches(code, contact: "ben@example.org", devices: devices))
+        XCTAssertEqual(OMEMOKeyCode.matches("xmpp:lena@example.org?omemo-sid-12=0000", contact: "lena@example.org", devices: devices)?.count, 0)
+        XCTAssertEqual(OMEMOKeyCode.matches("hello", contact: "lena@example.org", devices: devices)?.count, 0)
+    }
+
+    // MARK: The keys' way in
+
+    func testOnAPhoneTheKeysReplaceTheContactsModal() {
+        XCTAssertEqual(EncryptionRoute.from(inModal: true, isWideWindow: false), .replacingModal)
+        XCTAssertEqual(EncryptionRoute.from(inModal: false, isWideWindow: false), .overWindow)
+        XCTAssertEqual(EncryptionRoute.from(inModal: true, isWideWindow: true), .overWindow)
+        XCTAssertEqual(EncryptionRoute.from(inModal: false, isWideWindow: true), .overWindow)
+    }
+
+    // MARK: Devices and their time
+
+    func testADeviceLineNamesItsClientAndWhenItWasUsed() {
+        let phone = ContactDevice(resource: "Conversations.x1y2", form: "phone", client: "Conversations", idleSince: 0)
+        XCTAssertEqual(phone.name, "Conversations")
+        XCTAssertEqual(phone.tag, "x1y2")
+        XCTAssertEqual(phone.systemImage, "iphone")
+        XCTAssertNil(phone.seenText(now: now))
+        let idle = Int64(now.addingTimeInterval(-4 * 3600).timeIntervalSince1970 * 1_000_000)
+        let desk = ContactDevice(resource: "laptop", form: "pc", client: "", idleSince: idle)
+        XCTAssertEqual(desk.name, "laptop")
+        XCTAssertNil(desk.tag)
+        XCTAssertEqual(desk.systemImage, "desktopcomputer")
+        XCTAssertEqual(desk.seenText(now: now), "was seen 4 hours ago")
+        XCTAssertEqual([desk, phone].sorted(by: ContactDevice.byUse).map(\.resource), ["Conversations.x1y2", "laptop"])
+    }
+
+    func testTheLocalTimeIsTheirZonesAndClocks() {
+        XCTAssertEqual(ContactLocalTime.seconds(tzo: "Z"), 0)
+        XCTAssertEqual(ContactLocalTime.seconds(tzo: "+03:00"), 10800)
+        XCTAssertEqual(ContactLocalTime.seconds(tzo: "-05:30"), -19800)
+        XCTAssertNil(ContactLocalTime.seconds(tzo: "03:00"))
+        let reply = TackyTypes.CapsTimeReply(offsetMs: 60000, tzo: "+02:00", utc: "2027-01-15T08:00:00Z")
+        let time = ContactLocalTime(reply)
+        XCTAssertEqual(time?.zoneOffset, 7200)
+        XCTAssertEqual(time?.clockOffset, 60)
+        XCTAssertNotNil(time?.text(now: now).range(of: "there"))
     }
 
     // MARK: The header's line

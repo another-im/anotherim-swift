@@ -124,15 +124,16 @@ final class ChatScreenLifecycleTests: XCTestCase {
         XCTAssertEqual(model.messages.count, 2)
     }
 
-    /// The padlock in the wide window opens the panel and asks it for the
-    /// keys, pushed over the chat's info rather than a sheet of their own.
-    func testThePadlockAsksThePanelForTheKeys() {
+    /// The chat's menu opens the panel and asks it for the members; the
+    /// padlock's keys open over the window instead (`showEncryption`), the
+    /// panel left as it was.
+    func testTheMenuAsksThePanelForTheMembers() {
         let pane = ChatPane()
-        pane.showEncryption()
-        XCTAssertTrue(pane.isInfoOpen)
-        XCTAssertEqual(pane.asked, .encryption)
+        XCTAssertFalse(pane.isInfoOpen)
         pane.showMembers()
+        XCTAssertTrue(pane.isInfoOpen)
         XCTAssertEqual(pane.asked, .members)
+        XCTAssertEqual(EncryptionRoute.from(inModal: false, isWideWindow: true), .overWindow)
     }
 
     // MARK: No list read whole per open

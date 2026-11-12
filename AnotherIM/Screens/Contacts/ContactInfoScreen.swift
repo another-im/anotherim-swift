@@ -3,19 +3,22 @@ import SwiftUI
 import UIKit
 
 /// The contact details page (porting guide D1), laid out after anotherim-js
-/// contact-info.ts: the picture, the name and the chat header's line; the
-/// tiles -- Message, Call, Video and More; the facts (the address with copy
-/// and QR, what their vCard says, where they are online); a request to
-/// answer or make; one line about encryption and the chat's media. Their
-/// OMEMO keys are on the page that line opens, pushed in the panel or the
-/// modal the contact's page is in (the user, 2026-11-12: the Encryption
-/// tile went, the line opening the same); the less used actions (rename, share, mute, clear
-/// history, stop sharing, block, remove) are under More.
+/// contact-info.ts `#personPage`, top to bottom: the picture, the name with
+/// its presence dot and the chat header's line; the tiles -- Open chat,
+/// Call, Encryption and More; "Only devices with modern encryption" while
+/// the chat is encrypted; the facts (the address with copy and QR, what
+/// their vCard says, the time it is there, the devices they are online
+/// on); what each of you sees of the other's status, as switches; the
+/// chat's media; and Remove contact and Block, last. The Encryption tile
+/// opens their OMEMO keys in a modal of their own (`showEncryption`); the
+/// less used actions (rename, video call, share, mute, refresh the
+/// picture, clear history) are under More.
 struct ContactInfoScreen: View {
     @Environment(\.router) private var router
     @Environment(\.isInfoPanelRoot) private var isInfoPanelRoot
     @Environment(\.chatPane) private var chatPane
     @Environment(\.sharedModal) private var modal
+    @Environment(\.isWideWindow) private var isWideWindow
     @EnvironmentObject private var env: AppEnvironment
     @EnvironmentObject private var avatars: AvatarService
     @StateObject private var viewModel: ContactInfoViewModel
@@ -24,6 +27,7 @@ struct ContactInfoScreen: View {
     @State private var showsUnblockAlert = false
     @State private var showsClearAlert = false
     @State private var showsStopSharingAlert = false
+    @State private var showsStopSeeingAlert = false
     @State private var showsRename = false
     @State private var showsQRCode = false
     @State private var nameDraft = ""
@@ -37,9 +41,11 @@ struct ContactInfoScreen: View {
     var body: some View {
         Form {
             headerSection
+            modernOnlySection
             fieldsSection
-            requestSection
-            chatSection
+            sharingSection
+            mediaSection
+            lastSection
         }
         .listSectionSpacing(.compact)
         .contentMargins(.top, SharedStyle.Spacing.halfBig, for: .scrollContent)
@@ -154,6 +160,19 @@ struct ContactInfoScreen: View {
                 defaultValue: "\(viewModel.displayName) will no longer see when you are online or your status message. They can ask again later."
             ))
         }
+        .alert(String(localized: "ContactInfo.stopSeeing.title", defaultValue: "Stop seeing their status?"), isPresented: $showsStopSeeingAlert) {
+            Button(.globalCancel, role: .cancel) {}
+            Button(String(localized: "ContactInfo.stopSeeing.confirm", defaultValue: "Stop seeing"), role: .destructive) {
+                Task {
+                    await viewModel.stopSeeing()
+                }
+            }
+        } message: {
+            Text(String(
+                localized: "ContactInfo.stopSeeing.message",
+                defaultValue: "You will no longer see when \(viewModel.displayName) is online. You can ask again later."
+            ))
+        }
     }
 }
 
@@ -205,11 +224,13 @@ private extension ContactInfoScreen {
         .listRowBackground(Color.clear)
     }
 
-    /// Four tiles share a phone's width, so their captions stop growing a little above the default size.
+    /// The tiles (contact-info.ts `#personPage`): Open chat, Call, Encryption
+    /// and More. Four share a phone's width, so their captions stop growing
+    /// a little above the default size.
     var tiles: some View {
         HStack(spacing: SharedStyle.Spacing.halfBig) {
             Button(action: openChat) {
-                ContactActionTileLabel(systemImage: "message.fill", title: String(localized: "Chat.card.contact.message", defaultValue: "Message"))
+                ContactActionTileLabel(systemImage: "message.fill", title: String(localized: "ContactInfo.tile.openChat", defaultValue: "Open chat"))
             }
             .buttonStyle(ContactActionTileStyle())
 
@@ -221,14 +242,10 @@ private extension ContactInfoScreen {
                 }
                 .buttonStyle(ContactActionTileStyle())
                 .disabled(!viewModel.canCall)
+            }
 
-                Button {
-                    startCall(video: true)
-                } label: {
-                    ContactActionTileLabel(systemImage: "video.fill", title: String(localized: .contactInfoActionVideoCall))
-                }
-                .buttonStyle(ContactActionTileStyle())
-                .disabled(!viewModel.canCall)
+            if let omemo = viewModel.omemo {
+                ContactEncryptionTile(model: omemo, action: showEncryption)
             }
 
             Menu {
@@ -237,12 +254,25 @@ private extension ContactInfoScreen {
                 ContactActionTileLabel(systemImage: "ellipsis", title: String(localized: "ContactInfo.tile.more", defaultValue: "More"))
             }
             .buttonStyle(ContactActionTileStyle())
+            .accessibilityIdentifier("contact.tile.more")
         }
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
     }
 
-    /// The facts: the address first, with copy and QR; then what their card
-    /// says and where they are online. The sharing note under them.
+    /// The chat's OMEMO mode as one switch while it is encrypted (views/modern-only.ts).
+    @ViewBuilder
+    var modernOnlySection: some View {
+        if let omemo = viewModel.omemo, omemo.chatState?.enabled == true {
+            Section {
+                ContactModernOnlyRow(model: omemo, isOnline: viewModel.connection.permitsOnlineActions) { message in
+                    router.showStatusToast(.warning(title: message))
+                }
+            }
+        }
+    }
+
+    /// The facts: the address with copy and QR; what their card says; the
+    /// time it is there; the devices they are online on.
     var fieldsSection: some View {
         Section {
             ContactFieldRow(
@@ -275,53 +305,71 @@ private extension ContactInfoScreen {
                 }
             }
 
+            if let time = viewModel.localTime {
+                TimelineView(.everyMinute) { context in
+                    ContactFieldRow(
+                        caption: String(localized: "ContactInfo.field.localTime", defaultValue: "Local time"),
+                        value: time.text(now: context.date)
+                    ) {
+                        copy(time.text(now: context.date))
+                    }
+                }
+            }
+
+            if !viewModel.devices.isEmpty {
+                ContactDevicesRow(devices: viewModel.devices)
+            }
+
             if viewModel.showsAccount {
                 ContactFieldRow(caption: String(localized: "ContactInfo.account"), value: viewModel.owner.rawValue) {
                     copy(viewModel.owner.rawValue)
                 }
             }
-        } footer: {
-            if !viewModel.isSelf {
-                Text(viewModel.sharingNote)
-            }
         }
     }
 
-    /// Their request to answer, or ours to make; nothing once both are settled.
+    /// What each of you sees of the other's status (contact-info.ts
+    /// `#sharingCard`): for a contact two switches, for someone never added
+    /// the contact request, and sharing ours when they ask.
     @ViewBuilder
-    var requestSection: some View {
-        if !viewModel.isSelf, viewModel.hasIncomingRequest || viewModel.canRequestSubscription {
+    var sharingSection: some View {
+        if !viewModel.isSelf, viewModel.supportsOMEMO {
             Section {
-                if viewModel.hasIncomingRequest {
-                    Text(String(localized: .contactsSubscriptionIncoming))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(viewModel.isInRoster
+                        ? String(localized: "ContactInfo.sharing.inContacts", defaultValue: "In your contacts")
+                        : String(localized: "ContactInfo.sharing.notInContacts", defaultValue: "Not in your contacts"))
+                        .font(SharedStyle.Fonts.body2semibold)
+                        .foregroundStyle(SharedStyle.Colors.Text.main)
+                    Text(viewModel.isInRoster
+                        ? viewModel.sharingNote
+                        : String(localized: "ContactInfo.sharing.stranger", defaultValue: "You have a conversation with them but have never added them."))
                         .font(SharedStyle.Fonts.body3)
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
+                }
+                .padding(.vertical, SharedStyle.Spacing.small)
 
-                    Button(String(localized: .contactsSubscriptionApprove), systemImage: "checkmark") {
-                        Task {
-                            await viewModel.approveSubscription()
+                if viewModel.isInRoster {
+                    seeTheirStatusToggle
+                    allowMyStatusToggle
+                } else {
+                    if viewModel.hasOutgoingRequest {
+                        Text(String(localized: "ContactInfo.sharing.requestSent", defaultValue: "Request sent"))
+                            .foregroundStyle(SharedStyle.Colors.Text.sub)
+                    } else {
+                        Button(String(localized: "ContactInfo.action.sendRequest", defaultValue: "Send contact request")) {
+                            Task { await viewModel.requestSubscription() }
                         }
+                        .disabled(!viewModel.canWrite)
                     }
-                    .disabled(!viewModel.canWrite)
-
-                    Button(String(localized: .contactsSubscriptionReject), systemImage: "xmark", role: .destructive) {
-                        Task {
-                            await viewModel.denySubscription()
-                        }
+                    if viewModel.hasIncomingRequest {
+                        allowMyStatusToggle
                     }
-                    .disabled(!viewModel.canWrite)
                 }
 
-                if viewModel.canRequestSubscription {
-                    Button(
-                        viewModel.isInRoster
-                            ? String(localized: "ContactInfo.action.askStatus", defaultValue: "Ask to see their status")
-                            : String(localized: "ContactInfo.action.sendRequest", defaultValue: "Send contact request"),
-                        systemImage: "person.badge.plus"
-                    ) {
-                        Task {
-                            await viewModel.requestSubscription()
-                        }
+                if viewModel.hasIncomingRequest {
+                    Button(String(localized: .contactsSubscriptionReject), role: .destructive) {
+                        Task { await viewModel.denySubscription() }
                     }
                     .disabled(!viewModel.canWrite)
                 }
@@ -329,13 +377,49 @@ private extension ContactInfoScreen {
         }
     }
 
-    /// One line about encryption, and the chat's media.
-    var chatSection: some View {
-        Section {
-            if let omemo = viewModel.omemo {
-                ContactEncryptionRow(model: omemo, action: showEncryption)
+    var seeTheirStatusToggle: some View {
+        Toggle(isOn: Binding(
+            get: { viewModel.seesTheirStatus },
+            set: { on in
+                if on || viewModel.isAskingToSee {
+                    Task { await viewModel.setSeesTheirStatus(on) }
+                } else {
+                    showsStopSeeingAlert = true
+                }
             }
+        )) {
+            Text(String(localized: "ContactInfo.sharing.seeTheirs", defaultValue: "See their status"))
+            if viewModel.isAskingToSee {
+                Text(String(localized: "ContactInfo.sharing.requestSent", defaultValue: "Request sent"))
+            }
+        }
+        .tint(SharedStyle.Colors.Elements.active)
+        .disabled(!viewModel.canWrite)
+    }
 
+    var allowMyStatusToggle: some View {
+        Toggle(isOn: Binding(
+            get: { viewModel.allowsMyStatus },
+            set: { on in
+                if on {
+                    Task { await viewModel.allowMyStatus() }
+                } else {
+                    showsStopSharingAlert = true
+                }
+            }
+        )) {
+            Text(String(localized: "ContactInfo.sharing.allowMine", defaultValue: "Allow them to see my status"))
+            if let subtitle = viewModel.shareSubtitle {
+                Text(subtitle)
+            }
+        }
+        .tint(SharedStyle.Colors.Elements.active)
+        .disabled(!viewModel.canWrite)
+    }
+
+    /// The chat's media.
+    var mediaSection: some View {
+        Section {
             SharedListAttributedRow(
                 iconName: "photo.on.rectangle.angled",
                 title: String(localized: .contactInfoAttachmentsTitle),
@@ -345,13 +429,51 @@ private extension ContactInfoScreen {
         }
     }
 
-    // MARK: - More
+    /// Remove contact and Block or Unblock, last, as Telegram ends its page (contact-info.ts `#lastCard`).
+    @ViewBuilder
+    var lastSection: some View {
+        let blocks = viewModel.blockingSupported && !viewModel.isSelf
+        if viewModel.isInRoster || blocks {
+            Section {
+                if viewModel.isInRoster {
+                    Button(String(localized: "ContactInfo.action.removeContact", defaultValue: "Remove contact…"), systemImage: "person.slash", role: .destructive) {
+                        showsRemoveAlert = true
+                    }
+                    .disabled(!viewModel.canEditRoster || viewModel.isWorking)
+                }
+                if blocks {
+                    if viewModel.isBlocked {
+                        Button(String(localized: "Contacts.Action.unblock", defaultValue: "Unblock contact"), systemImage: "hand.raised.slash") {
+                            showsUnblockAlert = true
+                        }
+                        .disabled(!viewModel.canWrite)
+                    } else {
+                        Button(String(localized: "ContactInfo.action.block", defaultValue: "Block…"), systemImage: "hand.raised.fill", role: .destructive) {
+                            showsBlockAlert = true
+                        }
+                        .disabled(!viewModel.canWrite)
+                    }
+                }
+            }
+        }
+    }
+}
 
-    /// What the page does less often (the web's More menu and last card).
+// MARK: - More and the actions
+
+private extension ContactInfoScreen {
+    /// What the page does less often (the web's More menu).
     @ViewBuilder
     var moreMenu: some View {
         if viewModel.canEditRoster {
             Button(String(localized: "Edit name"), systemImage: "pencil", action: rename)
+        }
+
+        if env.calls != nil, !viewModel.isSelf {
+            Button(String(localized: .contactInfoActionVideoCall), systemImage: "video") {
+                startCall(video: true)
+            }
+            .disabled(!viewModel.canCall)
         }
 
         if let address = URL(string: "xmpp:\(viewModel.peerJID.rawValue)") {
@@ -377,36 +499,8 @@ private extension ContactInfoScreen {
         refreshAvatarButton
 
         Section {
-            if viewModel.sharesPresence {
-                Button(String(localized: .contactsSubscriptionStopSharing), systemImage: "person.badge.minus", role: .destructive) {
-                    showsStopSharingAlert = true
-                }
-                .disabled(!viewModel.canWrite)
-            }
-
             Button(String(localized: "ContactInfo.action.clearHistory", defaultValue: "Clear history"), systemImage: "trash", role: .destructive) {
                 showsClearAlert = true
-            }
-
-            if viewModel.blockingSupported, !viewModel.isSelf {
-                if viewModel.isBlocked {
-                    Button(String(localized: "Contacts.Action.unblock", defaultValue: "Unblock contact"), systemImage: "hand.raised.slash") {
-                        showsUnblockAlert = true
-                    }
-                    .disabled(!viewModel.canWrite)
-                } else {
-                    Button(String(localized: "Contacts.Action.block"), systemImage: "hand.raised.fill", role: .destructive) {
-                        showsBlockAlert = true
-                    }
-                    .disabled(!viewModel.canWrite)
-                }
-            }
-
-            if viewModel.isInRoster {
-                Button(String(localized: .contactInfoRemoveTitle), systemImage: "person.slash", role: .destructive) {
-                    showsRemoveAlert = true
-                }
-                .disabled(!viewModel.canEditRoster || viewModel.isWorking)
             }
         }
     }
@@ -418,8 +512,6 @@ private extension ContactInfoScreen {
             }
         }
     }
-
-    // MARK: - Actions
 
     func rename() {
         nameDraft = viewModel.rosterName
@@ -450,8 +542,9 @@ private extension ContactInfoScreen {
         }
     }
 
+    /// Their OMEMO keys: over the window beside the panel, or in place of this page's sheet on a phone.
     func showEncryption() {
-        router.showEncryption(.contact(owner: viewModel.owner, peer: viewModel.peerJID), env: env, in: modal)
+        router.showEncryption(.contact(owner: viewModel.owner, peer: viewModel.peerJID), env: env, from: modal, isWideWindow: isWideWindow)
     }
 
     func showAttachments() {

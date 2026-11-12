@@ -55,7 +55,6 @@ struct ContactProfileField: Equatable, Identifiable, Sendable {
         case birthday
         case website
         case about
-        case onlineOn
     }
 
     let kind: Kind
@@ -79,7 +78,6 @@ struct ContactProfileField: Equatable, Identifiable, Sendable {
         case .birthday: return String(localized: "ContactInfo.field.birthday", defaultValue: "Birthday")
         case .website: return String(localized: "ContactInfo.field.website", defaultValue: "Website")
         case .about: return String(localized: "ContactInfo.field.about", defaultValue: "About")
-        case .onlineOn: return String(localized: "ContactInfo.field.onlineOn", defaultValue: "Online on")
         }
     }
 
@@ -111,8 +109,8 @@ struct ContactProfileField: Equatable, Identifiable, Sendable {
     /// The facts in the web's order, each only when it says something: a
     /// name equal to the one in the header is not said twice, and `nick`
     /// (XEP-0172, `nick get`) stands in for a card without a nickname.
-    /// `resources` are the names of the devices they are online on.
-    static func fields(card: ContactCard?, nick: String?, shownName: String, resources: [String] = []) -> [ContactProfileField] {
+    /// Where they are online is the page's "Devices", not a fact.
+    static func fields(card: ContactCard?, nick: String?, shownName: String) -> [ContactProfileField] {
         let card = card ?? ContactCard()
         let nickname = card.nickname.isEmpty ? (nick ?? "").trimmingCharacters(in: .whitespacesAndNewlines) : card.nickname
         var fields: [ContactProfileField] = [
@@ -129,49 +127,130 @@ struct ContactProfileField: Equatable, Identifiable, Sendable {
         fields.append(ContactProfileField(kind: .birthday, value: card.birthday))
         fields.append(ContactProfileField(kind: .website, value: card.url))
         fields.append(ContactProfileField(kind: .about, value: card.about))
-        let devices = resources.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-        fields.append(ContactProfileField(kind: .onlineOn, value: devices.joined(separator: ", ")))
         return fields.filter { !$0.value.isEmpty }
     }
 }
 
-/// The contact page's one line about OMEMO (the web's Encryption tile and
-/// its window say the rest): off, or on to how many of their devices and
-/// how many of those still want a look.
-enum ContactEncryptionSummary {
-    /// Nil until `omemo is_enabled` has answered.
-    static func text(enabled: Bool?, devices: [OMEMODevice]) -> String? {
-        guard let enabled else { return nil }
-        guard enabled else {
-            return String(localized: "ContactInfo.encryption.off", defaultValue: "Not encrypted")
-        }
-        let active = devices.filter(\.active)
-        guard !active.isEmpty else {
-            return String(localized: "ContactInfo.encryption.noKeys", defaultValue: "Encrypted · no keys yet")
-        }
-        var parts = [
-            active.count == 1
-                ? String(localized: "ContactInfo.encryption.oneDevice", defaultValue: "Encrypted · 1 device")
-                : String(localized: "ContactInfo.encryption.devices", defaultValue: "Encrypted · \(active.count) devices")
-        ]
-        let unverified = active.filter { $0.trust == .undecided }.count
-        if unverified > 0 {
-            parts.append(String(localized: "ContactInfo.encryption.unverified", defaultValue: "\(unverified) not verified"))
-        }
-        let changed = active.filter(\.trust.isCompromised).count
-        if changed == 1 {
-            parts.append(String(localized: "ContactInfo.encryption.oneChanged", defaultValue: "1 key changed"))
-        } else if changed > 1 {
-            parts.append(String(localized: "ContactInfo.encryption.changed", defaultValue: "\(changed) keys changed"))
-        }
-        return parts.joined(separator: ", ")
+/// One of their devices online, as the contact page's "Devices" lists it
+/// (anotherim-js views/device-rows.ts): the glyph its caps' form names, the
+/// client's name or the resource, the resource's own part after a name so
+/// two devices of one client differ, and when it was last used.
+struct ContactDevice: Identifiable, Equatable, Sendable {
+    let resource: String
+    /// The client identity's type from its caps: pc, phone, tablet, web, "".
+    let form: String
+    /// The client's name from its caps, "" until resolved.
+    let client: String
+    /// XEP-0319 idle since, microseconds; 0 in use now.
+    let idleSince: Int64
+
+    var id: String {
+        resource
     }
 
-    /// Whether the line is a warning: a key changed, or encryption is on with nothing to encrypt to.
-    static func needsAttention(enabled: Bool?, devices: [OMEMODevice]) -> Bool {
-        guard enabled == true else { return false }
-        let active = devices.filter(\.active)
-        return active.isEmpty || active.contains { $0.trust.isCompromised }
+    init(resource: String, form: String = "", client: String = "", idleSince: Int64 = 0) {
+        self.resource = resource
+        self.form = form
+        self.client = client
+        self.idleSince = idleSince
+    }
+
+    init(resource: String, presence: TackyPresence) {
+        self.init(
+            resource: resource,
+            form: presence.raw["client_form"].stringValue,
+            client: presence.clientName,
+            idleSince: presence.idleSince
+        )
+    }
+
+    /// The client's name, else the resource (device-rows.ts `deviceName`).
+    var name: String {
+        client.isEmpty ? resource : client
+    }
+
+    /// The resource after a client's name, its own part only (peer-presence.ts `deviceTag`).
+    var tag: String? {
+        guard !client.isEmpty, client != resource, !resource.isEmpty else { return nil }
+        return resource.hasPrefix("\(client).") ? String(resource.dropFirst(client.count + 1)) : resource
+    }
+
+    /// A desktop, a phone or the web (peer-presence.ts `formIcon`).
+    var systemImage: String {
+        switch form {
+        case "phone", "tablet", "handheld": return "iphone"
+        case "web": return "globe"
+        default: return "desktopcomputer"
+        }
+    }
+
+    /// "was seen 4 hours ago" while idle (state/idle.ts `wasSeen`); nil in use.
+    func seenText(now: Date = Date()) -> String? {
+        guard idleSince > 0 else { return nil }
+        let then = Date(timeIntervalSince1970: TimeInterval(idleSince) / 1_000_000)
+        let ago = max(0, now.timeIntervalSince(then))
+        let minutes = max(1, Int(ago / 60))
+        if minutes < 60 {
+            return String(localized: "ContactInfo.device.seenMinutes", defaultValue: "was seen \(minutes) minutes ago")
+        }
+        if ago < PersonLine.awayInterval {
+            return String(localized: "ContactInfo.device.seenHours", defaultValue: "was seen \(minutes / 60) hours ago")
+        }
+        let when = then.formatted(.dateTime.day().month(.abbreviated).hour().minute())
+        return String(localized: "ContactInfo.device.seenDate", defaultValue: "was seen \(when)")
+    }
+
+    /// The one used last first (device-rows.ts `byDeviceUse`): in use, then
+    /// the one idle the shortest, then by resource.
+    static func byUse(_ lhs: ContactDevice, _ rhs: ContactDevice) -> Bool {
+        if (lhs.idleSince == 0) != (rhs.idleSince == 0) { return lhs.idleSince == 0 }
+        if lhs.idleSince != rhs.idleSince { return lhs.idleSince > rhs.idleSince }
+        return lhs.resource.localizedCaseInsensitiveCompare(rhs.resource) == .orderedAscending
+    }
+}
+
+/// The time where they are, from one of their devices' XEP-0202 answer
+/// (`caps time`): their zone's offset, and their clock's from ours.
+struct ContactLocalTime: Equatable, Sendable {
+    /// Seconds east of UTC.
+    let zoneOffset: Int
+    /// Their clock less ours.
+    let clockOffset: TimeInterval
+
+    /// From the reply; nil for a zone offset that is not XEP-0082's TZD.
+    init?(_ reply: TackyTypes.CapsTimeReply) {
+        guard let zone = Self.seconds(tzo: reply.tzo) else { return nil }
+        zoneOffset = zone
+        clockOffset = TimeInterval(reply.offsetMs) / 1000
+    }
+
+    init(zoneOffset: Int, clockOffset: TimeInterval = 0) {
+        self.zoneOffset = zoneOffset
+        self.clockOffset = clockOffset
+    }
+
+    /// "Z", "+03:00", "-05:30" as seconds east of UTC.
+    static func seconds(tzo: String) -> Int? {
+        let text = tzo.trimmingCharacters(in: .whitespaces)
+        if text == "Z" { return 0 }
+        guard text.count == 6, let sign = text.first, sign == "+" || sign == "-" else { return nil }
+        let parts = text.dropFirst().split(separator: ":")
+        guard parts.count == 2, let hours = Int(parts[0]), let minutes = Int(parts[1]), hours < 24, minutes < 60 else { return nil }
+        let value = hours * 3600 + minutes * 60
+        return sign == "-" ? -value : value
+    }
+
+    /// Their clock now, in their zone: "22:31 there" (contact-info.ts's words).
+    func text(now: Date = Date()) -> String {
+        var style = Date.FormatStyle(date: .omitted, time: .shortened)
+        style.timeZone = TimeZone(secondsFromGMT: zoneOffset) ?? .gmt
+        let time = now.addingTimeInterval(clockOffset).formatted(style)
+        return String(localized: "ContactInfo.localTime.there", defaultValue: "\(time) there")
+    }
+
+    /// Whether it is another time there than here, worth saying.
+    func differs(from zone: TimeZone = .current, now: Date = Date()) -> Bool {
+        zone.secondsFromGMT(for: now) != zoneOffset
     }
 }
 

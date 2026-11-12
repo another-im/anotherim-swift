@@ -104,13 +104,31 @@ struct OMEMODevice: Equatable, Hashable, Identifiable, Sendable {
     /// Whether the device is on the peer's current device list.
     let active: Bool
     let trust: OMEMOTrustState
+    /// A trusted key the user checked (`trust` with no `blind`); false for one trusted blindly.
+    let verified: Bool
+    /// The OMEMO versions it speaks: `v2`, `legacy`.
+    let profiles: [String]
+    /// When it was last heard from; nil when never.
+    let lastActive: Date?
 
-    init(id: Int, fingerprint: String, label: String, active: Bool, trust: OMEMOTrustState) {
+    init(
+        id: Int,
+        fingerprint: String,
+        label: String,
+        active: Bool,
+        trust: OMEMOTrustState,
+        verified: Bool = true,
+        profiles: [String] = [],
+        lastActive: Date? = nil
+    ) {
         self.id = id
         self.fingerprint = fingerprint
         self.label = label
         self.active = active
         self.trust = trust
+        self.verified = verified
+        self.profiles = profiles
+        self.lastActive = lastActive
     }
 
     /// A refusal made before the key came (`pending`) is shown as the
@@ -121,7 +139,10 @@ struct OMEMODevice: Equatable, Hashable, Identifiable, Sendable {
             fingerprint: row.fingerprint,
             label: row.label,
             active: row.active,
-            trust: OMEMOTrustState(wire: row.pending.isEmpty ? row.trust : row.pending, newFingerprint: row.newFingerprint)
+            trust: OMEMOTrustState(wire: row.pending.isEmpty ? row.trust : row.pending, newFingerprint: row.newFingerprint),
+            verified: row.verified && row.trust != "blind",
+            profiles: row.profiles,
+            lastActive: row.lastActive > 0 ? Date(timeIntervalSince1970: TimeInterval(row.lastActive)) : nil
         )
     }
 

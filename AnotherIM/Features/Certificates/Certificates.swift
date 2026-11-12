@@ -7,8 +7,8 @@ import SwiftUI
 /// or not yet valid, for another name), the backend fails the connect as it
 /// always did and says `account CertificateUntrusted`. The root screen then
 /// asks (`CertificatePromptSheet`): "Trust this certificate" pins exactly that
-/// one for the server until it is removed, "Ignore for 7 days" accepts any
-/// failing certificate there for a week, "Cancel" stores nothing. A
+/// one for the server until it is removed, "Ignore for 7 days" accepts that
+/// same certificate there, and no other, for a week, "Cancel" stores nothing. A
 /// certificate that changed under a pin is announced first, as a possible
 /// attack. The account page lists what is held (`AccountCertificatesSection`),
 /// each removable. The TLS handshake's own signature is checked either way;

@@ -508,6 +508,30 @@ extension XMPPRuntimeTests {
         XCTAssertEqual(seen[0].kind, .omemoIdentityReady(device: 1_234_567, fingerprint: "05ab12"))
     }
 
+    /// Two starts at once (the app's bootstrap and a scene's) start one
+    /// pump: each event reaches a subscriber once, in order.
+    func testConcurrentStartsPumpEachEventOnce() async throws {
+        let transport = FakeTransport()
+        let runtime = XMPPRuntime(logger: AppLogger(), transport: transport)
+        async let first: Void = runtime.start()
+        async let second: Void = runtime.start()
+        _ = try await (first, second)
+        let started = await runtime.isStarted
+        XCTAssertTrue(started)
+
+        let stream = await runtime.events()
+        for device in 1 ... 3 {
+            transport.emit("omemo", "<IdentityReady>", accArgs(["device": .number(Double(device)), "fingerprint": "05ab12"]))
+        }
+        var seen: [XMPPEventKind] = []
+        for await event in stream {
+            seen.append(event.kind)
+            if seen.count == 3 { break }
+        }
+
+        XCTAssertEqual(seen, (1 ... 3).map { .omemoIdentityReady(device: $0, fingerprint: "05ab12") })
+    }
+
     func testStopEndsTheEventStreams() async throws {
         let (runtime, _) = try await makeRuntime()
         let stream = await runtime.events()

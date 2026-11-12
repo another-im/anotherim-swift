@@ -223,6 +223,7 @@ private struct PinKeyboardView: View {
                         .foregroundStyle(SharedStyle.Colors.Shape.transparentLight)
                 }
                 .frame(width: buttonSize, height: buttonSize, alignment: .trailing)
+                .accessibilityLabel(String(localized: "PinCode.deleteDigit", defaultValue: "Delete"))
                 .opacity(isDeleteVisible ? 1 : 0)
                 .disabled(!isDeleteVisible)
             }

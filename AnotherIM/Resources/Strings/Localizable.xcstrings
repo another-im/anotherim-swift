@@ -6393,6 +6393,17 @@
         }
       }
     },
+    "Chat.message.encrypted" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Encrypted"
+          }
+        }
+      }
+    },
     "Chat.mute.day" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -10728,6 +10739,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wrong PIN"
+          }
+        }
+      }
+    },
+    "PinCode.deleteDigit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete"
           }
         }
       }
@@ -17273,6 +17295,28 @@
         }
       }
     },
+    "Chat.input.send" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send"
+          }
+        }
+      }
+    },
+    "Chat.jumpToLatest" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Go to the latest message"
+          }
+        }
+      }
+    },
     "ContactInfo.tile.encryption" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -18141,6 +18185,50 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Stickers"
+          }
+        }
+      }
+    },
+    "Input.info" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "More information"
+          }
+        }
+      }
+    },
+    "Input.password.hide" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide password"
+          }
+        }
+      }
+    },
+    "Input.password.show" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show password"
+          }
+        }
+      }
+    },
+    "Search.clear" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear search"
           }
         }
       }

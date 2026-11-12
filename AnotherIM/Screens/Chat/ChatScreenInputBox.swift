@@ -197,6 +197,7 @@ private extension ChatScreenInputBox {
                     action: openAttachmentPicker
                 )
                 .disabled(!canOpenAttachmentPicker)
+                .accessibilityLabel(String(localized: "Chat.Attachments.attach", defaultValue: "Attach"))
             }
 
             textField
@@ -302,6 +303,7 @@ private extension ChatScreenInputBox {
             action: { sendMessage() }
         )
         .disabled(!canSend)
+        .accessibilityLabel(editingMessage != nil ? String(localized: .globalSave) : String(localized: "Chat.input.send", defaultValue: "Send"))
         .contextMenu {
             // A long press: the same words, with no sound at the other end
             // (urn:tacky:silent:0). Not with files queued: a file goes with

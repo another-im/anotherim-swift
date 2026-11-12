@@ -110,6 +110,11 @@ extension UniversalInputCollection.SecureField: View {
                     .padding(.vertical, 14)
                     .contentShape(Rectangle())
             }
+            .accessibilityLabel(
+                isSecured
+                    ? String(localized: "Input.password.show", defaultValue: "Show password")
+                    : String(localized: "Input.password.hide", defaultValue: "Hide password")
+            )
         }
     }
 

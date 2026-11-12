@@ -320,7 +320,7 @@ struct ChatReactionsPill: View {
     private func chip(_ kind: ChatReactionKind) -> some View {
         capsule(mine: kind.mine) {
             Text(kind.emoji)
-                .font(.system(size: 14))
+                .font(SharedStyle.Fonts.scaled(14, relativeTo: .subheadline))
             Text(kind.count.formatted())
                 .font(SharedStyle.Fonts.sub1)
                 .monospacedDigit()

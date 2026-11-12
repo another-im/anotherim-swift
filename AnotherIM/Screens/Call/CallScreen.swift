@@ -240,7 +240,7 @@ private extension CallScreen {
                                 Text(entry.emoji)
                                     .font(.title2)
                                 Text(entry.name)
-                                    .font(.system(size: 9))
+                                    .font(SharedStyle.Fonts.scaled(9, relativeTo: .caption2))
                                     .foregroundStyle(tint.opacity(0.6))
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.7)

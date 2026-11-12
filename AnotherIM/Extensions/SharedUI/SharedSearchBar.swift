@@ -68,8 +68,11 @@ struct SharedSearchBar: View {
                     Image(systemName: "xmark.circle.fill")
                         .font(SharedStyle.Fonts.body1)
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(String(localized: "Search.clear", defaultValue: "Clear search"))
             }
         }
         .padding(.horizontal, SharedStyle.Padding.small)

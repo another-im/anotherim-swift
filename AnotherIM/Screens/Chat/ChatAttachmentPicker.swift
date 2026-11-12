@@ -159,8 +159,11 @@ private extension ChatAttachmentPicker {
                     .font(SharedStyle.Fonts.body2)
                     .frame(width: 32, height: 32)
                     .materialBackground(cornerRadius: 16)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
             .foregroundStyle(SharedStyle.Colors.Text.main)
+            .accessibilityLabel(String(localized: "Main.info.close", defaultValue: "Close"))
 
             Spacer()
 
@@ -351,7 +354,7 @@ private extension ChatAttachmentPicker {
                     Text(String(count))
                 }
             }
-            .font(.system(size: 12, weight: .bold))
+            .font(SharedStyle.Fonts.scaled(12, weight: .bold, relativeTo: .caption))
             .foregroundStyle(.white)
             .frame(minWidth: 24, minHeight: 24)
             .padding(.horizontal, count > 1 ? 5 : 0)

@@ -195,6 +195,10 @@ private extension ChatScreenViewMessage {
         .background(isSticker ? AnyShapeStyle(Color.clear) : bubbleBackground)
         .clipShape(ChatMessageBubble())
         .contentShape(ChatMessageBubble())
+        // One element for VoiceOver: the sender, the words, the time and
+        // the marks (edited, pinned, read, encrypted, delivered) in the
+        // order drawn; the buttons inside it become its actions.
+        .accessibilityElement(children: .combine)
         .contextMenu {
             if !isSelecting {
                 menuView
@@ -413,6 +417,7 @@ private extension ChatScreenViewMessage {
                 Image(systemName: "lock.fill")
                     .font(SharedStyle.Fonts.sub1)
                     .foregroundStyle(metaTint)
+                    .accessibilityLabel(String(localized: "Chat.message.encrypted", defaultValue: "Encrypted"))
             }
 
             if let delivery = MessageDelivery.of(message) {

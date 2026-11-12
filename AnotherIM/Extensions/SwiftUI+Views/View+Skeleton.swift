@@ -11,6 +11,8 @@ struct SkeletonModifier: ViewModifier {
     var isRedacted: Bool
 
     @State private var isAnimating: Bool = false
+    /// With Reduce Motion the placeholder stands still: no sweep.
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
         content
@@ -32,6 +34,7 @@ struct SkeletonModifier: ViewModifier {
                             .blur(radius: blurRadius)
                             .rotationEffect(.degrees(5))
                             .offset(x: isAnimating ? maxX : minX)
+                            .opacity(reduceMotion ? 0 : 1)
                     }
                     .blendMode(.softLight)
                     .overlay {
@@ -40,7 +43,7 @@ struct SkeletonModifier: ViewModifier {
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                     .task {
-                        guard !isAnimating else { return }
+                        guard !isAnimating, !reduceMotion else { return }
                         withAnimation(animation) {
                             isAnimating = true
                         }

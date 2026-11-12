@@ -210,7 +210,7 @@ Release: a token sent to the other environment is 400 BadDeviceToken.
 
 # License
 
-Copyright (c) 2024 Narayana OÜ
+Copyright (c) 2024 Another Foundation MTÜ
 
 Licensed under the Mozilla Public License 2.0 (`LICENSE`). The backend it
 embeds, libtacky (the nested `tacky/`), is GPL-3.0, so an app build that links

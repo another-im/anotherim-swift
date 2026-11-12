@@ -1,6 +1,17 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Chat.forward.notEncrypted" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not encrypted"
+          }
+        }
+      }
+    },
     "Chat.forward.title" : {
       "extractionState" : "manual",
       "localizations" : {

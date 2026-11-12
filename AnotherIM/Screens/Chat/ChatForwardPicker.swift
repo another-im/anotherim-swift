@@ -59,6 +59,12 @@ enum ForwardTargets {
         return rows.filter { $0.name.lowercased().contains(needle) || $0.jid.lowercased().contains(needle) }
     }
 
+    /// Whether a forward of `messages` carries something encrypted, so a
+    /// chat that sends in the clear is marked in the picker.
+    static func carriesEncryption(_ messages: [TackyMessage]) -> Bool {
+        messages.contains { !$0.retracted && $0.encryption == "omemo" }
+    }
+
     /// The picked rows in the list's order, whatever order they were ticked in.
     static func picked(_ jids: Set<String>, in rows: [ForwardTarget]) -> [ForwardTarget] {
         rows.filter { jids.contains($0.jid) }
@@ -113,7 +119,10 @@ struct ChatPendingForward: Equatable {
 /// (`ForwardTargets`) each with a round tick at its right, and along the
 /// bottom the button that says what will happen -- "Select chats" while
 /// none is ticked, "Forward to <name>" for one, "Send to N chats" for
-/// several, with a comment field over it then. One chat: the modal goes,
+/// several, with a comment field over it then. Forwarding something that
+/// came encrypted, a chat that would send it in the clear says so under its
+/// name, with the open padlock the chat's header shows (`isEncrypted`, asked
+/// as each row appears). One chat: the modal goes,
 /// that chat opens with the forward over its composer for a comment
 /// (`ChatPendingForward`). Several: the comment and the forwards go to each
 /// in the list's order, and the modal goes.
@@ -124,6 +133,9 @@ struct ChatForwardPicker: View {
 
     let owner: BareJID
     let loadTargets: @MainActor () async -> [ForwardTarget]
+    /// Whether a chat sends encrypted (`omemo is_enabled`), nil when unknown;
+    /// nil itself when what is forwarded was not encrypted.
+    var isEncrypted: (@MainActor (String) async -> Bool?)?
     /// The ticked chats in the list's order and the comment, called once the modal is down.
     let onForward: @MainActor ([ForwardTarget], String) -> Void
 
@@ -132,6 +144,7 @@ struct ChatForwardPicker: View {
     @State private var query = ""
     @State private var comment = ""
     @State private var isLoading = true
+    @State private var encrypted: [String: Bool] = [:]
 
     var body: some View {
         let shown = ForwardTargets.filter(rows, query: query)
@@ -186,8 +199,20 @@ struct ChatForwardPicker: View {
         if !rows.isEmpty {
             Section {
                 ForEach(rows) { row in
-                    ForwardTargetRow(target: row, owner: owner, avatars: avatars, isPicked: picked.contains(row.jid)) {
+                    ForwardTargetRow(
+                        target: row,
+                        owner: owner,
+                        avatars: avatars,
+                        isPicked: picked.contains(row.jid),
+                        inTheClear: encrypted[row.jid] == false
+                    ) {
                         if picked.contains(row.jid) { picked.remove(row.jid) } else { picked.insert(row.jid) }
+                    }
+                    .task(id: row.jid) {
+                        guard let isEncrypted, encrypted[row.jid] == nil,
+                              let answer = await isEncrypted(row.jid)
+                        else { return }
+                        encrypted[row.jid] = answer
                     }
                     .listRowInsets(EdgeInsets(top: SharedStyle.Spacing.medium, leading: SharedStyle.Padding.default, bottom: SharedStyle.Spacing.medium, trailing: SharedStyle.Padding.default))
                     .listRowBackground(Color.clear)
@@ -257,12 +282,15 @@ struct ChatForwardPicker: View {
 }
 
 /// A row: the picture, the name and under it the address (or "Group"), and
-/// the round tick at its right, filled in the accent once ticked.
+/// the round tick at its right, filled in the accent once ticked. A chat
+/// that would send an encrypted message in the clear says "Not encrypted"
+/// there instead, in the warning, after the open padlock.
 private struct ForwardTargetRow: View {
     let target: ForwardTarget
     let owner: BareJID
     let avatars: AvatarService
     let isPicked: Bool
+    let inTheClear: Bool
     let onTap: () -> Void
 
     var body: some View {
@@ -274,10 +302,17 @@ private struct ForwardTargetRow: View {
                         .font(SharedStyle.Fonts.body2semibold)
                         .foregroundStyle(SharedStyle.Colors.Text.main)
                         .lineLimit(1)
-                    Text(subtitle)
-                        .font(SharedStyle.Fonts.body4)
-                        .foregroundStyle(SharedStyle.Colors.Text.sub)
-                        .lineLimit(1)
+                    if inTheClear {
+                        Label(String(localized: "Chat.forward.notEncrypted", defaultValue: "Not encrypted"), systemImage: "lock.open")
+                            .font(SharedStyle.Fonts.body4)
+                            .foregroundStyle(SharedStyle.Colors.Status.orange)
+                            .lineLimit(1)
+                    } else {
+                        Text(subtitle)
+                            .font(SharedStyle.Fonts.body4)
+                            .foregroundStyle(SharedStyle.Colors.Text.sub)
+                            .lineLimit(1)
+                    }
                 }
                 Spacer(minLength: 0)
                 Image(systemName: isPicked ? "checkmark.circle.fill" : "circle")

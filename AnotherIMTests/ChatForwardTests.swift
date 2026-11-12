@@ -161,4 +161,29 @@ final class ChatForwardTests: XCTestCase {
         XCTAssertEqual(forwards.map(\.args["timestamp"].int64Value), [5, 7])
         XCTAssertTrue(transport.calls("message", "send").isEmpty)
     }
+
+    // MARK: - Encrypted into the clear
+
+    func testOnlyAnEncryptedForwardMarksThePlaintextChats() {
+        XCTAssertFalse(ForwardTargets.carriesEncryption([message(1), message(2)]))
+        XCTAssertTrue(ForwardTargets.carriesEncryption([message(1), message(2, fields: ["encryption": "omemo"])]))
+        // A retracted row is not forwarded, so it marks nothing.
+        XCTAssertFalse(ForwardTargets.carriesEncryption([message(3, fields: ["encryption": "omemo", "retracted": true])]))
+    }
+
+    func testATargetsEncryptionIsAskedByItsBareJID() async throws {
+        let (model, transport) = try await viewModel(peer: source)
+        transport.answerRequests { frame in
+            guard frame.method == "is_enabled" else { return nil }
+            return .bool(frame.args["jid"].stringValue == "x@example.org")
+        }
+        let contact = await model.forwardTargetEncrypted("x@example.org")
+        let room = await model.forwardTargetEncrypted("room@muc.example.org?join")
+        XCTAssertEqual(contact, true)
+        XCTAssertEqual(room, false)
+        // The chat's own line may ask about the source chat; the targets are asked bare.
+        let asked = transport.calls("omemo", "is_enabled").filter { $0.args["jid"].stringValue != source }
+        XCTAssertEqual(asked.map(\.args["jid"].stringValue), ["x@example.org", "room@muc.example.org"])
+        XCTAssertEqual(asked.map(\.args["acc"].stringValue), [account, account])
+    }
 }

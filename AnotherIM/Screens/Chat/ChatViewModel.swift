@@ -1596,6 +1596,14 @@ final class ChatViewModel: ObservableObject {
         }
     }
 
+    /// Whether a forward target's chat sends encrypted, for the picker's
+    /// mark (`ChatForwardPicker.isEncrypted`); nil when the backend does
+    /// not say.
+    func forwardTargetEncrypted(_ jid: String) async -> Bool? {
+        guard let api = try? appEnv.api(), let chat = try? BareJID(chat: jid) else { return nil }
+        return try? await api.omemoIsEnabled(owner.rawValue, jid: chat.rawValue)
+    }
+
     func copyBody(_ message: TackyMessage) {
         let body = message.body
         guard !body.isEmpty else { return }

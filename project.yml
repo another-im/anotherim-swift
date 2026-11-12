@@ -23,7 +23,7 @@ options:
     rm -rf ./AnotherIM.xcodeproj/project.xcworkspace/xcshareddata/swiftpm
 
 packages:
-  # The backend: the nested tacky/ checkout's iOS archive as a Swift package
+  # The backend: the nested libtacky/ checkout's iOS archive as a Swift package
   # (product AnotherTacky, C module CTacky with tacky.h), which `make backend`
   # builds through the backend's platforms/ios.mk into build/backend
   # (README.md, "Building from a clean clone"). The path is fixed: a backend
@@ -200,7 +200,7 @@ targets:
 
           # From the project's root with its .swiftlint.yml, whose excluded
           # list keeps build/ (DerivedData's SPM checkouts, the backend) and
-          # tacky/ out, whatever directory Xcode runs the phase from.
+          # libtacky/ out, whatever directory Xcode runs the phase from.
           if command -v swiftlint >/dev/null 2>&1; then
             cd "${SRCROOT}" && swiftlint lint --config "${SRCROOT}/.swiftlint.yml"
           else
@@ -235,8 +235,8 @@ targets:
           /usr/libexec/PlistBuddy -c "Set :GIT_HASH ${gitHash}" "${plistPath}" 2>/dev/null \
             || /usr/libexec/PlistBuddy -c "Add :GIT_HASH string ${gitHash}" "${plistPath}"
 
-          # The libtacky the backend is built from: the tacky submodule's tag (v1.1.5-rc1, or v1.1.5-rc1-3-g1234abcd past it).
-          tackyVersion="$(git -C "${SRCROOT}/tacky" describe --tags --always 2>/dev/null || echo unknown)"
+          # The libtacky the backend is built from: the libtacky submodule's tag (v1.1.5-rc1, or v1.1.5-rc1-3-g1234abcd past it).
+          tackyVersion="$(git -C "${SRCROOT}/libtacky" describe --tags --always 2>/dev/null || echo unknown)"
 
           /usr/libexec/PlistBuddy -c "Set :TACKY_VERSION ${tackyVersion}" "${plistPath}" 2>/dev/null \
             || /usr/libexec/PlistBuddy -c "Add :TACKY_VERSION string ${tackyVersion}" "${plistPath}"

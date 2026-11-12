@@ -121,7 +121,7 @@ produced an archive that boots on a device or simulator.
 **Written 2026-09-23, unexecuted; brought up to date 2026-09-29** (review
 2026-09-29, L13; ROBOTS.md §10.47, §10.160). The build is libtacky's
 own `platforms/ios.mk`; this repository's `make backend` calls it over the
-nested `tacky/` with every tree under `build/backend`, and the workspace's
+nested `libtacky/` with every tree under `build/backend`, and the workspace's
 `ios.mk` is a wrapper over the same file (`make -f ios.mk libtacky-ios`,
 `make -f ios.mk another-im-swift`; from elsewhere `MAC_HOST=user@mac make
 mac-libtacky-ios`). The result is `build/backend/AnotherTacky/AnotherTacky.xcframework`

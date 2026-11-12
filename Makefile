@@ -3,7 +3,7 @@
 #
 #   make help      what every target does
 #
-# The backend is the nested submodule tacky/ (.gitmodules): today's
+# The backend is the nested submodule libtacky/ (.gitmodules): today's
 # libtacky, pinned by this repository. `make backend` builds its iOS
 # archive -- one static libtacky per slice (device, simulator) folded into
 # AnotherTacky.xcframework, with the Swift package around it -- through the
@@ -20,7 +20,7 @@
 # its make writes is named under build/backend below, the per-slice archives
 # its ios-lib leaves included (IOS_LIB_OUT).
 TACKY_ROOT ?=
-TACKY      ?= $(or $(TACKY_ROOT),tacky)
+TACKY      ?= $(or $(TACKY_ROOT),libtacky)
 TACKY_ABS  := $(abspath $(TACKY))
 
 XCODEGEN   ?= xcodegen
@@ -177,14 +177,14 @@ all: app-ios
 ##   recursive (the one target besides the backend's source tarballs that
 ##   touches the network). With TACKY= naming another checkout nothing is
 ##   fetched. The backend's one submodule (tacky-media's libdatachannel) is
-##   not read by the iOS archive, so only tacky/ itself is fetched.
+##   not read by the iOS archive, so only libtacky/ itself is fetched.
 deps: tacky-checkout
 
 tacky-checkout:
 	@if [ ! -f $(TACKY)/Makefile ]; then \
-	    if [ "$(TACKY)" = tacky ]; then \
-	        echo "==> fetching the nested backend (tacky)"; \
-	        git submodule update --init tacky; \
+	    if [ "$(TACKY)" = libtacky ]; then \
+	        echo "==> fetching the nested backend (libtacky)"; \
+	        git submodule update --init libtacky; \
 	    else \
 	        echo "$(TACKY) is not a backend checkout (no Makefile there)." >&2; exit 1; \
 	    fi; \

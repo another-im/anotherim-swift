@@ -7,7 +7,7 @@ This is the source code for the another.im XMPP iOS app.
 The app is the fifth host of Tacky's JSON protocol (TACKY-MIGRATION.md §2,
 §8): it links the backend's iOS archive, `AnotherTacky.xcframework`, as a
 Swift package (`AnotherTacky`, C module `CTacky`). The backend is the nested
-submodule `tacky/` (libtacky, pinned by this repository; its
+submodule `libtacky/` (libtacky, pinned by this repository; its
 own submodules are third-party pins), so a clone of this repository alone
 has everything the build reads, and the build writes only under `build/`.
 
@@ -213,6 +213,6 @@ Release: a token sent to the other environment is 400 BadDeviceToken.
 Copyright (c) 2024 Narayana OÜ
 
 Licensed under the Mozilla Public License 2.0 (`LICENSE`). The backend it
-embeds, libtacky (the nested `tacky/`), is GPL-3.0, so an app build that links
+embeds, libtacky (the nested `libtacky/`), is GPL-3.0, so an app build that links
 it is distributed under the GPL-3.0 terms as a whole; MPL-2.0 is compatible
 with that.

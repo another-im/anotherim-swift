@@ -139,7 +139,7 @@ unused_declaration:
 excluded:
   # the nested backend checkout and what `make backend` builds from it
   # (third-party Package.swift files, the generated AnotherTacky package)
-  - tacky
+  - libtacky
   - build
   # written by the backend's tools/api/api.py gen --swift, not by hand
   - AnotherIM/Tacky/Generated

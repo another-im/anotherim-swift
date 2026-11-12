@@ -46,11 +46,19 @@ settings:
   # AnotherTacky.xcframework has arm64 slices only (platforms/ios.mk IOS_SDKS); an
   # x86_64 simulator link would find no archive to link.
   EXCLUDED_ARCHS[sdk=iphonesimulator*]: x86_64
+  # The same on the Mac: Catalyst is Apple silicon only, as anotherim-js's
+  # dmg is (the maccatalyst slice is arm64); a Release archive for any Mac
+  # would ask for an x86_64 slice and find none to link.
+  EXCLUDED_ARCHS[sdk=macosx*]: x86_64
 
 settingGroups:
   sharedVersioning:
     base:
       PROJECT_NAME: another.im
+      # The Mac's name apart from anotherim-js's desktop app, which is
+      # another.im too, so both can be installed and told apart in the Dock
+      # and Spotlight (the user, 2026-11-12).
+      PROJECT_NAME[sdk=macosx*]: another.im Swift
       MARKETING_VERSION: "1.3.0"
       CURRENT_PROJECT_VERSION: 102
 

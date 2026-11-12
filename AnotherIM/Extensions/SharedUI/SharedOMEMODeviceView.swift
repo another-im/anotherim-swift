@@ -169,67 +169,6 @@ struct SharedOMEMOSetAllView: View {
     }
 }
 
-// MARK: - A contact's devices
-
-/// A contact's OMEMO devices with a trust picker each, as the contact page
-/// embeds them: one list row holding "Set all" (from two changeable
-/// devices), the devices, or the note that no keys were seen yet. It reads
-/// through the pair's shared `OMEMODevicesModel`, attached while on screen.
-struct SharedOMEMODeviceListView: View {
-    @StateObject private var model: OMEMODevicesModel
-
-    init(env: AppEnvironment, owner: BareJID, peer: BareJID) {
-        _model = StateObject(wrappedValue: OMEMODevicesModel.shared(env: env, owner: owner, peer: peer))
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: SharedStyle.Spacing.default) {
-            if model.settableCount >= 2 {
-                SharedOMEMOSetAllView(
-                    selection: model.commonTrust,
-                    isWorking: model.isLoading,
-                    onPick: { choice in
-                        Task { await model.setAllTrust(choice) }
-                    }
-                )
-                Divider()
-            }
-
-            ForEach(Array(model.devices.enumerated()), id: \.element.id) { entry in
-                if entry.offset > 0 {
-                    Divider()
-                }
-                SharedOMEMODeviceView(
-                    device: entry.element,
-                    isWorking: model.isLoading,
-                    onPick: { choice in
-                        Task { await model.setTrust(entry.element.id, choice) }
-                    }
-                )
-            }
-
-            if model.devices.isEmpty {
-                Text(emptyNote)
-                    .font(SharedStyle.Fonts.body3)
-                    .foregroundStyle(SharedStyle.Colors.Text.sub)
-            }
-        }
-        .task {
-            await model.attach()
-        }
-        .onDisappear {
-            model.detach()
-        }
-    }
-
-    private var emptyNote: String {
-        if model.isOwn {
-            return String(localized: "Omemo.devices.ownEmpty", defaultValue: "No other devices yet.")
-        }
-        return String(localized: "Omemo.devices.peerEmpty", defaultValue: "No keys seen for this contact yet.")
-    }
-}
-
 // MARK: - The account's own devices
 
 /// The account page's view of its own keys (`aim-trust-list` with `own`):

@@ -3,8 +3,8 @@ import XCTest
 /// The app's type beside its elements, for the eye: on an iPad in landscape
 /// (the wide window, the nearest a simulator comes to the Mac) the chat
 /// list, a chat with its bubbles, composer and header, the contact's page
-/// in the info panel, its OMEMO keys pushed in the panel and back, the keys
-/// from the chat header's padlock, and the interface settings with their
+/// in the info panel, its OMEMO keys in their modal over the window, the
+/// keys from the chat header's padlock, and the interface settings with their
 /// text size. Screenshots go to TYPE_SHOTS_DIR, named after TYPE_SHOTS_TAG.
 /// Runs only with ANOTHERIM_LIVE_TYPE=1, signed in as the account the live
 /// scroll test registered (`ScrollEngineLiveUITests`); TYPE_SIZE, when set,
@@ -53,8 +53,8 @@ final class TextSizeLiveUITests: XCTestCase {
         sleep(2)
         shot(app, "info")
 
-        let encryption = app.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] %@", "Encrypt")).firstMatch
-        XCTAssertTrue(encryption.waitForExistence(timeout: 10), "the encryption row")
+        let encryption = app.buttons["contact.tile.encryption"]
+        XCTAssertTrue(encryption.waitForExistence(timeout: 10), "the Encryption tile")
         encryption.tap()
         sleep(2)
         shot(app, "keys")
@@ -62,12 +62,11 @@ final class TextSizeLiveUITests: XCTestCase {
         sleep(2)
         shot(app, "info-back")
 
-        // The padlock, with the panel (the modal, on a phone) shut first:
-        // the keys come in the panel, or pushed over the chat.
+        // The padlock, with the panel shut first (on a phone the keys'
+        // sheet took the contact's place, and closing it shut both): the
+        // keys come in their modal over the window.
         if isPad {
             identity.tap()
-        } else {
-            goBack(app)
         }
         sleep(1)
         let lock = app.buttons["chat.header.lock"]

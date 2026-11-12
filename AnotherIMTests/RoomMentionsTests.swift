@@ -149,6 +149,25 @@ final class RoomMentionsTests: XCTestCase {
         XCTAssertNil(RoomMentions.collapsePartialMention(old: "", new: "", nicks: ["Anna"]))
     }
 
+    func testTheNicksAreAskedForOnlyForADeletionAfterAnAt() {
+        var asked = 0
+        func nicks() -> [String] {
+            asked += 1
+            return ["Anna"]
+        }
+        var text = ""
+        for character in "hello @Anna, see you" {
+            let next = text + String(character)
+            XCTAssertNil(RoomMentions.collapsePartialMention(old: text, new: next, nicks: nicks()))
+            text = next
+        }
+        XCTAssertNil(RoomMentions.collapsePartialMention(old: "hello there", new: "hello ther", nicks: nicks()))
+        XCTAssertNil(RoomMentions.collapsePartialMention(old: "x @Anna", new: "x Anna", nicks: nicks()), "the @ itself")
+        XCTAssertEqual(asked, 0, "typing and deleting with no @ before it build no candidates")
+        XCTAssertEqual(RoomMentions.collapsePartialMention(old: "x @Anna y", new: "x @Ana y", nicks: nicks()), "x y")
+        XCTAssertEqual(asked, 1)
+    }
+
     // MARK: Showing
 
     func testHighlightRangesSkipWhatDoesNotFitAndSort() {

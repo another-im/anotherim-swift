@@ -49,5 +49,8 @@ struct AnotherIMApp: App {
                     await appDelegate.env.handleScenePhase(scenePhase)
                 }
         }
+        .commands {
+            MainCommands()
+        }
     }
 }

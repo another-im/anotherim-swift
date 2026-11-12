@@ -6,6 +6,8 @@ struct SharedSearchBar: View {
     let placeholder: String
     let cancelTitle: String
     let onCancel: @MainActor () -> Void
+    /// Each change takes the keys to the field (the menu bar's ⌘F).
+    let focusRequest: Int
 
     @FocusState private var isFocused: Bool
 
@@ -13,12 +15,14 @@ struct SharedSearchBar: View {
         text: Binding<String>,
         placeholder: String = String(localized: .globalSearch),
         cancelTitle: String = String(localized: .globalCancel),
-        onCancel: @escaping @MainActor () -> Void = {}
+        onCancel: @escaping @MainActor () -> Void = {},
+        focusRequest: Int = 0
     ) {
         _text = text
         self.placeholder = placeholder
         self.cancelTitle = cancelTitle
         self.onCancel = onCancel
+        self.focusRequest = focusRequest
     }
 
     var body: some View {
@@ -46,6 +50,9 @@ struct SharedSearchBar: View {
         .padding(.horizontal, SharedStyle.Padding.default)
         .padding(.vertical, SharedStyle.Padding.medium)
         .animation(.snappy(duration: 0.18), value: isFocused)
+        .onChange(of: focusRequest) {
+            isFocused = true
+        }
     }
 
     private var fieldView: some View {

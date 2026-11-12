@@ -170,10 +170,24 @@
       }
     },
     "" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : ""
+          }
+        }
+      }
     },
     " " : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : " "
+          }
+        }
+      }
     },
     "Backup.action" : {
       "extractionState" : "extracted_with_value",
@@ -1290,9 +1304,21 @@
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your server did not accept the change for %lld contacts."
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Your server did not accept the change for %lld contact."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Your server did not accept the change for %lld contacts."
+                }
+              }
+            }
           }
         }
       }
@@ -3971,19 +3997,54 @@
       }
     },
     "·" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "·"
+          }
+        }
+      }
     },
     "(%lld)" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "(%lld)"
+          }
+        }
+      }
     },
     "@" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "@"
+          }
+        }
+      }
     },
     "@%@" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "@%@"
+          }
+        }
+      }
     },
     "#%@" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "#%@"
+          }
+        }
+      }
     },
     "%@ : %lld" : {
       "localizations" : {
@@ -4016,10 +4077,24 @@
       }
     },
     "%lld" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld"
+          }
+        }
+      }
     },
     "+%lld" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "+%lld"
+          }
+        }
+      }
     },
     "Accounts.Disabled.message" : {
       "extractionState" : "manual",
@@ -4044,10 +4119,24 @@
       }
     },
     "Actions" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actions"
+          }
+        }
+      }
     },
     "Attachment source" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attachment source"
+          }
+        }
+      }
     },
     "Call.action.answer" : {
       "extractionState" : "manual",
@@ -6212,6 +6301,94 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "You"
+          }
+        }
+      }
+    },
+    "Chat.message.failed.declined" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Declined by the contact"
+          }
+        }
+      }
+    },
+    "Chat.message.failed.delivery" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not deliver"
+          }
+        }
+      }
+    },
+    "Chat.message.failed.encrypt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not encrypt"
+          }
+        }
+      }
+    },
+    "Chat.message.failed.notSent" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not sent"
+          }
+        }
+      }
+    },
+    "Chat.message.failed.refused" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server refused it"
+          }
+        }
+      }
+    },
+    "Chat.message.failed.tooLarge" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Too long for your server"
+          }
+        }
+      }
+    },
+    "Chat.message.failed.upload" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Upload failed"
+          }
+        }
+      }
+    },
+    "Chat.message.readHere" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read up to here"
           }
         }
       }
@@ -8727,10 +8904,24 @@
       }
     },
     "Current status" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Current status"
+          }
+        }
+      }
     },
     "Damaged fingerprint" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Damaged fingerprint"
+          }
+        }
+      }
     },
     "DeviceLink.busy" : {
       "extractionState" : "manual",
@@ -8953,10 +9144,24 @@
       }
     },
     "Edit name" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit name"
+          }
+        }
+      }
     },
     "Files" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Files"
+          }
+        }
+      }
     },
     "Global.cancel" : {
       "extractionState" : "manual",
@@ -9047,7 +9252,14 @@
       }
     },
     "Last Month" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Last Month"
+          }
+        }
+      }
     },
     "Login.advanced" : {
       "extractionState" : "extracted_with_value",
@@ -9259,10 +9471,24 @@
       }
     },
     "Media" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Media"
+          }
+        }
+      }
     },
     "No Media Access" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Media Access"
+          }
+        }
+      }
     },
     "Omemo.devices.blindTrust" : {
       "extractionState" : "extracted_with_value",
@@ -10299,7 +10525,14 @@
       }
     },
     "Pause" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pause"
+          }
+        }
+      }
     },
     "PinCode.biometrics.button" : {
       "extractionState" : "extracted_with_value",
@@ -10533,7 +10766,14 @@
       }
     },
     "Play" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play"
+          }
+        }
+      }
     },
     "Preferences.Attachments.limits.cellular" : {
       "extractionState" : "manual",
@@ -11571,6 +11811,17 @@
         }
       }
     },
+    "Registration.success.signInFailed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The account %1$@ was created, but signing in failed: %2$@ Sign in with it from the welcome screen."
+          }
+        }
+      }
+    },
     "Registration.title" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11633,6 +11884,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Username can contain letters,\nnumbers, dots, dashes and underscores,\nbut not @, slashes or spaces"
+          }
+        }
+      }
+    },
+    "Registration.challenge.picture" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solve a picture instead"
+          }
+        }
+      }
+    },
+    "Registration.challenge.pow" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skip the picture"
           }
         }
       }
@@ -11935,12 +12208,24 @@
       }
     },
     "Rooms.call.inCall" : {
-      "extractionState" : "extracted_with_value",
+      "extractionState" : "manual",
       "localizations" : {
         "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "In the call · %lld people"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "In the call · %lld person"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "In the call · %lld people"
+                }
+              }
+            }
           }
         }
       }
@@ -12682,6 +12967,83 @@
         }
       }
     },
+    "Rooms.gate.altRoom" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Go to the new group"
+          }
+        }
+      }
+    },
+    "Rooms.gate.changeNick" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change my nickname…"
+          }
+        }
+      }
+    },
+    "Rooms.gate.destroyed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This group was deleted."
+          }
+        }
+      }
+    },
+    "Rooms.gate.remove" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove"
+          }
+        }
+      }
+    },
+    "Rooms.gate.tryAgain" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Try again"
+          }
+        }
+      }
+    },
+    "Rooms.gate.verify" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This group asks you to verify before it lets you in."
+          }
+        }
+      }
+    },
+    "Rooms.gate.verifyButton" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verify…"
+          }
+        }
+      }
+    },
     "Rooms.info.title" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -12799,6 +13161,50 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Group invitation"
+          }
+        }
+      }
+    },
+    "Rooms.invite.refused.badAddress" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That address is not valid"
+          }
+        }
+      }
+    },
+    "Rooms.invite.refused.gone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The group is gone"
+          }
+        }
+      }
+    },
+    "Rooms.invite.refused.notAllowed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This group does not let you invite people"
+          }
+        }
+      }
+    },
+    "Rooms.invite.refused.other" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Refused"
           }
         }
       }
@@ -12924,6 +13330,28 @@
         }
       }
     },
+    "Rooms.join.error.gone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This group no longer exists."
+          }
+        }
+      }
+    },
+    "Rooms.join.error.nickRefused" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The group does not take this nickname."
+          }
+        }
+      }
+    },
     "Rooms.join.flag.archived" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -12980,12 +13408,24 @@
       }
     },
     "Rooms.join.people" : {
-      "extractionState" : "extracted_with_value",
+      "extractionState" : "manual",
       "localizations" : {
         "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%lld people"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld person"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld people"
+                }
+              }
+            }
           }
         }
       }
@@ -13118,6 +13558,17 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Mention %@"
+          }
+        }
+      }
+    },
+    "Rooms.mention.everyone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Everyone in the group"
           }
         }
       }
@@ -13277,12 +13728,24 @@
       }
     },
     "Rooms.new.inviting" : {
-      "extractionState" : "extracted_with_value",
+      "extractionState" : "manual",
       "localizations" : {
         "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%lld people will be invited."
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld person will be invited."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld people will be invited."
+                }
+              }
+            }
           }
         }
       }
@@ -13507,6 +13970,17 @@
         }
       }
     },
+    "Rooms.notice.inviteRefused" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not invite %1$@: %2$@"
+          }
+        }
+      }
+    },
     "Rooms.notifications" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -13585,12 +14059,24 @@
       }
     },
     "Rooms.omemo.encrypted" : {
-      "extractionState" : "extracted_with_value",
+      "extractionState" : "manual",
       "localizations" : {
         "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Messages are end-to-end encrypted for %lld members."
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Messages are end-to-end encrypted for %lld member."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Messages are end-to-end encrypted for %lld members."
+                }
+              }
+            }
           }
         }
       }
@@ -13959,12 +14445,34 @@
       }
     },
     "Rooms.status.members" : {
-      "extractionState" : "extracted_with_value",
+      "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$lld members, %2$lld online"
+            "state" : "translated",
+            "value" : "%#@members@, %2$lld online"
+          },
+          "substitutions" : {
+            "members" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg member"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg members"
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -14003,12 +14511,35 @@
       }
     },
     "Rooms.status.people" : {
-      "extractionState" : "extracted_with_value",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld person"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld people"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Rooms.status.destroyed" : {
+      "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "%lld people"
+            "state" : "translated",
+            "value" : "This group was deleted"
           }
         }
       }
@@ -14058,12 +14589,24 @@
       }
     },
     "Rooms.typing.many" : {
-      "extractionState" : "extracted_with_value",
+      "extractionState" : "manual",
       "localizations" : {
         "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%lld people are typing…"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld person is typing…"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld people are typing…"
+                }
+              }
+            }
           }
         }
       }
@@ -14135,7 +14678,14 @@
       }
     },
     "Security & Connection" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Security & Connection"
+          }
+        }
+      }
     },
     "Security.autolock.fifteenMinutes" : {
       "extractionState" : "extracted_with_value",
@@ -15546,7 +16096,14 @@
       }
     },
     "SHA-256" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SHA-256"
+          }
+        }
+      }
     },
     "Sso.broker.custom" : {
       "extractionState" : "manual",
@@ -15769,7 +16326,14 @@
       }
     },
     "Status" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Status"
+          }
+        }
+      }
     },
     "Tabs.Name.calls" : {
       "extractionState" : "manual",
@@ -15816,7 +16380,14 @@
       }
     },
     "This Month" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This Month"
+          }
+        }
+      }
     },
     "Welcome.Btn.enableAccount" : {
       "extractionState" : "extracted_with_value",
@@ -16680,6 +17251,61 @@
         }
       }
     },
+    "Chat.reaction.add" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "React %@ too"
+          }
+        }
+      }
+    },
+    "Chat.reaction.remove" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Take back %@"
+          }
+        }
+      }
+    },
+    "Chat.tray.remove" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove %@"
+          }
+        }
+      }
+    },
+    "Chat.tray.retry" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Upload %@ again"
+          }
+        }
+      }
+    },
+    "Chat.tray.uploading" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uploading %@"
+          }
+        }
+      }
+    },
     "ContactInfo.tile.encryption" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -16957,6 +17583,17 @@
         }
       }
     },
+    "Main.info.close" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close"
+          }
+        }
+      }
+    },
     "Rooms.modernOnly.subtitle" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -17074,6 +17711,469 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Undecided keys are not encrypted to: trust or distrust them"
+          }
+        }
+      }
+    },
+    "Rooms.row.joinFailed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Join failed"
+          }
+        }
+      }
+    },
+    "Rooms.row.joinFailedWhy" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Join failed: %@"
+          }
+        }
+      }
+    },
+    "Stickers.add" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add"
+          }
+        }
+      }
+    },
+    "Stickers.addLink" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add sticker from link…"
+          }
+        }
+      }
+    },
+    "Stickers.addLink.field" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Link"
+          }
+        }
+      }
+    },
+    "Stickers.addLink.https" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only an https: link can be added."
+          }
+        }
+      }
+    },
+    "Stickers.addLink.message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A picture at an https: link goes into your own pack, on all your devices."
+          }
+        }
+      }
+    },
+    "Stickers.addLink.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add sticker from link"
+          }
+        }
+      }
+    },
+    "Stickers.addPacks" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add stickers"
+          }
+        }
+      }
+    },
+    "Stickers.catalogue.empty" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No public packs on this server yet."
+          }
+        }
+      }
+    },
+    "Stickers.done" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Done"
+          }
+        }
+      }
+    },
+    "Stickers.import" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import"
+          }
+        }
+      }
+    },
+    "Stickers.importAddress" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import pack from address…"
+          }
+        }
+      }
+    },
+    "Stickers.importAddress.field" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pack address"
+          }
+        }
+      }
+    },
+    "Stickers.importAddress.scheme" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A pack address begins with xmpp: or https:."
+          }
+        }
+      }
+    },
+    "Stickers.importAddress.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import pack"
+          }
+        }
+      }
+    },
+    "Stickers.mine.empty" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You have no sticker packs yet: add one from All stickers."
+          }
+        }
+      }
+    },
+    "Stickers.more" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "More"
+          }
+        }
+      }
+    },
+    "Stickers.noMatch" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No sticker matches that."
+          }
+        }
+      }
+    },
+    "Stickers.none" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No stickers yet: find packs with +."
+          }
+        }
+      }
+    },
+    "Stickers.pack.add" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add to my stickers"
+          }
+        }
+      }
+    },
+    "Stickers.pack.count" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld sticker"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld stickers"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Stickers.pack.held" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In your stickers"
+          }
+        }
+      }
+    },
+    "Stickers.pack.loading" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loading the sticker pack…"
+          }
+        }
+      }
+    },
+    "Stickers.pack.none" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This sticker names no pack."
+          }
+        }
+      }
+    },
+    "Stickers.pack.open" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open pack"
+          }
+        }
+      }
+    },
+    "Stickers.pack.remove" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove pack…"
+          }
+        }
+      }
+    },
+    "Stickers.pack.removeConfirm" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove"
+          }
+        }
+      }
+    },
+    "Stickers.pack.removeMessage" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It goes from your other devices too."
+          }
+        }
+      }
+    },
+    "Stickers.pack.removeTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove pack %@?"
+          }
+        }
+      }
+    },
+    "Stickers.pack.restricted" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This pack cannot be added."
+          }
+        }
+      }
+    },
+    "Stickers.recent" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recently sent"
+          }
+        }
+      }
+    },
+    "Stickers.search" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search stickers"
+          }
+        }
+      }
+    },
+    "Stickers.send" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send"
+          }
+        }
+      }
+    },
+    "Stickers.sticker" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sticker"
+          }
+        }
+      }
+    },
+    "Stickers.sticker.remove" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove sticker"
+          }
+        }
+      }
+    },
+    "Stickers.sticker.save" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save sticker"
+          }
+        }
+      }
+    },
+    "Stickers.sticker.saved" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved"
+          }
+        }
+      }
+    },
+    "Stickers.tab.all" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All stickers"
+          }
+        }
+      }
+    },
+    "Stickers.tab.mine" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "My stickers"
+          }
+        }
+      }
+    },
+    "Stickers.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stickers"
           }
         }
       }

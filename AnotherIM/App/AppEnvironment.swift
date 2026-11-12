@@ -90,7 +90,7 @@ final class AppEnvironment: ObservableObject {
     private(set) var pinGatePassed = false
     /// While the person's own unlock runs: the `storage <Locked>` its relock
     /// causes (`relockForThePerson`) must not undo what it is about to pass.
-    private var personUnlocking = false
+    private(set) var personUnlocking = false
     /// While a backup is being restored (`restoreBackup`): the store it
     /// destroys on the way is not a start over, so the setup screen does
     /// not come for the `storage <Destroyed>` that says so.
@@ -1795,6 +1795,7 @@ extension AppEnvironment {
             isForeground = true
             calls?.setForeground(true)
             await autolockIfAway()
+            AppSwitcherCover.hide()
             await reopenAfterAway()
             await bootstrap()
             await relockAfterBackgroundWake()

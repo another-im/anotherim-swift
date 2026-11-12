@@ -95,8 +95,6 @@ targets:
         NSCameraUsageDescription: Allow another.im to use the camera for attachment photos, videos, video calls and scanning a sign-in code
         NSMicrophoneUsageDescription: Allow another.im to use the microphone for voice messages and for audio and video calls
         NSLocalNetworkUsageDescription: Allow another.im to reach devices on your local network, so a call between two phones on the same Wi-Fi connects directly
-        NSLocationWhenInUseUsageDescription: Allow app to take your geo to send it in attachment
-        NSLocationAlwaysAndWhenInUseUsageDescription: Allow app to take your geo to send it in attachment
         UISupportsDocumentBrowser: true
         # UIViewControllerBasedStatusBarAppearance: NO
         # UIStatusBarStyle: UIStatusBarStyleLightContent
@@ -116,7 +114,7 @@ targets:
         # The broker the "Sign in via SSO" button suggests (ONE-CLIENT.md
         # 0.3; the sso_broker_url setting wins once set).
         SSO_BROKER_URL: https://sso.gosplan.ee
-        NSFaceIDUsageDescription: Open your messages with Face ID, alone or with the PIN
+        NSFaceIDUsageDescription: Open your messages with Face ID
         NSPhotoLibraryAddUsageDescription: Allow another.im to save pictures you receive
         # XEP-0147 links (an invitation, a room, a chat, a sign-in code),
         # tapped in another app or read by the Camera: XMPPLinkInbox.

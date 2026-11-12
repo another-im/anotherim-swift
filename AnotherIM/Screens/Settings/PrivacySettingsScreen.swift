@@ -11,11 +11,13 @@ struct PrivacySettingsScreen: View {
     @Environment(\.router) private var router
     @EnvironmentObject private var env: AppEnvironment
     @StateObject private var serverHistory: ServerHistory
+    @StateObject private var relay: RelayAvailability
     @State private var asksToStopPreserving = false
     @State private var stopPhrase = ""
 
     init(appEnv: AppEnvironment) {
         _serverHistory = StateObject(wrappedValue: ServerHistory(appEnv: appEnv))
+        _relay = StateObject(wrappedValue: RelayAvailability(appEnv: appEnv))
     }
 
     var body: some View {
@@ -23,6 +25,7 @@ struct PrivacySettingsScreen: View {
             messagingSection
             incomingSection
             linksSection
+            relaySection
             historySection
             blockingSection
         }
@@ -42,6 +45,7 @@ struct PrivacySettingsScreen: View {
         .task(id: env.accountsRevision) {
             await env.reloadPrivacySwitches()
             await serverHistory.load(accounts: env.accounts.filter(\.enabled).map(\.bareJID))
+            await relay.load(accounts: env.accounts.filter(\.enabled).map(\.bareJID))
         }
         .task {
             await serverHistory.reloadWhenReady { env.accounts.filter(\.enabled).map(\.bareJID) }
@@ -102,6 +106,20 @@ extension PrivacySettingsScreen {
     static func confirmsStop(_ typed: String) -> Bool {
         typed.trimmingCharacters(in: .whitespacesAndNewlines)
             .compare(stopPreservingPhrase, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
+    }
+
+    /// The relay-only row's subtitle, from what the servers offer (`relaySection`).
+    static func relayOnlySubtitle(_ cover: RelayAvailability.Cover) -> String {
+        switch cover {
+        case .none:
+            String(localized: "Privacy.relayOnly.noRelay", defaultValue: "Your server has no relay for calls.")
+
+        case .some:
+            String(localized: "Privacy.relayOnly.someRelay", defaultValue: "Calls fail on accounts whose server has no relay.")
+
+        case .all, .unknown:
+            String(localized: "Privacy.relayOnly.subtitle", defaultValue: "Calls and direct files go through your server.")
+        }
     }
 }
 
@@ -194,6 +212,27 @@ private extension PrivacySettingsScreen {
             )
         } header: {
             Text(String(localized: "Privacy.links.header", defaultValue: "Links and files"))
+        }
+    }
+
+    /// "Hide my IP address from contacts" (`ice_relay_only`, off by
+    /// default; anotherim-js views/preferences.ts `#relayOnlyRow`): calls
+    /// and direct files only through the server's TURN relay. Where no
+    /// online account's server lists one the switch would leave every call
+    /// dead, so it can be turned off there but not on; where some lack one,
+    /// the subtitle says calls there fail.
+    var relaySection: some View {
+        let on = env.privacySettings.isOn(.relayOnly)
+        return Section {
+            subtitledToggleRow(
+                icon: "network.badge.shield.half.filled",
+                title: String(localized: "Privacy.relayOnly", defaultValue: "Hide my IP address from contacts"),
+                subtitle: Self.relayOnlySubtitle(relay.cover),
+                isOn: switchBinding(.relayOnly)
+            )
+            .disabled(relay.cover == .none && !on)
+        } header: {
+            Text(String(localized: "Privacy.calls.header", defaultValue: "Calls"))
         }
     }
 

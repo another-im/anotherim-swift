@@ -1,6 +1,61 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Privacy.relayOnly" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide my IP address from contacts"
+          }
+        }
+      }
+    },
+    "Privacy.relayOnly.noRelay" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your server has no relay for calls."
+          }
+        }
+      }
+    },
+    "Privacy.relayOnly.someRelay" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Calls fail on accounts whose server has no relay."
+          }
+        }
+      }
+    },
+    "Privacy.relayOnly.subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Calls and direct files go through your server."
+          }
+        }
+      }
+    },
+    "Privacy.calls.header" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Calls"
+          }
+        }
+      }
+    },
     "Chat.forward.notEncrypted" : {
       "extractionState" : "manual",
       "localizations" : {

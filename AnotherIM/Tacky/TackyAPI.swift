@@ -1325,6 +1325,12 @@ extension TackyAPI {
     func capsTime(_ acc: String, to: String) async throws -> TackyTypes.CapsTimeReply {
         try await backend.call(TackyWire.Caps.time(acc: acc, to: to))
     }
+
+    /// XEP-0215: the server's external services as ICE server URLs, a list
+    /// or one space-separated string (`RelayAvailability.hasTurn`).
+    func extdiscoFetch(_ acc: String) async throws -> JSONValue {
+        try await backend.request(TackyWire.Extdisco.fetch(acc: acc))
+    }
 }
 
 // MARK: - Push (XEP-0357)

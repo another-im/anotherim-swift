@@ -941,6 +941,12 @@ extension TackyAPI {
         await backend.notify(TackyWire.Roster.unsubscribe(acc: acc, jid: jid))
     }
 
+    /// Approve their subscription before they ask (RFC 6121 3.4); throws
+    /// where the server has no pre-approval, having sent nothing.
+    func rosterPreapprove(_ acc: String, jid: String) async throws {
+        _ = try await backend.request(TackyWire.Roster.preapprove(acc: acc, jid: jid))
+    }
+
     /// XEP-0379: a one-time `xmpp:` URI to hand someone in person.
     func rosterInvite(_ acc: String) async throws -> String {
         try await backend.request(TackyWire.Roster.invite(acc: acc)).stringValue
@@ -1311,6 +1317,13 @@ extension TackyAPI {
     /// `jabber:iq:version` of a JID; a refusal (or no answer) throws the backend's words.
     func capsSoftwareVersion(_ acc: String, to: String) async throws -> SoftwareVersion {
         SoftwareVersion(try await backend.request(TackyWire.Caps.softwareVersion(acc: acc, to: to)))
+    }
+
+    /// XEP-0202: the time an entity (a full JID: one of their devices) says
+    /// it is, its zone offset and its clock's offset from ours; a refusal
+    /// (a stranger, a client that does not tell) throws.
+    func capsTime(_ acc: String, to: String) async throws -> TackyTypes.CapsTimeReply {
+        try await backend.call(TackyWire.Caps.time(acc: acc, to: to))
     }
 }
 

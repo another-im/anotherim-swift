@@ -26,6 +26,13 @@ final class OMEMODevicesModel: ObservableObject {
     @Published private(set) var devices: [OMEMODevice] = []
     /// Whether messages to `peer` are encrypted; `nil` until the backend said.
     @Published private(set) var isEnabled: Bool?
+    /// Whether and why the chat is encrypted (`omemo chat_state`); nil until read, and for the account itself.
+    @Published var chatState: TackyTypes.OmemoChatState?
+    /// The chat's OMEMO mode (`omemo mode`); nil until read, and for the account itself.
+    @Published var mode: TackyTypes.OmemoMode?
+    /// The peer is a chat of its own, whose state and mode are read: off
+    /// for a room's member, whose keys alone the room's window lists.
+    private(set) var isChat = true
     /// "Trust new devices automatically" (BTBV), per account.
     @Published private(set) var blindTrust = false
     /// This device's key, hex; `""` until the account has an OMEMO identity
@@ -46,7 +53,7 @@ final class OMEMODevicesModel: ObservableObject {
     private var attachedViews = 0
     private var eventsTask: Task<Void, Never>?
     /// Bumped by every refresh, so a reply to an older one is dropped.
-    private var epoch = 0
+    private(set) var epoch = 0
 
     init(env: AppEnvironment, owner: BareJID, peer: BareJID) {
         self.env = env
@@ -113,10 +120,15 @@ final class OMEMODevicesModel: ObservableObject {
 
     /// A view is on screen: listen, read everything, and ask the backend to
     /// repeat the trust list and the enabled state (`omemo pull`).
-    func attach() async {
+    func attach(asChat: Bool = true) async {
         attachedViews += 1
+        isChat = asChat || isChat && attachedViews > 1
         guard let api = self.api() else { return }
         await startEventsIfNeeded()
+        if !isOwn, isChat {
+            // Their lists fetched ahead, so a contact never asked about gets a verdict.
+            await api.omemoPrepareChat(owner.rawValue, jid: peer.rawValue)
+        }
         await refresh()
         await api.omemoPull(owner.rawValue, jid: peer.rawValue)
     }
@@ -171,6 +183,9 @@ final class OMEMODevicesModel: ObservableObject {
         }
         if !isOwn, let enabled = try? await api.omemoIsEnabled(owner.rawValue, jid: peer.rawValue), current == epoch {
             isEnabled = enabled
+        }
+        if !isOwn, isChat {
+            await readChatState(epoch: current)
         }
     }
 
@@ -231,7 +246,7 @@ final class OMEMODevicesModel: ObservableObject {
 
     // MARK: - Private
 
-    private func api() -> TackyAPI? {
+    func api() -> TackyAPI? {
         do {
             return try env.api()
         } catch {
@@ -276,10 +291,14 @@ final class OMEMODevicesModel: ObservableObject {
         switch event.kind {
         case .omemoTrustList(let jid, let rows) where isPeer(jid):
             applyList(rows)
+            if !isOwn, isChat {
+                await readChatState(epoch: epoch)
+            }
 
         case .omemoEnabled(let jid, let enabled) where isPeer(jid):
             if !isOwn {
                 isEnabled = enabled
+                if isChat { await readChatState(epoch: epoch) }
             }
 
         case .omemoBlindTrust(let enabled):
@@ -296,6 +315,9 @@ final class OMEMODevicesModel: ObservableObject {
         case .omemoTrustChanged(let jid, _) where isPeer(jid),
             .omemoFingerprintChanged(let jid, _, _) where isPeer(jid):
             await reloadList()
+            if !isOwn, isChat {
+                await readChatState(epoch: epoch)
+            }
 
         case .connectionState(let state):
             connection = state

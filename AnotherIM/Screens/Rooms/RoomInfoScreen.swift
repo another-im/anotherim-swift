@@ -12,6 +12,7 @@ import UIKit
 struct RoomInfoScreen: View {
     @Environment(\.router) private var router
     @Environment(\.sharedModal) private var modal
+    @Environment(\.isWideWindow) private var isWideWindow
     @EnvironmentObject private var env: AppEnvironment
     @ObservedObject var room: RoomViewModel
     /// The nicks' colours, for the rows drawn from values.
@@ -558,7 +559,7 @@ private extension RoomInfoScreen {
     }
 
     func showEncryption() {
-        router.showEncryption(.room(room), env: env, in: modal)
+        router.showEncryption(.room(room), env: env, from: modal, isWideWindow: isWideWindow)
     }
 
     func startCall() {

@@ -16,7 +16,7 @@ struct EncryptionPage: View {
     var body: some View {
         switch subject {
         case let .contact(owner, peer):
-            ChatOMEMOSecuritySheet(env: env, owner: owner, peer: peer)
+            OMEMOKeysScreen(env: env, owner: owner, peer: peer)
 
         case let .room(room):
             RoomEncryptionScreen(room: room)
@@ -24,57 +24,93 @@ struct EncryptionPage: View {
     }
 }
 
+/// How the keys open from where they were asked for (encryption-info.ts
+/// `openEncryptionInfo`): always a modal of their own, never a page pushed
+/// with Back.
+enum EncryptionRoute: Equatable {
+    /// A new modal over the window, or over the modal the opener is in:
+    /// the wide window, where the contact's page stays in the info panel
+    /// (or its dialog) underneath, as anotherim-js has it.
+    case overWindow
+    /// The opener's modal closed first, then the keys' opened in its
+    /// place: a phone's sheets (the user, 2026-11-12: "a NEW modal that
+    /// REPLACES the contact info modal").
+    case replacingModal
+
+    static func from(inModal: Bool, isWideWindow: Bool) -> EncryptionRoute {
+        inModal && !isWideWindow ? .replacingModal : .overWindow
+    }
+}
+
 extension AnyRouter {
-    /// The keys, as the next page of the container the opener is in, with
-    /// Back to it: pushed in the modal `modal` (the contact's page on a
-    /// phone's sheet, or in the window's modal), else on this router's
-    /// stack -- the wide window's info panel, or the chat's. Never a sheet
-    /// or a window of its own (the user, 2026-11-12).
+    /// The OMEMO keys, the one way to them -- the contact's Encryption
+    /// tile, a group's, the chat header's padlock, the security strip, a
+    /// room's banner -- a modal of their own as `EncryptionRoute` says. A
+    /// modal from a page in the wide window's info panel is the window's
+    /// like any other: it sits over the panel, and closing it leaves the
+    /// panel as it was.
     @MainActor
-    func showEncryption(_ subject: EncryptionPageSubject, env: AppEnvironment, in modal: SharedModal?) {
-        if let modal {
-            showModal(in: modal) { EncryptionPage(subject: subject, env: env) }
-        } else {
-            showScreen(.push) { _ in EncryptionPage(subject: subject, env: env) }
+    func showEncryption(_ subject: EncryptionPageSubject, env: AppEnvironment, from modal: SharedModal?, isWideWindow: Bool) {
+        let keys = { EncryptionPage(subject: subject, env: env) }
+        switch EncryptionRoute.from(inModal: modal != nil, isWideWindow: isWideWindow) {
+        case .overWindow:
+            showModal(size: .keys, keys)
+
+        case .replacingModal:
+            leaveModal(modal) { router in
+                router.showModal(size: .keys, keys)
+            }
         }
     }
 }
 
-/// The per-chat encryption page (porting guide §F1 and §F2): the switch
-/// that says whether messages to `peer` are encrypted, the peer's devices
-/// with a three-way trust picker each ("Set all" from two changeable
-/// devices, a compromised device locked and labelled), every fingerprint
-/// copied by a tap, and this device's own fingerprint to compare with what
-/// the contact sees.
+extension SharedModalSize {
+    /// The OMEMO keys over a contact's page: a little wider than the page, so it reads as over it.
+    static let keys = SharedModalSize(width: 520, height: 680)
+}
+
+/// A contact's OMEMO keys (anotherim-js encryption-info.ts, the "OMEMO
+/// keys" window): the state card, saying how the next message goes out and
+/// why (`omemo chat_state`); "<name>'s keys" with the QR check beside it,
+/// the hint, and each key with its trust (`SharedOMEMOTrustList`); and our
+/// own devices that wait for a decision. Neither the switch nor the OMEMO
+/// versions are here: the switch is the padlock's long press, the versions
+/// the contact page's "Only devices with modern encryption".
 ///
-/// Everything is read through the pair's shared `OMEMODevicesModel`, which
-/// asks `omemo trust_list` / `is_enabled` / `blind_trust` / `own_fingerprint` /
-/// `device_id`, re-reads on `omemo TrustList`, `TrustChanged`,
-/// `FingerprintChanged` and on the account becoming `ready`, and has the
-/// backend repeat its state (`omemo pull`) when the page attaches.
-///
-/// Opened through `AnyRouter.showEncryption(_:in:)`, the next page of
-/// whatever the contact's page or the chat is in.
-struct ChatOMEMOSecuritySheet: View {
+/// Read through the pair's shared `OMEMODevicesModel`, attached while on
+/// screen; closing changes nothing.
+struct OMEMOKeysScreen: View {
+    @Environment(\.router) private var router
+    @Environment(\.sharedModal) private var modal
     @StateObject private var model: OMEMODevicesModel
+    @StateObject private var own: OMEMODevicesModel
+    @State private var name: String
+    private let env: AppEnvironment
 
     init(env: AppEnvironment, owner: BareJID, peer: BareJID) {
+        self.env = env
         _model = StateObject(wrappedValue: OMEMODevicesModel.shared(env: env, owner: owner, peer: peer))
+        _own = StateObject(wrappedValue: OMEMODevicesModel.shared(env: env, owner: owner, peer: owner))
+        _name = State(initialValue: peer.localpart ?? peer.rawValue)
     }
 
     var body: some View {
         List {
-            encryptionSection
-            devicesSection
-            thisDeviceSection
+            stateSection
+            keysSection
+            ownSection
         }
+        .listSectionSpacing(.compact)
         .background(SharedStyle.Colors.Background.light)
-        .sharedPageBar(title: String(localized: .omemoSecurityTitle), subtitle: model.peer.rawValue)
+        .sharedPageBar(title: String(localized: "Omemo.keys.title", defaultValue: "OMEMO keys"), subtitle: model.peer.rawValue)
         .task {
+            await readName()
             await model.attach()
         }
+        .task { await own.attach() }
         .onDisappear {
             model.detach()
+            own.detach()
         }
         .alert(
             String(localized: .globalError),
@@ -89,136 +125,83 @@ struct ChatOMEMOSecuritySheet: View {
         }
     }
 
-    // MARK: - The switch (§F2)
-
-    private var encryptionSection: some View {
+    private var stateSection: some View {
         Section {
-            SharedListAttributedRow(
-                leadingItem: {
-                    SharedSettingsItemSystemIcon(iconName: model.isEnabled == true ? "lock.fill" : "lock.open")
-                },
-                title: String(localized: "Omemo.chat.encrypt", defaultValue: "Encrypt messages"),
-                trailingItem: {
-                    if let isEnabled = model.isEnabled {
-                        Toggle("", isOn: enabledBinding(isEnabled))
-                            .labelsHidden()
-                            .tint(SharedStyle.Colors.Elements.active)
-                    } else {
-                        // Drawn only once the state is known, as the Qt padlock is.
-                        ProgressView()
-                    }
-                }
-            )
-        } footer: {
-            Text(String(
-                localized: "Omemo.chat.encryptFooter",
-                defaultValue: "Messages to this contact are end-to-end encrypted with OMEMO for the devices you trust. Turning it off sends them in plain text."
-            ))
-        }
-    }
-
-    private func enabledBinding(_ current: Bool) -> Binding<Bool> {
-        Binding(
-            get: { model.isEnabled ?? current },
-            set: { enabled in
-                Task { await model.setEnabled(enabled) }
-            }
-        )
-    }
-
-    // MARK: - The peer's devices (§F1)
-
-    private var devicesSection: some View {
-        Section {
-            if model.settableCount >= 2 {
-                SharedOMEMOSetAllView(
-                    selection: model.commonTrust,
-                    isWorking: model.isLoading,
-                    onPick: { choice in
-                        Task { await model.setAllTrust(choice) }
-                    }
-                )
-            }
-
-            ForEach(model.devices) { device in
-                SharedOMEMODeviceView(
-                    device: device,
-                    isWorking: model.isLoading,
-                    onPick: { choice in
-                        Task { await model.setTrust(device.id, choice) }
-                    }
-                )
-            }
-
-            if model.devices.isEmpty {
-                Text(String(localized: "Omemo.devices.peerEmpty", defaultValue: "No keys seen for this contact yet."))
-                    .font(SharedStyle.Fonts.body3)
-                    .foregroundStyle(SharedStyle.Colors.Text.sub)
-            } else if !model.isOwn {
-                Button(role: .destructive) {
-                    Task { await model.resetSessions() }
-                } label: {
-                    Label(String(localized: .omemoSecurityActionsReset), systemImage: "arrow.down.left.arrow.up.right")
-                }
-                .disabled(model.isLoading)
-            }
-        } header: {
-            Text(.omemoSecurityIdentitiesSection)
-        } footer: {
-            Text(String(
-                localized: "Omemo.devices.peerFooter",
-                defaultValue: "Compare a fingerprint with the one shown on your contact's device before you trust it. A device whose key changed is locked until the contact's new key is checked."
-            ))
-        }
-    }
-
-    // MARK: - This device
-
-    private var thisDeviceSection: some View {
-        Section {
-            VStack(alignment: .leading, spacing: SharedStyle.Spacing.halfBig) {
-                HStack(alignment: .firstTextBaseline, spacing: SharedStyle.Spacing.halfBig) {
-                    Text(model.ownLabel)
+            let state = model.chatState
+            HStack(alignment: .top, spacing: SharedStyle.Spacing.default) {
+                Image(systemName: state?.enabled == false ? "lock.open.fill" : "lock.fill")
+                    .font(SharedStyle.Fonts.icon)
+                    .foregroundStyle(state?.enabled == false ? SharedStyle.Colors.Status.orange : SharedStyle.Colors.Status.green)
+                    .frame(width: 24)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(OMEMOChatWords.title(state))
                         .font(SharedStyle.Fonts.body2semibold)
                         .foregroundStyle(SharedStyle.Colors.Text.main)
-                        .lineLimit(1)
-
-                    if model.ownDeviceID != 0 {
-                        Text("#\(String(model.ownDeviceID))")
+                    let reason = OMEMOChatWords.reason(state, name: name)
+                    if !reason.isEmpty {
+                        Text(reason)
                             .font(SharedStyle.Fonts.body3)
                             .foregroundStyle(SharedStyle.Colors.Text.sub)
-                            .fixedSize()
                     }
-
-                    Spacer(minLength: 0)
-
-                    Text(.securityDevicesCurrent)
-                        .font(SharedStyle.Fonts.body4)
-                        .foregroundStyle(SharedStyle.Colors.Text.sub)
-                }
-
-                if model.ownFingerprint.isEmpty {
-                    Text(String(
-                        localized: "Omemo.devices.ownPending",
-                        defaultValue: "This device gets its key once the account has connected."
-                    ))
-                    .font(SharedStyle.Fonts.body3)
-                    .foregroundStyle(SharedStyle.Colors.Text.sub)
-                } else {
-                    SharedOMEMOFingerprintButton(
-                        fingerprint: model.ownFingerprint,
-                        note: String(localized: "Omemo.devices.thisDeviceNote", defaultValue: "this device")
-                    )
                 }
             }
             .padding(.vertical, SharedStyle.Padding.small)
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    private var keysSection: some View {
+        Section {
+            SharedOMEMOTrustList(model: model) { message in
+                router.showStatusToast(.warning(title: message))
+            }
         } header: {
-            Text(String(localized: "Omemo.devices.thisDevice", defaultValue: "This device"))
+            HStack {
+                Text(String(localized: "Omemo.keys.theirs", defaultValue: "\(name)'s keys"))
+                Spacer()
+                Button(action: showVerify) {
+                    Image(systemName: "qrcode.viewfinder")
+                        .font(SharedStyle.Fonts.icon)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel(String(localized: "Omemo.keys.verifyQR", defaultValue: "Verify keys with a QR code"))
+                .accessibilityIdentifier("omemo.keys.verify")
+            }
         } footer: {
             Text(String(
-                localized: "Omemo.devices.thisDeviceFooter",
-                defaultValue: "Compare this fingerprint with what your contacts see for this device."
+                localized: "Omemo.keys.hint",
+                defaultValue: "Scan each other's code or compare keys another way before marking one verified. Tap a key to copy."
             ))
+        }
+    }
+
+    /// Our own devices nobody has decided about yet (encryption-info.ts `#ownSection`); none, no section.
+    @ViewBuilder private var ownSection: some View {
+        let waiting = own.devices.filter { $0.active && $0.trust == .undecided }
+        if !waiting.isEmpty {
+            Section(String(localized: "Omemo.keys.yourDevices", defaultValue: "Your devices")) {
+                ForEach(waiting) { device in
+                    SharedOMEMOKeyRow(
+                        device: device,
+                        onPick: { level in Task { await own.setLevel(device.id, level) } },
+                        onAccept: { _ in }
+                    )
+                }
+            }
+        }
+    }
+
+    /// Their name as the roster has it, for the heading and the state's words.
+    private func readName() async {
+        guard let rows = try? await env.api().rosterGet(model.owner.rawValue) else { return }
+        let named = rows.first { $0.jid.lowercased() == model.peer.rawValue }?.name.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !named.isEmpty { name = named }
+    }
+
+    /// The QR check (verify-keys.ts), the next page of the keys' modal.
+    private func showVerify() {
+        router.showModal(in: modal) { [model] in
+            OMEMOVerifyKeysScreen(model: model)
         }
     }
 }

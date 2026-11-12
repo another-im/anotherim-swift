@@ -369,7 +369,7 @@ final class QRScannerSession: @unchecked Sendable {
     }
 }
 
-private struct QRScannerView: UIViewRepresentable {
+struct QRScannerView: UIViewRepresentable {
     let session: QRScannerSession
     let isPaused: Bool
     let onCode: @MainActor (String) -> Void
@@ -435,7 +435,7 @@ private struct QRScannerView: UIViewRepresentable {
     }
 }
 
-private final class QRScannerPreviewView: UIView {
+final class QRScannerPreviewView: UIView {
     let previewLayer = AVCaptureVideoPreviewLayer()
 
     override init(frame: CGRect) {

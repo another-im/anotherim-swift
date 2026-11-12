@@ -29,6 +29,8 @@ final class CallsModel: ObservableObject {
         let callKitID: UUID
         let peer: BareJID
         let isVideo: Bool
+        /// The push named the caller from the server's roster: a contact.
+        var isVouched = false
         var action: Action?
         var answerActionID: UUID?
         var timeout: Task<Void, Never>?
@@ -66,8 +68,21 @@ final class CallsModel: ObservableObject {
     private var pendingOutgoing: PendingOutgoing?
     private var acceptsIncomingCalls = true
     private var allowsCallsFromUnknown = true
+    /// The rings no event may be left to stop (`CallRingWatch`), on `now`.
+    private var ringWatch = CallRingWatch()
+    private var ringWatchTask: Task<Void, Never>?
+    private let now: () -> ContinuousClock.Instant
+    /// The roster for the call tier, which cannot read it (`CallerMirror`).
+    private var callers: CallerMirror
+    private let callersURL: URL?
+    /// A `calls start` is being prepared (the permissions, the name): the
+    /// one call's slot, taken before the first suspension so a second tap
+    /// finds it busy.
+    private var isPlacingCall = false
+    /// The microphone and camera check; the tests' answers in place of the
+    /// system's.
+    var checkPermissions: (Bool) async -> CallPermissionResult = { await CallPermissions.check(video: $0) }
 
-    private static let voIPPushTimeout: Duration = .seconds(60)
     /// From an answer to the call's propose arriving: the store opened, the
     /// accounts connected, the archive caught up.
     private static let answeredPushTimeout: Duration = .seconds(30)
@@ -79,10 +94,19 @@ final class CallsModel: ObservableObject {
     /// the lock screen is locked again (`AppEnvironment`).
     var onCallOver: (() async -> Void)?
 
-    init(runtime: XMPPRuntime, logger: AppLogger, callKit: CallKitController) {
+    init(
+        runtime: XMPPRuntime,
+        logger: AppLogger,
+        callKit: CallKitController,
+        now: @escaping () -> ContinuousClock.Instant = { ContinuousClock.now },
+        callersURL: URL? = CallerMirror.defaultURL()
+    ) {
         self.runtime = runtime
         self.logger = logger
         self.callKit = callKit
+        self.now = now
+        self.callersURL = callersURL
+        callers = CallerMirror.load(from: callersURL)
         let registry = VideoRendererRegistry()
         rendererRegistry = registry
         rtc = WebRTCWrapper(registry: registry)
@@ -94,6 +118,7 @@ final class CallsModel: ObservableObject {
         rtcTask?.cancel()
         cleanupTask?.cancel()
         noticeTask?.cancel()
+        ringWatchTask?.cancel()
         for pending in pendingVoIPPushes.values {
             pending.timeout?.cancel()
         }
@@ -119,7 +144,7 @@ final class CallsModel: ObservableObject {
 
     var hasLiveOneToOneCall: Bool {
         if pendingVoIPPushes.values.contains(where: { !$0.isEnded }) { return true }
-        if pendingOutgoing != nil { return true }
+        if pendingOutgoing != nil || isPlacingCall { return true }
         return activeCall?.isLive ?? false
     }
 
@@ -168,6 +193,7 @@ final class CallsModel: ObservableObject {
         pendingVoIPPushes.removeAll()
         pendingOutgoing = nil
         await terminateActiveCall()
+        endRings()
     }
 
     func setForeground(_ foreground: Bool) {
@@ -209,14 +235,24 @@ final class CallsModel: ObservableObject {
 
     /// PushKit woke us for a call: tell CallKit at once, under a UUID the
     /// `calls Incoming` with this sid will inherit. `false` when there is
-    /// nothing to report (a call already known, or one in progress).
+    /// nothing to report (a call already known, one in progress, or one
+    /// that is over: the same propose pushed again).
     func reportIncomingVoIPPush(_ push: AppCallPush) async -> Bool {
         let sid = push.sessionID
         if activeCall?.id == sid { return false }
         if pendingVoIPPushes[sid] != nil { return false }
+        if ringWatch.isOver(sid, at: now()) {
+            log("incoming push for a call that is over", sid: sid)
+            return false
+        }
         guard !hasLiveCall, let peer = bareJID(push.sender) else { return false }
+        if isStrangerPush(push, peer: peer) {
+            await refuseStrangerPush(sid: sid, video: push.media.contains(.video))
+            return true
+        }
 
         var pending = PendingVoIPPush(callKitID: UUID(), peer: peer, isVideo: push.media.contains(.video))
+        pending.isVouched = push.name != nil
         pendingVoIPPushes[sid] = pending
         do {
             try await callKit.reportIncoming(callID: pending.callKitID, name: push.name ?? peer.rawValue, video: pending.isVideo)
@@ -225,51 +261,12 @@ final class CallsModel: ObservableObject {
             log("incoming push CallKit report failed", sid: sid, error: error)
             return false
         }
-        pending.timeout = Task { [weak self] in
-            try? await Task.sleep(for: Self.voIPPushTimeout)
-            guard !Task.isCancelled else { return }
-            self?.expirePendingVoIPPush(sid)
-        }
         pendingVoIPPushes[sid] = pending
+        watchRing(sid, confirmed: false)
         return true
     }
 
     // MARK: - Placing and answering
-
-    /// Ask the microphone (and the camera), then `calls start`; the
-    /// `Outgoing` event makes the call, and a refusal becomes `notice`.
-    func startCall(to peer: BareJID, account: BareJID, video: Bool) async {
-        guard peer != account else { return }
-        guard !hasLiveCall else {
-            showNotice(String(localized: .callFinishBusy))
-            return
-        }
-        let permission = await CallPermissions.check(video: video)
-        guard permission.granted else {
-            showNotice(String(localized: .callFinishPermission))
-            return
-        }
-        guard !hasLiveCall else { return }
-        let name = await contactName(peer, account: account)
-        pendingOutgoing = PendingOutgoing(account: account, peer: peer, name: name, video: video)
-        defer { pendingOutgoing = nil }
-        do {
-            let sid = try await api.callsStart(account.rawValue, to: peer.rawValue, video: video)
-            // `Outgoing` precedes the reply and has placed the call; if the
-            // event was slower than the reply, place it now.
-            placeOutgoing(sid: sid, account: account, peer: peer, name: name, video: video)
-        } catch {
-            log("call start refused", account: account, sid: nil, error: error)
-            showNotice(XMPPError.from(error).message)
-        }
-    }
-
-    /// What `ContactInfoScreen` calls.
-    func startOutgoing(owner: BareJID, peer: BareJID, name _: String, media: CallMedia) {
-        Task { [weak self] in
-            await self?.startCall(to: peer, account: owner, video: media.isVideo)
-        }
-    }
 
     /// Answer the ringing call; through CallKit when it has the call, so
     /// the system's own screen agrees.
@@ -302,8 +299,9 @@ final class CallsModel: ObservableObject {
         cleanupTask?.cancel()
         cleanupTask = nil
         activeCall = nil
+        guard call.peer != call.account, claimPlacing() else { return }
         Task { [weak self] in
-            await self?.startCall(to: call.peer, account: call.account, video: call.video)
+            await self?.placeClaimedCall(to: call.peer, account: call.account, video: call.video)
         }
     }
 
@@ -389,6 +387,57 @@ final class CallsModel: ObservableObject {
     }
 }
 
+// MARK: - Placing a call
+extension CallsModel {
+    /// Ask the microphone (and the camera), then `calls start`; the
+    /// `Outgoing` event makes the call, and a refusal becomes `notice`.
+    func startCall(to peer: BareJID, account: BareJID, video: Bool) async {
+        guard peer != account else { return }
+        guard claimPlacing() else {
+            showNotice(String(localized: .callFinishBusy))
+            return
+        }
+        await placeClaimedCall(to: peer, account: account, video: video)
+    }
+
+    /// The slot for one call being placed, taken with no suspension before
+    /// it: false when a call is in flight or being placed.
+    fileprivate func claimPlacing() -> Bool {
+        guard !hasLiveCall else { return false }
+        isPlacingCall = true
+        return true
+    }
+
+    /// `startCall` past `claimPlacing`, which it lets go of on every way out.
+    fileprivate func placeClaimedCall(to peer: BareJID, account: BareJID, video: Bool) async {
+        defer { isPlacingCall = false }
+        let permission = await checkPermissions(video)
+        guard permission.granted else {
+            showNotice(String(localized: .callFinishPermission))
+            return
+        }
+        let name = await contactName(peer, account: account)
+        pendingOutgoing = PendingOutgoing(account: account, peer: peer, name: name, video: video)
+        defer { pendingOutgoing = nil }
+        do {
+            let sid = try await api.callsStart(account.rawValue, to: peer.rawValue, video: video)
+            // `Outgoing` precedes the reply and has placed the call; if the
+            // event was slower than the reply, place it now.
+            placeOutgoing(sid: sid, account: account, peer: peer, name: name, video: video)
+        } catch {
+            log("call start refused", account: account, sid: nil, error: error)
+            showNotice(XMPPError.from(error).message)
+        }
+    }
+
+    /// What `ContactInfoScreen` calls.
+    func startOutgoing(owner: BareJID, peer: BareJID, name _: String, media: CallMedia) {
+        Task { [weak self] in
+            await self?.startCall(to: peer, account: owner, video: media.isVideo)
+        }
+    }
+}
+
 // MARK: - In-call controls
 
 extension CallsModel {
@@ -444,7 +493,7 @@ extension CallsModel {
     /// catch-up's thousands of other events never wake the calls.
     nonisolated static func wants(_ event: XMPPEvent) -> Bool {
         switch event.kind {
-        case .call, .groupCall, .mediaHostCommand, .connectionState(.ready):
+        case .call, .groupCall, .mediaHostCommand, .connectionState(.ready), .rosterChanged, .accountRemoved:
             return true
 
         default:
@@ -476,6 +525,16 @@ private extension CallsModel {
         case .connectionState(.ready):
             guard let account = event.account else { return }
             await recoverCalls(account)
+            await rosterRows(account)
+
+        case .rosterChanged:
+            guard let account = event.account else { return }
+            await rosterRows(account)
+
+        case .accountRemoved:
+            guard let account = event.account else { return }
+            callers.remove(account: account.rawValue)
+            saveCallers()
 
         default:
             break
@@ -577,33 +636,40 @@ private extension CallsModel {
         var pending = pendingVoIPPushes.removeValue(forKey: sid)
         pending?.timeout?.cancel()
         pending?.timeout = nil
+        if pending != nil {
+            ringWatch.confirm(sid)
+        }
         #if DEBUG
             AppPushDiagnosticsStore.recordVoIPJMI("received propose=\(sid) matched=\(pending != nil)")
         #endif
         if let pending, pending.peer != peer {
             log("incoming push peer mismatch", account: account, sid: sid, message: "\(pending.peer.rawValue) != \(peer.rawValue)")
             dropPendingVoIPPush(pending, reason: .failed)
+            ringEnded(sid)
             await api.callsReject(account.rawValue, sid: sid, reason: "decline")
             return
         }
         if let pending, pending.isEnded {
             // Declined from the lock screen before the backend was up.
+            ringEnded(sid)
             await api.callsReject(account.rawValue, sid: sid, reason: "decline")
             return
         }
         let reportedByPush = pending != nil
 
-        if !allowsCallsFromUnknown {
+        if !allowsCallsFromUnknown, !(pending?.isVouched ?? false) {
             let known = await isKnownContact(peer, account: account)
             if !known {
                 await api.callsReject(account.rawValue, sid: sid, reason: "decline")
                 dropPendingVoIPPush(pending, reason: .unanswered)
+                ringEnded(sid)
                 return
             }
         }
         if hasLiveCall || (!acceptsIncomingCalls && !reportedByPush) {
             await api.callsReject(account.rawValue, sid: sid, reason: "busy")
             dropPendingVoIPPush(pending, reason: .unanswered)
+            ringEnded(sid)
             return
         }
 
@@ -611,6 +677,7 @@ private extension CallsModel {
         guard !hasLiveCall else {
             await api.callsReject(account.rawValue, sid: sid, reason: "busy")
             dropPendingVoIPPush(pending, reason: .unanswered)
+            ringEnded(sid)
             return
         }
         cleanupTask?.cancel()
@@ -653,6 +720,7 @@ private extension CallsModel {
             return
         }
         update(sid) { $0.isKnownToCallKit = true }
+        watchRing(sid, confirmed: true)
     }
 
     /// `calls list` on every `ready`: a call the backend still has that
@@ -706,7 +774,7 @@ private extension CallsModel {
             complete(actionID, success: false)
             return
         }
-        let permission = await CallPermissions.check(video: call.video)
+        let permission = await checkPermissions(call.video)
         guard var current = activeCall, current.id == call.id, current.isIncomingRinging else {
             complete(actionID, success: false)
             return
@@ -721,6 +789,7 @@ private extension CallsModel {
         current.isAnswered = true
         current.state = .connecting
         activeCall = current
+        ringWatch.answered(current.id)
         await api.callsAccept(current.account.rawValue, sid: current.id)
         complete(actionID, success: true)
         if !current.isKnownToCallKit {
@@ -771,6 +840,7 @@ private extension CallsModel {
     /// `ended`. A decline, no answer or failure stays up with Close and
     /// Call again.
     func finish(sid: String, outcome: CallOutcome, reason: String, failed: Bool, local: Bool) async {
+        ringEnded(sid)
         if let pending = pendingVoIPPushes.removeValue(forKey: sid) {
             pending.timeout?.cancel()
             dropPendingVoIPPush(pending, reason: .unanswered)
@@ -893,6 +963,7 @@ private extension CallsModel {
                 }
             }
             pendingVoIPPushes.removeAll()
+            endRings()
             if var call = activeCall, call.isLive {
                 call.endedByCallKit = true
                 activeCall = call
@@ -925,6 +996,7 @@ private extension CallsModel {
             let firstAnswer = pending.action != .answer
             pending.action = .answer
             pending.answerActionID = actionID
+            ringWatch.answered(sid)
             if firstAnswer {
                 // The ring did not open the store; the answer does, and the
                 // propose gets the time to arrive that connecting takes.
@@ -956,6 +1028,7 @@ private extension CallsModel {
     /// The push rang out without the backend ever seeing the call.
     func expirePendingVoIPPush(_ sid: String) {
         guard let pending = pendingVoIPPushes.removeValue(forKey: sid) else { return }
+        ringEnded(sid)
         pending.timeout?.cancel()
         dropPendingVoIPPush(pending, reason: pending.action == .answer ? .failed : .unanswered)
         Task { await onCallOver?() }
@@ -974,6 +1047,60 @@ private extension CallsModel {
     func complete(_ actionID: UUID?, success: Bool) {
         guard let actionID else { return }
         callKit.complete(actionID, success: success)
+    }
+}
+
+// MARK: - The ring's bound (CallRingWatch)
+private extension CallsModel {
+    func watchRing(_ sid: String, confirmed: Bool) {
+        ringWatch.ring(sid, at: now(), confirmed: confirmed)
+        scheduleRingWatch()
+    }
+
+    /// A store the ring opened locks again once nothing rings or runs
+    /// (`onCallOver` asks whether a call is still live).
+    func ringEnded(_ sid: String) {
+        ringWatch.ended(sid, at: now())
+        scheduleRingWatch()
+        Task { [weak self] in await self?.onCallOver?() }
+    }
+
+    func endRings() {
+        for sid in ringWatch.rings.keys {
+            ringWatch.ended(sid, at: now())
+        }
+        scheduleRingWatch()
+    }
+
+    /// One timer, for the ring due first; it lets go of its task before the
+    /// work, so a rescheduling on the way does not cancel the reject.
+    func scheduleRingWatch() {
+        ringWatchTask?.cancel()
+        ringWatchTask = nil
+        guard let deadline = ringWatch.nextDeadline else { return }
+        ringWatchTask = Task { [weak self] in
+            try? await Task.sleep(until: deadline, clock: .continuous)
+            guard !Task.isCancelled, let self else { return }
+            ringWatchTask = nil
+            await checkRings()
+        }
+    }
+
+    /// The rings due: a push nothing confirmed rang out, and so did a call
+    /// the backend never ended; the backend is told the latter's ring is
+    /// over, as its own ring timer would.
+    func checkRings() async {
+        for (sid, expiry) in ringWatch.expire(at: now()) {
+            log("ring given up", sid: sid, message: String(describing: expiry))
+            if pendingVoIPPushes[sid] != nil {
+                expirePendingVoIPPush(sid)
+                continue
+            }
+            guard let call = activeCall, call.id == sid, call.isIncomingRinging else { continue }
+            await api.callsReject(call.account.rawValue, sid: sid, reason: "timeout")
+            await finish(sid: sid, outcome: .missed, reason: "rang out", failed: false, local: true)
+        }
+        scheduleRingWatch()
     }
 }
 
@@ -1018,17 +1145,66 @@ private extension CallsModel {
         }
     }
 
-    /// The roster name, or the bare JID.
+    /// The roster name, or the bare JID; the mirror's in the call tier.
     func contactName(_ peer: BareJID, account: BareJID) async -> String {
-        guard let rows = try? await api.rosterGet(account.rawValue) else { return peer.rawValue }
-        let name = rows.first { $0.jid.lowercased() == peer.rawValue }?
-            .name.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return name.isEmpty ? peer.rawValue : name
+        await rosterRows(account)
+        return callers.name(peer.rawValue, account: account.rawValue) ?? peer.rawValue
     }
 
+    /// A roster item of the account. In the call tier, where the roster
+    /// cannot be read, the mirror says; an account whose roster was never
+    /// read is let ring, as declining every contact would be worse.
     func isKnownContact(_ peer: BareJID, account: BareJID) async -> Bool {
         if peer == account { return true }
-        guard let rows = try? await api.rosterGet(account.rawValue) else { return false }
-        return rows.contains { $0.jid.lowercased() == peer.rawValue }
+        await rosterRows(account)
+        return callers.isKnown(peer.rawValue, account: account.rawValue) ?? true
+    }
+
+    /// `roster get`, the mirror kept with what it answers; nil when the
+    /// roster is not served (storage `call`) or the request failed.
+    @discardableResult
+    func rosterRows(_ account: BareJID) async -> [RosterItem]? {
+        guard let rows = try? await api.rosterGet(account.rawValue) else { return nil }
+        var mirror = callers
+        mirror.set(account: account.rawValue, rows: rows)
+        if mirror != callers {
+            callers = mirror
+            saveCallers()
+        }
+        return rows
+    }
+
+    func saveCallers() {
+        do {
+            try callers.save(to: callersURL)
+        } catch {
+            log("caller mirror not saved", error: error)
+        }
+    }
+
+    /// PushKit wants every VoIP push reported as a call: a stranger's is
+    /// reported without its name and ended at once, before it rings, and
+    /// its propose, should the backend get it, is declined (`handleIncoming`).
+    func refuseStrangerPush(sid: String, video: Bool) async {
+        log("incoming push from a stranger refused", sid: sid)
+        let callID = UUID()
+        do {
+            try await callKit.reportIncoming(callID: callID, name: "another.im", video: video)
+            callKit.reportEnded(callID: callID, reason: .unanswered)
+        } catch {
+            log("refused push CallKit report failed", sid: sid, error: error)
+        }
+    }
+}
+
+// MARK: - The stranger rule before the ring
+extension CallsModel {
+    /// With calls from strangers off, a push from someone the server's
+    /// roster does not name (mod_apush leaves `name` out) and the mirror
+    /// does not list. Nothing known of the account's roster lets it ring.
+    func isStrangerPush(_ push: AppCallPush, peer: BareJID) -> Bool {
+        guard !allowsCallsFromUnknown, push.name == nil else { return false }
+        if !push.account.isEmpty, push.account.lowercased() == peer.rawValue { return false }
+        return callers.isKnown(peer.rawValue, account: push.account) == false
     }
 }

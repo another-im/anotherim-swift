@@ -1343,14 +1343,30 @@ extension AppEnvironment {
     }
 
     /// A VoIP push: the call rings on what the push said (the push key
-    /// alone), and the backend comes up. The store is not opened for a
-    /// ring: a locked one stays locked until the person answers
-    /// (`unlockToAnswer`), so a call declined or missed never opens it. One
+    /// alone), and the backend comes up. A split store opens its call tier
+    /// for a ring (K1, `call`: accounts.db, never the messages), so the
+    /// session is there to hear the call end -- another device of ours
+    /// answering or declining it, the caller giving up -- and CallKit stops
+    /// at once, not when the ring runs out; it locks again when the ring is
+    /// over (`onCallOver`). A store of one tier stays locked until the
+    /// person answers (`unlockToAnswer`): K1 would open its messages. One
     /// open already (the person is in the app) connects as before.
     private func prepareForIncomingVoIPPush() async {
         logger.log("[push]", .trace, "VoIP push: preparing")
         await bootstrap()
-        guard let runtime, (try? await runtime.api.storageStatus())?.isReadable == true else { return }
+        guard let runtime else { return }
+        if calls?.hasLiveCall == true, (try? await runtime.api.storageStatus()) == .locked,
+           (try? await runtime.api.storageLockInfo())?.split == true
+        {
+            do {
+                try await unlockInBackground()
+            } catch {
+                logger.log("[push]", .error, "ring: the call tier did not open", ["error": error.localizedDescription])
+            }
+            // The ring ended while the tier opened: nothing will lock it.
+            await relockAfterBackgroundWake()
+        }
+        guard (try? await runtime.api.storageStatus())?.isReadable == true else { return }
         await runtime.resumeAccounts()
         await runtime.networkChanged()
     }

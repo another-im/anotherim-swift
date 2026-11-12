@@ -146,17 +146,6 @@ final class OwnStatusModel: ObservableObject {
             return String(localized: .contactsPresenceOnline)
         }
     }
-
-    /// The presence dot's colour for a show, as the contacts list draws it.
-    static func showColor(_ show: String) -> Color {
-        switch show {
-        case "chat": SharedStyle.Colors.Status.green
-        case "away": SharedStyle.Colors.Status.yellow
-        case "xa": SharedStyle.Colors.Status.orange
-        case "dnd": SharedStyle.Colors.Status.red
-        default: SharedStyle.Colors.Status.greenLight
-        }
-    }
 }
 
 /// The account page's row for our status: the dot of our show and the
@@ -172,7 +161,7 @@ struct OwnStatusRow: View {
         } label: {
             HStack(spacing: SharedStyle.Spacing.small) {
                 Circle()
-                    .fill(OwnStatusModel.showColor(model.show))
+                    .fill(SharedStyle.Colors.Status.presence(model.show))
                     .frame(width: 10, height: 10)
                 Text(model.line)
                     .font(SharedStyle.Fonts.body2)
@@ -252,7 +241,7 @@ struct OwnStatusSheet: View {
                 } label: {
                     HStack(spacing: SharedStyle.Spacing.default) {
                         Circle()
-                            .fill(OwnStatusModel.showColor(value))
+                            .fill(SharedStyle.Colors.Status.presence(value))
                             .frame(width: 10, height: 10)
                         Text(OwnStatusModel.showText(value))
                             .foregroundStyle(SharedStyle.Colors.Text.main)

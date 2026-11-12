@@ -67,12 +67,8 @@ struct ContactInfoHeader<Avatar: View>: View {
     /// none while offline.
     static func toneColor(_ tone: String) -> Color? {
         switch tone {
-        case "available", "recent": return SharedStyle.Colors.Status.greenLight
-        case "chat": return SharedStyle.Colors.Status.green
-        case "away": return SharedStyle.Colors.Status.yellow
-        case "xa": return SharedStyle.Colors.Status.orange
-        case "dnd": return SharedStyle.Colors.Status.red
-        default: return nil
+        case "available", "recent", "chat", "away", "xa", "dnd": SharedStyle.Colors.Status.presence(tone)
+        default: nil
         }
     }
 }

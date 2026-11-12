@@ -344,21 +344,6 @@ extension ContactsListRow {
             return SharedStyle.Colors.Shape.lightBorder
         }
 
-        switch presence.show {
-        case .available:
-            return SharedStyle.Colors.Status.greenLight
-
-        case .chat:
-            return SharedStyle.Colors.Status.green
-
-        case .away:
-            return SharedStyle.Colors.Status.yellow
-
-        case .extendedAway:
-            return SharedStyle.Colors.Status.orange
-
-        case .doNotDisturb:
-            return SharedStyle.Colors.Status.red
-        }
+        return SharedStyle.Colors.Status.presence(presence.show.wire)
     }
 }

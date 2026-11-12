@@ -198,6 +198,17 @@ enum PresenceShow: Equatable, Sendable {
         default: self = .available
         }
     }
+
+    /// The show as the wire words it; "" for plain available.
+    var wire: String {
+        switch self {
+        case .available: ""
+        case .chat: "chat"
+        case .away: "away"
+        case .extendedAway: "xa"
+        case .doNotDisturb: "dnd"
+        }
+    }
 }
 
 struct PresenceResourceSnapshot: Equatable, Identifiable, Sendable {

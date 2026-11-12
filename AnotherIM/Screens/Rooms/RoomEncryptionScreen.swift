@@ -53,12 +53,7 @@ struct RoomEncryptionScreen: View {
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
             }
         }
-        .sharedTopBar(
-            title: String(localized: .omemoSecurityTitle),
-            leading: {
-                SharedTopBarButton(image: Image(systemName: "chevron.left")) { router.dismissScreen() }
-            }
-        )
+        .sharedPageBar(title: String(localized: .omemoSecurityTitle))
         .task {
             await room.start()
             await load()

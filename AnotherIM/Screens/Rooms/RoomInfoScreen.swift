@@ -558,7 +558,7 @@ private extension RoomInfoScreen {
     }
 
     func showEncryption() {
-        router.showScreen(.push) { _ in RoomEncryptionScreen(room: room) }
+        router.showEncryption(.room(room), env: env, in: modal)
     }
 
     func startCall() {

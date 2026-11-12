@@ -22,8 +22,11 @@ final class OMEMODeviceTests: XCTestCase {
 
     func testAPendingRefusalReadsAsDontTrust() {
         XCTAssertEqual(OMEMODevice(row("undecided", fingerprint: "", pending: "untrusted")).trust, .untrusted)
-        // The chat's line asks for nothing: the device is decided.
-        XCTAssertEqual(ChatSecurityState(enabled: true, devices: [row("undecided", fingerprint: "", pending: "untrusted")]), .encrypted)
+        // The device is decided, so it asks for nothing beside a trusted one;
+        // alone, nothing is encrypted to anyone and the keys want a look.
+        let trusted = OmemoTrustRow(["device": 1, "trust": "trusted", "active": true, "fingerprint": "cd"])
+        XCTAssertEqual(ChatSecurityState(enabled: true, devices: [row("undecided", fingerprint: "", pending: "untrusted"), trusted]), .encrypted)
+        XCTAssertEqual(ChatSecurityState(enabled: true, devices: [row("undecided", fingerprint: "", pending: "untrusted")]), .review)
         XCTAssertEqual(ChatSecurityState(enabled: true, devices: [row("undecided", fingerprint: "")]), .review)
     }
 }

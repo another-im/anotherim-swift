@@ -86,7 +86,7 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
-        UILaunchStoryboardName: launchscreen.storyboard
+        UILaunchStoryboardName: launchscreen
         # Export compliance: standard algorithms (TLS, OMEMO) under the
         # mass-market/open-source exemption, as answered for 1.2.0 (100).
         ITSAppUsesNonExemptEncryption: false

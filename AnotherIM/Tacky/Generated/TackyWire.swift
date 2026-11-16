@@ -1807,6 +1807,8 @@ enum TackyTypes {
         var expiresAt: Int64?
         /// On a `failed` row, why: `encrypt` (it could not be encrypted), `delivery` (the server or the peer's side bounced it, or it predates the archive's floor), `blocked` (we block the addressee), since 1.0.0-beta8 `upload` (its upload failed, or a restart cut it off; `retry_upload` runs it again and clears it), since 1.0.0-rc5 `too-large` (over the stanza size the server takes in one element, XEP-0478's max-bytes or 256 KiB; nothing was written and no retry sends it: shorten it and send again), since 1.1.0 `otr` (a secret chat's message its session could not carry: not encrypted, or secret chats turned off) and `otr_fingerprint_changed` (the secret chat's peer fingerprint changed and the user has not seen it yet, otr <State> `fingerprint_changed`), since 1.1.3 `mtproto` (an MTProto secret chat's message that could not go: the chat not ready, or the gateway refused it; a retry sends the same message again), since 1.2.0 `payment-required` (a service refused it until paid, XEP-0518: a payment <InvoiceRequired> came with it and `payment pay` sends it again), since 1.2.0 a stream error's condition (`invalid-from`, `policy-violation`, ...: the server ended the stream over it, so it is not sent again; sm <Refused>), and a direct transfer's own reasons (`cancelled`, `expired`, ...); '' otherwise.
         var failReason: String?
+        /// Since 1.2.14. `read` on a row tacky could not read in full: a bug in tacky, logged, the row kept as stored, so the version that fixes it reads it in full. Only its plain fields are given (its ids, chat, sender, stamps, state, `is_outgoing`, `edited`, `retracted`); nothing derived from them (the reply's quote, reactions, the thread's root, `styled`, mentions). Its `content` is `text`: the body as stored when the row is a plain text message, else tacky's line "This message could not be displayed." (never a file's URL, which may hold its key); a tombstone stays one, with no content. Draw it in its place in the chat, marked as not shown in full. Absent otherwise.
+        var fault: String?
         /// A XEP-0297 forward, as `messagestore` flattens its header: who wrote the original (the name the sender gave, else its JID; since 1.1.5 a name alone, from a XEP-0172 <nick/> on an inner message with no from: a gateway network's hidden author or a channel's signature), and when -- in seconds, unlike every other stamp here.
         var forwardAuthor: String?
         /// On a forward of ours, the chat the original is kept in on this device, for a view to go back to it; absent on a forward received.
@@ -3850,7 +3852,7 @@ enum TackyTypes {
         var kind: String?
         /// Only muted chats (true) or only chats that are not muted (false); absent for both.
         var muted: Bool?
-        /// Only chats with unread messages (true) or only chats with none (false); absent for both.
+        /// Only chats with unread messages or marked unread (`ChatEntry.marked_unread`, since 1.2.14) (true), or only chats with neither (false); absent for both.
         var unread: Bool?
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
@@ -9789,6 +9791,7 @@ extension TackyTypes.Message: TackyWireValue, Codable {
             error: value["error"].isNull ? nil : String(fromWire: value["error"]),
             expiresAt: value["expires_at"].isNull ? nil : Int64(fromWire: value["expires_at"]),
             failReason: value["fail_reason"].isNull ? nil : String(fromWire: value["fail_reason"]),
+            fault: value["fault"].isNull ? nil : String(fromWire: value["fault"]),
             forwardAuthor: value["forward_author"].isNull ? nil : String(fromWire: value["forward_author"]),
             forwardChat: value["forward_chat"].isNull ? nil : String(fromWire: value["forward_chat"]),
             forwardDate: value["forward_date"].isNull ? nil : Int(fromWire: value["forward_date"]),
@@ -9861,6 +9864,7 @@ extension TackyTypes.Message: TackyWireValue, Codable {
         if let value = self.error { out["error"] = value.wireValue }
         if let value = self.expiresAt { out["expires_at"] = value.wireValue }
         if let value = self.failReason { out["fail_reason"] = value.wireValue }
+        if let value = self.fault { out["fault"] = value.wireValue }
         if let value = self.forwardAuthor { out["forward_author"] = value.wireValue }
         if let value = self.forwardChat { out["forward_chat"] = value.wireValue }
         if let value = self.forwardDate { out["forward_date"] = value.wireValue }

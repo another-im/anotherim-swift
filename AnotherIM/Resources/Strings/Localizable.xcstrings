@@ -3479,6 +3479,17 @@
         }
       }
     },
+    "SignIn.back" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Back"
+          }
+        }
+      }
+    },
     "SignIn.connecting" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {

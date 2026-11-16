@@ -134,9 +134,7 @@ struct SignInProviderScreen: View {
             .listRowInsets(EdgeInsets())
             .listRowBackground(Color.clear)
         }
-        .navigationTitle(String(localized: "SignIn.provider", defaultValue: "Provider"))
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.visible, for: .navigationBar)
+        .signInScreenChrome(String(localized: "SignIn.provider", defaultValue: "Provider"), backHidden: false)
         .scrollDismissesKeyboard(.interactively)
     }
 

@@ -71,10 +71,7 @@ struct DeviceLinkScanScreen: View {
                 }
             }
         }
-        .navigationTitle(String(localized: "SignIn.way.qr", defaultValue: "Sign in with a QR code"))
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.visible, for: .navigationBar)
-        .navigationBarBackButtonHidden(model.busy)
+        .signInScreenChrome(String(localized: "SignIn.way.qr", defaultValue: "Sign in with a QR code"), backHidden: model.busy)
         .scrollDismissesKeyboard(.interactively)
         .task {
             await model.requestCamera()

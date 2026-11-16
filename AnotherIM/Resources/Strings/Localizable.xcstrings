@@ -34,6 +34,28 @@
         }
       }
     },
+    "Main.command.nextChat" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next Chat"
+          }
+        }
+      }
+    },
+    "Main.command.previousChat" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Previous Chat"
+          }
+        }
+      }
+    },
     "Privacy.relayOnly" : {
       "extractionState" : "manual",
       "localizations" : {

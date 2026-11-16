@@ -198,6 +198,7 @@ struct ChatComposerField: UIViewRepresentable {
         }
         view.onSubmit = onSubmit
         view.onPasteAttachments = onPasteAttachments
+        view.onStepChat = context.environment.stepChat
         if view.text != text {
             view.text = text
         }
@@ -282,6 +283,8 @@ struct ChatComposerField: UIViewRepresentable {
 final class ComposerTextView: UITextView {
     var onSubmit: () -> Void = {}
     var onPasteAttachments: (([PickedAttachment]) -> Void)?
+    /// Next and Previous Chat, while the window has the list beside the chat.
+    var onStepChat: (@MainActor (Int) -> Void)?
     /// Where a paste comes from: the general pasteboard but in tests.
     var pasteboard = UIPasteboard.general
     /// The presses taken here, so their ends are not passed on either.
@@ -310,11 +313,33 @@ final class ComposerTextView: UITextView {
             command.wantsPriorityOverSystemBehavior = true
             return command
         }
-        return sends + (super.keyCommands ?? [])
+        return sends + stepCommands + (super.keyCommands ?? [])
+    }
+
+    /// ⌃Tab and ⌃⇧Tab go to the next and the previous chat from here too,
+    /// as the Window menu's items (`MainCommands`) do elsewhere: ahead of
+    /// the text system, which would otherwise have them for the text.
+    private var stepCommands: [UIKeyCommand] {
+        guard onStepChat != nil else { return [] }
+        return [
+            UIKeyCommand(input: "\t", modifierFlags: .control, action: #selector(nextChatFromKeyCommand)),
+            UIKeyCommand(input: "\t", modifierFlags: [.control, .shift], action: #selector(previousChatFromKeyCommand))
+        ].map { command in
+            command.wantsPriorityOverSystemBehavior = true
+            return command
+        }
     }
 
     @objc private func sendFromKeyCommand() {
         onSubmit()
+    }
+
+    @objc private func nextChatFromKeyCommand() {
+        onStepChat?(1)
+    }
+
+    @objc private func previousChatFromKeyCommand() {
+        onStepChat?(-1)
     }
 
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {

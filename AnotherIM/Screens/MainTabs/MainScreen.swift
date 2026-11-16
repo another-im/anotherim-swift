@@ -100,20 +100,24 @@ struct MainScreen: View {
             .environment(\.chatPane, isWide ? pane : nil)
             .environment(\.isWideWindow, isWide)
             .environment(\.chatSearchRequests, searchRequests)
+            .environment(\.stepChat, isWide ? stepChat : nil)
             // The drawer is for the chat it was opened over.
             .onChange(of: pane.chat.map(ObjectIdentifier.init)) {
                 if !infoFits { pane.closeInfo() }
             }
+            // The menu bar's Settings, New Chat, Search Chats, and Next and
+            // Previous Chat while the list and the chat are side by side
+            // (MainCommands).
+            .focusedSceneValue(\.mainActions, MainActions(
+                showSettings: { selectedTab = .settings },
+                newChat: { selectedTab = .contacts },
+                searchChats: {
+                    selectedTab = .chats
+                    searchRequests += 1
+                },
+                stepChat: isWide ? stepChat : nil
+            ))
         }
-        // The menu bar's Settings, New Chat and Search Chats (MainCommands).
-        .focusedSceneValue(\.mainActions, MainActions(
-            showSettings: { selectedTab = .settings },
-            newChat: { selectedTab = .contacts },
-            searchChats: {
-                selectedTab = .chats
-                searchRequests += 1
-            }
-        ))
         // The list and the calls follow their events from the first draw
         // on: both badges count while another tab is up.
         .task {
@@ -166,6 +170,26 @@ struct MainScreen: View {
 }
 
 extension MainScreen {
+    /// The chat `delta` rows from the one in the pane opened there, as a
+    /// click on its row opens it (`ChatListRow.openChat`): the composer
+    /// takes the keys as it does then (`chatAutofocus`). The chats' tab is
+    /// brought up, so the row marked open is in sight.
+    private func stepChat(_ delta: Int) {
+        let current = pane.chat.map { (owner: $0.owner, peer: $0.peer) }
+        guard let item = ChatsListViewModel.step(chatsListViewModel.listedItems, from: current, by: delta),
+              let peer = item.peer
+        else { return }
+        selectedTab = .chats
+        guard !pane.isShowing(owner: item.owner, peer: peer) else { return }
+        pane.show(ChatViewModel(
+            appEnv: appEnv,
+            owner: item.owner,
+            peer: peer,
+            entry: item.entry,
+            displayName: item.displayName
+        ))
+    }
+
     /// The size a Mac's window is first opened at: room for the rail, the
     /// list and the chat side by side.
     static let firstMacWindowSize = CGSize(width: 1100, height: 720)

@@ -522,6 +522,32 @@ extension TackyAPI {
     func unblockAll(_ acc: String) async throws {
         _ = try await backend.request(TackyWire.Blocking.unblockAll(acc: acc))
     }
+
+    /// `blocking report` (XEP-0377): the JID is blocked and, where the
+    /// server reads reports, reported with the reason, the user's words and
+    /// the server ids of the messages it is about; no ids and no words are
+    /// keys left out. A refused block throws, as `block` does.
+    func report(_ acc: String, jid: String, reason: TackyTypes.ReportReason, ids: [String] = [], text: String? = nil) async throws -> ReportOutcome {
+        let answer = try await backend.call(TackyWire.Blocking.report(
+            acc: acc,
+            jid: jid,
+            reason: reason,
+            ids: ids.isEmpty ? nil : ids,
+            text: text?.isEmpty == false ? text : nil
+        ))
+        return ReportOutcome(answer: answer)
+    }
+}
+
+/// What `blocking report` answered: the report went with the block, or the
+/// server does not read reports and the JID was blocked alone.
+enum ReportOutcome: Equatable, Sendable {
+    case reported
+    case blockedOnly
+
+    init(answer: String) {
+        self = answer == "blocked" ? .blockedOnly : .reported
+    }
 }
 
 // MARK: - Chats and history

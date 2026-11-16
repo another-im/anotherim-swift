@@ -86,11 +86,13 @@ enum ChatPresenceGateState: Equatable {
 }
 
 /// The gate in the composer's place: its line and, unless a request is
-/// already out, Send request (a roster add, which asks for their presence).
+/// already out, Send request (a roster add, which asks for their presence);
+/// beside it Report…, for a stranger who wrote first.
 struct ChatPresenceGate: View {
     let state: ChatPresenceGateState
     let name: String
     let onAsk: () -> Void
+    var onReport: (() -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: SharedStyle.Spacing.halfBig) {
@@ -99,11 +101,17 @@ struct ChatPresenceGate: View {
                 .foregroundStyle(SharedStyle.Colors.Text.sub)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.updatesFrequently)
-            if state != .waiting {
-                Button(String(localized: "Chat.presenceGate.send", defaultValue: "Send request"), action: onAsk)
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
+            HStack(spacing: SharedStyle.Spacing.medium) {
+                if state != .waiting {
+                    Button(String(localized: "Chat.presenceGate.send", defaultValue: "Send request"), action: onAsk)
+                        .buttonStyle(.borderedProminent)
+                }
+                if let onReport {
+                    Button(String(localized: "Report.action", defaultValue: "Report…"), role: .destructive, action: onReport)
+                        .buttonStyle(.bordered)
+                }
             }
+            .controlSize(.small)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, SharedStyle.Padding.medium)

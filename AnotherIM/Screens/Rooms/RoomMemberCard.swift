@@ -7,6 +7,8 @@ import UIKit
 /// to them, mention them and copy their address; then the moderation the
 /// room grants us on them (anotherim-js muc-details.ts `#occupantMenu`). A
 /// kick, a ban or a membership taken away is confirmed and may carry a reason.
+/// Report… is last: their real JID where the room shows it, else the card
+/// says why there is no one to report.
 struct OccupantSheet: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var env: AppEnvironment
@@ -22,6 +24,7 @@ struct OccupantSheet: View {
 
     @State private var pending: PendingOccupantAction?
     @State private var copied = false
+    @State private var reportRequest: ReportRequest?
 
     init(room: RoomViewModel, nick: String, memberJID: String? = nil, onMessage: @escaping (BareJID) -> Void, onMention: ((String) -> Void)? = nil) {
         self.room = room
@@ -57,6 +60,10 @@ struct OccupantSheet: View {
                             }
                         }
                     }
+
+                    if let report = ReportRequest.member(row, account: room.owner) {
+                        reportSection(report)
+                    }
                 } else {
                     Text(String(localized: "Rooms.people.gone", defaultValue: "They are no longer in this group."))
                         .font(SharedStyle.Fonts.body3)
@@ -76,6 +83,27 @@ struct OccupantSheet: View {
         .presentationDetents([.medium, .large])
         .occupantActionConfirmation($pending, room: room) { action in
             if action == .kick || action == .ban { dismiss() }
+        }
+        // The toast is the chat's: the card goes so it is seen.
+        .reportSheet($reportRequest) { _ in dismiss() }
+    }
+
+    /// Report…, or, where the room hides their address, why it is not offered.
+    private func reportSection(_ report: ReportRequest) -> some View {
+        let hidden = if case .hiddenAddress = report { true } else { false }
+        return Section {
+            Button(String(localized: "Report.action", defaultValue: "Report…"), systemImage: "exclamationmark.bubble", role: .destructive) {
+                reportRequest = report
+            }
+            .foregroundStyle(hidden ? SharedStyle.Colors.Text.sub : SharedStyle.Colors.Status.red)
+            .disabled(hidden)
+        } footer: {
+            if hidden {
+                Text(String(
+                    localized: "Report.hidden.footer",
+                    defaultValue: "This group does not show you their address, so they can't be reported to your server. Ask the group's moderators."
+                ))
+            }
         }
     }
 

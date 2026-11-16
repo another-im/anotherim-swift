@@ -64,6 +64,9 @@ struct ChatScreenViewMessage: View {
     var onTogglePin: () -> Void = {}
     /// The menu's Select, and a tap on the row in selection mode: picks or unpicks it.
     var onToggleSelection: () -> Void = {}
+    /// Report… its author (ReportSheet.swift): someone else's message only.
+    var canReport = false
+    var onReport: () -> Void = {}
 
     private var message: TackyMessage { container.message }
 
@@ -528,6 +531,11 @@ private extension ChatScreenViewMessage {
                 role: .destructive,
                 action: onModerate
             )
+        }
+
+        if canReport {
+            Divider()
+            Button(String(localized: "Report.action", defaultValue: "Report…"), systemImage: "exclamationmark.bubble", action: onReport)
         }
     }
 }

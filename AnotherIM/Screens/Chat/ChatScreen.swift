@@ -45,6 +45,8 @@ struct ChatScreen: View {
     /// or landed under it (the members page does the same).
     @State private var privateChatAfterSheet: BareJID?
     @State private var rejoinPrompt: RoomJoinError?
+    /// Report…'s sheet, from the menu, a message or the gate (ReportSheet.swift).
+    @State private var reportRequest: ReportRequest?
     @State private var rejoinText = ""
 
     init(viewModel: ChatViewModel) {
@@ -216,6 +218,7 @@ private extension ChatScreen {
                     })
                 }
             })
+            .reportSheet($reportRequest)
             .alert(
                 rejoinPrompt == .passwordRequired
                     ? String(localized: "Rooms.join.password", defaultValue: "Password")
@@ -373,6 +376,10 @@ private extension ChatScreen {
                 onToggleSelection: {
                     isInputFocused = false
                     viewModel.selection.toggle(message)
+                },
+                canReport: ReportRequest.offers(message, isRoom: viewModel.isGroupChat, isSelfChat: viewModel.isSelfChat),
+                onReport: {
+                    report(message)
                 }
             )
             // A cell's hosting configuration starts from an environment of its own.
@@ -403,9 +410,14 @@ private extension ChatScreen {
                     Task { await viewModel.unblock() }
                 }
             } else if presenceGate != .open {
-                ChatPresenceGate(state: presenceGate, name: viewModel.title) {
-                    Task { try? await env.api().rosterAdd(viewModel.owner.rawValue, jid: viewModel.peer.rawValue) }
-                }
+                ChatPresenceGate(
+                    state: presenceGate,
+                    name: viewModel.title,
+                    onAsk: {
+                        Task { try? await env.api().rosterAdd(viewModel.owner.rawValue, jid: viewModel.peer.rawValue) }
+                    },
+                    onReport: gateReport
+                )
             } else if let room = viewModel.room, let gate = room.gate {
                 RoomComposerGate(
                     gate: gate,
@@ -742,6 +754,8 @@ private extension ChatScreen {
             }
 
             Divider()
+
+            Button(String(localized: "Report.action", defaultValue: "Report…"), systemImage: "exclamationmark.bubble", action: reportChat)
 
             if viewModel.isBlocked {
                 Button(
@@ -1207,6 +1221,31 @@ private extension ChatScreen {
                 Text(String(localized: "Chat.message.plaintext.send", defaultValue: "Send Unencrypted"))
             }
         }
+    }
+
+    /// The stranger's gate's Report…, for one who wrote to us.
+    var gateReport: (() -> Void)? {
+        guard ReportRequest.offersAtGate(presenceGate, messages: viewModel.messages) else { return nil }
+        return { reportChat() }
+    }
+
+    /// Report… the person the chat is with, with what they last sent.
+    func reportChat() {
+        reportRequest = ReportTarget.person(
+            viewModel.peer, name: viewModel.title, account: viewModel.owner, messages: viewModel.messages
+        ).map(ReportRequest.report)
+    }
+
+    /// Report… a message's author (`ReportRequest.message`).
+    func report(_ message: TackyMessage) {
+        reportRequest = .message(
+            message,
+            chat: viewModel.peer,
+            chatName: viewModel.title,
+            account: viewModel.owner,
+            isRoom: viewModel.isGroupChat,
+            realJID: viewModel.room?.authors.realJID(forNick: message.nick)
+        )
     }
 
     /// NOTIFY.md §4: Block is confirmed.

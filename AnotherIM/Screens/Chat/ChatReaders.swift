@@ -55,6 +55,12 @@ final class ChatReadersModel: ObservableObject {
     private var refreshing: Bool?
     /// Moves told while the list was being read, laid over its answer.
     private var pending: [TackyTypes.MessageReader] = []
+    /// The readers as the moves left them, by key, ahead of `readers`
+    /// while a burst of moves gathers (`flush`); `nil` until read.
+    private var latest: [String: ChatRoomReader]?
+    /// A held flush, and when the last one landed.
+    private var flushTask: Task<Void, Never>?
+    private var lastFlush: ContinuousClock.Instant?
 
     init(owner: BareJID, chatJID: String) {
         self.owner = owner
@@ -63,6 +69,7 @@ final class ChatReadersModel: ObservableObject {
 
     deinit {
         eventsTask?.cancel()
+        flushTask?.cancel()
     }
 
     // MARK: - Lifecycle
@@ -94,6 +101,7 @@ final class ChatReadersModel: ObservableObject {
         stops += 1
         eventsTask?.cancel()
         eventsTask = nil
+        flush()
     }
 
     /// Read the list again, keeping the one held until the answer; one
@@ -123,7 +131,35 @@ final class ChatReadersModel: ObservableObject {
         let rows = pending.reduce(list) { Self.merged($0, with: $1) }
         pending = []
         let shown = Self.sorted(rows.filter { !isOurs($0) }.map(resolve))
+        latest = Dictionary(shown.map { ($0.reader, $0) }) { first, _ in first }
+        flushTask?.cancel()
+        flushTask = nil
         if shown != readers { readers = shown }
+    }
+
+    /// The moves held for the burst drawn now: one sort and one publish
+    /// for the lot, where each marker sorted the readers, marked every
+    /// row and redrew the chat.
+    func flush() {
+        flushTask?.cancel()
+        flushTask = nil
+        guard let latest else { return }
+        let shown = Self.sorted(Array(latest.values))
+        if shown != readers { readers = shown }
+    }
+
+    /// A move lands a frame after a quiet spell, then at most every
+    /// `steadyGap` while they keep coming, as the chat list lands its rows.
+    private func flushSoon() {
+        guard flushTask == nil else { return }
+        let wait = ChatsListViewModel.flushWait(lastFlush: lastFlush, now: .now)
+        flushTask = Task { [weak self] in
+            try? await Task.sleep(for: wait)
+            guard let self, !Task.isCancelled else { return }
+            flushTask = nil
+            lastFlush = .now
+            flush()
+        }
     }
 
     // MARK: - Events
@@ -151,13 +187,10 @@ final class ChatReadersModel: ObservableObject {
         case .messageReaders(let moved):
             guard let reader = Self.reader(moved) else { return }
             if refreshing != nil { pending.append(reader) }
-            guard var list = readers, !isOurs(reader) else { return }
-            let row = resolve(reader)
-            if let held = list.first(where: { $0.reader == row.reader }), held.timestamp > row.timestamp { return }
-            list.removeAll { $0.reader == row.reader }
-            list.append(row)
-            let shown = Self.sorted(list)
-            if shown != readers { readers = shown }
+            guard latest != nil, !isOurs(reader) else { return }
+            if let held = latest?[reader.reader], held.timestamp > reader.timestamp { return }
+            latest?[reader.reader] = resolve(reader)
+            flushSoon()
 
         case .connectionState(.ready), .messageCleared:
             refresh()

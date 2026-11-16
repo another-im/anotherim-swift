@@ -17,7 +17,7 @@ final class RoomViewModelTests: XCTestCase {
 
     // The tuple is destructured at each of the tests' call sites, `let (model, _, _) = ...`, which a named struct would only lengthen.
     /// A server that answers the room reads; `refuse` names methods it fails, with the text.
-    private func makeModel(
+    func makeModel(
         refuse: [String: String] = [:],
         affiliation: String = "owner",
         membersOnly: Bool = true,
@@ -65,7 +65,7 @@ final class RoomViewModelTests: XCTestCase {
         return (model, transport, audio)
     }
 
-    private func eventually(timeout: Duration = .seconds(5), file: StaticString = #filePath, line: UInt = #line, _ condition: () -> Bool) async {
+    func eventually(timeout: Duration = .seconds(5), file: StaticString = #filePath, line: UInt = #line, _ condition: () -> Bool) async {
         let clock = ContinuousClock()
         let deadline = clock.now + timeout
         while clock.now < deadline {
@@ -75,7 +75,7 @@ final class RoomViewModelTests: XCTestCase {
         XCTFail("the condition did not hold within \(timeout)", file: file, line: line)
     }
 
-    private func args(_ more: [String: JSONValue]) -> TackyArgs {
+    func args(_ more: [String: JSONValue]) -> TackyArgs {
         var all: TackyArgs = ["acc": "me@example.org", "jid": "team@conf.example.org"]
         for (key, value) in more { all[key] = value }
         return all
@@ -352,7 +352,10 @@ extension RoomViewModelTests {
         XCTAssertEqual(model.sectionBuilds, builds + 2, "another query is another list")
         transport.emit("muc", "Presence", args(["nick": "bob", "occupant": ["nick": "bob", "role": "participant"]]))
         await eventually { model.state.occupants["bob"] != nil }
-        XCTAssertTrue(model.memberRows.contains { $0.nick == "bob" }, "a change is never answered from the old list")
+        let drawn = model.sectionBuilds
+        // The page holds its list until the burst is drawn, then works it out again, once.
+        await eventually { model.memberRows.contains { $0.nick == "bob" } }
+        XCTAssertEqual(model.sectionBuilds, drawn + 1, "a change is never answered from the old list once drawn")
     }
 
     func testAnEventDuringTheSubscriptionReadIsKept() async throws {

@@ -183,7 +183,9 @@ enum RoomMentions {
     /// A backspace that bit into an `@nick` token takes the whole token: the
     /// composer's text after the edit, or `nil` when the edit was something
     /// else (a typed character, a paste, a deletion outside a mention).
-    static func collapsePartialMention(old: String, new: String, nicks: [String]) -> String? {
+    /// `nicks` is asked for only for a single deletion after an `@`: the
+    /// room's candidates were built on every keystroke.
+    static func collapsePartialMention(old: String, new: String, nicks: @autoclosure () -> [String]) -> String? {
         let before = Array(old)
         let after = Array(new)
         guard before.count == after.count + 1 else { return nil }
@@ -193,7 +195,8 @@ enum RoomMentions {
         }
         guard Array(before[(prefix + 1)...]) == Array(after[prefix...]) else { return nil }
         let removed = prefix
-        for nick in Set(nicks.filter { !$0.isEmpty }) {
+        guard before[..<removed].contains("@") else { return nil }
+        for nick in Set(nicks().filter { !$0.isEmpty }) {
             let token = Array("@" + nick)
             var start = 0
             while start + token.count <= before.count {

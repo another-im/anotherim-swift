@@ -416,7 +416,8 @@ private extension RegistrationViewModel {
         guard
             let data = try? await runtime.api.registerMedia(token: token, variable: variable),
             asked == formAsked,
-            let image = UIImage(data: data)
+            // The server's picture, decoded no larger than the form draws it.
+            let image = PeerImageDecoder.image(from: data, maxPixelSize: 600, limit: .small)
         else { return }
         media[variable] = image
     }

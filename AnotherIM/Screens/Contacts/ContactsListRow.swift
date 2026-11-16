@@ -81,7 +81,7 @@ struct ContactsListRow: View {
             startChat()
         }
         .task {
-            await avatars.request(jid, account: owner)
+            await avatars.watch(jid, account: owner)
         }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             if item != nil {

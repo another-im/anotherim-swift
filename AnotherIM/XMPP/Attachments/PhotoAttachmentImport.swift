@@ -63,8 +63,9 @@ struct PhotoAttachmentImport: Sendable {
     /// other clients -- browsers, Conversations, Dino, the desktop ones --
     /// mostly cannot open HEIC, and the user's photos came through as files
     /// "noone can open" (2026-11-10). The picture's own metadata goes with
-    /// it as it came (its orientation among it); any other file is returned
-    /// as it is.
+    /// it as it came (its orientation among it), all but where it was taken,
+    /// which the upload takes out of every picture (`ImageLocation`); any
+    /// other file is returned as it is.
     func readableEverywhere() throws -> PhotoAttachmentImport {
         guard let type = uniformTypeIdentifier.flatMap(UTType.init), type.conforms(to: .heic) || type.conforms(to: .heif) else {
             return self

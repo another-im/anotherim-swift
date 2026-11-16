@@ -241,7 +241,7 @@ struct NewGroupSheet: View {
             Section {
                 // Made here: the picker's label is drawn off the main actor,
                 // where the sheet's state cannot be read.
-                let preview = avatar.flatMap { UIImage(data: $0) }.map { Image(uiImage: $0) }
+                let preview = avatar.flatMap { AvatarService.sourceImage($0) }.map { Image(uiImage: $0) }
                 HStack(spacing: SharedStyle.Spacing.default) {
                     PhotosPicker(selection: $avatarItem, matching: .images) {
                         Group {

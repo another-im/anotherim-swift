@@ -564,18 +564,19 @@ private extension AttachmentBubbleView {
             return
         }
         guard attachment.isImage || attachment.isVideo || attachment.isSticker else { return }
-        // A sticker is drawn from its own file: the JPEG preview would lose its transparency.
-        let source = attachment.isSticker ? fileURL : previewURL ?? (attachment.isVideo ? nil : fileURL)
+        // A sticker is drawn from its own file: the JPEG preview would lose
+        // its transparency. Anything else only from its preview: a picture
+        // that made none (too many pixels, not a picture) is not decoded
+        // whole here instead, and the bubble keeps the sender's thumbnail.
+        let source = attachment.isSticker ? fileURL : previewURL
         guard let source else { return }
         let isSticker = attachment.isSticker
         previewTask = Task {
-            // A sticker is the sender's file, drawn small: never decoded at
-            // the size its header declares (`StickerDecoder`).
+            // Both are the sender's, drawn small: never decoded at the size
+            // a header declares (`PeerImageDecoder`).
             let image = isSticker
                 ? await StickerDecoder.image(at: source)
-                : await Task.detached(priority: .userInitiated) {
-                    UIImage(contentsOfFile: source.path)?.preparingForDisplay()
-                }.value
+                : await PeerImageDecoder.image(at: source, maxPixelSize: AttachmentThumbCache.maximumPixelSize, limit: .small)
             guard !Task.isCancelled else { return }
             preview = image
         }

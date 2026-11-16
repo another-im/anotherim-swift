@@ -125,7 +125,7 @@ final class StickerPictureTests: XCTestCase {
     }
 
     /// `png` with its IHDR's size rewritten (and its CRC made good again).
-    private static func png(_ png: Data, declaringWidth width: UInt32, height: UInt32) -> Data {
+    static func png(_ png: Data, declaringWidth width: UInt32, height: UInt32) -> Data {
         var bytes = [UInt8](png)
         // 8 signature bytes, then IHDR: length (4), "IHDR" (4), width, height.
         for (offset, value) in [(16, width), (20, height)] {

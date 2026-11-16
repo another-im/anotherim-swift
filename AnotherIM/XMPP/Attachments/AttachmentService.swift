@@ -603,10 +603,33 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
 
     private func performUpload(_ key: UploadKey) async throws -> Uploaded {
         guard let entry = uploads[key] else { throw XMPPError.cancelled }
-        let picked = entry.picked
         let acc = key.account.rawValue
         let chat = entry.pending.chat
         let api = runtime.api
+
+        var temporaryURLs: [URL] = []
+        defer {
+            for temporary in temporaryURLs {
+                Task { await store.removeTemporary(temporary) }
+            }
+        }
+
+        // The plaintext as a file: the PUT streams from disk.
+        let pickedURL: URL
+        switch entry.picked.source {
+        case .file(let url):
+            pickedURL = url
+
+        case .data(let data):
+            let url = try await store.temporaryURL(account: key.account)
+            temporaryURLs.append(url)
+            try data.write(to: url, options: .atomic)
+            pickedURL = url
+        }
+        // A picture goes without where it was taken, in a copy of its own.
+        let scratchURL = try await store.temporaryURL(account: key.account)
+        temporaryURLs.append(scratchURL)
+        let (picked, plainURL) = try Self.withoutLocation(entry.picked, at: pickedURL, scratchURL: scratchURL)
 
         // The slot's name lands in the storage URL and the server's logs:
         // a fresh one with only the extension kept; the share says the real one.
@@ -620,26 +643,6 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
             throw AttachmentHTTPError.invalidResponse
         }
         try Task.checkCancellation()
-
-        var temporaryURLs: [URL] = []
-        defer {
-            for temporary in temporaryURLs {
-                Task { await store.removeTemporary(temporary) }
-            }
-        }
-
-        // The plaintext as a file: the PUT streams from disk.
-        let plainURL: URL
-        switch picked.source {
-        case .file(let url):
-            plainURL = url
-
-        case .data(let data):
-            let url = try await store.temporaryURL(account: key.account)
-            temporaryURLs.append(url)
-            try data.write(to: url, options: .atomic)
-            plainURL = url
-        }
 
         var uploadURL = plainURL
         var shareURL = slot.getURL

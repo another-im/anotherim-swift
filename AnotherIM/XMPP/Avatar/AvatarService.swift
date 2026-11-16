@@ -8,11 +8,19 @@ import UIKit
 /// The first time a view asks for an (account, JID) pair, `avatar visible`
 /// goes out once; hashes then arrive only as `avatar Update {jid, hash}`,
 /// an empty hash meaning removed. The bytes are content-addressed: fetched
-/// once per hash with `avatar data`, kept in memory and on disk under
+/// once per hash with `avatar data`, kept on disk under
 /// `<application support>/avatars/<hash>`, and shared by every pair that
-/// names the hash. `visible` is never withdrawn; the marks are forgotten
-/// only when the backend goes away or the store locks (`removeAll`), and
-/// the next `request` places them again.
+/// names the hash. A view that draws the pair (`watch`) holds the mark
+/// while it is on screen: when the last one goes, `avatar invisible` goes
+/// out and the backend stops keeping that picture fresh. A screen that
+/// only `request`s keeps it until the backend goes away or the store locks
+/// (`removeAll`), and the next `request` places it again.
+///
+/// The bytes are someone else's: decoded off the main actor by
+/// `PeerImageDecoder`, at most `decodedPixelSize` a side, a picture
+/// declaring more than `.small` allows refused. Decoded pictures live in
+/// an NSCache with a cost limit, emptied on a memory warning; a pair's
+/// slot holds its own only while a view draws it.
 ///
 /// Publishing (A2): centre-crop to 128×128, PNG, `avatar publish`; the new
 /// picture arriving as an `Update` is the confirmation. `avatar Progress`
@@ -29,13 +37,18 @@ import UIKit
 final class AvatarService: ObservableObject {
     /// The edge of a published picture, as `QImageAvatarEncoder::kEdge`.
     static let publishEdge = 128
+    /// The longest side an avatar is decoded at: the largest one drawn
+    /// (a profile's, 112 pt) at 2x and some.
+    nonisolated static let decodedPixelSize = 240
+    /// The longest side a picked picture is read at, before it is cropped
+    /// to what is published (`publishEdge`, a room's 512 px).
+    nonisolated static let sourcePixelSize = 1024
 
     fileprivate struct Key: Hashable, Sendable {
         let account: BareJID
         let jid: BareJID
     }
 
-    private var images: [Key: UIImage] = [:]
     private var hashes: [Key: String] = [:]
     /// The pairs a view observes, made on first ask and kept: a view holds
     /// its slot, so a slot is never replaced, only refilled.
@@ -49,16 +62,33 @@ final class AvatarService: ObservableObject {
     private let logger: AppLogger
     private var eventTask: Task<Void, Never>?
     private var visible = Set<Key>()
-    private var byHash: [String: UIImage] = [:]
-    private var fetches: [String: Task<Data?, Never>] = [:]
+    /// How many views draw each pair (`watch`); a pair in no view is withdrawn.
+    private var holds: [Key: Int] = [:]
+    /// The pairs a screen asked for without drawing them through `watch`:
+    /// kept marked whatever the views do.
+    private var kept = Set<Key>()
+    // NSCache locks inside; read and written on the main actor all the same.
+    private let byHash: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.totalCostLimit = 32 * 1024 * 1024
+        return cache
+    }()
+    private var fetches: [String: Task<UIImage?, Never>] = [:]
+    private var memoryTask: Task<Void, Never>?
 
     init(runtime: XMPPRuntime?, logger: AppLogger) {
         self.runtime = runtime
         self.logger = logger
+        memoryTask = Task { @MainActor [weak self] in
+            for await _ in NotificationCenter.default.notifications(named: UIApplication.didReceiveMemoryWarningNotification) {
+                self?.byHash.removeAllObjects()
+            }
+        }
     }
 
     deinit {
         eventTask?.cancel()
+        memoryTask?.cancel()
         for task in fetches.values {
             task.cancel()
         }
@@ -90,33 +120,56 @@ final class AvatarService: ObservableObject {
 
     // MARK: - Reading
 
-    /// Place the `visible` mark for this pair, once. The picture, if there is
-    /// one, arrives as an `Update` and the published properties change.
+    /// Place the `visible` mark for this pair and keep it. The picture, if
+    /// there is one, arrives as an `Update` and the published properties change.
     func request(_ jid: BareJID, account: BareJID) async {
-        guard let runtime else { return }
         let key = Key(account: account, jid: jid)
-        guard visible.insert(key).inserted else { return }
-        await runtime.api.avatarVisible(account.rawValue, jid: jid.rawValue)
+        kept.insert(key)
+        await mark(key)
+    }
+
+    /// Place the mark while the calling task runs -- a view's `.task`, ended
+    /// when the view goes -- and withdraw it (`avatar invisible`) when no
+    /// other view draws the pair.
+    func watch(_ jid: BareJID, account: BareJID) async {
+        let key = Key(account: account, jid: jid)
+        holds[key, default: 0] += 1
+        if let slot = slots[key], slot.image == nil {
+            slot.image = image(for: jid, account: account)
+        }
+        await mark(key)
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(3600))
+        }
+        await unhold(key)
     }
 
     /// The pair's slot, to observe it alone (`PeerAvatarView`).
     func slot(for jid: BareJID, account: BareJID) -> AvatarSlot {
         let key = Key(account: account, jid: jid)
         if let slot = slots[key] { return slot }
-        let slot = AvatarSlot(jid: jid, image: images[key], hasAvatar: hashes[key] != nil)
+        let slot = AvatarSlot(jid: jid, image: cachedImage(for: key), hasAvatar: hashes[key] != nil)
+        slot.cached = { [weak self] in self?.cachedImage(for: key) }
         slots[key] = slot
         return slot
     }
 
     func iconType(for jid: BareJID, account: BareJID) -> SharedListRowIconType {
-        guard let image = images[Key(account: account, jid: jid)] else {
+        guard let image = image(for: jid, account: account) else {
             return .charCircle(jid)
         }
         return .image(Image(uiImage: image), .clear)
     }
 
+    /// The pair's picture: its slot's, else a decoded one; a picture the
+    /// cache let go is fetched again (from the disk) and announced.
     func image(for jid: BareJID, account: BareJID) -> UIImage? {
-        images[Key(account: account, jid: jid)]
+        let key = Key(account: account, jid: jid)
+        if let image = slots[key]?.image ?? cachedImage(for: key) { return image }
+        if let hash = hashes[key] {
+            ensureLoaded(hash: hash, account: account)
+        }
+        return nil
     }
 
     /// Whether a picture is on record: the hash is the truth, so the answer
@@ -190,9 +243,15 @@ final class AvatarService: ObservableObject {
         progressMessages.removeValue(forKey: account)
     }
 
+    /// A picked picture, read at no more than `sourcePixelSize` a side: a
+    /// 48 MP photo is not decoded whole to be cropped to 128 px.
+    nonisolated static func sourceImage(_ data: Data) -> UIImage? {
+        PeerImageDecoder.image(from: data, maxPixelSize: sourcePixelSize, limit: .picture)
+    }
+
     /// The bytes a photo picker hands over; the same as `publishAvatar`.
     func publish(_ sourceData: Data, account: BareJID) async throws {
-        guard let image = UIImage(data: sourceData) else {
+        guard let image = Self.sourceImage(sourceData) else {
             throw XMPPError.invalidArgument("The picture could not be read.")
         }
         try await publishAvatar(image, account: account)
@@ -206,7 +265,8 @@ final class AvatarService: ObservableObject {
 
     func removeAccount(_ account: BareJID) {
         visible = visible.filter { $0.account != account }
-        for key in Set(hashes.keys).union(images.keys) where key.account == account {
+        kept = kept.filter { $0.account != account }
+        for key in Set(hashes.keys).union(slots.keys) where key.account == account {
             setHash(nil, for: key)
             setImage(nil, for: key)
         }
@@ -222,11 +282,12 @@ final class AvatarService: ObservableObject {
         }
         fetches.removeAll()
         visible.removeAll()
-        for key in Set(hashes.keys).union(images.keys) {
+        kept.removeAll()
+        for key in Set(hashes.keys).union(slots.keys) {
             setHash(nil, for: key)
             setImage(nil, for: key)
         }
-        byHash.removeAll()
+        byHash.removeAllObjects()
         updatingAccounts.removeAll()
         progressMessages.removeAll()
     }
@@ -245,7 +306,7 @@ private extension AvatarService {
                 return
             }
             setHash(hash, for: key)
-            if let image = byHash[hash] {
+            if let image = byHash.object(forKey: hash as NSString) {
                 setImage(image, for: key)
             } else {
                 // The old picture stays on screen until the new bytes are here.
@@ -273,55 +334,82 @@ private extension AvatarService {
         }
     }
 
-    /// Fetch the bytes for a hash once: the disk cache first, then
-    /// `avatar data`. Runs off the main actor; the decode happens here when
-    /// it is back.
+    /// Place the `visible` mark once.
+    func mark(_ key: Key) async {
+        guard let runtime, visible.insert(key).inserted else { return }
+        await runtime.api.avatarVisible(key.account.rawValue, jid: key.jid.rawValue)
+    }
+
+    /// A view drawing the pair went; the last one withdraws the mark (unless
+    /// a screen keeps it) and lets the slot's picture go to the cache alone.
+    func unhold(_ key: Key) async {
+        let count = (holds[key] ?? 1) - 1
+        guard count <= 0 else {
+            holds[key] = count
+            return
+        }
+        holds.removeValue(forKey: key)
+        slots[key]?.image = nil
+        guard !kept.contains(key), visible.remove(key) != nil, let runtime else { return }
+        await runtime.api.avatarInvisible(key.account.rawValue, jid: key.jid.rawValue)
+    }
+
+    /// A decoded picture for the pair's hash, if the cache still has it.
+    func cachedImage(for key: Key) -> UIImage? {
+        hashes[key].flatMap { byHash.object(forKey: $0 as NSString) }
+    }
+
+    /// Fetch the bytes for a hash once -- the disk cache first, then
+    /// `avatar data` -- and decode them, off the main actor.
     func ensureLoaded(hash: String, account: BareJID) {
-        guard byHash[hash] == nil, fetches[hash] == nil, let runtime else { return }
+        guard byHash.object(forKey: hash as NSString) == nil, fetches[hash] == nil, let runtime else { return }
         let logger = logger
-        let task = Task.detached(priority: .utility) { () -> Data? in
-            if let cached = Self.readCache(hash: hash) {
-                return cached
+        let task = Task.detached(priority: .utility) { () -> UIImage? in
+            var data = Self.readCache(hash: hash)
+            if data == nil {
+                do {
+                    let fetched = try await runtime.api.avatarData(account.rawValue, hash: hash)
+                    // Empty bytes mean the avatar went away mid-fetch; the Update
+                    // saying so is on its way. Do not cache the absence.
+                    guard !fetched.isEmpty else { return nil }
+                    Self.writeCache(hash: hash, data: fetched)
+                    data = fetched
+                } catch {
+                    logger.log("[avatar]", .warn, "avatar data failed", ["hash": hash, "error": error.localizedDescription])
+                    return nil
+                }
             }
-            do {
-                let data = try await runtime.api.avatarData(account.rawValue, hash: hash)
-                // Empty bytes mean the avatar went away mid-fetch; the Update
-                // saying so is on its way. Do not cache the absence.
-                guard !data.isEmpty else { return nil }
-                Self.writeCache(hash: hash, data: data)
-                return data
-            } catch {
-                logger.log("[avatar]", .warn, "avatar data failed", ["hash": hash, "error": error.localizedDescription])
+            guard let data else { return nil }
+            guard let image = PeerImageDecoder.image(from: data, maxPixelSize: Self.decodedPixelSize, limit: .small) else {
+                logger.log("[avatar]", .warn, "undecodable avatar", ["hash": hash, "type": Self.sniff(data), "bytes": String(data.count)])
                 return nil
             }
+            return image
         }
         fetches[hash] = task
         Task { @MainActor [weak self] in
-            let data = await task.value
+            let image = await task.value
             guard let self, !Task.isCancelled else { return }
-            self.finishFetch(hash: hash, data: data)
+            self.finishFetch(hash: hash, image: image)
         }
     }
 
-    func finishFetch(hash: String, data: Data?) {
+    func finishFetch(hash: String, image: UIImage?) {
         fetches.removeValue(forKey: hash)
-        guard let data else { return }
-        guard let image = UIImage(data: data) else {
-            logger.log("[avatar]", .warn, "undecodable avatar", ["hash": hash, "type": Self.sniff(data)])
-            return
-        }
-        byHash[hash] = image
+        guard let image else { return }
+        byHash.setObject(image, forKey: hash as NSString, cost: PeerImageDecoder.cost(of: image))
         for (key, wanted) in hashes where wanted == hash {
             setImage(image, for: key)
         }
     }
 
-    /// The pair's picture, to its slot, and the coarse signal.
+    /// The pair's picture, to its slot while a view draws it, and the coarse
+    /// signal; a pair nobody draws finds it in the cache.
     func setImage(_ image: UIImage?, for key: Key) {
-        guard images[key] !== image else { return }
         announceChange()
-        images[key] = image
-        slots[key]?.image = image
+        let drawn = holds[key] != nil || kept.contains(key)
+        guard let slot = slots[key], image == nil || drawn, slot.image !== image else { return }
+        slot.image = image
     }
 
     func setHash(_ hash: String?, for key: Key) {
@@ -348,9 +436,12 @@ private extension AvatarService {
 @MainActor
 final class AvatarSlot: ObservableObject {
     let jid: BareJID
+    /// Held while a view draws the pair (`AvatarService.watch`).
     @Published fileprivate(set) var image: UIImage?
     /// Whether a picture is on record (its hash), even while its bytes are fetched.
     @Published fileprivate(set) var hasAvatar: Bool
+    /// The service's decoded picture for the pair, while the slot holds none.
+    fileprivate var cached: () -> UIImage? = { nil }
 
     fileprivate init(jid: BareJID, image: UIImage?, hasAvatar: Bool) {
         self.jid = jid
@@ -360,15 +451,15 @@ final class AvatarSlot: ObservableObject {
 
     /// As `AvatarService.iconType(for:account:)` answers for the pair.
     var iconType: SharedListRowIconType {
-        guard let image else { return .charCircle(jid) }
+        guard let image = image ?? cached() else { return .charCircle(jid) }
         return .image(Image(uiImage: image), .clear)
     }
 }
 
 /// A contact's or a room's picture that observes its own pair alone
-/// (`AvatarSlot`) and places the pair's `visible` mark when it appears:
-/// `SharedAvatarView` with `avatars.iconType(for:account:)` and
-/// `.task { await avatars.request(...) }`, without redrawing for every other
+/// (`AvatarSlot`) and holds the pair's `visible` mark while it is on
+/// screen: `SharedAvatarView` with `avatars.iconType(for:account:)` and
+/// `.task { await avatars.watch(...) }`, without redrawing for every other
 /// picture that arrives.
 struct PeerAvatarView: View {
     let avatars: AvatarService
@@ -388,7 +479,7 @@ struct PeerAvatarView: View {
     var body: some View {
         SharedAvatarView(iconType: slot.iconType, iconSize: iconSize, letterSource: letterSource)
             .task(id: "\(account.rawValue)|\(slot.jid.rawValue)") {
-                await avatars.request(slot.jid, account: account)
+                await avatars.watch(slot.jid, account: account)
             }
     }
 }

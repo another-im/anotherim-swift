@@ -119,6 +119,11 @@ actor TackyTransfers {
         }
     }
 
+    /// The backend's events, read while they come. A restarted backend
+    /// (Retry after `backend Dead`) ends the old stream: the loop lets go of
+    /// its task then, and the next transfer subscribes to the new one -- the
+    /// task stayed set and a retried download showed no progress (audit
+    /// 2026-11-12, #18).
     private func startEventsIfNeeded() {
         guard eventsTask == nil else { return }
         let backend = backend
@@ -129,7 +134,12 @@ actor TackyTransfers {
                 guard let progress = event.decode(TackyTypes.HttpProgressEvent.self) else { continue }
                 await self?.deliver(progress)
             }
+            await self?.eventsEnded()
         }
+    }
+
+    private func eventsEnded() {
+        eventsTask = nil
     }
 
     private func deliver(_ progress: TackyTypes.HttpProgressEvent) {

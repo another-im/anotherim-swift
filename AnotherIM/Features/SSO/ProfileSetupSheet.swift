@@ -242,7 +242,7 @@ final class ProfileSetupModel: ObservableObject {
         givenName = profile.givenName
         familyName = profile.familyName
         displayName = profile.suggestedName
-        if let brokerPhoto = profile.photo, let image = UIImage(data: brokerPhoto.data) {
+        if let brokerPhoto = profile.photo, let image = AvatarService.sourceImage(brokerPhoto.data) {
             photo = image
             photoOrigin = .broker
         }
@@ -262,7 +262,7 @@ final class ProfileSetupModel: ObservableObject {
     func pick(_ item: PhotosPickerItem) async {
         error = nil
         do {
-            guard let data = try await item.loadTransferable(type: Data.self), let image = UIImage(data: data) else {
+            guard let data = try await item.loadTransferable(type: Data.self), let image = AvatarService.sourceImage(data) else {
                 throw SsoError(String(localized: "ProfileSetup.error.unreadable", defaultValue: "Could not read that picture."))
             }
             photo = image

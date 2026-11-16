@@ -49,7 +49,7 @@ struct AccountSettingsScreen: View {
         .task(id: env.accountsRevision) {
             await viewModel.activate()
             if let account = viewModel.account {
-                await avatars.request(account.bareJID, account: account.bareJID)
+                await avatars.watch(account.bareJID, account: account.bareJID)
             }
         }
         .onChange(of: selectedPhoto) { _, item in
@@ -440,7 +440,7 @@ private extension AccountSettingsScreen {
         do {
             guard
                 let data = try await item.loadTransferable(type: Data.self),
-                let image = UIImage(data: data)
+                let image = AvatarService.sourceImage(data)
             else {
                 throw CocoaError(.fileReadCorruptFile)
             }

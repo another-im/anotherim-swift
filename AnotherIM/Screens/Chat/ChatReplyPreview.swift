@@ -111,7 +111,7 @@ private extension ChatReplyPreview {
             RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default)
                 .fill(accentColor.opacity(0.12))
 
-            if let image = ChatThumbnail.image(fromDataURI: attachment.thumb) {
+            if let image = AttachmentThumbCache.thumb(attachment) {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFill()
@@ -158,17 +158,5 @@ extension ChatReplyPreview {
         case "file": ("doc.fill", String(localized: .chatAttachmentsFile))
         default: nil
         }
-    }
-}
-
-/// The XEP-0264 thumbnail a row carries, decoded from its `data:` URI.
-enum ChatThumbnail {
-    static func image(fromDataURI uri: String) -> UIImage? {
-        guard uri.hasPrefix("data:"), let comma = uri.firstIndex(of: ",") else { return nil }
-        let header = uri[uri.startIndex..<comma]
-        guard header.contains(";base64") else { return nil }
-        let payload = String(uri[uri.index(after: comma)...])
-        guard let data = Data(base64Encoded: payload, options: [.ignoreUnknownCharacters]) else { return nil }
-        return UIImage(data: data)
     }
 }

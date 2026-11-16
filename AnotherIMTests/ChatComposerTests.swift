@@ -163,13 +163,22 @@ final class ChatComposerTests: XCTestCase {
         XCTAssertTrue(view.isFirstResponder, "the click keeps the keys")
         XCTAssertTrue(model.isFocused)
 
-        // The screen still moves the keys when it changes the binding.
+        // The screen still moves the keys when it changes the binding: up
+        // to 3 s each, as a loaded simulator can take more than one pass
+        // to draw the change and run the hop it schedules.
         model.isFocused = false
-        RunLoop.main.run(until: Date().addingTimeInterval(0.5))
-        XCTAssertFalse(view.isFirstResponder, "the screen took the keys")
+        XCTAssertTrue(Self.runLoop(until: { !view.isFirstResponder }), "the screen took the keys")
         model.isFocused = true
-        RunLoop.main.run(until: Date().addingTimeInterval(0.5))
-        XCTAssertTrue(view.isFirstResponder, "the screen gave them back")
+        XCTAssertTrue(Self.runLoop(until: { view.isFirstResponder }), "the screen gave them back")
+    }
+
+    /// The main run loop turned until `done` holds or `timeout` passes.
+    private static func runLoop(until done: () -> Bool, timeout: TimeInterval = 3) -> Bool {
+        let end = Date().addingTimeInterval(timeout)
+        while !done(), Date() < end {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        }
+        return done()
     }
 
     private static func descendants(of view: UIView) -> [UIView] {

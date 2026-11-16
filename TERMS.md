@@ -2,7 +2,7 @@
 
 Last updated: 16 November 2026
 
-These terms apply to the another.im apps (for iPhone, iPad and Mac, and the desktop and Android apps) and to the another.im XMPP service at another.im. They are an agreement between you and Another Foundation MTÜ ("we", "us"). By creating an account or using the apps you accept them. If you do not accept them, do not use the apps or the service.
+These terms apply to the another.im apps (for iPhone, iPad and Mac, and the desktop and Android apps) and to the another.im XMPP service at another.im. They are an agreement between you and Narayana OÜ ("we", "us"). By creating an account or using the apps you accept them. If you do not accept them, do not use the apps or the service.
 
 The apps are also governed by Apple's Licensed Application End User License Agreement where you got them from the App Store; where these terms and Apple's differ for the apps, Apple's terms apply.
 
@@ -76,4 +76,4 @@ We may update these terms. We will publish the new version here with a new date,
 
 These terms are governed by the laws of Estonia, without prejudice to the mandatory consumer protection rules of the country where you live. Disputes go to the courts of Estonia, unless the law gives you the right to go to your local courts.
 
-Contact: Another Foundation MTÜ, abuse@another.im, or https://dev.another.im/another-im/anotherim-swift/issues.
+Contact: Narayana OÜ, abuse@another.im, or https://dev.another.im/another-im/anotherim-swift/issues.

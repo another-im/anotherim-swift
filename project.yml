@@ -60,7 +60,7 @@ settingGroups:
       # and Spotlight (the user, 2026-11-12).
       PROJECT_NAME[sdk=macosx*]: another.im Swift
       MARKETING_VERSION: "1.3.0"
-      CURRENT_PROJECT_VERSION: 102
+      CURRENT_PROJECT_VERSION: 103
 
 
 targets:

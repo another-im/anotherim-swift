@@ -8,7 +8,8 @@ import XCTest
 /// text size. Screenshots go to TYPE_SHOTS_DIR, named after TYPE_SHOTS_TAG.
 /// Runs only with ANOTHERIM_LIVE_TYPE=1, signed in as the account the live
 /// scroll test registered (`ScrollEngineLiveUITests`); TYPE_SIZE, when set,
-/// is the text size the app is launched with (`-AppTextSize`).
+/// is the text size the app is launched with (`-AppTextSize`); MAC_MEASURE=1
+/// draws the elements at the Mac's measure (`-MacMeasure`, SharedStyle.isMac).
 @MainActor
 final class TextSizeLiveUITests: XCTestCase {
     private let user = "ztest-scroll-71428"
@@ -25,7 +26,8 @@ final class TextSizeLiveUITests: XCTestCase {
         let isPad = UIDevice.current.userInterfaceIdiom == .pad
         XCUIDevice.shared.orientation = isPad ? .landscapeLeft : .portrait
         let app = XCUIApplication()
-        app.launchArguments = environment["TYPE_SIZE"].map { ["-AppTextSize", $0] } ?? []
+        app.launchArguments = (environment["TYPE_SIZE"].map { ["-AppTextSize", $0] } ?? [])
+            + (environment["MAC_MEASURE"] == "1" ? ["-MacMeasure", "YES"] : [])
         app.launch()
         try UIFlow.passPinScreen(app)
         signIn(app)

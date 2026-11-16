@@ -374,7 +374,15 @@ extension SharedStyle {
     /// decreased)"), its type `MacType`'s. The one switch for every size
     /// here with a Mac value; the iPhone, and the iPad, which is touched,
     /// keep the touch measure.
-    nonisolated static let isMac = ProcessInfo.processInfo.isMacCatalystApp
+    nonisolated static let isMac: Bool = {
+        #if DEBUG
+            // `-MacMeasure YES`: an iPad simulator drawn at the Mac's
+            // measure, the nearest a simulator comes to the Mac
+            // (TextSizeLiveUITests, MAC_MEASURE=1).
+            if UserDefaults.standard.bool(forKey: "MacMeasure") { return true }
+        #endif
+        return ProcessInfo.processInfo.isMacCatalystApp
+    }()
 
     enum TopBar {
         static let height: CGFloat = 52

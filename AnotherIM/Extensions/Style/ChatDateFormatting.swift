@@ -45,56 +45,10 @@ enum ChatDateFormatting {
         formatter.setLocalizedDateFormatFromTemplate("ddMM")
         return formatter
     }()
-
-    static let headerSameYearFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.locale = autoupdatingLocale
-        formatter.timeZone = autoupdatingTimeZone
-        formatter.dateFormat = "MMMM d"
-        return formatter
-    }()
-
-    static let headerDifferentYearFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.locale = autoupdatingLocale
-        formatter.timeZone = autoupdatingTimeZone
-        formatter.dateFormat = "MMMM d, yyyy"
-        return formatter
-    }()
-
-    static func dateFromServerTimestamp(_ timestamp: Int64) -> Date {
-        let seconds: TimeInterval = timestamp > 50_000_000_000
-            ? TimeInterval(timestamp) / 1000.0
-            : TimeInterval(timestamp)
-        return Date(timeIntervalSince1970: seconds)
-    }
-
-    static func chatBubbleTimeString(for timestamp: Int64) -> String {
-        let time = ChatDateFormatting.dateFromServerTimestamp(timestamp)
-        return ChatDateFormatting.timeOfDayFormatter.string(from: time)
-    }
 }
 
 @MainActor
 extension Date {
-    func chatHeaderDateString(referenceDate: Date = .now) -> String {
-        let calendar = ChatDateFormatting.autoupdatingCalendar
-
-        if calendar.isDateInToday(self) {
-            return String(localized: .chatDateToday)
-        }
-
-        if calendar.isDateInYesterday(self) {
-            return String(localized: .chatDateYesterday)
-        }
-
-        if calendar.isDate(self, equalTo: referenceDate, toGranularity: .year) {
-            return ChatDateFormatting.headerSameYearFormatter.string(from: self)
-        }
-
-        return ChatDateFormatting.headerDifferentYearFormatter.string(from: self)
-    }
-
     func chatListDateString(referenceDate: Date = .now) -> String {
         let calendar = ChatDateFormatting.autoupdatingCalendar
 

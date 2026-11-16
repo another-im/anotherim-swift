@@ -110,6 +110,11 @@ extension UniversalInputCollection.SecureField: View {
                     .padding(.vertical, 14)
                     .contentShape(Rectangle())
             }
+            .accessibilityLabel(
+                isSecured
+                    ? String(localized: "Input.password.show", defaultValue: "Show password")
+                    : String(localized: "Input.password.hide", defaultValue: "Hide password")
+            )
         }
     }
 
@@ -218,24 +223,6 @@ private struct UniversalInputModifier<T: Hashable>: ViewModifier {
                         .font(SharedStyle.Fonts.body3)
                         .foregroundStyle(SharedStyle.Colors.Status.red)
                 }
-            }
-        }
-    }
-}
-
-// MARK: Validators
-extension UniversalInputCollection {
-    enum Validators {
-        static func isEmail(_ input: String) -> Bool {
-            if !input.isEmpty {
-                let mailRegex = "[A-Z0-9a-z._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}"
-                if !NSPredicate(format: "SELF MATCHES %@", mailRegex).evaluate(with: input) {
-                    return false
-                } else {
-                    return true
-                }
-            } else {
-                return true
             }
         }
     }

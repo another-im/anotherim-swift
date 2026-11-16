@@ -79,6 +79,8 @@ struct CallHistoryRow: View {
                         .foregroundStyle(SharedStyle.Colors.Text.main)
                         .background(SharedStyle.Colors.Background.dark)
                         .clipShape(Circle())
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .disabled(isCalling || (env.calls?.hasLiveCall ?? false))

@@ -154,11 +154,7 @@ enum OwnSessions {
     /// An ISO 8601 stamp, with or without fractional seconds; nil for none.
     static func date(_ text: String?) -> Date? {
         guard let text, !text.isEmpty else { return nil }
-        let plain = ISO8601DateFormatter()
-        if let date = plain.date(from: text) { return date }
-        let fractional = ISO8601DateFormatter()
-        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return fractional.date(from: text)
+        return dateFromRFC3339(text)
     }
 
     private struct Live {

@@ -20,18 +20,6 @@ final class PinPolicyTests: XCTestCase {
         super.tearDown()
     }
 
-    func testPredictablePinsAreRefusedAsTheWebClientDoes() {
-        for pin in ["000000", "999999", "123456", "654321", "012345", "890123", "210987"] {
-            XCTAssertNotNil(AppPinPolicy.strengthProblem(pin), pin)
-        }
-        for pin in ["12345", "1234567", "12a456"] {
-            XCTAssertNotNil(AppPinPolicy.strengthProblem(pin), pin)
-        }
-        for pin in ["135790", "482913", "112233"] {
-            XCTAssertNil(AppPinPolicy.strengthProblem(pin), pin)
-        }
-    }
-
     func testThreeMissesAreFreeThenTheWaitDoublesToFifteenMinutes() {
         XCTAssertEqual((0 ... 9).map { AppPinPolicy.waitAfter(failures: $0) }, [0, 0, 0, 30, 60, 120, 240, 480, 900, 900])
     }

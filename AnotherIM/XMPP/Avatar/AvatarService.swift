@@ -24,7 +24,7 @@ import UIKit
 ///
 /// Publishing (A2): centre-crop to 128×128, PNG, `avatar publish`; the new
 /// picture arriving as an `Update` is the confirmation. `avatar Progress`
-/// is a status line per account (`progressMessage(for:)`).
+/// is a status line per account (`progressMessages`).
 ///
 /// Observed per pair, as web's `avatars.ts` notifies per (account, JID):
 /// a view that draws one picture observes that pair's `AvatarSlot`
@@ -180,11 +180,6 @@ final class AvatarService: ObservableObject {
 
     func isUpdating(_ account: BareJID) -> Bool {
         updatingAccounts.contains(account)
-    }
-
-    /// The last `avatar Progress` line for the account, while a publish is out.
-    func progressMessage(for account: BareJID) -> String? {
-        progressMessages[account]
     }
 
     /// Ask the server again, ignoring the cached hash ("Refresh avatar").

@@ -27,11 +27,29 @@ func dateFromWireStamp(_ value: JSONValue) -> Date? {
         return number > 1e14 ? Date(timeIntervalSince1970: number / 1_000_000) : Date(timeIntervalSince1970: number)
     }
     guard let text = value.string, !text.isEmpty else { return nil }
-    let formatter = ISO8601DateFormatter()
-    formatter.formatOptions = [.withInternetDateTime]
-    if let date = formatter.date(from: text) { return date }
-    formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-    return formatter.date(from: text)
+    return dateFromRFC3339(text)
+}
+
+/// An RFC 3339 stamp, with or without fractional seconds, as `Date`.
+func dateFromRFC3339(_ text: String) -> Date? {
+    RFC3339.plain.date(from: text) ?? RFC3339.fractional.date(from: text)
+}
+
+/// Made once: a formatter costs more to make than a stamp to read, and a
+/// catch-up reads one per row. `ISO8601DateFormatter` is safe to share
+/// across threads, though not marked `Sendable`.
+private enum RFC3339 {
+    nonisolated(unsafe) static let plain: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime]
+        return formatter
+    }()
+
+    nonisolated(unsafe) static let fractional: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter
+    }()
 }
 
 // MARK: - Accounts and connection

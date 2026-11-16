@@ -112,6 +112,19 @@ enum SharedStyle {
             static let red = Color(.Status.red)
             static let yellow = Color(.Status.yellow)
             static let blue = Color(.Palette.indigoInk)
+
+            /// The presence dot's colour for an XMPP show (`chat`, `away`,
+            /// `xa`, `dnd`; anything else is plain available), as the
+            /// contacts list, the contact's page and our own status draw it.
+            static func presence(_ show: String) -> Color {
+                switch show {
+                case "chat": green
+                case "away": yellow
+                case "xa": orange
+                case "dnd": red
+                default: greenLight
+                }
+            }
         }
     }
 
@@ -192,6 +205,23 @@ enum SharedStyle {
             (value * TextScale.shared.elementFactor).rounded()
         }
 
+        /// A size of its own for words outside the type scale (a badge's
+        /// count, a reaction's emoji), at the reader's text size and, on the
+        /// iPhone and iPad, Dynamic Type relative to `style`.
+        static func scaled(
+            _ size: CGFloat,
+            weight: UIFont.Weight = .regular,
+            design: UIFontDescriptor.SystemDesign = .default,
+            relativeTo style: Font.TextStyle
+        ) -> Font {
+            FontSet.font(
+                size * TextScale.shared.factor,
+                weight,
+                design: design,
+                relativeTo: TextScale.followsDynamicType ? style : nil
+            )
+        }
+
         /// body1's face for UIKit (the Mac's composer): SF Rounded 18 by
         /// the factor, with Dynamic Type where it applies.
         static var body1UIFont: UIFont {
@@ -267,7 +297,7 @@ enum SharedStyle {
         /// design's `.SFUI-*` names resolve to Times); otherwise the size is
         /// scaled once, by the app's setting at launch. Without a `style`
         /// the size is fixed (the Mac).
-        private static func font(
+        fileprivate static func font(
             _ size: CGFloat,
             _ weight: UIFont.Weight,
             design: UIFontDescriptor.SystemDesign,
@@ -285,13 +315,6 @@ enum SharedStyle {
             let scaledSize = UIFontMetrics(forTextStyle: style.uiTextStyle).scaledValue(for: size)
             return .system(size: scaledSize, weight: Font.Weight(weight), design: Font.Design(design))
         }
-    }
-
-    enum UIFonts {
-        static let sub1: UIFont = {
-            let descriptor = UIFontDescriptor.preferredFontDescriptor(withTextStyle: .footnote).withDesign(.rounded) ?? UIFontDescriptor.preferredFontDescriptor(withTextStyle: .footnote)
-            return UIFont(descriptor: descriptor.withSize(10), size: 0)
-        }()
     }
 
     enum Common {

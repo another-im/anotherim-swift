@@ -54,7 +54,7 @@ private extension SharedProfileHeader {
             HStack(spacing: SharedStyle.Spacing.small) {
                 TextField("", text: $draft)
                     .textFieldStyle(.plain)
-                    .font(.system(size: 22, weight: .semibold, design: .rounded))
+                    .font(SharedStyle.Fonts.scaled(22, weight: .semibold, design: .rounded, relativeTo: .title2))
                     .foregroundStyle(SharedStyle.Colors.Text.main)
                     .multilineTextAlignment(.center)
                     .textInputAutocapitalization(.words)
@@ -107,7 +107,7 @@ private extension SharedProfileHeader {
                     .foregroundStyle(SharedStyle.Colors.Elements.active)
             }
         }
-        .font(.system(size: 22, weight: .semibold, design: .rounded))
+        .font(SharedStyle.Fonts.scaled(22, weight: .semibold, design: .rounded, relativeTo: .title2))
         .foregroundStyle(SharedStyle.Colors.Text.main)
     }
 

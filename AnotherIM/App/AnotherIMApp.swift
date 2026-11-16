@@ -23,9 +23,9 @@ struct AnotherIMApp: App {
                 .modifier(TextScaleBody())
                 .onChange(of: scenePhase) { _, phase in
                     // At once, not in the task: the switcher's picture is
-                    // taken as the app leaves the front.
+                    // taken as the app goes to the background.
                     let env = appDelegate.env
-                    AppSwitcherCover.update(for: phase, storeOpen: env.isStoreOpen, personUnlocking: env.personUnlocking)
+                    AppSwitcherCover.update(for: phase, storeOpen: env.isStoreOpen)
                     Task {
                         await appDelegate.env.handleScenePhase(phase)
                     }

@@ -9,7 +9,7 @@ import UIKit
 /// the chat is encrypted; the facts (the address with copy and QR, what
 /// their vCard says, the time it is there, the devices they are online
 /// on); what each of you sees of the other's status, as switches; the
-/// chat's media; and Remove contact and Block, last. The Encryption tile
+/// chat's media; and Remove contact, Block and Report…, last. The Encryption tile
 /// opens their OMEMO keys in a modal of their own (`showEncryption`); the
 /// less used actions (rename, video call, share, mute, refresh the
 /// picture, clear history) are under More.
@@ -30,6 +30,7 @@ struct ContactInfoScreen: View {
     @State private var showsStopSeeingAlert = false
     @State private var showsRename = false
     @State private var showsQRCode = false
+    @State private var reportRequest: ReportRequest?
     @State private var nameDraft = ""
 
     /// The model is made once, with the page: a parent drawn again passes
@@ -75,6 +76,7 @@ struct ContactInfoScreen: View {
         .sheet(isPresented: $showsQRCode) {
             ContactAddressQRSheet(name: viewModel.displayName, jid: viewModel.peerJID.rawValue)
         }
+        .reportSheet($reportRequest)
         .alert(
             String(localized: .globalError),
             isPresented: Binding(
@@ -429,7 +431,7 @@ private extension ContactInfoScreen {
         }
     }
 
-    /// Remove contact and Block or Unblock, last, as Telegram ends its page (contact-info.ts `#lastCard`).
+    /// Remove contact, Block or Unblock and Report…, last, as Telegram ends its page (contact-info.ts `#lastCard`).
     @ViewBuilder
     var lastSection: some View {
         let blocks = viewModel.blockingSupported && !viewModel.isSelf
@@ -453,6 +455,11 @@ private extension ContactInfoScreen {
                         }
                         .disabled(!viewModel.canWrite)
                     }
+                    Button(String(localized: "Report.action", defaultValue: "Report…"), systemImage: "exclamationmark.bubble", role: .destructive) {
+                        reportRequest = ReportTarget.person(viewModel.peerJID, name: viewModel.displayName, account: viewModel.owner)
+                            .map(ReportRequest.report)
+                    }
+                    .disabled(!viewModel.canWrite)
                 }
             }
         }

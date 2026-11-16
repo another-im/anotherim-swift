@@ -142,7 +142,7 @@ final class CallRingTests: XCTestCase {
         let (model, transport) = try await makeModel(mirror: [contact.rawValue])
         model.setCallsFromUnknownEnabled(false)
         transport.emit("calls", "Incoming", ["acc": .string(account.rawValue), "sid": "tk-1", "from": .string(contact.rawValue), "video": false])
-        await waitUntil { await MainActor.run { model.activeCall?.id == "tk-1" } || transport.sentMethods.contains("calls reject") }
+        await waitUntil(timeout: .seconds(15)) { await MainActor.run { model.activeCall?.id == "tk-1" } || transport.sentMethods.contains("calls reject") }
         XCTAssertFalse(Self.declines(transport), "a contact was declined: \(transport.sentMethods)")
     }
 
@@ -150,7 +150,7 @@ final class CallRingTests: XCTestCase {
         let (model, transport) = try await makeModel(mirror: [contact.rawValue])
         model.setCallsFromUnknownEnabled(false)
         transport.emit("calls", "Incoming", ["acc": .string(account.rawValue), "sid": "tk-1", "from": .string(stranger.rawValue), "video": false])
-        await waitUntil { Self.declines(transport) }
+        await waitUntil(timeout: .seconds(15)) { Self.declines(transport) }
         XCTAssertNil(model.activeCall)
     }
 

@@ -31,6 +31,8 @@ struct MainScreen: View {
     @StateObject private var settingsViewModel: SettingsViewModel
     @State private var selectedTab: MainTab = .chats
     @State private var pane = ChatPane()
+    /// ⌘F's so far (`MainCommands`), for the chat list's search field.
+    @State private var searchRequests = 0
 
     init(appEnv: AppEnvironment) {
         self.appEnv = appEnv
@@ -97,11 +99,21 @@ struct MainScreen: View {
             .ignoresSafeArea(.container, edges: titlebarRoom > 0 ? .top : [])
             .environment(\.chatPane, isWide ? pane : nil)
             .environment(\.isWideWindow, isWide)
+            .environment(\.chatSearchRequests, searchRequests)
             // The drawer is for the chat it was opened over.
             .onChange(of: pane.chat.map(ObjectIdentifier.init)) {
                 if !infoFits { pane.closeInfo() }
             }
         }
+        // The menu bar's Settings, New Chat and Search Chats (MainCommands).
+        .focusedSceneValue(\.mainActions, MainActions(
+            showSettings: { selectedTab = .settings },
+            newChat: { selectedTab = .contacts },
+            searchChats: {
+                selectedTab = .chats
+                searchRequests += 1
+            }
+        ))
         // The list and the calls follow their events from the first draw
         // on: both badges count while another tab is up.
         .task {

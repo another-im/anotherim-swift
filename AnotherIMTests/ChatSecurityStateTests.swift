@@ -11,7 +11,8 @@ final class ChatSecurityStateTests: XCTestCase {
     func testTheSwitchComesFirst() {
         XCTAssertEqual(ChatSecurityState(enabled: nil, devices: nil), .loading)
         XCTAssertEqual(ChatSecurityState(enabled: false, devices: [row(1, "trusted")]), .disabled)
-        XCTAssertEqual(ChatSecurityState(enabled: true, devices: nil), .encrypted)
+        // Not encrypted before the list says to whom.
+        XCTAssertEqual(ChatSecurityState(enabled: true, devices: nil), .loading)
     }
 
     func testOnlyActiveDevicesCount() {
@@ -26,6 +27,12 @@ final class ChatSecurityStateTests: XCTestCase {
         XCTAssertEqual(ChatSecurityState(enabled: true, devices: [row(1, "trusted", newFingerprint: "cd")]), .review)
         // Blind trust and a distrusted device need nothing from the reader.
         XCTAssertEqual(ChatSecurityState(enabled: true, devices: [row(1, "blind"), row(2, "untrusted")]), .encrypted)
+    }
+
+    func testNoTrustedDeviceIsNotEncrypted() {
+        XCTAssertEqual(ChatSecurityState(enabled: true, devices: [row(1, "untrusted")]), .review)
+        XCTAssertEqual(ChatSecurityState(enabled: true, devices: [row(1, "untrusted"), row(2, "trusted", active: false)]), .review)
+        XCTAssertEqual(ChatSecurityState(enabled: true, devices: [row(1, "untrusted"), row(2, "trusted")]), .encrypted)
     }
 
     func testTheLineIsHiddenWhenEncryptedAndWhileLoading() {

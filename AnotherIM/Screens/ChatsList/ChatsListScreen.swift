@@ -6,6 +6,7 @@ struct ChatsListScreen: View {
     @Environment(\.router) private var router
     @Environment(\.chatPane) private var chatPane
     @Environment(\.isWideWindow) private var isWideWindow
+    @Environment(\.chatSearchRequests) private var searchRequests
     @ObservedObject private var viewModel: ChatsListViewModel
     private let onNewChat: () -> Void
     @State private var showsNewGroup = false
@@ -50,7 +51,7 @@ struct ChatsListScreen: View {
                 !viewModel.searchString.isEmpty
             },
             reveal: {
-                SharedSearchBar(text: $viewModel.searchString)
+                SharedSearchBar(text: $viewModel.searchString, focusRequest: searchRequests)
             },
             content: {
                 listContent
@@ -306,7 +307,7 @@ private extension ChatsListScreen {
         .safeAreaInset(edge: .top, spacing: 0) {
             VStack(spacing: 0) {
                 HStack(spacing: SharedStyle.Spacing.small) {
-                    SharedSearchBar(text: $viewModel.searchString)
+                    SharedSearchBar(text: $viewModel.searchString, focusRequest: searchRequests)
                     newChatMenu
                 }
                 .padding(.leading, SharedStyle.Padding.default)

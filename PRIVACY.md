@@ -49,7 +49,7 @@ Voice and video calls connect directly between devices where possible, using you
 
 ## Permissions
 
-The app asks for the camera, the microphone, photos, local network and location only when you use the feature that needs them: sending photos and videos, calls, scanning a sign-in code, a direct call on your Wi-Fi, or sharing a location. What it takes is sent only to the people you choose.
+The app asks for the camera, the microphone, photos and local network only when you use the feature that needs them: sending photos and videos, calls, scanning a sign-in code, or a direct call on your Wi-Fi. It never asks for your location. What it takes is sent only to the people you choose.
 
 ## Analytics, tracking and ads
 

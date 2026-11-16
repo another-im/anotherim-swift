@@ -20,6 +20,7 @@ actor XMPPRuntime {
     private var subscribers: [UUID: Subscriber] = [:]
     private var pumpTask: Task<Void, Never>?
     private var started = false
+    private var starting: Task<Void, any Error>?
 
     /// `transport` is the linked library in the app and a `FakeTransport` in tests.
     init(logger: AppLogger, transport: any TackyTransport) {
@@ -39,11 +40,31 @@ actor XMPPRuntime {
         started
     }
 
+    /// Once, whoever asks: the flag is set before the first await, and a
+    /// second caller while the first is still starting waits for that start
+    /// (two pumps would hand every event to the subscribers twice).
     func start() async throws {
+        if let starting {
+            return try await starting.value
+        }
         guard !started else { return }
-        try await backend.start()
         started = true
-        let events = await backend.events()
+        let starting = Task {
+            try await backend.start()
+            let events = await backend.events()
+            pump(events)
+        }
+        self.starting = starting
+        defer { self.starting = nil }
+        do {
+            try await starting.value
+        } catch {
+            started = false
+            throw error
+        }
+    }
+
+    private func pump(_ events: AsyncStream<TackyEvent>) {
         pumpTask = Task { [weak self] in
             for await event in events {
                 guard let self else { return }
@@ -74,13 +95,7 @@ actor XMPPRuntime {
         lastConnectionErrors.removeAll()
         subscriptionRequests.removeAll()
         try await backend.start()
-        let events = await backend.events()
-        pumpTask = Task { [weak self] in
-            for await event in events {
-                guard let self else { return }
-                await self.consume(event)
-            }
-        }
+        pump(await backend.events())
     }
 
     func stop() async {

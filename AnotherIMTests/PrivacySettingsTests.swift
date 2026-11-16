@@ -39,7 +39,11 @@ final class PrivacySettingsTests: XCTestCase {
             Written(.linkPreviews, false, ["key": "link_previews", "value": "never"]),
             Written(.legacyFileMetadata, false, ["key": "legacy_file_metadata", "value": "0"]),
             Written(.preserveHistory, false, ["key": "preserve_history", "value": "0"]),
-            Written(.preserveHistory, true, ["key": "preserve_history", "value": "1"])
+            Written(.preserveHistory, true, ["key": "preserve_history", "value": "1"]),
+            Written(.messagesFromStrangers, true, ["key": "messages_from_strangers", "value": "1"]),
+            Written(.callsFromStrangers, false, ["key": "calls_from_strangers", "value": "0"]),
+            Written(.relayOnly, true, ["key": "ice_relay_only", "value": "1"]),
+            Written(.relayOnly, false, ["key": "ice_relay_only", "value": "0"])
         ]
         for written in cases {
             await env.setPrivacySwitch(written.setting, on: written.on)
@@ -58,6 +62,10 @@ final class PrivacySettingsTests: XCTestCase {
         XCTAssertEqual(read[.linkPreviews], true)
         XCTAssertEqual(read[.legacyFileMetadata], true)
         XCTAssertEqual(read[.preserveHistory], true)
+        // libtacky drops a stranger's message and call unless told.
+        XCTAssertEqual(read[.messagesFromStrangers], false)
+        XCTAssertEqual(read[.callsFromStrangers], false)
+        XCTAssertEqual(read[.relayOnly], false)
         XCTAssertEqual(read, PrivacySwitch.defaults)
     }
 
@@ -87,8 +95,54 @@ final class PrivacySettingsTests: XCTestCase {
         XCTAssertEqual(values, ["send_idle": "0", "link_previews": ""])
         XCTAssertEqual(
             transport.last("setting", "get_many")?.args,
-            ["keys": ["contacts_first", "send_idle", "link_previews", "legacy_file_metadata", "preserve_history"]]
+            ["keys": [
+                "contacts_first", "send_idle", "link_previews", "legacy_file_metadata", "preserve_history",
+                "messages_from_strangers", "calls_from_strangers", "ice_relay_only"
+            ]]
         )
+    }
+
+    // MARK: - Strangers
+
+    /// The strangers' switches are the backend's, as the others: unset, a
+    /// stranger is dropped, and the app shows it so until told otherwise.
+    func testStrangersSwitchesAreReadFromTheBackend() async throws {
+        let transport = FakeTransport()
+        transport.answerRequests { frame in
+            switch "\(frame.module) \(frame.method)" {
+            case "storage status": "unlocked"
+            case "setting get_many": ["messages_from_strangers": "1", "calls_from_strangers": "0"]
+            default: .null
+            }
+        }
+        let env = AppEnvironment.makeForTesting(transport: transport)
+        XCTAssertFalse(env.privacySettings.isOn(.messagesFromStrangers))
+        XCTAssertFalse(env.privacySettings.isOn(.callsFromStrangers))
+        try await env.xmppRuntime().start()
+        // The store's opening reads them.
+        await env.refreshAppState()
+
+        XCTAssertTrue(env.privacySettings.isOn(.messagesFromStrangers))
+        XCTAssertFalse(env.privacySettings.isOn(.callsFromStrangers))
+        // Read, never written over at the store's opening.
+        XCTAssertTrue(transport.calls("setting", "set").filter { $0.args["key"].stringValue.hasSuffix("_strangers") }.isEmpty)
+    }
+
+    func testCallsFromStrangersFollowTheMessagesUntilWritten() {
+        var settings = AppPrivacySettings(deliveryReceipts: true, typingStatus: true)
+        settings.read(["messages_from_strangers": "1"])
+        XCTAssertTrue(settings.isOn(.callsFromStrangers))
+        settings.set(.messagesFromStrangers, on: false)
+        XCTAssertFalse(settings.isOn(.callsFromStrangers), "unset, it follows the messages")
+
+        settings.set(.callsFromStrangers, on: true)
+        settings.set(.messagesFromStrangers, on: true)
+        settings.set(.messagesFromStrangers, on: false)
+        XCTAssertTrue(settings.isOn(.callsFromStrangers), "written, it keeps its own word")
+
+        settings.read(["messages_from_strangers": "0", "calls_from_strangers": "1"])
+        XCTAssertTrue(settings.isOn(.callsFromStrangers))
+        XCTAssertFalse(settings.isOn(.messagesFromStrangers))
     }
 
     // MARK: - Turning history preservation off
@@ -220,7 +274,7 @@ final class PrivacySettingsTests: XCTestCase {
     // MARK: - Link previews in libtacky's default
 
     func testLinkPreviewsSayWhetherOursAreFetched() {
-        var settings = AppPrivacySettings(deliveryReceipts: true, typingStatus: true, callsFromUnknown: true, messagesFromUnknown: true)
+        var settings = AppPrivacySettings(deliveryReceipts: true, typingStatus: true)
         settings.read(["link_previews": "sender"])
         XCTAssertTrue(settings.isOn(.linkPreviews))
         XCTAssertFalse(settings.linkPreviewsSent, "the default shows received ones and fetches nothing")

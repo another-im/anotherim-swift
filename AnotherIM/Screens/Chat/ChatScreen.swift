@@ -1081,7 +1081,11 @@ private extension ChatScreen {
     func showForward(_ messages: [TackyMessage]) {
         isInputFocused = false
         router.showModal(size: .list) { [viewModel] in
-            ChatForwardPicker(owner: viewModel.owner, loadTargets: viewModel.forwardTargets) { targets, comment in
+            ChatForwardPicker(
+                owner: viewModel.owner,
+                loadTargets: viewModel.forwardTargets,
+                isEncrypted: ForwardTargets.carriesEncryption(messages) ? viewModel.forwardTargetEncrypted : nil
+            ) { targets, comment in
                 if targets.count == 1, let target = targets.first {
                     pendForward(messages, to: target)
                 } else {

@@ -233,14 +233,19 @@ enum ChatSecurityState: Equatable, Sendable {
             return
         }
         guard let devices else {
-            // The list comes right after the switch; encryption is on meanwhile.
-            self = .encrypted
+            // The list comes right after the switch; until it does, nothing
+            // says a message would reach anyone encrypted.
+            self = .loading
             return
         }
         let active = devices.filter(\.active)
         if active.isEmpty {
             self = .noDevices
         } else if active.contains(where: { ($0.pending.isEmpty && $0.trust == "undecided") || $0.trust == "compromised" || !$0.newFingerprint.isEmpty }) {
+            self = .review
+        } else if !active.contains(where: { OMEMOTrustState(wire: $0.trust, newFingerprint: "") == .trusted }) {
+            // Every device distrusted: nothing is encrypted to anyone until
+            // one is trusted, which the keys are where to do.
             self = .review
         } else {
             self = .encrypted

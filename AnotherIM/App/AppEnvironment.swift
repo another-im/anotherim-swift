@@ -90,7 +90,7 @@ final class AppEnvironment: ObservableObject {
     private(set) var pinGatePassed = false
     /// While the person's own unlock runs: the `storage <Locked>` its relock
     /// causes (`relockForThePerson`) must not undo what it is about to pass.
-    private var personUnlocking = false
+    private(set) var personUnlocking = false
     /// While a backup is being restored (`restoreBackup`): the store it
     /// destroys on the way is not a start over, so the setup screen does
     /// not come for the `storage <Destroyed>` that says so.
@@ -269,26 +269,6 @@ extension AppEnvironment {
         await runtime?.api.settingSet("send_chat_states", value: enabled ? "1" : "0")
     }
 
-    /// The backend drops a 1:1 message from a JID we have no subscription
-    /// with, live or from the archive, unless `messages_from_strangers` is
-    /// on (unset is off); the app's default is on.
-    func setMessagesFromUnknownEnabled(_ enabled: Bool) async {
-        privacySettings.messagesFromUnknown = enabled
-        privacySettings.save()
-        await runtime?.api.settingSet("messages_from_strangers", value: enabled ? "1" : "0")
-    }
-
-    /// The same rule for a call's propose alone (`calls_from_strangers`,
-    /// libtacky 1.2.0), which unset follows `messages_from_strangers`: the
-    /// backend drops a stranger's propose before it rings back. The check in
-    /// CallsModel stays for the call tier, which has no roster.
-    func setCallsFromUnknownEnabled(_ enabled: Bool) async {
-        privacySettings.callsFromUnknown = enabled
-        privacySettings.save()
-        calls?.setCallsFromUnknownEnabled(enabled)
-        await runtime?.api.settingSet("calls_from_strangers", value: enabled ? "1" : "0")
-    }
-
     /// One of the switches libtacky's setting table holds (`PrivacySwitch`),
     /// written as anotherim-js's Preferences writes it: the backend keeps
     /// it, so no copy goes to the defaults and nothing writes it again at
@@ -302,6 +282,7 @@ extension AppEnvironment {
         }
         await runtime.api.settingSet(setting.key, value: setting.stored(on: on))
         privacySettings.set(setting, on: on)
+        calls?.setCallsFromUnknownEnabled(privacySettings.isOn(.callsFromStrangers))
     }
 
     /// Read those switches from the backend in one request: at each store
@@ -313,6 +294,9 @@ extension AppEnvironment {
               let values = try? await runtime.api.settingGetMany(PrivacySwitch.allCases.map(\.key))
         else { return }
         privacySettings.read(values)
+        // The call tier has no roster for the backend to judge a stranger
+        // by: CallsModel checks the propose itself.
+        calls?.setCallsFromUnknownEnabled(privacySettings.isOn(.callsFromStrangers))
     }
 }
 
@@ -387,7 +371,7 @@ extension AppEnvironment {
                     throw runtimeCreationError ?? XMPPError.notRunning
                 }
                 await attachments?.start()
-                calls?.setCallsFromUnknownEnabled(privacySettings.callsFromUnknown)
+                calls?.setCallsFromUnknownEnabled(privacySettings.isOn(.callsFromStrangers))
                 calls?.start()
                 try await runtime.start()
                 avatars.start()
@@ -464,8 +448,6 @@ extension AppEnvironment {
         #endif
         await runtime.api.settingSet("send_chat_states", value: privacySettings.typingStatus ? "1" : "0")
         await runtime.api.settingSet("send_chat_markers", value: privacySettings.deliveryReceipts ? "1" : "0")
-        await runtime.api.settingSet("messages_from_strangers", value: privacySettings.messagesFromUnknown ? "1" : "0")
-        await runtime.api.settingSet("calls_from_strangers", value: privacySettings.callsFromUnknown ? "1" : "0")
         // The switches the backend keeps are read, not written.
         await reloadPrivacySwitches()
         // A room's pin also lives in its bookmark, for the account's other clients.
@@ -1811,6 +1793,7 @@ extension AppEnvironment {
             isForeground = true
             calls?.setForeground(true)
             await autolockIfAway()
+            AppSwitcherCover.hide()
             await reopenAfterAway()
             await bootstrap()
             await relockAfterBackgroundWake()

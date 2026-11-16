@@ -84,7 +84,8 @@ final class PinGateTests: XCTestCase {
         status.value = "unlocked"
         await env.refreshAppState()
         XCTAssertEqual(Set(transport.calls("setting", "set").map { $0.args["key"].stringValue }), [
-            "send_chat_states", "send_chat_markers", "messages_from_strangers", "calls_from_strangers",
+            // The strangers' switches are read, not written (`PrivacySwitch`).
+            "send_chat_states", "send_chat_markers",
             "otr_enabled", "file_transfer_p2p", "attachment_autofetch_max"
         ])
         let values = Dictionary(transport.calls("setting", "set").map { ($0.args["key"].stringValue, $0.args["value"].stringValue) }) { $1 }
@@ -412,7 +413,7 @@ final class TieredPinGateTests: XCTestCase {
         XCTAssertEqual(transport.calls("storage", "lock").count, 0)
         XCTAssertEqual(transport.calls("storage", "split").count, 0)
         XCTAssertTrue(env.pinGatePassed)
-        XCTAssertEqual(transport.calls("setting", "set").count, 7, "the full sessions get the settings too")
+        XCTAssertEqual(transport.calls("setting", "set").count, 5, "the full sessions get the settings too")
     }
 
     // The PIN slot is bound to the device key; with that key gone (a
@@ -554,7 +555,7 @@ extension TieredPinGateTests {
 
         let error = await env.setupDeviceLock()
         XCTAssertNil(error)
-        XCTAssertEqual(transport.calls("setting", "set").count, 7)
+        XCTAssertEqual(transport.calls("setting", "set").count, 5)
     }
 
     // The passcode sheet sends the app inactive and back; the "back to the

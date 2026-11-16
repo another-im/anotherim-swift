@@ -3,8 +3,6 @@ import Foundation
 struct AppPrivacySettings: Equatable {
     var deliveryReceipts: Bool
     var typingStatus: Bool
-    var callsFromUnknown: Bool
-    var messagesFromUnknown: Bool
     /// The switches libtacky's setting table holds (`PrivacySwitch`), read
     /// from the backend rather than kept here: they travel with the profile
     /// and its backups, and a value never written keeps libtacky's default
@@ -14,6 +12,9 @@ struct AppPrivacySettings: Equatable {
     /// `link_previews` is `always`. libtacky's default `sender` shows what a
     /// sender attached and fetches nothing, though the switch reads on.
     var linkPreviewsSent = false
+    /// Whether `calls_from_strangers` has a word of its own; unset, it
+    /// follows `messages_from_strangers`, as libtacky reads it.
+    var callsFromStrangersWritten = false
 
     /// The switch as last read or written; its default before either.
     func isOn(_ setting: PrivacySwitch) -> Bool {
@@ -24,12 +25,25 @@ struct AppPrivacySettings: Equatable {
     mutating func read(_ values: [String: String]) {
         backend = PrivacySwitch.read(values)
         linkPreviewsSent = values[PrivacySwitch.linkPreviews.key] == PrivacySwitch.linkPreviews.stored(on: true)
+        callsFromStrangersWritten = !(values[PrivacySwitch.callsFromStrangers.key] ?? "").isEmpty
     }
 
     /// A switch as just written (`PrivacySwitch.stored(on:)`).
     mutating func set(_ setting: PrivacySwitch, on: Bool) {
         backend[setting] = on
-        if setting == .linkPreviews { linkPreviewsSent = on }
+        switch setting {
+        case .linkPreviews:
+            linkPreviewsSent = on
+
+        case .callsFromStrangers:
+            callsFromStrangersWritten = true
+
+        case .messagesFromStrangers where !callsFromStrangersWritten:
+            backend[.callsFromStrangers] = on
+
+        default:
+            break
+        }
     }
 
     static func load(from defaults: UserDefaults = .standard) -> AppPrivacySettings {
@@ -43,16 +57,6 @@ struct AppPrivacySettings: Equatable {
                 forKey: Keys.typingStatus,
                 defaultValue: true,
                 defaults: defaults
-            ),
-            callsFromUnknown: AppSettingsDefaults.value(
-                forKey: Keys.callsFromUnknown,
-                defaultValue: true,
-                defaults: defaults
-            ),
-            messagesFromUnknown: AppSettingsDefaults.value(
-                forKey: Keys.messagesFromUnknown,
-                defaultValue: true,
-                defaults: defaults
             )
         )
     }
@@ -60,8 +64,6 @@ struct AppPrivacySettings: Equatable {
     func save(to defaults: UserDefaults = .standard) {
         defaults.set(deliveryReceipts, forKey: Keys.deliveryReceipts)
         defaults.set(typingStatus, forKey: Keys.typingStatus)
-        defaults.set(callsFromUnknown, forKey: Keys.callsFromUnknown)
-        defaults.set(messagesFromUnknown, forKey: Keys.messagesFromUnknown)
     }
 }
 
@@ -69,8 +71,6 @@ private extension AppPrivacySettings {
     enum Keys {
         static let deliveryReceipts = "deliveryReceipts"
         static let typingStatus = "typingStatus"
-        static let callsFromUnknown = "callsFromUnknown"
-        static let messagesFromUnknown = "messagesFromUnknown"
     }
 }
 
@@ -91,6 +91,15 @@ enum PrivacySwitch: String, CaseIterable, Sendable {
     case legacyFileMetadata = "legacy_file_metadata"
     /// The master switch of kept history: on unless `0`; off purges.
     case preserveHistory = "preserve_history"
+    /// A stranger's 1:1 message (state/preferences.ts): dropped unless `1`.
+    case messagesFromStrangers = "messages_from_strangers"
+    /// A stranger's call propose alone (libtacky 1.2.0): unset follows
+    /// `messages_from_strangers` (`read`).
+    case callsFromStrangers = "calls_from_strangers"
+    /// Calls and direct files through the server's TURN relay only, so no
+    /// peer learns this device's address (state/relay-only.ts, libtacky
+    /// 1.2.13): off unless `1`.
+    case relayOnly = "ice_relay_only"
 
     var key: String {
         rawValue
@@ -98,7 +107,13 @@ enum PrivacySwitch: String, CaseIterable, Sendable {
 
     /// What a key never written means.
     var defaultOn: Bool {
-        self != .contactsFirst
+        switch self {
+        case .contactsFirst, .messagesFromStrangers, .callsFromStrangers, .relayOnly:
+            false
+
+        case .shareLastActive, .linkPreviews, .legacyFileMetadata, .preserveHistory:
+            true
+        }
     }
 
     static var defaults: [PrivacySwitch: Bool] {
@@ -116,6 +131,9 @@ enum PrivacySwitch: String, CaseIterable, Sendable {
 
         case .shareLastActive, .legacyFileMetadata, .preserveHistory:
             value != "0"
+
+        case .messagesFromStrangers, .callsFromStrangers, .relayOnly:
+            value == "1"
         }
     }
 
@@ -127,16 +145,20 @@ enum PrivacySwitch: String, CaseIterable, Sendable {
         case .linkPreviews:
             on ? "always" : "never"
 
-        case .contactsFirst, .shareLastActive, .legacyFileMetadata, .preserveHistory:
+        default:
             on ? "1" : "0"
         }
     }
 
     /// Every switch read from a `setting get_many` answer; a key missing
-    /// from it keeps its default.
+    /// from it keeps its default, `calls_from_strangers` the messages' word.
     static func read(_ values: [String: String]) -> [PrivacySwitch: Bool] {
         Dictionary(uniqueKeysWithValues: allCases.map { setting in
-            (setting, setting.isOn(stored: values[setting.key] ?? ""))
+            var stored = values[setting.key] ?? ""
+            if setting == .callsFromStrangers, stored.isEmpty {
+                stored = values[messagesFromStrangers.key] ?? ""
+            }
+            return (setting, setting.isOn(stored: stored))
         })
     }
 }

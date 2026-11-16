@@ -22,6 +22,10 @@ struct AnotherIMApp: App {
                 .modifier(MacIdiomControls())
                 .modifier(TextScaleBody())
                 .onChange(of: scenePhase) { _, phase in
+                    // At once, not in the task: the switcher's picture is
+                    // taken as the app leaves the front.
+                    let env = appDelegate.env
+                    AppSwitcherCover.update(for: phase, storeOpen: env.isStoreOpen, personUnlocking: env.personUnlocking)
                     Task {
                         await appDelegate.env.handleScenePhase(phase)
                     }
@@ -44,6 +48,9 @@ struct AnotherIMApp: App {
                     await appDelegate.env.bootstrapPushNotifications()
                     await appDelegate.env.handleScenePhase(scenePhase)
                 }
+        }
+        .commands {
+            MainCommands()
         }
     }
 }

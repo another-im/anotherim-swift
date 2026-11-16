@@ -87,8 +87,6 @@ targets:
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
         UILaunchStoryboardName: launchscreen.storyboard
-        NSAppTransportSecurity:
-          NSAllowsArbitraryLoads: true
         # Export compliance: standard algorithms (TLS, OMEMO) under the
         # mass-market/open-source exemption, as answered for 1.2.0 (100).
         ITSAppUsesNonExemptEncryption: false
@@ -97,8 +95,6 @@ targets:
         NSCameraUsageDescription: Allow another.im to use the camera for attachment photos, videos, video calls and scanning a sign-in code
         NSMicrophoneUsageDescription: Allow another.im to use the microphone for voice messages and for audio and video calls
         NSLocalNetworkUsageDescription: Allow another.im to reach devices on your local network, so a call between two phones on the same Wi-Fi connects directly
-        NSLocationWhenInUseUsageDescription: Allow app to take your geo to send it in attachment
-        NSLocationAlwaysAndWhenInUseUsageDescription: Allow app to take your geo to send it in attachment
         UISupportsDocumentBrowser: true
         # UIViewControllerBasedStatusBarAppearance: NO
         # UIStatusBarStyle: UIStatusBarStyleLightContent
@@ -118,7 +114,7 @@ targets:
         # The broker the "Sign in via SSO" button suggests (ONE-CLIENT.md
         # 0.3; the sso_broker_url setting wins once set).
         SSO_BROKER_URL: https://sso.gosplan.ee
-        NSFaceIDUsageDescription: Open your messages with Face ID, alone or with the PIN
+        NSFaceIDUsageDescription: Open your messages with Face ID
         NSPhotoLibraryAddUsageDescription: Allow another.im to save pictures you receive
         # XEP-0147 links (an invitation, a room, a chat, a sign-in code),
         # tapped in another app or read by the Camera: XMPPLinkInbox.
@@ -161,6 +157,10 @@ targets:
         # modules push to are the iOS app's.
         DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: false
         DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
+        # The Mac's Developer ID build runs under the hardened runtime; the
+        # export applies it anyway, this says so. Camera and microphone are
+        # asked for in the Catalyst entitlements.
+        ENABLE_HARDENED_RUNTIME[sdk=macosx*]: YES
         PRODUCT_BUNDLE_IDENTIFIER: im.narayana.anotherim.ios
         CODE_SIGN_ENTITLEMENTS: AnotherIM/AnotherIM.entitlements
         DEAD_CODE_STRIPPING: true
@@ -304,6 +304,7 @@ targets:
         CODE_SIGN_ENTITLEMENTS: AnotherIMNotificationService/AnotherIMNotificationService.entitlements
         # A macOS app extension must be sandboxed to be loaded.
         CODE_SIGN_ENTITLEMENTS[sdk=macosx*]: AnotherIMNotificationService/AnotherIMNotificationService-Catalyst.entitlements
+        ENABLE_HARDENED_RUNTIME[sdk=macosx*]: YES
         SWIFT_VERSION: "6"
         APPLICATION_EXTENSION_API_ONLY: true
     dependencies:

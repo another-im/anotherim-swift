@@ -197,6 +197,11 @@ struct MediaHostCommand: Equatable, Sendable {
     var sdpType: String {
         args["sdpType"].stringValue
     }
+
+    /// createPeer's: only TURN-relayed candidates (`ice_relay_only`, libtacky 1.2.13).
+    var relayOnly: Bool {
+        args["relayOnly"].boolValue
+    }
 }
 
 /// An ICE server the backend fetched (XEP-0215), from the URL extdisco.tcl

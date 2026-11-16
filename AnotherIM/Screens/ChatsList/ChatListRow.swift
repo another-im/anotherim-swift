@@ -135,7 +135,7 @@ struct ChatListRow: View {
             }
         }
         .padding(.horizontal, SharedStyle.Padding.default)
-        .padding(.vertical, SharedStyle.Padding.small)
+        .padding(.vertical, SharedStyle.ChatList.rowPadding)
         .background(rowBackground)
         .contentShape(Rectangle())
         .onTapGesture(perform: tapped)
@@ -192,15 +192,15 @@ struct ChatListRow: View {
         }
     }
 
-    /// The last message, up to two lines; only a message that went
-    /// unencrypted says so (an open lock), as everything else is sealed.
+    /// The last message, up to two lines (one on the Mac); only a message
+    /// that went unencrypted says so (an open lock), as everything else is sealed.
     private var previewLine: some View {
         HStack(alignment: .firstTextBaseline, spacing: SharedStyle.Spacing.small) {
             encryptionStatusView
             Text(previewText)
                 .foregroundStyle(subColor)
                 .font(SharedStyle.Fonts.body3)
-                .lineLimit(2, reservesSpace: false)
+                .lineLimit(SharedStyle.ChatList.previewLines, reservesSpace: false)
         }
     }
 
@@ -308,7 +308,7 @@ struct ChatListRow: View {
                 .foregroundStyle(subColor)
         }
         .font(SharedStyle.Fonts.body3)
-        .lineLimit(2)
+        .lineLimit(SharedStyle.ChatList.previewLines)
     }
 
     private var hasDraft: Bool {

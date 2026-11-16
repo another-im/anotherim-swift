@@ -34,13 +34,26 @@ final class TextScaleTests: XCTestCase {
         defaults.removePersistentDomain(forName: "TextScaleTests")
     }
 
-    /// The iPhone keeps today's type; an iPad's starts at the Mac's proportion.
+    /// The iPhone keeps today's type; an iPad draws the Mac's sizes, at
+    /// the factor of 1 the Mac has at its default text size.
     func testThePlatformsProportion() {
-        if UIDevice.current.userInterfaceIdiom == .pad {
-            XCTAssertEqual(TextScale.platformFactor, 13.0 / 17.0, accuracy: 0.001)
-        } else {
-            XCTAssertEqual(TextScale.platformFactor, 1)
-        }
+        XCTAssertEqual(TextScale.platformFactor, 1)
+        XCTAssertEqual(TextScale.usesMacType, UIDevice.current.userInterfaceIdiom == .pad)
+    }
+
+    /// The Mac's type at its default: a message 15pt, a preview 13, a time
+    /// 11, between and past the sizes named in proportion.
+    func testTheMacsSizes() {
+        XCTAssertEqual(MacType.size(16), 15)
+        XCTAssertEqual(MacType.size(14), 13)
+        XCTAssertEqual(MacType.size(12), 11)
+        XCTAssertEqual(MacType.size(17), 15.5, accuracy: 0.001)
+        XCTAssertEqual(MacType.size(4), 4, accuracy: 0.001)
+        XCTAssertEqual(MacType.size(68), 56, accuracy: 0.001)
+        let set = SharedStyle.FontSet(factor: 1.2, followsDynamicType: false, macType: true)
+        XCTAssertEqual(set.size(16), 18, accuracy: 0.001)
+        XCTAssertEqual(set.body1UIFont.pointSize, 16 * 1.2, accuracy: 0.01)
+        XCTAssertEqual(SharedStyle.FontSet(factor: 1, followsDynamicType: false).size(16), 16)
     }
 
     func testAStepRedrawsTheTypeAndTheElements() {
@@ -55,7 +68,7 @@ final class TextScaleTests: XCTestCase {
         scale.setStep(1.5)
         XCTAssertEqual(scale.factor, factor * 1.5, accuracy: 0.0001)
         XCTAssertEqual(SharedStyle.Fonts.element(24), 36)
-        let atDefault = SharedStyle.FontSet(factor: factor, followsDynamicType: TextScale.followsDynamicType)
+        let atDefault = SharedStyle.FontSet(factor: factor, followsDynamicType: TextScale.followsDynamicType, macType: TextScale.usesMacType)
         XCTAssertEqual(scale.fonts.body1UIFont.pointSize, atDefault.body1UIFont.pointSize * 1.5, accuracy: 0.5)
     }
 }

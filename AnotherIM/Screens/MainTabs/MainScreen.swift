@@ -14,7 +14,7 @@ import SwiftUI
 struct MainScreen: View {
     /// Below it the rail, the list and a chat do not fit side by side.
     static let wideWidth: CGFloat = 760
-    static let railWidth: CGFloat = 76
+    static let railWidth = SharedStyle.Rail.width
     /// The list column's width, as Telegram for macOS draws it at its default.
     static let listWidth: CGFloat = 320
     static let infoWidth: CGFloat = 320

@@ -7,12 +7,13 @@ import UIKit
 ///
 /// The type scale is an iPhone's (body1 is SF Rounded 18 beside a 17pt
 /// body). On the iPhone it stays so and follows Dynamic Type; the step
-/// scales on top. A Mac's text is smaller beside the same elements
-/// (13pt body, as Telegram for macOS has it), so on the Mac and on an
-/// iPad, whose wide window is the Mac's, the scale starts at the Mac's
-/// proportion: the system's body size over the iPhone's. A Mac takes its
-/// body size from the system, so its own text size setting carries; an
-/// iPad keeps Dynamic Type over the same proportion.
+/// scales on top. The Mac, and an iPad, whose wide window is the Mac's,
+/// draw each size of it at the Mac's own (`MacType`): a message's words at
+/// 15pt where the iPhone's are 16, a preview at 13, a time at 11, as
+/// anotherim-js's desktop window sets them beside its compact elements
+/// (`SharedStyle.isMac`). A Mac scales them by its system's body size over
+/// its default 13pt, so its own text size setting carries; an iPad keeps
+/// Dynamic Type over them.
 ///
 /// Observed: a font read in a view's body is read through `shared`, so
 /// every view drawn with one is drawn again when the step changes, in
@@ -45,7 +46,7 @@ final class TextScale {
         let factor = Self.platformFactor * step
         self.step = step
         self.factor = factor
-        fonts = SharedStyle.FontSet(factor: factor, followsDynamicType: Self.followsDynamicType)
+        fonts = SharedStyle.FontSet(factor: factor, followsDynamicType: Self.followsDynamicType, macType: Self.usesMacType)
         // The system's text size changed: on the Mac its body size, and
         // the sizes drawn once from Dynamic Type (the system body, the
         // composer's) everywhere.
@@ -77,7 +78,7 @@ final class TextScale {
         let factor = Self.platformFactor * step
         guard force || factor != self.factor else { return }
         self.factor = factor
-        fonts = SharedStyle.FontSet(factor: factor, followsDynamicType: Self.followsDynamicType)
+        fonts = SharedStyle.FontSet(factor: factor, followsDynamicType: Self.followsDynamicType, macType: Self.usesMacType)
     }
 
     /// The step kept in `defaults` (a launch argument's string too:
@@ -94,23 +95,49 @@ final class TextScale {
 
     /// The iPhone's body size, which the type scale was drawn beside.
     nonisolated static let phoneBodySize: CGFloat = 17
-    /// The Mac's (NSFont.systemFontSize), for an iPad's wide window.
+    /// The Mac's (NSFont.systemFontSize), which `MacType`'s sizes are drawn beside.
     nonisolated static let macBodySize: CGFloat = 13
 
-    /// 1 on the iPhone; the Mac's proportion elsewhere: on the Mac the
-    /// system's own body size (13pt unless its text size is changed) over
-    /// the iPhone's, on an iPad the Mac's default.
+    /// The Mac's sizes in place of the iPhone's: the Mac's and an iPad's.
+    static var usesMacType: Bool {
+        ProcessInfo.processInfo.isMacCatalystApp || UIDevice.current.userInterfaceIdiom == .pad
+    }
+
+    /// 1 but on the Mac, where it is the system's own body size over its
+    /// default 13pt: its text size setting, carried.
     static var platformFactor: Double {
         if ProcessInfo.processInfo.isMacCatalystApp {
             // A body as big as a phone's is not the Mac's measure (not
             // optimised for the Mac): the Mac's default then.
             let body = UIFont.preferredFont(forTextStyle: .body).pointSize
-            return Double((body < phoneBodySize ? body : macBodySize) / phoneBodySize)
-        }
-        if UIDevice.current.userInterfaceIdiom == .pad {
-            return Double(macBodySize / phoneBodySize)
+            return Double((body < phoneBodySize ? body : macBodySize) / macBodySize)
         }
         return 1
+    }
+}
+
+/// The Mac's type: each size of the iPhone's scale at the Mac's own, the
+/// sizes anotherim-js's desktop window draws (theme.css: 14px words, 12px
+/// small, 11px tiny), a point over them for the text and the previews (the
+/// user, 2026-11-16: "maybe to increase font in mac?"). Sizes between two
+/// are drawn between them; past the ends, in the end's proportion.
+enum MacType {
+    /// The iPhone's size and the Mac's: sub2, sub1, body4, body3, body2
+    /// (a message, a row's name), body1 (the composer, the search), head2
+    /// and the icons, head1.
+    nonisolated static let sizes: [(phone: CGFloat, mac: CGFloat)] = [
+        (8, 8), (11, 10.5), (12, 11), (14, 13), (16, 15), (18, 16), (20, 18), (34, 28)
+    ]
+
+    nonisolated static func size(_ phone: CGFloat) -> CGFloat {
+        guard let first = sizes.first, let last = sizes.last else { return phone }
+        if phone <= first.phone { return phone * first.mac / first.phone }
+        if phone >= last.phone { return phone * last.mac / last.phone }
+        for (low, high) in zip(sizes, sizes.dropFirst()) where phone <= high.phone {
+            let along = (phone - low.phone) / (high.phone - low.phone)
+            return low.mac + (high.mac - low.mac) * along
+        }
+        return phone
     }
 }
 

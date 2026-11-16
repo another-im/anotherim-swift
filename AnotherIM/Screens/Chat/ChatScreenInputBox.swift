@@ -202,7 +202,7 @@ private extension ChatScreenInputBox {
 
             textField
             .padding(.horizontal, SharedStyle.Padding.medium)
-            .padding(.vertical, SharedStyle.Padding.small)
+            .padding(.vertical, SharedStyle.Composer.fieldPadding)
             .materialBackground()
             .disabled(!isEnabled)
             .opacity(recorder.isRecording ? 0 : (isEnabled ? 1 : 0.45))
@@ -496,7 +496,7 @@ private struct TextInputActionButton: View {
                 .symbolRenderingMode(.monochrome)
                 .contentShape(Rectangle())
         }
-        .padding(SharedStyle.Padding.small)
+        .padding(SharedStyle.Composer.buttonPadding)
         .background(
             backgroundStyle ?? .clear,
             in: RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.medium)

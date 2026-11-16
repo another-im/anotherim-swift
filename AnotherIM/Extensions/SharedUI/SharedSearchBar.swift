@@ -48,7 +48,7 @@ struct SharedSearchBar: View {
             }
         }
         .padding(.horizontal, SharedStyle.Padding.default)
-        .padding(.vertical, SharedStyle.Padding.medium)
+        .padding(.vertical, SharedStyle.SearchBar.verticalPadding)
         .animation(.snappy(duration: 0.18), value: isFocused)
         .onChange(of: focusRequest) {
             isFocused = true
@@ -75,7 +75,7 @@ struct SharedSearchBar: View {
                     Image(systemName: "xmark.circle.fill")
                         .font(SharedStyle.Fonts.body1)
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
-                        .frame(minWidth: 44, minHeight: 44)
+                        .frame(minWidth: SharedStyle.SearchBar.fieldHeight, minHeight: SharedStyle.SearchBar.fieldHeight)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

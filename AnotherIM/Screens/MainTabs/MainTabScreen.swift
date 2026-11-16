@@ -109,10 +109,10 @@ struct MainRail: View {
 
     private func item(title: String, icon: String, badge: Int, isSelected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            VStack(spacing: 4) {
+            VStack(spacing: SharedStyle.Rail.titleSpacing) {
                 Image(systemName: icon)
-                    .font(.system(size: 20))
-                    .frame(height: 26)
+                    .font(.system(size: SharedStyle.Rail.iconSize))
+                    .frame(height: SharedStyle.Rail.iconHeight)
                     .overlay(alignment: .topTrailing) {
                         if badge > 0 {
                             SharedUnreadBadge(count: UInt64(badge))
@@ -126,7 +126,7 @@ struct MainRail: View {
             }
             .foregroundStyle(isSelected ? SharedStyle.Colors.Elements.active : SharedStyle.Colors.Text.sub)
             .frame(maxWidth: .infinity)
-            .padding(.vertical, SharedStyle.Spacing.small)
+            .padding(.vertical, SharedStyle.Rail.itemPadding)
             .background {
                 if isSelected {
                     RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default)

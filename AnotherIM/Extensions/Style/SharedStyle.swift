@@ -215,15 +215,15 @@ enum SharedStyle {
             relativeTo style: Font.TextStyle
         ) -> Font {
             FontSet.font(
-                size * TextScale.shared.factor,
+                TextScale.shared.fonts.size(size),
                 weight,
                 design: design,
                 relativeTo: TextScale.followsDynamicType ? style : nil
             )
         }
 
-        /// body1's face for UIKit (the Mac's composer): SF Rounded 18 by
-        /// the factor, with Dynamic Type where it applies.
+        /// body1's face for UIKit (the Mac's composer): SF Rounded 18 at
+        /// the platform's size, with Dynamic Type where it applies.
         static var body1UIFont: UIFont {
             TextScale.shared.fonts.body1UIFont
         }
@@ -250,15 +250,21 @@ enum SharedStyle {
         let icon: Font
         let systemBody: Font
         let body1UIFont: UIFont
+        let factor: Double
+        /// The Mac's sizes (`MacType`) in place of the iPhone's.
+        let macType: Bool
 
-        init(factor: Double, followsDynamicType: Bool) {
+        init(factor: Double, followsDynamicType: Bool, macType: Bool = false) {
+            self.factor = factor
+            self.macType = macType
+            let size = { (phone: CGFloat) in Self.size(phone, factor: factor, macType: macType) }
             func scaled(
-                _ size: CGFloat,
+                _ phone: CGFloat,
                 _ weight: UIFont.Weight,
                 design: UIFontDescriptor.SystemDesign = .rounded,
                 relativeTo style: Font.TextStyle
             ) -> Font {
-                Self.font(size * factor, weight, design: design, relativeTo: followsDynamicType ? style : nil)
+                Self.font(size(phone), weight, design: design, relativeTo: followsDynamicType ? style : nil)
             }
             head1l = scaled(34, .light, relativeTo: .largeTitle)
             head1r = scaled(34, .regular, relativeTo: .largeTitle)
@@ -277,17 +283,27 @@ enum SharedStyle {
             sub1 = scaled(11, .regular, relativeTo: .caption2)
             sub2 = scaled(8, .regular, relativeTo: .caption2)
             icon = scaled(20, .regular, relativeTo: .title3)
-            if factor == 1, followsDynamicType {
+            if factor == 1, followsDynamicType, !macType {
                 systemBody = .body
             } else {
-                let body = UIFont.systemFont(ofSize: TextScale.phoneBodySize * factor)
+                let body = UIFont.systemFont(ofSize: size(TextScale.phoneBodySize))
                 systemBody = Font(followsDynamicType ? UIFontMetrics(forTextStyle: .body).scaledFont(for: body) : body)
             }
 
-            let size = 18 * factor
-            let system = UIFont.systemFont(ofSize: size)
-            let rounded = system.fontDescriptor.withDesign(.rounded).map { UIFont(descriptor: $0, size: size) } ?? system
+            let body1Size = size(18)
+            let system = UIFont.systemFont(ofSize: body1Size)
+            let rounded = system.fontDescriptor.withDesign(.rounded).map { UIFont(descriptor: $0, size: body1Size) } ?? system
             body1UIFont = followsDynamicType ? UIFontMetrics(forTextStyle: .body).scaledFont(for: rounded) : rounded
+        }
+
+        /// A size of the iPhone's scale at this set's: the Mac's in its
+        /// place where it applies, by the factor.
+        func size(_ phone: CGFloat) -> CGFloat {
+            Self.size(phone, factor: factor, macType: macType)
+        }
+
+        private static func size(_ phone: CGFloat, factor: Double, macType: Bool) -> CGFloat {
+            (macType ? MacType.size(phone) : phone) * factor
         }
 
         /// SwiftUI has no `system(size:relativeTo:)`, so the system font is
@@ -322,23 +338,6 @@ enum SharedStyle {
         static let chatInputBottomPadding: CGFloat = 60
     }
 
-    enum TopBar {
-        static let height: CGFloat = 52
-        /// The whole bar below the status bar: the row and the gap under it.
-        static let barHeight: CGFloat = height + Spacing.small
-        /// Over a sheet's bar, which has no status bar above it: the
-        /// grabber's room, clear of the sheet's rounded top.
-        static let sheetTopRoom: CGFloat = 12
-        static let actionsHeight: CGFloat = 44
-        /// The wide window's bar: a Mac toolbar's height, no gap under it.
-        static let wideHeight: CGFloat = 52
-    }
-
-    enum SearchBar {
-        static let height: CGFloat = 60
-        static let fieldHeight: CGFloat = 44
-    }
-
     enum Padding {
         static let `default`: CGFloat = 16
         static let medium: CGFloat = 12
@@ -362,6 +361,84 @@ enum SharedStyle {
     enum Input {
         static let padding: CGFloat = 8
         static let externalPadding: CGFloat = 24
+    }
+}
+
+// MARK: - The Mac's measure
+
+extension SharedStyle {
+    /// The Mac's measure (Mac Catalyst, "Optimize for Mac": its points are
+    /// the Mac's own, unscaled): elements for a pointer, compact as
+    /// anotherim-js's desktop window draws them (the user, 2026-11-16: the
+    /// type "does not match elements size (which should also be
+    /// decreased)"), its type `MacType`'s. The one switch for every size
+    /// here with a Mac value; the iPhone, and the iPad, which is touched,
+    /// keep the touch measure.
+    nonisolated static let isMac = ProcessInfo.processInfo.isMacCatalystApp
+
+    enum TopBar {
+        static let height: CGFloat = 52
+        /// The whole bar below the status bar: the row and the gap under it.
+        static let barHeight: CGFloat = height + Spacing.small
+        /// Over a sheet's bar, which has no status bar above it: the
+        /// grabber's room, clear of the sheet's rounded top.
+        static let sheetTopRoom: CGFloat = 12
+        /// A bar button's box: a finger's, the Mac's a toolbar item's
+        /// (anotherim-js's `--tool-button`).
+        static let actionsHeight: CGFloat = isMac ? 28 : 44
+        /// The wide window's bar: a Mac toolbar's height, no gap under it.
+        static let wideHeight: CGFloat = 52
+    }
+
+    enum SearchBar {
+        static let height: CGFloat = isMac ? 46 : 60
+        static let fieldHeight: CGFloat = isMac ? 30 : 44
+        /// Above and below the field.
+        static let verticalPadding: CGFloat = isMac ? 8 : 12
+    }
+
+    /// A chat list row (`ChatListRow`); its avatar is `SharedListRowIconSize.chatList`.
+    enum ChatList {
+        /// Above and below a row's avatar.
+        static let rowPadding: CGFloat = isMac ? 6 : 8
+        /// The last message's lines: one on the Mac, every row one height,
+        /// as anotherim-js's list keeps them.
+        static let previewLines = isMac ? 1 : 2
+    }
+
+    /// The wide window's rail (`MainRail`).
+    enum Rail {
+        static let width: CGFloat = isMac ? 72 : 76
+        static let iconSize: CGFloat = isMac ? 18 : 20
+        static let iconHeight: CGFloat = isMac ? 22 : 26
+        /// Above and below an item's icon and title, and between the two.
+        static let itemPadding: CGFloat = isMac ? 3 : 4
+        static let titleSpacing: CGFloat = isMac ? 2 : 4
+    }
+
+    /// A message's bubble (`ChatScreenViewMessage`), anotherim-js's
+    /// bubble-styles.ts on the Mac: 7 over the words, 10 beside, 5 under
+    /// the time, 2 between a row and the next.
+    enum Bubble {
+        static let rowPadding: CGFloat = isMac ? 2 : 4
+        static let top: CGFloat = isMac ? 7 : 8
+        /// Over the words under a sender's name.
+        static let topUnderName: CGFloat = 4
+        static let side: CGFloat = 10
+        /// Between the words and the time.
+        static let gap: CGFloat = isMac ? 2 : 6
+        static let bottom: CGFloat = isMac ? 5 : 8
+    }
+
+    /// The composer's bar (`ChatScreenInputBox`): about 40 high on the Mac,
+    /// a thin line under the chat.
+    enum Composer {
+        /// Above and below the field and buttons.
+        static let barPadding: CGFloat = isMac ? 5 : 8
+        /// The field's, above and below the words.
+        static let fieldPadding: CGFloat = isMac ? 5 : 8
+        /// Round a button's glyph.
+        static let buttonPadding: CGFloat = isMac ? 5 : 8
     }
 }
 

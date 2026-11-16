@@ -88,7 +88,7 @@ struct ChatScreenViewMessage: View {
             ChatSelectionCircle(mark: container.config.selection)
         }
         .padding(.horizontal, SharedStyle.Padding.small)
-        .padding(.vertical, 4)
+        .padding(.vertical, SharedStyle.Bubble.rowPadding)
         .frame(maxWidth: .infinity, alignment: isOwn ? .trailing : .leading)
         .background(
             container.config.isHighlighted
@@ -612,15 +612,15 @@ private extension ChatScreenViewMessage {
     var contentPadding: EdgeInsets {
         if isSticker { return EdgeInsets() }
         return .init(
-            top: container.config.showsSenderName ? 4 : 8,
-            leading: 10,
-            bottom: 6,
-            trailing: 10
+            top: container.config.showsSenderName ? SharedStyle.Bubble.topUnderName : SharedStyle.Bubble.top,
+            leading: SharedStyle.Bubble.side,
+            bottom: SharedStyle.Bubble.gap,
+            trailing: SharedStyle.Bubble.side
         )
     }
 
     var metaPadding: EdgeInsets {
-        .init(top: 0, leading: 10, bottom: 8, trailing: 10)
+        .init(top: 0, leading: SharedStyle.Bubble.side, bottom: SharedStyle.Bubble.bottom, trailing: SharedStyle.Bubble.side)
     }
 }
 

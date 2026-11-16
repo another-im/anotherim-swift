@@ -17,19 +17,21 @@ enum SharedListRowIconSize {
     case large
     case profile
 
+    /// The Mac's rows and bars are compact (`SharedStyle.isMac`): a
+    /// chat's and a contact's pictures smaller there, a page's as big.
     var size: CGFloat {
         switch self {
         case .extraSmall:
             return 24.0
 
         case .small:
-            return 36.0
+            return SharedStyle.isMac ? 32.0 : 36.0
 
         case .medium:
-            return 44.0
+            return SharedStyle.isMac ? 38.0 : 44.0
 
         case .chatList:
-            return 50.0
+            return SharedStyle.isMac ? 42.0 : 50.0
 
         case .large:
             return 100.0

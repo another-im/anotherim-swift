@@ -90,6 +90,8 @@ targets:
         # Export compliance: standard algorithms (TLS, OMEMO) under the
         # mass-market/open-source exemption, as answered for 1.2.0 (100).
         ITSAppUsesNonExemptEncryption: false
+        # The Mac App Store's category (required for a Mac upload).
+        LSApplicationCategoryType: public.app-category.social-networking
         NSPhotoLibraryUsageDescription: Allow another.im to access photos and videos you choose to send as attachments
         PHPhotoLibraryPreventAutomaticLimitedAccessAlert: true
         NSCameraUsageDescription: Allow another.im to use the camera for attachment photos, videos, video calls and scanning a sign-in code

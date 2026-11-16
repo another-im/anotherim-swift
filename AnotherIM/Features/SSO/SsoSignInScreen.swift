@@ -98,10 +98,7 @@ struct SsoSignInScreen: View {
             .listRowInsets(EdgeInsets())
             .listRowBackground(Color.clear)
         }
-        .navigationTitle(String(localized: "SignIn.way.sso", defaultValue: "Sign in through your organisation"))
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.visible, for: .navigationBar)
-        .navigationBarBackButtonHidden(login.busy)
+        .signInScreenChrome(String(localized: "SignIn.way.sso", defaultValue: "Sign in through your organisation"), backHidden: login.busy)
         .scrollDismissesKeyboard(.interactively)
         .task {
             await login.refresh()

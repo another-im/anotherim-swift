@@ -66,10 +66,7 @@ struct RegistrationScreen: View {
             }
         }
         .skeleton { viewModel.phase == .submitting }
-        .navigationTitle(String(localized: "SignIn.register", defaultValue: "Create an account"))
-        .navigationBarTitleDisplayMode(.large)
-        .toolbar(.visible, for: .navigationBar)
-        .navigationBarBackButtonHidden(viewModel.phase == .submitting)
+        .signInScreenChrome(String(localized: "SignIn.register", defaultValue: "Create an account"), large: true, backHidden: viewModel.phase == .submitting)
         .background(
             SharedStyle.Colors.Background.light
                 .ignoresSafeArea()

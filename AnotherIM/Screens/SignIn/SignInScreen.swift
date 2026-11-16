@@ -18,6 +18,7 @@ struct SignInScreen: View {
     @Environment(\.router) private var router
     @EnvironmentObject private var env: AppEnvironment
     @StateObject private var model: SignInModel
+    @Environment(\.horizontalSizeClass) private var sizeClass
     @FocusState private var focus: Field?
 
     private enum Field: Hashable {
@@ -30,6 +31,33 @@ struct SignInScreen: View {
     }
 
     var body: some View {
+        Group {
+            if SignInColumn.isWide(sizeClass) {
+                column
+            } else {
+                form
+            }
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .interactiveDismissDisabled(model.busy || model.showsOAuth)
+        .task {
+            await model.activate()
+        }
+        .onChange(of: model.passwordMode) { _, on in
+            // The password field came up: the caret goes into it, or into
+            // the address while that is empty (web's `#focusPassword`).
+            guard on else { return }
+            focus = model.address.trimmingCharacters(in: .whitespaces).isEmpty ? .address : .password
+        }
+        .onChange(of: model.signedIn) { _, signedIn in
+            if let signedIn {
+                finished(signedIn)
+            }
+        }
+    }
+
+    /// The phone's: a form under the bar, its Back or Cancel in the bar.
+    private var form: some View {
         Form {
             if model.showsOAuth {
                 oauthScreen
@@ -53,29 +81,17 @@ struct SignInScreen: View {
             } else if model.context.closable {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(.globalCancel) {
-                        model.stop()
-                        router.dismissEnvironment()
+                        cancel()
                     }
                     .disabled(model.busy)
                 }
             }
         }
-        .scrollDismissesKeyboard(.interactively)
-        .interactiveDismissDisabled(model.busy || model.showsOAuth)
-        .task {
-            await model.activate()
-        }
-        .onChange(of: model.passwordMode) { _, on in
-            // The password field came up: the caret goes into it, or into
-            // the address while that is empty (web's `#focusPassword`).
-            guard on else { return }
-            focus = model.address.trimmingCharacters(in: .whitespaces).isEmpty ? .address : .password
-        }
-        .onChange(of: model.signedIn) { _, signedIn in
-            if let signedIn {
-                finished(signedIn)
-            }
-        }
+    }
+
+    private func cancel() {
+        model.stop()
+        router.dismissEnvironment()
     }
 
     private var title: String {
@@ -189,24 +205,9 @@ private extension SignInScreen {
     var addressSection: some View {
         Section {
             HStack(spacing: 0) {
-                TextField(String(localized: "SignIn.address.placeholder", defaultValue: "Username"), text: $model.address)
-                    .textContentType(.username)
-                    .keyboardType(.emailAddress)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .submitLabel(model.withPassword ? .next : .continue)
-                    .focused($focus, equals: .address)
-                    .onSubmit {
-                        if model.withPassword {
-                            focus = .password
-                        } else {
-                            model.continueOnProvider()
-                        }
-                    }
-                    .disabled(model.busy)
-                    .accessibilityIdentifier("signIn.address")
-                if !model.address.contains("@") {
-                    Text(verbatim: "@\(model.provider)")
+                addressField
+                if let suffix = addressSuffix {
+                    Text(verbatim: suffix)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .accessibilityHidden(true)
@@ -215,28 +216,61 @@ private extension SignInScreen {
             // The separator under the whole row, not from the suffix on.
             .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
             if model.withPassword {
-                SecureField(String(localized: "SignIn.password.placeholder", defaultValue: "Password"), text: $model.password)
-                    .textContentType(.password)
-                    .submitLabel(.go)
-                    .focused($focus, equals: .password)
-                    .onSubmit {
-                        model.signInWithPassword()
-                    }
-                    .disabled(model.busy)
+                passwordField
             }
         } footer: {
-            VStack(alignment: .leading, spacing: 4) {
-                if !model.addressProblem.isEmpty {
-                    Text(model.addressProblem)
-                        .foregroundStyle(.red)
+            addressNotes
+        }
+    }
+
+    /// The provider after a username with none of its own.
+    var addressSuffix: String? {
+        model.address.contains("@") ? nil : "@\(model.provider)"
+    }
+
+    var addressField: some View {
+        TextField(String(localized: "SignIn.address.placeholder", defaultValue: "Username"), text: $model.address)
+            .textContentType(.username)
+            .keyboardType(.emailAddress)
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            .submitLabel(model.withPassword ? .next : .continue)
+            .focused($focus, equals: .address)
+            .onSubmit {
+                if model.withPassword {
+                    focus = .password
+                } else {
+                    model.continueOnProvider()
                 }
-                if !model.notice.isEmpty {
-                    Text(model.notice)
-                }
-                if model.withPassword, let problem = model.endpointProblem {
-                    Text(problem)
-                        .foregroundStyle(.red)
-                }
+            }
+            .disabled(model.busy)
+            .accessibilityIdentifier("signIn.address")
+    }
+
+    var passwordField: some View {
+        SecureField(String(localized: "SignIn.password.placeholder", defaultValue: "Password"), text: $model.password)
+            .textContentType(.password)
+            .submitLabel(.go)
+            .focused($focus, equals: .password)
+            .onSubmit {
+                model.signInWithPassword()
+            }
+            .disabled(model.busy)
+    }
+
+    /// What is wrong with the address, and the notice, under the fields.
+    var addressNotes: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if !model.addressProblem.isEmpty {
+                Text(model.addressProblem)
+                    .foregroundStyle(.red)
+            }
+            if !model.notice.isEmpty {
+                Text(model.notice)
+            }
+            if model.withPassword, let problem = model.endpointProblem {
+                Text(problem)
+                    .foregroundStyle(.red)
             }
         }
     }
@@ -244,57 +278,72 @@ private extension SignInScreen {
     /// Sign in with the password, or Continue on the provider's page.
     var goSection: some View {
         Section {
-            if model.withPassword {
-                Button {
-                    focus = nil
-                    model.signInWithPassword()
-                } label: {
-                    HStack(spacing: 8) {
-                        if model.signingIn {
-                            ProgressView()
-                        }
-                        Text(model.signingIn
-                            ? String(localized: "SignIn.connecting", defaultValue: "Connecting…")
-                            : String(localized: "SignIn.signIn", defaultValue: "Sign in"))
-                    }
-                    .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
+            goButton
                 .controlSize(.large)
-                .disabled(!model.canSignIn)
-                .accessibilityIdentifier("signIn.password")
-            } else {
-                Button {
-                    focus = nil
-                    model.continueOnProvider()
-                } label: {
-                    Label(
-                        String(localized: "SignIn.continueOn", defaultValue: "Continue on \(model.provider)"),
-                        systemImage: "arrow.up.forward.app"
-                    )
-                    .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .disabled(!model.canContinue)
-                .accessibilityIdentifier("signIn.continueOnProvider")
-            }
         } footer: {
             if !model.withPassword {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(String(localized: "SignIn.oauth.hint", defaultValue: "You type your password on your provider’s own page, not here."))
-                    if model.methods.contains(.options) {
-                        Button(String(localized: "SignIn.usePassword", defaultValue: "Use address and password")) {
-                            model.passwordMode = true
-                        }
+                    oauthHint
+                    usePasswordButton
                         .font(.footnote.weight(.semibold))
-                        .accessibilityIdentifier("signIn.usePassword")
-                    }
                 }
             }
         }
         .listRowInsets(EdgeInsets())
         .listRowBackground(Color.clear)
+    }
+
+    /// The menu's one prominent button: Sign in, or Continue on the
+    /// provider; Return's in a wide window.
+    @ViewBuilder
+    var goButton: some View {
+        if model.withPassword {
+            Button {
+                focus = nil
+                model.signInWithPassword()
+            } label: {
+                HStack(spacing: 8) {
+                    if model.signingIn {
+                        ProgressView()
+                    }
+                    Text(model.signingIn
+                        ? String(localized: "SignIn.connecting", defaultValue: "Connecting…")
+                        : String(localized: "SignIn.signIn", defaultValue: "Sign in"))
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(!model.canSignIn)
+            .accessibilityIdentifier("signIn.password")
+        } else {
+            Button {
+                focus = nil
+                model.continueOnProvider()
+            } label: {
+                Label(
+                    String(localized: "SignIn.continueOn", defaultValue: "Continue on \(model.provider)"),
+                    systemImage: "arrow.up.forward.app"
+                )
+                .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(!model.canContinue)
+            .accessibilityIdentifier("signIn.continueOnProvider")
+        }
+    }
+
+    var oauthHint: some View {
+        Text(String(localized: "SignIn.oauth.hint", defaultValue: "You type your password on your provider’s own page, not here."))
+    }
+
+    @ViewBuilder
+    var usePasswordButton: some View {
+        if model.methods.contains(.options) {
+            Button(String(localized: "SignIn.usePassword", defaultValue: "Use address and password")) {
+                model.passwordMode = true
+            }
+            .accessibilityIdentifier("signIn.usePassword")
+        }
     }
 
     /// One of the ways in after "or": a row that opens its screen.
@@ -303,19 +352,7 @@ private extension SignInScreen {
             open(way)
         } label: {
             HStack {
-                switch way {
-                case .qrCode:
-                    Label(String(localized: "SignIn.way.qr", defaultValue: "Sign in with a QR code"), systemImage: "qrcode.viewfinder")
-
-                case .restore:
-                    Label(String(localized: "SignIn.way.restore", defaultValue: "Restore a backup"), systemImage: "externaldrive")
-
-                case .sso:
-                    Label(String(localized: "SignIn.way.sso", defaultValue: "Sign in through your organisation"), systemImage: "building.2")
-
-                default:
-                    EmptyView()
-                }
+                wayLabel(way)
                 Spacer()
                 Image(systemName: "chevron.right")
                     .font(.footnote.weight(.semibold))
@@ -327,6 +364,205 @@ private extension SignInScreen {
         .foregroundStyle(.primary)
         .disabled(model.busy)
     }
+
+    @ViewBuilder
+    func wayLabel(_ way: SignInMethod) -> some View {
+        switch way {
+        case .qrCode:
+            Label(String(localized: "SignIn.way.qr", defaultValue: "Sign in with a QR code"), systemImage: "qrcode.viewfinder")
+
+        case .restore:
+            Label(String(localized: "SignIn.way.restore", defaultValue: "Restore a backup"), systemImage: "externaldrive")
+
+        case .sso:
+            Label(String(localized: "SignIn.way.sso", defaultValue: "Sign in through your organisation"), systemImage: "building.2")
+
+        default:
+            EmptyView()
+        }
+    }
+}
+
+// MARK: - The wide window's column
+
+private extension SignInScreen {
+    /// The Mac's and the iPad's: the menu in a column in the middle of the
+    /// window, our logo and the title over it, as anotherim-js's desktop
+    /// window has the card; no bar, Back or Cancel in the window's corner.
+    var column: some View {
+        GeometryReader { proxy in
+            ScrollView {
+                VStack(spacing: 14) {
+                    columnHead
+                    if model.showsOAuth {
+                        oauthColumn
+                    } else {
+                        menuColumn
+                    }
+                }
+                .frame(maxWidth: SignInColumn.width)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 24)
+                .frame(maxWidth: .infinity, minHeight: proxy.size.height)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            HStack {
+                columnBack
+                Spacer()
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+        }
+        .controlSize(SharedStyle.isMac ? .regular : .large)
+        .background(Color(.systemBackground).ignoresSafeArea())
+        .toolbar(.hidden, for: .navigationBar)
+    }
+
+    /// The OAuth screen's Cancel stops the sign-in; the sheet's closes it;
+    /// the welcome's Back goes back to it, not while a sign-in is under way.
+    @ViewBuilder
+    var columnBack: some View {
+        if model.showsOAuth {
+            SignInBackButton(kind: .cancel) {
+                model.cancelOAuth()
+            }
+        } else if model.context.closable {
+            SignInBackButton(kind: .cancel, action: cancel)
+                .disabled(model.busy)
+        } else if !model.busy {
+            SignInBackButton(kind: .back) {
+                router.dismissScreen()
+            }
+        }
+    }
+
+    var columnHead: some View {
+        VStack(spacing: 10) {
+            Image(.logo)
+                .resizable()
+                .scaledToFit()
+                .frame(width: SharedStyle.isMac ? 64 : 80, height: SharedStyle.isMac ? 64 : 80)
+                .accessibilityHidden(true)
+            Text(title)
+                .font(.title.bold())
+                .multilineTextAlignment(.center)
+                .accessibilityAddTraits(.isHeader)
+        }
+        .padding(.bottom, 8)
+    }
+
+    /// The menu in web's order: the provider, the address, the button and
+    /// its hint, "or", the other ways in, and the sign-up's line.
+    @ViewBuilder
+    var menuColumn: some View {
+        let methods = model.methods
+        if !model.error.isEmpty {
+            Label(model.error, systemImage: "exclamationmark.triangle.fill")
+                .font(.callout)
+                .foregroundStyle(.red)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(10)
+                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.red.opacity(0.12)))
+                .accessibilityAddTraits(.isStaticText)
+        }
+        if methods.contains(.oauth) {
+            providerRow
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(Color(.secondarySystemBackground))
+                )
+            VStack(spacing: 8) {
+                SignInField(suffix: addressSuffix) {
+                    addressField
+                }
+                if model.withPassword {
+                    SignInField {
+                        passwordField
+                    }
+                }
+                addressNotes
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            goButton
+                .keyboardShortcut(.defaultAction)
+            if !model.withPassword {
+                VStack(spacing: 6) {
+                    oauthHint
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                    usePasswordButton
+                        .buttonStyle(.borderless)
+                        .font(.callout)
+                }
+            }
+        }
+        let others = model.otherWays
+        if !others.isEmpty {
+            if methods.contains(.oauth) {
+                orDivider
+            }
+            ForEach(others, id: \.self) { way in
+                Button {
+                    open(way)
+                } label: {
+                    wayLabel(way)
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .disabled(model.busy)
+            }
+        }
+        if methods.contains(.register), !model.context.intro {
+            ViewThatFits {
+                HStack(spacing: 4) {
+                    noAccount
+                }
+                VStack(spacing: 4) {
+                    noAccount
+                }
+            }
+            .font(.callout)
+            .padding(.top, 8)
+        }
+        if methods.allSatisfy({ $0 == .restore }) {
+            Text(String(localized: "SignIn.noWays", defaultValue: "This build offers no way to add an account here."))
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
+    }
+
+    /// "or" between two hairlines.
+    var orDivider: some View {
+        HStack(spacing: 10) {
+            VStack { Divider() }
+            Text(String(localized: "SignIn.or", defaultValue: "or"))
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            VStack { Divider() }
+        }
+        .padding(.vertical, 2)
+    }
+
+    @ViewBuilder
+    var oauthColumn: some View {
+        oauthStatus
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Color(.secondarySystemBackground))
+            )
+        if case .error = model.oauth.stage {
+            oauthActions
+        }
+    }
 }
 
 // MARK: - The OAuth screen
@@ -336,58 +572,67 @@ private extension SignInScreen {
     /// is doing, and what is left when it failed (web's `#oauthScreen`).
     @ViewBuilder
     var oauthScreen: some View {
-        let account = model.oauth.account?.rawValue ?? ""
-        let server = model.oauth.account?.domain ?? model.provider
         Section {
-            VStack(alignment: .leading, spacing: 10) {
-                Text(account)
-                    .font(.headline)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                switch model.oauth.stage {
-                case .asking:
-                    progress(String(localized: "SignIn.oauth.asking", defaultValue: "Asking \(server) how to sign in…"))
-
-                case .browser:
-                    Text(String(localized: "SignIn.oauth.browser", defaultValue: "Finish signing in on your provider’s page in the browser, then come back here."))
-                        .foregroundStyle(.secondary)
-
-                case .finishing, .done:
-                    progress(String(localized: "SignIn.oauth.finishing", defaultValue: "Signing in…"))
-
-                case .error(let error):
-                    Label(error, systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.red)
-
-                case .idle, .unsupported:
-                    EmptyView()
-                }
-            }
-            .padding(.vertical, 4)
-            .accessibilityElement(children: .combine)
+            oauthStatus
+                .padding(.vertical, 4)
         }
         if case .error = model.oauth.stage {
             Section {
-                VStack(spacing: 12) {
-                    Button {
-                        model.retryOAuth()
-                    } label: {
-                        Text(String(localized: "SignIn.oauth.tryAgain", defaultValue: "Try again"))
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    Button {
-                        model.usePassword()
-                    } label: {
-                        Text(String(localized: "SignIn.oauth.withPassword", defaultValue: "Sign in with a password"))
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.bordered)
-                }
-                .controlSize(.large)
+                oauthActions
+                    .controlSize(.large)
             }
             .listRowInsets(EdgeInsets())
             .listRowBackground(Color.clear)
+        }
+    }
+
+    var oauthStatus: some View {
+        let account = model.oauth.account?.rawValue ?? ""
+        let server = model.oauth.account?.domain ?? model.provider
+        return VStack(alignment: .leading, spacing: 10) {
+            Text(account)
+                .font(.headline)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            switch model.oauth.stage {
+            case .asking:
+                progress(String(localized: "SignIn.oauth.asking", defaultValue: "Asking \(server) how to sign in…"))
+
+            case .browser:
+                Text(String(localized: "SignIn.oauth.browser", defaultValue: "Finish signing in on your provider’s page in the browser, then come back here."))
+                    .foregroundStyle(.secondary)
+
+            case .finishing, .done:
+                progress(String(localized: "SignIn.oauth.finishing", defaultValue: "Signing in…"))
+
+            case .error(let error):
+                Label(error, systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.red)
+
+            case .idle, .unsupported:
+                EmptyView()
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    /// After a failure: Try again, or the password.
+    var oauthActions: some View {
+        VStack(spacing: 12) {
+            Button {
+                model.retryOAuth()
+            } label: {
+                Text(String(localized: "SignIn.oauth.tryAgain", defaultValue: "Try again"))
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            Button {
+                model.usePassword()
+            } label: {
+                Text(String(localized: "SignIn.oauth.withPassword", defaultValue: "Sign in with a password"))
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
         }
     }
 

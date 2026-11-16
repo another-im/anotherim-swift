@@ -93,10 +93,7 @@ struct SignInRestoreScreen: View {
             .listRowInsets(EdgeInsets())
             .listRowBackground(Color.clear)
         }
-        .navigationTitle(String(localized: "SignIn.way.restore", defaultValue: "Restore a backup"))
-        .navigationBarTitleDisplayMode(.large)
-        .toolbar(.visible, for: .navigationBar)
-        .navigationBarBackButtonHidden(model.busy)
+        .signInScreenChrome(String(localized: "SignIn.way.restore", defaultValue: "Restore a backup"), large: true, backHidden: model.busy)
         .scrollDismissesKeyboard(.interactively)
         .fileImporter(isPresented: $picking, allowedContentTypes: SignInRestoreModel.accepted) { result in
             if case .success(let url) = result {

@@ -7682,6 +7682,17 @@
         }
       }
     },
+    "ChatsList.preview.gif" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GIF"
+          }
+        }
+      }
+    },
     "ChatsList.preview.liveLocation" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7711,6 +7722,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Photo"
+          }
+        }
+      }
+    },
+    "ChatsList.preview.picture" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Picture"
           }
         }
       }

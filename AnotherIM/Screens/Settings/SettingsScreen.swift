@@ -323,15 +323,18 @@ private extension SettingsScreen {
                 }
             }
         } label: {
-            SharedListAttributedRow(
-                leadingItem: { SharedSettingsItemSystemIcon(iconName: env.isAllMuted ? "bell.slash" : "bell") },
-                title: String(localized: "Settings.General.muteAll", defaultValue: "Mute all chats"),
-                trailingItem: {
-                    Text(muteAllStatus)
-                        .font(SharedStyle.Fonts.body2)
-                        .foregroundStyle(SharedStyle.Colors.Text.sub)
-                }
-            )
+            // Read again each minute, so a span that ran out shows Off.
+            TimelineView(.everyMinute) { _ in
+                SharedListAttributedRow(
+                    leadingItem: { SharedSettingsItemSystemIcon(iconName: env.isAllMuted ? "bell.slash" : "bell") },
+                    title: String(localized: "Settings.General.muteAll", defaultValue: "Mute all chats"),
+                    trailingItem: {
+                        Text(muteAllStatus)
+                            .font(SharedStyle.Fonts.body2)
+                            .foregroundStyle(SharedStyle.Colors.Text.sub)
+                    }
+                )
+            }
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("settings.muteAll")

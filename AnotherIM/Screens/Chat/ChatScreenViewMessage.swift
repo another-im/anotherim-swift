@@ -307,12 +307,7 @@ private extension ChatScreenViewMessage {
             }
             // A sticker's words are its name, the picture's alt, not a body.
             if !message.body.isEmpty && !isSticker {
-                Text($container.bodyText)
-                    .font(SharedStyle.Fonts.body2)
-                    .foregroundStyle(metaColor)
-                    .multilineTextAlignment(.leading)
-                    .lineLimit(nil)
-                    .textSelection(.enabled)
+                ChatMessageBodyText(plain: $container.bodyText, styled: $container.styledBody, color: metaColor, rule: ruleColor)
             } else if message.attachments.isEmpty {
                 Text(fallbackText)
                     .font(SharedStyle.Fonts.body2)
@@ -338,6 +333,11 @@ private extension ChatScreenViewMessage {
 
     var mentionsMe: Bool {
         isGroupChat && message.mentionsMe
+    }
+
+    /// A styled quotation's rule: the accent, our own bubble's words' colour on it.
+    var ruleColor: Color {
+        isOwn ? SharedStyle.Colors.Chat.outboundAttr : SharedStyle.Colors.Elements.active
     }
 
     /// Read from the authors model, so a demotion takes the item off rows
@@ -645,7 +645,7 @@ private extension ChatScreenViewMessage {
 // MARK: - Worked out once per row
 /// A bubble's row and what its body reads off it more than once or at a
 /// cost: whether it is a sticker, its reaction kinds, its words with the
-/// mentions marked, the forward's date in words.
+/// mentions marked and in their styled pieces, the forward's date in words.
 @MainActor
 @propertyWrapper
 struct ChatBubbleRow {
@@ -653,6 +653,8 @@ struct ChatBubbleRow {
         let isSticker: Bool
         let reactionKinds: [ChatReactionKind]
         let bodyText: AttributedString
+        /// The XEP-0393 tree in pieces (`MessageStyling`), nil where the row has none.
+        let styledBody: [StyledPiece]?
         let forwardWhen: String?
     }
 
@@ -670,6 +672,15 @@ struct ChatBubbleRow {
             bodyText: message.mentions.isEmpty
                 ? AttributedString(message.body)
                 : MentionText.attributed(message.body, mentions: message.mentions, tint: mentionTint),
+            styledBody: MessageStyling.blocks(of: message).map { blocks in
+                let words = message.isOutgoing ? SharedStyle.Colors.Chat.outboundAttr : SharedStyle.Colors.Chat.inboundAttr
+                return MessageStyling.pieces(
+                    blocks,
+                    mentions: MessageStyling.mentionWords(message.body, mentions: message.mentions),
+                    ink: StyledInk(marker: words.opacity(0.55), mention: mentionTint),
+                    lead: message.raw["me"].boolValue ? "/me " : ""
+                )
+            },
             forwardWhen: message.isForward && message.forwardDate > 0
                 ? Date(timeIntervalSince1970: TimeInterval(message.forwardDate)).formatted(date: .abbreviated, time: .shortened)
                 : nil

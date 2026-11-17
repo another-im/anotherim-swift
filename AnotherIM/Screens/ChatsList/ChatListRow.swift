@@ -659,7 +659,10 @@ enum ChatMessagePreview {
         if let card = ChatCardPreview.text(for: message) {
             return card
         }
-        let body = shownBody(message)
+        // The message's own words: a quote at its start goes (a reply's,
+        // or a client's "Quote"), and the ``` lines that frame a block in
+        // the bubble say nothing on one line (anotherim-js `messagePreview`).
+        let body = MessageStyling.withoutFences(MessageStyling.withoutQuote(shownBody(message)))
         if body.isEmpty, message.content?.type == .media {
             return attachmentPreview(message.attachments)
         }

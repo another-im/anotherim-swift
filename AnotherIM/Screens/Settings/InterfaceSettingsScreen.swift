@@ -4,6 +4,8 @@ import SwiftUI
 struct InterfaceSettingsScreen: View {
     @EnvironmentObject private var env: AppEnvironment
     @AppStorage("AppAppearance") private var appearance: AppAppearance = .system
+    /// XEP-0393 styling drawn in the bubbles (`MessageStyling`), on by default.
+    @AppStorage(MessageStyling.defaultsKey) private var messageStyling = true
 
     var body: some View {
         Form {
@@ -36,6 +38,15 @@ struct InterfaceSettingsScreen: View {
                 )
             } footer: {
                 Text(.preferencesInterfaceAutofocusFooter)
+            }
+
+            Section {
+                settingsToggleRow(
+                    icon: "textformat",
+                    title: String(localized: .preferencesInterfaceMessageStylingHeader),
+                    isOn: $messageStyling
+                )
+                .accessibilityIdentifier("settings.messageStyling")
             }
         }
         .background(SharedStyle.Colors.Background.light)

@@ -101,6 +101,9 @@ struct MainScreen: View {
             .environment(\.isWideWindow, isWide)
             .environment(\.chatSearchRequests, searchRequests)
             .environment(\.stepChat, isWide ? stepChat : nil)
+            .onChange(of: isWide && pane.isInfoOpen && pane.chat != nil, initial: true) { _, isOpen in
+                Self.fitMacWindow(toInfo: isOpen)
+            }
             // The drawer is for the chat it was opened over.
             .onChange(of: pane.chat.map(ObjectIdentifier.init)) {
                 if !infoFits { pane.closeInfo() }
@@ -211,6 +214,23 @@ extension MainScreen {
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(1))
             restrictions.minimumSize = least
+        }
+    }
+
+    static let infoWindowWidth = railWidth + listWidth + chatMinimumWidth + infoWidth + 3
+    private static var macWindowLeastWidth: CGFloat?
+
+    static func fitMacWindow(toInfo isOpen: Bool) {
+        guard ProcessInfo.processInfo.isMacCatalystApp,
+              let restrictions = UIApplication.shared.connectedScenes.lazy.compactMap({ ($0 as? UIWindowScene)?.sizeRestrictions }).first
+        else { return }
+        if isOpen {
+            guard restrictions.minimumSize.width < infoWindowWidth else { return }
+            macWindowLeastWidth = macWindowLeastWidth ?? restrictions.minimumSize.width
+            restrictions.minimumSize.width = infoWindowWidth
+        } else if let least = macWindowLeastWidth {
+            macWindowLeastWidth = nil
+            restrictions.minimumSize.width = least
         }
     }
 }

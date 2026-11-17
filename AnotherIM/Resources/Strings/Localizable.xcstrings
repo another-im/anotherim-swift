@@ -4178,16 +4178,6 @@
         }
       }
     },
-    "%@ : %lld" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@ : %2$lld"
-          }
-        }
-      }
-    },
     "%@ · %@" : {
       "localizations" : {
         "en" : {
@@ -8463,17 +8453,6 @@
         }
       }
     },
-    "ContactInfo.selfName" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Calls themselves %@"
-          }
-        }
-      }
-    },
     "ContactInfo.sharing.asked" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -9426,17 +9405,6 @@
         }
       }
     },
-    "Login.advanced" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Advanced"
-          }
-        }
-      }
-    },
     "Login.btn" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9580,17 +9548,6 @@
         }
       }
     },
-    "Login.label.websocketUrl" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "WebSocket URL"
-          }
-        }
-      }
-    },
     "Login.noAccount" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9620,17 +9577,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Let's go!"
-          }
-        }
-      }
-    },
-    "Login.websocketUrl.info" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Optional. Only when the server publishes no endpoint: wss://example.com/xmpp-websocket"
           }
         }
       }
@@ -12075,61 +12021,6 @@
         }
       }
     },
-    "Rooms.action.ban.hint" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "A ban keeps them out until it is lifted."
-          }
-        }
-      }
-    },
-    "Rooms.action.grantMembership" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Make a member"
-          }
-        }
-      }
-    },
-    "Rooms.action.grantVoice" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Allow to write"
-          }
-        }
-      }
-    },
-    "Rooms.action.kick" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Remove from the group…"
-          }
-        }
-      }
-    },
-    "Rooms.action.kick.hint" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "A removal only lasts until they come back in."
-          }
-        }
-      }
-    },
     "Rooms.action.makeAdmin" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -12174,17 +12065,6 @@
         }
       }
     },
-    "Rooms.action.revokeMembership" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Remove membership…"
-          }
-        }
-      }
-    },
     "Rooms.action.revokeMembership.hint" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -12203,17 +12083,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Remove moderator"
-          }
-        }
-      }
-    },
-    "Rooms.action.revokeVoice" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Make a reader"
           }
         }
       }
@@ -12769,50 +12638,6 @@
         }
       }
     },
-    "Rooms.edit" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Edit group"
-          }
-        }
-      }
-    },
-    "Rooms.edit.all" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "All server settings"
-          }
-        }
-      }
-    },
-    "Rooms.edit.allowInvites" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Members may invite"
-          }
-        }
-      }
-    },
-    "Rooms.edit.changeSubject" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Members may change the topic"
-          }
-        }
-      }
-    },
     "Rooms.edit.encryption.message" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -12835,28 +12660,6 @@
         }
       }
     },
-    "Rooms.edit.membersOnly" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Invited people only"
-          }
-        }
-      }
-    },
-    "Rooms.edit.moderated" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Only people with a voice may write"
-          }
-        }
-      }
-    },
     "Rooms.edit.passwordProtected" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -12868,17 +12671,6 @@
         }
       }
     },
-    "Rooms.edit.public" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Listed in the directory"
-          }
-        }
-      }
-    },
     "Rooms.edit.saved" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -12886,17 +12678,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Saved"
-          }
-        }
-      }
-    },
-    "Rooms.edit.whois" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Who sees addresses"
           }
         }
       }
@@ -13628,17 +13409,6 @@
         }
       }
     },
-    "Rooms.media" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Media, files and links"
-          }
-        }
-      }
-    },
     "Rooms.members.all" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -13661,17 +13431,6 @@
         }
       }
     },
-    "Rooms.members.found" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%lld found"
-          }
-        }
-      }
-    },
     "Rooms.members.title" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -13679,17 +13438,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Members"
-          }
-        }
-      }
-    },
-    "Rooms.members.you" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "You"
           }
         }
       }
@@ -14517,28 +14265,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Owners"
-          }
-        }
-      }
-    },
-    "Rooms.section.participants" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Members"
-          }
-        }
-      }
-    },
-    "Rooms.section.visitors" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Readers"
           }
         }
       }
@@ -16543,28 +16269,6 @@
         }
       }
     },
-    "Welcome.Btn.linkDevice" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Link this device"
-          }
-        }
-      }
-    },
-    "Welcome.Btn.loginJabber" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Log in with Jabber"
-          }
-        }
-      }
-    },
     "Welcome.Btn.register" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -16572,17 +16276,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Create an account"
-          }
-        }
-      }
-    },
-    "Welcome.Btn.sso" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Sign in via SSO"
           }
         }
       }

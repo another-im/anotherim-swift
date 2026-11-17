@@ -355,6 +355,7 @@ private extension ChatScreen {
                 onDeclineCall: {
                     viewModel.declineCall(message)
                 },
+                callBack: viewModel.callBack,
                 onShowHistory: {
                     Task { @MainActor in
                         await Task.yield()

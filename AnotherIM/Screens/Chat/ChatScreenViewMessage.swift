@@ -57,6 +57,8 @@ struct ChatScreenViewMessage: View {
     var onDeclineInvite: () -> Void = {}
     var onJoinCall: (Bool) -> Void = { _ in }
     var onDeclineCall: () -> Void = {}
+    /// A logged call's telephone: whether it is there and rings (ChatCallLogRow.swift).
+    var callBack: ChatCallBack = .none
     /// "Edit history": the earlier forms libtacky kept (`has_history`).
     var onShowHistory: () -> Void = {}
     /// Pin / Unpin for this account (ChatPins.swift); the row's config says which.
@@ -123,7 +125,7 @@ private extension ChatScreenViewMessage {
     var messageStack: some View {
         VStack(alignment: isOwn ? .trailing : .leading, spacing: 2) {
             if let call = message.call {
-                ChatCallLogView(call: call, date: message.date, isOwn: isOwn)
+                ChatCallLogRow(call: call, date: message.date, isRoom: isGroupChat, isSelecting: isSelecting, callBack: callBack)
             } else {
                 bubbleView
                 if isOwn && message.isFailed && !message.retracted {
@@ -584,8 +586,9 @@ private extension ChatScreenViewMessage {
         return SharedStyle.Colors.Elements.active
     }
 
+    /// A logged call's side is its direction: libtacky's `is_outgoing` is false on every one.
     var isOwn: Bool {
-        message.isOutgoing
+        message.call.map(\.outgoing) ?? message.isOutgoing
     }
 
     /// A sticker (XEP-0449), drawn without a bubble.

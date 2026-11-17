@@ -136,24 +136,21 @@ struct SharedPagePeer {
 
 extension View {
     /// A page's bar, wherever the page is: pushed, Back at its leading
-    /// edge; in a modal, the cross (Esc on a keyboard) that closes it from
-    /// any of its pages -- at the trailing edge as `<aim-sheet>` has it, at
-    /// the leading one for a full-height picker (`closeLeads`, sheet.ts's
-    /// `close-first`); at the root of the wide window's info panel, the
-    /// cross that shuts the panel. `search` puts a find field under the
-    /// title; `peer` is who the page is about, for the bar once the page
-    /// has scrolled.
+    /// edge; at the root of a modal, the cross that closes it in Back's
+    /// place (Esc on a keyboard: back a page, then closed); at the root of
+    /// the wide window's info panel, the cross that shuts the panel, at
+    /// the trailing edge. `search` puts a find field under the title;
+    /// `peer` is who the page is about, for the bar once the page has
+    /// scrolled.
     ///
-    /// In a modal it is the chat header's bar (the user, 2026-11-11: "use
-    /// same style as chat header"): the title at the leading edge between
-    /// the same discs, and on a phone's sheet, which has no status bar
-    /// over it, room for the grabber over the row. A page pushed among the
-    /// settings keeps its centred title, as the pages beside it have.
+    /// In a modal the title is centred, in the wide window too, and on a
+    /// phone's sheet, which has no status bar over it, there is room for
+    /// the grabber over the row. A page pushed among the settings keeps
+    /// its centred title, as the pages beside it have.
     func sharedPageBar<Trailing: View>(
         title: String,
         subtitle: String? = nil,
         search: SharedPageSearch? = nil,
-        closeLeads: Bool = false,
         peer: SharedPagePeer? = nil,
         @ViewBuilder trailing: @escaping () -> Trailing = { EmptyView() }
     ) -> some View {
@@ -161,7 +158,6 @@ extension View {
             title: title,
             subtitle: subtitle,
             search: search,
-            closeLeads: closeLeads,
             peer: peer,
             trailing: trailing
         ))
@@ -174,7 +170,6 @@ private struct SharedPageBar<Trailing: View>: ViewModifier {
     let title: String
     let subtitle: String?
     let search: SharedPageSearch?
-    let closeLeads: Bool
     let peer: SharedPagePeer?
     let trailing: () -> Trailing
     @State private var showsPeer = false
@@ -190,31 +185,32 @@ private struct SharedPageBar<Trailing: View>: ViewModifier {
                 }
             }
             .sharedTopBar(
-                leads: modal != nil,
+                leads: false,
+                centred: modal != nil,
                 onSheet: modal != nil && !isWideWindow,
                 leading: {
                     PageBackButton()
-                    if closeLeads {
+                    if modal != nil {
                         PageCloseButton()
                     }
                 },
                 identity: {
                     // One view for the bar's row, the two crossing in it.
-                    ZStack(alignment: .leading) {
+                    ZStack(alignment: modal != nil ? .center : .leading) {
                         if showsPeer, let peer {
                             ChatHeaderIdentityLabel(name: peer.name, line: peer.line) {
                                 peer.avatar
                             }
                             .transition(.opacity)
                         } else {
-                            SharedTopBarTitle(title: title, subtitle: subtitle, leads: modal != nil)
+                            SharedTopBarTitle(title: title, subtitle: subtitle, centred: modal != nil)
                                 .transition(.opacity)
                         }
                     }
                 },
                 trailing: {
                     trailing()
-                    if !closeLeads {
+                    if modal == nil {
                         PageCloseButton()
                     }
                 },
@@ -230,6 +226,7 @@ private struct SharedPageBar<Trailing: View>: ViewModifier {
 /// Back, on a pushed page; none at the root of a modal or of the info panel.
 private struct PageBackButton: View {
     @Environment(\.router) private var router
+    @Environment(\.sharedModal) private var modal
     @Environment(\.isInfoPanelRoot) private var isInfoPanelRoot
     @Environment(\.isModalRoot) private var isModalRoot
 
@@ -238,21 +235,25 @@ private struct PageBackButton: View {
             SharedTopBarButton(image: Image(systemName: "chevron.left")) {
                 router.dismissScreen()
             }
+            .keyboardShortcut(modal != nil ? .cancelAction : nil)
         }
     }
 }
 
-/// The cross: the modal's on each of its pages, the info panel's at its root.
+/// The cross: the modal's and the info panel's, at their roots.
 private struct PageCloseButton: View {
     @Environment(\.router) private var router
     @Environment(\.sharedModal) private var modal
     @Environment(\.isInfoPanelRoot) private var isInfoPanelRoot
+    @Environment(\.isModalRoot) private var isModalRoot
     @Environment(\.chatPane) private var chatPane
 
     var body: some View {
         if let modal {
-            button { modal.close(from: router) }
-                .keyboardShortcut(.cancelAction)
+            if isModalRoot {
+                button { modal.close(from: router) }
+                    .keyboardShortcut(.cancelAction)
+            }
         } else if isInfoPanelRoot {
             button { chatPane?.closeInfo() }
         }

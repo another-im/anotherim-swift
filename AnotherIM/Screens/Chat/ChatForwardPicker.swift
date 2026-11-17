@@ -160,8 +160,7 @@ struct ChatForwardPicker: View {
                     text: $query,
                     prompt: String(localized: .globalSearch),
                     focusesOnAppear: true
-                ),
-                closeLeads: true
+                )
             )
             // Words typed are not thrown away by a stray swipe (sheet.ts's `#typed`).
             .interactiveDismissDisabled(!comment.isEmpty)

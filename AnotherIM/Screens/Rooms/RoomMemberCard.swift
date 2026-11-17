@@ -1,3 +1,4 @@
+import SwiftfulRouting
 import SwiftUI
 import UIKit
 
@@ -9,8 +10,11 @@ import UIKit
 /// kick, a ban or a membership taken away is confirmed and may carry a reason.
 /// Report… is last: their real JID where the room shows it, else the card
 /// says why there is no one to report.
-struct OccupantSheet: View {
-    @Environment(\.dismiss) private var dismiss
+struct RoomMemberCard: View {
+    @Environment(\.router) private var router
+    @Environment(\.sharedModal) private var modal
+    @Environment(\.isModalRoot) private var isModalRoot
+    @Environment(\.chatPane) private var chatPane
     @EnvironmentObject private var env: AppEnvironment
     @ObservedObject var room: RoomViewModel
     /// The nick's colour in the header.
@@ -18,7 +22,6 @@ struct OccupantSheet: View {
     /// The occupant's nick; `""` for a member who is out (then `memberJID` names them).
     let nick: String
     var memberJID: String?
-    let onMessage: (BareJID) -> Void
     /// "@nick" into the chat's field; `nil` where the card was not opened from the chat.
     var onMention: ((String) -> Void)?
 
@@ -26,66 +29,79 @@ struct OccupantSheet: View {
     @State private var copied = false
     @State private var reportRequest: ReportRequest?
 
-    init(room: RoomViewModel, nick: String, memberJID: String? = nil, onMessage: @escaping (BareJID) -> Void, onMention: ((String) -> Void)? = nil) {
+    init(room: RoomViewModel, nick: String, memberJID: String? = nil, onMention: ((String) -> Void)? = nil) {
         self.room = room
         _authors = ObservedObject(wrappedValue: room.authors)
         self.nick = nick
         self.memberJID = memberJID
-        self.onMessage = onMessage
         self.onMention = onMention
     }
 
     var body: some View {
-        NavigationStack {
-            List {
-                if let row {
-                    let items = RoomPeople.menu(for: row, in: room.state, canMention: onMention != nil)
+        List {
+            if let row {
+                let items = RoomPeople.menu(for: row, in: room.state, canMention: onMention != nil)
+                Section {
+                    VStack(spacing: SharedStyle.Spacing.big) {
+                        header(row)
+                        tiles(items)
+                    }
+                    .listRowInsets(EdgeInsets())
+                }
+                .listRowBackground(Color.clear)
+
+                let actions = RoomPeople.actions(for: row, in: room.state)
+                if !actions.isEmpty {
                     Section {
-                        VStack(spacing: SharedStyle.Spacing.big) {
-                            header(row)
-                            tiles(items)
-                        }
-                        .listRowInsets(EdgeInsets())
-                    }
-                    .listRowBackground(Color.clear)
-
-                    let actions = RoomPeople.actions(for: row, in: room.state)
-                    if !actions.isEmpty {
-                        Section {
-                            ForEach(actions, id: \.self) { action in
-                                Button(action.title, systemImage: action.systemImage, role: action.isDestructive ? .destructive : nil) {
-                                    perform(action, on: row)
-                                }
-                                .foregroundStyle(action.isDestructive ? SharedStyle.Colors.Status.red : SharedStyle.Colors.Elements.active)
+                        ForEach(actions, id: \.self) { action in
+                            Button(action.title, systemImage: action.systemImage, role: action.isDestructive ? .destructive : nil) {
+                                perform(action, on: row)
                             }
+                            .foregroundStyle(action.isDestructive ? SharedStyle.Colors.Status.red : SharedStyle.Colors.Elements.active)
                         }
                     }
+                }
 
-                    if let report = ReportRequest.member(row, account: room.owner) {
-                        reportSection(report)
-                    }
-                } else {
-                    Text(String(localized: "Rooms.people.gone", defaultValue: "They are no longer in this group."))
-                        .font(SharedStyle.Fonts.body3)
-                        .foregroundStyle(SharedStyle.Colors.Text.sub)
-                        .listRowBackground(Color.clear)
+                if let report = ReportRequest.member(row, account: room.owner) {
+                    reportSection(report)
                 }
-            }
-            .listSectionSpacing(.compact)
-            .contentMargins(.top, SharedStyle.Spacing.halfBig, for: .scrollContent)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(String(localized: .globalOk)) { dismiss() }
-                }
+            } else {
+                Text(String(localized: "Rooms.people.gone", defaultValue: "They are no longer in this group."))
+                    .font(SharedStyle.Fonts.body3)
+                    .foregroundStyle(SharedStyle.Colors.Text.sub)
+                    .listRowBackground(Color.clear)
             }
         }
-        .presentationDetents([.medium, .large])
+        .listSectionSpacing(.compact)
+        .contentMargins(.top, SharedStyle.Spacing.halfBig, for: .scrollContent)
+        .background(SharedStyle.Colors.Background.light)
+        .sharedPageBar(title: String(localized: "Rooms.member.title", defaultValue: "Member"))
         .occupantActionConfirmation($pending, room: room) { action in
-            if action == .kick || action == .ban { dismiss() }
+            if action == .kick || action == .ban { leave() }
         }
         // The toast is the chat's: the card goes so it is seen.
-        .reportSheet($reportRequest) { _ in dismiss() }
+        .reportSheet($reportRequest) { _ in leave() }
+    }
+
+    private func leave() {
+        if isModalRoot, let modal {
+            modal.close(from: router)
+        } else {
+            router.dismissScreen()
+        }
+    }
+
+    private func openChat(_ jid: BareJID) {
+        router.leaveModal(modal) { [env, room, chatPane] router in
+            router.showChat(in: chatPane, ChatViewModel(appEnv: env, owner: room.owner, peer: jid))
+        }
+    }
+
+    private func mention(_ nick: String) {
+        router.leaveModal(modal) { [onMention] router in
+            onMention?(nick)
+            if modal == nil { router.dismissScreen() }
+        }
     }
 
     /// Report…, or, where the room hides their address, why it is not offered.
@@ -198,10 +214,10 @@ struct OccupantSheet: View {
     private func select(_ item: RoomPeople.Item) {
         switch item {
         case .message(let jid):
-            if let peer = try? BareJID(jid) { onMessage(peer) }
+            if let peer = try? BareJID(jid) { openChat(peer) }
 
         case .mention(let nick):
-            onMention?(nick)
+            mention(nick)
 
         case .action:
             break
@@ -226,5 +242,23 @@ private extension RoomPeople.Item {
     var isCopy: Bool {
         if case .copyAddress = self { return true }
         return false
+    }
+}
+
+extension AnyRouter {
+    /// A member's card: the next page of the modal or of the stack the list is in.
+    @MainActor
+    func showMemberCard(_ row: RoomPresentation.MemberRow, room: RoomViewModel, in modal: SharedModal?, onMention: ((String) -> Void)?) {
+        let nick = row.occupant != nil ? row.nick : ""
+        let jid = row.member?.jid
+        if let modal {
+            showModal(in: modal) {
+                RoomMemberCard(room: room, nick: nick, memberJID: jid, onMention: onMention)
+            }
+        } else {
+            showScreen(.push) { _ in
+                RoomMemberCard(room: room, nick: nick, memberJID: jid, onMention: onMention)
+            }
+        }
     }
 }

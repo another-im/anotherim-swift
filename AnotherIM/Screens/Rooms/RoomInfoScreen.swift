@@ -370,7 +370,9 @@ private extension RoomInfoScreen {
         let rows = room.memberRows
         return Section {
             ForEach(rows.prefix(5)) { row in
-                Button(action: showMembers) {
+                Button {
+                    router.showMemberCard(row, room: room, in: modal, onMention: onMention)
+                } label: {
                     RoomMemberRowView(row: row, room: room, avatars: env.avatars)
                         .equatable()
                 }

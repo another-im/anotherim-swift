@@ -39,11 +39,6 @@ struct ChatScreen: View {
     @State private var historyMessage: TackyMessage?
     @State private var moderatingMessage: TackyMessage?
     @State private var moderationReason = ""
-    @State private var openOccupant: OccupantReference?
-    /// The private chat the occupant's sheet asked for, opened once the
-    /// sheet is down: pushed while it was still going, the push was lost
-    /// or landed under it (the members page does the same).
-    @State private var privateChatAfterSheet: BareJID?
     @State private var rejoinPrompt: RoomJoinError?
     /// Report…'s sheet, from the menu, a message or the gate (ReportSheet.swift).
     @State private var reportRequest: ReportRequest?
@@ -203,21 +198,6 @@ private extension ChatScreen {
                     })
                 }
             }
-            .sheet(item: $openOccupant, onDismiss: {
-                guard let jid = privateChatAfterSheet else { return }
-                privateChatAfterSheet = nil
-                openPrivateChat(jid)
-            }, content: { reference in
-                if let room = viewModel.room {
-                    OccupantSheet(room: room, nick: reference.nick, onMessage: { jid in
-                        privateChatAfterSheet = jid
-                        openOccupant = nil
-                    }, onMention: { nick in
-                        openOccupant = nil
-                        mention(nick)
-                    })
-                }
-            })
             .reportSheet($reportRequest)
             .alert(
                 rejoinPrompt == .passwordRequired
@@ -347,7 +327,7 @@ private extension ChatScreen {
                 },
                 onOpenAuthor: {
                     guard viewModel.isGroupChat, !message.nick.isEmpty else { return }
-                    openOccupant = OccupantReference(nick: message.nick)
+                    showMemberCard(message.nick)
                 },
                 onAcceptInvite: {
                     viewModel.acceptInvite(message)
@@ -1140,6 +1120,13 @@ private extension ChatScreen {
         }
     }
 
+    func showMemberCard(_ nick: String) {
+        guard let room = viewModel.room else { return }
+        router.showModal {
+            RoomMemberCard(room: room, nick: nick, onMention: { mention($0) })
+        }
+    }
+
     /// A 1:1 chat with an occupant whose real JID the room shows.
     func openPrivateChat(_ jid: BareJID) {
         router.showScreen(.push) { _ in
@@ -1265,10 +1252,4 @@ private extension ChatScreen {
             }
         }
     }
-}
-
-/// The occupant a sheet is about.
-struct OccupantReference: Identifiable, Equatable {
-    let nick: String
-    var id: String { nick }
 }

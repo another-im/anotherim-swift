@@ -24,11 +24,6 @@ struct RoomMembersScreen: View {
 
     @StateObject private var blocking: BlockingStore
     @State private var query = ""
-    @State private var selected: RoomPresentation.MemberRow?
-    /// What the card asked for, done once it is down: a chat shown in the
-    /// wide window's pane replaces the stack the card stands on, and doing
-    /// it while the card went wedged the presentation.
-    @State private var afterCard: AfterCard?
     @State private var pending: PendingOccupantAction?
     @State private var showsInvite = false
     @State private var inviteFailures: [String: String] = [:]
@@ -96,23 +91,6 @@ struct RoomMembersScreen: View {
             await blocking.load(account: room.owner)
         }
         .onDisappear { room.stop() }
-        .sheet(item: $selected, onDismiss: cardDismissed) { row in
-            OccupantSheet(
-                room: room,
-                nick: row.occupant != nil ? row.nick : "",
-                memberJID: row.member?.jid,
-                onMessage: { jid in
-                    afterCard = .message(jid)
-                    selected = nil
-                },
-                onMention: onMention.map { _ in
-                    { nick in
-                        afterCard = .mention(nick)
-                        selected = nil
-                    }
-                }
-            )
-        }
         .sheet(isPresented: $showsInvite) {
             ContactPickerSheet(
                 owner: room.owner,
@@ -170,24 +148,11 @@ struct RoomMembersScreen: View {
         RoomMemberListRow(
             member: RoomMemberRowView(row: row, room: room, avatars: env.avatars, isIgnored: isIgnored),
             items: RoomPeople.menu(for: row, in: room.state, canMention: onMention != nil),
-            onOpen: { selected = row },
+            onOpen: { router.showMemberCard(row, room: room, in: modal, onMention: onMention) },
             onSelect: { select($0, on: row) }
         )
         .equatable()
         .listRowInsets(EdgeInsets(top: SharedStyle.Spacing.medium, leading: SharedStyle.Padding.default, bottom: SharedStyle.Spacing.medium, trailing: SharedStyle.Padding.small))
-    }
-
-    /// The card is down: what it asked for now.
-    private func cardDismissed() {
-        guard let next = afterCard else { return }
-        afterCard = nil
-        switch next {
-        case .message(let jid):
-            openChat(jid)
-
-        case .mention(let nick):
-            mention(nick)
-        }
     }
 
     private func select(_ item: RoomPeople.Item, on row: RoomPresentation.MemberRow) {
@@ -226,12 +191,6 @@ struct RoomMembersScreen: View {
             if modal == nil { router.dismissScreen() }
         }
     }
-}
-
-/// What the member card asked for, done once it is down.
-private enum AfterCard {
-    case message(BareJID)
-    case mention(String)
 }
 
 /// A row of the members page: the member, a tap for their card, the "…"

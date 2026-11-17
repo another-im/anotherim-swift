@@ -131,11 +131,7 @@ struct ChatScreen: View {
         }
         .onChange(of: viewModel.scrollRequest) { _, request in
             guard let request else { return }
-            scrollCommand = .scrollToItem(
-                id: ChatScreenItem.messageID(request.timestamp),
-                position: .center,
-                animated: true
-            )
+            scrollCommand = .scrollToItem(id: request.id, position: request.position, animated: request.animated)
             scrollCommandToken &+= 1
         }
         .onChange(of: viewModel.lastError) { _, error in

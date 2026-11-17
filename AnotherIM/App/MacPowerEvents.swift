@@ -56,3 +56,14 @@ final class MacPowerEvents {
         return object?.value(forKey: member) as? NotificationCenter
     }
 }
+
+/// Where the Mac stands for `AppEnvironment`'s lifecycle: locked, asleep,
+/// the app's window hidden.
+struct MacPowerState {
+    var screenLocked = false
+    var asleep = false
+    var windowHidden = false
+
+    /// Awake and unlocked: the person can be at the app.
+    var isAtTheMac: Bool { !screenLocked && !asleep }
+}

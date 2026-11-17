@@ -15766,6 +15766,50 @@
         }
       }
     },
+    "Settings.General.muteAll" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mute all chats"
+          }
+        }
+      }
+    },
+    "Settings.General.muteAll.off" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Off"
+          }
+        }
+      }
+    },
+    "Settings.General.muteAll.until" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Until %@"
+          }
+        }
+      }
+    },
+    "Settings.General.unmuteAll" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unmute all chats"
+          }
+        }
+      }
+    },
     "Settings.General.privacy" : {
       "extractionState" : "manual",
       "localizations" : {

@@ -165,4 +165,41 @@ final class MuteTests: XCTestCase {
         XCTAssertEqual(decoded, mirror)
         XCTAssertTrue(decoded.isMuted(account: "ann@example.org", jid: "reed@example.org", at: now))
     }
+
+    // MARK: - Mute all (Settings → General)
+
+    func testMuteAllForAWhileHoldsUntilItEnds() {
+        var mirror = AppMuteMirror()
+        XCTAssertFalse(mirror.isAllMuted(at: now))
+        mirror.setAll(seconds: 3600, on: true, now: now)
+        XCTAssertTrue(mirror.isAllMuted(at: now))
+        XCTAssertTrue(mirror.isAllMuted(at: now.addingTimeInterval(3599)))
+        XCTAssertFalse(mirror.isAllMuted(at: now.addingTimeInterval(3600)))
+        XCTAssertEqual(mirror.allMutedUntil, now.addingTimeInterval(3600))
+        // The chats' own mutes are not touched.
+        XCTAssertTrue(mirror.accounts.isEmpty)
+    }
+
+    func testMuteAllForeverAndOff() {
+        var mirror = AppMuteMirror()
+        mirror.set(account: "ann@example.org", jid: "reed@example.org", until: "never")
+        mirror.setAll(seconds: nil, on: true, now: now)
+        XCTAssertEqual(mirror.all, "never")
+        XCTAssertTrue(mirror.isAllMuted(at: now.addingTimeInterval(1_000_000_000)))
+        XCTAssertNil(mirror.allMutedUntil)
+
+        mirror.setAll(seconds: nil, on: false, now: now)
+        XCTAssertNil(mirror.all)
+        XCTAssertFalse(mirror.isAllMuted(at: now))
+        // A chat muted on its own stays muted.
+        XCTAssertTrue(mirror.isMuted(account: "ann@example.org", jid: "reed@example.org", at: now))
+    }
+
+    func testAMirrorWrittenBeforeMuteAllLoadsWithItOff() throws {
+        let old = #"{"accounts":{"ann@example.org":{"reed@example.org":"never"}}}"#
+        let mirror = try JSONDecoder().decode(AppMuteMirror.self, from: Data(old.utf8))
+        XCTAssertNil(mirror.all)
+        XCTAssertFalse(mirror.isAllMuted(at: now))
+        XCTAssertTrue(mirror.isMuted(account: "ann@example.org", jid: "reed@example.org", at: now))
+    }
 }

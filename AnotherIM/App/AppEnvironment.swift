@@ -110,6 +110,14 @@ final class AppEnvironment: ObservableObject {
     /// gives the app to make it.
     private var awayCloseTask: Task<Void, Never>?
     private var awayBackgroundTask: UIBackgroundTaskIdentifier = .invalid
+    /// The Mac's sleep, wake and screen lock (`MacPowerEvents`), handled one
+    /// after another in the order they came, and where they stand: a lock
+    /// and a sleep usually come together, and a wake before the unlock
+    /// brings the connection back but not the messages.
+    private var macPowerEvents: MacPowerEvents?
+    private var macPowerQueue: Task<Void, Never>?
+    private var macScreenLocked = false
+    private var macAsleep = false
 
     private init(
         rootState: RootState,
@@ -182,6 +190,13 @@ final class AppEnvironment: ObservableObject {
         ) { [weak self] _ in
             Task { @MainActor [weak self] in await self?.closeMainWhileAway() }
         }
+        // The Mac's sleep, wake and screen lock, which its scene phase does
+        // not show (`handleMacPowerEvent`).
+        #if targetEnvironment(macCatalyst)
+        macPowerEvents = MacPowerEvents { [weak self] event in
+            Task { @MainActor [weak self] in self?.enqueueMacPowerEvent(event) }
+        }
+        #endif
     }
 
     static func makeDefault() -> AppEnvironment {
@@ -1790,41 +1805,134 @@ extension AppEnvironment {
     func handleScenePhase(_ phase: ScenePhase) async {
         switch phase {
         case .active:
-            isForeground = true
-            calls?.setForeground(true)
-            await autolockIfAway()
-            AppSwitcherCover.hide()
-            await reopenAfterAway()
-            await bootstrap()
-            await relockAfterBackgroundWake()
-            if let runtime, isStoreOpen {
-                await runtime.resumeAccounts()
-                await runtime.setApplicationActive(true)
-                await IdleReport.shared.cameBack(self)
-            }
+            // On the Mac a window can come forward while the screen is
+            // locked or the machine asleep; the unlock or the wake brings
+            // the app back then.
+            guard !macScreenLocked, !macAsleep else { return }
+            await cameBack()
 
         case .background:
-            isForeground = false
-            calls?.setForeground(false)
-            if pinGatePassed { backgroundedAt = .now }
-            scheduleAwayClose()
-            await relockAfterBackgroundWake()
+            #if targetEnvironment(macCatalyst)
+            // A Mac window minimised or hidden: off screen, but the person
+            // is at the Mac and the app goes on, connected and with its
+            // messages open. Only the server hears it is not on screen
+            // (XEP-0352); the sleep and the lock are the Mac's away.
             if let runtime, isStoreOpen {
                 await runtime.setApplicationActive(false)
-                // While away our presence says since when (XEP-0319), sent
-                // ahead of the suspend.
-                await IdleReport.shared.wentAway(self, at: .now)
-                let activeAccount = calls?.activeAccount
-                if calls?.hasLiveCall != true || activeAccount != nil {
-                    await runtime.suspendAccounts(excluding: activeAccount)
-                }
             }
+            #else
+            await wentAway(closingMessages: .afterDelay, suspending: true)
+            #endif
 
         case .inactive:
             break
 
         @unknown default:
             break
+        }
+    }
+
+    /// In use again: the app in front, the Mac awake and unlocked. The
+    /// auto-lock is checked, the messages closed while away open again, the
+    /// accounts resume and the idle stamp is cleared.
+    private func cameBack() async {
+        isForeground = true
+        calls?.setForeground(true)
+        await autolockIfAway()
+        AppSwitcherCover.hide()
+        await reopenAfterAway()
+        await bootstrap()
+        await relockAfterBackgroundWake()
+        if let runtime, isStoreOpen {
+            await runtime.resumeAccounts()
+            await runtime.setApplicationActive(true)
+            await IdleReport.shared.cameBack(self)
+        }
+    }
+
+    enum AwayClose {
+        /// After `awayCloseDelay`, inside the time iOS gives the app.
+        case afterDelay
+        /// At once, as the phone's lock does.
+        case now
+    }
+
+    /// The person left: the app went to the background, or the Mac locked
+    /// or is going to sleep. The auto-lock starts counting (from the first
+    /// of a lock and a sleep), the server hears we are not on screen and
+    /// since when we are idle, the messages close, and with `suspending` the
+    /// sockets drop (a live call's account stays).
+    private func wentAway(closingMessages close: AwayClose, suspending: Bool) async {
+        isForeground = false
+        calls?.setForeground(false)
+        if pinGatePassed, backgroundedAt == nil { backgroundedAt = .now }
+        if close == .afterDelay { scheduleAwayClose() }
+        await relockAfterBackgroundWake()
+        if let runtime, isStoreOpen {
+            await runtime.setApplicationActive(false)
+            // While away our presence says since when (XEP-0319), sent
+            // ahead of the suspend.
+            await IdleReport.shared.wentAway(self, at: .now)
+            if suspending { await suspendAccountsWhileAway() }
+        }
+        if close == .now { await closeMainWhileAway() }
+    }
+
+    private func suspendAccountsWhileAway() async {
+        guard let runtime, isStoreOpen else { return }
+        let activeAccount = calls?.activeAccount
+        if calls?.hasLiveCall != true || activeAccount != nil {
+            await runtime.suspendAccounts(excluding: activeAccount)
+        }
+    }
+
+    // MARK: The Mac's sleep, wake and screen lock
+
+    private func enqueueMacPowerEvent(_ event: MacPowerEvents.Event) {
+        let previous = macPowerQueue
+        macPowerQueue = Task { [weak self] in
+            await previous?.value
+            await self?.handleMacPowerEvent(event)
+        }
+    }
+
+    /// What the scene phase is on iPhone, for a Mac whose window stays
+    /// `active` through a sleep. The lock is the phone's lock: the messages
+    /// close and we go idle, the connection stays up. The sleep drops the
+    /// sockets cleanly, so the server keeps the sessions and pushes at once
+    /// instead of after its timeout. The wake resumes them and has them
+    /// probed; the messages wait for the unlock if the screen is locked.
+    private func handleMacPowerEvent(_ event: MacPowerEvents.Event) async {
+        logger.log("[power]", .trace, "mac power event", ["event": "\(event)"])
+        switch event {
+        case .screenLocked:
+            guard !macScreenLocked else { return }
+            macScreenLocked = true
+            if !macAsleep { await wentAway(closingMessages: .now, suspending: false) }
+
+        case .willSleep:
+            guard !macAsleep else { return }
+            macAsleep = true
+            if macScreenLocked {
+                await suspendAccountsWhileAway()
+            } else {
+                await wentAway(closingMessages: .now, suspending: true)
+            }
+
+        case .didWake:
+            guard macAsleep else { return }
+            macAsleep = false
+            if macScreenLocked {
+                if let runtime, isStoreOpen { await runtime.resumeAccounts() }
+            } else {
+                await cameBack()
+            }
+            if let runtime, isStoreOpen { await runtime.networkChanged() }
+
+        case .screenUnlocked:
+            guard macScreenLocked else { return }
+            macScreenLocked = false
+            if !macAsleep { await cameBack() }
         }
     }
 

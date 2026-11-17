@@ -1005,7 +1005,7 @@ extension AppEnvironment {
         do {
             let runtime = try xmppRuntime()
             guard accounts.isEmpty else {
-                return String(localized: "Restore.error.hasAccounts", defaultValue: "A backup is restored onto a fresh install only, and this one has accounts.")
+                return String(localized: "Restore.error.hasAccounts", defaultValue: "Backups restore only onto a fresh install, and this one has accounts")
             }
             _ = try await runtime.api.storageInspectBackup(path: copy.path)
             // The person first, as at the setup: nothing is written if the

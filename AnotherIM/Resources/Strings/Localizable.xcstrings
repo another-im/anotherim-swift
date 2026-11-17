@@ -349,7 +349,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Keep it somewhere safe: it leaves this device only through Share, and is removed from here when this sheet closes."
+            "value" : "Share it now: it’s removed from here when this sheet closes"
           }
         }
       }
@@ -360,7 +360,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "No account is in it."
+            "value" : "No accounts in it"
           }
         }
       }
@@ -382,7 +382,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "What to write"
+            "value" : "Format"
           }
         }
       }
@@ -426,7 +426,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "The two do not match yet."
+            "value" : "They don’t match yet"
           }
         }
       }
@@ -459,7 +459,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Your accounts and messages as a portable XMPP document (XEP-0227) that other XMPP software can import. It is not encrypted: anyone who gets the file can read everything in it, including your passwords unless they are left out."
+            "value" : "XEP-0227. Not encrypted: anyone with the file can read it, passwords included"
           }
         }
       }
@@ -470,7 +470,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Your accounts and messages on this device, in one encrypted file. It opens only with the passphrase set here, on this device or another; there is no way to recover it if the passphrase is lost."
+            "value" : "Opens only with this passphrase. Lose it and the backup is gone"
           }
         }
       }
@@ -2165,7 +2165,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "A backup made by this application on another device (.aimbak) and the passphrase it was sealed with, or a portable XMPP document (.xml, XEP-0227) from this or other software and a passphrase to lock this device's storage with."
+            "value" : "An encrypted backup (.aimbak) with its passphrase, or an XMPP document (.xml, XEP-0227) with a new passphrase for this device"
           }
         }
       }
@@ -2187,7 +2187,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "A backup is restored onto a fresh install only, and this one has accounts."
+            "value" : "Backups restore only onto a fresh install, and this one has accounts"
           }
         }
       }
@@ -2220,7 +2220,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Choose the backup file first."
+            "value" : "Choose the backup file first"
           }
         }
       }
@@ -2231,7 +2231,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "A passphrase is needed: the one the backup was sealed with, or one to lock this device with."
+            "value" : "Enter the backup’s passphrase, or a new one for this device"
           }
         }
       }

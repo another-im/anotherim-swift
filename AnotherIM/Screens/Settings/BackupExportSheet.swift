@@ -203,7 +203,7 @@ private extension BackupExportSheet {
                 .labelsHidden()
                 .disabled(model.busy)
             } header: {
-                Text(String(localized: "Backup.format", defaultValue: "What to write"))
+                Text(String(localized: "Backup.format", defaultValue: "Format"))
             } footer: {
                 Text(model.isPlain ? Self.plainCaption : Self.sealedCaption)
             }
@@ -228,7 +228,7 @@ private extension BackupExportSheet {
                     .textContentType(.newPassword)
                 } footer: {
                     if model.mismatch {
-                        Text(String(localized: "Backup.passphrase.mismatch", defaultValue: "The two do not match yet."))
+                        Text(String(localized: "Backup.passphrase.mismatch", defaultValue: "They don’t match yet"))
                             .foregroundStyle(SharedStyle.Colors.Status.red)
                     }
                 }
@@ -267,13 +267,13 @@ private extension BackupExportSheet {
             } footer: {
                 Text(String(
                     localized: "Backup.done.footer",
-                    defaultValue: "Keep it somewhere safe: it leaves this device only through Share, and is removed from here when this sheet closes."
+                    defaultValue: "Share it now: it’s removed from here when this sheet closes"
                 ))
             }
 
             Section {
                 if result.accounts.isEmpty {
-                    Text(String(localized: "Backup.done.noAccounts", defaultValue: "No account is in it."))
+                    Text(String(localized: "Backup.done.noAccounts", defaultValue: "No accounts in it"))
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                 } else {
                     ForEach(result.accounts, id: \.self) { account in
@@ -296,19 +296,12 @@ private extension BackupExportSheet {
 
     static let sealedCaption = String(
         localized: "Backup.sealed.caption",
-        defaultValue: """
-        Your accounts and messages on this device, in one encrypted file. It opens only with the passphrase set \
-        here, on this device or another; there is no way to recover it if the passphrase is lost.
-        """
+        defaultValue: "Opens only with this passphrase. Lose it and the backup is gone"
     )
 
     static let plainCaption = String(
         localized: "Backup.plain.caption",
-        defaultValue: """
-        Your accounts and messages as a portable XMPP document (XEP-0227) that other XMPP software can import. \
-        It is not encrypted: anyone who gets the file can read everything in it, including your passwords unless \
-        they are left out.
-        """
+        defaultValue: "XEP-0227. Not encrypted: anyone with the file can read it, passwords included"
     )
 }
 

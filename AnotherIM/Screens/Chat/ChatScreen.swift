@@ -69,7 +69,7 @@ struct ChatScreen: View {
             contentInsets: .init(
                 top: SharedStyle.TopBar.barHeight + securityStatusHeight,
                 left: 0,
-                bottom: inputHeight,
+                bottom: inputHeight + SharedStyle.Composer.gapAbove,
                 right: 0
             ),
             scrollCommand: scrollCommand,

@@ -89,7 +89,7 @@ extension PrivacySettingsScreen {
         This deletes from this device, for every account: earlier versions of edited messages; what retracted \
         messages said, and their downloaded files; the cleared (archived) history of chats. From then on an edit \
         overwrites the message, a retraction wipes it, and clearing a chat deletes its history. This cannot be undone. \
-        Type “Yes, I understand” to go on.
+        Type “Yes, I understand” to go on
         """
     )
 
@@ -107,13 +107,13 @@ extension PrivacySettingsScreen {
     static func relayOnlySubtitle(_ cover: RelayAvailability.Cover) -> String {
         switch cover {
         case .none:
-            String(localized: "Privacy.relayOnly.noRelay", defaultValue: "Your server has no relay for calls.")
+            String(localized: "Privacy.relayOnly.noRelay", defaultValue: "Your server has no relay")
 
         case .some:
-            String(localized: "Privacy.relayOnly.someRelay", defaultValue: "Calls fail on accounts whose server has no relay.")
+            String(localized: "Privacy.relayOnly.someRelay", defaultValue: "Calls fail on accounts whose server has no relay")
 
         case .all, .unknown:
-            String(localized: "Privacy.relayOnly.subtitle", defaultValue: "Calls and direct files go through your server.")
+            String(localized: "Privacy.relayOnly.subtitle", defaultValue: "Uses a relay")
         }
     }
 }
@@ -133,19 +133,13 @@ private extension PrivacySettingsScreen {
                 isOn: typingStatusBinding
             )
 
-            subtitledToggleRow(
+            settingsToggleRow(
                 icon: "clock",
                 title: String(localized: "Privacy.lastActive", defaultValue: "Share when I was last active"),
-                subtitle: String(
-                    localized: "Privacy.lastActive.subtitle",
-                    defaultValue: "Contacts see how long ago you last used another.im. You see theirs either way."
-                ),
                 isOn: switchBinding(.shareLastActive)
             )
         } header: {
             Text(.privacyMessagingHeader)
-        } footer: {
-            Text(.privacyMessagingFooter)
         }
     }
 
@@ -168,17 +162,12 @@ private extension PrivacySettingsScreen {
                 title: String(localized: "Privacy.contactsFirst", defaultValue: "Ask to be a contact before messaging"),
                 subtitle: String(
                     localized: "Privacy.contactsFirst.subtitle",
-                    defaultValue: """
-                    A chat with someone who has not accepted you shows a contact request instead of a message box. \
-                    Servers that refuse messages from strangers make this the only way anyway.
-                    """
+                    defaultValue: "Some servers refuse strangers’ messages anyway"
                 ),
                 isOn: switchBinding(.contactsFirst)
             )
         } header: {
             Text(.privacyIncomingHeader)
-        } footer: {
-            Text(.privacyIncomingFooter)
         }
     }
 
@@ -186,27 +175,27 @@ private extension PrivacySettingsScreen {
     /// leaves this device about a link or a file.
     var linksSection: some View {
         Section {
-            subtitledToggleRow(
+            settingsToggleRow(
                 icon: "link",
                 title: String(localized: "Privacy.linkPreviews", defaultValue: "Link previews"),
-                subtitle: linkPreviewsSubtitle,
                 isOn: switchBinding(.linkPreviews)
             )
 
-            subtitledToggleRow(
+            settingsToggleRow(
                 icon: "doc.badge.ellipsis",
                 title: String(localized: "Privacy.legacyFileMetadata", defaultValue: "Keep metadata for legacy clients"),
-                subtitle: String(
-                    localized: "Privacy.legacyFileMetadata.subtitle",
-                    defaultValue: """
-                    For devices with only the old OMEMO, file names, sizes and types are sent unencrypted, and \
-                    servers may read them. Off: files arrive unnamed on those devices.
-                    """
-                ),
                 isOn: switchBinding(.legacyFileMetadata)
             )
         } header: {
             Text(String(localized: "Privacy.links.header", defaultValue: "Links and files"))
+        } footer: {
+            Text(String(
+                localized: "Privacy.links.footer",
+                defaultValue: """
+                With previews on, sites you link to can see your IP address. With metadata on, servers can see file \
+                names, sizes and types
+                """
+            ))
         }
     }
 
@@ -231,29 +220,6 @@ private extension PrivacySettingsScreen {
         }
     }
 
-    /// The web's words, unless the switch is on in libtacky's default
-    /// `sender`: previews are shown and none is fetched, so they would
-    /// claim a disclosure that does not happen.
-    var linkPreviewsSubtitle: String {
-        if env.privacySettings.isOn(.linkPreviews), !env.privacySettings.linkPreviewsSent {
-            return String(
-                localized: "Privacy.linkPreviews.subtitle.received",
-                defaultValue: """
-                On, the previews a sender attached are shown; a link you send gets none, so this device opens no \
-                page. Turned off and on again, yours get one too: this device opens the page, and the site sees \
-                your address.
-                """
-            )
-        }
-        return String(
-            localized: "Privacy.linkPreviews.subtitle",
-            defaultValue: """
-            On, previews are shown and a link you send gets one: this device opens its page, so the site \
-            sees your address; never in secret chats.
-            """
-        )
-    }
-
     /// Kept history: this device's earlier versions (`preserve_history`),
     /// and the server's archive (XEP-0441), the latter only while an online
     /// account's server lets it be set.
@@ -264,38 +230,27 @@ private extension PrivacySettingsScreen {
                 title: String(localized: "Privacy.preserveHistory", defaultValue: "Preserve complete history"),
                 subtitle: String(
                     localized: "Privacy.preserveHistory.subtitle",
-                    defaultValue: """
-                    Keeps every earlier version of a message on this device: the text before each edit, and what a \
-                    retracted message said. The sender is not told. Off: only the latest version is kept.
-                    """
+                    defaultValue: "When on, edited and retracted messages are kept on this device. The sender is not told"
                 ),
                 isOn: preserveHistoryBinding
             )
 
             if !serverHistory.accounts.isEmpty {
-                subtitledToggleRow(
-                    icon: "server.rack",
-                    title: String(localized: "Privacy.serverHistory", defaultValue: "Keep history on the server"),
-                    subtitle: serverHistory.accounts.count > 1
-                        ? String(
-                            localized: "Privacy.serverHistory.subtitle.many",
-                            defaultValue: """
-                            Your servers keep your messages so your other devices and a new sign-in can catch up. \
-                            Off: they cannot catch up on messages they missed. For every account.
-                            """
-                        )
-                        : String(
-                            localized: "Privacy.serverHistory.subtitle",
-                            defaultValue: """
-                            Your server keeps your messages so your other devices and a new sign-in can catch up. \
-                            Off: they cannot catch up on messages they missed.
-                            """
-                        ),
-                    isOn: Binding(
-                        get: { serverHistory.keeps },
-                        set: { on in Task { await serverHistory.setKeep(on) } }
-                    )
+                let title = String(localized: "Privacy.serverHistory", defaultValue: "Keep history on the server")
+                let keeps = Binding(
+                    get: { serverHistory.keeps },
+                    set: { on in Task { await serverHistory.setKeep(on) } }
                 )
+                if serverHistory.accounts.count > 1 {
+                    subtitledToggleRow(
+                        icon: "server.rack",
+                        title: title,
+                        subtitle: String(localized: "Privacy.serverHistory.subtitle.many", defaultValue: "For every account"),
+                        isOn: keeps
+                    )
+                } else {
+                    settingsToggleRow(icon: "server.rack", title: title, isOn: keeps)
+                }
             }
         } header: {
             Text(String(localized: "Privacy.history.header", defaultValue: "History"))

@@ -447,6 +447,7 @@ extension SharedStyle {
         static let fieldPadding: CGFloat = isMac ? 5 : 8
         /// Round a button's glyph.
         static let buttonPadding: CGFloat = isMac ? 5 : 8
+        static let glyphSide: CGFloat = isMac ? 20 : 24
     }
 }
 

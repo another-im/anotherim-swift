@@ -33,7 +33,11 @@ struct VoiceRecordButton: View {
             .font(SharedStyle.Fonts.icon)
             .foregroundStyle(foreground)
             .symbolRenderingMode(.monochrome)
-            .padding(SharedStyle.Padding.small)
+            .frame(
+                width: SharedStyle.Fonts.element(SharedStyle.Composer.glyphSide),
+                height: SharedStyle.Fonts.element(SharedStyle.Composer.glyphSide)
+            )
+            .padding(SharedStyle.Composer.buttonPadding)
             .background(
                 recorder.isRecording ? SharedStyle.Colors.Status.red : Color.clear,
                 in: RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.medium)

@@ -1831,7 +1831,7 @@ enum TackyTypes {
         var links: [String]?
         /// Since 1.0.0-beta2. XEP-0245: true when the shown text (a text row's body, a media row's caption) begins with `/me ` -- the space included, so `/me` alone or `/me` and a newline is plain text -- in a 1:1 chat, a room PM or a groupchat; a correction is judged by its new body. The row is a third-person action: the host draws the sender's name (the nick in a room) in the place of `/me`, then the text after `/me `, which is what `styled` is parsed from on such a row; the body keeps the command as sent. Absent otherwise. `message send` sends a body beginning `/me ` as it is.
         var me: Bool?
-        /// Since 1.0.0-beta2. On a chat list entry's `last_message` that is a `me` row only: the line a preview shows, `* <name> <rest>`, the name the author module gives the sender (as notify <Notify>'s body reads).
+        /// Since 1.0.0-beta2. On a chat list entry's `last_message` that is a `me` row only: the line a preview shows, `* <name> <rest>`, the name the author module gives the sender (as notify <Notify>'s body reads); since 1.2.17 a 1:1 peer it names by the bare JID (no roster name, no nick) by the JID's local part, our own row as before.
         var meText: String?
         var media: String?
         /// XEP-0372 and (since 1.0.5) XEP-0513 mentions, their offsets indexing the body as stored (a reply's quote already gone), ordered by where they start, at most 64 (a message with more than 64 explicit mentions has none of them read); absent when there are none.
@@ -2628,6 +2628,8 @@ enum TackyTypes {
     struct OAuthBegin: Equatable, Sendable {
         /// `code` (XEP-0493: a code and PKCE) or `implicit` (ejabberd: an access token in the redirect) (since 1.0.0-beta7).
         var flow: String
+        /// The sign-in under way, opaque, for a host that may be restarted before the browser comes back (a page that goes to the authorization server in its own window): kept by the host and given back to oauth_finish as oauth_pending. It carries the PKCE verifier and the registered client's secret, so it is kept as a password is and dropped once the sign-in is over; never logged (since 1.2.16).
+        var oauthPending: String
         /// The redirect the URL names, which the host watches for (since 1.0.0-beta7).
         var redirectUri: String
         var state: String
@@ -3241,6 +3243,26 @@ enum TackyTypes {
         var nick: String?
         /// The summary's version, 2.
         var v: Int
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// Since 1.2.17. A push App Server of ours on the account's server (`push support`).
+    struct PushService: Equatable, Sendable {
+        /// Its disco#info features under urn:tacky:push: (urn:tacky:push:webpush:0, urn:tacky:push:fcm:0, ...), those alone.
+        var features: [String]
+        /// The service's JID.
+        var jid: String
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// Since 1.2.17. Push on the account (`push support`): standard XEP-0357 apart from our own App Servers.
+    struct PushSupport: Equatable, Sendable {
+        /// urn:xmpp:push:0 on the account's bare JID, as `push supported` answers: `supported`, `unsupported`, or `unknown` until the server answered this session.
+        var standard: String
+        /// The services the account's server lists (search's sweep, `search services`) whose features name urn:tacky:push:*; [] when none or the sweep has not answered yet.
+        var tacky: [TackyTypes.PushService]
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
     }
@@ -6441,7 +6463,7 @@ enum TackyTypes {
         var acc: String
         /// The caller's bare JID, the chat the call belongs to.
         var jid: String
-        /// The caller's display name as `<Notify>` gives it, or the JID.
+        /// The caller's display name as `<Notify>` gives it; since 1.2.17 the JID's local part when they have none (before, the JID).
         var nick: String?
         /// `retracted` (the caller gave up), `timeout` (it rang out here) `busy` (turned away, another call was up; it never rang) or `proxy` (refused: the account's connections go through a proxy or Tor, which a call's media cannot take; it never rang).
         var reason: String
@@ -6469,6 +6491,7 @@ enum TackyTypes {
         var mention: Bool?
         /// Since 1.2.0. The stored message's own id (Message.id), for opening it; `id` stays the wire id push summaries are matched by.
         var messageId: String?
+        /// Who sent it: the nick in a room, the contact's name in a 1:1; since 1.2.17 a 1:1 peer with no roster name and no nick by the JID's local part (before, the bare JID), and the /me `body` with it.
         var nick: String?
         /// Since 1.1.12. The message's archive id (the <stanza-id/> of our account's archive, or the room's), "" for none.
         var serverId: String?
@@ -10935,6 +10958,7 @@ extension TackyTypes.OAuthBegin: TackyWireValue, Codable {
     init(fromWire value: JSONValue) {
         self.init(
             flow: String(fromWire: value["flow"]),
+            oauthPending: String(fromWire: value["oauth_pending"]),
             redirectUri: String(fromWire: value["redirect_uri"]),
             state: String(fromWire: value["state"]),
             url: String(fromWire: value["url"]),
@@ -10945,6 +10969,7 @@ extension TackyTypes.OAuthBegin: TackyWireValue, Codable {
     var wireValue: JSONValue {
         var out = raw.objectValue
         out["flow"] = self.flow.wireValue
+        out["oauth_pending"] = self.oauthPending.wireValue
         out["redirect_uri"] = self.redirectUri.wireValue
         out["state"] = self.state.wireValue
         out["url"] = self.url.wireValue
@@ -11822,6 +11847,56 @@ extension TackyTypes.PushEnvelope: TackyWireValue, Codable {
         if let value = self.name { out["name"] = value.wireValue }
         if let value = self.nick { out["nick"] = value.wireValue }
         out["v"] = self.v.wireValue
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
+extension TackyTypes.PushService: TackyWireValue, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            features: [String](fromWire: value["features"]),
+            jid: String(fromWire: value["jid"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["features"] = self.features.wireValue
+        out["jid"] = self.jid.wireValue
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
+extension TackyTypes.PushSupport: TackyWireValue, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            standard: String(fromWire: value["standard"]),
+            tacky: [TackyTypes.PushService](fromWire: value["tacky"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["standard"] = self.standard.wireValue
+        out["tacky"] = self.tacky.wireValue
         return .object(out)
     }
 
@@ -19734,11 +19809,12 @@ enum TackyWire {
             return TackyRequestFrame<TackyTypes.OAuthBegin>(module: "account", method: "oauth_begin", args: args)
         }
 
-        /// Finish the OAuth sign-in oauth_begin started, from what the redirect brought back: `url`, the whole URL the browser came back to (since 1.0.0-beta7; its query and fragment are read, an `error` there fails the sign-in with the server's words), or the `code` and `state`. Checks the state; in the code flow exchanges the code (with the PKCE verifier) for the account's tokens, in ejabberd's implicit flow takes the bearer access token (its scope must hold sasl_auth); stores them (creating the account, with no password, when there is none) and signs in when the account is new or enabled. Answers the bare JID. Errors: no sign-in under way, the state does not match, the authorization server answered an error, a token that is not bearer or lacks sasl_auth, the token endpoint refused the code.
-        static func oauthFinish(acc: String, code: String? = nil, state: String? = nil, url: String? = nil) -> TackyRequestFrame<String> {
+        /// Finish the OAuth sign-in oauth_begin started, from what the redirect brought back: `url`, the whole URL the browser came back to (since 1.0.0-beta7; its query and fragment are read, an `error` there fails the sign-in with the server's words), or the `code` and `state`. Checks the state; in the code flow exchanges the code (with the PKCE verifier) for the account's tokens, in ejabberd's implicit flow takes the bearer access token (its scope must hold sasl_auth); stores them (creating the account, with no password, when there is none) and signs in when the account is new or enabled. Answers the bare JID. Errors: no sign-in under way, the state does not match, the authorization server answered an error, a token that is not bearer or lacks sasl_auth, the token endpoint refused the code, an oauth_pending refused.
+        static func oauthFinish(acc: String, code: String? = nil, oauthPending: String? = nil, state: String? = nil, url: String? = nil) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
             if let value = code { args["code"] = JSONValue.string(value) }
+            if let value = oauthPending { args["oauth_pending"] = JSONValue.string(value) }
             if let value = state { args["state"] = JSONValue.string(value) }
             if let value = url { args["url"] = JSONValue.string(value) }
             return TackyRequestFrame<String>(module: "account", method: "oauth_finish", args: args)
@@ -23858,6 +23934,17 @@ enum TackyWire {
             return TackyNotifyFrame(module: "push", method: "remove_target", args: args)
         }
 
+        /// Declare a push target at a public App Server (apushd's public path, push.another.im) for an account whose own server has XEP-0357 but no App Server of ours. Runs the App Server's ad-hoc command urn:tacky:push:register:0 (push-module, node, tag) and takes the `secret` it answers, then declares the target as set_target does: persisted, enabled now and with every other target on each fresh session. Its enable's publish-options are pushModule, secret and apushTag (left out without a tag) and nothing else: never the mute lists, apushEncryptionPublicKey, apushCalls, apushRead or any other field, since the account's server forwards the form to the App Server (XEP-0357 §5). Answers "" once declared. An error when the account's server answered without urn:xmpp:push:0, when the command is refused (its text, the condition in parentheses, e.g. resource-constraint) or answers no secret; a refused command while the same target (service, node, module, tag) is declared keeps that one and its stored secret and answers "". Declaring it again runs the command again; an unchanged secret sends no second enable that session. `remove_target` withdraws it; `set_target` on the same service and node replaces it, and it replaces one.
+        static func setPublicTarget(acc: String, module: String, node: String, serviceJid: String, tag: String? = nil) -> TackyRequestFrame<String> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["module"] = JSONValue.string(module)
+            args["node"] = JSONValue.string(node)
+            args["serviceJid"] = JSONValue.string(serviceJid)
+            if let value = tag { args["tag"] = JSONValue.string(value) }
+            return TackyRequestFrame<String>(module: "push", method: "set_public_target", args: args)
+        }
+
         /// Declare a push target this device wants registered, persistently. Answers "" once the target is persisted (a tackymethod since 0.18.0-alpha1; before, a request sent with a token was answered only on an error).
         static func setTarget(acc: String, node: String, muteLists: Bool? = nil, options: TackyArgs? = nil, serviceJid: String? = nil) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
@@ -23867,6 +23954,13 @@ enum TackyWire {
             if let value = options { args["options"] = JSONValue.object(value) }
             if let value = serviceJid { args["serviceJid"] = JSONValue.string(value) }
             return TackyRequestFrame<String>(module: "push", method: "set_target", args: args)
+        }
+
+        /// Push on the account: standard XEP-0357 on the account apart from our own App Servers on its server. A server with ejabberd's mod_push or Prosody's mod_cloud_notify and no App Server of ours answers standard `supported` and tacky []: `set_public_target` is the way to push there.
+        static func support(acc: String) -> TackyRequestFrame<TackyTypes.PushSupport> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            return TackyRequestFrame<TackyTypes.PushSupport>(module: "push", method: "support", args: args)
         }
 
         /// Whether the server supports XEP-0357.
@@ -25415,7 +25509,9 @@ enum TackyWire {
         "push.disable": .request,
         "push.enable": .request,
         "push.remove_target": .notify,
+        "push.set_public_target": .request,
         "push.set_target": .request,
+        "push.support": .request,
         "push.supported": .request,
         "register.cancel": .notify,
         "register.connect": .notify,

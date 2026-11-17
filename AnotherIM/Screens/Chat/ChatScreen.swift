@@ -25,6 +25,8 @@ struct ChatScreen: View {
     /// (ChatComposerField), which SwiftUI's focus does not reach, and a
     /// FocusState no SwiftUI field is bound to stays false.
     @State private var isInputFocused = false
+    /// On top: no page pushed over it in the pane (Esc is that page's).
+    @State private var isOnTop = false
 
     @State private var inputHeight: CGFloat = 0
     /// The padlock's "Not encrypted" picked: asked before it is put in force.
@@ -166,12 +168,14 @@ struct ChatScreen: View {
         }
         .onAppear {
             hold.appeared()
+            isOnTop = true
         }
         .task {
             await env.avatars.watch(viewModel.peer, account: viewModel.owner)
         }
         .onDisappear {
             hold.disappeared()
+            isOnTop = false
         }
     }
 }
@@ -946,9 +950,11 @@ private extension ChatScreen {
         }
     }
 
+    /// Esc, the chat at the root of the wide window's pane and on top: one
+    /// step back at a time, as Telegram for macOS takes it.
     @ViewBuilder
     var escapeKey: some View {
-        if isChatPaneRoot {
+        if isChatPaneRoot, isOnTop {
             Button("", action: escape)
                 .keyboardShortcut(.cancelAction)
                 .opacity(0)
@@ -957,6 +963,10 @@ private extension ChatScreen {
     }
 
     func escape() {
+        // A sheet, a modal or the call over the window: a key it does not
+        // take itself comes down the responder chain to the window's own
+        // shortcuts, and is not the chat's to close behind it.
+        guard !Self.isWindowCovered else { return }
         if isSelecting {
             viewModel.selection.clear()
         } else if editingMessage != nil || replyingToMessage != nil {
@@ -965,6 +975,15 @@ private extension ChatScreen {
         } else {
             close()
         }
+    }
+
+    static var isWindowCovered: Bool {
+        UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows)
+            .first(where: \.isKeyWindow)?
+            .rootViewController?
+            .presentedViewController != nil
     }
 
     /// Back (none at the root of the wide window's pane), or in selection

@@ -17373,6 +17373,17 @@
         }
       }
     },
+    "Chat.newMessages" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New messages"
+          }
+        }
+      }
+    },
     "Chat.jumpToLatest" : {
       "extractionState" : "manual",
       "localizations" : {

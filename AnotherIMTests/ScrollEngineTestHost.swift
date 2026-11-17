@@ -104,6 +104,9 @@ private struct ScrollEngineHostView: View {
         case .daySeparator(let separator):
             ChatScreenRowViewDateSeparator(separator: separator)
 
+        case .newMessages:
+            ChatScreenRowViewDateSeparator(title: "New messages")
+
         case .notice(let notice):
             ChatScreenRowViewNotice(notice: notice)
 

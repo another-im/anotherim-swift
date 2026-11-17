@@ -752,6 +752,12 @@ extension TackyAPI {
         try await backend.call(TackyWire.Message.ownRead(acc: acc, chat: chat)).timestamp ?? 0
     }
 
+    /// The same watermark with how many rows are unread past it.
+    func messageReadPoint(_ acc: String, chat: String) async throws -> (timestamp: Int64, unread: Int) {
+        let reply = try await backend.call(TackyWire.Message.ownRead(acc: acc, chat: chat))
+        return (reply.timestamp ?? 0, reply.unread ?? 0)
+    }
+
     /// Who read a room, each occupant's newest XEP-0333 displayed marker,
     /// newest read first; empty for a 1:1 chat (ChatReaders.swift).
     func messageReaders(_ acc: String, chat: String) async throws -> [TackyTypes.MessageReader] {

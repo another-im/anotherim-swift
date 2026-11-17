@@ -6,13 +6,21 @@ struct ChatScreenRowViewDateSeparator: View {
         static let padding: CGFloat = 12
     }
 
-    let separator: ChatDaySeparatorItem
+    let title: String
+
+    init(separator: ChatDaySeparatorItem) {
+        title = separator.title
+    }
+
+    init(title: String) {
+        self.title = title
+    }
 
     var body: some View {
         HStack {
             Spacer()
 
-            Text(separator.title)
+            Text(title)
                 .font(SharedStyle.Fonts.body3semibold)
                 .foregroundStyle(SharedStyle.Colors.Text.main)
                 .padding(.vertical, 4)

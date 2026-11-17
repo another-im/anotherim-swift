@@ -196,6 +196,10 @@ final class ChatViewModel: ObservableObject {
     /// A message the screen lands on when it opens, a search hit's (the
     /// chat list's message search); 0 opens on the newest page. Taken once.
     var landingTimestamp: Int64 = 0
+    /// The row the new messages line stands over, for this visit.
+    private var firstUnread: Int64?
+    private var readPoint: Int64?
+    private var visit: UInt64 = 0
 
     /// `entry` is the chat list's row when the screen was opened from it;
     /// a screen that only has the JID leaves it out and the row is read.
@@ -482,6 +486,7 @@ final class ChatViewModel: ObservableObject {
             composingSent = false
             Task { await api.messageChatState(owner.rawValue, chat: chatJID, state: "inactive") }
         }
+        if markedRead > 0 { dropNewMessages() }
     }
 
     /// A screen of the chat went for good (popped, or replaced in the pane):
@@ -595,11 +600,15 @@ final class ChatViewModel: ObservableObject {
         heldTicks.removeAll()
         olderExhausted = false
         historyError = nil
+        visit &+= 1
+        firstUnread = nil
+        readPoint = nil
         rebuildItems()
         guard let api = try? appEnv.api() else { return }
         // Re-fires `conn State`, so a window opened after the account came up learns it is online.
         Task { await api.connPull(owner.rawValue, event: "State") }
         issue(.initial)
+        askReadPoint()
     }
 
     /// Page back from the oldest row, unless that direction failed or is out.
@@ -793,6 +802,7 @@ final class ChatViewModel: ObservableObject {
         case .initial:
             atTail = true
             olderExhausted = false
+            placeNewMessages()
 
         case .old where added == 0:
             olderExhausted = true
@@ -919,7 +929,9 @@ final class ChatViewModel: ObservableObject {
             if vouched { synced = max(synced, message.timestamp) }
             if inflight[.fresh] != nil { landedDuringFresh.insert(message.timestamp) }
             var rows = items
-            if ChatScreenLayout.appendLast(of: messages, to: &rows, isGroupChat: isGroupChat, highlightedTimestamp: highlightedTimestamp) {
+            if ChatScreenLayout.appendLast(
+                of: messages, to: &rows, isGroupChat: isGroupChat, highlightedTimestamp: highlightedTimestamp, firstUnread: firstUnread
+            ) {
                 items = rows
             } else {
                 rebuildItems()
@@ -1066,7 +1078,7 @@ final class ChatViewModel: ObservableObject {
         }
         var rows = items
         rows[itemIndex] = ChatScreenLayout.item(
-            at: index, in: messages, isGroupChat: isGroupChat, highlightedTimestamp: highlightedTimestamp
+            at: index, in: messages, isGroupChat: isGroupChat, highlightedTimestamp: highlightedTimestamp, firstUnread: firstUnread
         )
         items = rows
         return true
@@ -1104,8 +1116,46 @@ final class ChatViewModel: ObservableObject {
     }
 
     private func rebuildItems() {
-        let rows = ChatScreenLayout.buildItems(messages, isGroupChat: isGroupChat, highlightedTimestamp: highlightedTimestamp)
+        let rows = ChatScreenLayout.buildItems(
+            messages, isGroupChat: isGroupChat, highlightedTimestamp: highlightedTimestamp, firstUnread: firstUnread
+        )
         if rows != items { items = rows }
+    }
+
+    // MARK: - New messages line (chat-view.ts `#newMark`)
+
+    /// Where the chat was read up to before this visit, asked before
+    /// anything in it is marked read: with rows unread past it the line
+    /// goes over the first of them.
+    private func askReadPoint() {
+        guard let api = try? appEnv.api() else { return }
+        let visit = visit
+        let acc = owner.rawValue
+        let chat = chatJID
+        Task { [weak self] in
+            let point = try? await api.messageReadPoint(acc, chat: chat)
+            guard let self, self.visit == visit, let point, point.unread > 0, point.timestamp > 0 else { return }
+            readPoint = point.timestamp
+            placeNewMessages()
+        }
+    }
+
+    /// Once the read point and the newest page are both in; a page that
+    /// stops short of the read point has no line.
+    private func placeNewMessages() {
+        guard let readPoint, firstUnread == nil, inflight[.initial] == nil else { return }
+        self.readPoint = nil
+        let reaches = messages.first.map { $0.timestamp <= readPoint } ?? true
+        guard reaches || olderExhausted else { return }
+        firstUnread = ChatScreenLayout.firstUnread(in: messages, after: readPoint)
+        rebuildItems()
+    }
+
+    /// The line goes with the visit: the chat read and left, or answered.
+    private func dropNewMessages() {
+        guard firstUnread != nil else { return }
+        firstUnread = nil
+        rebuildItems()
     }
 
     /// The window read again where it stands, for `message Cleared`: the
@@ -2092,6 +2142,7 @@ final class ChatViewModel: ObservableObject {
         case .messageNew(let jid, let message):
             guard isThisChat(jid) else { return }
             if !isGroupChat, !message.isOutgoing { peerPresence.typingLapsed() }
+            if message.isOutgoing { dropNewMessages() }
             // Off the tail the row waits in the store for the forward
             // paging: inserting it would leave a gap for ever. An open
             // catch-up bracket is no reason to drop: the row is shown at

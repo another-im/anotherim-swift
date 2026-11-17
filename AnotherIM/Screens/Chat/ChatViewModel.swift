@@ -68,6 +68,10 @@ final class ChatViewModel: ObservableObject {
     @Published private(set) var isBlocked = false
     @Published private(set) var canSend = false
     @Published private(set) var canCall = false
+    /// The logged calls' telephones (ChatCallLogRow.swift): the header's call, the same media again.
+    private(set) lazy var callBack = ChatCallBack(calls: appEnv.calls) { [weak self] video in
+        self?.startCall(video: video)
+    }
     /// `nil` while `omemo is_enabled` has not answered; the padlock is drawn once known.
     @Published private(set) var omemoEnabled: Bool?
     /// The peer's devices as `omemo trust_list` reports them; `nil` until it answers.
@@ -1892,7 +1896,9 @@ final class ChatViewModel: ObservableObject {
 
     private func updateCanSend() {
         canSend = !isBlocked
-        canCall = !isGroupChat && isOnline && !isBlocked && !isSelfChat && (entry?.callable ?? false)
+        let callable = !isGroupChat && !isBlocked && !isSelfChat && (entry?.callable ?? false)
+        canCall = callable && isOnline
+        callBack.update(shown: callable, ready: canCall)
     }
 
     /// The chat row, when the screen was opened without it: the chat

@@ -110,12 +110,13 @@ final class AppEnvironment: ObservableObject {
     /// gives the app to make it.
     private var awayCloseTask: Task<Void, Never>?
     private var awayBackgroundTask: UIBackgroundTaskIdentifier = .invalid
-    /// The Mac's sleep, wake and screen lock (`MacPowerEvents`), handled one
-    /// after another in the order they came, and where they stand: a lock
-    /// and a sleep usually come together, and a wake before the unlock
-    /// brings the connection back but not the messages.
+    /// The Mac's sleep, wake and screen lock (`MacPowerEvents`) and its
+    /// scene phases, handled one after another in the order they came
+    /// (`enqueueMacLifecycle`), and where they stand: a lock and a sleep
+    /// usually come together, and a wake before the unlock brings the
+    /// connection back but not the messages.
     private var macPowerEvents: MacPowerEvents?
-    private var macPowerQueue: Task<Void, Never>?
+    private var macLifecycleQueue: Task<Void, Never>?
     private var macPower = MacPowerState()
 
     private init(
@@ -192,8 +193,12 @@ final class AppEnvironment: ObservableObject {
         // The Mac's sleep, wake and screen lock, which its scene phase does
         // not show (`handleMacPowerEvent`).
         #if targetEnvironment(macCatalyst)
+        // Called on the main thread, in the system's order; a Task each
+        // would not keep that order.
         macPowerEvents = MacPowerEvents { [weak self] event in
-            Task { @MainActor [weak self] in self?.enqueueMacPowerEvent(event) }
+            MainActor.assumeIsolated {
+                self?.enqueueMacLifecycle { [weak self] in await self?.handleMacPowerEvent(event) }
+            }
         }
         #endif
     }
@@ -1817,6 +1822,17 @@ extension AppEnvironment {
 // MARK: - Lifecycle
 extension AppEnvironment {
     func handleScenePhase(_ phase: ScenePhase) async {
+        #if targetEnvironment(macCatalyst)
+        // In line with the power events: a wake or an unlock and the
+        // window's `.active` can come together, and two `cameBack`s at once
+        // would each open the messages again (`reopenAfterAway`).
+        await enqueueMacLifecycle { [weak self] in await self?.applyScenePhase(phase) }.value
+        #else
+        await applyScenePhase(phase)
+        #endif
+    }
+
+    private func applyScenePhase(_ phase: ScenePhase) async {
         switch phase {
         case .active:
             #if targetEnvironment(macCatalyst)
@@ -1913,12 +1929,16 @@ extension AppEnvironment {
         if let runtime, isStoreOpen { await runtime.setApplicationActive(false) }
     }
 
-    private func enqueueMacPowerEvent(_ event: MacPowerEvents.Event) {
-        let previous = macPowerQueue
-        macPowerQueue = Task { [weak self] in
+    /// One step of the Mac's lifecycle after the one before it.
+    @discardableResult
+    private func enqueueMacLifecycle(_ step: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
+        let previous = macLifecycleQueue
+        let task = Task {
             await previous?.value
-            await self?.handleMacPowerEvent(event)
+            await step()
         }
+        macLifecycleQueue = task
+        return task
     }
 
     /// What the scene phase is on iPhone, for a Mac whose window stays

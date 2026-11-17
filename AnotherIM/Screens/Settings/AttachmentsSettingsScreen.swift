@@ -2,7 +2,6 @@ import SwiftfulRouting
 import SwiftUI
 
 struct AttachmentsSettingsScreen: View {
-    @Environment(\.router) private var router
     @EnvironmentObject private var env: AppEnvironment
 
     var body: some View {
@@ -15,12 +14,7 @@ struct AttachmentsSettingsScreen: View {
             title: String(localized: .settingsPreferencesAttachments),
             subtitle: nil,
             leading: {
-                SharedTopBarButton(
-                    image: Image(systemName: "chevron.left"),
-                    action: {
-                        router.dismissScreen()
-                    }
-                )
+                PageBackButton()
             }
         )
     }

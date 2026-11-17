@@ -97,6 +97,9 @@ struct ChatScreen: View {
         .overlay(alignment: .bottom) {
             mentionOverlay
         }
+        .background {
+            escapeKey
+        }
         .sharedTopBar(
             background: .material(.ultraThinMaterial),
             leading: {
@@ -940,6 +943,27 @@ private extension ChatScreen {
             chatPane?.close()
         } else {
             router.dismissScreen()
+        }
+    }
+
+    @ViewBuilder
+    var escapeKey: some View {
+        if isChatPaneRoot {
+            Button("", action: escape)
+                .keyboardShortcut(.cancelAction)
+                .opacity(0)
+                .accessibilityHidden(true)
+        }
+    }
+
+    func escape() {
+        if isSelecting {
+            viewModel.selection.clear()
+        } else if editingMessage != nil || replyingToMessage != nil {
+            editingMessage = nil
+            replyingToMessage = nil
+        } else {
+            close()
         }
     }
 

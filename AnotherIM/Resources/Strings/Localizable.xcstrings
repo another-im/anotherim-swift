@@ -3320,7 +3320,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Who Can See My Profile"
+            "value" : "Who can see my profile"
           }
         }
       }
@@ -3331,7 +3331,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Name and Photo for Everyone"
+            "value" : "Name and photo for everyone"
           }
         }
       }
@@ -3342,7 +3342,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "My Contacts"
+            "value" : "My contacts"
           }
         }
       }
@@ -3353,7 +3353,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Your name, photo and contact card. Contacts always see everything."
+            "value" : "Contacts always see everything"
           }
         }
       }
@@ -3376,17 +3376,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Open another.im website"
-          }
-        }
-      }
-    },
-    "Settings.debug.footer" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Logs, push diagnostics and what each server supports, for reporting a problem."
           }
         }
       }
@@ -3419,7 +3408,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Debug Tools"
+            "value" : "Debug tools"
           }
         }
       }
@@ -15156,7 +15145,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This requests permanent account deletion from the XMPP server. Local account data will be removed only after the server confirms deletion."
+            "value" : "This requests permanent account deletion from the XMPP server. Local account data will be removed only after the server confirms deletion"
           }
         }
       }
@@ -15211,7 +15200,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Messages stored on this device will be deleted. The server archive is not deleted."
+            "value" : "Messages stored on this device will be deleted. The server archive is not deleted"
           }
         }
       }
@@ -15244,7 +15233,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Link a device shows a code another device scans to sign in to this account without the password."
+            "value" : "Shows a QR code for another device to scan"
           }
         }
       }
@@ -15321,7 +15310,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Changed at the server (XEP-0077) and kept here."
+            "value" : "Changed at the server (XEP-0077) and kept here"
           }
         }
       }
@@ -15343,18 +15332,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Only the copy kept on this device changes; use it after the password was changed elsewhere."
-          }
-        }
-      }
-    },
-    "Settings.Account.presence.footer" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Used for your current presence when online and as the initial presence after reconnecting."
+            "value" : "Changes only the copy on this device. Use after changing the password elsewhere"
           }
         }
       }
@@ -15420,7 +15398,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "This deletes its local cache: the message history, the files and the encryption keys on this device. The account stays on the server."
+            "value" : "This deletes its local cache: the message history, the files and the encryption keys on this device. The account stays on the server"
           }
         }
       }
@@ -15497,7 +15475,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Leave empty to connect over TCP. A change takes effect at the next connect."
+            "value" : "Empty: connects over TCP. Applies at the next connect"
           }
         }
       }
@@ -15519,18 +15497,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Disable Account"
-          }
-        }
-      }
-    },
-    "Settings.Accounts.actions.alert.message" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Disabling the last active account will return you to the welcome screen."
+            "value" : "Disable account"
           }
         }
       }
@@ -15574,7 +15541,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This account is already added. Manage it in Settings."
+            "value" : "This account is already added"
           }
         }
       }
@@ -15596,7 +15563,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This account is unavailable. Enable it and wait for the connection."
+            "value" : "Enable this account and wait for it to connect"
           }
         }
       }
@@ -16047,7 +16014,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Enable this account and wait for it to connect before editing the profile."
+            "value" : "Enable this account and wait for it to connect"
           }
         }
       }

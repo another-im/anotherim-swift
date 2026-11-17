@@ -37,6 +37,7 @@ extension View {
             background: background,
             showSeparator: showsSeparator,
             identityLeads: false,
+            identityCentred: false,
             onSheet: false,
             leading: leading,
             identity: { SharedTopBarTitle(title: title, subtitle: subtitle, action: titleAction) },
@@ -51,13 +52,15 @@ extension View {
     /// (anotherim-js views/chat-view.ts `#header`, Signal's header), which
     /// a centred title would leave floating between the back button and
     /// the tools. `leads: false` centres it on the phone after all (a page
-    /// pushed among the settings, `sharedPageBar`). `onSheet` is a sheet's
+    /// pushed among the settings, `sharedPageBar`), `centred` in the wide
+    /// window too (a modal's page). `onSheet` is a sheet's
     /// bar, which has no status bar over it: room over the row, clear of
     /// the sheet's rounded top, and the grabber in it.
     func sharedTopBar<Leading: View, Identity: View, Trailing: View, Expandable: View>(
         background: SharedTopBarBackground = .material(.ultraThinMaterial),
         showsSeparator: Bool = false,
         leads: Bool = true,
+        centred: Bool = false,
         onSheet: Bool = false,
         @ViewBuilder leading: @escaping () -> Leading = { EmptyView() },
         @ViewBuilder identity: @escaping () -> Identity,
@@ -69,6 +72,7 @@ extension View {
             background: background,
             showSeparator: showsSeparator,
             identityLeads: leads,
+            identityCentred: centred,
             onSheet: onSheet,
             leading: leading,
             identity: identity,
@@ -84,6 +88,7 @@ private struct SharedTopBarModifier<Leading: View, Identity: View, Trailing: Vie
     let background: SharedTopBarBackground
     let showSeparator: Bool
     let identityLeads: Bool
+    let identityCentred: Bool
     let onSheet: Bool
     let leading: () -> Leading
     let identity: () -> Identity
@@ -100,6 +105,7 @@ private struct SharedTopBarModifier<Leading: View, Identity: View, Trailing: Vie
                     background: background,
                     showSeparator: showSeparator,
                     identityLeads: identityLeads,
+                    identityCentred: identityCentred,
                     onSheet: onSheet,
                     leading: leading,
                     identity: identity,
@@ -117,6 +123,7 @@ private struct SharedTopBarView<Leading: View, Identity: View, Trailing: View, E
     let background: SharedTopBarBackground
     let showSeparator: Bool
     let identityLeads: Bool
+    let identityCentred: Bool
     let onSheet: Bool
     let leading: () -> Leading
     let identity: () -> Identity
@@ -127,7 +134,7 @@ private struct SharedTopBarView<Leading: View, Identity: View, Trailing: View, E
 
     var body: some View {
         VStack(spacing: 0) {
-            SharedTopBarRowLayout(spacing: SharedStyle.Spacing.small, titleLeads: isWideWindow || identityLeads) {
+            SharedTopBarRowLayout(spacing: SharedStyle.Spacing.small, titleLeads: !identityCentred && (isWideWindow || identityLeads)) {
                 HStack(spacing: SharedStyle.Spacing.small) {
                     leading()
                 }
@@ -174,16 +181,16 @@ private struct SharedTopBarView<Leading: View, Identity: View, Trailing: View, E
 
 // MARK: - Title
 /// The plain middle of a bar: a title and a line under it, centred on the
-/// phone, at the leading edge in the wide window and where the bar `leads`.
+/// phone and where the bar is `centred`, at the leading edge in the wide window.
 struct SharedTopBarTitle: View {
     @Environment(\.isWideWindow) private var isWideWindow
     let title: String?
     let subtitle: String?
     var action: (() -> Void)?
-    var leads = false
+    var centred = false
 
     var body: some View {
-        VStack(alignment: isWideWindow || leads ? .leading : .center, spacing: 0) {
+        VStack(alignment: isWideWindow && !centred ? .leading : .center, spacing: 0) {
             if let title {
                 Text(title)
                     .font(isWideWindow ? SharedStyle.Fonts.title2semibold : SharedStyle.Fonts.title1)

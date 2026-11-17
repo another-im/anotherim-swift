@@ -15,6 +15,7 @@ struct ChatScreen: View {
     @Environment(\.router) private var router
     @Environment(\.chatPane) private var chatPane
     @Environment(\.isChatPaneRoot) private var isChatPaneRoot
+    @Environment(\.isChatPaneCovered) private var isChatPaneCovered
     @Environment(\.isWideWindow) private var isWideWindow
     @EnvironmentObject private var env: AppEnvironment
     @StateObject private var viewModel: ChatViewModel
@@ -27,6 +28,7 @@ struct ChatScreen: View {
     @State private var isInputFocused = false
     /// On top: no page pushed over it in the pane (Esc is that page's).
     @State private var isOnTop = false
+    @State private var hasAppeared = false
 
     @State private var inputHeight: CGFloat = 0
     /// The padlock's "Not encrypted" picked: asked before it is put in force.
@@ -167,16 +169,30 @@ struct ChatScreen: View {
                 .presentationDragIndicator(.visible)
         }
         .onAppear {
-            hold.appeared()
-            isOnTop = true
+            hasAppeared = true
+            showOrCover()
         }
         .task {
             await env.avatars.watch(viewModel.peer, account: viewModel.owner)
         }
         .onDisappear {
-            hold.disappeared()
-            isOnTop = false
+            hasAppeared = false
+            showOrCover()
         }
+        .onChange(of: isChatPaneCovered) {
+            showOrCover()
+        }
+    }
+
+    private func showOrCover() {
+        let shown = hasAppeared && !isChatPaneCovered
+        if shown {
+            hold.appeared()
+        } else {
+            hold.disappeared()
+            if isChatPaneCovered { isInputFocused = false }
+        }
+        isOnTop = shown
     }
 }
 

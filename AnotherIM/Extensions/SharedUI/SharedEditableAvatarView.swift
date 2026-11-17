@@ -66,6 +66,8 @@ private extension SharedEditableAvatarView {
             } label: {
                 avatarLabel
             }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
         } else {
             Button {
                 showsPicker = true

@@ -237,7 +237,7 @@ private extension AccountSettingsScreen {
                     )
                 },
                 actions: {
-                    if !viewModel.canEditProfile {
+                    if viewModel.isOffline {
                         Text(String(localized: .settingsProfileOffline))
                             .font(SharedStyle.Fonts.body3)
                             .foregroundStyle(SharedStyle.Colors.Text.sub)

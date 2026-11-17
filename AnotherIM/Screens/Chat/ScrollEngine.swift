@@ -111,6 +111,10 @@ extension EnvironmentValues {
     var contentInsets: UIEdgeInsets = .zero
     var scrollCommand: ScrollEngineScrollCommand<Item.ID> = .none
     var scrollCommandToken: UInt64 = 0
+    /// Another value: every row's height is to be measured again, the rows
+    /// off screen included, whose cached heights would otherwise stand (a
+    /// setting that draws the rows another way).
+    var measureToken: UInt64 = 0
     var onReachedTop: () -> Void = {}
     var onIsAtBottomChanged: (Bool) -> Void = { _ in }
 
@@ -153,6 +157,7 @@ extension EnvironmentValues {
     private var pendingParent: Props?
     private var isApplyingUpdate = false
     private var lastAppliedScrollCommandToken: UInt64 = 0
+    private var lastAppliedMeasureToken: UInt64 = 0
     private var hasTriggeredTopLoad = false
     /// The engine's animated scroll in progress, if any.
     private var scrollAnimation: ScrollEngineScrollAnimation?
@@ -301,8 +306,17 @@ private extension ScrollEngineCoordinator {
             return
         }
         applyItemsIfNeeded(to: controller)
+        applyMeasureTokenIfNeeded()
         applyScrollCommandIfNeeded(to: controller)
         publishViewportSignals()
+    }
+
+    /// The rows drawn another way (`measureToken`): every height is to be
+    /// measured again, as after another type size.
+    func applyMeasureTokenIfNeeded() {
+        guard parent.measureToken != lastAppliedMeasureToken else { return }
+        lastAppliedMeasureToken = parent.measureToken
+        remeasureEverything()
     }
 
     func drainPendingUpdate() {

@@ -107,14 +107,20 @@ extension MessageStyling {
     /// never over another (anotherim-js `mentionRangesIn`).
     static func mentionRanges(in characters: [Character], words: [String]) -> [Range<Int>] {
         var out: [Range<Int>] = []
+        // Each place taken by a mention so far: the overlap check in one
+        // read, as the words and the line are both the sender's and a long
+        // line of a short word found often is cheap to send.
+        var taken = [Bool](repeating: false, count: characters.count)
         for word in words {
             let needle = Array(word)
-            guard !needle.isEmpty, needle.count <= characters.count else { continue }
-            for start in 0 ... (characters.count - needle.count) where Array(characters[start ..< start + needle.count]) == needle {
+            guard let first = needle.first, needle.count <= characters.count else { continue }
+            for start in 0 ... (characters.count - needle.count)
+            where characters[start] == first && characters[start ..< start + needle.count].elementsEqual(needle) {
                 let end = start + needle.count
                 if start > 0, isWordCharacter(characters[start - 1]) { continue }
                 if end < characters.count, isWordCharacter(characters[end]) { continue }
-                if out.contains(where: { start < $0.upperBound && $0.lowerBound < end }) { continue }
+                if taken[start ..< end].contains(true) { continue }
+                for index in start ..< end { taken[index] = true }
                 out.append(start ..< end)
             }
         }

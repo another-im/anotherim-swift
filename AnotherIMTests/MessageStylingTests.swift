@@ -212,6 +212,22 @@ final class MessageStylingTests: XCTestCase {
         XCTAssertEqual(MessageStyling.withoutQuoteBlocks(blocks([quote])), blocks([quote]))
     }
 
+    func testMentionsOnALongLineOfTheirWordAreFoundInOneWalk() {
+        // A line the sender filled with a one-letter mention's word: every
+        // standalone place once, never overlapping, and quickly -- the
+        // words and the line are both theirs to make long.
+        let line = Array(repeating: "a ", count: 8192).joined()
+        let characters = Array(line)
+        let ranges = MessageStyling.mentionRanges(in: characters, words: ["a", "a a"])
+        XCTAssertEqual(ranges.count, 8192)
+        XCTAssertEqual(ranges.first, 0 ..< 1)
+        XCTAssertEqual(ranges.last, 16382 ..< 16383)
+        XCTAssertEqual(MessageStyling.mentionRanges(in: Array("ab ab"), words: ["b", "ab"]), [0 ..< 2, 3 ..< 5], "a word inside another is not it")
+        XCTAssertEqual(MessageStyling.mentionRanges(in: Array("ab ab"), words: ["ab", "b"]), [0 ..< 2, 3 ..< 5])
+        XCTAssertEqual(MessageStyling.mentionRanges(in: Array("a a"), words: ["a a", "a"]), [0 ..< 3], "the longer first takes the place")
+        XCTAssertEqual(MessageStyling.mentionRanges(in: Array("x"), words: ["", "xy"]), [])
+    }
+
     func testAStyledReplyDrawsNoQuoteAndTheListReadsTheWords() throws {
         let quote: JSONValue = ["kind": "quote", "depth": 1, "blocks": [line([run("если ты не замеитла")])]]
         let reply = row("> если ты не замеитла\nдада", styled: [quote, line([run("дада")])], extra: ["reply_to_ts": 5])

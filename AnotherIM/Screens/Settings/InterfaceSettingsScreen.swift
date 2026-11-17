@@ -2,7 +2,6 @@ import SwiftfulRouting
 import SwiftUI
 
 struct InterfaceSettingsScreen: View {
-    @Environment(\.router) private var router
     @EnvironmentObject private var env: AppEnvironment
     @AppStorage("AppAppearance") private var appearance: AppAppearance = .system
 
@@ -44,12 +43,7 @@ struct InterfaceSettingsScreen: View {
             title: String(localized: .settingsPreferencesInterface),
             subtitle: nil,
             leading: {
-                SharedTopBarButton(
-                    image: Image(systemName: "chevron.left"),
-                    action: {
-                        router.dismissScreen()
-                    }
-                )
+                PageBackButton()
             }
         )
     }

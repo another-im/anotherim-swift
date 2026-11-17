@@ -227,14 +227,16 @@ private struct SharedPageBar<Trailing: View>: ViewModifier {
     }
 }
 
-/// Back, on a pushed page; none at the root of a modal or of the info panel.
-private struct PageBackButton: View {
+/// Back, on a pushed page; none at the root of a modal, of the info panel
+/// or of the settings pane.
+struct PageBackButton: View {
     @Environment(\.router) private var router
     @Environment(\.isInfoPanelRoot) private var isInfoPanelRoot
     @Environment(\.isModalRoot) private var isModalRoot
+    @Environment(\.isSettingsPaneRoot) private var isSettingsPaneRoot
 
     var body: some View {
-        if !isInfoPanelRoot, !isModalRoot {
+        if !isInfoPanelRoot, !isModalRoot, !isSettingsPaneRoot {
             SharedTopBarButton(image: Image(systemName: "chevron.left")) {
                 router.dismissScreen()
             }

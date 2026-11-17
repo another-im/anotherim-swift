@@ -34,12 +34,7 @@ struct DebugSettingsScreen: View {
             title: String(localized: "Settings.debug.open", defaultValue: "Debug"),
             subtitle: nil,
             leading: {
-                SharedTopBarButton(
-                    image: Image(systemName: "chevron.left"),
-                    action: {
-                        router.dismissScreen()
-                    }
-                )
+                PageBackButton()
             }
         )
         #if DEBUG

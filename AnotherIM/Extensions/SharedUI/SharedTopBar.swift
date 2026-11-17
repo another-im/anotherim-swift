@@ -122,6 +122,7 @@ private struct SharedTopBarView<Leading: View, Identity: View, Trailing: View, E
     @Environment(\.isWideWindow) private var isWideWindow
     @Environment(\.listColumnBarBackground) private var listColumnBackground
     @Environment(\.sharedModal) private var modal
+    @Environment(\.titlebarLift) private var titlebarLift
     let background: SharedTopBarBackground
     let showSeparator: Bool
     let identityLeads: Bool
@@ -152,7 +153,7 @@ private struct SharedTopBarView<Leading: View, Identity: View, Trailing: View, E
             // non-accessibility size, as the system's bars do.
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             .padding(.horizontal, SharedStyle.Padding.default)
-            .padding(.top, onSheet ? SharedStyle.TopBar.sheetTopRoom : 0)
+            .padding(.top, onSheet ? SharedStyle.TopBar.sheetTopRoom : modal == nil ? -titlebarLift : 0)
             .padding(.bottom, isWideWindow ? 0 : SharedStyle.TopBar.barHeight - SharedStyle.TopBar.height)
 
             expandable($scrollGeometry)

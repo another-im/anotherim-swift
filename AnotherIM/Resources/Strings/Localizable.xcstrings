@@ -11061,6 +11061,17 @@
         }
       }
     },
+    "Preferences.Interface.messageStyling.header" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Format text (bold, italic, code)"
+          }
+        }
+      }
+    },
     "Preferences.Interface.textSize.default" : {
       "extractionState" : "manual",
       "localizations" : {

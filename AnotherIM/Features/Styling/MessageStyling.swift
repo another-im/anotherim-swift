@@ -1,0 +1,129 @@
+import Foundation
+import SwiftUI
+
+/// XEP-0393 message styling, drawn from the tree libtacky sends as a row's
+/// `styled` (another-tacky's `styling.tcl`): the parser runs once, in the
+/// backend, and every client draws the same blocks and runs, so nothing
+/// here reads the body for directives (anotherim-js views/styled.ts).
+///
+/// A run is a piece of one line with the spans over it: `*bold*`,
+/// `_italic_`, `~strike~` and `` `mono` `` accumulate as the run's
+/// presentation intents. A directive character is its own run with
+/// `marker` set: the XEP recommends it stays visible (§8), so it is dimmed,
+/// never dropped -- the text a reader selects and copies is the text that
+/// was sent. A preformatted block is a frame with its language as a small
+/// label, the fences not in its text; a quotation is a left rule with its
+/// blocks drawn by the same rule, so quotes nest as deep as written.
+enum MessageStyling {
+    /// "Format text (bold, italic, code)" in Settings › Interface: draw the
+    /// tree, or the body as written (anotherim-js `message_styling`). On by
+    /// default, so a row nobody told anything draws what libtacky parsed.
+    static let defaultsKey = "MessageStyling"
+
+    static func isOn(in defaults: UserDefaults = .standard) -> Bool {
+        defaults.object(forKey: defaultsKey) as? Bool ?? true
+    }
+
+    /// The row's tree, or nil where it has none (no directive in the text,
+    /// or the sender's `<unstyled/>`). A reply's leading quote is its
+    /// banner's, not its body's (`withoutQuoteBlocks`).
+    static func blocks(of message: TackyMessage) -> [TackyTypes.StyledBlock]? {
+        guard !message.retracted, !message.styled.arrayValue.isEmpty else { return nil }
+        let blocks = [TackyTypes.StyledBlock](fromWire: message.styled)
+        let isReply = message.replyToTimestamp > 0 || !message.replyID.isEmpty
+        return isReply ? withoutQuoteBlocks(blocks) : blocks
+    }
+
+    /// A styled body's leading quote blocks, and an empty line after them,
+    /// left out (anotherim-js `withoutQuoteBlocks`); a body that is nothing
+    /// else is left whole.
+    static func withoutQuoteBlocks(_ blocks: [TackyTypes.StyledBlock]) -> [TackyTypes.StyledBlock] {
+        var index = 0
+        while index < blocks.count, blocks[index].kind == "quote" {
+            index += 1
+        }
+        guard index > 0 else { return blocks }
+        if index < blocks.count, blocks[index].kind == "plain",
+           !(blocks[index].runs ?? []).contains(where: { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) {
+            index += 1
+        }
+        return index < blocks.count ? Array(blocks[index...]) : blocks
+    }
+
+    /// The text without the `>` lines at its very start, and the blank line
+    /// after them: what a one-line preview reads (anotherim-js
+    /// `withoutQuote`); a text that is nothing else is left as it is.
+    static func withoutQuote(_ text: String) -> String {
+        var lines = text.split(separator: "\n", omittingEmptySubsequences: false)[...]
+        guard lines.first?.hasPrefix(">") == true else { return text }
+        while let line = lines.first, line.hasPrefix(">") {
+            lines = lines.dropFirst()
+        }
+        if lines.first?.isEmpty == true {
+            lines = lines.dropFirst()
+        }
+        let rest = lines.joined(separator: "\n")
+        return rest.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? text : rest
+    }
+
+    /// The text without its fence lines (anotherim-js `withoutFences`): a
+    /// line that is ``` (with a language word after it or not) opens or
+    /// closes a frame in the bubble and says nothing in a one-line preview.
+    /// The block's own lines stay; a text that is only fences is left.
+    static func withoutFences(_ text: String) -> String {
+        guard text.contains("```") else { return text }
+        var out = ""
+        var start = text.startIndex
+        while start < text.endIndex {
+            let newline = text[start...].firstIndex(of: "\n")
+            let end = newline.map { text.index(after: $0) } ?? text.endIndex
+            let line = text[start ..< (newline ?? text.endIndex)]
+            if !line.drop(while: { $0 == " " || $0 == "\t" }).hasPrefix("```") {
+                out += text[start ..< end]
+            }
+            start = end
+        }
+        return out.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? text : out
+    }
+}
+
+// MARK: - Mentions
+extension MessageStyling {
+    /// The words each mention covers in the body as sent: the tree has no
+    /// offsets into the body (its fences and markers are not where the body
+    /// has them), so a mention is found again by its words.
+    static func mentionWords(_ body: String, mentions: [TackyTypes.Mention]) -> [String] {
+        let scalars = Array(body.unicodeScalars)
+        return mentions.compactMap { mention in
+            guard mention.begin >= 0, mention.begin < mention.end, mention.end <= scalars.count else { return nil }
+            var view = String.UnicodeScalarView()
+            view.append(contentsOf: scalars[mention.begin ..< mention.end])
+            return String(view)
+        }
+    }
+
+    /// Where the mentions' words stand in a line's text (code and markers
+    /// blanked), in characters: each place once, not inside a longer word,
+    /// never over another (anotherim-js `mentionRangesIn`).
+    static func mentionRanges(in characters: [Character], words: [String]) -> [Range<Int>] {
+        var out: [Range<Int>] = []
+        for word in words {
+            let needle = Array(word)
+            guard !needle.isEmpty, needle.count <= characters.count else { continue }
+            for start in 0 ... (characters.count - needle.count) where Array(characters[start ..< start + needle.count]) == needle {
+                let end = start + needle.count
+                if start > 0, isWordCharacter(characters[start - 1]) { continue }
+                if end < characters.count, isWordCharacter(characters[end]) { continue }
+                if out.contains(where: { start < $0.upperBound && $0.lowerBound < end }) { continue }
+                out.append(start ..< end)
+            }
+        }
+        return out.sorted { $0.lowerBound < $1.lowerBound }
+    }
+
+    /// Whether a character carries a word on, so a mention's words that run into it are not the mention.
+    private static func isWordCharacter(_ character: Character) -> Bool {
+        character.isLetter || character.isNumber || character == "_"
+            || character.unicodeScalars.contains { $0.properties.generalCategory == .nonspacingMark }
+    }
+}

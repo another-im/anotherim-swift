@@ -79,10 +79,12 @@ final class NotificationService: UNNotificationServiceExtension {
         let chat = AppPushThread.bareJID(summary.chat)
         let account = summary.account.lowercased()
         content.threadIdentifier = AppPushThread.identifier(account: account, chat: chat)
-        if mirror.isMuted(account: account, jid: chat) {
+        // Settings' Mute all silences every chat as a chat's own mute does.
+        // A room's mention is silent too: the push does not say it is one.
+        if mirror.isMuted(account: account, jid: chat) || mirror.isAllMuted() {
             content.sound = nil
             content.interruptionLevel = .passive
-            logger.log("[nse]", .trace, "muted chat: silent notice", ["chat": chat])
+            logger.log("[nse]", .trace, "muted chat: silent notice", ["chat": chat, "all": mirror.isAllMuted() ? "1" : "0"])
         }
         contentHandler(content)
     }

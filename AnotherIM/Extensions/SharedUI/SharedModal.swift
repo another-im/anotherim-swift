@@ -96,6 +96,18 @@ extension AnyRouter {
         })
     }
 
+    /// The next page of the modal the page is in (`modal`), or of the stack
+    /// it is in outside one. A plain push from a modal's page would leave
+    /// the next page without `sharedModal`, its bar taken for a pane's.
+    @MainActor
+    func showPage<Content: View>(in modal: SharedModal?, @ViewBuilder _ content: @escaping () -> Content) {
+        if let modal {
+            showModal(in: modal, content)
+        } else {
+            showScreen(.push) { _ in content() }
+        }
+    }
+
     /// Something a page does on the window (`next`, given the router to do
     /// it on): from a modal, once the modal is down, on its opener's
     /// router; elsewhere at once, on this one.

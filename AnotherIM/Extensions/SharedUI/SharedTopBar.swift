@@ -120,6 +120,9 @@ private struct SharedTopBarModifier<Leading: View, Identity: View, Trailing: Vie
 // MARK: - Top bar
 private struct SharedTopBarView<Leading: View, Identity: View, Trailing: View, Expandable: View>: View {
     @Environment(\.isWideWindow) private var isWideWindow
+    @Environment(\.listColumnBarBackground) private var listColumnBackground
+    @Environment(\.sharedModal) private var modal
+    @Environment(\.titlebarLift) private var titlebarLift
     let background: SharedTopBarBackground
     let showSeparator: Bool
     let identityLeads: Bool
@@ -150,13 +153,13 @@ private struct SharedTopBarView<Leading: View, Identity: View, Trailing: View, E
             // non-accessibility size, as the system's bars do.
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             .padding(.horizontal, SharedStyle.Padding.default)
-            .padding(.top, onSheet ? SharedStyle.TopBar.sheetTopRoom : 0)
+            .padding(.top, onSheet ? SharedStyle.TopBar.sheetTopRoom : modal == nil ? -titlebarLift : 0)
             .padding(.bottom, isWideWindow ? 0 : SharedStyle.TopBar.barHeight - SharedStyle.TopBar.height)
 
             expandable($scrollGeometry)
         }
         .background {
-            background.view.ignoresSafeArea(edges: .top)
+            ((modal == nil ? listColumnBackground : nil) ?? background).view.ignoresSafeArea(edges: .top)
         }
         .overlay(alignment: .top) {
             // The system's grabber, drawn here: the router's sheet hides it.
@@ -347,5 +350,25 @@ struct SharedTopBarButtonLabel: View {
         if let tint { return tint }
         if isOn || !isWideWindow { return SharedStyle.Colors.Elements.active }
         return SharedStyle.Colors.Text.sub
+    }
+}
+
+extension EnvironmentValues {
+    /// The wide window's list column's ground, for the bars of the pages in
+    /// it (`MainScreen`).
+    @Entry var listColumnBarBackground: SharedTopBarBackground?
+}
+
+extension View {
+    /// A page only ever presented over the window, a sheet or a cover: its
+    /// bar is its own, not a pane's. The environment reaches a presentation
+    /// from the page that opened it, so a sheet from the list column would
+    /// take the column's ground, and on the Mac the lift to the title bar's
+    /// line (`titlebarLift`), its row then drawn over the sheet's top edge
+    /// or, in a cover, under the traffic lights. A modal's pages are told
+    /// apart by `sharedModal` instead.
+    func sharedTopBarOverWindow() -> some View {
+        environment(\.listColumnBarBackground, nil)
+            .environment(\.titlebarLift, 0)
     }
 }

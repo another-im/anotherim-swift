@@ -94,6 +94,7 @@ struct DeviceLinkSheet: View {
                 )
             }
         )
+        .sharedTopBarOverWindow()
         .background(
             SharedStyle.Colors.Background.light
                 .ignoresSafeArea()

@@ -547,7 +547,7 @@ private extension ContactInfoScreen {
     }
 
     func showAttachments() {
-        router.showScreen(.push) { _ in
+        router.showPage(in: modal) {
             ContactAttachmentsScreen(viewModel: .init(
                 appEnv: env,
                 owner: viewModel.owner,

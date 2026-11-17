@@ -157,6 +157,7 @@ struct ProfileSetupSheet: View {
                 )
             }
         )
+        .sharedTopBarOverWindow()
         .background(
             SharedStyle.Colors.Background.light
                 .ignoresSafeArea()

@@ -79,6 +79,7 @@ struct MainScreen: View {
                 // The tabs drawn as on a phone, their bar at the bottom of
                 // the column, not the iPad's bar over the window's top.
                 .environment(\.horizontalSizeClass, .compact)
+                .environment(\.listColumnBarBackground, isWide ? .color(SharedStyle.Colors.Background.light) : nil)
                 .frame(width: isWide ? Self.listWidth : width)
 
                 if isWide {
@@ -106,8 +107,17 @@ struct MainScreen: View {
             .environment(\.chatPane, isWide ? pane : nil)
             .environment(\.settingsPane, isWide ? settingsPane : nil)
             .environment(\.isWideWindow, isWide)
+            .environment(\.titlebarLift, titlebarRoom)
             .environment(\.chatSearchRequests, searchRequests)
             .environment(\.stepChat, isWide ? stepChat : nil)
+            .onChange(of: isWide && pane.isInfoOpen && pane.chat != nil, initial: true) { _, isOpen in
+                Self.fitMacWindow(toInfo: isOpen)
+            }
+            // The lock or the welcome in its place: the window's least
+            // width let down with the panel.
+            .onDisappear {
+                Self.fitMacWindow(toInfo: false)
+            }
             // The drawer is for the chat it was opened over.
             .onChange(of: pane.chat.map(ObjectIdentifier.init)) {
                 if !infoFits { pane.closeInfo() }
@@ -223,6 +233,39 @@ extension MainScreen {
             try? await Task.sleep(for: .seconds(1))
             restrictions.minimumSize = least
         }
+    }
+
+    static let infoWindowWidth = railWidth + listWidth + chatMinimumWidth + infoWidth + 3
+    private static var macWindowLeastWidth: CGFloat?
+
+    static func fitMacWindow(toInfo isOpen: Bool) {
+        guard ProcessInfo.processInfo.isMacCatalystApp,
+              let scene = UIApplication.shared.connectedScenes.lazy.compactMap({ $0 as? UIWindowScene }).first,
+              let restrictions = scene.sizeRestrictions
+        else { return }
+        if isOpen {
+            // A screen too narrow for the window keeps the drawer, rather
+            // than a window made wider than the screen; so does a window in
+            // full screen, which cannot widen (its half of a Split View
+            // would be pushed out of it).
+            guard restrictions.minimumSize.width < infoWindowWidth,
+                  scene.screen.bounds.width >= infoWindowWidth,
+                  !isFullScreen(scene)
+            else { return }
+            macWindowLeastWidth = macWindowLeastWidth ?? restrictions.minimumSize.width
+            restrictions.minimumSize.width = infoWindowWidth
+        } else if let least = macWindowLeastWidth {
+            macWindowLeastWidth = nil
+            restrictions.minimumSize.width = least
+        }
+    }
+
+    private static func isFullScreen(_ scene: UIWindowScene) -> Bool {
+        #if targetEnvironment(macCatalyst)
+            scene.isFullScreen
+        #else
+            false
+        #endif
     }
 }
 
@@ -401,6 +444,11 @@ extension EnvironmentValues {
     /// Set on the page at the root of the info panel: it closes the panel
     /// where a pushed page would go back.
     @Entry var isInfoPanelRoot = false
+    /// The Mac's title bar over the wide window's panes: their bars are
+    /// drawn up by it, level with the traffic lights. Not for a modal's page
+    /// (`sharedModal`) or a page presented over the window
+    /// (`sharedTopBarOverWindow`).
+    @Entry var titlebarLift: CGFloat = 0
 }
 
 extension AnyRouter {

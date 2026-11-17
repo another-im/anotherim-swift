@@ -353,44 +353,84 @@ final class ChatPeerPresence: ObservableObject {
 final class GatewayDomains {
     static let shared = GatewayDomains()
 
-    private var known: [String: Bool] = [:]
-    private var asking: [String: Task<Bool?, Never>] = [:]
-    /// The account's server's services by JID: whether each is a gateway.
-    private var listed: [String: [String: Bool]] = [:]
+    /// What a domain turned out to be: a gateway of this identity type
+    /// ("" when it names none), or nil for no gateway.
+    private var known: [String: String?] = [:]
+    private var asking: [String: Task<String??, Never>] = [:]
+    /// The account's server's services by JID: each one's gateway type.
+    private var listed: [String: [String: String?]] = [:]
 
     /// `behind`: the JID's domain is a gateway; `itself`: the JID is one.
     /// Nil while not known, or for a JID on our own server.
     func kind(of jid: String, acc: String, api: TackyAPI) async -> (behind: Bool, itself: Bool)? {
+        guard let place = Self.place(of: jid, acc: acc), let type = await type(of: place, acc: acc, api: api) else { return nil }
+        let isGateway = type != nil
+        return place.hasLocalpart ? (isGateway, false) : (false, isGateway)
+    }
+
+    /// The network a contact or a room lives on (ChatNetwork.swift): nil on
+    /// XMPP itself, for the gateway's own JID, and while the gateway or
+    /// the type it stands for is not known.
+    func network(of jid: String, acc: String, api: TackyAPI) async -> ChatNetwork? {
+        guard let place = Self.place(of: jid, acc: acc), place.hasLocalpart,
+              let type = await type(of: place, acc: acc, api: api)
+        else { return nil }
+        return Self.network(type)
+    }
+
+    /// The same from what is known already, nothing asked.
+    func knownNetwork(of jid: String, acc: String) -> ChatNetwork? {
+        guard let place = Self.place(of: jid, acc: acc), place.hasLocalpart, let type = known[place.key] else { return nil }
+        return Self.network(type)
+    }
+
+    private static func network(_ type: String?) -> ChatNetwork? {
+        guard let type, !type.isEmpty else { return nil }
+        return ChatNetwork(gatewayType: type)
+    }
+
+    private struct Place {
+        let key: String
+        let domain: String
+        let hasLocalpart: Bool
+    }
+
+    private static func place(of jid: String, acc: String) -> Place? {
         let bare = (jid.split(separator: "/").first.map(String.init) ?? jid).lowercased()
         let parts = bare.split(separator: "@", maxSplits: 1).map(String.init)
         let domain = parts.count == 2 ? parts[1] : bare
         let ownDomain = acc.split(separator: "@").last.map(String.init)?.lowercased() ?? ""
         guard !domain.isEmpty, domain != ownDomain, bare != acc.lowercased() else { return nil }
-        let key = "\(acc)\n\(domain)"
-        if known[key] == nil {
-            let task = asking[key] ?? Task { await self.ask(domain, acc: acc, api: api) }
-            asking[key] = task
-            let answer = await task.value
-            asking[key] = nil
-            // Not answered (offline, refused): asked again next time.
-            guard let answer else { return nil }
-            known[key] = answer
-        }
-        let isGateway = known[key] ?? false
-        return parts.count == 2 ? (isGateway, false) : (false, isGateway)
+        return Place(key: "\(acc)\n\(domain)", domain: domain, hasLocalpart: parts.count == 2)
     }
 
-    private func ask(_ domain: String, acc: String, api: TackyAPI) async -> Bool? {
+    /// The domain's gateway type, asked once; the outer nil is no answer
+    /// (offline, refused), asked again next time.
+    private func type(of place: Place, acc: String, api: TackyAPI) async -> String?? {
+        if let answer = known[place.key] { return answer }
+        let domain = place.domain
+        let task = asking[place.key] ?? Task { await self.ask(domain, acc: acc, api: api) }
+        asking[place.key] = task
+        let answer = await task.value
+        asking[place.key] = nil
+        guard let answer else { return nil }
+        known[place.key] = answer
+        return answer
+    }
+
+    private func ask(_ domain: String, acc: String, api: TackyAPI) async -> String?? {
         if listed[acc] == nil, let services = try? await api.searchServices(acc) {
             listed[acc] = Dictionary(services.map { service in
-                (service.jid.lowercased(), service.category == "gateway" || service.identities.contains { $0.category == "gateway" })
+                let identity = service.identities.first { $0.category == "gateway" }
+                return (service.jid.lowercased(), identity?.type ?? (service.category == "gateway" ? service.type : nil))
             }) { first, _ in first }
         }
-        if let isGateway = listed[acc]?[domain] {
-            return isGateway
+        if let type = listed[acc]?[domain] {
+            return .some(type)
         }
         guard let info = try? await api.discoInfo(acc, jid: domain) else { return nil }
-        return info.identities.contains { $0["category"]?.stringValue == "gateway" }
+        let identity = info.identities.first { $0["category"]?.stringValue == "gateway" }
+        return .some(identity.map { $0["type"]?.stringValue ?? "" })
     }
 }
 

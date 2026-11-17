@@ -624,10 +624,9 @@ private extension ChatScreen {
                     : String(localized: .contactInfoTitle),
                 action: showConversationInfo
             ) {
-                SharedAvatarView(
-                    iconType: env.avatars.iconType(for: viewModel.peer, account: viewModel.owner),
-                    iconSize: .small,
-                    letterSource: viewModel.isSelfChat ? nil : viewModel.title
+                PeerAvatarView(
+                    avatars: env.avatars, jid: viewModel.peer, account: viewModel.owner, iconSize: .small,
+                    letterSource: viewModel.isSelfChat ? nil : viewModel.title, isRoom: viewModel.isGroupChat
                 )
             }
         }

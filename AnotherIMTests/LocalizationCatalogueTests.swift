@@ -87,7 +87,7 @@ final class LocalizationCatalogueTests: XCTestCase {
     func testCountedStringsTakeThePlural() {
         let three = 3, one = 1
         XCTAssertEqual(String(localized: "Rooms.status.people", defaultValue: "\(three) people"), "3 people")
-        XCTAssertEqual(String(localized: "Rooms.typing.many", defaultValue: "\(three) people are typing…"), "3 people are typing…")
+        XCTAssertEqual(String(localized: "Rooms.typing.many", defaultValue: "\(three) people are typing"), "3 people are typing")
         XCTAssertEqual(
             String(localized: "Rooms.status.members", defaultValue: "\(three) members, \(one) online"),
             "3 members, 1 online"

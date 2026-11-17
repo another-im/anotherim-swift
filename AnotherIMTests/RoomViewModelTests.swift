@@ -184,7 +184,7 @@ final class RoomViewModelTests: XCTestCase {
         XCTAssertEqual(model.state.presence, .joined, "we are in: a stale error word on the row does not put us out")
 
         transport.emit("message", "ChatState", ["acc": "me@example.org", "jid": "team@conf.example.org?join", "nick": "ann", "state": "composing"])
-        await eventually { model.subtitle == "ann is typing…" }
+        await eventually { model.subtitle == "ann is typing" }
         transport.emit("message", "ChatState", ["acc": "me@example.org", "jid": "team@conf.example.org?join", "nick": "ann", "state": "paused"])
         await eventually { model.state.typing.isEmpty }
 

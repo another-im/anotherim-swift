@@ -1538,7 +1538,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "The key on this iPhone that opens your messages is gone (a restore onto another phone, or a reset Keychain), so they cannot be opened here. Start over to use the app again."
+            "value" : "The key to your messages is gone. Start over to use the app"
           }
         }
       }
@@ -1549,7 +1549,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "The key on this iPhone that opens your messages did not open. Without it they cannot be read here; Can’t Unlock? starts over."
+            "value" : "Couldn’t open your messages. “Can’t unlock?” starts over"
           }
         }
       }
@@ -1560,7 +1560,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Your messages open with Face ID, Touch ID or the iPhone passcode. Turn the passcode on in Settings."
+            "value" : "Turn on the iPhone passcode in Settings"
           }
         }
       }
@@ -1571,7 +1571,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Can’t Unlock?"
+            "value" : "Can’t unlock?"
           }
         }
       }
@@ -1582,7 +1582,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "If this iPhone can no longer open your messages, starting over deletes them and every account here. The accounts stay on their servers and can be signed in to again."
+            "value" : "If this iPhone can no longer open your messages, starting over deletes them and every account here. The accounts stay on their servers and can be signed in to again"
           }
         }
       }
@@ -1593,7 +1593,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Start Over?"
+            "value" : "Start over?"
           }
         }
       }
@@ -1615,7 +1615,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Your messages are encrypted on this iPhone and open with Face ID, Touch ID or your iPhone passcode. There is no separate PIN to remember."
+            "value" : "Opens with Face ID or your passcode"
           }
         }
       }
@@ -1626,7 +1626,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Protect Your Messages"
+            "value" : "Protect your messages"
           }
         }
       }
@@ -1638,17 +1638,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Unlock with Face ID"
-          }
-        }
-      }
-    },
-    "DeviceLock.unlock.message" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Your messages open with Face ID, Touch ID or your iPhone passcode."
           }
         }
       }
@@ -1670,7 +1659,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "another.im Is Locked"
+            "value" : "another.im is locked"
           }
         }
       }
@@ -1692,7 +1681,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "This iPhone’s keys no longer open the messages stored here (another build of the app may have changed them). Use “Can’t Unlock?” to start over; your accounts stay on their servers."
+            "value" : "This iPhone can no longer open your messages. “Can’t unlock?” starts over"
           }
         }
       }
@@ -1978,7 +1967,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "This device no longer has the key your PIN was bound to, so the PIN cannot open your messages here. Use “Forgot PIN?” to start over."
+            "value" : "The key for your PIN is gone. “Forgot PIN?” starts over"
           }
         }
       }
@@ -10783,7 +10772,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "A call is on. Unlock when it has ended."
+            "value" : "A call is on. Unlock when it ends"
           }
         }
       }
@@ -10871,7 +10860,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Face ID, Touch ID or the passcode did not confirm it is you."
+            "value" : "Couldn’t confirm it’s you"
           }
         }
       }
@@ -10904,7 +10893,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Without the PIN this phone's messages and keys cannot be opened. Starting over deletes them and every account here; the accounts stay on their servers and can be signed in to again."
+            "value" : "Without the PIN this phone's messages and keys cannot be opened. Starting over deletes them and every account here; the accounts stay on their servers and can be signed in to again"
           }
         }
       }
@@ -10926,7 +10915,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Updating your vault… Your messages get a key of their own, which only you can open."
+            "value" : "Updating your vault…"
           }
         }
       }
@@ -10937,7 +10926,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Too many wrong PINs. Try again in %@."
+            "value" : "Too many wrong PINs. Try again in %@"
           }
         }
       }

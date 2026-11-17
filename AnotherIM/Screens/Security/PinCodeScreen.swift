@@ -61,7 +61,7 @@ struct PinCodeScreen: View {
         } message: {
             Text(String(
                 localized: "PinCode.reset.message",
-                defaultValue: "Without the PIN this phone's messages and keys cannot be opened. Starting over deletes them and every account here; the accounts stay on their servers and can be signed in to again."
+                defaultValue: "Without the PIN this phone's messages and keys cannot be opened. Starting over deletes them and every account here; the accounts stay on their servers and can be signed in to again"
             ))
         }
     }

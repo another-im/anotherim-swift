@@ -67,26 +67,21 @@ final class DeviceLockModel: ObservableObject {
     var title: String {
         switch mode {
         case .setup:
-            String(localized: "DeviceLock.setup.title", defaultValue: "Protect Your Messages")
+            String(localized: "DeviceLock.setup.title", defaultValue: "Protect your messages")
 
         case .unlock:
-            String(localized: "DeviceLock.unlock.title", defaultValue: "another.im Is Locked")
+            String(localized: "DeviceLock.unlock.title", defaultValue: "another.im is locked")
         }
     }
 
-    var subtitle: String {
+    /// The locked screen needs none: its button says how it opens.
+    var subtitle: String? {
         switch mode {
         case .setup:
-            String(
-                localized: "DeviceLock.setup.message",
-                defaultValue: "Your messages are encrypted on this iPhone and open with Face ID, Touch ID or your iPhone passcode. There is no separate PIN to remember."
-            )
+            String(localized: "DeviceLock.setup.message", defaultValue: "Opens with Face ID or your passcode")
 
         case .unlock:
-            String(
-                localized: "DeviceLock.unlock.message",
-                defaultValue: "Your messages open with Face ID, Touch ID or your iPhone passcode."
-            )
+            nil
         }
     }
 
@@ -120,7 +115,7 @@ final class DeviceLockModel: ObservableObject {
             error = await env.unlockWithDevice(onSplitting: { [weak self] in
                 self?.splittingNotice = String(
                     localized: "PinCode.splitting",
-                    defaultValue: "Updating your vault… Your messages get a key of their own, which only you can open."
+                    defaultValue: "Updating your vault…"
                 )
             })
         }
@@ -173,11 +168,13 @@ struct DeviceLockScreen: View {
                         .foregroundStyle(SharedStyle.Colors.Text.main)
                         .multilineTextAlignment(.center)
 
-                    Text(model.subtitle)
-                        .font(SharedStyle.Fonts.body2)
-                        .foregroundStyle(SharedStyle.Colors.Text.sub)
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
+                    if let subtitle = model.subtitle {
+                        Text(subtitle)
+                            .font(SharedStyle.Fonts.body2)
+                            .foregroundStyle(SharedStyle.Colors.Text.sub)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
 
                     if let message = model.message {
                         Text(message)
@@ -211,7 +208,7 @@ struct DeviceLockScreen: View {
                     .padding(.top, SharedStyle.Spacing.default)
 
                     if model.mode == .unlock {
-                        Button(String(localized: "DeviceLock.reset", defaultValue: "Can’t Unlock?")) {
+                        Button(String(localized: "DeviceLock.reset", defaultValue: "Can’t unlock?")) {
                             confirmingReset = true
                         }
                         .font(SharedStyle.Fonts.body2)
@@ -229,7 +226,7 @@ struct DeviceLockScreen: View {
         }
         .navigationBarBackButtonHidden()
         .confirmationDialog(
-            String(localized: "DeviceLock.reset.title", defaultValue: "Start Over?"),
+            String(localized: "DeviceLock.reset.title", defaultValue: "Start over?"),
             isPresented: $confirmingReset,
             titleVisibility: .visible
         ) {
@@ -239,7 +236,7 @@ struct DeviceLockScreen: View {
         } message: {
             Text(String(
                 localized: "DeviceLock.reset.message",
-                defaultValue: "If this iPhone can no longer open your messages, starting over deletes them and every account here. The accounts stay on their servers and can be signed in to again."
+                defaultValue: "If this iPhone can no longer open your messages, starting over deletes them and every account here. The accounts stay on their servers and can be signed in to again"
             ))
         }
         .task {

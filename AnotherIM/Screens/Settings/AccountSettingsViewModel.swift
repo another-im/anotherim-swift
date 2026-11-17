@@ -10,7 +10,7 @@ import UIKit
 @MainActor
 final class AccountSettingsViewModel: ObservableObject {
     @Published private(set) var account: AccountRecord?
-    @Published private(set) var connection: XMPPConnectionState = .stopped
+    @Published private(set) var connection: XMPPConnectionState?
     @Published var nickname = ""
     @Published private(set) var savedNickname = ""
     /// Our show and one status, and the sheet that sets them (OwnStatusSheet.swift).
@@ -51,7 +51,11 @@ final class AccountSettingsViewModel: ObservableObject {
 
     /// The nick and the avatar are published over PEP: the session must be up.
     var canEditProfile: Bool {
-        account?.enabled == true && connection.permitsOnlineActions
+        account?.enabled == true && connection?.permitsOnlineActions == true
+    }
+
+    var isOffline: Bool {
+        account?.enabled == false || connection?.permitsOnlineActions == false
     }
 
     var canSaveNickname: Bool {
@@ -60,7 +64,7 @@ final class AccountSettingsViewModel: ObservableObject {
 
     /// The XEP-0077 requests go to the server over the live session.
     var canUseServerControls: Bool {
-        account?.enabled == true && connection.permitsOnlineActions
+        account?.enabled == true && connection?.permitsOnlineActions == true
     }
 
     var canSaveWebsocketURL: Bool {

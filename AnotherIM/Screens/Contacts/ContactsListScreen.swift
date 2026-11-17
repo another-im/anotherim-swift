@@ -4,6 +4,7 @@ import SwiftUI
 struct ContactsListScreen: View {
     @Environment(\.router) private var router
     @Environment(\.chatPane) private var chatPane
+    @Environment(\.isWideWindow) private var isWideWindow
     @EnvironmentObject private var env: AppEnvironment
     @ObservedObject private var viewModel: ContactsListViewModel
     @State private var showsInvite = false
@@ -17,29 +18,26 @@ struct ContactsListScreen: View {
     }
 
     var body: some View {
-        SharedRevealScrollView(
-            revealHeight: SharedStyle.SearchBar.height,
-            canKeepRevealPresented: {
-                !viewModel.searchString.isEmpty
-            },
-            reveal: {
-                SharedSearchBar(text: $viewModel.searchString)
-            },
-            content: {
-                if !viewModel.hasLoaded {
-                    ProgressView()
-                        .containerRelativeFrame([.horizontal, .vertical])
-                } else if !viewModel.hasVisibleRows {
-                    if viewModel.searchString.isEmpty {
-                        emptyContactsView
-                    } else {
-                        emptySearchResultsView
-                    }
-                } else {
-                    contactsView
+        Group {
+            if isWideWindow {
+                ScrollView {
+                    listContent
                 }
+            } else {
+                SharedRevealScrollView(
+                    revealHeight: SharedStyle.SearchBar.height,
+                    canKeepRevealPresented: {
+                        !viewModel.searchString.isEmpty
+                    },
+                    reveal: {
+                        SharedSearchBar(text: $viewModel.searchString)
+                    },
+                    content: {
+                        listContent
+                    }
+                )
             }
-        )
+        }
         .sharedTopBar(
             title: String(localized: .contactsTitle),
             subtitle: nil,
@@ -54,6 +52,11 @@ struct ContactsListScreen: View {
                         }
                     )
                     addMenu
+                }
+            },
+            expandable: { _ in
+                if isWideWindow {
+                    SharedSearchBar(text: $viewModel.searchString)
                 }
             }
         )
@@ -356,4 +359,22 @@ private struct ContactListEntry: Identifiable {
 private struct ContactListFoldKey: Hashable {
     let owner: BareJID
     let section: ContactGroups.Section.Key
+}
+
+private extension ContactsListScreen {
+    @ViewBuilder
+    var listContent: some View {
+        if !viewModel.hasLoaded {
+            ProgressView()
+                .containerRelativeFrame([.horizontal, .vertical])
+        } else if !viewModel.hasVisibleRows {
+            if viewModel.searchString.isEmpty {
+                emptyContactsView
+            } else {
+                emptySearchResultsView
+            }
+        } else {
+            contactsView
+        }
+    }
 }

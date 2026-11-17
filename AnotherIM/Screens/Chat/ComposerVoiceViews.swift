@@ -33,7 +33,8 @@ struct VoiceRecordButton: View {
             .font(SharedStyle.Fonts.icon)
             .foregroundStyle(foreground)
             .symbolRenderingMode(.monochrome)
-            .padding(SharedStyle.Padding.small)
+            .composerGlyphFrame()
+            .padding(SharedStyle.Composer.buttonPadding)
             .background(
                 recorder.isRecording ? SharedStyle.Colors.Status.red : Color.clear,
                 in: RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.medium)
@@ -162,5 +163,25 @@ struct VoiceRecordingBar: View {
     static func elapsed(since start: Date?, now: Date) -> String {
         let seconds = max(0, Int(now.timeIntervalSince(start ?? now)))
         return String(format: "%d:%02d", seconds / 60, seconds % 60)
+    }
+}
+
+extension View {
+    /// A composer button's glyph in one square (`SharedStyle.Composer.glyphSide`),
+    /// so the bar keeps its height whichever glyph stands there.
+    func composerGlyphFrame() -> some View {
+        modifier(ComposerGlyphFrame())
+    }
+}
+
+/// The square grows with Dynamic Type on the iPhone and iPad as the glyph
+/// in it does (`Fonts.icon`, relative to title3): at a larger size a fixed
+/// square left the glyph spilling over its neighbours.
+private struct ComposerGlyphFrame: ViewModifier {
+    @ScaledMetric(relativeTo: .title3) private var scaledSide = SharedStyle.Composer.glyphSide
+
+    func body(content: Content) -> some View {
+        let side = SharedStyle.Fonts.element(TextScale.followsDynamicType ? scaledSide : SharedStyle.Composer.glyphSide)
+        content.frame(width: side, height: side)
     }
 }

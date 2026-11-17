@@ -6,20 +6,20 @@ import Foundation
 enum RoomPresentation {
     // MARK: Header
 
-    /// "Anna is typing…", "Anna and Ben are typing…", "3 people are typing…".
+    /// "Anna is typing", "Anna and Ben are typing", "3 people are typing".
     static func typingLine(_ nicks: [String]) -> String? {
         switch nicks.count {
         case 0:
             return nil
 
         case 1:
-            return String(localized: "Rooms.typing.one", defaultValue: "\(nicks[0]) is typing…")
+            return String(localized: "Rooms.typing.one", defaultValue: "\(nicks[0]) is typing")
 
         case 2:
-            return String(localized: "Rooms.typing.two", defaultValue: "\(nicks[0]) and \(nicks[1]) are typing…")
+            return String(localized: "Rooms.typing.two", defaultValue: "\(nicks[0]) and \(nicks[1]) are typing")
 
         default:
-            return String(localized: "Rooms.typing.many", defaultValue: "\(nicks.count) people are typing…")
+            return String(localized: "Rooms.typing.many", defaultValue: "\(nicks.count) people are typing")
         }
     }
 

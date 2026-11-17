@@ -131,6 +131,9 @@ struct ChatHeaderIdentityLabel<Avatar: View>: View {
     @Environment(\.isWideWindow) private var isWideWindow
     let name: String
     let line: ChatHeaderLine
+    /// Drawn in the middle of a bar whose title is centred (a modal's page):
+    /// as wide as it needs, not across the whole row from its leading edge.
+    var centred = false
     @ViewBuilder let avatar: () -> Avatar
 
     var body: some View {
@@ -155,7 +158,7 @@ struct ChatHeaderIdentityLabel<Avatar: View>: View {
 
                 ChatHeaderLineView(line: line)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: centred ? nil : .infinity, alignment: .leading)
         }
     }
 }
@@ -192,7 +195,7 @@ private struct ChatHeaderLineView: View {
     }
 }
 
-/// The three dots before "typing…" (anotherim-js `typingDots()`), one lit at a
+/// The three dots before "typing" (anotherim-js `typingDots()`), one lit at a
 /// time; still under Reduce Motion.
 private struct ChatTypingDots: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion

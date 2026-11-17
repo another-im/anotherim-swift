@@ -438,15 +438,18 @@ extension SharedStyle {
         static let bottom: CGFloat = isMac ? 5 : 8
     }
 
-    /// The composer's bar (`ChatScreenInputBox`): about 40 high on the Mac,
+    /// The composer's bar (`ChatScreenInputBox`): about 44 high on the Mac,
     /// a thin line under the chat.
     enum Composer {
         /// Above and below the field and buttons.
         static let barPadding: CGFloat = isMac ? 5 : 8
         /// The field's, above and below the words.
-        static let fieldPadding: CGFloat = isMac ? 5 : 8
+        static let fieldPadding: CGFloat = isMac ? 7 : 8
         /// Round a button's glyph.
-        static let buttonPadding: CGFloat = isMac ? 5 : 8
+        static let buttonPadding: CGFloat = isMac ? 7 : 8
+        /// The square a button's glyph stands in, whichever glyph it is.
+        static let glyphSide: CGFloat = isMac ? 20 : 24
+        static let gapAbove: CGFloat = 8
     }
 }
 

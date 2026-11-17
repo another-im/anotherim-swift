@@ -7093,7 +7093,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "... composing"
+            "value" : "typing"
           }
         }
       }
@@ -13409,6 +13409,17 @@
         }
       }
     },
+    "Rooms.member.title" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Member"
+          }
+        }
+      }
+    },
     "Rooms.members.all" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -14466,13 +14477,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld person is typing…"
+                  "value" : "%lld person is typing"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld people are typing…"
+                  "value" : "%lld people are typing"
                 }
               }
             }
@@ -14486,7 +14497,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "%@ is typing…"
+            "value" : "%@ is typing"
           }
         }
       }
@@ -14497,7 +14508,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "%1$@ and %2$@ are typing…"
+            "value" : "%1$@ and %2$@ are typing"
           }
         }
       }

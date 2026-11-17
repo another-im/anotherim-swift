@@ -494,6 +494,7 @@ private struct TextInputActionButton: View {
                 .font(SharedStyle.Fonts.icon)
                 .foregroundStyle(foregroundStyle)
                 .symbolRenderingMode(.monochrome)
+                .composerGlyphFrame()
                 .contentShape(Rectangle())
         }
         .padding(SharedStyle.Composer.buttonPadding)

@@ -147,7 +147,9 @@ private extension SettingsScreen {
                     title: String(localized: .settingsGeneralIos),
                     actionIconType: .outside,
                     action: {
-                        openURL(Self.systemSettingsURL)
+                        if let url = UIApplication.settingsURL() {
+                            openURL(url.absoluteString)
+                        }
                     }
                 )
             }
@@ -300,19 +302,6 @@ private extension SettingsScreen {
             SignInScreen(model: SignInModel(env: env, context: .addAccount))
                 .environmentObject(env)
         }
-    }
-
-    /// The app's page in Settings on iPhone and iPad. On the Mac that URL
-    /// opens the app's own settings window, which macOS builds from a
-    /// Settings.bundle the app has none of, so nothing opens; there the
-    /// row opens System Settings at Privacy & Security, where the camera,
-    /// microphone, photos and local network allow the app or not.
-    private static var systemSettingsURL: String {
-        #if targetEnvironment(macCatalyst)
-        "x-apple.systempreferences:com.apple.preference.security?Privacy"
-        #else
-        UIApplication.openSettingsURLString
-        #endif
     }
 
     func openURL(_ value: String) {

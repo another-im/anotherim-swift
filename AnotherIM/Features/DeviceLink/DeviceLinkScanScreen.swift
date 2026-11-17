@@ -132,7 +132,7 @@ struct DeviceLinkScanScreen: View {
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, SharedStyle.Padding.default)
                     Button {
-                        if let url = URL(string: UIApplication.openSettingsURLString) {
+                        if let url = UIApplication.settingsURL(pane: .camera) {
                             UIApplication.shared.open(url)
                         }
                     } label: {

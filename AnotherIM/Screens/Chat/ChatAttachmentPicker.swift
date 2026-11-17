@@ -621,7 +621,7 @@ private extension ChatAttachmentPicker {
             }
 
         case .denied, .restricted:
-            guard let settingsURL = URL(string: UIApplication.openSettingsURLString) else { return }
+            guard let settingsURL = UIApplication.settingsURL(pane: .camera) else { return }
             UIApplication.shared.open(settingsURL)
 
         case .authorized:

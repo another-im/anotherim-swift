@@ -5278,7 +5278,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Someone may be intercepting the connection. Do not continue unless you know the server’s certificate was replaced."
+            "value" : "Someone may be intercepting the connection. Do not continue unless you know the server’s certificate was replaced"
           }
         }
       }
@@ -5300,7 +5300,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Warning: this is not the certificate you trusted for this server."
+            "value" : "Warning: this is not the certificate you trusted for this server"
           }
         }
       }
@@ -5311,7 +5311,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Compare the fingerprint with the one the server’s administrator gives you before you trust it."
+            "value" : "Before trusting, compare the fingerprint with the server administrator’s"
           }
         }
       }
@@ -5322,7 +5322,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "The seven days you chose to ignore certificate errors for this server are over."
+            "value" : "The 7 days of ignoring this server’s certificate errors are over"
           }
         }
       }
@@ -5410,7 +5410,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "None."
+            "value" : "None"
           }
         }
       }
@@ -5421,7 +5421,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "The certificate has expired."
+            "value" : "The certificate has expired"
           }
         }
       }
@@ -5432,7 +5432,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "The certificate is for a different server name."
+            "value" : "The certificate is for a different server name"
           }
         }
       }
@@ -5443,7 +5443,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "The certificate is not valid yet."
+            "value" : "The certificate is not valid yet"
           }
         }
       }
@@ -5454,7 +5454,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "The certificate could not be verified."
+            "value" : "The certificate could not be verified"
           }
         }
       }
@@ -5465,7 +5465,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "The certificate has been revoked."
+            "value" : "The certificate has been revoked"
           }
         }
       }
@@ -5476,7 +5476,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "The certificate is self-signed: no authority your system trusts vouches for it."
+            "value" : "The certificate is self-signed: no trusted authority vouches for it"
           }
         }
       }
@@ -5487,7 +5487,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "The certificate was issued by an authority your system does not trust."
+            "value" : "The certificate was issued by an authority your system does not trust"
           }
         }
       }
@@ -5499,17 +5499,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Remove"
-          }
-        }
-      }
-    },
-    "Certificates.remove.body" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "The next time the server is connected to, its certificate is checked as any other."
           }
         }
       }
@@ -5542,7 +5531,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Server certificates you chose to accept although they could not be verified."
+            "value" : "Certificates you accepted although they could not be verified"
           }
         }
       }
@@ -5553,7 +5542,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Server certificates you chose to accept for sign-in and directory lookups although they could not be verified. Each account keeps its own on its Security page."
+            "value" : "Certificates you accepted although they could not be verified. Each account keeps its own on its Security page"
           }
         }
       }

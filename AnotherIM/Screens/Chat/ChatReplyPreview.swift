@@ -1,79 +1,98 @@
 import SwiftUI
 import UIKit
 
-/// The quote of the message a row answers (XEP-0461): the author, the first
-/// lines of the body, and the thumbnail of its first attachment when the
-/// message carried one (XEP-0264, a `data:` URI in `thumb`). A sent row's
-/// quote has no attachments, only libtacky's `reply_kind`, which gives the
-/// icon and, with no caption or name, the words.
+/// The quote of the message a row answers (XEP-0461), as Telegram draws
+/// one: a bar in the author's colour down the leading edge over a wash of
+/// it, the author's name in that colour, a line or two of the quoted words
+/// a step below the body, and a small square of the quoted file -- its
+/// thumbnail (XEP-0264, a `data:` URI in `thumb`) when the row has one,
+/// else the chat list's glyph for its kind. One design for every bubble,
+/// theirs and ours, and for the composer's banner; no arrow, the bar says
+/// it is a quote. A sent row's quote has no attachments of its own, only
+/// libtacky's `reply_kind`, which gives the glyph and, with no caption or
+/// name, the words; the bubble passes the target's files where the window
+/// holds it.
 struct ChatReplyPreview: View {
     let author: String
     let quotedBody: String?
     let retracted: Bool
     let attachments: [TackyAttachment]
     var kind: String = ""
-    /// The mark before the author: a reply's arrow, or a forward's.
-    var icon = "arrowshape.turn.up.left"
+    /// A glyph before the quote, outside it: the composer's banner says a
+    /// reply's arrow or a forward's. None in a bubble.
+    var leadingIcon: String?
+    /// The bar, the name and the wash under them: the author's colour, or
+    /// the accent (`outboundQuote` on our own bubble).
     let accentColor: Color
+    /// The quoted words: the bubble's own words' colour.
+    var textColor: Color = SharedStyle.Colors.Text.main
     let action: (() -> Void)?
 
+    /// The bar's width, and the corners: Telegram's, rounder than the
+    /// bubble's padding would leave a concentric corner.
+    static let barWidth: CGFloat = 3
+    static let cornerRadius: CGFloat = 6
+
     var body: some View {
-        Group {
+        HStack(spacing: SharedStyle.Spacing.halfBig) {
+            if let leadingIcon {
+                Image(systemName: leadingIcon)
+                    .font(SharedStyle.Fonts.body2)
+                    .foregroundStyle(accentColor)
+                    .accessibilityHidden(true)
+            }
             if let action {
                 Button(action: action) {
-                    content
+                    quote
                 }
                 .buttonStyle(.plain)
             } else {
-                content
+                quote
             }
         }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(String(localized: "Chat.message.reply.accessibility", defaultValue: "Reply to \(author): \(previewText)"))
     }
 }
 
 private extension ChatReplyPreview {
-    var content: some View {
-        HStack(alignment: .center, spacing: SharedStyle.Spacing.small) {
+    var quote: some View {
+        HStack(spacing: SharedStyle.Spacing.halfBig) {
             if let attachment = previewAttachment {
                 attachmentPreview(attachment)
             } else if let kindPreview {
-                RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default)
-                    .fill(accentColor.opacity(0.12))
-                    .overlay(
-                        Image(systemName: kindPreview.icon)
-                            .font(SharedStyle.Fonts.body2)
-                            .foregroundStyle(accentColor)
-                    )
-                    .frame(width: 44, height: 44)
+                tile {
+                    Image(systemName: kindPreview.icon)
+                        .font(SharedStyle.Fonts.body3)
+                        .foregroundStyle(accentColor)
+                }
             }
 
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: SharedStyle.Spacing.small) {
-                    Image(systemName: icon)
-                    Text(author)
-                        .lineLimit(1)
-                }
-                .font(SharedStyle.Fonts.sub1)
-                .foregroundStyle(accentColor)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(author)
+                    .font(SharedStyle.Fonts.body3semibold)
+                    .foregroundStyle(accentColor)
+                    .lineLimit(1)
 
-                HStack(alignment: .top, spacing: SharedStyle.Spacing.small) {
-                    if retracted {
-                        Image(systemName: "trash")
-                    }
-                    Text(previewText)
-                        .lineLimit(3)
-                        .truncationMode(.tail)
-                        .multilineTextAlignment(.leading)
-                }
-                .font(SharedStyle.Fonts.body3)
-                .foregroundStyle(retracted ? SharedStyle.Colors.Chat.systemText : SharedStyle.Colors.Text.main)
+                Text(previewText)
+                    .font(SharedStyle.Fonts.body3)
+                    .foregroundStyle(retracted ? SharedStyle.Colors.Chat.systemText : textColor)
+                    .lineLimit(2)
+                    .truncationMode(.tail)
+                    .multilineTextAlignment(.leading)
             }
         }
-        .padding(SharedStyle.Padding.small)
-        .background(
-            RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default)
-                .fill(SharedStyle.Colors.Chat.quoteBg)
-        )
+        .padding(.leading, Self.barWidth + SharedStyle.Spacing.medium)
+        .padding(.trailing, SharedStyle.Spacing.halfBig)
+        .padding(.vertical, SharedStyle.Spacing.small)
+        // The bubble's width, not the words': the bubble's column lays the
+        // quote out as it does the foot line (`ChatBubbleColumn`).
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(accentColor.opacity(0.14))
+        .overlay(alignment: .leading) {
+            accentColor.frame(width: Self.barWidth)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
         .contentShape(Rectangle())
     }
 
@@ -91,13 +110,20 @@ private extension ChatReplyPreview {
         }
         if let quotedBody {
             let trimmedBody = quotedBody.trimmingCharacters(in: .whitespacesAndNewlines)
+            // An action (XEP-0245) is quoted as it is drawn, "* who rest"
+            // (anotherim-js `quoteParts`).
+            if trimmedBody.hasPrefix("/me ") {
+                return "* \(author) \(trimmedBody.dropFirst(4))"
+            }
             if !trimmedBody.isEmpty {
                 return trimmedBody
             }
         }
         if let attachment = previewAttachment {
-            let preview = ChatMessagePreview.attachmentPreview([attachment])
-            return preview.isEmpty ? String(localized: .chatMessageReplyAttachment) : preview
+            if attachments.count > 1 {
+                return ChatMessagePreview.attachmentPreview(attachments)
+            }
+            return ChatMessagePreview.mediaWord(attachment, kind: Self.mediaKind(attachment))
         }
         if let kindPreview {
             return kindPreview.label
@@ -105,58 +131,60 @@ private extension ChatReplyPreview {
         return String(localized: .chatMessageReplyUnavailable)
     }
 
-    @ViewBuilder
-    func attachmentPreview(_ attachment: TackyAttachment) -> some View {
+    /// The square at the quote's leading side, as tall as its two lines.
+    func tile(@ViewBuilder _ content: () -> some View) -> some View {
         ZStack {
-            RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default)
-                .fill(accentColor.opacity(0.12))
+            accentColor.opacity(0.14)
+            content()
+        }
+        .frame(width: Self.tileSide, height: Self.tileSide)
+        .clipShape(RoundedRectangle(cornerRadius: Self.cornerRadius - 2, style: .continuous))
+    }
 
+    static var tileSide: CGFloat {
+        (SharedStyle.isMac ? 32 : 36) * TextScale.shared.elementFactor
+    }
+
+    func attachmentPreview(_ attachment: TackyAttachment) -> some View {
+        tile {
             if let image = AttachmentThumbCache.thumb(attachment) {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFill()
+                    .frame(width: Self.tileSide, height: Self.tileSide)
             } else {
-                Image(systemName: attachmentIconName(attachment))
-                    .font(SharedStyle.Fonts.body2)
+                Image(systemName: Self.mediaKind(attachment).symbol)
+                    .font(SharedStyle.Fonts.body3)
                     .foregroundStyle(accentColor)
             }
-
-            if attachments.count > 1 {
-                Text("+\(attachments.count - 1)")
-                    .font(SharedStyle.Fonts.sub2)
-                    .foregroundStyle(.white)
-                    .padding(4)
-                    .background(.black.opacity(0.55), in: Capsule())
-                    .padding(3)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-            }
         }
-        .frame(width: 44, height: 44)
-        .clipShape(RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default))
-    }
-
-    func attachmentIconName(_ attachment: TackyAttachment) -> String {
-        if attachment.isVoiceNote { return "waveform" }
-        if attachment.isImage { return "photo.fill" }
-        if attachment.isVideo { return "video.fill" }
-        if attachment.isAudio { return "waveform" }
-        if attachment.mime.lowercased() == "application/pdf" { return "doc.richtext.fill" }
-        return "doc.fill"
     }
 }
 
 extension ChatReplyPreview {
-    /// The icon and the words for a quoted file of `reply_kind`, nil for words.
+    /// A file's kind as the chat list's glyph says it (`ChatMessagePreview.kind`).
+    static func mediaKind(_ file: TackyAttachment) -> ChatMessagePreview.Kind {
+        if file.kind == "voice" { return .voice }
+        if file.isVideoNote || file.type == "video" || file.mime.lowercased().hasPrefix("video/") { return .video }
+        if file.type == "image" { return .image }
+        return .file
+    }
+
+    /// The glyph and the words for a quoted file of `reply_kind`, nil for
+    /// words: the chat list's glyphs and words (anotherim-js `quoteParts`).
     static func kindPreview(_ kind: String) -> (icon: String, label: String)? {
+        let image = ChatMessagePreview.Kind.image.symbol
+        let video = ChatMessagePreview.Kind.video.symbol
         switch kind {
-        case "image": ("photo.fill", String(localized: "ChatsList.preview.photo", defaultValue: "Photo"))
-        case "video": ("video.fill", String(localized: "Chat.message.reply.video", defaultValue: "Video"))
-        case "video_note": ("video.fill", String(localized: "ChatsList.preview.videoNote", defaultValue: "Video message"))
-        case "voice": ("waveform", String(localized: "ChatsList.preview.voice", defaultValue: "Voice message"))
-        case "audio": ("waveform", String(localized: "Chat.message.reply.audio", defaultValue: "Audio"))
-        case "sticker": ("face.smiling", String(localized: "Chat.message.reply.sticker", defaultValue: "Sticker"))
-        case "file": ("doc.fill", String(localized: .chatAttachmentsFile))
-        default: nil
+        case "image": return (image, String(localized: "ChatsList.preview.picture", defaultValue: "Picture"))
+        case "album": return (image, String(localized: "Chat.message.reply.album", defaultValue: "Album"))
+        case "video": return (video, String(localized: "Chat.message.reply.video", defaultValue: "Video"))
+        case "video_note": return (video, String(localized: "ChatsList.preview.videoNote", defaultValue: "Video message"))
+        case "voice": return (ChatMessagePreview.Kind.voice.symbol, String(localized: "ChatsList.preview.voice", defaultValue: "Voice message"))
+        case "audio": return (ChatMessagePreview.Kind.file.symbol, String(localized: "Chat.message.reply.audio", defaultValue: "Audio"))
+        case "sticker": return ("face.smiling", String(localized: "Chat.message.reply.sticker", defaultValue: "Sticker"))
+        case "file": return (ChatMessagePreview.Kind.file.symbol, String(localized: .chatAttachmentsFile))
+        default: return nil
         }
     }
 }

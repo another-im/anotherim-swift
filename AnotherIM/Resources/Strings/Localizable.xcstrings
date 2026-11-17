@@ -6371,6 +6371,17 @@
         }
       }
     },
+    "Chat.message.reply.accessibility" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reply to %@: %@"
+          }
+        }
+      }
+    },
     "Chat.message.reply.attachment" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6378,6 +6389,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Attachment"
+          }
+        }
+      }
+    },
+    "Chat.message.reply.album" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Album"
           }
         }
       }

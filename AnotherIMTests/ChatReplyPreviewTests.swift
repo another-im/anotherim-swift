@@ -13,10 +13,13 @@ final class ChatReplyPreviewTests: XCTestCase {
 
     @MainActor
     func testAKindGivesAnIconAndWords() {
-        XCTAssertEqual(ChatReplyPreview.kindPreview("image")?.icon, "photo.fill")
-        XCTAssertEqual(ChatReplyPreview.kindPreview("file")?.icon, "doc.fill")
-        XCTAssertEqual(ChatReplyPreview.kindPreview("voice")?.icon, "waveform")
-        for kind in ["image", "video", "video_note", "voice", "audio", "sticker", "file"] {
+        // The chat list's glyphs (ChatMessagePreview.Kind) and its word for a picture.
+        XCTAssertEqual(ChatReplyPreview.kindPreview("image")?.icon, "photo")
+        XCTAssertEqual(ChatReplyPreview.kindPreview("image")?.label, "Picture")
+        XCTAssertEqual(ChatReplyPreview.kindPreview("file")?.icon, "doc")
+        XCTAssertEqual(ChatReplyPreview.kindPreview("voice")?.icon, "mic")
+        XCTAssertEqual(ChatReplyPreview.kindPreview("album")?.icon, "photo")
+        for kind in ["image", "album", "video", "video_note", "voice", "audio", "sticker", "file"] {
             XCTAssertFalse(ChatReplyPreview.kindPreview(kind)?.label.isEmpty ?? true, kind)
         }
     }
@@ -25,5 +28,18 @@ final class ChatReplyPreviewTests: XCTestCase {
     func testWordsHaveNoKind() {
         XCTAssertNil(ChatReplyPreview.kindPreview(""))
         XCTAssertNil(ChatReplyPreview.kindPreview("location"))
+    }
+
+    @MainActor
+    func testAFileIsItsChatListKind() {
+        func file(_ type: String, kind: String = "", mime: String = "") -> TackyAttachment {
+            TackyMessage(.object(["timestamp": 1, "content": ["type": "media", "attachments": [[
+                "url": "https://x/f", "type": .string(type), "kind": .string(kind), "mime": .string(mime)
+            ]]]])).attachments[0]
+        }
+        XCTAssertEqual(ChatReplyPreview.mediaKind(file("image")), .image)
+        XCTAssertEqual(ChatReplyPreview.mediaKind(file("file", mime: "video/mp4")), .video)
+        XCTAssertEqual(ChatReplyPreview.mediaKind(file("audio", kind: "voice")), .voice)
+        XCTAssertEqual(ChatReplyPreview.mediaKind(file("file", mime: "application/pdf")), .file)
     }
 }

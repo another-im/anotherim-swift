@@ -1659,6 +1659,13 @@ final class ChatViewModel: ObservableObject {
         return room.abilities.canModerateMessages
     }
 
+    /// The row a reply quotes when the window holds it, for the quote's
+    /// thumbnail; a lookup by stamp, nil for a row that is no reply.
+    func replyTarget(for message: TackyMessage) -> TackyMessage? {
+        guard message.replyToTimestamp > 0, let index = ChatScreenLayout.index(of: message.replyToTimestamp, in: messages) else { return nil }
+        return messages[index]
+    }
+
     /// The name the reply quote gives the quoted author.
     func replyAuthorName(for message: TackyMessage) -> String {
         let author = message.replyAuthorJID

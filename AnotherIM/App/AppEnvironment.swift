@@ -1721,6 +1721,21 @@ extension AppEnvironment {
     func isMuted(account: BareJID, jid: String) -> Bool {
         muteMirror.isMuted(account: account.rawValue, jid: ChatEntry.stripJoin(jid))
     }
+
+    /// Settings' Mute all: every chat's notice silent on this device.
+    var isAllMuted: Bool { muteMirror.isAllMuted() }
+
+    /// When Mute all ends; `nil` when it is off or for ever.
+    var allMutedUntil: Date? { muteMirror.allMutedUntil }
+
+    /// Mute every chat for a while or for ever, or (`nil`) unmute them.
+    /// Only the extension's mirror holds it: nothing goes to the server.
+    func setMuteAll(_ choice: MuteChoice?) {
+        var mirror = muteMirror
+        mirror.setAll(seconds: choice?.untilSeconds, on: choice != nil)
+        objectWillChange.send()
+        saveMuteMirror(mirror)
+    }
 }
 
 // MARK: - Certificates that do not verify (CERTPIN)

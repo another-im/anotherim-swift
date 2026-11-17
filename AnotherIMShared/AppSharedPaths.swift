@@ -195,6 +195,22 @@ struct AppMuteMirror: Codable, Equatable, Sendable {
     /// `room@service/nick` is told from a contact's full JID; `nil` in a
     /// file written before rooms were listed.
     var rooms: [String: [String]]?
+    /// Settings' Mute all: every chat of every account silent, `never` or
+    /// an RFC 3339 instant; `nil` when off. This device's only, never sent
+    /// to the server, so the chats' own mutes, which sync, stay as they are.
+    var all: String?
+
+    /// Whether Mute all holds now: set, and its instant not yet passed.
+    func isAllMuted(at now: Date = Date()) -> Bool {
+        guard let all else { return false }
+        return Self.holds(all, at: now)
+    }
+
+    /// When Mute all ends; `nil` when it is off or for ever.
+    var allMutedUntil: Date? {
+        guard let all, all != "never" else { return nil }
+        return Self.date(all)
+    }
 
     /// Whether a bare JID is one of the accounts' group chats.
     func isRoom(_ jid: String) -> Bool {
@@ -232,11 +248,35 @@ struct AppMuteMirror: Codable, Equatable, Sendable {
     /// Whether a chat is muted now: listed, and its instant not yet passed.
     func isMuted(account: String, jid: String, at now: Date = Date()) -> Bool {
         guard let until = accounts[account.lowercased()]?[jid.lowercased()] else { return false }
+        return Self.holds(until, at: now)
+    }
+
+    /// Whether a mute that lasts `until` (`never` or RFC 3339) holds now.
+    private static func holds(_ until: String, at now: Date) -> Bool {
         if until == "never" || until.isEmpty { return true }
+        guard let date = date(until) else { return true }
+        return date > now
+    }
+
+    private static func date(_ stamp: String) -> Date? {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime]
-        guard let date = formatter.date(from: until) else { return true }
-        return date > now
+        return formatter.date(from: stamp)
+    }
+
+    /// Turn Mute all on for `seconds` from now, for ever (`nil`), or off.
+    mutating func setAll(seconds: Int?, on: Bool, now: Date = Date()) {
+        guard on else {
+            all = nil
+            return
+        }
+        guard let seconds else {
+            all = "never"
+            return
+        }
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime]
+        all = formatter.string(from: now.addingTimeInterval(TimeInterval(seconds)))
     }
 
     mutating func set(account: String, jid: String, until: String?) {

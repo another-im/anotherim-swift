@@ -34,12 +34,7 @@ struct PrivacySettingsScreen: View {
             title: String(localized: .settingsGeneralPrivacy),
             subtitle: nil,
             leading: {
-                SharedTopBarButton(
-                    image: Image(systemName: "chevron.left"),
-                    action: {
-                        router.dismissScreen()
-                    }
-                )
+                PageBackButton()
             }
         )
         .task(id: env.accountsRevision) {

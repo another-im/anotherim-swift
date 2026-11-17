@@ -11,7 +11,6 @@ import SwiftUI
 /// them, the certificates accepted app-wide (AccountCertificatesSection with
 /// no account).
 struct SecuritySettingsScreen: View {
-    @Environment(\.router) private var router
     @EnvironmentObject private var env: AppEnvironment
     @State private var autolockSeconds = 0
     @State private var isLoaded = false
@@ -35,12 +34,7 @@ struct SecuritySettingsScreen: View {
             title: String(localized: .settingsGeneralSecurity),
             subtitle: nil,
             leading: {
-                SharedTopBarButton(
-                    image: Image(systemName: "chevron.left"),
-                    action: {
-                        router.dismissScreen()
-                    }
-                )
+                PageBackButton()
             }
         )
         .task {

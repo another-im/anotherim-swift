@@ -9,6 +9,7 @@ enum SettingsPresentation: Equatable {
 
 struct SettingsScreen: View {
     @Environment(\.router) private var router
+    @Environment(\.settingsPane) private var settingsPane
     @EnvironmentObject private var env: AppEnvironment
     @StateObject private var viewModel: SettingsViewModel
 
@@ -103,6 +104,7 @@ private extension SettingsScreen {
                     }
                 )
                 .disabled(viewModel.isChangingAccount)
+                .paneRow(isOpen(.account(account.record.bareJID)))
             }
 
             SharedListAttributedRow(
@@ -125,22 +127,24 @@ private extension SettingsScreen {
                     title: String(localized: .settingsGeneralPrivacy),
                     actionIconType: .app,
                     action: {
-                        router.showScreen(.push) { _ in
+                        show(.privacy) {
                             PrivacySettingsScreen(appEnv: env)
                         }
                     }
                 )
+                .paneRow(isOpen(.privacy))
 
                 SharedListAttributedRow(
                     iconName: "lock.shield",
                     title: String(localized: .settingsGeneralSecurity),
                     actionIconType: .app,
                     action: {
-                        router.showScreen(.push) { _ in
+                        show(.security) {
                             SecuritySettingsScreen()
                         }
                     }
                 )
+                .paneRow(isOpen(.security))
 
                 SharedListAttributedRow(
                     iconName: "apple.logo",
@@ -158,21 +162,23 @@ private extension SettingsScreen {
                     title: String(localized: .settingsPreferencesInterface),
                     actionIconType: .app,
                     action: {
-                        router.showScreen(.push) { _ in
+                        show(.interface) {
                             InterfaceSettingsScreen()
                         }
                     }
                 )
+                .paneRow(isOpen(.interface))
                 SharedListAttributedRow(
                     iconName: "paperclip",
                     title: String(localized: .settingsPreferencesAttachments),
                     actionIconType: .app,
                     action: {
-                        router.showScreen(.push) { _ in
+                        show(.attachments) {
                             AttachmentsSettingsScreen()
                         }
                     }
                 )
+                .paneRow(isOpen(.attachments))
             }
 
             Section(
@@ -251,11 +257,12 @@ private extension SettingsScreen {
                     title: String(localized: "Settings.debug.open", defaultValue: "Debug"),
                     actionIconType: .app,
                     action: {
-                        router.showScreen(.push) { _ in
+                        show(.debug) {
                             DebugSettingsScreen(accounts: viewModel.accounts.map(\.record))
                         }
                     }
                 )
+                .paneRow(isOpen(.debug))
             }
         } header: {
             Text(String(localized: "Settings.debug.header", defaultValue: "Debug"))
@@ -285,11 +292,26 @@ private extension SettingsScreen {
     }
 
     func showAccount(_ account: AccountRecord) {
-        router.showScreen(.push) { _ in
+        show(.account(account.bareJID)) {
             AccountSettingsScreen(
                 viewModel: AccountSettingsViewModel(appEnv: env, account: account)
             )
         }
+    }
+
+    func show(_ page: SettingsPage, @ViewBuilder _ content: @escaping () -> some View) {
+        if let settingsPane {
+            settingsPane.show(page, content)
+        } else {
+            router.showScreen(.push) { _ in
+                content()
+            }
+        }
+    }
+
+    /// The section open in the wide window's pane.
+    func isOpen(_ page: SettingsPage) -> Bool {
+        settingsPane?.page == page
     }
 
     /// The sign-in as a sheet, web's add-account sheet (`views/add-account.ts`):

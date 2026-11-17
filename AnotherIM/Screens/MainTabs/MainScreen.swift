@@ -31,6 +31,7 @@ struct MainScreen: View {
     @StateObject private var settingsViewModel: SettingsViewModel
     @State private var selectedTab: MainTab = .chats
     @State private var pane = ChatPane()
+    @State private var settingsPane = SettingsPane()
     /// ⌘F's so far (`MainCommands`), for the chat list's search field.
     @State private var searchRequests = 0
 
@@ -82,28 +83,35 @@ struct MainScreen: View {
 
                 if isWide {
                     PaneSeparator()
-                    ChatPaneView(pane: pane)
-                        .frame(maxWidth: .infinity)
-                        .overlay(alignment: .trailing) {
-                            if !infoFits, pane.isInfoOpen, pane.chat != nil {
-                                InfoDrawer(pane: pane)
+                    if selectedTab == .settings, settingsPane.page != nil {
+                        SettingsPaneView(pane: settingsPane)
+                            .frame(maxWidth: .infinity)
+                    } else {
+                        ChatPaneView(pane: pane)
+                            .frame(maxWidth: .infinity)
+                            .overlay(alignment: .trailing) {
+                                if !infoFits, pane.isInfoOpen, pane.chat != nil {
+                                    InfoDrawer(pane: pane)
+                                }
                             }
+                        if infoFits, pane.isInfoOpen, pane.chat != nil {
+                            PaneSeparator()
+                            ChatInfoPaneView(pane: pane)
+                                .frame(width: Self.infoWidth)
                         }
-                    if infoFits, pane.isInfoOpen, pane.chat != nil {
-                        PaneSeparator()
-                        ChatInfoPaneView(pane: pane)
-                            .frame(width: Self.infoWidth)
                     }
                 }
             }
             .ignoresSafeArea(.container, edges: titlebarRoom > 0 ? .top : [])
             .environment(\.chatPane, isWide ? pane : nil)
+            .environment(\.settingsPane, isWide ? settingsPane : nil)
             .environment(\.isWideWindow, isWide)
             .environment(\.chatSearchRequests, searchRequests)
             .environment(\.stepChat, isWide ? stepChat : nil)
             // The drawer is for the chat it was opened over.
             .onChange(of: pane.chat.map(ObjectIdentifier.init)) {
                 if !infoFits { pane.closeInfo() }
+                settingsPane.close()
             }
             // The menu bar's Settings, New Chat, Search Chats, and Next and
             // Previous Chat while the list and the chat are side by side
@@ -138,6 +146,9 @@ struct MainScreen: View {
         .onChange(of: selectedTab) { old, _ in
             if old == .contacts {
                 contactsViewModel.deactivate()
+            }
+            if old == .settings {
+                settingsPane.close()
             }
         }
         // The messages opened again after a stay away, the screens kept:

@@ -79,6 +79,7 @@ struct MainScreen: View {
                 // The tabs drawn as on a phone, their bar at the bottom of
                 // the column, not the iPad's bar over the window's top.
                 .environment(\.horizontalSizeClass, .compact)
+                .environment(\.listColumnBarBackground, isWide ? .color(SharedStyle.Colors.Background.light) : nil)
                 .frame(width: isWide ? Self.listWidth : width)
 
                 if isWide {

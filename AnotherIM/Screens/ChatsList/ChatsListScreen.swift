@@ -295,32 +295,30 @@ struct ChatsListScreen: View {
 
 // MARK: - The wide window's list, and what both lists share
 private extension ChatsListScreen {
-    /// The wide window's list, as Telegram for macOS has it: the search
-    /// field always over it beside the new-chat button, no title, the
-    /// folders in the rail (`MainRail`).
+    /// The wide window's list: the title over the search field, as the
+    /// other tabs have them, the folders in the rail (`MainRail`).
     var wideList: some View {
         ScrollView {
             listContent
         }
         .onScrollPhaseChange(closeSwipeOnScroll)
-        .toolbar(.hidden, for: .navigationBar)
-        .safeAreaInset(edge: .top, spacing: 0) {
-            VStack(spacing: 0) {
-                HStack(spacing: SharedStyle.Spacing.small) {
-                    SharedSearchBar(text: $viewModel.searchString, focusRequest: searchRequests)
-                    newChatMenu
-                }
-                .padding(.leading, SharedStyle.Padding.default)
-                .padding(.trailing, SharedStyle.Spacing.small)
-                if let subtitle = topBarSubtitle {
-                    Text(subtitle)
-                        .font(SharedStyle.Fonts.sub1)
-                        .foregroundStyle(SharedStyle.Colors.Text.sub)
-                        .padding(.bottom, SharedStyle.Spacing.small)
-                }
+        .sharedTopBar(
+            title: wideTitle,
+            subtitle: topBarSubtitle,
+            trailing: {
+                newChatMenu
+            },
+            expandable: { _ in
+                SharedSearchBar(text: $viewModel.searchString, focusRequest: searchRequests)
             }
-            .background(SharedStyle.Colors.Background.light)
-        }
+        )
+    }
+
+    var wideTitle: String {
+        guard viewModel.activeFolderID != ChatListFolder.allID,
+              let folder = viewModel.folders.first(where: { $0.id == viewModel.activeFolderID })
+        else { return String(localized: .chatsListTitle) }
+        return folder.title
     }
 
     @ViewBuilder var listContent: some View {

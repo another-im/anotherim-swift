@@ -132,6 +132,7 @@ struct AddContactScreen: View {
                 )
             }
         )
+        .sharedTopBarOverWindow()
         .onChange(of: viewModel.addPhase) { _, new in
             switch new {
             case .failed(let err):

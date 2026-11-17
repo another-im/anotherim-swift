@@ -392,7 +392,7 @@ private extension RoomInfoScreen {
                 action: showEncryption
             )
             InfoLinkRow(systemImage: "photo.on.rectangle.angled", title: String(localized: .contactInfoAttachmentsTitle)) {
-                router.showScreen(.push) { _ in
+                router.showPage(in: modal) {
                     ContactAttachmentsScreen(viewModel: .init(appEnv: env, owner: room.owner, peerJID: room.room, chatJID: room.chatJID))
                 }
             }
@@ -436,12 +436,12 @@ private extension RoomInfoScreen {
             }
             if room.abilities.canSeeBanList {
                 InfoLinkRow(systemImage: "nosign", title: String(localized: "Rooms.banned", defaultValue: "Banned")) {
-                    router.showScreen(.push) { _ in RoomBanListScreen(room: room) }
+                    router.showPage(in: modal) { RoomBanListScreen(room: room) }
                 }
             }
             if room.abilities.canSeeSubscribers, room.mucsubSupported {
                 InfoLinkRow(systemImage: "bell.badge", title: String(localized: "Rooms.subscribers", defaultValue: "Subscribers")) {
-                    router.showScreen(.push) { _ in RoomSubscribersScreen(room: room) }
+                    router.showPage(in: modal) { RoomSubscribersScreen(room: room) }
                 }
             }
         } header: {
@@ -541,7 +541,7 @@ private extension RoomInfoScreen {
     }
 
     func showSettings() {
-        router.showScreen(.push) { _ in RoomEditScreen(room: room) }
+        router.showPage(in: modal) { RoomEditScreen(room: room) }
     }
 
     func showEncryption() {

@@ -354,5 +354,21 @@ struct SharedTopBarButtonLabel: View {
 }
 
 extension EnvironmentValues {
+    /// The wide window's list column's ground, for the bars of the pages in
+    /// it (`MainScreen`).
     @Entry var listColumnBarBackground: SharedTopBarBackground?
+}
+
+extension View {
+    /// A page only ever presented over the window, a sheet or a cover: its
+    /// bar is its own, not a pane's. The environment reaches a presentation
+    /// from the page that opened it, so a sheet from the list column would
+    /// take the column's ground, and on the Mac the lift to the title bar's
+    /// line (`titlebarLift`), its row then drawn over the sheet's top edge
+    /// or, in a cover, under the traffic lights. A modal's pages are told
+    /// apart by `sharedModal` instead.
+    func sharedTopBarOverWindow() -> some View {
+        environment(\.listColumnBarBackground, nil)
+            .environment(\.titlebarLift, 0)
+    }
 }

@@ -73,6 +73,7 @@ struct SsoWebSheet: View {
                 )
             }
         )
+        .sharedTopBarOverWindow()
         .background(
             SharedStyle.Colors.Background.light
                 .ignoresSafeArea()

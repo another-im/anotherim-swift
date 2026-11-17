@@ -67,7 +67,8 @@ enum SharedStyle {
             static let outboundEndGradient = Color(.Material.Chat.outboundEndGradient)
             static let outboundStartGradient = Color(.Material.Chat.outboundStartGradient)
             static let systemText = Color(.Material.Chat.systemText)
-            static let quoteBg = Color(.Material.Chat.quoteBg)
+            /// The reply quote on our own bubble: its bar, name and wash, deep blue on the light bubble, white on the dark.
+            static let outboundQuote = Color(.Material.Chat.outboundQuote)
         }
 
         enum ChatBackground {

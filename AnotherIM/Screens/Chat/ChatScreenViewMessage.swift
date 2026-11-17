@@ -67,6 +67,9 @@ struct ChatScreenViewMessage: View {
     /// Report… its author (ReportSheet.swift): someone else's message only.
     var canReport = false
     var onReport: () -> Void = {}
+    /// The row the reply quotes, where the window holds it: its thumbnail
+    /// for the quote (`ChatViewModel.replyTarget`).
+    var replyTarget: TackyMessage?
 
     private var message: TackyMessage { container.message }
 
@@ -175,12 +178,13 @@ private extension ChatScreenViewMessage {
     var bubbleSurface: some View {
         ChatBubbleColumn {
             senderNameView
-            VStack(alignment: .leading, spacing: SharedStyle.Spacing.small) {
+            ChatBubbleColumn(spacing: SharedStyle.Spacing.small) {
                 if message.isForward && !message.retracted {
                     forwardHeader
                 }
                 if hasReply && !message.retracted {
                     replyPreview
+                        .layoutValue(key: ChatBubbleFoot.self, value: true)
                 }
                 messageContent
             }
@@ -554,16 +558,30 @@ private extension ChatScreenViewMessage {
         !message.replyID.isEmpty || !message.replyBody.isEmpty || message.replyToTimestamp > 0
     }
 
+    /// The quote: the target's thumbnail where the window holds the target
+    /// and libtacky says it is a file, so the square is there either way
+    /// and the row keeps the height it was measured at.
     var replyPreview: some View {
         ChatReplyPreview(
             author: replyAuthor,
             quotedBody: message.replyBody,
             retracted: false,
-            attachments: [],
+            attachments: message.replyKind.isEmpty ? [] : replyTarget?.attachments ?? [],
             kind: message.replyKind,
-            accentColor: metaColor,
+            accentColor: replyAccent,
+            textColor: metaColor,
             action: message.replyID.isEmpty ? nil : onOpenReply
         )
+    }
+
+    /// The quote's bar and name: ours on our bubble, else the quoted
+    /// room-mate's nick colour, else the accent (Telegram's).
+    var replyAccent: Color {
+        if isOwn { return SharedStyle.Colors.Chat.outboundQuote }
+        if isGroupChat, let nick = RoomAddress.nick(ofOccupant: message.replyAuthorJID), let color = authors.color(forNick: nick) {
+            return color
+        }
+        return SharedStyle.Colors.Elements.active
     }
 
     var isOwn: Bool {

@@ -154,7 +154,8 @@ struct ChatMessageBubble: Shape {
 
 // MARK: - Bubble column
 /// Marks the bubble's foot line (the meta and the reactions), which
-/// `ChatBubbleColumn` lays out across the bubble's whole width.
+/// `ChatBubbleColumn` lays out across the bubble's whole width; the reply
+/// quote over the words is laid out so too.
 struct ChatBubbleFoot: LayoutValueKey {
     static let defaultValue = false
 }
@@ -166,13 +167,15 @@ struct ChatBubbleFoot: LayoutValueKey {
 /// right for ours and its left for theirs with the reactions at the far
 /// end (bubble-styles.ts `.meta`, message-row.ts `.reaction-foot`)
 /// without widening a short bubble to the column's limit, as a stretching
-/// frame in a stack would.
+/// frame in a stack would. `spacing` goes between the parts.
 struct ChatBubbleColumn: Layout {
+    var spacing: CGFloat = 0
+
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
         let width = columnWidth(proposal, subviews)
         let inner = ProposedViewSize(width: width, height: nil)
         let height = subviews.reduce(CGFloat.zero) { $0 + $1.sizeThatFits(inner).height }
-        return CGSize(width: width, height: height)
+        return CGSize(width: width, height: height + spacing * CGFloat(max(subviews.count - 1, 0)))
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
@@ -182,7 +185,7 @@ struct ChatBubbleColumn: Layout {
             let size = subview.sizeThatFits(inner)
             let width = subview[ChatBubbleFoot.self] ? bounds.width : min(size.width, bounds.width)
             subview.place(at: CGPoint(x: bounds.minX, y: top), anchor: .topLeading, proposal: ProposedViewSize(width: width, height: size.height))
-            top += size.height
+            top += size.height + spacing
         }
     }
 

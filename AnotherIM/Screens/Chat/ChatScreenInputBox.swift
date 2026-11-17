@@ -70,7 +70,7 @@ struct ChatScreenInputBox: View {
                     quotedBody: forwarding.body,
                     retracted: false,
                     attachments: forwarding.attachments,
-                    icon: "arrowshape.turn.up.right",
+                    leadingIcon: "arrowshape.turn.up.right",
                     accentColor: SharedStyle.Colors.Elements.active,
                     action: nil
                 )
@@ -80,6 +80,7 @@ struct ChatScreenInputBox: View {
                     quotedBody: replyingToMessage.body,
                     retracted: replyingToMessage.retracted,
                     attachments: replyingToMessage.attachments,
+                    leadingIcon: "arrowshape.turn.up.left",
                     accentColor: SharedStyle.Colors.Elements.active,
                     action: nil
                 )

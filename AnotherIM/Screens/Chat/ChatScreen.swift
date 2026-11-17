@@ -367,7 +367,8 @@ private extension ChatScreen {
                 canReport: ReportRequest.offers(message, isRoom: viewModel.isGroupChat, isSelfChat: viewModel.isSelfChat),
                 onReport: {
                     report(message)
-                }
+                },
+                replyTarget: viewModel.replyTarget(for: message)
             )
             // A cell's hosting configuration starts from an environment of its own.
             .environment(\.chatCardActions, .chat(router: router, chatPane: chatPane, env: env, owner: viewModel.owner))

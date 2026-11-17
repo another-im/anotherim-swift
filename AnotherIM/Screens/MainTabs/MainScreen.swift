@@ -100,6 +100,7 @@ struct MainScreen: View {
             .ignoresSafeArea(.container, edges: titlebarRoom > 0 ? .top : [])
             .environment(\.chatPane, isWide ? pane : nil)
             .environment(\.isWideWindow, isWide)
+            .environment(\.titlebarLift, titlebarRoom)
             .environment(\.chatSearchRequests, searchRequests)
             .environment(\.stepChat, isWide ? stepChat : nil)
             // The drawer is for the chat it was opened over.
@@ -391,6 +392,7 @@ extension EnvironmentValues {
     /// Set on the page at the root of the info panel: it closes the panel
     /// where a pushed page would go back.
     @Entry var isInfoPanelRoot = false
+    @Entry var titlebarLift: CGFloat = 0
 }
 
 extension AnyRouter {

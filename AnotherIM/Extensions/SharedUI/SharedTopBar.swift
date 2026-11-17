@@ -114,6 +114,8 @@ private struct SharedTopBarModifier<Leading: View, Identity: View, Trailing: Vie
 // MARK: - Top bar
 private struct SharedTopBarView<Leading: View, Identity: View, Trailing: View, Expandable: View>: View {
     @Environment(\.isWideWindow) private var isWideWindow
+    @Environment(\.listColumnBarBackground) private var listColumnBackground
+    @Environment(\.sharedModal) private var modal
     let background: SharedTopBarBackground
     let showSeparator: Bool
     let identityLeads: Bool
@@ -149,7 +151,7 @@ private struct SharedTopBarView<Leading: View, Identity: View, Trailing: View, E
             expandable($scrollGeometry)
         }
         .background {
-            background.view.ignoresSafeArea(edges: .top)
+            ((modal == nil ? listColumnBackground : nil) ?? background).view.ignoresSafeArea(edges: .top)
         }
         .overlay(alignment: .top) {
             // The system's grabber, drawn here: the router's sheet hides it.
@@ -341,4 +343,8 @@ struct SharedTopBarButtonLabel: View {
         if isOn || !isWideWindow { return SharedStyle.Colors.Elements.active }
         return SharedStyle.Colors.Text.sub
     }
+}
+
+extension EnvironmentValues {
+    @Entry var listColumnBarBackground: SharedTopBarBackground?
 }

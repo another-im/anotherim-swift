@@ -97,13 +97,32 @@ final class ReportTests: XCTestCase {
     func testAMessageInAChatReportsThePeerWithThatMessage() throws {
         let ann = try ann
         let reed = try reed
-        let request = ReportRequest.message(row(1, serverID: "s1"), chat: reed, chatName: "Reed", account: ann, isRoom: false, realJID: nil)
+        let request = ReportRequest.message(row(1, serverID: "s1"), chat: reed, chatName: "Reed", account: ann, isRoom: false, author: .gone)
         XCTAssertEqual(request, .report(ReportTarget(account: ann, jid: reed, name: "Reed", messageIDs: ["s1"])))
 
-        let unarchived = ReportRequest.message(row(2), chat: reed, chatName: "Reed", account: ann, isRoom: false, realJID: nil)
+        let unarchived = ReportRequest.message(row(2), chat: reed, chatName: "Reed", account: ann, isRoom: false, author: .gone)
         XCTAssertEqual(unarchived, .report(ReportTarget(account: ann, jid: reed, name: "Reed", messageIDs: [])))
 
-        XCTAssertNil(ReportRequest.message(row(3, outgoing: true), chat: reed, chatName: "Reed", account: ann, isRoom: false, realJID: nil))
+        XCTAssertNil(ReportRequest.message(row(3, outgoing: true), chat: reed, chatName: "Reed", account: ann, isRoom: false, author: .gone))
+
+        // A row they took back or a call's: the person is reported, the id is not sent (`recentIDs` leaves them out too).
+        let retracted = ReportRequest.message(row(4, serverID: "s4", extra: ["retracted": .bool(true)]), chat: reed, chatName: "Reed", account: ann, isRoom: false, author: .gone)
+        XCTAssertEqual(retracted, .report(ReportTarget(account: ann, jid: reed, name: "Reed", messageIDs: [])))
+        let call = ReportRequest.message(row(5, serverID: "s5", extra: ["content": ["type": "call"]]), chat: reed, chatName: "Reed", account: ann, isRoom: false, author: .gone)
+        XCTAssertEqual(call, .report(ReportTarget(account: ann, jid: reed, name: "Reed", messageIDs: [])))
+    }
+
+    func testADomainIsNeverReported() throws {
+        // A server's notices, a gateway: XEP-0191 blocks a domain with everyone on it.
+        let ann = try ann
+        let domain = try BareJID("example.net")
+        XCTAssertFalse(ReportTarget.isReportable(domain, account: ann))
+        XCTAssertFalse(ReportTarget.isReportable(ann, account: ann))
+        XCTAssertTrue(ReportTarget.isReportable(try reed, account: ann))
+        XCTAssertNil(ReportTarget.person(domain, name: "example.net", account: ann, messages: [row(1, serverID: "s1")]))
+        XCTAssertNil(ReportRequest.message(row(1, serverID: "s1"), chat: domain, chatName: "example.net", account: ann, isRoom: false, author: .gone))
+        XCTAssertFalse(ReportRequest.offers(row(1), chat: domain, account: ann, isRoom: false))
+        XCTAssertFalse(ReportRequest.offersAtGate(.ask, chat: domain, account: ann, messages: [row(1)]))
     }
 
     func testARoomMessageReportsTheOccupantsRealJIDOrSaysItIsHidden() throws {
@@ -113,11 +132,41 @@ final class ReportTests: XCTestCase {
         let message = row(1, serverID: "room-archive-id", extra: ["from_jid": "room@muc.example.org/carol", "chat_jid": "room@muc.example.org?join"])
         XCTAssertEqual(message.nick, "carol")
 
-        let known = ReportRequest.message(message, chat: room, chatName: "Room", account: ann, isRoom: true, realJID: carol)
+        let known = ReportRequest.message(message, chat: room, chatName: "Room", account: ann, isRoom: true, author: .present(carol))
         XCTAssertEqual(known, .report(ReportTarget(account: ann, jid: carol, name: "carol", messageIDs: [])), "the room's ids are not the server's")
 
-        let hidden = ReportRequest.message(message, chat: room, chatName: "Room", account: ann, isRoom: true, realJID: nil)
+        let hidden = ReportRequest.message(message, chat: room, chatName: "Room", account: ann, isRoom: true, author: .present(nil))
         XCTAssertEqual(hidden, .hiddenAddress(name: "carol"))
+
+        let gone = ReportRequest.message(message, chat: room, chatName: "Room", account: ann, isRoom: true, author: .gone)
+        XCTAssertEqual(gone, .gone(name: "carol"))
+    }
+
+    func testARoomMessagesAuthorIsTheOccupantUnderItsIdNotWhoeverHoldsTheNickNow() throws {
+        // carol wrote under the nick "x" and left; bob holds "x" now. Her
+        // occupant id (XEP-0421) names her, not him; a message with no id
+        // is found by its nick, as before.
+        let carol = try BareJID("carol@example.net")
+        let bob = try BareJID("bob@example.net")
+        let occupants: [String: TackyTypes.Occupant] = [
+            "x": TackyTypes.Occupant(fromWire: .object(["nick": .string("x"), "occupant_id": .string("B"), "jid": .string("bob@example.net/laptop")])),
+            "y": TackyTypes.Occupant(fromWire: .object(["nick": .string("y"), "occupant_id": .string("C")]))
+        ]
+        let byNick: (String) -> BareJID? = { $0 == "x" ? bob : nil }
+        let from: [String: JSONValue] = ["from_jid": "room@muc.example.org/x", "chat_jid": "room@muc.example.org?join"]
+
+        let carols = row(1, extra: from.merging(["occupant_id": .string("A")]) { _, new in new })
+        XCTAssertEqual(ReportRequest.author(of: carols, occupants: occupants, byNick: byNick), .gone, "not bob, who holds her nick")
+
+        let bobs = row(2, extra: from.merging(["occupant_id": .string("B")]) { _, new in new })
+        XCTAssertEqual(ReportRequest.author(of: bobs, occupants: occupants, byNick: byNick), .present(bob), "the bare JID of his full one")
+
+        let hidden = row(3, extra: from.merging(["occupant_id": .string("C")]) { _, new in new })
+        XCTAssertEqual(ReportRequest.author(of: hidden, occupants: occupants, byNick: byNick), .present(nil), "here, the address hidden")
+
+        let noID = row(4, extra: from)
+        XCTAssertEqual(ReportRequest.author(of: noID, occupants: occupants, byNick: byNick), .present(bob), "a room without ids: by the nick")
+        XCTAssertEqual(ReportRequest.author(of: noID, occupants: occupants) { _ in carol }, .present(carol))
     }
 
     func testAMemberCardReportsTheRealJID() throws {
@@ -130,18 +179,27 @@ final class ReportTests: XCTestCase {
         XCTAssertNil(ReportRequest.member(member(nick: "ann", jid: "ann@example.org", isSelf: true), account: ann))
     }
 
-    func testWhereReportIsOffered() {
+    func testWhereReportIsOffered() throws {
+        let ann = try ann
+        let reed = try reed
         let theirs = row(1)
         let ours = row(2, outgoing: true)
-        XCTAssertTrue(ReportRequest.offers(theirs, isRoom: false, isSelfChat: false))
-        XCTAssertFalse(ReportRequest.offers(ours, isRoom: false, isSelfChat: false))
-        XCTAssertFalse(ReportRequest.offers(theirs, isRoom: false, isSelfChat: true))
-        XCTAssertFalse(ReportRequest.offers(theirs, isRoom: true, isSelfChat: false), "a room row with no nick names no one")
+        XCTAssertTrue(ReportRequest.offers(theirs, chat: reed, account: ann, isRoom: false))
+        XCTAssertFalse(ReportRequest.offers(ours, chat: reed, account: ann, isRoom: false))
+        XCTAssertFalse(ReportRequest.offers(theirs, chat: ann, account: ann, isRoom: false), "the self chat")
+        XCTAssertFalse(ReportRequest.offers(theirs, chat: reed, account: ann, isRoom: true), "a room row with no nick names no one")
 
-        XCTAssertTrue(ReportRequest.offersAtGate(.ask, messages: [ours, theirs]))
-        XCTAssertFalse(ReportRequest.offersAtGate(.ask, messages: [ours]), "a stranger who has not written")
-        XCTAssertFalse(ReportRequest.offersAtGate(.waiting, messages: [theirs]))
-        XCTAssertFalse(ReportRequest.offersAtGate(.open, messages: [theirs]))
+        XCTAssertTrue(ReportRequest.offersAtGate(.ask, chat: reed, account: ann, messages: [ours, theirs]))
+        XCTAssertFalse(ReportRequest.offersAtGate(.ask, chat: reed, account: ann, messages: [ours]), "a stranger who has not written")
+        XCTAssertFalse(ReportRequest.offersAtGate(.waiting, chat: reed, account: ann, messages: [theirs]))
+        XCTAssertFalse(ReportRequest.offersAtGate(.open, chat: reed, account: ann, messages: [theirs]))
+    }
+
+    func testTheSheetSaysANameOnOneLineInsideABidiIsolate() {
+        // A nick with a right-to-left override or a line break cannot turn the sentence around it.
+        XCTAssertEqual(ReportTarget.shownName("Reed"), "\u{2068}Reed\u{2069}")
+        XCTAssertEqual(ReportTarget.shownName("a\u{202E}b\nc\u{200F}d"), "\u{2068}abcd\u{2069}")
+        XCTAssertEqual(ReportTarget.shownName("Ann 🙂 أحمد"), "\u{2068}Ann 🙂 أحمد\u{2069}", "letters and emoji of every script stay")
     }
 
     // MARK: - The sheet's model

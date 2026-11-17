@@ -81,13 +81,17 @@ struct RoomMemberCard: View {
         .occupantActionConfirmation($pending, room: room) { action in
             if action == .kick || action == .ban { leave() }
         }
-        // The toast is the chat's: the card goes so it is seen.
-        .reportSheet($reportRequest) { _ in leave() }
+        // The card goes with the report; the toast is shown where it lands
+        // (the chat's, under a modal), not on the card, which is gone.
+        .reportSheet($reportRequest, showsToast: !isModalRoot) { outcome in
+            leave { $0.showStatusToast(.normal(iconName: "hand.raised.fill", title: outcome.toastTitle)) }
+        }
     }
 
-    private func leave() {
+    /// Off the card: the modal closed, `then` on its opener, or the page popped.
+    private func leave(then next: ((AnyRouter) -> Void)? = nil) {
         if isModalRoot, let modal {
-            modal.close(from: router)
+            modal.close(from: router, then: next)
         } else {
             router.dismissScreen()
         }

@@ -3028,13 +3028,13 @@
         }
       }
     },
-    "Security.autolock.footer.device" : {
-      "extractionState" : "extracted_with_value",
+    "Security.calls.footer" : {
+      "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Face ID, Touch ID or the passcode is asked again when you come back after this long in the background, and always after the app was closed. Lock now locks at once. A call answered from the lock screen opens only what the call needs."
+            "state" : "translated",
+            "value" : "Calls can still be answered from the lock screen"
           }
         }
       }
@@ -3045,7 +3045,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Your messages open only with you here: Face ID, Touch ID or the iPhone passcode, by a key the Secure Enclave releases only to you. There is no separate PIN. Calls can still be answered from the lock screen."
+            "value" : "Opens your messages with Face ID, Touch ID or the iPhone passcode, by a Secure Enclave key"
           }
         }
       }
@@ -3056,7 +3056,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Face ID or Touch ID is not set up on this device, or not allowed for this app in System Settings: the iPhone passcode opens your messages."
+            "value" : "Face ID or Touch ID is not set up on this device, or not allowed for this app in System Settings: the iPhone passcode opens your messages"
           }
         }
       }
@@ -3067,7 +3067,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "This iPhone has no passcode, so it cannot ask for you: your messages open with this device's key alone, without any check. Turn the passcode on, and the next unlock gives them a key only you can open."
+            "value" : "This iPhone has no passcode, so your messages open without any check. Turn the passcode on to protect them"
           }
         }
       }
@@ -14826,7 +14826,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "This device has no Secure Enclave, so the key that opens your messages is not hardware-protected here (simulator)."
+            "value" : "This device has no Secure Enclave: the key is not hardware-protected (simulator)"
           }
         }
       }

@@ -45,10 +45,10 @@ final class GroupInfoShotsTests: XCTestCase {
         let (env, room) = try await makeRoom()
         let width: CGFloat = SharedStyle.isMac ? SharedModalSize.page.width : 393
         try shoot("member-card-self", env: env, size: CGSize(width: width, height: 640)) {
-            OccupantSheet(room: room, nick: Self.ownNick, onMessage: { _ in }, onMention: { _ in })
+            NavigationStack { RoomMemberCard(room: room, nick: Self.ownNick, onMention: { _ in }) }
         }
         try shoot("member-card", env: env, size: CGSize(width: width, height: 640)) {
-            OccupantSheet(room: room, nick: "tlasol", onMessage: { _ in }, onMention: { _ in })
+            NavigationStack { RoomMemberCard(room: room, nick: "tlasol", onMention: { _ in }) }
         }
     }
 

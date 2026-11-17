@@ -30,9 +30,9 @@ final class RoomPresentationTests: XCTestCase {
 
     func testTypingLine() {
         XCTAssertNil(RoomPresentation.typingLine([]))
-        XCTAssertEqual(RoomPresentation.typingLine(["Ann"]), "Ann is typing…")
-        XCTAssertEqual(RoomPresentation.typingLine(["Ann", "Ben"]), "Ann and Ben are typing…")
-        XCTAssertEqual(RoomPresentation.typingLine(["a", "b", "c"]), "3 people are typing…")
+        XCTAssertEqual(RoomPresentation.typingLine(["Ann"]), "Ann is typing")
+        XCTAssertEqual(RoomPresentation.typingLine(["Ann", "Ben"]), "Ann and Ben are typing")
+        XCTAssertEqual(RoomPresentation.typingLine(["a", "b", "c"]), "3 people are typing")
     }
 
     func testSubtitlePriority() {
@@ -41,7 +41,7 @@ final class RoomPresentationTests: XCTestCase {
         XCTAssertEqual(RoomPresentation.subtitle(state, now: now, isOnline: true), "2 online")
 
         state.noteChatState(nick: "ann", state: "composing", now: now)
-        XCTAssertEqual(RoomPresentation.subtitle(state, now: now, isOnline: false), "ann is typing…", "typing first")
+        XCTAssertEqual(RoomPresentation.subtitle(state, now: now, isOnline: false), "ann is typing", "typing first")
         state.noteChatState(nick: "ann", state: "active", now: now)
 
         XCTAssertEqual(RoomPresentation.subtitle(state, now: now, isOnline: false), "Not connected")

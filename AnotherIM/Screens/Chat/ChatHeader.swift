@@ -192,7 +192,7 @@ private struct ChatHeaderLineView: View {
     }
 }
 
-/// The three dots before "typing…" (anotherim-js `typingDots()`), one lit at a
+/// The three dots before "typing" (anotherim-js `typingDots()`), one lit at a
 /// time; still under Reduce Motion.
 private struct ChatTypingDots: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion

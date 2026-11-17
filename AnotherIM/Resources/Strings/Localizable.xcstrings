@@ -7103,7 +7103,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "... composing"
+            "value" : "typing"
           }
         }
       }
@@ -14740,13 +14740,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld person is typing…"
+                  "value" : "%lld person is typing"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld people are typing…"
+                  "value" : "%lld people are typing"
                 }
               }
             }
@@ -14760,7 +14760,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "%@ is typing…"
+            "value" : "%@ is typing"
           }
         }
       }
@@ -14771,7 +14771,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "%1$@ and %2$@ are typing…"
+            "value" : "%1$@ and %2$@ are typing"
           }
         }
       }

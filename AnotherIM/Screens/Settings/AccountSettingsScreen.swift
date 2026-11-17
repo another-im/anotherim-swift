@@ -10,6 +10,8 @@ import UIKit
 /// enable, remove, delete at the server, clear the local history.
 struct AccountSettingsScreen: View {
     @Environment(\.router) private var router
+    @Environment(\.settingsPane) private var settingsPane
+    @Environment(\.isSettingsPaneRoot) private var isSettingsPaneRoot
     @EnvironmentObject private var env: AppEnvironment
     @EnvironmentObject private var avatars: AvatarService
     @StateObject private var viewModel: AccountSettingsViewModel
@@ -450,8 +452,14 @@ private extension AccountSettingsScreen {
         }
     }
 
+    /// Off the page once its account is gone: popped, or, at the root of
+    /// the wide window's settings pane, where there is nothing to pop, the
+    /// pane emptied.
     func dismissAfterRemoval() {
-        if env.rootState == .main {
+        guard env.rootState == .main else { return }
+        if isSettingsPaneRoot, let settingsPane {
+            settingsPane.close()
+        } else {
             router.dismissScreen()
         }
     }

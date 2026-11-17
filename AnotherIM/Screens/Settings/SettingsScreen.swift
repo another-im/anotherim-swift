@@ -104,10 +104,7 @@ private extension SettingsScreen {
                     }
                 )
                 .disabled(viewModel.isChangingAccount)
-                .overlay {
-                    rowBackground(.account(account.record.bareJID))
-                        .allowsHitTesting(false)
-                }
+                .paneRow(isOpen(.account(account.record.bareJID)))
             }
 
             SharedListAttributedRow(
@@ -135,7 +132,7 @@ private extension SettingsScreen {
                         }
                     }
                 )
-                .listRowBackground(rowBackground(.privacy))
+                .paneRow(isOpen(.privacy))
 
                 SharedListAttributedRow(
                     iconName: "lock.shield",
@@ -147,7 +144,7 @@ private extension SettingsScreen {
                         }
                     }
                 )
-                .listRowBackground(rowBackground(.security))
+                .paneRow(isOpen(.security))
 
                 SharedListAttributedRow(
                     iconName: "apple.logo",
@@ -170,7 +167,7 @@ private extension SettingsScreen {
                         }
                     }
                 )
-                .listRowBackground(rowBackground(.interface))
+                .paneRow(isOpen(.interface))
                 SharedListAttributedRow(
                     iconName: "paperclip",
                     title: String(localized: .settingsPreferencesAttachments),
@@ -181,7 +178,7 @@ private extension SettingsScreen {
                         }
                     }
                 )
-                .listRowBackground(rowBackground(.attachments))
+                .paneRow(isOpen(.attachments))
             }
 
             Section(
@@ -265,7 +262,7 @@ private extension SettingsScreen {
                         }
                     }
                 )
-                .listRowBackground(rowBackground(.debug))
+                .paneRow(isOpen(.debug))
             }
         } header: {
             Text(String(localized: "Settings.debug.header", defaultValue: "Debug"))
@@ -312,8 +309,9 @@ private extension SettingsScreen {
         }
     }
 
-    func rowBackground(_ page: SettingsPage) -> Color? {
-        settingsPane?.page == page ? SharedStyle.Colors.Elements.active.opacity(0.12) : nil
+    /// The section open in the wide window's pane.
+    func isOpen(_ page: SettingsPage) -> Bool {
+        settingsPane?.page == page
     }
 
     /// The sign-in as a sheet, web's add-account sheet (`views/add-account.ts`):

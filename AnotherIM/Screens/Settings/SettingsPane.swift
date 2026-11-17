@@ -38,6 +38,15 @@ struct SettingsPaneView: View {
     }
 }
 
+extension View {
+    /// A settings row whose section is open in the pane: the whole row
+    /// marked, edge to edge, and said to be selected.
+    func paneRow(_ isOpen: Bool) -> some View {
+        listRowBackground(isOpen ? SharedStyle.Colors.Elements.active.opacity(0.12) : nil)
+            .accessibilityAddTraits(isOpen ? .isSelected : [])
+    }
+}
+
 extension EnvironmentValues {
     @Entry var settingsPane: SettingsPane?
     @Entry var isSettingsPaneRoot = false

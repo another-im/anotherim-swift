@@ -111,6 +111,11 @@ struct MainScreen: View {
             .onChange(of: isWide && pane.isInfoOpen && pane.chat != nil, initial: true) { _, isOpen in
                 Self.fitMacWindow(toInfo: isOpen)
             }
+            // The lock or the welcome in its place: the window's least
+            // width let down with the panel.
+            .onDisappear {
+                Self.fitMacWindow(toInfo: false)
+            }
             // The drawer is for the chat it was opened over.
             .onChange(of: pane.chat.map(ObjectIdentifier.init)) {
                 if !infoFits { pane.closeInfo() }
@@ -233,16 +238,32 @@ extension MainScreen {
 
     static func fitMacWindow(toInfo isOpen: Bool) {
         guard ProcessInfo.processInfo.isMacCatalystApp,
-              let restrictions = UIApplication.shared.connectedScenes.lazy.compactMap({ ($0 as? UIWindowScene)?.sizeRestrictions }).first
+              let scene = UIApplication.shared.connectedScenes.lazy.compactMap({ $0 as? UIWindowScene }).first,
+              let restrictions = scene.sizeRestrictions
         else { return }
         if isOpen {
-            guard restrictions.minimumSize.width < infoWindowWidth else { return }
+            // A screen too narrow for the window keeps the drawer, rather
+            // than a window made wider than the screen; so does a window in
+            // full screen, which cannot widen (its half of a Split View
+            // would be pushed out of it).
+            guard restrictions.minimumSize.width < infoWindowWidth,
+                  scene.screen.bounds.width >= infoWindowWidth,
+                  !isFullScreen(scene)
+            else { return }
             macWindowLeastWidth = macWindowLeastWidth ?? restrictions.minimumSize.width
             restrictions.minimumSize.width = infoWindowWidth
         } else if let least = macWindowLeastWidth {
             macWindowLeastWidth = nil
             restrictions.minimumSize.width = least
         }
+    }
+
+    private static func isFullScreen(_ scene: UIWindowScene) -> Bool {
+        #if targetEnvironment(macCatalyst)
+            scene.isFullScreen
+        #else
+            false
+        #endif
     }
 }
 

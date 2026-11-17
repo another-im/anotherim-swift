@@ -10,6 +10,7 @@ enum SettingsPresentation: Equatable {
 struct SettingsScreen: View {
     @Environment(\.router) private var router
     @Environment(\.settingsPane) private var settingsPane
+    @Environment(\.isWideWindow) private var isWideWindow
     @EnvironmentObject private var env: AppEnvironment
     @StateObject private var viewModel: SettingsViewModel
 
@@ -30,6 +31,7 @@ struct SettingsScreen: View {
             globalSettingsSections
             debugSection
         }
+        .contentMargins(.top, isWideWindow ? SharedStyle.Padding.default : nil, for: .scrollContent)
         .background(SharedStyle.Colors.Background.light)
         .sharedTopBar(
             title: String(localized: .settingsMainTitle),
@@ -82,7 +84,7 @@ struct SettingsScreen: View {
 
 private extension SettingsScreen {
     var accountsSection: some View {
-        Section(String(localized: .settingsAccountsHeader)) {
+        Section {
             ForEach(viewModel.accounts) { account in
                 SharedActionListRow(
                     iconType: .charCircle(account.record.bareJID),
@@ -116,12 +118,15 @@ private extension SettingsScreen {
                 }
             )
             .disabled(viewModel.isChangingAccount)
+        } header: {
+            Text(String(localized: .settingsAccountsHeader))
+                .modifier(WideSectionHeader())
         }
     }
 
     var globalSettingsSections: some View {
         Group {
-            Section(String(localized: .settingsGeneralHeader)) {
+            Section {
                 SharedListAttributedRow(
                     iconName: "lock",
                     title: String(localized: .settingsGeneralPrivacy),
@@ -158,9 +163,12 @@ private extension SettingsScreen {
                         }
                     }
                 )
+            } header: {
+                Text(String(localized: .settingsGeneralHeader))
+                    .modifier(WideSectionHeader())
             }
 
-            Section(String(localized: .settingsPreferencesHeader)) {
+            Section {
                 SharedListAttributedRow(
                     iconName: "paintpalette",
                     title: String(localized: .settingsPreferencesInterface),
@@ -183,10 +191,14 @@ private extension SettingsScreen {
                     }
                 )
                 .paneRow(isOpen(.attachments))
+            } header: {
+                Text(String(localized: .settingsPreferencesHeader))
+                    .modifier(WideSectionHeader())
             }
 
             Section(
-                header: Text(.settingsAboutHeader),
+                header: Text(.settingsAboutHeader)
+                    .modifier(WideSectionHeader()),
                 footer: VStack(spacing: SharedStyle.Spacing.default) {
                     Text(verbatim: "\(AppVersion.version)\n\(AppVersion.tacky)")
                         .font(SharedStyle.Fonts.body3)
@@ -270,6 +282,7 @@ private extension SettingsScreen {
             }
         } header: {
             Text(String(localized: "Settings.debug.header", defaultValue: "Debug"))
+                .modifier(WideSectionHeader())
         } footer: {
             Text(String(
                 localized: "Settings.debug.footer",
@@ -432,6 +445,18 @@ private extension XMPPConnectionState {
 
         default:
             return .orange
+        }
+    }
+}
+
+private struct WideSectionHeader: ViewModifier {
+    @Environment(\.isWideWindow) private var isWideWindow
+
+    func body(content: Content) -> some View {
+        if isWideWindow {
+            content.listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: SharedStyle.Spacing.halfBig, trailing: 0))
+        } else {
+            content
         }
     }
 }

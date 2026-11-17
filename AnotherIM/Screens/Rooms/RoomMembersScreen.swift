@@ -49,12 +49,10 @@ struct RoomMembersScreen: View {
         List {
             if room.abilities.canInvite, query.isEmpty {
                 Section {
-                    Button {
+                    InfoLinkRow.accent(String(localized: "Rooms.people.invite", defaultValue: "Invite…"), systemImage: "person.badge.plus") {
                         showsInvite = true
-                    } label: {
-                        Label(String(localized: "Rooms.people.invite", defaultValue: "Invite…"), systemImage: "person.badge.plus")
-                            .foregroundStyle(SharedStyle.Colors.Elements.active)
                     }
+                    .listRowInsets(Self.rowInsets)
                 }
             }
             if !room.state.voiceRequests.isEmpty, room.abilities.canAnswerVoiceRequests {
@@ -146,7 +144,7 @@ struct RoomMembersScreen: View {
     }
 
     private var voiceRequestsSection: some View {
-        Section(String(localized: "Rooms.voice.requests", defaultValue: "Asking to write")) {
+        Section {
             ForEach(room.state.voiceRequests) { request in
                 HStack {
                     Text(request.nick)
@@ -163,6 +161,8 @@ struct RoomMembersScreen: View {
                     .buttonStyle(.bordered)
                 }
             }
+        } header: {
+            InfoSectionHeader(title: String(localized: "Rooms.voice.requests", defaultValue: "Asking to write"), systemImage: "hand.raised", count: room.state.voiceRequests.count)
         }
     }
 
@@ -174,8 +174,16 @@ struct RoomMembersScreen: View {
             onSelect: { select($0, on: row) }
         )
         .equatable()
-        .listRowInsets(EdgeInsets(top: SharedStyle.Spacing.medium, leading: SharedStyle.Padding.default, bottom: SharedStyle.Spacing.medium, trailing: SharedStyle.Padding.small))
+        .listRowInsets(Self.rowInsets)
     }
+
+    /// A row's: the "…" closer to the edge than the pictures are.
+    private static let rowInsets = EdgeInsets(
+        top: SharedStyle.Spacing.medium,
+        leading: SharedStyle.Padding.default,
+        bottom: SharedStyle.Spacing.medium,
+        trailing: SharedStyle.Padding.small
+    )
 
     /// The card is down: what it asked for now.
     private func cardDismissed() {
@@ -296,12 +304,7 @@ struct RoomBanListScreen: View {
                             banRow(item)
                         }
                     } header: {
-                        HStack(spacing: SharedStyle.Spacing.medium) {
-                            Image(systemName: "nosign")
-                            Text(String(localized: "Rooms.banned", defaultValue: "Banned"))
-                            Text(list.count, format: .number)
-                                .foregroundStyle(SharedStyle.Colors.Elements.active)
-                        }
+                        InfoSectionHeader(title: String(localized: "Rooms.banned", defaultValue: "Banned"), systemImage: "nosign", count: list.count)
                     }
                 }
             } else {

@@ -98,9 +98,10 @@ final class TextScale {
     /// The Mac's (NSFont.systemFontSize), which `MacType`'s sizes are drawn beside.
     nonisolated static let macBodySize: CGFloat = 13
 
-    /// The Mac's sizes in place of the iPhone's: the Mac's and an iPad's.
+    /// The Mac's sizes in place of the iPhone's: the Mac's and an iPad's
+    /// (and a simulator's drawn at the Mac's measure, `SharedStyle.isMac`).
     static var usesMacType: Bool {
-        ProcessInfo.processInfo.isMacCatalystApp || UIDevice.current.userInterfaceIdiom == .pad
+        SharedStyle.isMac || UIDevice.current.userInterfaceIdiom == .pad
     }
 
     /// 1 but on the Mac, where it is the system's own body size over its

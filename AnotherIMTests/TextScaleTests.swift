@@ -38,7 +38,7 @@ final class TextScaleTests: XCTestCase {
     /// the factor of 1 the Mac has at its default text size.
     func testThePlatformsProportion() {
         XCTAssertEqual(TextScale.platformFactor, 1)
-        XCTAssertEqual(TextScale.usesMacType, UIDevice.current.userInterfaceIdiom == .pad)
+        XCTAssertEqual(TextScale.usesMacType, UIDevice.current.userInterfaceIdiom == .pad || SharedStyle.isMac)
     }
 
     /// The Mac's type at its default: a message 15pt, a preview 13, a time

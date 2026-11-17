@@ -86,6 +86,7 @@ struct ContactActionTileLabel: View {
         VStack(spacing: SharedStyle.Spacing.small) {
             Image(systemName: systemImage)
                 .font(SharedStyle.Fonts.icon)
+                .symbolVariant(.fill)
                 .symbolRenderingMode(.hierarchical)
                 .frame(height: SharedStyle.Fonts.element(24))
             Text(title)
@@ -146,23 +147,23 @@ struct ContactModernOnlyRow: View {
     let onError: (String) -> Void
 
     var body: some View {
-        Toggle(isOn: Binding(
-            get: { model.mode == .modern },
-            set: { on in
-                Task {
-                    do {
-                        try await model.setModernOnly(on)
-                    } catch {
-                        let reason = XMPPError.from(error).message
-                        onError(String(localized: "ContactInfo.modernOnly.failed", defaultValue: "Could not change the encryption: \(reason)"))
+        InfoToggleRow(
+            title: String(localized: "ContactInfo.modernOnly.title", defaultValue: "Only devices with modern encryption"),
+            subtitle: String(localized: "ContactInfo.modernOnly.subtitle", defaultValue: "Older apps of theirs won't be able to read your messages."),
+            isOn: Binding(
+                get: { model.mode == .modern },
+                set: { on in
+                    Task {
+                        do {
+                            try await model.setModernOnly(on)
+                        } catch {
+                            let reason = XMPPError.from(error).message
+                            onError(String(localized: "ContactInfo.modernOnly.failed", defaultValue: "Could not change the encryption: \(reason)"))
+                        }
                     }
                 }
-            }
-        )) {
-            Text(String(localized: "ContactInfo.modernOnly.title", defaultValue: "Only devices with modern encryption"))
-            Text(String(localized: "ContactInfo.modernOnly.subtitle", defaultValue: "Older apps of theirs won't be able to read your messages."))
-        }
-        .tint(SharedStyle.Colors.Elements.active)
+            )
+        )
         .disabled(!isOnline || model.mode == nil)
         .accessibilityIdentifier("contact.modernOnly")
     }
@@ -214,11 +215,14 @@ struct ContactDevicesRow: View {
 }
 
 /// A fact: the value over its caption (the web's `#fact`), copied from
-/// its menu; mail, phone and site values open.
+/// its menu; mail, phone and site values open. An address keeps to one
+/// line, cut in the middle where it must (the web's `.jidline`), never
+/// broken inside a word; the copy beside it has all of it.
 struct ContactFieldRow<Trailing: View>: View {
     let caption: String
     let value: String
     var link: URL?
+    var isAddress = false
     let onCopy: () -> Void
     @ViewBuilder var trailing: () -> Trailing
 
@@ -231,6 +235,9 @@ struct ContactFieldRow<Trailing: View>: View {
                 valueText
                     .font(SharedStyle.Fonts.body2)
                     .multilineTextAlignment(.leading)
+                    .lineLimit(isAddress ? 1 : nil)
+                    .truncationMode(.middle)
+                    .help(isAddress ? value : "")
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             trailing()

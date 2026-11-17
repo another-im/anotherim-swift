@@ -213,7 +213,10 @@ private extension RoomInfoScreen {
         }
     }
 
-    /// Members, Call, Invite, Encryption, More: the contact page's tiles for a group.
+    /// Members, Call, Invite, More: the contact page's tiles for a group.
+    /// Encryption is the row under the members (muc-details.ts
+    /// `#encryptionRow`), as on the web: a fifth tile left no room for its
+    /// caption at the Mac panel's 320 points, and it shrank alone.
     var tiles: some View {
         HStack(spacing: SharedStyle.Spacing.halfBig) {
             Button(action: showMembers) {
@@ -235,14 +238,6 @@ private extension RoomInfoScreen {
                 }
                 .buttonStyle(ContactActionTileStyle())
             }
-
-            Button(action: showEncryption) {
-                ContactActionTileLabel(
-                    systemImage: RoomPeople.encryptionLine(room.state.omemo).isOff ? "lock.open" : "lock.fill",
-                    title: String(localized: .contactInfoEncryptionSection)
-                )
-            }
-            .buttonStyle(ContactActionTileStyle())
 
             Menu {
                 moreMenu
@@ -286,9 +281,10 @@ private extension RoomInfoScreen {
             ContactFieldRow(
                 caption: String(localized: "Rooms.people.address", defaultValue: "Group address"),
                 value: room.roomJID,
+                isAddress: true,
                 onCopy: copyAddress,
                 trailing: {
-                    HStack(spacing: SharedStyle.Spacing.big) {
+                    HStack(spacing: SharedStyle.Spacing.default) {
                         Button(action: copyAddress) {
                             Image(systemName: "document.on.document")
                         }
@@ -308,15 +304,11 @@ private extension RoomInfoScreen {
             )
 
             if let entry = room.entry {
-                Toggle(isOn: Binding(get: { entry.autojoin }, set: { on in Task { await room.setAutojoin(on) } })) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(String(localized: "Rooms.people.autojoin", defaultValue: "Join automatically"))
-                            .font(SharedStyle.Fonts.body2)
-                        Text(RoomPeople.autojoinCaption(entry.autojoin))
-                            .font(SharedStyle.Fonts.body4)
-                            .foregroundStyle(SharedStyle.Colors.Text.sub)
-                    }
-                }
+                InfoToggleRow(
+                    title: String(localized: "Rooms.people.autojoin", defaultValue: "Join automatically"),
+                    subtitle: RoomPeople.autojoinCaption(entry.autojoin),
+                    isOn: Binding(get: { entry.autojoin }, set: { on in Task { await room.setAutojoin(on) } })
+                )
                 .disabled(!room.isOnline)
             }
         }
@@ -334,16 +326,15 @@ private extension RoomInfoScreen {
                         if let row = ownRow {
                             RoomMemberAvatar(avatars: env.avatars, row: row, letterKey: authors.letterKey(forNick: row.displayName), owner: room.owner)
                         }
-                        Text(me.nick)
-                            .font(SharedStyle.Fonts.body2semibold)
-                            .foregroundStyle(authors.color(forNick: me.nick) ?? SharedStyle.Colors.Text.main)
-                            .lineLimit(1)
-                        RoomChip(text: RoomPeople.roleLabel(me.role))
-                        if let affiliation = RoomPeople.affiliationLabel(me.affiliation) {
-                            RoomChip(text: affiliation, tint: SharedStyle.Colors.Elements.active)
-                        }
-                        Spacer(minLength: 0)
+                        RoomSelfLine(
+                            nick: me.nick,
+                            color: authors.color(forNick: me.nick),
+                            role: RoomPeople.roleLabel(me.role),
+                            affiliation: RoomPeople.affiliationLabel(me.affiliation)
+                        )
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         Image(systemName: "pencil")
+                            .font(SharedStyle.Fonts.icon)
                             .foregroundStyle(SharedStyle.Colors.Elements.active)
                             .accessibilityLabel(String(localized: "Rooms.people.changeNick", defaultValue: "Change my nickname…"))
                     }
@@ -351,15 +342,17 @@ private extension RoomInfoScreen {
                 }
                 .buttonStyle(.plain)
                 if room.abilities.canRequestVoice {
-                    Button(String(localized: "Rooms.people.requestVoice", defaultValue: "Request voice"), systemImage: "mic") {
+                    InfoLinkRow.accent(String(localized: "Rooms.people.requestVoice", defaultValue: "Request voice"), systemImage: "mic") {
                         Task { await room.requestVoice() }
                     }
                 }
             } header: {
-                Text(String(localized: "Rooms.people.you.title", defaultValue: "You in this group"))
+                InfoSectionHeader(title: String(localized: "Rooms.people.you.title", defaultValue: "You in this group"))
             } footer: {
                 if me.role.lowercased() == "visitor" {
                     Text(String(localized: "Rooms.people.you.visitor", defaultValue: "Visitors cannot speak here."))
+                        .font(SharedStyle.Fonts.body3)
+                        .foregroundStyle(SharedStyle.Colors.Text.sub)
                 }
             }
         }
@@ -376,14 +369,12 @@ private extension RoomInfoScreen {
                 }
                 .buttonStyle(.plain)
             }
-            SharedListAttributedRow(
-                leadingItem: { SharedSettingsItemSystemIcon(iconName: "person.2") },
-                title: String(localized: "Rooms.members.all", defaultValue: "All members"),
-                trailingItem: { SharedSettingsAccessoryItem(type: .app) },
-                action: showMembers
-            )
+            InfoLinkRow(systemImage: "person.2", title: String(localized: "Rooms.members.all", defaultValue: "All members"), action: showMembers)
         } header: {
-            Text(String(localized: "Rooms.members.count", defaultValue: "Members (\(max(room.state.members?.count ?? 0, room.state.occupants.count)))"))
+            InfoSectionHeader(
+                title: String(localized: "Rooms.members.title", defaultValue: "Members"),
+                count: max(room.state.members?.count ?? 0, room.state.occupants.count)
+            )
         }
     }
 
@@ -391,18 +382,14 @@ private extension RoomInfoScreen {
     var chatSection: some View {
         Section {
             let line = RoomPeople.encryptionLine(room.state.omemo)
-            RoomDetailRow(
-                systemImage: line.isOff ? "lock.open" : "lock.fill",
+            InfoLinkRow(
+                systemImage: line.isOff ? "lock.open.fill" : "lock.fill",
                 tint: line.isOff ? SharedStyle.Colors.Status.orange : SharedStyle.Colors.Status.green,
                 title: String(localized: "Rooms.people.encryption", defaultValue: "Encryption information"),
                 subtitle: line.text,
                 action: showEncryption
             )
-            SharedListAttributedRow(
-                iconName: "photo.on.rectangle.angled",
-                title: String(localized: .contactInfoAttachmentsTitle),
-                actionIconType: .app
-            ) {
+            InfoLinkRow(systemImage: "photo.on.rectangle.angled", title: String(localized: .contactInfoAttachmentsTitle)) {
                 router.showScreen(.push) { _ in
                     ContactAttachmentsScreen(viewModel: .init(appEnv: env, owner: room.owner, peerJID: room.room, chatJID: room.chatJID))
                 }
@@ -412,26 +399,24 @@ private extension RoomInfoScreen {
 
     var notificationsSection: some View {
         Section {
-            Picker(
-                String(localized: "Rooms.notifications", defaultValue: "Notifications"),
+            InfoMenuRow(
+                title: String(localized: "Rooms.notifications", defaultValue: "Notifications"),
+                options: [
+                    (.all, String(localized: "Rooms.notifications.all", defaultValue: "All messages")),
+                    (.mentions, String(localized: "Rooms.notifications.mentions", defaultValue: "Mentions only")),
+                    (.none, String(localized: "Rooms.notifications.none", defaultValue: "Nothing"))
+                ],
                 selection: Binding(
                     get: { room.notificationMode ?? .mentions },
                     set: { mode in Task { await room.setNotificationMode(mode) } }
                 )
-            ) {
-                Text(String(localized: "Rooms.notifications.all", defaultValue: "All messages")).tag(RoomPresentation.NotificationMode.all)
-                Text(String(localized: "Rooms.notifications.mentions", defaultValue: "Mentions only")).tag(RoomPresentation.NotificationMode.mentions)
-                Text(String(localized: "Rooms.notifications.none", defaultValue: "Nothing")).tag(RoomPresentation.NotificationMode.none)
-            }
+            )
             if room.mucsubSupported {
-                Toggle(
-                    String(localized: "Rooms.follow", defaultValue: "Get messages in the background"),
+                InfoToggleRow(
+                    title: String(localized: "Rooms.follow", defaultValue: "Get messages in the background"),
+                    subtitle: String(localized: "Rooms.follow.footer", defaultValue: "The server keeps this device subscribed, so messages arrive as notifications even while the app is closed."),
                     isOn: Binding(get: { room.state.subscription != nil }, set: { on in Task { await room.setFollowed(on) } })
                 )
-            }
-        } footer: {
-            if room.mucsubSupported {
-                Text(String(localized: "Rooms.follow.footer", defaultValue: "The server keeps this device subscribed, so messages arrive as notifications even while the app is closed."))
             }
         }
     }
@@ -440,49 +425,48 @@ private extension RoomInfoScreen {
     var managementSection: some View {
         Section {
             if room.abilities.canConfigure {
-                RoomDetailRow(
+                InfoLinkRow(
                     systemImage: "gearshape",
-                    tint: SharedStyle.Colors.Elements.active,
                     title: String(localized: "Rooms.people.settings", defaultValue: "Group settings"),
                     subtitle: String(localized: "Rooms.people.settings.caption", defaultValue: "Name, who can join, moderation"),
                     action: showSettings
                 )
             }
             if room.abilities.canSeeBanList {
-                RoomDetailRow(systemImage: "nosign", tint: SharedStyle.Colors.Elements.active, title: String(localized: "Rooms.banned", defaultValue: "Banned")) {
+                InfoLinkRow(systemImage: "nosign", title: String(localized: "Rooms.banned", defaultValue: "Banned")) {
                     router.showScreen(.push) { _ in RoomBanListScreen(room: room) }
                 }
             }
             if room.abilities.canSeeSubscribers, room.mucsubSupported {
-                RoomDetailRow(systemImage: "bell.badge", tint: SharedStyle.Colors.Elements.active, title: String(localized: "Rooms.subscribers", defaultValue: "Subscribers")) {
+                InfoLinkRow(systemImage: "bell.badge", title: String(localized: "Rooms.subscribers", defaultValue: "Subscribers")) {
                     router.showScreen(.push) { _ in RoomSubscribersScreen(room: room) }
                 }
             }
         } header: {
-            Text(String(localized: "Rooms.management", defaultValue: "Management"))
+            InfoSectionHeader(title: String(localized: "Rooms.management", defaultValue: "Management"))
         }
     }
 
     var dangerSection: some View {
         Section {
-            Button(String(localized: "Rooms.leave", defaultValue: "Leave group"), systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
+            InfoLinkRow.destructive(String(localized: "Rooms.leave", defaultValue: "Leave group"), systemImage: "rectangle.portrait.and.arrow.right") {
                 showsLeave = true
             }
-            Button(String(localized: "Rooms.remove", defaultValue: "Leave and delete"), systemImage: "trash", role: .destructive) {
+            InfoLinkRow.destructive(String(localized: "Rooms.remove", defaultValue: "Leave and delete"), systemImage: "trash") {
                 showsRemove = true
             }
             if room.abilities.canDestroy {
-                Button(String(localized: "Rooms.destroy", defaultValue: "Delete group"), systemImage: "xmark.bin", role: .destructive) {
+                InfoLinkRow.destructive(String(localized: "Rooms.destroy", defaultValue: "Delete group"), systemImage: "xmark.bin") {
                     showsDestroy = true
                 }
             }
         } footer: {
             if RoomOwnership.isLastOwner(room.owner.rawValue, members: room.state.members) {
                 Text(String(localized: "Rooms.leave.lastOwner", defaultValue: "You are the group's only owner: name another owner first, or nobody will be able to manage it."))
+                    .font(SharedStyle.Fonts.body3)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
             }
         }
-        .foregroundStyle(SharedStyle.Colors.Status.red)
     }
 
     // MARK: - More
@@ -580,44 +564,6 @@ private extension RoomInfoScreen {
     func copy(_ value: String, confirmation: String) {
         UIPasteboard.general.string = value
         router.showStatusToast(.normal(iconName: "document.on.document", title: confirmation))
-    }
-}
-
-/// A row that opens a page: its symbol, a title over a line, the chevron
-/// (muc-details.ts `.row-button`, as Encryption information and Room
-/// settings are drawn there).
-private struct RoomDetailRow: View {
-    let systemImage: String
-    let tint: Color
-    let title: String
-    var subtitle: String?
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: SharedStyle.Spacing.default) {
-                Image(systemName: systemImage)
-                    .font(SharedStyle.Fonts.icon)
-                    .foregroundStyle(tint)
-                    .symbolRenderingMode(.hierarchical)
-                    .frame(width: 24, height: 24)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(title)
-                        .font(SharedStyle.Fonts.body2)
-                        .foregroundStyle(SharedStyle.Colors.Text.main)
-                    if let subtitle {
-                        Text(subtitle)
-                            .font(SharedStyle.Fonts.body3)
-                            .foregroundStyle(SharedStyle.Colors.Text.sub)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                SharedSettingsAccessoryItem(type: .app)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
     }
 }
 

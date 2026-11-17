@@ -83,6 +83,8 @@ enum RoomPeopleStyle {
 /// One member (muc-details.ts `#occupant`): the picture and its dot, the
 /// nick in its XEP-0392 colour with "(you)" and the rank's mark, and under
 /// it the real JID where the room gives it, else their own status, quoted.
+/// A long nick gives way: "(you)" and the mark keep their size (the web's
+/// `flex: none`), never cut to a stray bracket.
 /// Drawn from values, not the room: a presence redraws the rows it changed.
 struct RoomMemberRowView: View {
     let row: RoomPresentation.MemberRow
@@ -111,18 +113,14 @@ struct RoomMemberRowView: View {
                         .font(SharedStyle.Fonts.body2semibold)
                         .foregroundStyle(color.flatMap(Color.init(hexString:)) ?? SharedStyle.Colors.Text.main)
                         .lineLimit(1)
-                        .layoutPriority(1)
                     if row.isSelf {
                         Text(String(localized: "Rooms.people.you", defaultValue: "(you)"))
                             .font(SharedStyle.Fonts.body2)
                             .foregroundStyle(SharedStyle.Colors.Text.sub)
-                            .lineLimit(1)
+                            .fixedSize()
                     }
                     if let mark = RoomPeople.Mark(rank: row.rank) {
-                        Image(systemName: mark.systemImage)
-                            .font(SharedStyle.Fonts.body4)
-                            .foregroundStyle(RoomPeopleStyle.markColor(mark))
-                            .accessibilityLabel(mark.label)
+                        RoomRankMark(mark: mark)
                     }
                 }
                 if !secondLine.isEmpty {
@@ -154,19 +152,69 @@ extension RoomMemberRowView: @MainActor Equatable {
     }
 }
 
+/// The rank's mark after a nick (muc-details.ts `.rank`): one box for the
+/// crown, the shield and the figure alike, so the marks sit at one size.
+struct RoomRankMark: View {
+    let mark: RoomPeople.Mark
+
+    var body: some View {
+        Image(systemName: mark.systemImage)
+            .font(SharedStyle.Fonts.body4)
+            .fontWeight(.semibold)
+            .foregroundStyle(RoomPeopleStyle.markColor(mark))
+            .frame(width: SharedStyle.Fonts.element(16), height: SharedStyle.Fonts.element(16))
+            .fixedSize()
+            .accessibilityLabel(mark.label)
+    }
+}
+
+/// Our nick in the group and our role and affiliation as chips
+/// (muc-details.ts `#youCard`): on one line while they fit; else the nick
+/// ellipsises on its own line and the chips, never squeezed, go under it.
+struct RoomSelfLine: View {
+    let nick: String
+    let color: Color?
+    let role: String
+    let affiliation: String?
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: SharedStyle.Spacing.halfBig) {
+                name.fixedSize()
+                chips
+            }
+            VStack(alignment: .leading, spacing: SharedStyle.Spacing.small) {
+                name
+                chips
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var name: some View {
+        Text(nick)
+            .font(SharedStyle.Fonts.body2semibold)
+            .foregroundStyle(color ?? SharedStyle.Colors.Text.main)
+            .lineLimit(1)
+    }
+
+    private var chips: some View {
+        HStack(spacing: SharedStyle.Spacing.medium) {
+            RoomChip(text: role)
+            if let affiliation {
+                RoomChip(text: affiliation, tint: SharedStyle.Colors.Elements.active)
+            }
+        }
+    }
+}
+
 /// A section's heading on the members page: its mark, its words, its count in the accent.
 struct RoomPeopleSectionHeader: View {
     let section: RoomPresentation.MemberSection
     let count: Int
 
     var body: some View {
-        HStack(spacing: SharedStyle.Spacing.medium) {
-            Image(systemName: Self.systemImage(section))
-            Text(Self.title(section))
-            Text(count, format: .number)
-                .foregroundStyle(SharedStyle.Colors.Elements.active)
-        }
-        .accessibilityElement(children: .combine)
+        InfoSectionHeader(title: Self.title(section), systemImage: Self.systemImage(section), count: count)
     }
 
     static func title(_ section: RoomPresentation.MemberSection) -> String {

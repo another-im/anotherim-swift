@@ -280,9 +280,10 @@ private extension ContactInfoScreen {
             ContactFieldRow(
                 caption: String(localized: "ContactInfo.field.address", defaultValue: "XMPP address"),
                 value: viewModel.peerJID.rawValue,
+                isAddress: true,
                 onCopy: copyAddress,
                 trailing: {
-                    HStack(spacing: SharedStyle.Spacing.big) {
+                    HStack(spacing: SharedStyle.Spacing.default) {
                         Button(action: copyAddress) {
                             Image(systemName: "document.on.document")
                         }
@@ -380,54 +381,45 @@ private extension ContactInfoScreen {
     }
 
     var seeTheirStatusToggle: some View {
-        Toggle(isOn: Binding(
-            get: { viewModel.seesTheirStatus },
-            set: { on in
-                if on || viewModel.isAskingToSee {
-                    Task { await viewModel.setSeesTheirStatus(on) }
-                } else {
-                    showsStopSeeingAlert = true
+        InfoToggleRow(
+            title: String(localized: "ContactInfo.sharing.seeTheirs", defaultValue: "See their status"),
+            subtitle: viewModel.isAskingToSee ? String(localized: "ContactInfo.sharing.requestSent", defaultValue: "Request sent") : nil,
+            isOn: Binding(
+                get: { viewModel.seesTheirStatus },
+                set: { on in
+                    if on || viewModel.isAskingToSee {
+                        Task { await viewModel.setSeesTheirStatus(on) }
+                    } else {
+                        showsStopSeeingAlert = true
+                    }
                 }
-            }
-        )) {
-            Text(String(localized: "ContactInfo.sharing.seeTheirs", defaultValue: "See their status"))
-            if viewModel.isAskingToSee {
-                Text(String(localized: "ContactInfo.sharing.requestSent", defaultValue: "Request sent"))
-            }
-        }
-        .tint(SharedStyle.Colors.Elements.active)
+            )
+        )
         .disabled(!viewModel.canWrite)
     }
 
     var allowMyStatusToggle: some View {
-        Toggle(isOn: Binding(
-            get: { viewModel.allowsMyStatus },
-            set: { on in
-                if on {
-                    Task { await viewModel.allowMyStatus() }
-                } else {
-                    showsStopSharingAlert = true
+        InfoToggleRow(
+            title: String(localized: "ContactInfo.sharing.allowMine", defaultValue: "Allow them to see my status"),
+            subtitle: viewModel.shareSubtitle,
+            isOn: Binding(
+                get: { viewModel.allowsMyStatus },
+                set: { on in
+                    if on {
+                        Task { await viewModel.allowMyStatus() }
+                    } else {
+                        showsStopSharingAlert = true
+                    }
                 }
-            }
-        )) {
-            Text(String(localized: "ContactInfo.sharing.allowMine", defaultValue: "Allow them to see my status"))
-            if let subtitle = viewModel.shareSubtitle {
-                Text(subtitle)
-            }
-        }
-        .tint(SharedStyle.Colors.Elements.active)
+            )
+        )
         .disabled(!viewModel.canWrite)
     }
 
     /// The chat's media.
     var mediaSection: some View {
         Section {
-            SharedListAttributedRow(
-                iconName: "photo.on.rectangle.angled",
-                title: String(localized: .contactInfoAttachmentsTitle),
-                actionIconType: .app,
-                action: showAttachments
-            )
+            InfoLinkRow(systemImage: "photo.on.rectangle.angled", title: String(localized: .contactInfoAttachmentsTitle), action: showAttachments)
         }
     }
 
@@ -438,24 +430,24 @@ private extension ContactInfoScreen {
         if viewModel.isInRoster || blocks {
             Section {
                 if viewModel.isInRoster {
-                    Button(String(localized: "ContactInfo.action.removeContact", defaultValue: "Remove contact…"), systemImage: "person.slash", role: .destructive) {
+                    InfoLinkRow.destructive(String(localized: "ContactInfo.action.removeContact", defaultValue: "Remove contact…"), systemImage: "person.slash") {
                         showsRemoveAlert = true
                     }
                     .disabled(!viewModel.canEditRoster || viewModel.isWorking)
                 }
                 if blocks {
                     if viewModel.isBlocked {
-                        Button(String(localized: "Contacts.Action.unblock", defaultValue: "Unblock contact"), systemImage: "hand.raised.slash") {
+                        InfoLinkRow.accent(String(localized: "Contacts.Action.unblock", defaultValue: "Unblock contact"), systemImage: "hand.raised.slash") {
                             showsUnblockAlert = true
                         }
                         .disabled(!viewModel.canWrite)
                     } else {
-                        Button(String(localized: "ContactInfo.action.block", defaultValue: "Block…"), systemImage: "hand.raised.fill", role: .destructive) {
+                        InfoLinkRow.destructive(String(localized: "ContactInfo.action.block", defaultValue: "Block…"), systemImage: "hand.raised.fill") {
                             showsBlockAlert = true
                         }
                         .disabled(!viewModel.canWrite)
                     }
-                    Button(String(localized: "Report.action", defaultValue: "Report…"), systemImage: "exclamationmark.bubble", role: .destructive) {
+                    InfoLinkRow.destructive(String(localized: "Report.action", defaultValue: "Report…"), systemImage: "exclamationmark.bubble") {
                         reportRequest = ReportTarget.person(viewModel.peerJID, name: viewModel.displayName, account: viewModel.owner)
                             .map(ReportRequest.report)
                     }

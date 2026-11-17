@@ -53,10 +53,12 @@ struct OccupantSheet: View {
                     if !actions.isEmpty {
                         Section {
                             ForEach(actions, id: \.self) { action in
-                                Button(action.title, systemImage: action.systemImage, role: action.isDestructive ? .destructive : nil) {
-                                    perform(action, on: row)
+                                let run = { perform(action, on: row) }
+                                if action.isDestructive {
+                                    InfoLinkRow.destructive(action.title, systemImage: action.systemImage, action: run)
+                                } else {
+                                    InfoLinkRow.accent(action.title, systemImage: action.systemImage, action: run)
                                 }
-                                .foregroundStyle(action.isDestructive ? SharedStyle.Colors.Status.red : SharedStyle.Colors.Elements.active)
                             }
                         }
                     }
@@ -92,17 +94,19 @@ struct OccupantSheet: View {
     private func reportSection(_ report: ReportRequest) -> some View {
         let hidden = if case .hiddenAddress = report { true } else { false }
         return Section {
-            Button(String(localized: "Report.action", defaultValue: "Report…"), systemImage: "exclamationmark.bubble", role: .destructive) {
+            InfoLinkRow.destructive(String(localized: "Report.action", defaultValue: "Report…"), systemImage: "exclamationmark.bubble") {
                 reportRequest = report
             }
-            .foregroundStyle(hidden ? SharedStyle.Colors.Text.sub : SharedStyle.Colors.Status.red)
             .disabled(hidden)
+            .opacity(hidden ? 0.5 : 1)
         } footer: {
             if hidden {
                 Text(String(
                     localized: "Report.hidden.footer",
                     defaultValue: "This group does not show you their address, so they can't be reported to your server. Ask the group's moderators."
                 ))
+                .font(SharedStyle.Fonts.body3)
+                .foregroundStyle(SharedStyle.Colors.Text.sub)
             }
         }
     }
@@ -191,7 +195,6 @@ struct OccupantSheet: View {
                 }
             }
             .dynamicTypeSize(...DynamicTypeSize.xLarge)
-            .padding(.horizontal, SharedStyle.Padding.default)
         }
     }
 

@@ -953,6 +953,8 @@ private extension ChatScreen {
         } else if editingMessage != nil || replyingToMessage != nil {
             editingMessage = nil
             replyingToMessage = nil
+        } else if isInfoPanelOpen {
+            chatPane?.closeInfo()
         } else {
             close()
         }

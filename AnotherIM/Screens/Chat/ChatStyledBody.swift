@@ -3,10 +3,10 @@ import SwiftUI
 /// A bubble's words: the styled tree libtacky parsed (`MessageStyling`)
 /// where the row has one and the reader keeps "Format text" on, else the
 /// body as written (anotherim-js message-row.ts `#body`). Turning the
-/// setting over draws every row on screen again, measured anew.
+/// setting over has the list measure every row again, the ones off screen
+/// too (`ChatScreen`'s `measureToken`).
 struct ChatMessageBodyText: View {
     @AppStorage(MessageStyling.defaultsKey) private var stylingOn = true
-    @Environment(\.scrollEngineRowResized) private var rowResized
 
     let plain: AttributedString
     let styled: [StyledPiece]?
@@ -15,15 +15,10 @@ struct ChatMessageBodyText: View {
     let rule: Color
 
     var body: some View {
-        Group {
-            if stylingOn, let styled {
-                ChatStyledBody(pieces: styled, color: color, rule: rule)
-            } else {
-                ChatStyledText(text: plain, color: color)
-            }
-        }
-        .onChange(of: stylingOn) {
-            if styled != nil { rowResized() }
+        if stylingOn, let styled {
+            ChatStyledBody(pieces: styled, color: color, rule: rule)
+        } else {
+            ChatStyledText(text: plain, color: color)
         }
     }
 }

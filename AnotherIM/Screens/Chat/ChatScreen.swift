@@ -44,6 +44,9 @@ struct ChatScreen: View {
     @State private var rejoinPrompt: RoomJoinError?
     /// Report…'s sheet, from the menu, a message or the gate (ReportSheet.swift).
     @State private var reportRequest: ReportRequest?
+    /// Settings › Interface's "Format text" (`MessageStyling`), read here so
+    /// the list measures every row again when it is turned over.
+    @AppStorage(MessageStyling.defaultsKey) private var stylingOn = true
     @State private var rejoinText = ""
 
     init(viewModel: ChatViewModel) {
@@ -71,6 +74,8 @@ struct ChatScreen: View {
             ),
             scrollCommand: scrollCommand,
             scrollCommandToken: scrollCommandToken,
+            // "Format text" turned over: every styled row is another height.
+            measureToken: stylingOn ? 1 : 0,
             onReachedTop: viewModel.loadOlder,
             onIsAtBottomChanged: { atBottom in
                 isAtBottom = atBottom
@@ -364,7 +369,7 @@ private extension ChatScreen {
                     isInputFocused = false
                     viewModel.selection.toggle(message)
                 },
-                canReport: ReportRequest.offers(message, isRoom: viewModel.isGroupChat, isSelfChat: viewModel.isSelfChat),
+                canReport: ReportRequest.offers(message, chat: viewModel.peer, account: viewModel.owner, isRoom: viewModel.isGroupChat),
                 onReport: {
                     report(message)
                 },
@@ -741,9 +746,13 @@ private extension ChatScreen {
                 Button(String(localized: .omemoSecurityTitle), systemImage: "key", action: showEncryptionDetails)
             }
 
-            Divider()
+            // Not a domain's chat (a server's notices, a gateway): its block
+            // would take everyone on it (`ReportTarget.isReportable`).
+            if ReportTarget.isReportable(viewModel.peer, account: viewModel.owner) {
+                Divider()
 
-            Button(String(localized: "Report.action", defaultValue: "Report…"), systemImage: "exclamationmark.bubble", action: reportChat)
+                Button(String(localized: "Report.action", defaultValue: "Report…"), systemImage: "exclamationmark.bubble", action: reportChat)
+            }
 
             if viewModel.isBlocked {
                 Button(
@@ -953,20 +962,14 @@ private extension ChatScreen {
         } else if editingMessage != nil || replyingToMessage != nil {
             editingMessage = nil
             replyingToMessage = nil
+        } else if viewModel.pendingForward != nil {
+            // The forward waiting in the composer, as its cross drops it.
+            viewModel.pendingForward = nil
         } else if isInfoPanelOpen {
             chatPane?.closeInfo()
         } else {
             close()
         }
-    }
-
-    static var isWindowCovered: Bool {
-        UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .flatMap(\.windows)
-            .first(where: \.isKeyWindow)?
-            .rootViewController?
-            .presentedViewController != nil
     }
 
     /// Back (none at the root of the wide window's pane), or in selection
@@ -1258,7 +1261,7 @@ private extension ChatScreen {
 
     /// The stranger's gate's Report…, for one who wrote to us.
     var gateReport: (() -> Void)? {
-        guard ReportRequest.offersAtGate(presenceGate, messages: viewModel.messages) else { return nil }
+        guard ReportRequest.offersAtGate(presenceGate, chat: viewModel.peer, account: viewModel.owner, messages: viewModel.messages) else { return nil }
         return { reportChat() }
     }
 
@@ -1269,15 +1272,17 @@ private extension ChatScreen {
         ).map(ReportRequest.report)
     }
 
-    /// Report… a message's author (`ReportRequest.message`).
+    /// Report… a message's author (`ReportRequest.message`): in a group the
+    /// occupant under the message's occupant id, not whoever holds its nick now.
     func report(_ message: TackyMessage) {
+        let room = viewModel.room
         reportRequest = .message(
             message,
             chat: viewModel.peer,
             chatName: viewModel.title,
             account: viewModel.owner,
             isRoom: viewModel.isGroupChat,
-            realJID: viewModel.room?.authors.realJID(forNick: message.nick)
+            author: ReportRequest.author(of: message, occupants: room?.state.occupants ?? [:]) { room?.authors.realJID(forNick: $0) }
         )
     }
 
@@ -1297,5 +1302,20 @@ private extension ChatScreen {
                 Text(String(localized: "ChatsList.actions.block"))
             }
         }
+    }
+}
+
+// MARK: - The window's cover
+extension ChatScreen {
+    /// A sheet, a modal or the call over the key window: a key the cover
+    /// does not take itself is not the chat's to act on behind it (Esc,
+    /// and `MainScreen`'s Next and Previous Chat).
+    static var isWindowCovered: Bool {
+        UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows)
+            .first(where: \.isKeyWindow)?
+            .rootViewController?
+            .presentedViewController != nil
     }
 }

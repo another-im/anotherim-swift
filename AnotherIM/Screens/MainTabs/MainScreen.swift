@@ -196,6 +196,9 @@ extension MainScreen {
     /// takes the keys as it does then (`chatAutofocus`). The chats' tab is
     /// brought up, so the row marked open is in sight.
     private func stepChat(_ delta: Int) {
+        // Not under a sheet, a modal or the call: a chat opened behind one
+        // would take down what it hangs on (the chat's Esc has the same guard).
+        guard !ChatScreen.isWindowCovered else { return }
         let current = pane.chat.map { (owner: $0.owner, peer: $0.peer) }
         guard let item = ChatsListViewModel.step(chatsListViewModel.listedItems, from: current, by: delta),
               let peer = item.peer

@@ -30,8 +30,30 @@ struct ReportTarget: Identifiable, Equatable {
     /// A person, from their chat or their page, with what they last sent
     /// us in the chat open (`messages`, empty from the page).
     static func person(_ jid: BareJID, name: String, account: BareJID, messages: [TackyMessage] = []) -> Self? {
-        guard jid != account else { return nil }
+        guard isReportable(jid, account: account) else { return nil }
         return Self(account: account, jid: jid, name: name, messageIDs: recentIDs(messages))
+    }
+
+    /// Whether a chat's address is a person's to report: not ourselves, and
+    /// not a bare domain (a server's own notices, a gateway, a component),
+    /// which XEP-0191 would block with everyone on it (the web's
+    /// `isReportable`).
+    static func isReportable(_ jid: BareJID, account: BareJID) -> Bool {
+        jid != account && jid.localpart != nil
+    }
+
+    /// The name as the sheet says it: one line, with no control character
+    /// and in a bidi isolate (U+2068…U+2069), so a nick the person chose
+    /// cannot turn the sentence around it or forge the rest of it.
+    static func shownName(_ name: String) -> String {
+        var view = String.UnicodeScalarView()
+        view.append(contentsOf: name.unicodeScalars.filter { scalar in
+            switch scalar.properties.generalCategory {
+            case .control, .format, .lineSeparator, .paragraphSeparator: false
+            default: true
+            }
+        })
+        return "\u{2068}\(String(view))\u{2069}"
     }
 
     /// The server ids of their own messages in the window, the latest
@@ -50,52 +72,86 @@ enum ReportRequest: Identifiable, Equatable {
     case report(ReportTarget)
     /// A group occupant whose address the room does not show us.
     case hiddenAddress(name: String)
+    /// A group message whose author has left: the room names no one to report.
+    case gone(name: String)
 
     var id: String {
         switch self {
         case .report(let target): "report \(target.id)"
         case .hiddenAddress(let name): "hidden \(name)"
+        case .gone(let name): "gone \(name)"
         }
     }
 
     /// Whether a message's menu offers Report…: someone else's message,
-    /// not a notice, in a chat with someone (not the self chat) or a group,
-    /// where it needs the author's nick.
-    static func offers(_ message: TackyMessage, isRoom: Bool, isSelfChat: Bool) -> Bool {
-        guard !isSelfChat, !message.isOutgoing, !message.isNotice else { return false }
-        return !isRoom || !message.nick.isEmpty
+    /// not a notice, in a group (where it needs the author's nick) or a
+    /// chat with a person (`ReportTarget.isReportable`: not ourselves, not
+    /// a domain).
+    static func offers(_ message: TackyMessage, chat: BareJID, account: BareJID, isRoom: Bool) -> Bool {
+        guard !message.isOutgoing, !message.isNotice else { return false }
+        return isRoom ? !message.nick.isEmpty : ReportTarget.isReportable(chat, account: account)
+    }
+
+    /// Who a room message's author is now (`author(of:)`).
+    enum RoomAuthor: Equatable {
+        /// In the room, with the real JID it shows, or nil where it hides it.
+        case present(BareJID?)
+        /// Left since: the room names no one to report.
+        case gone
+    }
+
+    /// A room message's author as the room shows them now: the occupant
+    /// under the message's occupant id (XEP-0421), which a nick change
+    /// does not move and no one else can take, so a nick given up and
+    /// taken by another is not them; by the nick alone (`byNick`) when the
+    /// message came without an id.
+    static func author(
+        of message: TackyMessage,
+        occupants: [String: TackyTypes.Occupant],
+        byNick: (String) -> BareJID?
+    ) -> RoomAuthor {
+        guard !message.occupantID.isEmpty else { return .present(byNick(message.nick)) }
+        guard let occupant = occupants.values.first(where: { $0.occupantId == message.occupantID }) else { return .gone }
+        guard let full = occupant.jid, !full.isEmpty else { return .present(nil) }
+        return .present(try? BareJID(String(full.split(separator: "/", maxSplits: 1).first ?? Substring(full))))
     }
 
     /// Whether the stranger's gate offers Report…: they are not a contact
-    /// and have written to us, the case Telegram's "Report spam" bar is for.
-    static func offersAtGate(_ gate: ChatPresenceGateState, messages: [TackyMessage]) -> Bool {
-        guard gate == .ask || gate == .bounced else { return false }
+    /// and have written to us, the case Telegram's "Report spam" bar is
+    /// for; never a domain's notices (`ReportTarget.isReportable`).
+    static func offersAtGate(_ gate: ChatPresenceGateState, chat: BareJID, account: BareJID, messages: [TackyMessage]) -> Bool {
+        guard gate == .ask || gate == .bounced, ReportTarget.isReportable(chat, account: account) else { return false }
         return messages.contains { !$0.isOutgoing && !$0.isNotice }
     }
 
     /// One message's author. In a 1:1 chat it is the person the chat is
-    /// with, and the message's server id goes with the report. In a group
-    /// it is the occupant's real JID when the room shows it, with no ids:
-    /// a room message's id is the room archive's, and libtacky names the
-    /// reported JID as the archive (`by`), so the server would look for it
-    /// in the wrong place. Nil for our own message and a notice.
+    /// with, and the message's server id goes with the report (not a call
+    /// row's or a retracted one's, as `recentIDs` leaves them out). In a
+    /// group it is the occupant's real JID when the room shows it
+    /// (`author`), with no ids: a room message's id is the room archive's,
+    /// and libtacky names the reported JID as the archive (`by`), so the
+    /// server would look for it in the wrong place. Nil for our own message
+    /// and a notice.
     static func message(
         _ message: TackyMessage,
         chat: BareJID,
         chatName: String,
         account: BareJID,
         isRoom: Bool,
-        realJID: BareJID?
+        author: RoomAuthor
     ) -> Self? {
         guard !message.isOutgoing, !message.isNotice else { return nil }
         if isRoom {
             let name = message.nick
             guard !name.isEmpty else { return nil }
-            guard let realJID else { return .hiddenAddress(name: name) }
-            return ReportTarget.person(realJID, name: name, account: account).map(Self.report)
+            switch author {
+            case .gone: return .gone(name: name)
+            case .present(nil): return .hiddenAddress(name: name)
+            case .present(let realJID?): return ReportTarget.person(realJID, name: name, account: account).map(Self.report)
+            }
         }
-        guard chat != account else { return nil }
-        let ids = message.serverID.isEmpty ? [] : [message.serverID]
+        guard ReportTarget.isReportable(chat, account: account) else { return nil }
+        let ids = message.serverID.isEmpty || message.retracted || message.call != nil ? [] : [message.serverID]
         return .report(ReportTarget(account: account, jid: chat, name: chatName, messageIDs: ids))
     }
 
@@ -214,7 +270,7 @@ struct ReportSheet: View {
                     .pickerStyle(.inline)
                     .labelsHidden()
                 } header: {
-                    Text(String(localized: "Report.reason.header", defaultValue: "Why are you reporting \(model.target.name)?"))
+                    Text(String(localized: "Report.reason.header", defaultValue: "Why are you reporting \(name)?"))
                 }
 
                 Section {
@@ -227,7 +283,15 @@ struct ReportSheet: View {
                 } header: {
                     Text(String(localized: "Report.comment", defaultValue: "Comment"))
                 } footer: {
-                    Text(footer)
+                    // The address the report and the block name, so a nick
+                    // says nothing the sheet does not show.
+                    VStack(alignment: .leading, spacing: SharedStyle.Spacing.small) {
+                        Text(footer)
+                        Text(verbatim: model.target.jid.rawValue)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .textSelection(.enabled)
+                    }
                 }
             }
             .navigationTitle(String(localized: "Report.title", defaultValue: "Report"))
@@ -261,9 +325,13 @@ struct ReportSheet: View {
         .interactiveDismissDisabled(model.busy)
     }
 
+    /// What the sheet calls them, isolated (`ReportTarget.shownName`).
+    private var name: String {
+        ReportTarget.shownName(model.target.name)
+    }
+
     /// That they are blocked too, and which messages go with it.
     private var footer: String {
-        let name = model.target.name
         let blocked = String(
             localized: "Report.footer.blocked",
             defaultValue: "\(name) will also be blocked: they can't message or call you. Your server's administrators receive the report."
@@ -288,31 +356,41 @@ struct ReportSheet: View {
 }
 
 /// Presents a `ReportRequest`: the sheet, then the toast on the screen
-/// below it; or, for an address the room hides, why there is nothing to report.
+/// below it (`showsToast`) and the screen's own `onReported`, once the sheet
+/// is down -- a screen that leaves then (the member's card) does not pull
+/// the sheet's presentation from under it; or, for an address the room
+/// hides, why there is nothing to report.
 private struct ReportPresenter: ViewModifier {
     @Environment(\.router) private var router
     @EnvironmentObject private var env: AppEnvironment
     @Binding var request: ReportRequest?
+    let showsToast: Bool
     let onReported: (ReportOutcome) -> Void
+    /// What the sheet did, for `onDismiss`.
+    @State private var outcome: ReportOutcome?
 
     func body(content: Content) -> some View {
         content
-            .sheet(item: target) { target in
-                ReportSheet(target: target, api: try? env.api()) { outcome in
-                    router.showStatusToast(.normal(iconName: "hand.raised.fill", title: outcome.toastTitle))
-                    onReported(outcome)
-                }
+            .sheet(item: target, onDismiss: reported) { target in
+                ReportSheet(target: target, api: try? env.api()) { outcome = $0 }
             }
             .alert(
-                String(localized: "Report.hidden.title", defaultValue: "Can't report \(hiddenName)"),
-                isPresented: Binding(get: { isHidden }, set: { if !$0 { request = nil } })
+                String(localized: "Report.hidden.title", defaultValue: "Can't report \(refusedName)"),
+                isPresented: Binding(get: { refusal != nil }, set: { if !$0 { request = nil } })
             ) {
                 Button(.globalOk, role: .cancel) {}
             } message: {
-                Text(String(
-                    localized: "Report.hidden.message",
-                    defaultValue: "This group does not show you their address, so your server can't be told who they are. Ask the group's moderators, or leave the group."
-                ))
+                if case .gone = refusal {
+                    Text(String(
+                        localized: "Report.gone.message",
+                        defaultValue: "They have left the group, so your server can't be told who they are. Ask the group's moderators."
+                    ))
+                } else {
+                    Text(String(
+                        localized: "Report.hidden.message",
+                        defaultValue: "This group does not show you their address, so your server can't be told who they are. Ask the group's moderators, or leave the group."
+                    ))
+                }
             }
     }
 
@@ -326,20 +404,41 @@ private struct ReportPresenter: ViewModifier {
         )
     }
 
-    private var hiddenName: String {
-        if case .hiddenAddress(let name) = request { return name }
-        return ""
+    /// The sheet is down: nothing when it was cancelled.
+    private func reported() {
+        guard let outcome else { return }
+        self.outcome = nil
+        if showsToast {
+            router.showStatusToast(.normal(iconName: "hand.raised.fill", title: outcome.toastTitle))
+        }
+        onReported(outcome)
     }
 
-    private var isHidden: Bool {
-        if case .hiddenAddress = request { return true }
-        return false
+    /// Why there is nothing to report, when that is the request.
+    private var refusal: ReportRequest? {
+        switch request {
+        case .hiddenAddress, .gone: request
+        default: nil
+        }
+    }
+
+    private var refusedName: String {
+        switch request {
+        case .hiddenAddress(let name), .gone(let name): ReportTarget.shownName(name)
+        default: ""
+        }
     }
 }
 
 extension View {
-    /// Report… for this screen: set `request` to ask (`ReportRequest`).
-    func reportSheet(_ request: Binding<ReportRequest?>, onReported: @escaping (ReportOutcome) -> Void = { _ in }) -> some View {
-        modifier(ReportPresenter(request: request, onReported: onReported))
+    /// Report… for this screen: set `request` to ask (`ReportRequest`). The
+    /// toast is this screen's unless `showsToast` is false, for a screen
+    /// that leaves on the report and shows it where it lands.
+    func reportSheet(
+        _ request: Binding<ReportRequest?>,
+        showsToast: Bool = true,
+        onReported: @escaping (ReportOutcome) -> Void = { _ in }
+    ) -> some View {
+        modifier(ReportPresenter(request: request, showsToast: showsToast, onReported: onReported))
     }
 }

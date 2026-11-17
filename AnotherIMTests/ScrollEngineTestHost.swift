@@ -55,6 +55,7 @@ final class ScrollEngineHostModel: ObservableObject {
     @Published var isLoadingOlder = false
     @Published var command: ScrollEngineScrollCommand<ChatScreenItem.ID> = .none
     @Published var token: UInt64 = 0
+    @Published var measureToken: UInt64 = 0
     var reachedTop = 0
     var atBottom = true
     var atBottomChanges: [Bool] = []
@@ -79,6 +80,7 @@ private struct ScrollEngineHostView: View {
             contentInsets: model.insets,
             scrollCommand: model.command,
             scrollCommandToken: model.token,
+            measureToken: model.measureToken,
             onReachedTop: { model.reachedTop += 1 },
             onIsAtBottomChanged: { atBottom in
                 model.atBottom = atBottom

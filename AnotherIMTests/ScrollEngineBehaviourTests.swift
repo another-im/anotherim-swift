@@ -212,6 +212,42 @@ final class ScrollEngineBehaviourTests: XCTestCase {
         XCTAssertFalse(grown.isEmpty, "\(before.map(\.frame.height)) -> \(after.map(\.frame.height))")
     }
 
+    func testAnotherMeasureTokenMeasuresTheRowsOffScreenAgain() throws {
+        // A code block in its frame is one line and the frame's padding; as
+        // written it is three lines, the fences too. With "Format text"
+        // turned off while the row is off screen, its cached height would
+        // stand until the token says every row is to be measured again.
+        defer { UserDefaults.standard.removeObject(forKey: MessageStyling.defaultsKey) }
+        UserDefaults.standard.set(true, forKey: MessageStyling.defaultsKey)
+        var fenced = ScrollEngineFixtures.message(index: 0).raw.objectValue
+        fenced["content"] = ["type": "text", "body": "```\nls -la\n```"]
+        fenced["styled"] = .array([.object(["kind": "pre", "text": "ls -la", "lang": "", "fence": .bool(true)])])
+        let messages = [TackyMessage(.object(fenced))] + ScrollEngineFixtures.messages(count: 199, from: 1)
+        let host = ScrollEngineHost()
+        self.host = host
+        host.pump(0.1)
+        host.model.items = ChatScreenLayout.buildItems(messages)
+        host.pump(0.2)
+        let target = try XCTUnwrap(host.model.items.first { $0.message != nil }).id
+
+        host.model.scroll(.scrollToItem(id: target, position: .top, animated: false))
+        host.pump(0.2)
+        let framed = try XCTUnwrap(host.visibleRows().first { $0.id == target }).frame.height
+        host.model.scroll(.scrollToBottom(animated: false))
+        host.pump(until: { host.isAtBottom })
+        host.pump(0.1)
+        XCTAssertNil(host.visibleRows().first { $0.id == target }, "off screen now")
+
+        UserDefaults.standard.set(false, forKey: MessageStyling.defaultsKey)
+        host.model.measureToken &+= 1
+        host.pump(0.2)
+        host.model.scroll(.scrollToItem(id: target, position: .top, animated: false))
+        host.pump(0.2)
+        let plain = try XCTUnwrap(host.visibleRows().first { $0.id == target }).frame.height
+        XCTAssertGreaterThan(plain, framed + 8, "\(framed) -> \(plain): the fences' two lines, the frame's padding gone")
+        XCTAssertEqual(host.screenY(of: target) ?? 0, host.collectionView.adjustedContentInset.top, accuracy: 1)
+    }
+
     // MARK: Commands and signals
 
     func testJumpToARowCentersItEvenAcrossUnmeasuredRows() {

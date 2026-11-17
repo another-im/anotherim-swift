@@ -18278,6 +18278,17 @@
         }
       }
     },
+    "Report.gone.message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "They have left the group, so your server can't be told who they are. Ask the group's moderators."
+          }
+        }
+      }
+    },
     "Report.hidden.message" : {
       "extractionState" : "manual",
       "localizations" : {

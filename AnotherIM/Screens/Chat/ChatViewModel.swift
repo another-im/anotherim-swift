@@ -180,6 +180,9 @@ final class ChatViewModel: ObservableObject {
     private var isVisible = false
     private var isAppActive = true
     private var isAtBottom = true
+    /// Where the list was left, for the next screen of the same open chat
+    /// (the pane's, after the window was narrow): nil at the newest row.
+    var readerPlace: ScrollEngineReaderPlace<ChatScreenItem.ID>?
     private var initialDisplayName: String?
     private var roomChange: AnyCancellable?
     /// The room's `start` was called for this stay and waits for its `stop`.
@@ -583,6 +586,7 @@ final class ChatViewModel: ObservableObject {
     /// everything learnt (the tail, the watermark, the failures) goes with it.
     private func open() {
         cancelAll()
+        readerPlace = nil
         highlightTask?.cancel()
         highlightedTimestamp = nil
         failed.removeAll()

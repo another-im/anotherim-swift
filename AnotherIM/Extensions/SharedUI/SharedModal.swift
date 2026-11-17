@@ -14,9 +14,9 @@ import SwiftUI
 ///
 /// Opened with `AnyRouter.showModal(in:size:_:)`; a page already in a modal
 /// opens the next one in it, pushed. Each page draws its bar with
-/// `sharedPageBar(...)`: Back where it was pushed, the cross wherever it
-/// is in a modal (or at the root of the wide window's info panel), and a
-/// find field under the title when it has one. A page that leaves for the
+/// `sharedPageBar(...)`: Back where it was pushed, the cross at the root
+/// of a modal (or of the wide window's info panel), and a find field under
+/// the title when it has one. A page that leaves for the
 /// window -- a chat opened, a nick mentioned in the composer -- closes the
 /// modal first (`AnyRouter.leaveModal`), and what it asked for is done on
 /// the opener's router once the modal is down: done while it was going,
@@ -198,7 +198,7 @@ private struct SharedPageBar<Trailing: View>: ViewModifier {
                     // One view for the bar's row, the two crossing in it.
                     ZStack(alignment: modal != nil ? .center : .leading) {
                         if showsPeer, let peer {
-                            ChatHeaderIdentityLabel(name: peer.name, line: peer.line) {
+                            ChatHeaderIdentityLabel(name: peer.name, line: peer.line, centred: modal != nil) {
                                 peer.avatar
                             }
                             .transition(.opacity)

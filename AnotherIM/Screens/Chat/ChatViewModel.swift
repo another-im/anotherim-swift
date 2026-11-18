@@ -1555,21 +1555,27 @@ final class ChatViewModel: ObservableObject {
     /// A sticker from the picker (`stickers send`, anotherim-js
     /// sticker-picker.ts `#send`): to `chatJID` as words go; the row arrives
     /// by its `<New>`. The same gates as words: a blocked chat, a room that
-    /// will not have us write.
-    func sendSticker(_ item: PackSticker) async {
+    /// will not have us write. `replyTo` makes it a XEP-0461 reply, as
+    /// words take one (the user, 2026-11-18: "replies with stickers do not
+    /// work"); answers whether it went, so the composer drops its banner.
+    @discardableResult
+    func sendSticker(_ item: PackSticker, replyTo: TackyMessage? = nil) async -> Bool {
         guard canSend else {
             lastError = isBlocked ? String(localized: "Chat.Error.blocked") : String(localized: .omemoSyncSetupFailed)
-            return
+            return false
         }
         if let room, !room.canSend {
             lastError = String(localized: "Rooms.send.notAllowed", defaultValue: "You cannot write in this group right now.")
-            return
+            return false
         }
         do {
-            try await stickerLibrary.send(item, to: chatJID)
+            try await stickerLibrary.send(item, to: chatJID, replyToTimestamp: replyTo.map(\.timestamp))
+            return true
         } catch is CancellationError {
+            return false
         } catch {
             setError(error, operation: "sticker.send")
+            return false
         }
     }
 

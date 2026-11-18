@@ -1,3 +1,4 @@
+import CallKit
 import LocalAuthentication
 import SwiftUI
 import UIKit
@@ -1295,6 +1296,10 @@ extension AppEnvironment {
 
         do {
             let payload = try AppPushEncryption.decryptPayload(encryptedEnvelope)
+            if case .callEnd(let end) = payload {
+                await handleCallEndVoIPPush(end, calls: calls)
+                return
+            }
             guard case .call(let callPush) = payload else {
                 #if DEBUG
                     AppPushDiagnosticsStore.recordVoIPDecrypt("wrong payload kind=\(payload)")
@@ -1333,11 +1338,35 @@ extension AppEnvironment {
         await prepareForIncomingVoIPPush()
     }
 
-    private func reportFailedIncomingVoIPPush(name: String = "another.im", video: Bool = false) async {
+    /// A call-end push on PushKit (mod_apush sends it there to a device it
+    /// pushed the call to and whose session is not up): the ring stops at
+    /// once. PushKit wants every VoIP push reported as a call unless the
+    /// app has one in CallKit already (`endRingFromPush` says whether it
+    /// had); without one, a call is reported under a fresh UUID and ended
+    /// at once, as for any push that rings nothing, so iOS neither ends the
+    /// app nor stops its VoIP pushes. The backend is not brought up for it.
+    private func handleCallEndVoIPPush(_ end: AppCallEndPush, calls: CallsModel) async {
+        let hadCall = await calls.endRingFromPush(end)
+        #if DEBUG
+            AppPushDiagnosticsStore.recordVoIPCallKit("callend id=\(end.sessionID) reason=\(end.reason.rawValue) held=\(hadCall)")
+        #endif
+        logger.log("[push]", .trace, "VoIP call-end push", ["id": end.sessionID, "reason": end.reason.rawValue, "held": String(hadCall)])
+        guard !hadCall else { return }
+        await reportFailedIncomingVoIPPush(reason: end.reason == .retracted ? .unanswered : .answeredElsewhere)
+    }
+
+    /// A call-end push on the APNs token (a background push): the ring
+    /// stops as on PushKit's, nothing to report.
+    func handleCallEndPush(_ end: AppCallEndPush) async {
+        guard let calls else { return }
+        _ = await calls.endRingFromPush(end)
+    }
+
+    private func reportFailedIncomingVoIPPush(name: String = "another.im", video: Bool = false, reason: CXCallEndedReason = .failed) async {
         let callID = UUID()
         do {
             try await callKit.reportIncoming(callID: callID, name: name, video: video)
-            callKit.reportEnded(callID: callID, reason: .failed)
+            callKit.reportEnded(callID: callID, reason: reason)
         } catch {
             logger.log("[push]", .error, "failed VoIP push CallKit report failed", ["call": callID.uuidString, "error": error.localizedDescription])
         }

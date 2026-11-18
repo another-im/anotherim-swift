@@ -35,18 +35,23 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         )
     }
 
-    /// A background push. The only one acted on is a read push (apushd sends
-    /// it as a silent `background` push with the sealed summary; `apushKind`
-    /// is read too should it come in the clear): the chat was read or
-    /// answered on another device, so its delivered notices are withdrawn.
-    /// A wake has nothing to show and needs nothing here.
+    /// A background push. Acted on are a read push (apushd sends it as a
+    /// silent `background` push with the sealed summary; `apushKind` is read
+    /// too should it come in the clear): the chat was read or answered on
+    /// another device, so its delivered notices are withdrawn; and a
+    /// call-end push, should one come this way rather than through PushKit:
+    /// the ring stops. A wake has nothing to show and needs nothing here.
     func application(
         _: UIApplication,
         didReceiveRemoteNotification userInfo: [AnyHashable: Any]
     ) async -> UIBackgroundFetchResult {
-        guard let envelope = userInfo["apushEncrypted"] as? String,
-              case .read(let account, let chat) = try? AppPushEncryption.decryptPayload(envelope)
-        else {
+        let payload = (userInfo["apushEncrypted"] as? String).flatMap { try? AppPushEncryption.decryptPayload($0) }
+        if case .callEnd(let end) = payload {
+            logger.log("[push]", .trace, "call-end push", ["id": end.sessionID])
+            await env.handleCallEndPush(end)
+            return .newData
+        }
+        guard case .read(let account, let chat) = payload else {
             if userInfo["apushKind"] as? String == "read" {
                 logger.log("[push]", .warn, "read push whose envelope names no chat")
             }

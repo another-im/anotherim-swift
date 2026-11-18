@@ -5,9 +5,11 @@ import XCTest
 
 /// A ring that ends wherever it is ended: the backend's `calls Ended` told
 /// to CallKit with the reason it means, a pushed ring nothing confirms given
-/// up, a sid that was over never rung again by a push for it; and the call
-/// tier's stranger rule, which reads the roster's mirror, and the one call's
-/// slot taken before a second tap can.
+/// up, a sid that was over never rung again by a push for it, mod_apush's
+/// call-end push stopping a ring the backend has not heard of, the ring's
+/// length libtacky's `offer_timeout`; and the call tier's stranger rule,
+/// which reads the roster's mirror, and the one call's slot taken before a
+/// second tap can.
 @MainActor
 final class CallRingTests: XCTestCase {
     private let account = try! BareJID("me@example.org") // swiftlint:disable:this force_try
@@ -109,6 +111,93 @@ final class CallRingTests: XCTestCase {
         XCTAssertEqual(watch.nextDeadline, start + .seconds(70))
     }
 
+    func testTheRingFollowsLibtackysOfferTimeout() {
+        // setting.tcl tacky_offer_timeout_ms: whole seconds, 10 to 600,
+        // anything else the default 60.
+        XCTAssertEqual(CallRingWatch.ringCap(setting: "90"), .seconds(90))
+        XCTAssertEqual(CallRingWatch.ringCap(setting: "10"), .seconds(10))
+        XCTAssertEqual(CallRingWatch.ringCap(setting: "600"), .seconds(600))
+        for unusable in [nil, "", "9", "601", "1.5", "soon"] {
+            XCTAssertEqual(CallRingWatch.ringCap(setting: unusable), .seconds(60), String(describing: unusable))
+        }
+
+        let start = ContinuousClock.now
+        var watch = CallRingWatch()
+        watch.ringCap = .seconds(90)
+        watch.ring("tk-1", at: start, confirmed: true)
+        XCTAssertEqual(watch.deadline(of: "tk-1"), start + .seconds(100))
+        XCTAssertTrue(watch.expire(at: start + .seconds(99)).isEmpty)
+        XCTAssertEqual(watch.expire(at: start + .seconds(100)).map(\.expiry), [.rangOut])
+
+        // A ring shorter than the wait for the backend's propose bounds both.
+        watch.ringCap = .seconds(10)
+        watch.ring("tk-2", at: start, confirmed: false)
+        XCTAssertEqual(watch.deadline(of: "tk-2"), start + .seconds(20))
+    }
+
+    func testACallEndedElsewhereIsOverAndRemembered() {
+        let start = ContinuousClock.now
+        var watch = CallRingWatch()
+        watch.ring("tk-1", at: start, confirmed: false)
+        watch.endedElsewhere("tk-1", at: start + .seconds(2))
+        XCTAssertNil(watch.nextDeadline)
+        XCTAssertTrue(watch.isOver("tk-1", at: start + .seconds(3)))
+        XCTAssertTrue(watch.isEndedElsewhere("tk-1", at: start + .seconds(3)))
+        XCTAssertFalse(watch.isEndedElsewhere("tk-1", at: start + .seconds(2 + 600)))
+        // A ring that ran out here was not ended elsewhere.
+        watch.ring("tk-2", at: start, confirmed: true)
+        watch.ended("tk-2", at: start + .seconds(70))
+        XCTAssertFalse(watch.isEndedElsewhere("tk-2", at: start + .seconds(71)))
+    }
+
+    // MARK: - The call-end push
+
+    func testACallEndPushForACallNotRingingAsksForAPlaceholderAndKeepsTheLateProposeSilent() async throws {
+        let (model, transport) = try await makeModel(mirror: [contact.rawValue])
+        let end = AppCallEndPush(account: account.rawValue, caller: contact.rawValue, sessionID: "tk-1", reason: .elsewhere)
+        let held = await model.endRingFromPush(end)
+        XCTAssertFalse(held, "no call in CallKit: PushKit needs one reported and ended")
+        XCTAssertFalse(model.hasLiveCall)
+
+        // The backend, on libtacky without the archive read, hears the
+        // propose after the call was taken elsewhere: nothing rings, nothing
+        // is declined on the user's behalf.
+        transport.emit("calls", "Incoming", ["acc": .string(account.rawValue), "sid": "tk-1", "from": .string(contact.rawValue), "video": false])
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertNil(model.activeCall)
+        XCTAssertFalse(transport.sentMethods.contains("calls reject"), "\(transport.sentMethods)")
+
+        // The same push for it again is stale: it never rings.
+        let push = AppCallPush(sender: contact.rawValue, sessionID: "tk-1", media: [.audio], name: "Ann", account: account.rawValue)
+        let reported = await model.reportIncomingVoIPPush(push)
+        XCTAssertFalse(reported)
+    }
+
+    func testACallEndPushLeavesOtherCallsRinging() async throws {
+        let (model, transport) = try await makeModel(mirror: [contact.rawValue])
+        _ = await model.endRingFromPush(AppCallEndPush(account: account.rawValue, caller: contact.rawValue, sessionID: "tk-1", reason: .retracted))
+        transport.emit("calls", "Incoming", ["acc": .string(account.rawValue), "sid": "tk-2", "from": .string(contact.rawValue), "video": false])
+        // Rung (CallKit took it) or, where CallKit refuses a report, turned
+        // away as busy: either way handled, not skipped as over.
+        await waitUntil(timeout: .seconds(15)) {
+            await MainActor.run { model.activeCall?.id == "tk-2" } || transport.sentMethods.contains("calls reject")
+        }
+        XCTAssertTrue(model.activeCall?.id == "tk-2" || transport.sentMethods.contains("calls reject"))
+    }
+
+    func testTheRingCapIsReadFromTheBackend() async throws {
+        UserDefaults.standard.removeObject(forKey: CallsModel.ringCapKey)
+        addTeardownBlock { UserDefaults.standard.removeObject(forKey: CallsModel.ringCapKey) }
+        let (model, _) = try await makeModel(mirror: [contact.rawValue], offerTimeout: "120")
+        XCTAssertEqual(model.ringCap, .seconds(60))
+        await model.readRingCap()
+        XCTAssertEqual(model.ringCap, .seconds(120))
+        // Kept for a ring a push starts before the backend can be asked.
+        XCTAssertEqual(UserDefaults.standard.string(forKey: CallsModel.ringCapKey), "120")
+        let (next, _) = try await makeModel(mirror: [contact.rawValue])
+        XCTAssertEqual(next.ringCap, .seconds(120))
+    }
+
     // MARK: - The callers' mirror
 
     func testTheMirrorKnowsTheRosterItSaw() {
@@ -196,7 +285,7 @@ final class CallRingTests: XCTestCase {
     /// A started model over a fake backend in storage `call`: `roster get`
     /// refused, as libtacky refuses it there, and the mirror holding
     /// `mirror` for the account.
-    private func makeModel(mirror: [String], startSid: String = "tk-out") async throws -> (CallsModel, FakeTransport) {
+    private func makeModel(mirror: [String], startSid: String = "tk-out", offerTimeout: String = "") async throws -> (CallsModel, FakeTransport) {
         let (runtime, transport) = try await makeRuntime()
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
@@ -214,6 +303,9 @@ final class CallRingTests: XCTestCase {
 
             case ("calls", "start"):
                 transport.answer(token, .string(startSid))
+
+            case ("setting", "get"):
+                transport.answer(token, .string(frame.args["key"].stringValue == "offer_timeout" ? offerTimeout : ""))
 
             default:
                 transport.answer(token, "")

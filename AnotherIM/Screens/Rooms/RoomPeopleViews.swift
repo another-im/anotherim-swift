@@ -110,12 +110,12 @@ struct RoomMemberRowView: View {
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: SharedStyle.Spacing.medium) {
                     Text(row.displayName)
-                        .font(SharedStyle.Fonts.body2semibold)
+                        .font(SharedStyle.Fonts.callout.weight(.semibold))
                         .foregroundStyle(color.flatMap(Color.init(hexString:)) ?? SharedStyle.Colors.Text.main)
                         .lineLimit(1)
                     if row.isSelf {
                         Text(String(localized: "Rooms.people.you", defaultValue: "(you)"))
-                            .font(SharedStyle.Fonts.body2)
+                            .font(SharedStyle.Fonts.callout)
                             .foregroundStyle(SharedStyle.Colors.Text.sub)
                             .fixedSize()
                     }
@@ -125,7 +125,7 @@ struct RoomMemberRowView: View {
                 }
                 if !secondLine.isEmpty {
                     Text(secondLine)
-                        .font(SharedStyle.Fonts.body3)
+                        .font(SharedStyle.Fonts.subheadline)
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                         .lineLimit(1)
                 }
@@ -159,7 +159,7 @@ struct RoomRankMark: View {
 
     var body: some View {
         Image(systemName: mark.systemImage)
-            .font(SharedStyle.Fonts.body4)
+            .font(SharedStyle.Fonts.caption)
             .fontWeight(.semibold)
             .foregroundStyle(RoomPeopleStyle.markColor(mark))
             .frame(width: SharedStyle.Fonts.element(16), height: SharedStyle.Fonts.element(16))
@@ -193,7 +193,7 @@ struct RoomSelfLine: View {
 
     private var name: some View {
         Text(nick)
-            .font(SharedStyle.Fonts.body2semibold)
+            .font(SharedStyle.Fonts.callout.weight(.semibold))
             .foregroundStyle(color ?? SharedStyle.Colors.Text.main)
             .lineLimit(1)
     }
@@ -249,7 +249,7 @@ struct RoomChip: View {
 
     var body: some View {
         Text(text)
-            .font(SharedStyle.Fonts.body4)
+            .font(SharedStyle.Fonts.caption)
             .fontWeight(.semibold)
             .foregroundStyle(tint)
             .lineLimit(1)

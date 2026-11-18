@@ -170,7 +170,7 @@ struct AccountSettingsScreen: View {
 private extension AccountSettingsScreen {
     /// Our show and one status (OwnStatusSheet.swift): a row that opens the sheet.
     var presenceSection: some View {
-        Section(String(localized: "Current status")) {
+        SharedSection(String(localized: "Current status")) {
             OwnStatusRow(model: viewModel.ownStatus, isEnabled: viewModel.account?.enabled == true)
         }
     }
@@ -178,7 +178,7 @@ private extension AccountSettingsScreen {
     /// Who sees the profile: a menu picker, disabled until the level is read
     /// and while the account is offline.
     var visibilitySection: some View {
-        Section {
+        SharedSection {
             Picker(
                 String(localized: "Settings.Account.visibility", defaultValue: "Who can see my profile"),
                 selection: Binding(
@@ -237,7 +237,7 @@ private extension AccountSettingsScreen {
                 actions: {
                     if viewModel.isOffline {
                         Text(String(localized: .settingsProfileOffline))
-                            .font(SharedStyle.Fonts.body3)
+                            .font(SharedStyle.Fonts.subheadline)
                             .foregroundStyle(SharedStyle.Colors.Text.sub)
                     }
                 }
@@ -247,7 +247,7 @@ private extension AccountSettingsScreen {
     }
 
     func accountSection(_ account: AccountRecord) -> some View {
-        Section {
+        SharedSection {
             SharedListAttributedRow(
                 leadingItem: {
                     SharedSettingsItemSystemIcon(iconName: "power")
@@ -271,7 +271,7 @@ private extension AccountSettingsScreen {
                         Text(viewModel.savedWebsocketURL.isEmpty
                             ? String(localized: "Settings.Account.websocketUrl.tcp", defaultValue: "TCP")
                             : viewModel.savedWebsocketURL)
-                            .font(SharedStyle.Fonts.body3)
+                            .font(SharedStyle.Fonts.subheadline)
                             .foregroundStyle(SharedStyle.Colors.Text.sub)
                             .lineLimit(1)
                             .truncationMode(.middle)
@@ -338,7 +338,7 @@ private extension AccountSettingsScreen {
     }
 
     func serverSection(_ account: AccountRecord) -> some View {
-        Section(String(localized: "Security & Connection")) {
+        SharedSection(String(localized: "Security & Connection")) {
             SharedListAttributedRow(
                 iconName: "lock.shield",
                 title: String(localized: "Settings.Account.security", defaultValue: "Security"),
@@ -377,7 +377,7 @@ private extension AccountSettingsScreen {
     }
 
     func dangerSection(_ account: AccountRecord) -> some View {
-        Section(String(localized: "Actions")) {
+        SharedSection(String(localized: "Actions")) {
             SharedListAttributedRow(
                 iconName: "trash",
                 title: String(localized: .settingsAccountHistoryClear),

@@ -21,7 +21,7 @@ struct AccountPasswordSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section {
+                SharedSection {
                     SecureField(String(localized: .settingsAccountPasswordNew), text: $password)
                         .textContentType(.newPassword)
                     SecureField(String(localized: .settingsAccountPasswordConfirm), text: $confirmation)
@@ -70,7 +70,7 @@ struct AccountEndpointSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section {
+                SharedSection {
                     TextField(
                         String(localized: "Login.Hint.websocketUrl", defaultValue: "wss://example.com/xmpp-websocket"),
                         text: $value

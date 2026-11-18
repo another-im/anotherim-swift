@@ -297,7 +297,7 @@ private extension ContactInfoScreen {
                         .accessibilityLabel(String(localized: "ContactInfo.qr.show", defaultValue: "Show QR code"))
                     }
                     .buttonStyle(.borderless)
-                    .font(SharedStyle.Fonts.icon)
+                    .font(SharedStyle.Fonts.glyph)
                     .foregroundStyle(SharedStyle.Colors.Elements.active)
                 }
             )
@@ -342,12 +342,12 @@ private extension ContactInfoScreen {
                     Text(viewModel.isInRoster
                         ? String(localized: "ContactInfo.sharing.inContacts", defaultValue: "In your contacts")
                         : String(localized: "ContactInfo.sharing.notInContacts", defaultValue: "Not in your contacts"))
-                        .font(SharedStyle.Fonts.body2semibold)
+                        .font(SharedStyle.Fonts.callout.weight(.semibold))
                         .foregroundStyle(SharedStyle.Colors.Text.main)
                     Text(viewModel.isInRoster
                         ? viewModel.sharingNote
                         : String(localized: "ContactInfo.sharing.stranger", defaultValue: "You have a conversation with them but have never added them."))
-                        .font(SharedStyle.Fonts.body3)
+                        .font(SharedStyle.Fonts.subheadline)
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                 }
                 .padding(.vertical, SharedStyle.Spacing.small)

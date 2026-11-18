@@ -206,11 +206,11 @@ struct OMEMOPromptSheet: View {
             List {
                 Section {
                     Text(lead)
-                        .font(SharedStyle.Fonts.body3)
+                        .font(SharedStyle.Fonts.subheadline)
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
-                Section {
+                SharedSection {
                     if env.accounts.count > 1 {
                         row(String(localized: "OmemoPrompt.account", defaultValue: "Account"), prompt.account.rawValue)
                     }
@@ -220,7 +220,7 @@ struct OMEMOPromptSheet: View {
                     row(String(localized: "OmemoPrompt.device", defaultValue: "Device"), "#\(String(prompt.device))")
                     VStack(alignment: .leading, spacing: SharedStyle.Spacing.small) {
                         Text(String(localized: "Omemo.fingerprint.caption", defaultValue: "OMEMO fingerprint"))
-                            .font(SharedStyle.Fonts.body3)
+                            .font(SharedStyle.Fonts.subheadline)
                             .foregroundStyle(SharedStyle.Colors.Text.sub)
                         SharedOMEMOFingerprintView(fingerprint: OMEMOFingerprint.normalized(prompt.fingerprint))
                     }
@@ -322,11 +322,11 @@ struct OMEMOPromptSheet: View {
     private func row(_ title: String, _ value: String) -> some View {
         HStack(alignment: .firstTextBaseline) {
             Text(title)
-                .font(SharedStyle.Fonts.body3)
+                .font(SharedStyle.Fonts.subheadline)
                 .foregroundStyle(SharedStyle.Colors.Text.sub)
             Spacer()
             Text(value)
-                .font(SharedStyle.Fonts.body3)
+                .font(SharedStyle.Fonts.subheadline)
                 .multilineTextAlignment(.trailing)
                 .textSelection(.enabled)
         }

@@ -164,12 +164,12 @@ struct OwnStatusRow: View {
                     .fill(SharedStyle.Colors.Status.presence(model.show))
                     .frame(width: 10, height: 10)
                 Text(model.line)
-                    .font(SharedStyle.Fonts.body2)
+                    .font(SharedStyle.Fonts.callout)
                     .foregroundStyle(SharedStyle.Colors.Text.main)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
                 Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
+                    .font(SharedStyle.Fonts.footnote.weight(.semibold))
                     .foregroundStyle(SharedStyle.Colors.Text.placeholder)
             }
             .frame(minHeight: SharedListRowIconSize.extraSmall.size)
@@ -260,13 +260,13 @@ struct OwnStatusSheet: View {
     }
 
     private var statusSection: some View {
-        Section {
+        SharedSection {
             HStack(spacing: SharedStyle.Spacing.default) {
                 Button {
                     emoji = ""
                 } label: {
                     Text(emoji.isEmpty ? "🙂" : emoji)
-                        .font(.title2)
+                        .font(SharedStyle.Fonts.title2)
                         .opacity(emoji.isEmpty ? 0.35 : 1)
                 }
                 .buttonStyle(.plain)
@@ -290,7 +290,7 @@ struct OwnStatusSheet: View {
                         emoji = emoji == value ? "" : value
                     } label: {
                         Text(value)
-                            .font(.title2)
+                            .font(SharedStyle.Fonts.title2)
                             .frame(maxWidth: .infinity, minHeight: 40)
                             .background(
                                 RoundedRectangle(cornerRadius: 8)

@@ -154,15 +154,15 @@ private extension StickerPackView {
         return VStack(alignment: .leading, spacing: SharedStyle.Spacing.small) {
             if let summary = pack.summary, !summary.isEmpty {
                 Text(summary)
-                    .font(SharedStyle.Fonts.body2)
+                    .font(SharedStyle.Fonts.callout)
                     .foregroundStyle(SharedStyle.Colors.Text.main)
             }
             Text(String(localized: "Stickers.pack.count", defaultValue: "\(pack.stickers.count) stickers"))
-                .font(SharedStyle.Fonts.body3)
+                .font(SharedStyle.Fonts.subheadline)
                 .foregroundStyle(SharedStyle.Colors.Text.sub)
             if pack.restricted == true {
                 Text(String(localized: "Stickers.pack.restricted", defaultValue: "This pack cannot be added."))
-                    .font(SharedStyle.Fonts.body3)
+                    .font(SharedStyle.Fonts.subheadline)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
             }
             let ownURLs = StickerRules.ownURLs(library.packs ?? [])
@@ -214,11 +214,11 @@ private extension StickerPackView {
                     ProgressView()
                     Text(String(localized: "Stickers.pack.loading", defaultValue: "Loading the sticker pack…"))
                 }
-                .font(SharedStyle.Fonts.body3)
+                .font(SharedStyle.Fonts.subheadline)
                 .foregroundStyle(SharedStyle.Colors.Text.sub)
             } else if let loadError {
                 Text(loadError)
-                    .font(SharedStyle.Fonts.body3)
+                    .font(SharedStyle.Fonts.subheadline)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
                     .multilineTextAlignment(.center)
             }
@@ -251,7 +251,7 @@ private extension StickerPackView {
     func wideButton(_ title: String, systemImage: String, enabled: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Label(title, systemImage: systemImage)
-                .font(SharedStyle.Fonts.body2semibold)
+                .font(SharedStyle.Fonts.callout.weight(.semibold))
                 .frame(maxWidth: .infinity)
         }
         .buttonStyle(.borderedProminent)

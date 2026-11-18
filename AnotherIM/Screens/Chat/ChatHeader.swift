@@ -144,7 +144,7 @@ struct ChatHeaderIdentityLabel<Avatar: View>: View {
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: SharedStyle.Spacing.medium) {
                     Text(name)
-                        .font(isWideWindow ? SharedStyle.Fonts.title2semibold : SharedStyle.Fonts.body2semibold)
+                        .font(SharedStyle.Fonts.rowTitle)
                         .foregroundStyle(SharedStyle.Colors.Text.main)
                         .lineLimit(1)
 
@@ -180,7 +180,7 @@ private struct ChatHeaderLineView: View {
                 .lineLimit(1)
                 .contentTransition(.opacity)
         }
-        .font(SharedStyle.Fonts.body4)
+        .font(SharedStyle.Fonts.caption)
         .foregroundStyle(color)
         .animation(.easeInOut(duration: 0.2), value: line)
         .accessibilityAddTraits(line.style == .typing ? .updatesFrequently : [])

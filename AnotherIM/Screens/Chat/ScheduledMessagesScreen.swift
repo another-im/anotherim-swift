@@ -72,7 +72,7 @@ struct ScheduledMessagesScreen: View {
             let now = Date()
             List {
                 ForEach(ScheduleRules.days(of: schedule.messages), id: \.first?.id) { day in
-                    Section {
+                    SharedSection {
                         ForEach(day) { message in
                             row(message, now: now)
                         }
@@ -130,24 +130,24 @@ private struct ScheduledMessageRow: View {
                         .accessibilityLabel(String(localized: "Chat.send.silent", defaultValue: "Send without sound"))
                 }
             }
-            .font(SharedStyle.Fonts.body4)
+            .font(SharedStyle.Fonts.caption)
             .foregroundStyle(SharedStyle.Colors.Text.sub)
 
             ForEach(Array(message.message.attachments.enumerated()), id: \.offset) { entry in
                 Label(entry.element.name, systemImage: "doc")
-                    .font(SharedStyle.Fonts.body3)
+                    .font(SharedStyle.Fonts.subheadline)
                     .foregroundStyle(SharedStyle.Colors.Text.main)
             }
             if !message.message.body.isEmpty {
                 Text(message.message.body)
-                    .font(SharedStyle.Fonts.body2)
+                    .font(SharedStyle.Fonts.callout)
                     .foregroundStyle(SharedStyle.Colors.Text.main)
                     .multilineTextAlignment(.leading)
                     .lineLimit(6)
             }
             if message.isUploading {
                 Text(String(localized: "Chat.scheduled.uploading", defaultValue: "Uploading…"))
-                    .font(SharedStyle.Fonts.body4)
+                    .font(SharedStyle.Fonts.caption)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
             }
             if message.isFailed {
@@ -156,7 +156,7 @@ private struct ScheduledMessageRow: View {
                         ? String(localized: "Chat.scheduled.failed", defaultValue: "Not scheduled")
                         : String(localized: "Chat.scheduled.failedWithError", defaultValue: "Not scheduled: \(message.error)")
                 )
-                .font(SharedStyle.Fonts.body4)
+                .font(SharedStyle.Fonts.caption)
                 .foregroundStyle(SharedStyle.Colors.Status.red)
             }
         }
@@ -177,7 +177,7 @@ private struct ScheduledMessageEditor: View {
     var body: some View {
         NavigationStack {
             TextEditor(text: $text)
-                .font(SharedStyle.Fonts.body1)
+                .font(SharedStyle.Fonts.body)
                 .focused($focused)
                 .padding(.horizontal, SharedStyle.Padding.default)
                 .navigationTitle(String(localized: "Chat.scheduled.editTitle", defaultValue: "Edit scheduled message"))
@@ -216,7 +216,7 @@ struct ScheduledMessagesChip: View {
                     String(localized: "Chat.scheduled.chip", defaultValue: "\(schedule.messages.count) scheduled"),
                     systemImage: failed ? "exclamationmark.triangle" : "clock"
                 )
-                .font(SharedStyle.Fonts.body4)
+                .font(SharedStyle.Fonts.caption)
                 .foregroundStyle(failed ? SharedStyle.Colors.Status.red : SharedStyle.Colors.Text.main)
                 .padding(.horizontal, SharedStyle.Padding.medium)
                 .padding(.vertical, SharedStyle.Padding.small)

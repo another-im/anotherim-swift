@@ -22,7 +22,7 @@ struct SignInProviderScreen: View {
 
     var body: some View {
         Form {
-            Section {
+            SharedSection {
                 Button {
                     model.otherServer = false
                     focus = nil
@@ -30,7 +30,7 @@ struct SignInProviderScreen: View {
                     HStack(spacing: 12) {
                         ProviderMark(server: SignInMethods.defaultServer)
                         Text(verbatim: SignInMethods.defaultServer)
-                            .font(.headline)
+                            .font(SharedStyle.Fonts.headline)
                         Spacer()
                         checkmark(!model.otherServer)
                     }
@@ -43,7 +43,7 @@ struct SignInProviderScreen: View {
                     ProviderMark(server: model.serverText.trimmingCharacters(in: .whitespaces))
                     VStack(alignment: .leading, spacing: 2) {
                         Text(String(localized: "SignIn.provider.custom", defaultValue: "Custom server"))
-                            .font(.headline)
+                            .font(SharedStyle.Fonts.headline)
                         TextField(
                             String(localized: "SignIn.provider.customPlaceholder", defaultValue: "Enter server address here…"),
                             text: $model.serverText
@@ -83,7 +83,7 @@ struct SignInProviderScreen: View {
                 }
             }
 
-            Section {
+            SharedSection {
                 DisclosureGroup(String(localized: "SignIn.provider.advanced", defaultValue: "Advanced settings"), isExpanded: $model.showsAdvanced) {
                     TextField(String(localized: "SignIn.provider.host", defaultValue: "Host"), text: $model.serverHost)
                         .textContentType(.URL)
@@ -140,7 +140,7 @@ struct SignInProviderScreen: View {
 
     private func checkmark(_ on: Bool) -> some View {
         Image(systemName: "checkmark")
-            .font(.body.weight(.semibold))
+            .font(SharedStyle.Fonts.body.weight(.semibold))
             .foregroundStyle(Color.accentColor)
             .opacity(on ? 1 : 0)
             .accessibilityHidden(true)

@@ -240,7 +240,7 @@ struct ChatReactionsPill: View {
                 } label: {
                     capsule(mine: folded.contains(where: \.mine)) {
                         Text("+\(folded.count)")
-                            .font(SharedStyle.Fonts.sub1)
+                            .font(SharedStyle.Fonts.caption2)
                             .monospacedDigit()
                             .foregroundStyle(folded.contains(where: \.mine) ? tint : SharedStyle.Colors.Text.sub)
                     }
@@ -263,9 +263,9 @@ struct ChatReactionsPill: View {
     private func chip(_ kind: ChatReactionKind) -> some View {
         capsule(mine: kind.mine) {
             Text(kind.emoji)
-                .font(SharedStyle.Fonts.scaled(14, relativeTo: .subheadline))
+                .font(SharedStyle.Fonts.subheadline)
             Text(kind.count.formatted())
-                .font(SharedStyle.Fonts.sub1)
+                .font(SharedStyle.Fonts.caption2)
                 .monospacedDigit()
                 .foregroundStyle(kind.mine ? tint : SharedStyle.Colors.Text.sub)
         }
@@ -340,12 +340,12 @@ struct ChatFailedLine: View {
     var body: some View {
         HStack(spacing: SharedStyle.Spacing.small) {
             Text(Self.reason(message))
-                .font(SharedStyle.Fonts.sub1)
+                .font(SharedStyle.Fonts.caption2)
                 .foregroundStyle(SharedStyle.Colors.Status.red)
                 .multilineTextAlignment(.trailing)
             if canRetry {
                 Button(String(localized: .chatMessageActionsRetry), action: onRetry)
-                    .font(SharedStyle.Fonts.sub1)
+                    .font(SharedStyle.Fonts.caption2)
                     .buttonStyle(.borderedProminent)
                     .buttonBorderShape(.capsule)
                     .controlSize(.mini)

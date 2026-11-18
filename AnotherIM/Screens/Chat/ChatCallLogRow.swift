@@ -42,15 +42,15 @@ struct ChatCallLogRow: View {
         HStack(spacing: SharedStyle.Spacing.small) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(call.title)
-                    .font(SharedStyle.Fonts.body2semibold)
+                    .font(SharedStyle.Fonts.callout.weight(.semibold))
                     .foregroundStyle(ink)
                     .lineLimit(2)
                 HStack(spacing: 4) {
                     Image(systemName: call.outgoing ? "arrow.up.right" : "arrow.down.left")
-                        .font(SharedStyle.Fonts.sub1.weight(.semibold))
+                        .font(SharedStyle.Fonts.caption2.weight(.semibold))
                         .foregroundStyle(toneColor)
                     Text(call.detail(at: date))
-                        .font(SharedStyle.Fonts.sub1)
+                        .font(SharedStyle.Fonts.caption2)
                         .foregroundStyle(ink)
                         .opacity(0.7)
                         .lineLimit(1)
@@ -62,7 +62,7 @@ struct ChatCallLogRow: View {
                     callBack.ring(video: call.video)
                 } label: {
                     Image(systemName: call.video ? "video.fill" : "phone.fill")
-                        .font(SharedStyle.Fonts.scaled(SharedStyle.isMac ? 16 : 19, relativeTo: .body))
+                        .font(SharedStyle.Fonts.body)
                         .foregroundStyle(call.outgoing ? SharedStyle.Colors.Chat.outboundQuote : SharedStyle.Colors.Elements.active)
                         .frame(width: Self.buttonSide, height: Self.buttonSide)
                         .contentShape(Circle())
@@ -103,9 +103,9 @@ struct ChatCallLogRow: View {
             Image(systemName: call.video ? "video.fill" : "phone.fill")
             Text(call.title)
             Text(call.detail(at: date))
-                .font(SharedStyle.Fonts.sub2)
+                .font(SharedStyle.Fonts.caption2)
         }
-        .font(SharedStyle.Fonts.sub1)
+        .font(SharedStyle.Fonts.caption2)
         .foregroundStyle(call.tone == .bad ? SharedStyle.Colors.Status.red : SharedStyle.Colors.Text.sub)
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .ignore)

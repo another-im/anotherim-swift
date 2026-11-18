@@ -83,7 +83,7 @@ private extension ChatReactionPicker {
                 if !preferences.recents.isEmpty {
                     tabButton(EmojiRules.recentTab, label: EmojiGroupNames.recent) {
                         Image(systemName: "clock")
-                            .font(SharedStyle.Fonts.icon)
+                            .font(SharedStyle.Fonts.glyph)
                     }
                 }
                 ForEach(catalog?.groups.map(\.key) ?? [], id: \.self) { key in
@@ -154,7 +154,7 @@ private extension ChatReactionPicker {
     func grid(_ section: EmojiSection) -> some View {
         LazyVStack(alignment: .leading, spacing: 0) {
             Text(EmojiGroupNames.title(section.title))
-                .font(SharedStyle.Fonts.body4)
+                .font(SharedStyle.Fonts.caption)
                 .fontWeight(.semibold)
                 .foregroundStyle(SharedStyle.Colors.Text.sub)
                 .padding(.horizontal, 4)
@@ -216,7 +216,7 @@ private extension ChatReactionPicker {
 
     func note(_ text: String) -> some View {
         Text(text)
-            .font(SharedStyle.Fonts.body3)
+            .font(SharedStyle.Fonts.subheadline)
             .foregroundStyle(SharedStyle.Colors.Text.sub)
             .padding(.vertical, SharedStyle.Padding.default)
             .padding(.horizontal, SharedStyle.Padding.default)

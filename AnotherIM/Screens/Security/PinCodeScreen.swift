@@ -36,7 +36,7 @@ struct PinCodeScreen: View {
                 VStack(spacing: SharedStyle.Spacing.big) {
                     ProgressView()
                     Text(notice)
-                        .font(SharedStyle.Fonts.body2)
+                        .font(SharedStyle.Fonts.callout)
                         .multilineTextAlignment(.center)
                         .foregroundStyle(SharedStyle.Colors.Text.main)
                         .fixedSize(horizontal: false, vertical: true)
@@ -75,12 +75,12 @@ private extension PinCodeScreen {
 
             VStack(spacing: 24) {
                 Text(viewModel.title)
-                    .font(SharedStyle.Fonts.head2semibold)
+                    .font(SharedStyle.Fonts.title3.weight(.semibold))
                     .foregroundStyle(SharedStyle.Colors.Text.main)
 
                 if let message = viewModel.message {
                     Text(message)
-                        .font(SharedStyle.Fonts.body2)
+                        .font(SharedStyle.Fonts.callout)
                         .multilineTextAlignment(.center)
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                         .lineLimit(nil)
@@ -116,7 +116,7 @@ private extension PinCodeScreen {
                 Button(String(localized: "PinCode.forgot", defaultValue: "Forgot PIN?")) {
                     confirmingReset = true
                 }
-                .font(SharedStyle.Fonts.body2)
+                .font(SharedStyle.Fonts.callout)
                 .foregroundStyle(SharedStyle.Colors.Text.sub)
             }
 
@@ -166,7 +166,7 @@ private enum Style {
     static let reservedHeight: CGFloat = 250
 
     static func buttonFont(for size: CGFloat) -> Font {
-        .system(size: 32 * size / buttonSize, weight: .semibold, design: .rounded)
+        .system(size: 32 * size / buttonSize, weight: .semibold)
     }
 }
 

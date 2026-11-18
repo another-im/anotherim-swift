@@ -52,7 +52,7 @@ struct ContactPickerList: View {
             if let note {
                 Section {
                     Text(note)
-                        .font(SharedStyle.Fonts.body4)
+                        .font(SharedStyle.Fonts.caption)
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                 }
             }
@@ -68,7 +68,7 @@ struct ContactPickerList: View {
                                         Text(name(of: jid))
                                         Image(systemName: "xmark.circle.fill")
                                     }
-                                    .font(SharedStyle.Fonts.body3)
+                                    .font(SharedStyle.Fonts.subheadline)
                                     .padding(.horizontal, SharedStyle.Padding.small)
                                     .padding(.vertical, 4)
                                     .background(SharedStyle.Colors.Elements.active.opacity(0.12), in: Capsule())
@@ -98,7 +98,7 @@ struct ContactPickerList: View {
                             Text(name(of: contact.jid))
                                 .foregroundStyle(SharedStyle.Colors.Text.main)
                             Text(contact.jid)
-                                .font(SharedStyle.Fonts.body4)
+                                .font(SharedStyle.Fonts.caption)
                                 .foregroundStyle(SharedStyle.Colors.Text.sub)
                         }
                         Spacer()
@@ -199,7 +199,7 @@ struct NewGroupSheet: View {
                     VStack(spacing: SharedStyle.Spacing.default) {
                         ProgressView()
                         Text(text(of: progress))
-                            .font(SharedStyle.Fonts.body3)
+                            .font(SharedStyle.Fonts.subheadline)
                     }
                     .padding(SharedStyle.Padding.default)
                     .materialBackground(cornerRadius: SharedStyle.CornerRadius.default)
@@ -260,7 +260,7 @@ struct NewGroupSheet: View {
                 }
                 TextField(String(localized: "Rooms.new.description", defaultValue: "Description (optional)"), text: $details, axis: .vertical)
             }
-            Section {
+            SharedSection {
                 Picker(String(localized: "Rooms.new.kind", defaultValue: "Kind"), selection: $preset) {
                     Text(String(localized: "Rooms.new.private", defaultValue: "Private group")).tag(RoomPreset.privateGroup)
                     Text(String(localized: "Rooms.new.channel", defaultValue: "Public channel")).tag(RoomPreset.publicChannel)
@@ -276,7 +276,7 @@ struct NewGroupSheet: View {
                     ? String(localized: "Rooms.new.private.footer", defaultValue: "Only invited people can join. Messages are end-to-end encrypted, and members see each other's addresses.")
                     : String(localized: "Rooms.new.channel.footer", defaultValue: "Anyone can find and join it. End-to-end encryption is not available, and only moderators see addresses."))
             }
-            Section(String(localized: "Rooms.new.advanced", defaultValue: "Advanced")) {
+            SharedSection(String(localized: "Rooms.new.advanced", defaultValue: "Advanced")) {
                 TextField(String(localized: "Rooms.new.service", defaultValue: "Service (found automatically)"), text: $service)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
@@ -415,7 +415,7 @@ struct JoinRoomSheet: View {
                         .keyboardType(.emailAddress)
                     if !address.isEmpty, parsed == nil {
                         Text(String(localized: "Rooms.join.invalid", defaultValue: "That is not a group address."))
-                            .font(SharedStyle.Fonts.body4)
+                            .font(SharedStyle.Fonts.caption)
                             .foregroundStyle(SharedStyle.Colors.Status.red)
                     }
                 }
@@ -423,12 +423,12 @@ struct JoinRoomSheet: View {
                     Section {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(preview.name?.isEmpty == false ? preview.name ?? "" : preview.jid)
-                                .font(SharedStyle.Fonts.body1semibold)
+                                .font(SharedStyle.Fonts.headline)
                             if let description = preview.description, !description.isEmpty {
-                                Text(description).font(SharedStyle.Fonts.body3)
+                                Text(description).font(SharedStyle.Fonts.subheadline)
                             }
                             Text(flags(of: preview))
-                                .font(SharedStyle.Fonts.body4)
+                                .font(SharedStyle.Fonts.caption)
                                 .foregroundStyle(SharedStyle.Colors.Text.sub)
                         }
                     }
@@ -439,7 +439,7 @@ struct JoinRoomSheet: View {
                         SecureField(String(localized: "Rooms.join.password", defaultValue: "Password"), text: $password)
                     }
                 }
-                Section(String(localized: "Rooms.directory", defaultValue: "Directory")) {
+                SharedSection(String(localized: "Rooms.directory", defaultValue: "Directory")) {
                     HStack {
                         TextField(String(localized: "Rooms.new.service", defaultValue: "Service"), text: $service)
                             .textInputAutocapitalization(.never)
@@ -452,7 +452,7 @@ struct JoinRoomSheet: View {
                     }
                     if let directoryNote {
                         Text(directoryNote)
-                            .font(SharedStyle.Fonts.body4)
+                            .font(SharedStyle.Fonts.caption)
                             .foregroundStyle(SharedStyle.Colors.Text.sub)
                     }
                     ForEach(directory ?? []) { room in
@@ -464,7 +464,7 @@ struct JoinRoomSheet: View {
                                     Text(room.name.isEmpty ? room.jid : room.name)
                                         .foregroundStyle(SharedStyle.Colors.Text.main)
                                     Text(room.jid)
-                                        .font(SharedStyle.Fonts.body4)
+                                        .font(SharedStyle.Fonts.caption)
                                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                                 }
                                 Spacer()

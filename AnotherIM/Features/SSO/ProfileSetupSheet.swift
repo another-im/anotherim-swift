@@ -59,7 +59,7 @@ struct ProfileSetupSheet: View {
                             localized: "ProfileSetup.photo.broker",
                             defaultValue: "Your picture, as the sign-in service provided it."
                         ))
-                        .font(SharedStyle.Fonts.body4)
+                        .font(SharedStyle.Fonts.caption)
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                         .multilineTextAlignment(.center)
                     }
@@ -69,7 +69,7 @@ struct ProfileSetupSheet: View {
                     SharedInputView(header: String(localized: "ProfileSetup.name", defaultValue: "Name")) {
                         TextField("", text: $model.displayName)
                             .focused($nameFocused)
-                            .font(SharedStyle.Fonts.body2)
+                            .font(SharedStyle.Fonts.callout)
                             .foregroundStyle(SharedStyle.Colors.Text.main)
                             .textContentType(.name)
                             .submitLabel(.done)
@@ -87,14 +87,14 @@ struct ProfileSetupSheet: View {
                         localized: "ProfileSetup.name.hint",
                         defaultValue: "As the sign-in stated it. Your contacts see this name."
                     ))
-                    .font(SharedStyle.Fonts.body4)
+                    .font(SharedStyle.Fonts.caption)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
                 }
 
                 VStack(alignment: .leading, spacing: SharedStyle.Spacing.halfBig) {
                     Toggle(isOn: $model.listed) {
                         Text(String(localized: "ProfileSetup.listed", defaultValue: "List me in the directory"))
-                            .font(SharedStyle.Fonts.body2semibold)
+                            .font(SharedStyle.Fonts.callout.weight(.semibold))
                             .foregroundStyle(SharedStyle.Colors.Text.main)
                     }
                     .tint(SharedStyle.Colors.Elements.active)
@@ -103,14 +103,14 @@ struct ProfileSetupSheet: View {
                         localized: "ProfileSetup.listed.hint",
                         defaultValue: "Listed, anyone on this service can find you by name and see your picture. Unlisted, only people you accept can, and others need an invitation from you."
                     ))
-                    .font(SharedStyle.Fonts.body4)
+                    .font(SharedStyle.Fonts.caption)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
                     .fixedSize(horizontal: false, vertical: true)
                 }
 
                 if let error = model.error {
                     Text(error)
-                        .font(SharedStyle.Fonts.body3)
+                        .font(SharedStyle.Fonts.subheadline)
                         .foregroundStyle(SharedStyle.Colors.Status.red)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)

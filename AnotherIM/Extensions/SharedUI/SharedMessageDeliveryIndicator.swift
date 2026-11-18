@@ -111,7 +111,7 @@ struct SharedMessageDeliveryIndicator: View {
             checkmarks(count: 2).hidden()
             glyph
         }
-        .font(SharedStyle.Fonts.sub1)
+        .font(SharedStyle.Fonts.caption2)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spokenLabel)
     }
@@ -162,7 +162,7 @@ struct ChatReadEye: View {
 
     var body: some View {
         Image(systemName: "eye.fill")
-            .font(SharedStyle.Fonts.sub1)
+            .font(SharedStyle.Fonts.caption2)
             .foregroundStyle(color)
             .accessibilityLabel(String(localized: "Chat.message.readHere", defaultValue: "Read up to here"))
     }

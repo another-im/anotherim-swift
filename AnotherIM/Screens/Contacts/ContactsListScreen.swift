@@ -106,7 +106,7 @@ struct ContactsListScreen: View {
             }
         } label: {
             Image(systemName: "plus")
-                .font(SharedStyle.Fonts.icon)
+                .font(SharedStyle.Fonts.glyph)
                 .foregroundStyle(SharedStyle.Colors.Elements.active)
                 .frame(width: SharedStyle.TopBar.actionsHeight, height: SharedStyle.TopBar.actionsHeight)
                 .background {

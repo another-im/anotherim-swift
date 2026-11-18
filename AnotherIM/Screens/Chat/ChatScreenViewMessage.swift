@@ -223,7 +223,7 @@ private extension ChatScreenViewMessage {
 
     var replySwipeIndicator: some View {
         Image(systemName: "arrowshape.turn.up.left.fill")
-            .font(SharedStyle.Fonts.body3)
+            .font(SharedStyle.Fonts.subheadline)
             .foregroundStyle(
                 replySwipeArmed
                     ? SharedStyle.Colors.Elements.active
@@ -251,7 +251,7 @@ private extension ChatScreenViewMessage {
     var senderNameView: some View {
         if container.config.showsSenderName && !isOwn {
             Text(isGroupChat ? authors.name(for: message, fallback: container.config.senderDisplayName) : container.config.senderDisplayName)
-                .font(SharedStyle.Fonts.body3)
+                .font(SharedStyle.Fonts.messageSender)
                 .foregroundStyle(authors.color(forNick: message.nick) ?? SharedStyle.Colors.Chat.inboundAttr.opacity(0.7))
                 .lineLimit(1)
                 .truncationMode(.middle)
@@ -268,7 +268,7 @@ private extension ChatScreenViewMessage {
             Text(forwardText(when: $container.forwardWhen))
                 .lineLimit(2)
         }
-        .font(SharedStyle.Fonts.sub1)
+        .font(SharedStyle.Fonts.messageMeta)
         .foregroundStyle(metaColor)
     }
 
@@ -292,9 +292,9 @@ private extension ChatScreenViewMessage {
         if message.retracted {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Image(systemName: "trash")
-                    .font(SharedStyle.Fonts.body4)
+                    .font(SharedStyle.Fonts.caption)
                 Text(tombstoneText)
-                    .font(SharedStyle.Fonts.body3)
+                    .font(SharedStyle.Fonts.subheadline)
             }
             .foregroundStyle(SharedStyle.Colors.Chat.systemText)
         } else if let invite = message.invite {
@@ -318,7 +318,7 @@ private extension ChatScreenViewMessage {
                 ChatMessageBodyText(plain: $container.bodyText, styled: $container.styledBody, color: metaColor, rule: ruleColor)
             } else if message.attachments.isEmpty {
                 Text(fallbackText)
-                    .font(SharedStyle.Fonts.body2)
+                    .font(SharedStyle.Fonts.messageText)
                     .foregroundStyle(SharedStyle.Colors.Chat.systemText)
                     .multilineTextAlignment(.leading)
                     .lineLimit(nil)
@@ -408,14 +408,14 @@ private extension ChatScreenViewMessage {
     var metaRow: some View {
         HStack(spacing: SharedStyle.Spacing.small) {
             Text(ChatDateFormatting.timeOfDayFormatter.string(from: message.date))
-                .font(SharedStyle.Fonts.sub1)
+                .font(SharedStyle.Fonts.messageMeta)
                 .foregroundStyle(metaTint)
                 .opacity(0.7)
 
             // A live location's moves are corrections of its row: no "edited" for them.
             if message.edited && !message.retracted && message.location == nil {
                 Text(String(localized: .chatMessageEdited))
-                    .font(SharedStyle.Fonts.sub1)
+                    .font(SharedStyle.Fonts.messageMeta)
                     .foregroundStyle(metaTint)
                     .opacity(0.7)
             }
@@ -430,7 +430,7 @@ private extension ChatScreenViewMessage {
 
             if message.isEncrypted && !message.retracted {
                 Image(systemName: "lock.fill")
-                    .font(SharedStyle.Fonts.sub1)
+                    .font(SharedStyle.Fonts.messageMeta)
                     .foregroundStyle(metaTint)
                     .accessibilityLabel(String(localized: "Chat.message.encrypted", defaultValue: "Encrypted"))
             }

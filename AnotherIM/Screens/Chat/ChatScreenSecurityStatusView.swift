@@ -15,14 +15,14 @@ struct ChatScreenSecurityStatusView: View {
                     .controlSize(.small)
             } else {
                 Image(systemName: iconName)
-                    .font(SharedStyle.Fonts.body3)
+                    .font(SharedStyle.Fonts.subheadline)
             }
 
             Text(text)
-                .font(SharedStyle.Fonts.body3)
+                .font(SharedStyle.Fonts.subheadline)
 
             Image(systemName: "chevron.down")
-                .font(SharedStyle.Fonts.sub1)
+                .font(SharedStyle.Fonts.caption2)
             Spacer()
         }
         .foregroundStyle(SharedStyle.Colors.Shape.black)

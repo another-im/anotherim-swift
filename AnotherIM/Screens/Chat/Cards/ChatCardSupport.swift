@@ -223,7 +223,7 @@ struct ChatCardActionButton: View {
     var body: some View {
         Button(action: action) {
             Label(title, systemImage: systemImage)
-                .font(SharedStyle.Fonts.body4)
+                .font(SharedStyle.Fonts.caption)
                 .lineLimit(1)
         }
         .buttonStyle(.bordered)

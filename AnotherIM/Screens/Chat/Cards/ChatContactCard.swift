@@ -26,12 +26,12 @@ struct ChatContactCard: View {
                 picture
                 VStack(alignment: .leading, spacing: 2) {
                     Text(card.displayName ?? ChatLocationText.contactWord)
-                        .font(SharedStyle.Fonts.body3semibold)
+                        .font(SharedStyle.Fonts.subheadline.weight(.semibold))
                         .foregroundStyle(SharedStyle.Colors.Text.main)
                         .lineLimit(2)
                     if !card.jid.isEmpty, card.jid != card.displayName {
                         Text(card.jid)
-                            .font(SharedStyle.Fonts.body4)
+                            .font(SharedStyle.Fonts.caption)
                             .foregroundStyle(SharedStyle.Colors.Text.sub)
                             .lineLimit(1)
                             .truncationMode(.middle)
@@ -42,7 +42,7 @@ struct ChatContactCard: View {
                             actions.copy(phone)
                         } label: {
                             Text(phone)
-                                .font(SharedStyle.Fonts.body4)
+                                .font(SharedStyle.Fonts.caption)
                                 .foregroundStyle(SharedStyle.Colors.Elements.active)
                                 .lineLimit(1)
                         }

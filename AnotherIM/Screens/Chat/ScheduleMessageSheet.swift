@@ -37,7 +37,7 @@ struct ScheduleMessageSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section {
+                SharedSection {
                     presetRow(String(localized: "Chat.schedule.inOneHour", defaultValue: "In 1 hour"), \.inOneHour)
                     presetRow(String(localized: "Chat.schedule.inEightHours", defaultValue: "In 8 hours"), \.inEightHours)
                     presetRow(String(localized: "Chat.schedule.tomorrowMorning", defaultValue: "Tomorrow at 9:00"), \.tomorrowMorning)
@@ -62,7 +62,7 @@ struct ScheduleMessageSheet: View {
                     }
                     if let problem {
                         Text(problem)
-                            .font(SharedStyle.Fonts.body4)
+                            .font(SharedStyle.Fonts.caption)
                             .foregroundStyle(SharedStyle.Colors.Status.red)
                     }
                 }
@@ -73,7 +73,7 @@ struct ScheduleMessageSheet: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(String(localized: "Chat.schedule.silent", defaultValue: "Without sound"))
                                 Text(String(localized: "Chat.schedule.silent.subtitle", defaultValue: "They get it without a sound or a vibration."))
-                                    .font(SharedStyle.Fonts.body4)
+                                    .font(SharedStyle.Fonts.caption)
                                     .foregroundStyle(SharedStyle.Colors.Text.sub)
                             }
                         }
@@ -125,7 +125,7 @@ struct ScheduleMessageSheet: View {
                     Text(title)
                         .foregroundStyle(SharedStyle.Colors.Text.main)
                     Text(ScheduleRules.laterLabel(at, now: opened))
-                        .font(SharedStyle.Fonts.body4)
+                        .font(SharedStyle.Fonts.caption)
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                 }
             }

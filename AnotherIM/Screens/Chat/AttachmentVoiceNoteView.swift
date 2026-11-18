@@ -44,17 +44,17 @@ struct AttachmentVoiceNoteView: View {
                     .tint(SharedStyle.Colors.Elements.active)
                 HStack {
                     Text(positionText)
-                        .font(SharedStyle.Fonts.sub1)
+                        .font(SharedStyle.Fonts.caption2)
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                         .monospacedDigit()
                     Spacer(minLength: 0)
                     if case .failed = state {
                         Text(String(localized: "Chat.Attachments.downloadFailed", defaultValue: "Download failed"))
-                            .font(SharedStyle.Fonts.sub1)
+                            .font(SharedStyle.Fonts.caption2)
                             .foregroundStyle(SharedStyle.Colors.Status.red)
                     } else if case .notLoaded = state, attachment.size > 0 {
                         Text(AttachmentFormatting.byteCount(attachment.size))
-                            .font(SharedStyle.Fonts.sub1)
+                            .font(SharedStyle.Fonts.caption2)
                             .foregroundStyle(SharedStyle.Colors.Text.sub)
                     }
                 }

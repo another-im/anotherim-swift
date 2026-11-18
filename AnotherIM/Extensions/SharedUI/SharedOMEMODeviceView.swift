@@ -56,12 +56,12 @@ struct SharedOMEMOFingerprintButton: View {
 
                 HStack(spacing: SharedStyle.Spacing.halfBig) {
                     Text(String(localized: "Omemo.fingerprint.caption", defaultValue: "OMEMO fingerprint"))
-                        .font(SharedStyle.Fonts.sub1)
+                        .font(SharedStyle.Fonts.caption2)
                         .fontWeight(.semibold)
 
                     if let note, !note.isEmpty {
                         Text(note)
-                            .font(SharedStyle.Fonts.sub1)
+                            .font(SharedStyle.Fonts.caption2)
                     }
                 }
                 .foregroundStyle(SharedStyle.Colors.Text.sub)
@@ -98,12 +98,12 @@ struct SharedOMEMODeviceView: View {
         VStack(alignment: .leading, spacing: SharedStyle.Spacing.halfBig) {
             HStack(alignment: .firstTextBaseline, spacing: SharedStyle.Spacing.halfBig) {
                 Text(device.displayName)
-                    .font(device.label.isEmpty ? SharedStyle.Fonts.body2 : SharedStyle.Fonts.body2semibold)
+                    .font(device.label.isEmpty ? SharedStyle.Fonts.callout : SharedStyle.Fonts.callout.weight(.semibold))
                     .foregroundStyle(device.label.isEmpty ? SharedStyle.Colors.Text.sub : SharedStyle.Colors.Text.main)
                     .lineLimit(1)
 
                 Text("#\(String(device.id))")
-                    .font(SharedStyle.Fonts.body3)
+                    .font(SharedStyle.Fonts.subheadline)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
                     .fixedSize()
 
@@ -128,12 +128,12 @@ struct SharedOMEMODeviceView: View {
                         localized: "Omemo.devices.noKeyNote",
                         defaultValue: "This device can be trusted once its key arrives."
                     ))
-                    .font(SharedStyle.Fonts.body3)
+                    .font(SharedStyle.Fonts.subheadline)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
                 }
             } else {
                 Text(device.trust.title)
-                    .font(SharedStyle.Fonts.body3semibold)
+                    .font(SharedStyle.Fonts.subheadline.weight(.semibold))
                     .foregroundStyle(SharedStyle.Colors.Status.red)
 
                 if !device.newFingerprintGroups.isEmpty, case .compromised(let newFingerprint) = device.trust {
@@ -160,7 +160,7 @@ struct SharedOMEMOSetAllView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: SharedStyle.Spacing.small) {
             Text(String(localized: "Omemo.devices.setAll", defaultValue: "Set all"))
-                .font(SharedStyle.Fonts.body3semibold)
+                .font(SharedStyle.Fonts.subheadline.weight(.semibold))
                 .foregroundStyle(SharedStyle.Colors.Text.sub)
 
             SharedOMEMOTrustPicker(selection: selection, isEnabled: !isWorking, onPick: onPick)
@@ -186,7 +186,7 @@ struct SharedOMEMOOwnDevicesView: View {
     }
 
     var body: some View {
-        Section {
+        SharedSection {
             thisDeviceRow
                 // One row that is always there carries the model's lifecycle;
                 // a modifier on the whole `Group` would run once per section.
@@ -205,7 +205,7 @@ struct SharedOMEMOOwnDevicesView: View {
             ))
         }
 
-        Section {
+        SharedSection {
             SharedListAttributedRow(
                 leadingItem: {
                     SharedSettingsItemSystemIcon(iconName: "checkmark.shield")
@@ -240,7 +240,7 @@ struct SharedOMEMOOwnDevicesView: View {
 
             if model.devices.isEmpty {
                 Text(String(localized: "Omemo.devices.ownEmpty", defaultValue: "No other devices yet."))
-                    .font(SharedStyle.Fonts.body3)
+                    .font(SharedStyle.Fonts.subheadline)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
             }
         } header: {
@@ -257,13 +257,13 @@ struct SharedOMEMOOwnDevicesView: View {
         VStack(alignment: .leading, spacing: SharedStyle.Spacing.halfBig) {
             HStack(alignment: .firstTextBaseline, spacing: SharedStyle.Spacing.halfBig) {
                 Text(model.ownLabel)
-                    .font(SharedStyle.Fonts.body2semibold)
+                    .font(SharedStyle.Fonts.callout.weight(.semibold))
                     .foregroundStyle(SharedStyle.Colors.Text.main)
                     .lineLimit(1)
 
                 if model.ownDeviceID != 0 {
                     Text("#\(String(model.ownDeviceID))")
-                        .font(SharedStyle.Fonts.body3)
+                        .font(SharedStyle.Fonts.subheadline)
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                         .fixedSize()
                 }
@@ -275,7 +275,7 @@ struct SharedOMEMOOwnDevicesView: View {
                     isRenaming = true
                 } label: {
                     Text(String(localized: "Omemo.devices.rename", defaultValue: "Rename"))
-                        .font(SharedStyle.Fonts.body3semibold)
+                        .font(SharedStyle.Fonts.subheadline.weight(.semibold))
                         .foregroundStyle(SharedStyle.Colors.Elements.active)
                 }
                 .buttonStyle(.plain)
@@ -287,7 +287,7 @@ struct SharedOMEMOOwnDevicesView: View {
                     localized: "Omemo.devices.ownPending",
                     defaultValue: "This device gets its key once the account has connected."
                 ))
-                .font(SharedStyle.Fonts.body3)
+                .font(SharedStyle.Fonts.subheadline)
                 .foregroundStyle(SharedStyle.Colors.Text.sub)
             } else {
                 SharedOMEMOFingerprintButton(

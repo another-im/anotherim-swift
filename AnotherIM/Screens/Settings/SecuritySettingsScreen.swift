@@ -55,7 +55,7 @@ struct SecuritySettingsScreen: View {
 
 private extension SecuritySettingsScreen {
     var autolockSection: some View {
-        Section {
+        SharedSection {
             SharedListAttributedRow(
                 leadingItem: {
                     SharedSettingsItemSystemIcon(iconName: "timer")
@@ -79,7 +79,7 @@ private extension SecuritySettingsScreen {
     }
 
     var biometricsSection: some View {
-        Section {
+        SharedSection {
             SharedListAttributedRow(
                 iconName: "lock.fill",
                 title: String(localized: .settingsLock),

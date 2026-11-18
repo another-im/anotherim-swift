@@ -59,11 +59,11 @@ private struct ChatStyledPiece: View {
             VStack(alignment: .leading, spacing: 2) {
                 if !lang.isEmpty {
                     Text(verbatim: lang)
-                        .font(SharedStyle.Fonts.sub1)
+                        .font(SharedStyle.Fonts.caption2)
                         .foregroundStyle(color.opacity(0.7))
                 }
                 Text(verbatim: text)
-                    .font(SharedStyle.Fonts.scaled(15, design: .monospaced, relativeTo: .callout))
+                    .font(SharedStyle.Fonts.messageCode)
                     .foregroundStyle(color)
                     .multilineTextAlignment(.leading)
                     .textSelection(.enabled)
@@ -99,7 +99,7 @@ struct ChatStyledText: View {
 
     var body: some View {
         Text(text)
-            .font(SharedStyle.Fonts.body2)
+            .font(SharedStyle.Fonts.messageText)
             .foregroundStyle(color)
             .multilineTextAlignment(.leading)
             .lineLimit(nil)

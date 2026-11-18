@@ -253,13 +253,13 @@ struct ReportSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section {
+                SharedSection {
                     Picker(selection: $model.reason) {
                         ForEach(TackyTypes.ReportReason.allCases, id: \.self) { reason in
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(reason.title)
                                 Text(reason.detail)
-                                    .font(SharedStyle.Fonts.body3)
+                                    .font(SharedStyle.Fonts.subheadline)
                                     .foregroundStyle(SharedStyle.Colors.Text.sub)
                             }
                             .tag(reason)
@@ -273,7 +273,7 @@ struct ReportSheet: View {
                     Text(String(localized: "Report.reason.header", defaultValue: "Why are you reporting \(name)?"))
                 }
 
-                Section {
+                SharedSection {
                     TextField(
                         String(localized: "Report.comment.placeholder", defaultValue: "Add details (optional)"),
                         text: $model.comment,

@@ -29,11 +29,11 @@ struct SharedOMEMOFingerprintView: View {
             .textSelection(.enabled)
         } else if fingerprint.isEmpty {
             Text(String(localized: "Omemo.fingerprint.noKey", defaultValue: "Key not received yet"))
-                .font(SharedStyle.Fonts.body3)
+                .font(SharedStyle.Fonts.subheadline)
                 .foregroundStyle(SharedStyle.Colors.Text.sub)
         } else {
             Text("Damaged fingerprint")
-                .font(SharedStyle.Fonts.body3)
+                .font(SharedStyle.Fonts.subheadline)
                 .foregroundStyle(SharedStyle.Colors.Text.sub)
         }
     }
@@ -45,7 +45,7 @@ struct SharedOMEMOFingerprintView: View {
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)
                     .frame(maxWidth: .infinity)
-                    .font(SharedStyle.Fonts.body3semibold)
+                    .font(SharedStyle.Fonts.subheadline.weight(.semibold))
                     .foregroundStyle(SharedStyle.Colors.Fingerprint.colors[index])
             }
         }

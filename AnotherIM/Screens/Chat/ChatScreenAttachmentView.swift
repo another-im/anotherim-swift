@@ -83,7 +83,7 @@ struct AttachmentBubbleView: View {
             .overlay(alignment: .bottom) {
                 if savedNotice {
                     Text(String(localized: "Chat.Attachments.savedToPhotos", defaultValue: "Saved to Photos"))
-                        .font(SharedStyle.Fonts.body3)
+                        .font(SharedStyle.Fonts.subheadline)
                         .foregroundStyle(.white)
                         .padding(.horizontal, SharedStyle.Padding.medium)
                         .padding(.vertical, SharedStyle.Padding.small)
@@ -251,11 +251,11 @@ private extension AttachmentBubbleView {
                 } else {
                     VStack(spacing: SharedStyle.Spacing.small) {
                         Image(systemName: attachment.isVideo ? "video.fill" : "photo.fill")
-                            .font(.largeTitle)
+                            .font(SharedStyle.Fonts.largeTitle)
                             .foregroundStyle(SharedStyle.Colors.Elements.active)
                         if !attachment.name.isEmpty {
                             Text(attachment.name)
-                                .font(SharedStyle.Fonts.body3)
+                                .font(SharedStyle.Fonts.subheadline)
                                 .foregroundStyle(SharedStyle.Colors.Text.sub)
                                 .lineLimit(2)
                                 .truncationMode(.middle)
@@ -283,12 +283,12 @@ private extension AttachmentBubbleView {
         case .notLoaded:
             VStack(spacing: 4) {
                 Image(systemName: "arrow.down.circle.fill")
-                    .font(.title2)
+                    .font(SharedStyle.Fonts.title2)
                 Text(String(localized: "Chat.Attachments.tapToLoad", defaultValue: "Tap to load"))
-                    .font(SharedStyle.Fonts.sub1)
+                    .font(SharedStyle.Fonts.caption2)
                 if attachment.size > 0 {
                     Text(AttachmentFormatting.byteCount(attachment.size))
-                        .font(SharedStyle.Fonts.sub1)
+                        .font(SharedStyle.Fonts.caption2)
                 }
             }
             .foregroundStyle(.white)
@@ -301,12 +301,12 @@ private extension AttachmentBubbleView {
         case .failed:
             VStack(spacing: 4) {
                 Image(systemName: "exclamationmark.circle.fill")
-                    .font(.title2)
+                    .font(SharedStyle.Fonts.title2)
                     .foregroundStyle(SharedStyle.Colors.Status.red)
                 Text(String(localized: "Chat.Attachments.downloadFailed", defaultValue: "Download failed"))
-                    .font(SharedStyle.Fonts.sub1)
+                    .font(SharedStyle.Fonts.caption2)
                 Text(String(localized: .globalRetry))
-                    .font(SharedStyle.Fonts.sub1)
+                    .font(SharedStyle.Fonts.caption2)
                     .underline()
             }
             .foregroundStyle(.white)
@@ -324,7 +324,7 @@ private extension AttachmentBubbleView {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     if attachment.durationMilliseconds > 0 {
                         Text(AttachmentFormatting.duration(milliseconds: attachment.durationMilliseconds))
-                            .font(SharedStyle.Fonts.sub1)
+                            .font(SharedStyle.Fonts.caption2)
                             .foregroundStyle(.white)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
@@ -381,19 +381,19 @@ private extension AttachmentBubbleView {
 
                     default:
                         Image(systemName: AttachmentFormatting.iconName(mediaType: AttachmentNaming.mediaType(for: attachment)))
-                            .font(.title2)
+                            .font(SharedStyle.Fonts.title2)
                             .foregroundStyle(SharedStyle.Colors.Elements.active)
                     }
                 }
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(AttachmentNaming.displayName(for: attachment))
-                        .font(SharedStyle.Fonts.body2semibold)
+                        .font(SharedStyle.Fonts.callout.weight(.semibold))
                         .foregroundStyle(SharedStyle.Colors.Text.main)
                         .lineLimit(1)
                         .truncationMode(.middle)
                     Text(fileSubtitle)
-                        .font(SharedStyle.Fonts.body3)
+                        .font(SharedStyle.Fonts.subheadline)
                         .foregroundStyle(fileSubtitleColor)
                         .lineLimit(1)
                 }
@@ -631,13 +631,13 @@ struct ChatPendingUploadsView: View {
                         .foregroundStyle(upload.error == nil ? SharedStyle.Colors.Text.sub : .red)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(upload.name)
-                            .font(SharedStyle.Fonts.body3)
+                            .font(SharedStyle.Fonts.subheadline)
                             .foregroundStyle(SharedStyle.Colors.Text.main)
                             .lineLimit(1)
                             .truncationMode(.middle)
                         if let error = upload.error {
                             Text(error)
-                                .font(.caption)
+                                .font(SharedStyle.Fonts.caption)
                                 .foregroundStyle(.red)
                                 .lineLimit(2)
                         } else {

@@ -187,7 +187,7 @@ struct BackupExportSheet: View {
 private extension BackupExportSheet {
     var form: some View {
         Form {
-            Section {
+            SharedSection {
                 Picker(selection: $model.format) {
                     Text(String(localized: "Backup.format.sealed", defaultValue: "Encrypted backup (.aimbak)"))
                         .tag(TackyTypes.BackupFormat.sealed)
@@ -218,7 +218,7 @@ private extension BackupExportSheet {
                     .disabled(model.busy)
                 }
             } else {
-                Section {
+                SharedSection {
                     SecureField(String(localized: "Backup.passphrase", defaultValue: "Passphrase"), text: $model.passphrase)
                         .textContentType(.newPassword)
                     SecureField(
@@ -256,12 +256,12 @@ private extension BackupExportSheet {
     /// notice a backup made before an account was added.
     func summary(_ result: TackyTypes.BackupSummary, file: URL) -> some View {
         Form {
-            Section {
+            SharedSection {
                 VStack(alignment: .leading, spacing: SharedStyle.Spacing.small) {
                     Text(file.lastPathComponent)
-                        .font(SharedStyle.Fonts.body2semibold)
+                        .font(SharedStyle.Fonts.callout.weight(.semibold))
                     Text(ByteCountFormatter.string(fromByteCount: Int64(result.bytes), countStyle: .file))
-                        .font(SharedStyle.Fonts.body3)
+                        .font(SharedStyle.Fonts.subheadline)
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                 }
             } footer: {
@@ -271,7 +271,7 @@ private extension BackupExportSheet {
                 ))
             }
 
-            Section {
+            SharedSection {
                 if result.accounts.isEmpty {
                     Text(String(localized: "Backup.done.noAccounts", defaultValue: "No accounts in it"))
                         .foregroundStyle(SharedStyle.Colors.Text.sub)

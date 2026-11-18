@@ -33,7 +33,7 @@ struct ChatPinnedBar: View {
                     pins.unpin(pin)
                 } label: {
                     Image(systemName: "xmark")
-                        .font(SharedStyle.Fonts.body3)
+                        .font(SharedStyle.Fonts.subheadline)
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                         .frame(width: 32, height: 32)
                         .contentShape(Rectangle())
@@ -65,14 +65,14 @@ struct ChatPinnedBar: View {
                 .fill(SharedStyle.Colors.Elements.active)
                 .frame(width: 2)
             Image(systemName: "pin.fill")
-                .font(SharedStyle.Fonts.body4)
+                .font(SharedStyle.Fonts.caption)
                 .foregroundStyle(SharedStyle.Colors.Text.sub)
             VStack(alignment: .leading, spacing: 1) {
                 Text(title(count: count))
-                    .font(SharedStyle.Fonts.body4.weight(.semibold))
+                    .font(SharedStyle.Fonts.caption.weight(.semibold))
                     .foregroundStyle(SharedStyle.Colors.Elements.active)
                 Text(ChatPinsModel.preview(row))
-                    .font(SharedStyle.Fonts.body3)
+                    .font(SharedStyle.Fonts.subheadline)
                     .foregroundStyle(SharedStyle.Colors.Text.main)
                     .lineLimit(1)
             }
@@ -104,7 +104,7 @@ struct ChatPinGlyph: View {
 
     var body: some View {
         Image(systemName: "pin.fill")
-            .font(SharedStyle.Fonts.sub1)
+            .font(SharedStyle.Fonts.caption2)
             .foregroundStyle(color)
             .accessibilityLabel(String(localized: "Chat.pins.pinned", defaultValue: "Pinned"))
     }

@@ -37,7 +37,7 @@ struct ChatReplyPreview: View {
         HStack(spacing: SharedStyle.Spacing.halfBig) {
             if let leadingIcon {
                 Image(systemName: leadingIcon)
-                    .font(SharedStyle.Fonts.body2)
+                    .font(SharedStyle.Fonts.callout)
                     .foregroundStyle(accentColor)
                     .accessibilityHidden(true)
             }
@@ -63,19 +63,19 @@ private extension ChatReplyPreview {
             } else if let kindPreview {
                 tile {
                     Image(systemName: kindPreview.icon)
-                        .font(SharedStyle.Fonts.body3)
+                        .font(SharedStyle.Fonts.subheadline)
                         .foregroundStyle(accentColor)
                 }
             }
 
             VStack(alignment: .leading, spacing: 1) {
                 Text(author)
-                    .font(SharedStyle.Fonts.body3semibold)
+                    .font(SharedStyle.Fonts.subheadline.weight(.semibold))
                     .foregroundStyle(accentColor)
                     .lineLimit(1)
 
                 Text(previewText)
-                    .font(SharedStyle.Fonts.body3)
+                    .font(SharedStyle.Fonts.subheadline)
                     .foregroundStyle(retracted ? SharedStyle.Colors.Chat.systemText : textColor)
                     .lineLimit(2)
                     .truncationMode(.tail)
@@ -154,7 +154,7 @@ private extension ChatReplyPreview {
                     .frame(width: Self.tileSide, height: Self.tileSide)
             } else {
                 Image(systemName: Self.mediaKind(attachment).symbol)
-                    .font(SharedStyle.Fonts.body3)
+                    .font(SharedStyle.Fonts.subheadline)
                     .foregroundStyle(accentColor)
             }
         }

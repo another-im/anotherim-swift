@@ -28,11 +28,11 @@ struct SignInRestoreScreen: View {
                     passphrase for this device
                     """
                 ))
-                .font(.subheadline)
+                .font(SharedStyle.Fonts.subheadline)
                 .foregroundStyle(.secondary)
             }
 
-            Section {
+            SharedSection {
                 Button {
                     picking = true
                 } label: {
@@ -52,7 +52,7 @@ struct SignInRestoreScreen: View {
                 Text(String(localized: "Restore.file", defaultValue: "Backup file"))
             }
 
-            Section {
+            SharedSection {
                 SecureField(String(localized: "Restore.passphrase", defaultValue: "Passphrase"), text: $model.passphrase)
                     .textContentType(.password)
                     .submitLabel(.go)

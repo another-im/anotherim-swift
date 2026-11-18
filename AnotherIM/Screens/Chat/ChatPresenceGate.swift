@@ -97,7 +97,7 @@ struct ChatPresenceGate: View {
     var body: some View {
         VStack(alignment: .leading, spacing: SharedStyle.Spacing.halfBig) {
             Text(state.text(name: name))
-                .font(SharedStyle.Fonts.body3)
+                .font(SharedStyle.Fonts.subheadline)
                 .foregroundStyle(SharedStyle.Colors.Text.sub)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.updatesFrequently)

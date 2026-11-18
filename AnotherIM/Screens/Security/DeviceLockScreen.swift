@@ -164,13 +164,13 @@ struct DeviceLockScreen: View {
                         .accessibilityHidden(true)
 
                     Text(model.title)
-                        .font(SharedStyle.Fonts.head2semibold)
+                        .font(SharedStyle.Fonts.title3.weight(.semibold))
                         .foregroundStyle(SharedStyle.Colors.Text.main)
                         .multilineTextAlignment(.center)
 
                     if let subtitle = model.subtitle {
                         Text(subtitle)
-                            .font(SharedStyle.Fonts.body2)
+                            .font(SharedStyle.Fonts.callout)
                             .foregroundStyle(SharedStyle.Colors.Text.sub)
                             .multilineTextAlignment(.center)
                             .fixedSize(horizontal: false, vertical: true)
@@ -178,7 +178,7 @@ struct DeviceLockScreen: View {
 
                     if let message = model.message {
                         Text(message)
-                            .font(SharedStyle.Fonts.body2)
+                            .font(SharedStyle.Fonts.callout)
                             .foregroundStyle(SharedStyle.Colors.Status.red)
                             .multilineTextAlignment(.center)
                             .fixedSize(horizontal: false, vertical: true)
@@ -188,7 +188,7 @@ struct DeviceLockScreen: View {
                         VStack(spacing: SharedStyle.Spacing.small) {
                             ProgressView()
                             Text(notice)
-                                .font(SharedStyle.Fonts.body2)
+                                .font(SharedStyle.Fonts.callout)
                                 .multilineTextAlignment(.center)
                                 .foregroundStyle(SharedStyle.Colors.Text.main)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -211,7 +211,7 @@ struct DeviceLockScreen: View {
                         Button(String(localized: "DeviceLock.reset", defaultValue: "Can’t unlock?")) {
                             confirmingReset = true
                         }
-                        .font(SharedStyle.Fonts.body2)
+                        .font(SharedStyle.Fonts.callout)
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                         .disabled(model.isBusy)
                     }

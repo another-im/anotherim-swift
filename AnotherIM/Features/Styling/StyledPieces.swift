@@ -146,12 +146,8 @@ extension MessageStyling {
     @MainActor static func face(_ intent: InlinePresentationIntent) -> Font {
         let code = intent.contains(.code)
         let italic = intent.contains(.emphasized)
-        let font = SharedStyle.Fonts.scaled(
-            code ? 15 : 16,
-            weight: intent.contains(.stronglyEmphasized) ? .bold : .regular,
-            design: code ? .monospaced : (italic ? .default : .rounded),
-            relativeTo: .callout
-        )
+        let base = code ? SharedStyle.Fonts.messageCode : SharedStyle.Fonts.messageText
+        let font = intent.contains(.stronglyEmphasized) ? base.bold() : base
         return italic ? font.italic() : font
     }
 }

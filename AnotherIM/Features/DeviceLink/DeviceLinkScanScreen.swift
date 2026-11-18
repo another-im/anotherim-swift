@@ -29,14 +29,14 @@ struct DeviceLinkScanScreen: View {
                     localized: "SignIn.qr.how",
                     defaultValue: "On a device where you are signed in, open the account and choose Link a device. Then scan the code it shows, or paste its link."
                 ))
-                .font(.subheadline)
+                .font(SharedStyle.Fonts.subheadline)
                 .foregroundStyle(.secondary)
                 scanner
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 4)
             }
 
-            Section {
+            SharedSection {
                 HStack {
                     TextField(text: $pasted, prompt: Text(verbatim: "xmpp:…")) {
                         Text(String(localized: "SignIn.qr.paste", defaultValue: "Or paste the link"))
@@ -127,7 +127,7 @@ struct DeviceLinkScanScreen: View {
                         localized: "DeviceLinkScan.camera.denied",
                         defaultValue: "Camera access is off for another.im. Allow it in Settings, or paste the code below."
                     ))
-                    .font(SharedStyle.Fonts.body3)
+                    .font(SharedStyle.Fonts.subheadline)
                     .foregroundStyle(SharedStyle.Colors.Text.white)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, SharedStyle.Padding.default)
@@ -147,7 +147,7 @@ struct DeviceLinkScanScreen: View {
                         .font(.system(size: 36, weight: .light))
                         .foregroundStyle(SharedStyle.Colors.Text.white)
                     Text(String(localized: "DeviceLinkScan.camera.none", defaultValue: "No camera here. Paste the code below."))
-                        .font(SharedStyle.Fonts.body3)
+                        .font(SharedStyle.Fonts.subheadline)
                         .foregroundStyle(SharedStyle.Colors.Text.white)
                         .multilineTextAlignment(.center)
                 }

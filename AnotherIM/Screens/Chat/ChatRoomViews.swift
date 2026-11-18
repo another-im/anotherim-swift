@@ -184,12 +184,12 @@ struct ChatRoomReadersPage: View {
             face(reader)
             VStack(alignment: .leading, spacing: 2) {
                 Text(reader.name)
-                    .font(SharedStyle.Fonts.body2semibold)
+                    .font(SharedStyle.Fonts.callout.weight(.semibold))
                     .foregroundStyle(authors.color(forNick: reader.nick) ?? SharedStyle.Colors.Text.main)
                     .lineLimit(1)
                 if let subtitle = Self.subtitle(of: reader) {
                     Text(subtitle)
-                        .font(SharedStyle.Fonts.sub1)
+                        .font(SharedStyle.Fonts.caption2)
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                         .lineLimit(1)
                 }

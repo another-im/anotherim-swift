@@ -196,7 +196,7 @@ struct SharedTopBarTitle: View {
         VStack(alignment: isWideWindow && !centred ? .leading : .center, spacing: 0) {
             if let title {
                 Text(title)
-                    .font(isWideWindow ? SharedStyle.Fonts.title2semibold : SharedStyle.Fonts.title1)
+                    .font(isWideWindow ? SharedStyle.Fonts.callout.weight(.semibold) : SharedStyle.Fonts.screenTitle)
                     .foregroundStyle(SharedStyle.Colors.Text.main)
                     .lineLimit(1)
                     .contentShape(Rectangle())
@@ -207,7 +207,7 @@ struct SharedTopBarTitle: View {
 
             if let subtitle {
                 Text(subtitle)
-                    .font(SharedStyle.Fonts.sub1)
+                    .font(SharedStyle.Fonts.caption2)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
                     .lineLimit(1)
                     .contentShape(Rectangle())
@@ -323,7 +323,7 @@ struct SharedTopBarButtonLabel: View {
 
     var body: some View {
         image
-            .font(SharedStyle.Fonts.icon)
+            .font(SharedStyle.Fonts.glyph)
             .symbolRenderingMode(.hierarchical)
             .foregroundStyle(glyphColor)
             .frame(

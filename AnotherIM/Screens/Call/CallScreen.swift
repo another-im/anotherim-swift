@@ -110,7 +110,7 @@ private extension CallScreen {
     var videoHeader: some View {
         VStack(spacing: 6) {
             Text(call.name)
-                .font(.title2.weight(.semibold))
+                .font(SharedStyle.Fonts.title2.weight(.semibold))
                 .lineLimit(1)
 
             statusLabel
@@ -152,7 +152,7 @@ private extension CallScreen {
 
             VStack(spacing: 6) {
                 peerTitle
-                    .font(.largeTitle.weight(.semibold))
+                    .font(SharedStyle.Fonts.largeTitle.weight(.semibold))
                     .multilineTextAlignment(.center)
 
                 statusLabel
@@ -160,7 +160,7 @@ private extension CallScreen {
 
                 if !call.warning.isEmpty, call.isLive {
                     Text(call.warning)
-                        .font(.footnote)
+                        .font(SharedStyle.Fonts.footnote)
                         .foregroundStyle(SharedStyle.Colors.Text.main.opacity(0.5))
                         .multilineTextAlignment(.center)
                 }
@@ -214,7 +214,7 @@ private extension CallScreen {
     var statusLabel: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             Text(status(at: context.date))
-                .font(.subheadline.monospacedDigit())
+                .font(SharedStyle.Fonts.subheadline.monospacedDigit())
         }
     }
 
@@ -229,7 +229,7 @@ private extension CallScreen {
             VStack(spacing: 8) {
                 if call.encryption == "omemo" {
                     Label(verdictText, systemImage: "lock.fill")
-                        .font(.footnote)
+                        .font(SharedStyle.Fonts.footnote)
                         .foregroundStyle(tint.opacity(0.72))
                         .multilineTextAlignment(.center)
                 }
@@ -238,9 +238,9 @@ private extension CallScreen {
                         ForEach(Array(call.sas.enumerated()), id: \.offset) { _, entry in
                             VStack(spacing: 2) {
                                 Text(entry.emoji)
-                                    .font(.title2)
+                                    .font(SharedStyle.Fonts.title2)
                                 Text(entry.name)
-                                    .font(SharedStyle.Fonts.scaled(9, relativeTo: .caption2))
+                                    .font(SharedStyle.Fonts.caption2)
                                     .foregroundStyle(tint.opacity(0.6))
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.7)
@@ -256,7 +256,7 @@ private extension CallScreen {
                         localized: "Call.security.compare",
                         defaultValue: "Compare these with \(call.name). If they differ, someone is between you."
                     ))
-                    .font(.caption)
+                    .font(SharedStyle.Fonts.caption)
                     .foregroundStyle(tint.opacity(0.6))
                     .multilineTextAlignment(.center)
                 }
@@ -280,7 +280,7 @@ private extension CallScreen {
 
     func noticeBanner(_ text: String) -> some View {
         Text(text)
-            .font(.footnote)
+            .font(SharedStyle.Fonts.footnote)
             .foregroundStyle(SharedStyle.Colors.Shape.white)
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
@@ -358,7 +358,7 @@ private extension CallScreen {
             SharedStyle.Colors.Shape.black.opacity(0.8)
                 .overlay {
                     Image(systemName: "video.slash.fill")
-                        .font(.title)
+                        .font(SharedStyle.Fonts.title)
                         .foregroundStyle(SharedStyle.Colors.Shape.white.opacity(0.65))
                 }
         }
@@ -484,12 +484,12 @@ private extension CallScreen {
     var terminalControls: some View {
         VStack(spacing: 18) {
             Text(finishText)
-                .font(.headline)
+                .font(SharedStyle.Fonts.headline)
                 .multilineTextAlignment(.center)
 
             if call.state == .failed, !call.endReason.isEmpty {
                 Text(call.endReason)
-                    .font(.footnote)
+                    .font(SharedStyle.Fonts.footnote)
                     .opacity(0.7)
                     .multilineTextAlignment(.center)
             }

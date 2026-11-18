@@ -120,7 +120,7 @@ extension PrivacySettingsScreen {
 
 private extension PrivacySettingsScreen {
     var messagingSection: some View {
-        Section {
+        SharedSection {
             settingsToggleRow(
                 icon: "checkmark.bubble",
                 title: String(localized: .privacyMessagingDelivery),
@@ -144,7 +144,7 @@ private extension PrivacySettingsScreen {
     }
 
     var incomingSection: some View {
-        Section {
+        SharedSection {
             settingsToggleRow(
                 icon: "questionmark.bubble",
                 title: String(localized: .privacyIncomingMessages),
@@ -174,7 +174,7 @@ private extension PrivacySettingsScreen {
     /// XEP-0511 link previews and XEP-0385 metadata beside OMEMO 0.3: what
     /// leaves this device about a link or a file.
     var linksSection: some View {
-        Section {
+        SharedSection {
             settingsToggleRow(
                 icon: "link",
                 title: String(localized: "Privacy.linkPreviews", defaultValue: "Link previews"),
@@ -207,7 +207,7 @@ private extension PrivacySettingsScreen {
     /// the subtitle says calls there fail.
     var relaySection: some View {
         let on = env.privacySettings.isOn(.relayOnly)
-        return Section {
+        return SharedSection {
             subtitledToggleRow(
                 icon: "network.badge.shield.half.filled",
                 title: String(localized: "Privacy.relayOnly", defaultValue: "Hide my IP address from contacts"),
@@ -224,7 +224,7 @@ private extension PrivacySettingsScreen {
     /// and the server's archive (XEP-0441), the latter only while an online
     /// account's server lets it be set.
     var historySection: some View {
-        Section {
+        SharedSection {
             subtitledToggleRow(
                 icon: "clock.arrow.circlepath",
                 title: String(localized: "Privacy.preserveHistory", defaultValue: "Preserve complete history"),
@@ -262,7 +262,7 @@ private extension PrivacySettingsScreen {
     var blockingSection: some View {
         let accounts = env.accounts.filter(\.enabled)
         if !accounts.isEmpty {
-            Section {
+            SharedSection {
                 ForEach(accounts) { account in
                     SharedListAttributedRow(
                         leadingItem: {
@@ -345,7 +345,7 @@ private extension PrivacySettingsScreen {
                 Text(title)
                     .foregroundStyle(SharedStyle.Colors.Text.main)
                 Text(subtitle)
-                    .font(SharedStyle.Fonts.body4)
+                    .font(SharedStyle.Fonts.caption)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
                     .fixedSize(horizontal: false, vertical: true)
             }

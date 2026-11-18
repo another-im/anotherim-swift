@@ -103,11 +103,11 @@ private extension RegistrationScreen {
             ProviderMark(server: signIn.provider)
             VStack(alignment: .leading, spacing: 2) {
                 Text(signIn.provider)
-                    .font(.headline)
+                    .font(SharedStyle.Fonts.headline)
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Text(String(localized: "SignIn.provider", defaultValue: "Provider"))
-                    .font(.caption)
+                    .font(SharedStyle.Fonts.caption)
                     .foregroundStyle(.secondary)
             }
             Spacer(minLength: 8)
@@ -151,13 +151,13 @@ private extension RegistrationScreen {
                 .disabled(!SignInMethods.validServer(signIn.provider))
             }
         }
-        .font(.subheadline)
+        .font(SharedStyle.Fonts.subheadline)
         .frame(maxWidth: .infinity)
     }
 
     var formSubtitleText: some View {
         Text(formSubtitle)
-            .font(SharedStyle.Fonts.body2)
+            .font(SharedStyle.Fonts.callout)
             .foregroundStyle(SharedStyle.Colors.Text.sub)
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
@@ -199,7 +199,7 @@ private extension RegistrationScreen {
             Text(viewModel.usesPicture
                 ? String(localized: "Registration.challenge.pow", defaultValue: "Skip the picture")
                 : String(localized: "Registration.challenge.picture", defaultValue: "Solve a picture instead"))
-                .font(SharedStyle.Fonts.body2)
+                .font(SharedStyle.Fonts.callout)
                 .foregroundStyle(SharedStyle.Colors.Elements.active)
         }
     }
@@ -223,7 +223,7 @@ private extension RegistrationScreen {
         switch field.type {
         case "fixed":
             Text(field.values.joined(separator: "\n"))
-                .font(SharedStyle.Fonts.body2)
+                .font(SharedStyle.Fonts.callout)
                 .foregroundStyle(SharedStyle.Colors.Text.sub)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
@@ -232,7 +232,7 @@ private extension RegistrationScreen {
             SharedInputView(header: header, info: info) {
                 Toggle(isOn: booleanBinding(field.variable)) {
                     Text(header)
-                        .font(SharedStyle.Fonts.body2)
+                        .font(SharedStyle.Fonts.callout)
                         .foregroundStyle(SharedStyle.Colors.Text.main)
                 }
                 .tint(SharedStyle.Colors.Elements.active)
@@ -256,7 +256,7 @@ private extension RegistrationScreen {
                     ForEach(field.options, id: \.value) { option in
                         Toggle(isOn: listValueBinding(option.value, variable: field.variable)) {
                             Text(option.label.isEmpty ? option.value : option.label)
-                                .font(SharedStyle.Fonts.body2)
+                                .font(SharedStyle.Fonts.callout)
                                 .foregroundStyle(SharedStyle.Colors.Text.main)
                         }
                         .tint(SharedStyle.Colors.Elements.active)
@@ -269,7 +269,7 @@ private extension RegistrationScreen {
             SharedInputView(header: header, info: info) {
                 TextEditor(text: multiValueBinding(field.variable))
                     .focused($focus, equals: field.variable)
-                    .font(SharedStyle.Fonts.body2)
+                    .font(SharedStyle.Fonts.callout)
                     .foregroundStyle(SharedStyle.Colors.Text.main)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
@@ -516,7 +516,7 @@ private struct CaptchaView: View {
                         .frame(width: 44, height: 44)
 
                     Text(.registrationCaptchaRefresh)
-                        .font(SharedStyle.Fonts.body2)
+                        .font(SharedStyle.Fonts.callout)
                 }
                 .foregroundStyle(SharedStyle.Colors.Elements.active)
             }

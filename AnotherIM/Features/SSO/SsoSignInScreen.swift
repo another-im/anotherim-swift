@@ -31,7 +31,7 @@ struct SsoSignInScreen: View {
 
     var body: some View {
         Form {
-            Section {
+            SharedSection {
                 Picker(String(localized: "SignIn.sso.broker", defaultValue: "Sign-in broker"), selection: otherBinding) {
                     Text(verbatim: host(of: login.defaultBrokerUrl)).tag(false)
                     Text(String(localized: "SignIn.sso.another", defaultValue: "Another broker…")).tag(true)
@@ -74,7 +74,7 @@ struct SsoSignInScreen: View {
                         .foregroundStyle(.red)
                 }
             }
-            .font(.subheadline)
+            .font(SharedStyle.Fonts.subheadline)
 
             Section {
                 if login.busy {

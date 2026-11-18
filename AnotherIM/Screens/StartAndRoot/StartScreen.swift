@@ -14,7 +14,7 @@ struct StartScreen: View {
                 .frame(width: min(logoSize, 160), height: min(logoSize, 160))
                 .accessibilityHidden(true)
             Text(verbatim: "another.im")
-                .font(.largeTitle.bold())
+                .font(SharedStyle.Fonts.largeTitle.bold())
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(.systemBackground).ignoresSafeArea())

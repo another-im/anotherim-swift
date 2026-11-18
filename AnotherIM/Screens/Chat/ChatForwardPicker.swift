@@ -179,7 +179,7 @@ struct ChatForwardPicker: View {
             Text(query.isEmpty
                 ? String(localized: "Chat.forward.none", defaultValue: "No other chats yet.")
                 : String(localized: "Chat.forward.noMatch", defaultValue: "Nothing matches."))
-                .font(SharedStyle.Fonts.body3)
+                .font(SharedStyle.Fonts.subheadline)
                 .foregroundStyle(SharedStyle.Colors.Text.sub)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
@@ -196,7 +196,7 @@ struct ChatForwardPicker: View {
     @ViewBuilder
     private func section(_ title: String, _ rows: [ForwardTarget]) -> some View {
         if !rows.isEmpty {
-            Section {
+            SharedSection {
                 ForEach(rows) { row in
                     ForwardTargetRow(
                         target: row,
@@ -218,7 +218,7 @@ struct ChatForwardPicker: View {
                 }
             } header: {
                 Text(title)
-                    .font(SharedStyle.Fonts.body3semibold)
+                    .font(SharedStyle.Fonts.subheadline.weight(.semibold))
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
             }
         }
@@ -230,7 +230,7 @@ struct ChatForwardPicker: View {
         return VStack(spacing: SharedStyle.Spacing.halfBig) {
             if targets.count > 1 {
                 TextField(String(localized: "Chat.forward.comment", defaultValue: "Add a comment"), text: $comment)
-                    .font(SharedStyle.Fonts.body2)
+                    .font(SharedStyle.Fonts.callout)
                     .submitLabel(.send)
                     .onSubmit { send(targets) }
                     .padding(.horizontal, SharedStyle.Spacing.default)
@@ -241,7 +241,7 @@ struct ChatForwardPicker: View {
                 send(targets)
             } label: {
                 Text(Self.actionTitle(targets))
-                    .font(SharedStyle.Fonts.body2semibold)
+                    .font(SharedStyle.Fonts.callout.weight(.semibold))
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
             .buttonStyle(.borderedProminent)
@@ -298,24 +298,24 @@ private struct ForwardTargetRow: View {
                 avatar
                 VStack(alignment: .leading, spacing: 1) {
                     Text(target.name)
-                        .font(SharedStyle.Fonts.body2semibold)
+                        .font(SharedStyle.Fonts.callout.weight(.semibold))
                         .foregroundStyle(SharedStyle.Colors.Text.main)
                         .lineLimit(1)
                     if inTheClear {
                         Label(String(localized: "Chat.forward.notEncrypted", defaultValue: "Not encrypted"), systemImage: "lock.open")
-                            .font(SharedStyle.Fonts.body4)
+                            .font(SharedStyle.Fonts.caption)
                             .foregroundStyle(SharedStyle.Colors.Status.orange)
                             .lineLimit(1)
                     } else {
                         Text(subtitle)
-                            .font(SharedStyle.Fonts.body4)
+                            .font(SharedStyle.Fonts.caption)
                             .foregroundStyle(SharedStyle.Colors.Text.sub)
                             .lineLimit(1)
                     }
                 }
                 Spacer(minLength: 0)
                 Image(systemName: isPicked ? "checkmark.circle.fill" : "circle")
-                    .font(SharedStyle.Fonts.icon)
+                    .font(SharedStyle.Fonts.glyph)
                     .foregroundStyle(isPicked ? SharedStyle.Colors.Elements.active : SharedStyle.Colors.Elements.inactive)
                     .accessibilityHidden(true)
             }

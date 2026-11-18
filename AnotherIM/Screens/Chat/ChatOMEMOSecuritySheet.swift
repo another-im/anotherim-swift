@@ -130,17 +130,17 @@ struct OMEMOKeysScreen: View {
             let state = model.chatState
             HStack(alignment: .top, spacing: SharedStyle.Spacing.default) {
                 Image(systemName: state?.enabled == false ? "lock.open.fill" : "lock.fill")
-                    .font(SharedStyle.Fonts.icon)
+                    .font(SharedStyle.Fonts.glyph)
                     .foregroundStyle(state?.enabled == false ? SharedStyle.Colors.Status.orange : SharedStyle.Colors.Status.green)
                     .frame(width: 24)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(OMEMOChatWords.title(state))
-                        .font(SharedStyle.Fonts.body2semibold)
+                        .font(SharedStyle.Fonts.callout.weight(.semibold))
                         .foregroundStyle(SharedStyle.Colors.Text.main)
                     let reason = OMEMOChatWords.reason(state, name: name)
                     if !reason.isEmpty {
                         Text(reason)
-                            .font(SharedStyle.Fonts.body3)
+                            .font(SharedStyle.Fonts.subheadline)
                             .foregroundStyle(SharedStyle.Colors.Text.sub)
                     }
                 }
@@ -151,7 +151,7 @@ struct OMEMOKeysScreen: View {
     }
 
     private var keysSection: some View {
-        Section {
+        SharedSection {
             SharedOMEMOTrustList(model: model) { message in
                 router.showStatusToast(.warning(title: message))
             }
@@ -161,7 +161,7 @@ struct OMEMOKeysScreen: View {
                 Spacer()
                 Button(action: showVerify) {
                     Image(systemName: "qrcode.viewfinder")
-                        .font(SharedStyle.Fonts.icon)
+                        .font(SharedStyle.Fonts.glyph)
                 }
                 .buttonStyle(.borderless)
                 .accessibilityLabel(String(localized: "Omemo.keys.verifyQR", defaultValue: "Verify keys with a QR code"))
@@ -179,7 +179,7 @@ struct OMEMOKeysScreen: View {
     @ViewBuilder private var ownSection: some View {
         let waiting = own.devices.filter { $0.active && $0.trust == .undecided }
         if !waiting.isEmpty {
-            Section(String(localized: "Omemo.keys.yourDevices", defaultValue: "Your devices")) {
+            SharedSection(String(localized: "Omemo.keys.yourDevices", defaultValue: "Your devices")) {
                 ForEach(waiting) { device in
                     SharedOMEMOKeyRow(
                         device: device,

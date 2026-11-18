@@ -174,7 +174,7 @@ private extension SessionsScreen {
     @ViewBuilder
     func sections(_ list: OwnSessionList) -> some View {
         if !list.online.isEmpty {
-            Section {
+            SharedSection {
                 ForEach(list.online) { row($0) }
             } header: {
                 Text(String(localized: "Sessions.online", defaultValue: "Online now"))
@@ -188,7 +188,7 @@ private extension SessionsScreen {
             }
         }
         if !list.signedIn.isEmpty {
-            Section {
+            SharedSection {
                 ForEach(list.signedIn) { row($0) }
             } header: {
                 Text(String(localized: "Sessions.signedIn", defaultValue: "Signed in, not connected"))
@@ -205,21 +205,21 @@ private extension SessionsScreen {
     func row(_ session: OwnSession) -> some View {
         HStack(alignment: .center, spacing: SharedStyle.Spacing.default) {
             Image(systemName: Self.glyph(session.form))
-                .font(SharedStyle.Fonts.head2semibold)
+                .font(SharedStyle.Fonts.title3.weight(.semibold))
                 .foregroundStyle(session.here ? SharedStyle.Colors.Elements.active : SharedStyle.Colors.Text.sub)
                 .frame(width: 28)
 
             VStack(alignment: .leading, spacing: 2) {
                 (Text(session.name).foregroundStyle(SharedStyle.Colors.Text.main)
                     + Text(session.device.isEmpty ? "" : " · \(session.device)").foregroundStyle(SharedStyle.Colors.Text.sub))
-                    .font(SharedStyle.Fonts.body2)
+                    .font(SharedStyle.Fonts.callout)
                 Text(Self.status(session, now: .now))
-                    .font(SharedStyle.Fonts.body3)
+                    .font(SharedStyle.Fonts.subheadline)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
                 let details = Self.details(session)
                 if !details.isEmpty {
                     Text(details)
-                        .font(SharedStyle.Fonts.body4)
+                        .font(SharedStyle.Fonts.caption)
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -229,7 +229,7 @@ private extension SessionsScreen {
 
             if session.here {
                 Text(String(localized: "Sessions.thisDevice", defaultValue: "this device"))
-                    .font(SharedStyle.Fonts.body3)
+                    .font(SharedStyle.Fonts.subheadline)
                     .foregroundStyle(SharedStyle.Colors.Elements.active)
             }
         }

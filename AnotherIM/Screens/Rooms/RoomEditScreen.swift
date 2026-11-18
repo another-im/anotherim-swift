@@ -30,7 +30,7 @@ struct DataFormFieldsView: View {
             switch field.type {
             case "fixed":
                 Text(field.values.joined(separator: "\n"))
-                    .font(SharedStyle.Fonts.body3)
+                    .font(SharedStyle.Fonts.subheadline)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
 
             case "boolean":
@@ -84,7 +84,7 @@ struct DataFormFieldsView: View {
             }
             if !field.description.isEmpty {
                 Text(field.description)
-                    .font(SharedStyle.Fonts.body4)
+                    .font(SharedStyle.Fonts.caption)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
             }
         }
@@ -133,7 +133,7 @@ struct RoomEditScreen: View {
                 ForEach(RoomConfigLayout.Group.allCases, id: \.self) { group in
                     let rows = layout.common.filter { $0.spec.group == group }
                     if !rows.isEmpty {
-                        Section {
+                        SharedSection {
                             ForEach(rows) { row(for: $0, in: form) }
                         } header: {
                             Text(title(of: group))
@@ -155,7 +155,7 @@ struct RoomEditScreen: View {
                                 Text(String(localized: "Rooms.settings.more", defaultValue: "More settings"))
                                 if !showsAll {
                                     Text(String(localized: "Rooms.settings.more.caption", defaultValue: "Everything else this server lets you set"))
-                                        .font(SharedStyle.Fonts.body4)
+                                        .font(SharedStyle.Fonts.caption)
                                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                                 }
                             }
@@ -223,7 +223,7 @@ struct RoomEditScreen: View {
                     Text(common.spec.title)
                     if let subtitle = common.spec.subtitle {
                         Text(subtitle)
-                            .font(SharedStyle.Fonts.body4)
+                            .font(SharedStyle.Fonts.caption)
                             .foregroundStyle(SharedStyle.Colors.Text.sub)
                     }
                 }
@@ -236,7 +236,7 @@ struct RoomEditScreen: View {
         case .text:
             VStack(alignment: .leading, spacing: 2) {
                 Text(common.spec.title)
-                    .font(SharedStyle.Fonts.body4)
+                    .font(SharedStyle.Fonts.caption)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
                 TextField(common.spec.title, text: binding(variable), axis: .vertical)
                     .lineLimit(1...4)

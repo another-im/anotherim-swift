@@ -46,7 +46,7 @@ struct ChatListFolderBar: View {
                         .foregroundStyle(isActive ? AnyShapeStyle(.white.opacity(0.8)) : AnyShapeStyle(.secondary))
                 }
             }
-            .font(.subheadline.weight(.medium))
+            .font(SharedStyle.Fonts.subheadline.weight(.medium))
             .foregroundStyle(isActive ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
             .padding(.horizontal, 14)
             .padding(.vertical, 7)
@@ -89,16 +89,16 @@ struct ChatListMessageHitRow: View {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 6) {
                         Text(chatName)
-                            .font(SharedStyle.Fonts.title2semibold)
+                            .font(SharedStyle.Fonts.callout.weight(.semibold))
                             .foregroundStyle(SharedStyle.Colors.Text.main)
                             .lineLimit(1)
                         Spacer()
                         Text(dateFromMicroseconds(hit.message.timestamp).chatListDateString())
-                            .font(SharedStyle.Fonts.body4)
+                            .font(SharedStyle.Fonts.caption)
                             .foregroundStyle(SharedStyle.Colors.Text.sub)
                     }
                     Text(ChatListMessageHitRow.highlighted(preview, query: query))
-                        .font(SharedStyle.Fonts.body2)
+                        .font(SharedStyle.Fonts.callout)
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                         .lineLimit(2)
                         .frame(maxWidth: .infinity, alignment: .leading)

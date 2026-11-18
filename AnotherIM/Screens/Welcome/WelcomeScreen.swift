@@ -38,13 +38,13 @@ struct WelcomeScreen: View {
                     Spacer(minLength: 24)
 
                     Text(verbatim: "another.im")
-                        .font(.largeTitle.bold())
+                        .font(SharedStyle.Fonts.largeTitle.bold())
                         .accessibilityAddTraits(.isHeader)
                     VStack(spacing: 0) {
                         Text(String(localized: "Welcome.slogan.first", defaultValue: "Nobody runs this network."))
                         Text(String(localized: "Welcome.slogan.second", defaultValue: "Everybody does."))
                     }
-                    .font(.body)
+                    .font(SharedStyle.Fonts.body)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .accessibilityElement(children: .combine)
@@ -75,7 +75,7 @@ struct WelcomeScreen: View {
                     }
                 } label: {
                     Image(systemName: "gear")
-                        .font(.title2)
+                        .font(SharedStyle.Fonts.title2)
                         .padding(10)
                         .contentShape(Rectangle())
                 }
@@ -136,7 +136,7 @@ struct WelcomeScreen: View {
             Text(verbatim: "another.im \(Self.version)")
                 .foregroundStyle(.tertiary)
         }
-        .font(.footnote)
+        .font(SharedStyle.Fonts.footnote)
         .multilineTextAlignment(.center)
         .padding(.top, 20)
         .padding(.bottom, 12)
@@ -159,10 +159,10 @@ struct WelcomeScreen: View {
         if availability == .allDisabled {
             VStack(spacing: 10) {
                 Text(.accountsDisabledTitle)
-                    .font(.headline)
+                    .font(SharedStyle.Fonts.headline)
                     .multilineTextAlignment(.center)
                 Text(.accountsDisabledMessage)
-                    .font(.subheadline)
+                    .font(SharedStyle.Fonts.subheadline)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                 ForEach(env.accounts.filter { !$0.enabled }) { account in

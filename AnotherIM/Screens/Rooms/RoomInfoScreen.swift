@@ -180,12 +180,12 @@ private extension RoomInfoScreen {
                     avatarView
                         .padding(.bottom, SharedStyle.Spacing.small)
                     Text(room.title)
-                        .font(SharedStyle.Fonts.head2semibold)
+                        .font(SharedStyle.Fonts.title3.weight(.semibold))
                         .foregroundStyle(SharedStyle.Colors.Text.main)
                         .multilineTextAlignment(.center)
                         .lineLimit(3)
                     Text(room.subtitle)
-                        .font(SharedStyle.Fonts.body3)
+                        .font(SharedStyle.Fonts.subheadline)
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                         .multilineTextAlignment(.center)
                 }
@@ -264,7 +264,7 @@ private extension RoomInfoScreen {
                                 Image(systemName: "pencil")
                             }
                             .buttonStyle(.borderless)
-                            .font(SharedStyle.Fonts.icon)
+                            .font(SharedStyle.Fonts.glyph)
                             .foregroundStyle(SharedStyle.Colors.Elements.active)
                             .accessibilityLabel(String(localized: "Rooms.people.changeTopic", defaultValue: "Change topic…"))
                         }
@@ -298,7 +298,7 @@ private extension RoomInfoScreen {
                         .accessibilityLabel(String(localized: "ContactInfo.qr.show", defaultValue: "Show QR code"))
                     }
                     .buttonStyle(.borderless)
-                    .font(SharedStyle.Fonts.icon)
+                    .font(SharedStyle.Fonts.glyph)
                     .foregroundStyle(SharedStyle.Colors.Elements.active)
                 }
             )
@@ -320,7 +320,7 @@ private extension RoomInfoScreen {
     var youSection: some View {
         let me = room.state.me
         if !me.nick.isEmpty {
-            Section {
+            SharedSection {
                 Button(action: editNick) {
                     HStack(spacing: SharedStyle.Spacing.default) {
                         if let row = ownRow {
@@ -334,7 +334,7 @@ private extension RoomInfoScreen {
                         )
                         .frame(maxWidth: .infinity, alignment: .leading)
                         Image(systemName: "pencil")
-                            .font(SharedStyle.Fonts.icon)
+                            .font(SharedStyle.Fonts.glyph)
                             .foregroundStyle(SharedStyle.Colors.Elements.active)
                             .accessibilityLabel(String(localized: "Rooms.people.changeNick", defaultValue: "Change my nickname…"))
                     }
@@ -351,7 +351,7 @@ private extension RoomInfoScreen {
             } footer: {
                 if me.role.lowercased() == "visitor" {
                     Text(String(localized: "Rooms.people.you.visitor", defaultValue: "Visitors cannot speak here."))
-                        .font(SharedStyle.Fonts.body3)
+                        .font(SharedStyle.Fonts.subheadline)
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                 }
             }
@@ -361,7 +361,7 @@ private extension RoomInfoScreen {
     /// The first few members, as the members page draws them, and the way to all of them.
     var membersSection: some View {
         let rows = room.memberRows
-        return Section {
+        return SharedSection {
             ForEach(rows.prefix(5)) { row in
                 Button {
                     router.showMemberCard(row, room: room, in: modal, onMention: onMention)
@@ -425,7 +425,7 @@ private extension RoomInfoScreen {
 
     /// The owner's settings (muc-details.ts `#settingsRow`), the ban list and the followers.
     var managementSection: some View {
-        Section {
+        SharedSection {
             if room.abilities.canConfigure {
                 InfoLinkRow(
                     systemImage: "gearshape",
@@ -450,7 +450,7 @@ private extension RoomInfoScreen {
     }
 
     var dangerSection: some View {
-        Section {
+        SharedSection {
             InfoLinkRow.destructive(String(localized: "Rooms.leave", defaultValue: "Leave group"), systemImage: "rectangle.portrait.and.arrow.right") {
                 showsLeave = true
             }
@@ -465,7 +465,7 @@ private extension RoomInfoScreen {
         } footer: {
             if RoomOwnership.isLastOwner(room.owner.rawValue, members: room.state.members) {
                 Text(String(localized: "Rooms.leave.lastOwner", defaultValue: "You are the group's only owner: name another owner first, or nobody will be able to manage it."))
-                    .font(SharedStyle.Fonts.body3)
+                    .font(SharedStyle.Fonts.subheadline)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
             }
         }

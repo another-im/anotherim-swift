@@ -360,7 +360,7 @@ private extension ChatsListScreen {
             }
         } label: {
             Image(systemName: "square.and.pencil")
-                .font(SharedStyle.Fonts.icon)
+                .font(SharedStyle.Fonts.glyph)
                 .symbolRenderingMode(.hierarchical)
                 .foregroundStyle(SharedStyle.Colors.Elements.active)
                 .frame(width: SharedStyle.TopBar.actionsHeight, height: SharedStyle.TopBar.actionsHeight)

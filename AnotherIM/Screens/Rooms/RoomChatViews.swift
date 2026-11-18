@@ -18,7 +18,7 @@ struct RoomBannerView: View {
 
     var body: some View {
         content
-            .font(SharedStyle.Fonts.body3)
+            .font(SharedStyle.Fonts.subheadline)
             .padding(.horizontal, SharedStyle.Padding.default)
             .padding(.vertical, SharedStyle.Padding.small)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -143,7 +143,7 @@ struct RoomComposerGate: View {
 
     private var why: some View {
         Text(gate.why)
-            .font(SharedStyle.Fonts.body3)
+            .font(SharedStyle.Fonts.subheadline)
             .foregroundStyle(SharedStyle.Colors.Text.sub)
             .frame(maxWidth: .infinity, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
@@ -206,13 +206,13 @@ struct MentionSuggestionsView: View {
                             .fill(colorOf(candidate.nick) ?? SharedStyle.Colors.Elements.inactive)
                             .frame(width: 8, height: 8)
                         Text(candidate.nick)
-                            .font(SharedStyle.Fonts.body2)
+                            .font(SharedStyle.Fonts.callout)
                             .foregroundStyle(candidate.isPresent ? SharedStyle.Colors.Text.main : SharedStyle.Colors.Text.sub)
                             .lineLimit(1)
                         Spacer(minLength: 0)
                         if let badge = RoomRankBadge.title(candidate.rank) {
                             Text(badge)
-                                .font(SharedStyle.Fonts.sub1)
+                                .font(SharedStyle.Fonts.caption2)
                                 .foregroundStyle(SharedStyle.Colors.Text.sub)
                         }
                     }
@@ -229,15 +229,15 @@ struct MentionSuggestionsView: View {
                 } label: {
                     HStack(spacing: SharedStyle.Spacing.halfBig) {
                         Image(systemName: "person.3.fill")
-                            .font(SharedStyle.Fonts.sub1)
+                            .font(SharedStyle.Fonts.caption2)
                             .foregroundStyle(SharedStyle.Colors.Elements.active)
                         Text(Self.everyoneLabel)
-                            .font(SharedStyle.Fonts.body2)
+                            .font(SharedStyle.Fonts.callout)
                             .foregroundStyle(SharedStyle.Colors.Text.main)
                             .lineLimit(1)
                         Spacer(minLength: 0)
                         Text("@\(RoomMentions.everyoneToken)")
-                            .font(SharedStyle.Fonts.sub1)
+                            .font(SharedStyle.Fonts.caption2)
                             .foregroundStyle(SharedStyle.Colors.Text.sub)
                     }
                     .padding(.horizontal, SharedStyle.Padding.medium)
@@ -274,13 +274,13 @@ struct RoomInviteCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: SharedStyle.Spacing.halfBig) {
             Label(String(localized: "Rooms.invite.title", defaultValue: "Group invitation"), systemImage: "person.3")
-                .font(SharedStyle.Fonts.body3semibold)
+                .font(SharedStyle.Fonts.subheadline.weight(.semibold))
             Text(invite.room)
-                .font(SharedStyle.Fonts.body2)
+                .font(SharedStyle.Fonts.callout)
                 .lineLimit(2)
             if !invite.reason.isEmpty {
                 Text(invite.reason)
-                    .font(SharedStyle.Fonts.body3)
+                    .font(SharedStyle.Fonts.subheadline)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
             }
             switch invite.state {
@@ -297,12 +297,12 @@ struct RoomInviteCard: View {
 
             case .joined:
                 Text(String(localized: "Rooms.invite.joined", defaultValue: "Joined"))
-                    .font(SharedStyle.Fonts.body4)
+                    .font(SharedStyle.Fonts.caption)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
 
             case .declined:
                 Text(String(localized: "Rooms.invite.declined", defaultValue: "Declined"))
-                    .font(SharedStyle.Fonts.body4)
+                    .font(SharedStyle.Fonts.caption)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
             }
         }
@@ -325,10 +325,10 @@ struct RoomCallInviteCard: View {
                     : String(localized: "Rooms.callInvite.audio", defaultValue: "Group call"),
                 systemImage: invite.video ? "video.fill" : "phone.fill"
             )
-            .font(SharedStyle.Fonts.body3semibold)
+            .font(SharedStyle.Fonts.subheadline.weight(.semibold))
             if invite.active {
                 Text(String(localized: "Rooms.callInvite.inCall", defaultValue: "You are in this call"))
-                    .font(SharedStyle.Fonts.body4)
+                    .font(SharedStyle.Fonts.caption)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
             } else if invite.isJoinable {
                 HStack {
@@ -343,7 +343,7 @@ struct RoomCallInviteCard: View {
                 Text(invite.state == .declined
                     ? String(localized: "Rooms.invite.declined", defaultValue: "Declined")
                     : String(localized: "Rooms.callInvite.ended", defaultValue: "The call has ended"))
-                    .font(SharedStyle.Fonts.body4)
+                    .font(SharedStyle.Fonts.caption)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
             }
         }

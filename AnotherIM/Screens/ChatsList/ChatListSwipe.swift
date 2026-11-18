@@ -170,9 +170,9 @@ struct ChatListSwipeRow<Content: View>: View {
     private func button(_ action: ChatListSwipeAction, edge: ChatListSwipe.Edge, armed: Bool) -> some View {
         let label = VStack(spacing: 4) {
             Image(systemName: action.systemImage)
-                .font(SharedStyle.Fonts.body2)
+                .font(SharedStyle.Fonts.callout)
             Text(action.title)
-                .font(SharedStyle.Fonts.sub1)
+                .font(SharedStyle.Fonts.caption2)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
         }

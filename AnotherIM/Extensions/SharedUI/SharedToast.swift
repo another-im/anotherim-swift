@@ -85,11 +85,11 @@ struct SharedToast: View {
         HStack(spacing: SharedStyle.Spacing.default) {
             Image(systemName: type.iconName)
                 .foregroundStyle(type.iconColor)
-                .font(SharedStyle.Fonts.head2semibold)
+                .font(SharedStyle.Fonts.title3.weight(.semibold))
 
             Text(type.title)
                 .foregroundStyle(type.textColor)
-                .font(SharedStyle.Fonts.body2)
+                .font(SharedStyle.Fonts.callout)
 
             Spacer()
         }

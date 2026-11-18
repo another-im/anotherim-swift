@@ -28,7 +28,7 @@ struct AddContactScreen: View {
             VStack(spacing: 32) {
                 // Explanation text
                 Text(String(localized: .contactsAddExplanation))
-                    .font(SharedStyle.Fonts.body3)
+                    .font(SharedStyle.Fonts.subheadline)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
                     .multilineTextAlignment(.center)
                     .padding(.top, SharedStyle.Padding.default)
@@ -88,7 +88,7 @@ struct AddContactScreen: View {
                                 localized: "Contacts.Add.suggestedName",
                                 defaultValue: "Use the name the link gives: \(viewModel.suggestedName)"
                             ))
-                            .font(SharedStyle.Fonts.body4)
+                            .font(SharedStyle.Fonts.caption)
                             .multilineTextAlignment(.leading)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         }

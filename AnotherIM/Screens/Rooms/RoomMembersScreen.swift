@@ -54,7 +54,7 @@ struct RoomMembersScreen: View {
                 voiceRequestsSection
             }
             ForEach(sections, id: \.section) { group in
-                Section {
+                SharedSection {
                     ForEach(group.rows) { row in
                         memberRow(row, isIgnored: group.section == .ignored)
                     }
@@ -64,7 +64,7 @@ struct RoomMembersScreen: View {
             }
             if sections.isEmpty {
                 Text(RoomPeople.emptyText(room.state, filtering: !query.isEmpty))
-                    .font(SharedStyle.Fonts.body3)
+                    .font(SharedStyle.Fonts.subheadline)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
                     .listRowBackground(Color.clear)
             }
@@ -122,11 +122,11 @@ struct RoomMembersScreen: View {
     }
 
     private var voiceRequestsSection: some View {
-        Section {
+        SharedSection {
             ForEach(room.state.voiceRequests) { request in
                 HStack {
                     Text(request.nick)
-                        .font(SharedStyle.Fonts.body2semibold)
+                        .font(SharedStyle.Fonts.callout.weight(.semibold))
                         .lineLimit(1)
                     Spacer()
                     Button(String(localized: "Rooms.voice.allow", defaultValue: "Allow")) {
@@ -221,7 +221,7 @@ private struct RoomMemberListRow: View {
                     RoomMemberMenuContent(items: items, onSelect: onSelect)
                 } label: {
                     Image(systemName: "ellipsis")
-                        .font(SharedStyle.Fonts.body2)
+                        .font(SharedStyle.Fonts.callout)
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                         .frame(width: 32, height: 32)
                         .contentShape(Rectangle())
@@ -254,11 +254,11 @@ struct RoomBanListScreen: View {
             if let list = room.state.outcasts {
                 if list.isEmpty {
                     Text(String(localized: "Rooms.banned.none", defaultValue: "Nobody is banned."))
-                        .font(SharedStyle.Fonts.body3)
+                        .font(SharedStyle.Fonts.subheadline)
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                         .listRowBackground(Color.clear)
                 } else {
-                    Section {
+                    SharedSection {
                         ForEach(list) { item in
                             banRow(item)
                         }
@@ -302,12 +302,12 @@ struct RoomBanListScreen: View {
             }
             VStack(alignment: .leading, spacing: 1) {
                 Text(item.jid)
-                    .font(SharedStyle.Fonts.body2semibold)
+                    .font(SharedStyle.Fonts.callout.weight(.semibold))
                     .foregroundStyle(SharedStyle.Colors.Text.main)
                     .lineLimit(1)
                 if !item.reason.isEmpty {
                     Text("“\(item.reason)”")
-                        .font(SharedStyle.Fonts.body3)
+                        .font(SharedStyle.Fonts.subheadline)
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                         .lineLimit(2)
                 }
@@ -338,10 +338,10 @@ struct RoomSubscribersScreen: View {
                         }
                         VStack(alignment: .leading, spacing: 1) {
                             Text(subscriber.nick.isEmpty ? subscriber.jid : subscriber.nick)
-                                .font(SharedStyle.Fonts.body2semibold)
+                                .font(SharedStyle.Fonts.callout.weight(.semibold))
                                 .lineLimit(1)
                             Text(subscriber.jid)
-                                .font(SharedStyle.Fonts.body3)
+                                .font(SharedStyle.Fonts.subheadline)
                                 .foregroundStyle(SharedStyle.Colors.Text.sub)
                                 .lineLimit(1)
                         }

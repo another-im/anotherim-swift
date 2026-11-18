@@ -52,15 +52,15 @@ struct RoomEncryptionScreen: View {
             HStack(alignment: .top, spacing: SharedStyle.Spacing.default) {
                 let on = status?.enabled ?? true
                 Image(systemName: on ? "lock.fill" : "lock.open.fill")
-                    .font(SharedStyle.Fonts.icon)
+                    .font(SharedStyle.Fonts.glyph)
                     .foregroundStyle(on ? SharedStyle.Colors.Status.green : SharedStyle.Colors.Status.orange)
                     .frame(width: 24)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(Self.title(status))
-                        .font(SharedStyle.Fonts.body2semibold)
+                        .font(SharedStyle.Fonts.callout.weight(.semibold))
                         .foregroundStyle(SharedStyle.Colors.Text.main)
                     Text(RoomPresentation.encryptionSummary(status))
-                        .font(SharedStyle.Fonts.body3)
+                        .font(SharedStyle.Fonts.subheadline)
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                 }
             }
@@ -81,13 +81,13 @@ struct RoomEncryptionScreen: View {
     /// Who the last message could not be encrypted to, and whether it went to the rest.
     @ViewBuilder private var unreachableSection: some View {
         if let status, !status.unreachable.isEmpty {
-            Section {
+            SharedSection {
                 ForEach(status.unreachable, id: \.jid) { member in
                     VStack(alignment: .leading, spacing: 2) {
                         Text(room.displayName(ofJID: member.jid))
-                            .font(SharedStyle.Fonts.body2semibold)
+                            .font(SharedStyle.Fonts.callout.weight(.semibold))
                         Text(RoomPresentation.unreachableText(member.reason))
-                            .font(SharedStyle.Fonts.body4)
+                            .font(SharedStyle.Fonts.caption)
                             .foregroundStyle(SharedStyle.Colors.Text.sub)
                     }
                 }
@@ -106,15 +106,15 @@ struct RoomEncryptionScreen: View {
     /// "Members' devices": the hint, then a section per member.
     @ViewBuilder private var membersSection: some View {
         if let status, status.eligible {
-            Section {
+            SharedSection {
                 if status.attention > 0 {
                     Text(String(localized: "Rooms.omemo.attention", defaultValue: "Need attention: \(status.attention)"))
-                        .font(SharedStyle.Fonts.body3)
+                        .font(SharedStyle.Fonts.subheadline)
                         .foregroundStyle(SharedStyle.Colors.Status.orange)
                 }
                 if status.members.isEmpty {
                     Text(String(localized: "Rooms.omemo.noMembers", defaultValue: "No other members are known yet."))
-                        .font(SharedStyle.Fonts.body3)
+                        .font(SharedStyle.Fonts.subheadline)
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                 }
             } header: {
@@ -200,14 +200,14 @@ private struct RoomMemberKeysSection: View {
     }
 
     var body: some View {
-        Section {
+        SharedSection {
             VStack(alignment: .leading, spacing: 2) {
                 Text(String(localized: "Rooms.omemo.keyCounts", defaultValue: "Keys: \(member.keys), trusted: \(member.trusted)"))
-                    .font(SharedStyle.Fonts.body4)
+                    .font(SharedStyle.Fonts.caption)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
                 if member.attention {
                     Text(Self.attention(member))
-                        .font(SharedStyle.Fonts.body4)
+                        .font(SharedStyle.Fonts.caption)
                         .foregroundStyle(SharedStyle.Colors.Status.orange)
                 }
             }
@@ -224,7 +224,7 @@ private struct RoomMemberKeysSection: View {
                     onVerify(model)
                 } label: {
                     Image(systemName: "qrcode.viewfinder")
-                        .font(SharedStyle.Fonts.icon)
+                        .font(SharedStyle.Fonts.glyph)
                 }
                 .buttonStyle(.borderless)
                 .accessibilityLabel(String(localized: "Omemo.keys.verifyQR", defaultValue: "Verify keys with a QR code"))

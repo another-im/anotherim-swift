@@ -81,14 +81,14 @@ struct ChatListRow: View {
                 HStack(alignment: .firstTextBaseline, spacing: SharedStyle.Spacing.medium) {
                     if entry.isRoom {
                         Image(systemName: "person.2.fill")
-                            .font(SharedStyle.Fonts.sub1)
+                            .font(SharedStyle.Fonts.caption2)
                             .foregroundStyle(subColor)
                             .accessibilityLabel(String(localized: "ChatsList.group", defaultValue: "Group"))
                     }
 
                     Text(displayName)
                         .foregroundStyle(nameColor)
-                        .font(SharedStyle.Fonts.title2semibold)
+                        .font(SharedStyle.Fonts.rowTitle)
                         .italic(entry.isRoom && entry.roomState == "joining")
                         .lineLimit(1)
 
@@ -98,7 +98,7 @@ struct ChatListRow: View {
 
                     if let date = entry.lastActivityDate {
                         Text(date.chatListDateString())
-                            .font(SharedStyle.Fonts.body4)
+                            .font(SharedStyle.Fonts.rowDate)
                             .foregroundStyle(isOpenInPane ? subColor : hasUnread && !isMuted ? SharedStyle.Colors.Elements.active : SharedStyle.Colors.Text.sub)
                     }
                 }
@@ -107,7 +107,7 @@ struct ChatListRow: View {
                     HStack(spacing: SharedStyle.Spacing.medium) {
                         Text(String(localized: "Rooms.invite.title", defaultValue: "Group invitation"))
                             .foregroundStyle(SharedStyle.Colors.Elements.active)
-                            .font(SharedStyle.Fonts.body3)
+                            .font(SharedStyle.Fonts.rowPreview)
                             .lineLimit(1)
                         Spacer()
                         Button(String(localized: "Rooms.invite.accept", defaultValue: "Join"), action: onAcceptInvite)
@@ -150,21 +150,21 @@ struct ChatListRow: View {
         HStack(spacing: SharedStyle.Spacing.small) {
             if isBlocked {
                 Image(systemName: "hand.raised.fill")
-                    .font(SharedStyle.Fonts.body4)
+                    .font(SharedStyle.Fonts.rowDate)
                     .foregroundStyle(subColor)
                     .accessibilityLabel(String(localized: "Chat.status.blocked"))
             }
 
             if isMuted {
                 Image(systemName: "bell.slash.fill")
-                    .font(SharedStyle.Fonts.body4)
+                    .font(SharedStyle.Fonts.rowDate)
                     .foregroundStyle(subColor)
                     .accessibilityLabel(String(localized: "ChatsList.muted", defaultValue: "Muted"))
             }
 
             if entry.unreadMentions > 0 {
                 Text("@")
-                    .font(.system(size: 11, weight: .bold))
+                    .font(SharedStyle.Fonts.badge)
                     .foregroundStyle(Color.white)
                     .frame(width: 20, height: 20)
                     .background(SharedStyle.Colors.Elements.activeFill, in: Circle())
@@ -184,7 +184,7 @@ struct ChatListRow: View {
                     .accessibilityLabel(String(localized: "ChatsList.markedUnread", defaultValue: "Marked as unread"))
             } else if entry.pinned > 0 {
                 Image(systemName: "pin.fill")
-                    .font(SharedStyle.Fonts.body4)
+                    .font(SharedStyle.Fonts.rowDate)
                     .rotationEffect(.degrees(45))
                     .foregroundStyle(subColor)
                     .accessibilityLabel(String(localized: "ChatsList.pinned", defaultValue: "Pinned"))
@@ -201,7 +201,7 @@ struct ChatListRow: View {
             encryptionStatusView
             previewWords
                 .foregroundStyle(subColor)
-                .font(SharedStyle.Fonts.body3)
+                .font(SharedStyle.Fonts.rowPreview)
                 .lineLimit(SharedStyle.ChatList.previewLines, reservesSpace: false)
                 .accessibilityLabel(previewText)
         }
@@ -296,7 +296,7 @@ struct ChatListRow: View {
     @ViewBuilder private var encryptionStatusView: some View {
         if let last = entry.lastMessage, !last.retracted, last.call == nil, !last.isEncrypted {
             Image(systemName: "lock.open")
-                .font(SharedStyle.Fonts.body4)
+                .font(SharedStyle.Fonts.rowDate)
                 .foregroundStyle(isOpenInPane ? subColor : SharedStyle.Colors.Elements.inactive)
                 .accessibilityLabel(String(localized: .chatsListStatusEncryptionPlaintext))
         }
@@ -310,7 +310,7 @@ struct ChatListRow: View {
             Text(firstDraftLine)
                 .foregroundStyle(subColor)
         }
-        .font(SharedStyle.Fonts.body3)
+        .font(SharedStyle.Fonts.rowPreview)
         .lineLimit(SharedStyle.ChatList.previewLines)
     }
 

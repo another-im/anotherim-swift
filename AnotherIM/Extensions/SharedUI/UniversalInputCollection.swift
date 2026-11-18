@@ -46,7 +46,7 @@ extension UniversalInputCollection.TextField: View {
         TextField("", text: $text)
             .padding(.horizontal, SharedStyle.Input.padding)
             .focused(focus, equals: fieldType)
-            .font(SharedStyle.Fonts.body2)
+            .font(SharedStyle.Fonts.callout)
             .foregroundStyle(SharedStyle.Colors.Text.main)
             .autocorrectionDisabled(true)
             .autocapitalization(.none)
@@ -82,7 +82,7 @@ extension UniversalInputCollection.SecureField: View {
         }
         .padding(.horizontal, SharedStyle.Input.padding)
         .focused(focus, equals: fieldType)
-        .font(SharedStyle.Fonts.body2)
+        .font(SharedStyle.Fonts.callout)
         .foregroundStyle(SharedStyle.Colors.Text.main)
         .autocorrectionDisabled(true)
         .textInputAutocapitalization(.never)
@@ -128,7 +128,7 @@ extension UniversalInputCollection.DropDownMenu: View {
         ZStack {
             HStack {
                 Text(text)
-                    .font(SharedStyle.Fonts.body2)
+                    .font(SharedStyle.Fonts.callout)
                     .foregroundStyle(SharedStyle.Colors.Text.main)
                     .padding(.leading, SharedStyle.Input.padding)
                 Spacer()
@@ -185,7 +185,7 @@ private struct UniversalInputModifier<T: Hashable>: ViewModifier {
             ZStack {
                 HStack {
                     Text(isActive ? "" : prompt)
-                        .font(SharedStyle.Fonts.body2)
+                        .font(SharedStyle.Fonts.callout)
                         .foregroundStyle(SharedStyle.Colors.Text.placeholder)
                         .padding(SharedStyle.Input.padding)
                     Spacer()
@@ -220,7 +220,7 @@ private struct UniversalInputModifier<T: Hashable>: ViewModifier {
                         .foregroundStyle(SharedStyle.Colors.Status.red)
 
                     Text(error)
-                        .font(SharedStyle.Fonts.body3)
+                        .font(SharedStyle.Fonts.subheadline)
                         .foregroundStyle(SharedStyle.Colors.Status.red)
                 }
             }

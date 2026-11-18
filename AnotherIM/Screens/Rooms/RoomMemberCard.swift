@@ -69,7 +69,7 @@ struct RoomMemberCard: View {
                 }
             } else {
                 Text(String(localized: "Rooms.people.gone", defaultValue: "They are no longer in this group."))
-                    .font(SharedStyle.Fonts.body3)
+                    .font(SharedStyle.Fonts.subheadline)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
                     .listRowBackground(Color.clear)
             }
@@ -113,7 +113,7 @@ struct RoomMemberCard: View {
     /// Report…, or, where the room hides their address, why it is not offered.
     private func reportSection(_ report: ReportRequest) -> some View {
         let hidden = if case .hiddenAddress = report { true } else { false }
-        return Section {
+        return SharedSection {
             InfoLinkRow.destructive(String(localized: "Report.action", defaultValue: "Report…"), systemImage: "exclamationmark.bubble") {
                 reportRequest = report
             }
@@ -125,7 +125,7 @@ struct RoomMemberCard: View {
                     localized: "Report.hidden.footer",
                     defaultValue: "This group does not show you their address, so they can't be reported to your server. Ask the group's moderators."
                 ))
-                .font(SharedStyle.Fonts.body3)
+                .font(SharedStyle.Fonts.subheadline)
                 .foregroundStyle(SharedStyle.Colors.Text.sub)
             }
         }
@@ -150,20 +150,20 @@ struct RoomMemberCard: View {
                 .padding(.bottom, SharedStyle.Spacing.small)
             HStack(alignment: .firstTextBaseline, spacing: SharedStyle.Spacing.medium) {
                 Text(row.displayName)
-                    .font(SharedStyle.Fonts.head2semibold)
+                    .font(SharedStyle.Fonts.title3.weight(.semibold))
                     .foregroundStyle(authors.color(forNick: row.nick) ?? SharedStyle.Colors.Text.main)
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
                 if row.isSelf {
                     Text(String(localized: "Rooms.people.you", defaultValue: "(you)"))
-                        .font(SharedStyle.Fonts.body2)
+                        .font(SharedStyle.Fonts.callout)
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                 }
             }
             chips(row)
             if !row.jid.isEmpty {
                 Text(row.jid)
-                    .font(SharedStyle.Fonts.body3)
+                    .font(SharedStyle.Fonts.subheadline)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
                     .textSelection(.enabled)
                     .lineLimit(1)
@@ -172,7 +172,7 @@ struct RoomMemberCard: View {
             let status = row.status.trimmingCharacters(in: .whitespacesAndNewlines)
             if !status.isEmpty {
                 Text("“\(status)”")
-                    .font(SharedStyle.Fonts.body3)
+                    .font(SharedStyle.Fonts.subheadline)
                     .foregroundStyle(SharedStyle.Colors.Text.main)
                     .multilineTextAlignment(.center)
                     .lineLimit(3)

@@ -16,11 +16,11 @@ struct SharedOMEMOFingerprintView: View {
             // Four groups a line; two where a narrow column (the wide
             // window's info panel) or a large text size has no room for four.
             ViewThatFits(in: .horizontal) {
-                VStack(spacing: SharedStyle.Spacing.small) {
+                VStack(spacing: SharedStyle.Space.x4) {
                     fingerprintRow(0 ..< 4)
                     fingerprintRow(4 ..< 8)
                 }
-                VStack(alignment: .leading, spacing: SharedStyle.Spacing.small) {
+                VStack(alignment: .leading, spacing: SharedStyle.Space.x4) {
                     ForEach([0 ..< 2, 2 ..< 4, 4 ..< 6, 6 ..< 8], id: \.lowerBound) { range in
                         fingerprintRow(range)
                     }
@@ -39,7 +39,7 @@ struct SharedOMEMOFingerprintView: View {
     }
 
     private func fingerprintRow(_ range: Range<Int>) -> some View {
-        HStack(spacing: SharedStyle.Spacing.halfBig) {
+        HStack(spacing: SharedStyle.Space.x8) {
             ForEach(range, id: \.self) { index in
                 Text(groups[index])
                     .lineLimit(1)

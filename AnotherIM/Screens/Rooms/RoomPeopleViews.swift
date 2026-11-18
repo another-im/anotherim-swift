@@ -105,10 +105,10 @@ struct RoomMemberRowView: View {
     }
 
     var body: some View {
-        HStack(spacing: SharedStyle.Spacing.default) {
+        HStack(spacing: SharedStyle.Space.x12) {
             RoomMemberAvatar(avatars: avatars, row: row, letterKey: letterKey, owner: owner)
-            VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: SharedStyle.Spacing.medium) {
+            VStack(alignment: .leading, spacing: SharedStyle.Space.x2) {
+                HStack(spacing: SharedStyle.Space.x6) {
                     Text(row.displayName)
                         .font(SharedStyle.Fonts.callout.weight(.semibold))
                         .foregroundStyle(color.flatMap(Color.init(hexString:)) ?? SharedStyle.Colors.Text.main)
@@ -179,11 +179,11 @@ struct RoomSelfLine: View {
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: SharedStyle.Spacing.halfBig) {
+            HStack(spacing: SharedStyle.Space.x8) {
                 name.fixedSize()
                 chips
             }
-            VStack(alignment: .leading, spacing: SharedStyle.Spacing.small) {
+            VStack(alignment: .leading, spacing: SharedStyle.Space.x4) {
                 name
                 chips
             }
@@ -199,7 +199,7 @@ struct RoomSelfLine: View {
     }
 
     private var chips: some View {
-        HStack(spacing: SharedStyle.Spacing.medium) {
+        HStack(spacing: SharedStyle.Space.x6) {
             RoomChip(text: role)
             if let affiliation {
                 RoomChip(text: affiliation, tint: SharedStyle.Colors.Elements.active)
@@ -253,8 +253,7 @@ struct RoomChip: View {
             .fontWeight(.semibold)
             .foregroundStyle(tint)
             .lineLimit(1)
-            .padding(.horizontal, SharedStyle.Spacing.halfBig)
-            .padding(.vertical, 3)
+            .padding(SharedStyle.Label.pill)
             .background(SharedStyle.Colors.Elements.inactive.opacity(0.15), in: Capsule())
             .fixedSize()
     }

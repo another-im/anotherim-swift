@@ -244,18 +244,42 @@ enum SharedStyle {
         static let chatInputBottomPadding: CGFloat = 60
     }
 
-    enum Padding {
-        static let `default`: CGFloat = 16
-        static let medium: CGFloat = 12
-        static let small: CGFloat = 8
+    /// The one scale of distances: around a thing (padding) and between
+    /// things (spacing). A distance is one of these; a place that repeats
+    /// has a name of its own below (`Bubble`, `Composer`, `Label`).
+    enum Space {
+        static let x2: CGFloat = 2
+        static let x4: CGFloat = 4
+        static let x6: CGFloat = 6
+        static let x8: CGFloat = 8
+        static let x12: CGFloat = 12
+        static let x16: CGFloat = 16
+        static let x20: CGFloat = 20
+        static let x24: CGFloat = 24
+        static let x32: CGFloat = 32
+        static let x48: CGFloat = 48
     }
 
-    enum Spacing {
-        static let big: CGFloat = 16
-        static let `default`: CGFloat = 12
-        static let halfBig: CGFloat = 8
-        static let medium: CGFloat = 6
-        static let small: CGFloat = 4
+    /// A row of a form or a list in a card: room over and under its words.
+    /// The Mac's own rows are drawn for its small type and leave ours at
+    /// the card's edge; the iPhone's keep their height, so less is added.
+    enum Row {
+        static let vertical: CGFloat = isMac ? Space.x12 : Space.x8
+        /// Beside the words: the system's own row's on each platform, so
+        /// a row with these and a plain one start at one line.
+        static let side: CGFloat = isMac ? Space.x16 : Space.x20
+        static let insets = EdgeInsets(top: vertical, leading: side, bottom: vertical, trailing: side)
+    }
+
+    /// Words on a ground of their own: room over and under them, so they
+    /// never touch its edge.
+    enum Label {
+        /// A count or a mark in small type: a reaction, a tag's number, a time on a picture.
+        static let badge = EdgeInsets(top: Space.x2, leading: Space.x6, bottom: Space.x2, trailing: Space.x6)
+        /// A line in a pill: a day, a notice, a role.
+        static let pill = EdgeInsets(top: Space.x4, leading: Space.x8, bottom: Space.x4, trailing: Space.x8)
+        /// A pill that is pressed: a folder.
+        static let chip = EdgeInsets(top: Space.x8, leading: Space.x12, bottom: Space.x8, trailing: Space.x12)
     }
 
     enum CornerRadius {
@@ -293,7 +317,7 @@ extension SharedStyle {
     enum TopBar {
         static let height: CGFloat = 52
         /// The whole bar below the status bar: the row and the gap under it.
-        static let barHeight: CGFloat = height + Spacing.small
+        static let barHeight: CGFloat = height + Space.x4
         /// Over a sheet's bar, which has no status bar above it: the
         /// grabber's room, clear of the sheet's rounded top.
         static let sheetTopRoom: CGFloat = 12
@@ -326,29 +350,29 @@ extension SharedStyle {
         static let iconSize: CGFloat = isMac ? 18 : 20
         static let iconHeight: CGFloat = isMac ? 22 : 26
         /// Above and below an item's icon and title, and between the two.
-        static let itemPadding: CGFloat = isMac ? 3 : 4
+        static let itemPadding: CGFloat = Space.x4
         static let titleSpacing: CGFloat = isMac ? 2 : 4
     }
 
-    /// A message's bubble (`ChatScreenViewMessage`), anotherim-js's
-    /// bubble-styles.ts on the Mac: 7 over the words, 10 beside, 5 under
-    /// the time, 2 between a row and the next.
+    /// A message's bubble (`ChatScreenViewMessage`): the same room over
+    /// the first line, a sender's name too, as beside it, so no line
+    /// touches the bubble's edge; rows closer on the Mac.
     enum Bubble {
-        static let rowPadding: CGFloat = isMac ? 2 : 4
-        static let top: CGFloat = isMac ? 7 : 8
+        static let rowPadding: CGFloat = isMac ? Space.x2 : Space.x4
+        static let top: CGFloat = Space.x8
         /// Over the words under a sender's name.
-        static let topUnderName: CGFloat = 4
-        static let side: CGFloat = 10
+        static let topUnderName: CGFloat = Space.x4
+        static let side: CGFloat = Space.x12
         /// Between the words and the time.
-        static let gap: CGFloat = isMac ? 2 : 6
-        static let bottom: CGFloat = isMac ? 5 : 8
+        static let gap: CGFloat = isMac ? Space.x4 : Space.x6
+        static let bottom: CGFloat = isMac ? Space.x6 : Space.x8
     }
 
     /// The composer's bar (`ChatScreenInputBox`): about 46 high on the Mac,
     /// a thin line under the chat.
     enum Composer {
         /// Above and below the field and buttons.
-        static let barPadding: CGFloat = isMac ? 5 : 8
+        static let barPadding: CGFloat = isMac ? Space.x6 : Space.x8
         /// The field's, above and below the words.
         static let fieldPadding: CGFloat = 8
         /// Round a button's glyph.

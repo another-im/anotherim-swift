@@ -91,7 +91,7 @@ private extension ServerCapabilitiesScreen {
         if !viewModel.identities.isEmpty {
             SharedSection(String(localized: "Settings.Account.capabilities.identities")) {
                 ForEach(Array(viewModel.identities.enumerated()), id: \.offset) { _, identity in
-                    VStack(alignment: .leading, spacing: 3) {
+                    VStack(alignment: .leading, spacing: SharedStyle.Space.x4) {
                         Text(identity.name.isEmpty ? "\(identity.category) / \(identity.type)" : identity.name)
                             .font(SharedStyle.Fonts.callout)
                         Text("\(identity.category) / \(identity.type)")
@@ -125,11 +125,11 @@ private extension ServerCapabilitiesScreen {
 
     func capabilityRow(_ feature: String) -> some View {
         let descriptor = ServerCapabilityCatalog.descriptor(for: feature)
-        return HStack(alignment: .top, spacing: SharedStyle.Spacing.default) {
+        return HStack(alignment: .top, spacing: SharedStyle.Space.x12) {
             Image(systemName: "checkmark.circle.fill")
                 .foregroundStyle(SharedStyle.Colors.Status.green)
 
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: SharedStyle.Space.x4) {
                 if let descriptor {
                     Text("\(descriptor.xep) · \(descriptor.title)")
                         .font(SharedStyle.Fonts.callout)

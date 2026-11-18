@@ -19,11 +19,11 @@ struct ContactInfoHeader<Avatar: View>: View {
 
     var body: some View {
         let line = ContactInfoViewModel.headerLine(presence.line, lastSeen: lastSeen)
-        VStack(spacing: SharedStyle.Spacing.small) {
+        VStack(spacing: SharedStyle.Space.x4) {
             avatar()
-                .padding(.bottom, SharedStyle.Spacing.small)
+                .padding(.bottom, SharedStyle.Space.x4)
 
-            HStack(alignment: .firstTextBaseline, spacing: SharedStyle.Spacing.medium) {
+            HStack(alignment: .firstTextBaseline, spacing: SharedStyle.Space.x6) {
                 Text(name)
                     .font(SharedStyle.Fonts.title3.weight(.semibold))
                     .foregroundStyle(SharedStyle.Colors.Text.main)
@@ -83,7 +83,7 @@ struct ContactActionTileLabel: View {
     var tint: Color = SharedStyle.Colors.Elements.active
 
     var body: some View {
-        VStack(spacing: SharedStyle.Spacing.small) {
+        VStack(spacing: SharedStyle.Space.x4) {
             Image(systemName: systemImage)
                 .font(SharedStyle.Fonts.glyph)
                 .symbolVariant(.fill)
@@ -96,8 +96,8 @@ struct ContactActionTileLabel: View {
         }
         .foregroundStyle(tint)
         .frame(maxWidth: .infinity)
-        .padding(.vertical, SharedStyle.Padding.small)
-        .padding(.horizontal, SharedStyle.Spacing.small)
+        .padding(.vertical, SharedStyle.Space.x8)
+        .padding(.horizontal, SharedStyle.Space.x4)
         .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default))
         .contentShape(RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default))
     }
@@ -177,12 +177,12 @@ struct ContactDevicesRow: View {
     let devices: [ContactDevice]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: SharedStyle.Spacing.small) {
+        VStack(alignment: .leading, spacing: SharedStyle.Space.x4) {
             Text(String(localized: "ContactInfo.field.devices", defaultValue: "Devices"))
                 .font(SharedStyle.Fonts.caption)
                 .foregroundStyle(SharedStyle.Colors.Text.sub)
             ForEach(devices) { device in
-                HStack(spacing: SharedStyle.Spacing.halfBig) {
+                HStack(spacing: SharedStyle.Space.x8) {
                     Image(systemName: device.systemImage)
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                         .frame(width: 20)
@@ -194,7 +194,7 @@ struct ContactDevicesRow: View {
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .layoutPriority(1)
-                    Spacer(minLength: SharedStyle.Spacing.small)
+                    Spacer(minLength: SharedStyle.Space.x4)
                     if let seen = device.seenText() {
                         Text(seen)
                             .foregroundStyle(SharedStyle.Colors.Text.sub)
@@ -204,12 +204,7 @@ struct ContactDevicesRow: View {
                 .font(SharedStyle.Fonts.subheadline)
             }
         }
-        .listRowInsets(EdgeInsets(
-            top: SharedStyle.Spacing.medium,
-            leading: SharedStyle.Padding.default,
-            bottom: SharedStyle.Spacing.medium,
-            trailing: SharedStyle.Padding.default
-        ))
+        .listRowInsets(SharedStyle.Row.insets)
         .accessibilityElement(children: .combine)
     }
 }
@@ -227,8 +222,8 @@ struct ContactFieldRow<Trailing: View>: View {
     @ViewBuilder var trailing: () -> Trailing
 
     var body: some View {
-        HStack(spacing: SharedStyle.Spacing.default) {
-            VStack(alignment: .leading, spacing: 2) {
+        HStack(spacing: SharedStyle.Space.x12) {
+            VStack(alignment: .leading, spacing: SharedStyle.Space.x2) {
                 Text(caption)
                     .font(SharedStyle.Fonts.caption)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
@@ -242,12 +237,7 @@ struct ContactFieldRow<Trailing: View>: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             trailing()
         }
-        .listRowInsets(EdgeInsets(
-            top: SharedStyle.Spacing.medium,
-            leading: SharedStyle.Padding.default,
-            bottom: SharedStyle.Spacing.medium,
-            trailing: SharedStyle.Padding.default
-        ))
+        .listRowInsets(SharedStyle.Row.insets)
         .contextMenu {
             Button(String(localized: .chatMessageActionsCopy), systemImage: "document.on.document", action: onCopy)
         }
@@ -286,13 +276,13 @@ struct ContactAddressQRSheet: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: SharedStyle.Spacing.big) {
+            VStack(spacing: SharedStyle.Space.x16) {
                 if let image = QRCodeImage.make(uri ?? "xmpp:\(jid)") {
                     Image(uiImage: image)
                         .interpolation(.none)
                         .resizable()
                         .scaledToFit()
-                        .padding(SharedStyle.Padding.default)
+                        .padding(SharedStyle.Space.x16)
                         .background(Color.white, in: RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default))
                         .frame(maxWidth: 260)
                         .accessibilityLabel(jid)
@@ -303,7 +293,7 @@ struct ContactAddressQRSheet: View {
                     .textSelection(.enabled)
                     .multilineTextAlignment(.center)
             }
-            .padding(SharedStyle.Padding.default)
+            .padding(SharedStyle.Space.x16)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .navigationTitle(name)
             .navigationBarTitleDisplayMode(.inline)

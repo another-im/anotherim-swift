@@ -41,7 +41,7 @@ struct SharedActionListRow<IconOverlay: View, BottomBlock: View>: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: SharedStyle.Spacing.default) {
+            HStack(spacing: SharedStyle.Space.x12) {
                 if let action {
                     Button(action: action) {
                         leadingContent
@@ -53,8 +53,8 @@ struct SharedActionListRow<IconOverlay: View, BottomBlock: View>: View {
 
                 SharedControlView(controlType: controlType)
             }
-            .padding(.horizontal, SharedStyle.Padding.default)
-            .padding(.vertical, SharedStyle.Padding.small)
+            .padding(.horizontal, SharedStyle.Space.x16)
+            .padding(.vertical, SharedStyle.Space.x8)
 
             Rectangle()
                 .frame(maxWidth: .infinity)
@@ -68,7 +68,7 @@ struct SharedActionListRow<IconOverlay: View, BottomBlock: View>: View {
     }
 
     private var leadingContent: some View {
-        HStack(spacing: SharedStyle.Spacing.default) {
+        HStack(spacing: SharedStyle.Space.x12) {
             SharedAvatarView(
                 iconType: iconType,
                 iconSize: .medium,
@@ -80,7 +80,7 @@ struct SharedActionListRow<IconOverlay: View, BottomBlock: View>: View {
                 iconOverlay
             }
 
-            VStack(alignment: .leading, spacing: SharedStyle.Spacing.small) {
+            VStack(alignment: .leading, spacing: SharedStyle.Space.x4) {
                 Text(text)
                     .foregroundStyle(
                         isTextPlaceholder

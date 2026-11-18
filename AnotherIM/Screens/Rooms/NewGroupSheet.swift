@@ -50,27 +50,27 @@ struct ContactPickerList: View {
     var body: some View {
         List {
             if let note {
-                Section {
+                SharedSection {
                     Text(note)
                         .font(SharedStyle.Fonts.caption)
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                 }
             }
             if !selected.isEmpty {
-                Section {
+                SharedSection {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack {
                             ForEach(Array(selected).sorted(), id: \.self) { jid in
                                 Button {
                                     selected.remove(jid)
                                 } label: {
-                                    HStack(spacing: 4) {
+                                    HStack(spacing: SharedStyle.Space.x4) {
                                         Text(name(of: jid))
                                         Image(systemName: "xmark.circle.fill")
                                     }
                                     .font(SharedStyle.Fonts.subheadline)
-                                    .padding(.horizontal, SharedStyle.Padding.small)
-                                    .padding(.vertical, 4)
+                                    .padding(.horizontal, SharedStyle.Space.x8)
+                                    .padding(.vertical, SharedStyle.Space.x4)
                                     .background(SharedStyle.Colors.Elements.active.opacity(0.12), in: Capsule())
                                 }
                                 .buttonStyle(.plain)
@@ -196,12 +196,12 @@ struct NewGroupSheet: View {
             }
             .overlay {
                 if let progress {
-                    VStack(spacing: SharedStyle.Spacing.default) {
+                    VStack(spacing: SharedStyle.Space.x12) {
                         ProgressView()
                         Text(text(of: progress))
                             .font(SharedStyle.Fonts.subheadline)
                     }
-                    .padding(SharedStyle.Padding.default)
+                    .padding(SharedStyle.Space.x16)
                     .materialBackground(cornerRadius: SharedStyle.CornerRadius.default)
                 }
             }
@@ -238,11 +238,11 @@ struct NewGroupSheet: View {
                     ForEach(accounts, id: \.self) { Text($0.rawValue).tag($0) }
                 }
             }
-            Section {
+            SharedSection {
                 // Made here: the picker's label is drawn off the main actor,
                 // where the sheet's state cannot be read.
                 let preview = avatar.flatMap { AvatarService.sourceImage($0) }.map { Image(uiImage: $0) }
-                HStack(spacing: SharedStyle.Spacing.default) {
+                HStack(spacing: SharedStyle.Space.x12) {
                     PhotosPicker(selection: $avatarItem, matching: .images) {
                         Group {
                             if let preview {
@@ -284,7 +284,7 @@ struct NewGroupSheet: View {
                 SecureField(String(localized: "Rooms.new.password", defaultValue: "Password (optional)"), text: $password)
             }
             if !invitees.isEmpty {
-                Section {
+                SharedSection {
                     Text(String(localized: "Rooms.new.inviting", defaultValue: "\(invitees.count) people will be invited."))
                 }
             }
@@ -408,7 +408,7 @@ struct JoinRoomSheet: View {
                         ForEach(accounts, id: \.self) { Text($0.rawValue).tag($0) }
                     }
                 }
-                Section {
+                SharedSection {
                     TextField(String(localized: "Rooms.join.address", defaultValue: "room@conference.example.org or xmpp: link"), text: $address)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -420,8 +420,8 @@ struct JoinRoomSheet: View {
                     }
                 }
                 if let preview {
-                    Section {
-                        VStack(alignment: .leading, spacing: 4) {
+                    SharedSection {
+                        VStack(alignment: .leading, spacing: SharedStyle.Space.x4) {
                             Text(preview.name?.isEmpty == false ? preview.name ?? "" : preview.jid)
                                 .font(SharedStyle.Fonts.headline)
                             if let description = preview.description, !description.isEmpty {
@@ -433,7 +433,7 @@ struct JoinRoomSheet: View {
                         }
                     }
                 }
-                Section {
+                SharedSection {
                     TextField(String(localized: "Rooms.nick.placeholder", defaultValue: "Nickname"), text: $nick)
                     if preview?.passwordProtected == true || parsed?.password != nil || !password.isEmpty {
                         SecureField(String(localized: "Rooms.join.password", defaultValue: "Password"), text: $password)

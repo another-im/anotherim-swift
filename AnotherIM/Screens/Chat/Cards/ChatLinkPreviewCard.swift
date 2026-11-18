@@ -21,8 +21,8 @@ struct ChatLinkPreviewCard: View {
         Button {
             if let url = URL(string: preview.url) { openURL(url) }
         } label: {
-            HStack(alignment: .top, spacing: SharedStyle.Spacing.halfBig) {
-                VStack(alignment: .leading, spacing: 1) {
+            HStack(alignment: .top, spacing: SharedStyle.Space.x8) {
+                VStack(alignment: .leading, spacing: SharedStyle.Space.x2) {
                     Text(preview.host)
                         .font(SharedStyle.Fonts.caption)
                         .fontWeight(.semibold)
@@ -52,9 +52,9 @@ struct ChatLinkPreviewCard: View {
                 }
             }
             .multilineTextAlignment(.leading)
-            .padding(.vertical, SharedStyle.Spacing.small)
-            .padding(.leading, SharedStyle.Spacing.halfBig)
-            .padding(.trailing, SharedStyle.Spacing.small)
+            .padding(.vertical, SharedStyle.Space.x4)
+            .padding(.leading, SharedStyle.Space.x8)
+            .padding(.trailing, SharedStyle.Space.x4)
             .background(accent.opacity(0.08), in: RoundedRectangle(cornerRadius: 4))
             .overlay(alignment: .leading) {
                 UnevenRoundedRectangle(topLeadingRadius: 4, bottomLeadingRadius: 4)

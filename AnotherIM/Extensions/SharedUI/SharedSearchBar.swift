@@ -26,7 +26,7 @@ struct SharedSearchBar: View {
     }
 
     var body: some View {
-        HStack(spacing: SharedStyle.Spacing.halfBig) {
+        HStack(spacing: SharedStyle.Space.x8) {
             fieldView
                 .frame(height: SharedStyle.SearchBar.fieldHeight)
                 .background(Material.ultraThinMaterial)
@@ -47,7 +47,7 @@ struct SharedSearchBar: View {
                 .transition(.move(edge: .trailing).combined(with: .opacity))
             }
         }
-        .padding(.horizontal, SharedStyle.Padding.default)
+        .padding(.horizontal, SharedStyle.Space.x16)
         .padding(.vertical, SharedStyle.SearchBar.verticalPadding)
         .animation(.snappy(duration: 0.18), value: isFocused)
         .onChange(of: focusRequest) {
@@ -56,7 +56,7 @@ struct SharedSearchBar: View {
     }
 
     private var fieldView: some View {
-        HStack(spacing: SharedStyle.Spacing.halfBig) {
+        HStack(spacing: SharedStyle.Space.x8) {
             Image(systemName: "magnifyingglass")
                 .font(SharedStyle.Fonts.body)
                 .foregroundStyle(SharedStyle.Colors.Text.sub)
@@ -82,6 +82,6 @@ struct SharedSearchBar: View {
                 .accessibilityLabel(String(localized: "Search.clear", defaultValue: "Clear search"))
             }
         }
-        .padding(.horizontal, SharedStyle.Padding.small)
+        .padding(.horizontal, SharedStyle.Space.x8)
     }
 }

@@ -93,7 +93,7 @@ struct ChatScreen: View {
         .gradientBackground()
         .overlay(alignment: .top) {
             historyPill
-                .padding(.top, SharedStyle.TopBar.barHeight + securityStatusHeight + SharedStyle.Padding.small)
+                .padding(.top, SharedStyle.TopBar.barHeight + securityStatusHeight + SharedStyle.Space.x8)
         }
         .overlay {
             if showsJumpButton {
@@ -439,7 +439,7 @@ private extension ChatScreen {
                     onAltRoom: { openAltRoom(room) }
                 )
             } else {
-                VStack(spacing: SharedStyle.Spacing.small) {
+                VStack(spacing: SharedStyle.Space.x4) {
                     ScheduledMessagesChip(schedule: viewModel.schedule, action: showScheduledMessages)
                     if !viewModel.pendingUploads.isEmpty {
                         ChatPendingUploadsView(
@@ -498,7 +498,7 @@ private extension ChatScreen {
                 }
             }
         }
-        .padding(.horizontal, SharedStyle.Padding.default)
+        .padding(.horizontal, SharedStyle.Space.x16)
         .padding(.vertical, SharedStyle.Composer.barPadding)
         // One bar under the composer, down to the screen's edge: without it
         // the rows scrolled between and around the field's and buttons' pills.
@@ -543,7 +543,7 @@ private extension ChatScreen {
     /// (`#lockSelector`, `#disableEncryption`). The wide window adds the
     /// info panel's switch, Telegram for macOS's.
     var headerTrailing: some View {
-        HStack(spacing: isWideWindow ? 0 : SharedStyle.Spacing.small) {
+        HStack(spacing: isWideWindow ? 0 : SharedStyle.Space.x4) {
             if let padlock = headerPadlock {
                 Button(action: showEncryptionDetails) {
                     SharedTopBarButtonLabel(image: Image(systemName: padlock.systemImage), tint: padlock.tint)
@@ -866,8 +866,8 @@ private extension ChatScreen {
                 MentionSuggestionsView(candidates: candidates, offersEveryone: everyone, colorOf: room.authors.color(forNick:)) { nick in
                     viewModel.setDraftText(RoomMentions.complete(viewModel.draftText, query: query, nick: nick))
                 }
-                .padding(.horizontal, SharedStyle.Padding.default)
-                .padding(.bottom, inputHeight + SharedStyle.Padding.small)
+                .padding(.horizontal, SharedStyle.Space.x16)
+                .padding(.bottom, inputHeight + SharedStyle.Space.x8)
                 .transition(.opacity)
             }
         }
@@ -889,7 +889,7 @@ private extension ChatScreen {
     @ViewBuilder
     var historyPill: some View {
         if let error = viewModel.historyError {
-            HStack(spacing: SharedStyle.Spacing.small) {
+            HStack(spacing: SharedStyle.Space.x4) {
                 Image(systemName: "exclamationmark.triangle")
                 Text(error)
                     .lineLimit(1)
@@ -898,13 +898,13 @@ private extension ChatScreen {
             }
             .font(SharedStyle.Fonts.caption2)
             .foregroundStyle(SharedStyle.Colors.Text.main)
-            .padding(.horizontal, SharedStyle.Padding.medium)
-            .padding(.vertical, 6)
+            .padding(.horizontal, SharedStyle.Space.x12)
+            .padding(.vertical, SharedStyle.Space.x6)
             .materialBackground(cornerRadius: SharedStyle.CornerRadius.big)
         } else if viewModel.isLoadingOlder, !viewModel.items.isEmpty {
             ProgressView()
                 .controlSize(.small)
-                .padding(8)
+                .padding(SharedStyle.Space.x8)
                 .materialBackground(cornerRadius: SharedStyle.CornerRadius.big)
         }
     }
@@ -936,8 +936,8 @@ private extension ChatScreen {
                 }
                 .accessibilityLabel(String(localized: "Chat.jumpToLatest", defaultValue: "Go to the latest message"))
                 .accessibilityIdentifier("chat.jumpToLatest")
-                .padding(.trailing, SharedStyle.Padding.medium)
-                .padding(.bottom, inputHeight + SharedStyle.Padding.small)
+                .padding(.trailing, SharedStyle.Space.x12)
+                .padding(.bottom, inputHeight + SharedStyle.Space.x8)
             }
         }
     }

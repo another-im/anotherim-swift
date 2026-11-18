@@ -43,7 +43,7 @@ struct RoomMembersScreen: View {
         let shown = sections.reduce(0) { $0 + $1.rows.count }
         List {
             if room.abilities.canInvite, query.isEmpty {
-                Section {
+                SharedSection {
                     InfoLinkRow.accent(String(localized: "Rooms.people.invite", defaultValue: "Invite…"), systemImage: "person.badge.plus") {
                         showsInvite = true
                     }
@@ -157,10 +157,10 @@ struct RoomMembersScreen: View {
 
     /// A row's: the "…" closer to the edge than the pictures are.
     private static let rowInsets = EdgeInsets(
-        top: SharedStyle.Spacing.medium,
-        leading: SharedStyle.Padding.default,
-        bottom: SharedStyle.Spacing.medium,
-        trailing: SharedStyle.Padding.small
+        top: SharedStyle.Row.vertical,
+        leading: SharedStyle.Space.x16,
+        bottom: SharedStyle.Row.vertical,
+        trailing: SharedStyle.Space.x8
     )
 
     private func select(_ item: RoomPeople.Item, on row: RoomPresentation.MemberRow) {
@@ -211,7 +211,7 @@ private struct RoomMemberListRow: View {
     let onSelect: (RoomPeople.Item) -> Void
 
     var body: some View {
-        HStack(spacing: SharedStyle.Spacing.small) {
+        HStack(spacing: SharedStyle.Space.x4) {
             Button(action: onOpen) {
                 member
             }
@@ -295,12 +295,12 @@ struct RoomBanListScreen: View {
     }
 
     private func banRow(_ item: RoomListItem) -> some View {
-        HStack(spacing: SharedStyle.Spacing.default) {
+        HStack(spacing: SharedStyle.Space.x12) {
             if let jid = try? BareJID(item.jid) {
                 SharedAvatarView(iconType: .charCircle(jid), iconSize: .small, letterSource: item.jid)
                     .accessibilityHidden(true)
             }
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: SharedStyle.Space.x2) {
                 Text(item.jid)
                     .font(SharedStyle.Fonts.callout.weight(.semibold))
                     .foregroundStyle(SharedStyle.Colors.Text.main)
@@ -331,12 +331,12 @@ struct RoomSubscribersScreen: View {
         List {
             if let subscribers = room.subscribers {
                 ForEach(subscribers, id: \.jid) { subscriber in
-                    HStack(spacing: SharedStyle.Spacing.default) {
+                    HStack(spacing: SharedStyle.Space.x12) {
                         if let jid = try? BareJID(subscriber.jid) {
                             SharedAvatarView(iconType: .charCircle(jid), iconSize: .small, letterSource: subscriber.nick.isEmpty ? subscriber.jid : subscriber.nick)
                                 .accessibilityHidden(true)
                         }
-                        VStack(alignment: .leading, spacing: 1) {
+                        VStack(alignment: .leading, spacing: SharedStyle.Space.x2) {
                             Text(subscriber.nick.isEmpty ? subscriber.jid : subscriber.nick)
                                 .font(SharedStyle.Fonts.callout.weight(.semibold))
                                 .lineLimit(1)

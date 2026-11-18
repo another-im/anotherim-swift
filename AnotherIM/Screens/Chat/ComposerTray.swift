@@ -244,7 +244,7 @@ struct ComposerTrayView: View {
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: SharedStyle.Spacing.small) {
+            HStack(spacing: SharedStyle.Space.x4) {
                 ForEach(tray.items) { item in
                     ComposerTrayTile(
                         item: item,
@@ -255,7 +255,7 @@ struct ComposerTrayView: View {
                 }
             }
         }
-        .padding(.bottom, SharedStyle.Padding.small)
+        .padding(.bottom, SharedStyle.Space.x8)
         .overlay(alignment: .bottom) {
             Divider()
         }
@@ -287,7 +287,7 @@ private struct ComposerTrayTile: View {
                     .shadow(radius: 1)
             }
             .buttonStyle(.plain)
-            .padding(2)
+            .padding(SharedStyle.Space.x2)
             .accessibilityLabel(String(localized: "Chat.tray.remove", defaultValue: "Remove \(item.name)"))
         }
         .help(item.name)
@@ -341,7 +341,7 @@ private struct ComposerTrayTile: View {
                 .scaledToFill()
                 .accessibilityLabel(item.name)
         } else {
-            VStack(spacing: 2) {
+            VStack(spacing: SharedStyle.Space.x2) {
                 Image(systemName: "paperclip")
                     .font(.system(size: 18))
                 Text(item.name)
@@ -350,7 +350,7 @@ private struct ComposerTrayTile: View {
                     .truncationMode(.middle)
             }
             .foregroundStyle(SharedStyle.Colors.Text.sub)
-            .padding(4)
+            .padding(SharedStyle.Space.x4)
         }
     }
 

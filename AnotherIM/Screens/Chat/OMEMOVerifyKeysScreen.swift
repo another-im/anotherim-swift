@@ -68,7 +68,7 @@ struct OMEMOVerifyKeysScreen: View {
                 .interpolation(.none)
                 .resizable()
                 .scaledToFit()
-                .padding(SharedStyle.Padding.default)
+                .padding(SharedStyle.Space.x16)
                 .background(Color.white, in: RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default))
                 .frame(maxWidth: 240)
                 .frame(maxWidth: .infinity)
@@ -87,7 +87,7 @@ struct OMEMOVerifyKeysScreen: View {
                 QRScannerView(session: session, isPaused: false) { verify($0) }
                 RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default)
                     .stroke(SharedStyle.Colors.Shape.white.opacity(0.8), lineWidth: 2)
-                    .padding(36)
+                    .padding(SharedStyle.Space.x32)
 
             case .asking:
                 ProgressView()
@@ -100,7 +100,7 @@ struct OMEMOVerifyKeysScreen: View {
                     .font(SharedStyle.Fonts.subheadline)
                     .foregroundStyle(SharedStyle.Colors.Text.white)
                     .multilineTextAlignment(.center)
-                    .padding(SharedStyle.Padding.default)
+                    .padding(SharedStyle.Space.x16)
             }
         }
     }

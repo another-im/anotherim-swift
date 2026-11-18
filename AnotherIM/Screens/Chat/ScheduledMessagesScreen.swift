@@ -118,8 +118,8 @@ private struct ScheduledMessageRow: View {
     let now: Date
 
     var body: some View {
-        VStack(alignment: .leading, spacing: SharedStyle.Spacing.medium) {
-            HStack(spacing: SharedStyle.Spacing.medium) {
+        VStack(alignment: .leading, spacing: SharedStyle.Space.x6) {
+            HStack(spacing: SharedStyle.Space.x6) {
                 Image(systemName: "clock")
                 Text(String(
                     localized: "Chat.scheduled.sends",
@@ -161,7 +161,7 @@ private struct ScheduledMessageRow: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.vertical, SharedStyle.Padding.small / 2)
+        .padding(.vertical, SharedStyle.Space.x8 / 2)
         .contentShape(Rectangle())
     }
 }
@@ -179,7 +179,7 @@ private struct ScheduledMessageEditor: View {
             TextEditor(text: $text)
                 .font(SharedStyle.Fonts.body)
                 .focused($focused)
-                .padding(.horizontal, SharedStyle.Padding.default)
+                .padding(.horizontal, SharedStyle.Space.x16)
                 .navigationTitle(String(localized: "Chat.scheduled.editTitle", defaultValue: "Edit scheduled message"))
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -218,8 +218,8 @@ struct ScheduledMessagesChip: View {
                 )
                 .font(SharedStyle.Fonts.caption)
                 .foregroundStyle(failed ? SharedStyle.Colors.Status.red : SharedStyle.Colors.Text.main)
-                .padding(.horizontal, SharedStyle.Padding.medium)
-                .padding(.vertical, SharedStyle.Padding.small)
+                .padding(.horizontal, SharedStyle.Space.x12)
+                .padding(.vertical, SharedStyle.Space.x8)
                 // A pill, as web's.
                 .materialBackground(cornerRadius: 100)
             }

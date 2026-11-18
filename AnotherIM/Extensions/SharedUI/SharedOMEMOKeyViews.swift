@@ -18,7 +18,7 @@ struct SharedOMEMOKeyGroups: View {
     var body: some View {
         let groups = OMEMOFingerprint.groups(fingerprint).map { $0.lowercased() }
         Button(action: copy) {
-            Grid(alignment: .leading, horizontalSpacing: SharedStyle.Spacing.halfBig, verticalSpacing: 2) {
+            Grid(alignment: .leading, horizontalSpacing: SharedStyle.Space.x8, verticalSpacing: 2) {
                 ForEach(Array(stride(from: 0, to: groups.count, by: 4)), id: \.self) { start in
                     GridRow {
                         ForEach(start ..< min(start + 4, groups.count), id: \.self) { index in
@@ -81,17 +81,17 @@ struct SharedOMEMOKeyRow: View {
     @State private var confirmsAccept = false
 
     var body: some View {
-        HStack(alignment: .top, spacing: SharedStyle.Spacing.default) {
+        HStack(alignment: .top, spacing: SharedStyle.Space.x12) {
             Image(systemName: device.shieldSymbol)
                 .font(SharedStyle.Fonts.glyph)
                 .foregroundStyle(device.tone.color)
                 .frame(width: 24)
                 .accessibilityHidden(true)
 
-            VStack(alignment: .leading, spacing: SharedStyle.Spacing.small) {
-                HStack(alignment: .firstTextBaseline, spacing: SharedStyle.Spacing.halfBig) {
+            VStack(alignment: .leading, spacing: SharedStyle.Space.x4) {
+                HStack(alignment: .firstTextBaseline, spacing: SharedStyle.Space.x8) {
                     nameLine
-                    Spacer(minLength: SharedStyle.Spacing.small)
+                    Spacer(minLength: SharedStyle.Space.x4)
                     trust
                 }
                 Text(device.seenText())
@@ -110,7 +110,7 @@ struct SharedOMEMOKeyRow: View {
             }
         }
         .opacity(device.active ? 1 : 0.6)
-        .padding(.vertical, SharedStyle.Padding.small)
+        .padding(.vertical, SharedStyle.Space.x8)
         .accessibilityElement(children: .contain)
     }
 
@@ -129,7 +129,7 @@ struct SharedOMEMOKeyRow: View {
 
     /// The word and its shield: a menu on a key that can be set, else plain.
     @ViewBuilder private var trust: some View {
-        let label = HStack(spacing: SharedStyle.Spacing.small) {
+        let label = HStack(spacing: SharedStyle.Space.x4) {
             Text(device.trustWord)
             Image(systemName: device.shieldSymbol)
         }
@@ -152,7 +152,7 @@ struct SharedOMEMOKeyRow: View {
     }
 
     private func newKey(_ claimed: String) -> some View {
-        VStack(alignment: .leading, spacing: SharedStyle.Spacing.small) {
+        VStack(alignment: .leading, spacing: SharedStyle.Space.x4) {
             Text(String(localized: "Omemo.devices.newKeyNote", defaultValue: "This device now uses a new key. Check it with the contact before you accept it."))
                 .font(SharedStyle.Fonts.caption)
                 .foregroundStyle(SharedStyle.Colors.Status.red)

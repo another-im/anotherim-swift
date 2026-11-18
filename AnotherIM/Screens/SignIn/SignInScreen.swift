@@ -147,10 +147,10 @@ private extension SignInScreen {
                 // "Don't have a chat account? Create an account", one line
                 // under the ways in, as on the web's menu.
                 ViewThatFits {
-                    HStack(spacing: 4) {
+                    HStack(spacing: SharedStyle.Space.x4) {
                         noAccount
                     }
-                    VStack(spacing: 4) {
+                    VStack(spacing: SharedStyle.Space.x4) {
                         noAccount
                     }
                 }
@@ -181,9 +181,9 @@ private extension SignInScreen {
 
     /// The provider, its mark and Change: the menu's first row.
     var providerRow: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: SharedStyle.Space.x12) {
             ProviderMark(server: model.provider)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: SharedStyle.Space.x2) {
                 Text(model.provider)
                     .font(SharedStyle.Fonts.headline)
                     .lineLimit(1)
@@ -260,7 +260,7 @@ private extension SignInScreen {
 
     /// What is wrong with the address, and the notice, under the fields.
     var addressNotes: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: SharedStyle.Space.x4) {
             if !model.addressProblem.isEmpty {
                 Text(model.addressProblem)
                     .foregroundStyle(.red)
@@ -282,7 +282,7 @@ private extension SignInScreen {
                 .controlSize(.large)
         } footer: {
             if !model.withPassword {
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: SharedStyle.Space.x12) {
                     oauthHint
                     usePasswordButton
                         .font(SharedStyle.Fonts.footnote.weight(.semibold))
@@ -302,7 +302,7 @@ private extension SignInScreen {
                 focus = nil
                 model.signInWithPassword()
             } label: {
-                HStack(spacing: 8) {
+                HStack(spacing: SharedStyle.Space.x8) {
                     if model.signingIn {
                         ProgressView()
                     }
@@ -392,7 +392,7 @@ private extension SignInScreen {
     var column: some View {
         GeometryReader { proxy in
             ScrollView {
-                VStack(spacing: 14) {
+                VStack(spacing: SharedStyle.Space.x16) {
                     columnHead
                     if model.showsOAuth {
                         oauthColumn
@@ -401,8 +401,8 @@ private extension SignInScreen {
                     }
                 }
                 .frame(maxWidth: SignInColumn.width)
-                .padding(.horizontal, 20)
-                .padding(.vertical, 24)
+                .padding(.horizontal, SharedStyle.Space.x20)
+                .padding(.vertical, SharedStyle.Space.x24)
                 .frame(maxWidth: .infinity, minHeight: proxy.size.height)
             }
             .scrollBounceBehavior(.basedOnSize)
@@ -412,10 +412,10 @@ private extension SignInScreen {
                 columnBack
                 Spacer()
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 8)
+            .padding(.horizontal, SharedStyle.Space.x16)
+            .padding(.top, SharedStyle.Space.x8)
         }
-        .controlSize(SharedStyle.isMac ? .regular : .large)
+        .controlSize(.large)
         .background(Color(.systemBackground).ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
     }
@@ -439,7 +439,7 @@ private extension SignInScreen {
     }
 
     var columnHead: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: SharedStyle.Space.x12) {
             Image(.logo)
                 .resizable()
                 .scaledToFit()
@@ -450,7 +450,7 @@ private extension SignInScreen {
                 .multilineTextAlignment(.center)
                 .accessibilityAddTraits(.isHeader)
         }
-        .padding(.bottom, 8)
+        .padding(.bottom, SharedStyle.Space.x8)
     }
 
     /// The menu in web's order: the provider, the address, the button and
@@ -463,19 +463,19 @@ private extension SignInScreen {
                 .font(SharedStyle.Fonts.callout)
                 .foregroundStyle(.red)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(10)
+                .padding(SharedStyle.Space.x12)
                 .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.red.opacity(0.12)))
                 .accessibilityAddTraits(.isStaticText)
         }
         if methods.contains(.oauth) {
             providerRow
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
+                .padding(.horizontal, SharedStyle.Space.x12)
+                .padding(.vertical, SharedStyle.Space.x8)
                 .background(
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
                         .fill(Color(.secondarySystemBackground))
                 )
-            VStack(spacing: 8) {
+            VStack(spacing: SharedStyle.Space.x8) {
                 SignInField(suffix: addressSuffix) {
                     addressField
                 }
@@ -492,7 +492,7 @@ private extension SignInScreen {
             goButton
                 .keyboardShortcut(.defaultAction)
             if !model.withPassword {
-                VStack(spacing: 6) {
+                VStack(spacing: SharedStyle.Space.x6) {
                     oauthHint
                         .font(SharedStyle.Fonts.footnote)
                         .foregroundStyle(.secondary)
@@ -521,15 +521,15 @@ private extension SignInScreen {
         }
         if methods.contains(.register), !model.context.intro {
             ViewThatFits {
-                HStack(spacing: 4) {
+                HStack(spacing: SharedStyle.Space.x4) {
                     noAccount
                 }
-                VStack(spacing: 4) {
+                VStack(spacing: SharedStyle.Space.x4) {
                     noAccount
                 }
             }
             .font(SharedStyle.Fonts.callout)
-            .padding(.top, 8)
+            .padding(.top, SharedStyle.Space.x8)
         }
         if methods.allSatisfy({ $0 == .restore }) {
             Text(String(localized: "SignIn.noWays", defaultValue: "This build offers no way to add an account here."))
@@ -540,21 +540,21 @@ private extension SignInScreen {
 
     /// "or" between two hairlines.
     var orDivider: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: SharedStyle.Space.x12) {
             VStack { Divider() }
             Text(String(localized: "SignIn.or", defaultValue: "or"))
                 .font(SharedStyle.Fonts.footnote)
                 .foregroundStyle(.secondary)
             VStack { Divider() }
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, SharedStyle.Space.x2)
     }
 
     @ViewBuilder
     var oauthColumn: some View {
         oauthStatus
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(14)
+            .padding(SharedStyle.Space.x16)
             .background(
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .fill(Color(.secondarySystemBackground))
@@ -572,12 +572,12 @@ private extension SignInScreen {
     /// is doing, and what is left when it failed (web's `#oauthScreen`).
     @ViewBuilder
     var oauthScreen: some View {
-        Section {
+        SharedSection {
             oauthStatus
-                .padding(.vertical, 4)
+                .padding(.vertical, SharedStyle.Space.x4)
         }
         if case .error = model.oauth.stage {
-            Section {
+            SharedSection {
                 oauthActions
                     .controlSize(.large)
             }
@@ -589,7 +589,7 @@ private extension SignInScreen {
     var oauthStatus: some View {
         let account = model.oauth.account?.rawValue ?? ""
         let server = model.oauth.account?.domain ?? model.provider
-        return VStack(alignment: .leading, spacing: 10) {
+        return VStack(alignment: .leading, spacing: SharedStyle.Space.x12) {
             Text(account)
                 .font(SharedStyle.Fonts.headline)
                 .lineLimit(1)
@@ -618,7 +618,7 @@ private extension SignInScreen {
 
     /// After a failure: Try again, or the password.
     var oauthActions: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: SharedStyle.Space.x12) {
             Button {
                 model.retryOAuth()
             } label: {
@@ -637,7 +637,7 @@ private extension SignInScreen {
     }
 
     func progress(_ text: String) -> some View {
-        HStack(spacing: 10) {
+        HStack(spacing: SharedStyle.Space.x12) {
             ProgressView()
             Text(text)
                 .foregroundStyle(.secondary)

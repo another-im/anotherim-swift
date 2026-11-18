@@ -15,7 +15,7 @@ struct AttachmentVoiceNoteView: View {
     @StateObject private var player = AttachmentVoicePlayer()
 
     var body: some View {
-        HStack(spacing: SharedStyle.Spacing.default) {
+        HStack(spacing: SharedStyle.Space.x12) {
             Button(action: toggle) {
                 ZStack {
                     Circle()
@@ -38,7 +38,7 @@ struct AttachmentVoiceNoteView: View {
             .buttonStyle(.plain)
             .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
 
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: SharedStyle.Space.x4) {
                 ProgressView(value: progressFraction)
                     .progressViewStyle(.linear)
                     .tint(SharedStyle.Colors.Elements.active)
@@ -61,7 +61,7 @@ struct AttachmentVoiceNoteView: View {
             }
             .frame(minWidth: 140)
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, SharedStyle.Space.x4)
         .frame(maxWidth: 240)
         .onChange(of: state) { _, newState in
             if case .loaded(let fileURL, _) = newState, player.pendingPlay {

@@ -35,7 +35,7 @@ struct AccountPasswordSheet: View {
                     }
                 }
 
-                Section {
+                SharedSection {
                     Button(.settingsAccountPasswordAction) {
                         submit(password)
                     }
@@ -91,7 +91,7 @@ struct AccountEndpointSheet: View {
                     }
                 }
 
-                Section {
+                SharedSection {
                     Button(.globalSave) {
                         submit(value.trimmingCharacters(in: .whitespacesAndNewlines))
                     }

@@ -88,7 +88,7 @@ struct RootScreen: View {
                 .id(env.clientScopeRevision)
 
         case .failed(let reason):
-            VStack(spacing: 16) {
+            VStack(spacing: SharedStyle.Space.x16) {
                 Text(.globalStartupError)
                     .font(SharedStyle.Fonts.headline)
                 Text(reason)

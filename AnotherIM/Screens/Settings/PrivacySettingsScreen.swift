@@ -346,10 +346,10 @@ private extension PrivacySettingsScreen {
 
     /// A switch whose effect needs saying: the web's subtitle under the title.
     func subtitledToggleRow(icon: String, title: String, subtitle: String, isOn: Binding<Bool>) -> some View {
-        HStack(alignment: .center, spacing: SharedStyle.Spacing.default) {
+        HStack(alignment: .center, spacing: SharedStyle.Space.x12) {
             SharedSettingsItemSystemIcon(iconName: icon)
 
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: SharedStyle.Space.x2) {
                 Text(title)
                     .foregroundStyle(SharedStyle.Colors.Text.main)
                 Text(subtitle)

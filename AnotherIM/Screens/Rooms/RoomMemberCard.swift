@@ -41,8 +41,8 @@ struct RoomMemberCard: View {
         List {
             if let row {
                 let items = RoomPeople.menu(for: row, in: room.state, canMention: onMention != nil)
-                Section {
-                    VStack(spacing: SharedStyle.Spacing.big) {
+                SharedSection {
+                    VStack(spacing: SharedStyle.Space.x16) {
                         header(row)
                         tiles(items)
                     }
@@ -52,7 +52,7 @@ struct RoomMemberCard: View {
 
                 let actions = RoomPeople.actions(for: row, in: room.state)
                 if !actions.isEmpty {
-                    Section {
+                    SharedSection {
                         ForEach(actions, id: \.self) { action in
                             let run = { perform(action, on: row) }
                             if action.isDestructive {
@@ -75,7 +75,7 @@ struct RoomMemberCard: View {
             }
         }
         .listSectionSpacing(.compact)
-        .contentMargins(.top, SharedStyle.Spacing.halfBig, for: .scrollContent)
+        .contentMargins(.top, SharedStyle.Space.x8, for: .scrollContent)
         .background(SharedStyle.Colors.Background.light)
         .sharedPageBar(title: String(localized: "Rooms.member.title", defaultValue: "Member"))
         .occupantActionConfirmation($pending, room: room) { action in
@@ -142,13 +142,13 @@ struct RoomMemberCard: View {
     }
 
     private func header(_ row: RoomPresentation.MemberRow) -> some View {
-        VStack(spacing: SharedStyle.Spacing.small) {
+        VStack(spacing: SharedStyle.Space.x4) {
             RoomMemberAvatar(
                 avatars: env.avatars, row: row, letterKey: authors.letterKey(forNick: row.displayName),
                 owner: room.owner, size: .large, ring: Color(.systemGroupedBackground)
             )
-                .padding(.bottom, SharedStyle.Spacing.small)
-            HStack(alignment: .firstTextBaseline, spacing: SharedStyle.Spacing.medium) {
+                .padding(.bottom, SharedStyle.Space.x4)
+            HStack(alignment: .firstTextBaseline, spacing: SharedStyle.Space.x6) {
                 Text(row.displayName)
                     .font(SharedStyle.Fonts.title3.weight(.semibold))
                     .foregroundStyle(authors.color(forNick: row.nick) ?? SharedStyle.Colors.Text.main)
@@ -179,12 +179,12 @@ struct RoomMemberCard: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .padding(.horizontal, SharedStyle.Padding.default)
+        .padding(.horizontal, SharedStyle.Space.x16)
     }
 
     /// Their role and affiliation (muc-details.ts `#youCard`'s chips), or "Not here" for a member who is out.
     private func chips(_ row: RoomPresentation.MemberRow) -> some View {
-        HStack(spacing: SharedStyle.Spacing.medium) {
+        HStack(spacing: SharedStyle.Space.x6) {
             if row.occupant != nil {
                 RoomChip(text: RoomPeople.roleLabel(row.role))
             } else {
@@ -200,7 +200,7 @@ struct RoomMemberCard: View {
     private func tiles(_ items: [RoomPeople.Item]) -> some View {
         let talk = items.filter { if case .action = $0 { return false } else { return true } }
         if !talk.isEmpty {
-            HStack(spacing: SharedStyle.Spacing.halfBig) {
+            HStack(spacing: SharedStyle.Space.x8) {
                 ForEach(talk, id: \.self) { item in
                     Button {
                         select(item)

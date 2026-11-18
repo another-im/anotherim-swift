@@ -49,7 +49,7 @@ struct BlockedContactsScreen: View {
 
 private extension BlockedContactsScreen {
     var blockingSection: some View {
-        Section {
+        SharedSection {
             if blocking.isLoaded(account: account) {
                 if blocking.supported(account: account) {
                     blockedContacts(blocking.blocked(account: account))

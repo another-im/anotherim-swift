@@ -151,7 +151,7 @@ private extension ChatAttachmentPicker {
     }
 
     var header: some View {
-        HStack(spacing: SharedStyle.Spacing.medium) {
+        HStack(spacing: SharedStyle.Space.x6) {
             Button {
                 dismiss()
             } label: {
@@ -196,13 +196,13 @@ private extension ChatAttachmentPicker {
             Color.clear
                 .frame(width: 32, height: 32)
         }
-        .padding(.horizontal, SharedStyle.Padding.default)
-        .padding(.vertical, SharedStyle.Padding.small)
+        .padding(.horizontal, SharedStyle.Space.x16)
+        .padding(.vertical, SharedStyle.Space.x8)
     }
 
     /// The caption field and the Attach button, once something is ticked.
     var footer: some View {
-        VStack(spacing: SharedStyle.Spacing.halfBig) {
+        VStack(spacing: SharedStyle.Space.x8) {
             Divider()
             if allowsCaption {
                 TextField(
@@ -212,17 +212,17 @@ private extension ChatAttachmentPicker {
                 )
                 .lineLimit(1 ... 3)
                 .font(SharedStyle.Fonts.callout)
-                .padding(.horizontal, SharedStyle.Padding.medium)
-                .padding(.vertical, SharedStyle.Padding.small)
+                .padding(.horizontal, SharedStyle.Space.x12)
+                .padding(.vertical, SharedStyle.Space.x8)
                 .background(
                     SharedStyle.Colors.Elements.inactive.opacity(0.12),
                     in: RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default)
                 )
-                .padding(.horizontal, SharedStyle.Padding.default)
+                .padding(.horizontal, SharedStyle.Space.x16)
             }
 
             Button(action: commit) {
-                HStack(spacing: SharedStyle.Spacing.small) {
+                HStack(spacing: SharedStyle.Space.x4) {
                     if isImporting {
                         ProgressView()
                             .controlSize(.small)
@@ -236,13 +236,13 @@ private extension ChatAttachmentPicker {
                 .font(SharedStyle.Fonts.callout.weight(.semibold))
                 .foregroundStyle(SharedStyle.Colors.Text.primaryButton)
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, SharedStyle.Padding.medium)
+                .padding(.vertical, SharedStyle.Space.x12)
                 .background(SharedStyle.Colors.Elements.activeFill, in: RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default))
             }
             .buttonStyle(.plain)
             .disabled(isImporting)
-            .padding(.horizontal, SharedStyle.Padding.default)
-            .padding(.bottom, SharedStyle.Padding.small)
+            .padding(.horizontal, SharedStyle.Space.x16)
+            .padding(.bottom, SharedStyle.Space.x8)
         }
         .background(SharedStyle.Colors.Background.light)
     }
@@ -256,10 +256,10 @@ private extension ChatAttachmentPicker {
             ScrollView {
                 LazyVGrid(
                     columns: Array(
-                        repeating: GridItem(.flexible(minimum: 0), spacing: 2),
+                        repeating: GridItem(.flexible(minimum: 0), spacing: SharedStyle.Space.x2),
                         count: 3
                     ),
-                    spacing: 2
+                    spacing: SharedStyle.Space.x2
                 ) {
                     if cameraAvailable {
                         if cameraAuthorizationStatus == .authorized {
@@ -348,7 +348,7 @@ private extension ChatAttachmentPicker {
     var cameraSelectionBadge: some View {
         let count = cameraSelectionCount
         if count > 0 {
-            HStack(spacing: 3) {
+            HStack(spacing: SharedStyle.Space.x4) {
                 Image(systemName: "checkmark")
                 if count > 1 {
                     Text(String(count))
@@ -360,7 +360,7 @@ private extension ChatAttachmentPicker {
             .padding(.horizontal, count > 1 ? 5 : 0)
             .background(Capsule().fill(.black.opacity(0.65)))
             .overlay(Capsule().stroke(.white, lineWidth: 1))
-            .padding(6)
+            .padding(SharedStyle.Space.x6)
         }
     }
 
@@ -378,7 +378,7 @@ private extension ChatAttachmentPicker {
                     Image(systemName: "video.fill")
                         .font(SharedStyle.Fonts.caption2)
                         .foregroundStyle(.white)
-                        .padding(6)
+                        .padding(SharedStyle.Space.x6)
                         .shadow(radius: 2)
                         .frame(
                             maxWidth: .infinity,
@@ -395,7 +395,7 @@ private extension ChatAttachmentPicker {
                         .frame(width: 24, height: 24)
                         .background(Circle().fill(.black.opacity(0.65)))
                         .overlay(Circle().stroke(.white, lineWidth: 1))
-                        .padding(6)
+                        .padding(SharedStyle.Space.x6)
                         .allowsHitTesting(false)
                 }
             }
@@ -408,15 +408,15 @@ private extension ChatAttachmentPicker {
     }
 
     func limitError(_ text: String) -> some View {
-        HStack(spacing: SharedStyle.Spacing.small) {
+        HStack(spacing: SharedStyle.Space.x4) {
             Image(systemName: "exclamationmark.circle.fill")
             Text(text)
                 .font(SharedStyle.Fonts.subheadline)
             Spacer()
         }
         .foregroundStyle(SharedStyle.Colors.Status.red)
-        .padding(.horizontal, SharedStyle.Padding.default)
-        .padding(.vertical, SharedStyle.Padding.small)
+        .padding(.horizontal, SharedStyle.Space.x16)
+        .padding(.vertical, SharedStyle.Space.x8)
         .background(SharedStyle.Colors.Status.red.opacity(0.08))
     }
 

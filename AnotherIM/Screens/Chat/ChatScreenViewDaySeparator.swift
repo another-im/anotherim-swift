@@ -23,8 +23,7 @@ struct ChatScreenRowViewDateSeparator: View {
             Text(title)
                 .font(SharedStyle.Fonts.subheadline.weight(.semibold))
                 .foregroundStyle(SharedStyle.Colors.Text.main)
-                .padding(.vertical, 4)
-                .padding(.horizontal, 8)
+                .padding(SharedStyle.Label.pill)
                 .materialBackground(
                     cornerRadius: SharedStyle.CornerRadius.big
                 )

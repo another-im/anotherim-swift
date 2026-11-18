@@ -204,7 +204,7 @@ struct OMEMOPromptSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                Section {
+                SharedSection {
                     Text(lead)
                         .font(SharedStyle.Fonts.subheadline)
                         .fixedSize(horizontal: false, vertical: true)
@@ -218,7 +218,7 @@ struct OMEMOPromptSheet: View {
                         row(String(localized: "OmemoPrompt.contact", defaultValue: "Contact"), prompt.jid)
                     }
                     row(String(localized: "OmemoPrompt.device", defaultValue: "Device"), "#\(String(prompt.device))")
-                    VStack(alignment: .leading, spacing: SharedStyle.Spacing.small) {
+                    VStack(alignment: .leading, spacing: SharedStyle.Space.x4) {
                         Text(String(localized: "Omemo.fingerprint.caption", defaultValue: "OMEMO fingerprint"))
                             .font(SharedStyle.Fonts.subheadline)
                             .foregroundStyle(SharedStyle.Colors.Text.sub)
@@ -232,13 +232,13 @@ struct OMEMOPromptSheet: View {
                 }
 
                 if let error {
-                    Section {
+                    SharedSection {
                         Text(error)
                             .foregroundStyle(SharedStyle.Colors.Status.red)
                     }
                 }
 
-                Section {
+                SharedSection {
                     switch prompt.kind {
                     case .newDevice:
                         Button {

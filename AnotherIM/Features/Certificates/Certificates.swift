@@ -120,8 +120,8 @@ struct CertificatePromptSheet: View {
         NavigationStack {
             List {
                 if certificate.changed {
-                    Section {
-                        VStack(alignment: .leading, spacing: 6) {
+                    SharedSection {
+                        VStack(alignment: .leading, spacing: SharedStyle.Space.x6) {
                             Label(
                                 String(localized: "Certificates.changed.title", defaultValue: "Warning: this is not the certificate you trusted for this server"),
                                 systemImage: "exclamationmark.octagon.fill"
@@ -144,7 +144,7 @@ struct CertificatePromptSheet: View {
                     }
                 }
 
-                Section {
+                SharedSection {
                     Text(lead)
                         .font(SharedStyle.Fonts.subheadline)
                         .fixedSize(horizontal: false, vertical: true)
@@ -164,7 +164,7 @@ struct CertificatePromptSheet: View {
                             "\(certificateDate(certificate.notBefore)) – \(certificateDate(certificate.notAfter))"
                         )
                     }
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: SharedStyle.Space.x4) {
                         Text("SHA-256")
                             .font(SharedStyle.Fonts.subheadline)
                             .foregroundStyle(SharedStyle.Colors.Text.sub)
@@ -173,7 +173,7 @@ struct CertificatePromptSheet: View {
                             .textSelection(.enabled)
                     }
                 } footer: {
-                    VStack(alignment: .leading, spacing: 6) {
+                    VStack(alignment: .leading, spacing: SharedStyle.Space.x6) {
                         if certificate.exceptionEnded {
                             Text(String(
                                 localized: "Certificates.ended",
@@ -188,13 +188,13 @@ struct CertificatePromptSheet: View {
                 }
 
                 if let error {
-                    Section {
+                    SharedSection {
                         Text(error)
                             .foregroundStyle(SharedStyle.Colors.Status.red)
                     }
                 }
 
-                Section {
+                SharedSection {
                     Button(role: certificate.changed ? .destructive : nil) {
                         answer { try await env.trustPendingCertificate(certificate) }
                     } label: {
@@ -353,7 +353,7 @@ struct AccountCertificatesSection: View {
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
             }
             ForEach(model.entries, id: \.host) { entry in
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: SharedStyle.Space.x4) {
                     Text(entry.host)
                         .font(SharedStyle.Fonts.callout)
                     Text(AccountCertificatesModel.summary(entry))

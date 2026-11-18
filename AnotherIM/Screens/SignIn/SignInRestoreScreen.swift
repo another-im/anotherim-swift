@@ -20,7 +20,7 @@ struct SignInRestoreScreen: View {
 
     var body: some View {
         Form {
-            Section {
+            SharedSection {
                 Text(String(
                     localized: "Restore.caption",
                     defaultValue: """
@@ -70,12 +70,12 @@ struct SignInRestoreScreen: View {
                 }
             }
 
-            Section {
+            SharedSection {
                 Button {
                     passphraseFocused = false
                     Task { await model.restore() }
                 } label: {
-                    HStack(spacing: 8) {
+                    HStack(spacing: SharedStyle.Space.x8) {
                         if model.busy {
                             ProgressView()
                         }

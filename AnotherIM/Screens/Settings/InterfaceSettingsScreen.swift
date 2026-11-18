@@ -9,7 +9,7 @@ struct InterfaceSettingsScreen: View {
 
     var body: some View {
         Form {
-            Section {
+            SharedSection {
                 SharedListAttributedRow(
                     leadingItem: {
                         SharedSettingsItemSystemIcon(iconName: "swirl.circle.righthalf.filled")
@@ -40,7 +40,7 @@ struct InterfaceSettingsScreen: View {
                 Text(.preferencesInterfaceAutofocusFooter)
             }
 
-            Section {
+            SharedSection {
                 settingsToggleRow(
                     icon: "textformat",
                     title: String(localized: .preferencesInterfaceMessageStylingHeader),
@@ -80,7 +80,7 @@ private extension InterfaceSettingsScreen {
                 }
             )
 
-            HStack(spacing: SharedStyle.Spacing.default) {
+            HStack(spacing: SharedStyle.Space.x12) {
                 Image(systemName: "textformat.size.smaller")
                     .font(SharedStyle.Fonts.caption)
                     .accessibilityHidden(true)
@@ -108,7 +108,7 @@ private extension InterfaceSettingsScreen {
 
     /// A message in an incoming bubble, at the size picked.
     var textSizePreview: some View {
-        VStack(alignment: .leading, spacing: SharedStyle.Spacing.small) {
+        VStack(alignment: .leading, spacing: SharedStyle.Space.x4) {
             Text(.preferencesInterfaceTextSizePreview)
                 .font(SharedStyle.Fonts.body)
                 .foregroundStyle(SharedStyle.Colors.Text.main)
@@ -116,14 +116,14 @@ private extension InterfaceSettingsScreen {
                 .font(SharedStyle.Fonts.caption2)
                 .foregroundStyle(SharedStyle.Colors.Text.sub)
         }
-        .padding(.horizontal, SharedStyle.Padding.medium)
-        .padding(.vertical, SharedStyle.Padding.small)
+        .padding(.horizontal, SharedStyle.Space.x12)
+        .padding(.vertical, SharedStyle.Space.x8)
         .background(
             SharedStyle.Colors.Chat.inbound,
             in: RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default, style: .continuous)
         )
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.vertical, SharedStyle.Spacing.small)
+        .padding(.vertical, SharedStyle.Space.x4)
         .listRowBackground(SharedStyle.Colors.ChatBackground.base)
         .accessibilityElement(children: .combine)
     }

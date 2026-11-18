@@ -39,7 +39,7 @@ struct MessageHistorySheet: View {
     }
 
     private func row(_ revision: TackyTypes.MessageRevision, first: Bool) -> some View {
-        VStack(alignment: .leading, spacing: SharedStyle.Spacing.small) {
+        VStack(alignment: .leading, spacing: SharedStyle.Space.x4) {
             HStack {
                 Text(Self.label(revision, first: first))
                 Spacer()
@@ -54,7 +54,7 @@ struct MessageHistorySheet: View {
                 .foregroundStyle(revision.kind == "retract" ? SharedStyle.Colors.Text.sub : SharedStyle.Colors.Text.main)
                 .textSelection(.enabled)
         }
-        .padding(.vertical, SharedStyle.Padding.small)
+        .padding(.vertical, SharedStyle.Space.x8)
     }
 
     static func label(_ revision: TackyTypes.MessageRevision, first: Bool) -> String {

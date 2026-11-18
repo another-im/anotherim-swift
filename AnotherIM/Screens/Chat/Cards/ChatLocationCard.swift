@@ -21,14 +21,14 @@ struct ChatLocationCard: View {
     let updated: Date
 
     var body: some View {
-        VStack(alignment: .leading, spacing: SharedStyle.Spacing.halfBig) {
-            HStack(alignment: .top, spacing: SharedStyle.Spacing.halfBig) {
+        VStack(alignment: .leading, spacing: SharedStyle.Space.x8) {
+            HStack(alignment: .top, spacing: SharedStyle.Space.x8) {
                 Image(systemName: location.isLive ? "location.circle.fill" : "mappin.circle.fill")
                     .font(.system(size: 28))
                     .foregroundStyle(SharedStyle.Colors.Elements.active)
                     .frame(width: 32, height: 32)
                     .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: SharedStyle.Space.x2) {
                     Text(ChatLocationText.title(location))
                         .font(SharedStyle.Fonts.subheadline.weight(.semibold))
                         .foregroundStyle(SharedStyle.Colors.Text.main)

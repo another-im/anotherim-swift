@@ -99,7 +99,7 @@ private extension StickerPickerView {
 
     var tabs: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 2) {
+            HStack(spacing: SharedStyle.Space.x2) {
                 if !library.recents.isEmpty {
                     tabButton(.recent, label: String(localized: "Stickers.recent", defaultValue: "Recently sent")) {
                         Image(systemName: "clock")
@@ -126,8 +126,8 @@ private extension StickerPickerView {
                     }
                 }
             }
-            .padding(.horizontal, SharedStyle.Padding.small)
-            .padding(.vertical, 4)
+            .padding(.horizontal, SharedStyle.Space.x8)
+            .padding(.vertical, SharedStyle.Space.x4)
         }
     }
 
@@ -139,7 +139,7 @@ private extension StickerPickerView {
         } label: {
             content()
                 .frame(width: 28, height: 28)
-                .padding(6)
+                .padding(SharedStyle.Space.x6)
                 .foregroundStyle(selected ? SharedStyle.Colors.Elements.active : SharedStyle.Colors.Text.sub)
                 .background(
                     selected ? SharedStyle.Colors.Elements.active.opacity(0.14) : Color.clear,
@@ -160,10 +160,10 @@ private extension StickerPickerView {
                         .fontWeight(.semibold)
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                         .lineLimit(1)
-                        .padding(.horizontal, 4)
-                        .padding(.top, 10)
-                        .padding(.bottom, 6)
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 72), spacing: 4)], spacing: 4) {
+                        .padding(.horizontal, SharedStyle.Space.x4)
+                        .padding(.top, SharedStyle.Space.x12)
+                        .padding(.bottom, SharedStyle.Space.x6)
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 72), spacing: SharedStyle.Space.x4)], spacing: SharedStyle.Space.x4) {
                         ForEach(section.items) { item in
                             cell(item)
                         }
@@ -173,8 +173,8 @@ private extension StickerPickerView {
                     empty
                 }
             }
-            .padding(.horizontal, SharedStyle.Padding.small)
-            .padding(.bottom, SharedStyle.Padding.small)
+            .padding(.horizontal, SharedStyle.Space.x8)
+            .padding(.bottom, SharedStyle.Space.x8)
         }
     }
 
@@ -183,7 +183,7 @@ private extension StickerPickerView {
             send(item)
         } label: {
             StickerPictureView(url: item.sticker.url ?? "", mime: item.sticker.mime, name: item.sticker.name ?? "", pictures: library.pictures)
-                .padding(4)
+                .padding(SharedStyle.Space.x4)
                 .frame(height: 72)
                 .frame(maxWidth: .infinity)
                 .contentShape(Rectangle())
@@ -209,7 +209,7 @@ private extension StickerPickerView {
             } else if !packs.isEmpty {
                 Text(String(localized: "Stickers.noMatch", defaultValue: "No sticker matches that."))
             } else {
-                VStack(alignment: .leading, spacing: SharedStyle.Spacing.small) {
+                VStack(alignment: .leading, spacing: SharedStyle.Space.x4) {
                     Text(String(localized: "Stickers.none", defaultValue: "No stickers yet: find packs with +."))
                     if let error = library.error {
                         Text(error)
@@ -219,8 +219,8 @@ private extension StickerPickerView {
         }
         .font(SharedStyle.Fonts.subheadline)
         .foregroundStyle(SharedStyle.Colors.Text.sub)
-        .padding(.vertical, SharedStyle.Padding.default)
-        .padding(.horizontal, 4)
+        .padding(.vertical, SharedStyle.Space.x16)
+        .padding(.horizontal, SharedStyle.Space.x4)
     }
 
     func send(_ item: PackSticker) {

@@ -82,9 +82,9 @@ struct ContactGroupHeader: View {
     let onDelete: () -> Void
 
     var body: some View {
-        HStack(spacing: SharedStyle.Spacing.small) {
+        HStack(spacing: SharedStyle.Space.x4) {
             Button(action: onToggle) {
-                HStack(spacing: SharedStyle.Spacing.small) {
+                HStack(spacing: SharedStyle.Space.x4) {
                     Image(systemName: "chevron.down")
                         .font(SharedStyle.Fonts.caption.weight(.semibold))
                         .rotationEffect(.degrees(folded ? -90 : 0))
@@ -94,8 +94,7 @@ struct ContactGroupHeader: View {
                         .lineLimit(1)
                     Text(verbatim: "\(count)")
                         .font(SharedStyle.Fonts.caption2)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 1)
+                        .padding(SharedStyle.Label.badge)
                         .background(Capsule().fill(SharedStyle.Colors.Shape.lightBorder))
                 }
                 .foregroundStyle(SharedStyle.Colors.Text.sub)
@@ -122,10 +121,10 @@ struct ContactGroupHeader: View {
                 .accessibilityLabel(String(localized: "Contacts.groups.more", defaultValue: "Group actions"))
             }
         }
-        .padding(.leading, 16)
-        .padding(.trailing, 8)
-        .padding(.top, 16)
-        .padding(.bottom, 4)
+        .padding(.leading, SharedStyle.Space.x16)
+        .padding(.trailing, SharedStyle.Space.x8)
+        .padding(.top, SharedStyle.Space.x16)
+        .padding(.bottom, SharedStyle.Space.x4)
         .frame(maxWidth: .infinity)
         .background(SharedStyle.Colors.Background.light)
     }

@@ -107,7 +107,7 @@ extension UniversalInputCollection.SecureField: View {
                 Image(systemName: isSecured ? "eye.slash.fill" : "eye")
                     .foregroundStyle(Color.gray)
                     .padding(.horizontal, SharedStyle.Input.padding)
-                    .padding(.vertical, 14)
+                    .padding(.vertical, SharedStyle.Space.x16)
                     .contentShape(Rectangle())
             }
             .accessibilityLabel(
@@ -181,7 +181,7 @@ private struct UniversalInputModifier<T: Hashable>: ViewModifier {
     var customTapAction: (() -> Void)?
 
     func body(content: Content) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: SharedStyle.Space.x4) {
             ZStack {
                 HStack {
                     Text(isActive ? "" : prompt)
@@ -214,7 +214,7 @@ private struct UniversalInputModifier<T: Hashable>: ViewModifier {
             }
 
             if let error = error?.wrappedValue, !error.isEmpty {
-                HStack(alignment: .top, spacing: 6) {
+                HStack(alignment: .top, spacing: SharedStyle.Space.x6) {
                     Image(systemName: "exclamationmark.circle.fill")
                         .imageScale(.small)
                         .foregroundStyle(SharedStyle.Colors.Status.red)

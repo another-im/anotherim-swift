@@ -21,10 +21,10 @@ struct ChatContactCard: View {
     let owner: BareJID
 
     var body: some View {
-        VStack(alignment: .leading, spacing: SharedStyle.Spacing.halfBig) {
-            HStack(alignment: .top, spacing: SharedStyle.Spacing.halfBig) {
+        VStack(alignment: .leading, spacing: SharedStyle.Space.x8) {
+            HStack(alignment: .top, spacing: SharedStyle.Space.x8) {
                 picture
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: SharedStyle.Space.x2) {
                     Text(card.displayName ?? ChatLocationText.contactWord)
                         .font(SharedStyle.Fonts.subheadline.weight(.semibold))
                         .foregroundStyle(SharedStyle.Colors.Text.main)

@@ -8,7 +8,7 @@ struct ChatScreenSecurityStatusView: View {
     let action: () -> Void
 
     var body: some View {
-        HStack(spacing: SharedStyle.Spacing.medium) {
+        HStack(spacing: SharedStyle.Space.x6) {
             Spacer()
             if state == .loading {
                 ProgressView()
@@ -26,8 +26,8 @@ struct ChatScreenSecurityStatusView: View {
             Spacer()
         }
         .foregroundStyle(SharedStyle.Colors.Shape.black)
-        .padding(.horizontal, SharedStyle.Padding.default)
-        .padding(.vertical, SharedStyle.Padding.medium)
+        .padding(.horizontal, SharedStyle.Space.x16)
+        .padding(.vertical, SharedStyle.Space.x12)
         .background(color.opacity(0.3))
         .contentShape(Rectangle())
         .onTapGesture {

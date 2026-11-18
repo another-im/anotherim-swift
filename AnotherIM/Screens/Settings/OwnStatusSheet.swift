@@ -159,7 +159,7 @@ struct OwnStatusRow: View {
         Button {
             showsSheet = true
         } label: {
-            HStack(spacing: SharedStyle.Spacing.small) {
+            HStack(spacing: SharedStyle.Space.x4) {
                 Circle()
                     .fill(SharedStyle.Colors.Status.presence(model.show))
                     .frame(width: 10, height: 10)
@@ -208,7 +208,7 @@ struct OwnStatusSheet: View {
                 showsSection
                 statusSection
                 if model.hasStatus {
-                    Section {
+                    SharedSection {
                         Button(String(localized: "Presence.clearStatus", defaultValue: "Clear status"), role: .destructive) {
                             submit(emoji: "", text: "")
                         }
@@ -234,12 +234,12 @@ struct OwnStatusSheet: View {
     }
 
     private var showsSection: some View {
-        Section {
+        SharedSection {
             ForEach(OwnStatusModel.shows, id: \.self) { value in
                 Button {
                     show = value
                 } label: {
-                    HStack(spacing: SharedStyle.Spacing.default) {
+                    HStack(spacing: SharedStyle.Space.x12) {
                         Circle()
                             .fill(SharedStyle.Colors.Status.presence(value))
                             .frame(width: 10, height: 10)
@@ -261,7 +261,7 @@ struct OwnStatusSheet: View {
 
     private var statusSection: some View {
         SharedSection {
-            HStack(spacing: SharedStyle.Spacing.default) {
+            HStack(spacing: SharedStyle.Space.x12) {
                 Button {
                     emoji = ""
                 } label: {
@@ -284,7 +284,7 @@ struct OwnStatusSheet: View {
                     if value.count > 200 { text = String(value.prefix(200)) }
                 }
             }
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 6), spacing: 4) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: SharedStyle.Space.x4), count: 6), spacing: SharedStyle.Space.x4) {
                 ForEach(OwnStatusModel.emoji, id: \.self) { value in
                     Button {
                         emoji = emoji == value ? "" : value
@@ -301,7 +301,7 @@ struct OwnStatusSheet: View {
                     .accessibilityAddTraits(emoji == value ? .isSelected : [])
                 }
             }
-            .padding(.vertical, 4)
+            .padding(.vertical, SharedStyle.Space.x4)
         } header: {
             Text(String(localized: "Presence.status", defaultValue: "Status"))
         } footer: {

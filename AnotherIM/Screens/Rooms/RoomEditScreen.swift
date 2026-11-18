@@ -19,7 +19,7 @@ struct DataFormFieldsView: View {
     @ViewBuilder
     private func fieldView(_ field: DataFormField) -> some View {
         let title = field.label.isEmpty ? field.variable : field.label
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: SharedStyle.Space.x4) {
             if !field.mediaCID.isEmpty, let image = images[field.mediaCID] {
                 Image(uiImage: image)
                     .resizable()
@@ -147,11 +147,11 @@ struct RoomEditScreen: View {
                 }
                 let rest = layout.rest.filter { !$0.isHidden && !$0.variable.isEmpty || $0.type == "fixed" }
                 if !rest.isEmpty {
-                    Section {
+                    SharedSection {
                         DisclosureGroup(isExpanded: $showsAll) {
                             DataFormFieldsView(fields: layout.rest, values: $values)
                         } label: {
-                            VStack(alignment: .leading, spacing: 2) {
+                            VStack(alignment: .leading, spacing: SharedStyle.Space.x2) {
                                 Text(String(localized: "Rooms.settings.more", defaultValue: "More settings"))
                                 if !showsAll {
                                     Text(String(localized: "Rooms.settings.more.caption", defaultValue: "Everything else this server lets you set"))
@@ -219,7 +219,7 @@ struct RoomEditScreen: View {
         switch common.spec.kind {
         case .toggle:
             Toggle(isOn: flag(variable)) {
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: SharedStyle.Space.x2) {
                     Text(common.spec.title)
                     if let subtitle = common.spec.subtitle {
                         Text(subtitle)
@@ -234,7 +234,7 @@ struct RoomEditScreen: View {
             }
 
         case .text:
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: SharedStyle.Space.x2) {
                 Text(common.spec.title)
                     .font(SharedStyle.Fonts.caption)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
@@ -250,7 +250,7 @@ struct RoomEditScreen: View {
             }
 
         case .choice where variable == "muc#roomconfig_whois":
-            VStack(alignment: .leading, spacing: SharedStyle.Spacing.halfBig) {
+            VStack(alignment: .leading, spacing: SharedStyle.Space.x8) {
                 Text(common.spec.title)
                 picker(common).pickerStyle(.segmented)
             }

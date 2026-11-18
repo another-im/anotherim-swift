@@ -156,11 +156,11 @@ struct DeviceLockScreen: View {
                 .ignoresSafeArea()
 
             ScrollView {
-                VStack(spacing: SharedStyle.Spacing.big) {
+                VStack(spacing: SharedStyle.Space.x16) {
                     Image(systemName: model.symbolName)
                         .font(.system(size: 56, weight: .regular))
                         .foregroundStyle(SharedStyle.Colors.Elements.active)
-                        .padding(.bottom, SharedStyle.Spacing.small)
+                        .padding(.bottom, SharedStyle.Space.x4)
                         .accessibilityHidden(true)
 
                     Text(model.title)
@@ -185,7 +185,7 @@ struct DeviceLockScreen: View {
                     }
 
                     if let notice = model.splittingNotice {
-                        VStack(spacing: SharedStyle.Spacing.small) {
+                        VStack(spacing: SharedStyle.Space.x4) {
                             ProgressView()
                             Text(notice)
                                 .font(SharedStyle.Fonts.callout)
@@ -205,7 +205,7 @@ struct DeviceLockScreen: View {
                     .controlSize(.large)
                     .disabled(model.isBusy)
                     .accessibilityIdentifier("deviceLock.unlock")
-                    .padding(.top, SharedStyle.Spacing.default)
+                    .padding(.top, SharedStyle.Space.x12)
 
                     if model.mode == .unlock {
                         Button(String(localized: "DeviceLock.reset", defaultValue: "Can’t unlock?")) {
@@ -216,8 +216,8 @@ struct DeviceLockScreen: View {
                         .disabled(model.isBusy)
                     }
                 }
-                .padding(.horizontal, 32)
-                .padding(.vertical, 48)
+                .padding(.horizontal, SharedStyle.Space.x32)
+                .padding(.vertical, SharedStyle.Space.x48)
                 .frame(maxWidth: 480)
                 .frame(maxWidth: .infinity)
             }

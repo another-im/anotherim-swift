@@ -194,7 +194,7 @@ struct ChatReactionsPill: View {
     var body: some View {
         let shown = kinds.prefix(kinds.count > Self.shownKinds ? Self.shownKinds - 1 : Self.shownKinds)
         let folded = kinds.dropFirst(shown.count)
-        HStack(spacing: 4) {
+        HStack(spacing: SharedStyle.Space.x4) {
             ForEach(Array(shown), id: \.emoji) { kind in
                 Group {
                     if canReact {
@@ -274,11 +274,10 @@ struct ChatReactionsPill: View {
     }
 
     private func capsule(mine: Bool, @ViewBuilder _ content: () -> some View) -> some View {
-        HStack(spacing: 2) {
+        HStack(spacing: SharedStyle.Space.x2) {
             content()
         }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 2)
+        .padding(SharedStyle.Label.badge)
         .background(mine ? tint.opacity(0.14) : SharedStyle.Colors.Elements.inactive.opacity(0.08), in: Capsule())
         .contentShape(Capsule())
     }
@@ -338,7 +337,7 @@ struct ChatFailedLine: View {
     let onRetry: () -> Void
 
     var body: some View {
-        HStack(spacing: SharedStyle.Spacing.small) {
+        HStack(spacing: SharedStyle.Space.x4) {
             Text(Self.reason(message))
                 .font(SharedStyle.Fonts.caption2)
                 .foregroundStyle(SharedStyle.Colors.Status.red)
@@ -353,7 +352,7 @@ struct ChatFailedLine: View {
                     .accessibilityIdentifier("chat.message.retry")
             }
         }
-        .padding(.horizontal, 6)
+        .padding(.horizontal, SharedStyle.Space.x6)
     }
 
     /// Why it failed, in words (message-row.ts `failReasonText`).

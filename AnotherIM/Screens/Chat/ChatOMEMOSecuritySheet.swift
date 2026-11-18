@@ -126,14 +126,14 @@ struct OMEMOKeysScreen: View {
     }
 
     private var stateSection: some View {
-        Section {
+        SharedSection {
             let state = model.chatState
-            HStack(alignment: .top, spacing: SharedStyle.Spacing.default) {
+            HStack(alignment: .top, spacing: SharedStyle.Space.x12) {
                 Image(systemName: state?.enabled == false ? "lock.open.fill" : "lock.fill")
                     .font(SharedStyle.Fonts.glyph)
                     .foregroundStyle(state?.enabled == false ? SharedStyle.Colors.Status.orange : SharedStyle.Colors.Status.green)
                     .frame(width: 24)
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: SharedStyle.Space.x2) {
                     Text(OMEMOChatWords.title(state))
                         .font(SharedStyle.Fonts.callout.weight(.semibold))
                         .foregroundStyle(SharedStyle.Colors.Text.main)
@@ -145,7 +145,7 @@ struct OMEMOKeysScreen: View {
                     }
                 }
             }
-            .padding(.vertical, SharedStyle.Padding.small)
+            .padding(.vertical, SharedStyle.Space.x8)
             .accessibilityElement(children: .combine)
         }
     }

@@ -19,7 +19,7 @@ struct ChatPinnedBar: View {
         if let pin = pins.current {
             let count = pins.shown.count
             let row = pins.row(for: pin, window: window)
-            HStack(spacing: SharedStyle.Spacing.default) {
+            HStack(spacing: SharedStyle.Space.x12) {
                 Button {
                     go(to: pin, row: row)
                 } label: {
@@ -42,9 +42,9 @@ struct ChatPinnedBar: View {
                 .accessibilityLabel(String(localized: "ChatsList.actions.unpin", defaultValue: "Unpin"))
                 .accessibilityIdentifier("chat.pinnedBar.unpin")
             }
-            .padding(.leading, SharedStyle.Padding.default)
-            .padding(.trailing, SharedStyle.Padding.small)
-            .padding(.vertical, SharedStyle.Spacing.medium)
+            .padding(.leading, SharedStyle.Space.x16)
+            .padding(.trailing, SharedStyle.Space.x8)
+            .padding(.vertical, SharedStyle.Space.x6)
             .background(.bar)
             .overlay(alignment: .bottom) {
                 Rectangle()
@@ -60,14 +60,14 @@ struct ChatPinnedBar: View {
     }
 
     private func label(count: Int, row: ChatPinsModel.Row) -> some View {
-        HStack(spacing: SharedStyle.Spacing.halfBig) {
+        HStack(spacing: SharedStyle.Space.x8) {
             RoundedRectangle(cornerRadius: 1)
                 .fill(SharedStyle.Colors.Elements.active)
                 .frame(width: 2)
             Image(systemName: "pin.fill")
                 .font(SharedStyle.Fonts.caption)
                 .foregroundStyle(SharedStyle.Colors.Text.sub)
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: SharedStyle.Space.x2) {
                 Text(title(count: count))
                     .font(SharedStyle.Fonts.caption.weight(.semibold))
                     .foregroundStyle(SharedStyle.Colors.Elements.active)

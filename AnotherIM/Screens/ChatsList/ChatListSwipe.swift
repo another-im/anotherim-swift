@@ -168,7 +168,7 @@ struct ChatListSwipeRow<Content: View>: View {
 
     @ViewBuilder
     private func button(_ action: ChatListSwipeAction, edge: ChatListSwipe.Edge, armed: Bool) -> some View {
-        let label = VStack(spacing: 4) {
+        let label = VStack(spacing: SharedStyle.Space.x4) {
             Image(systemName: action.systemImage)
                 .font(SharedStyle.Fonts.callout)
             Text(action.title)
@@ -186,7 +186,7 @@ struct ChatListSwipeRow<Content: View>: View {
         .background {
             RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default, style: .continuous)
                 .fill(action.tint)
-                .padding(SharedStyle.Spacing.small)
+                .padding(SharedStyle.Space.x4)
         }
         .contentShape(Rectangle())
 

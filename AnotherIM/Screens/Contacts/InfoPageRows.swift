@@ -29,7 +29,7 @@ struct InfoSectionHeader: View {
     var count: Int?
 
     var body: some View {
-        HStack(spacing: SharedStyle.Spacing.medium) {
+        HStack(spacing: SharedStyle.Space.x6) {
             if let systemImage {
                 Image(systemName: systemImage)
                     .imageScale(.small)
@@ -90,9 +90,9 @@ struct InfoLinkRow: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: SharedStyle.Spacing.default) {
+            HStack(spacing: SharedStyle.Space.x12) {
                 InfoRowGlyph(systemImage: systemImage, tint: tint)
-                VStack(alignment: .leading, spacing: 1) {
+                VStack(alignment: .leading, spacing: SharedStyle.Space.x2) {
                     Text(title)
                         .font(SharedStyle.Fonts.callout)
                         .foregroundStyle(titleColor)
@@ -149,8 +149,8 @@ struct InfoToggleRow: View {
     @Binding var isOn: Bool
 
     var body: some View {
-        HStack(spacing: SharedStyle.Spacing.default) {
-            VStack(alignment: .leading, spacing: 2) {
+        HStack(spacing: SharedStyle.Space.x12) {
+            VStack(alignment: .leading, spacing: SharedStyle.Space.x2) {
                 Text(title)
                     .font(SharedStyle.Fonts.callout)
                     .foregroundStyle(SharedStyle.Colors.Text.main)
@@ -178,7 +178,7 @@ struct InfoMenuRow<Value: Hashable>: View {
     @Binding var selection: Value
 
     var body: some View {
-        HStack(spacing: SharedStyle.Spacing.default) {
+        HStack(spacing: SharedStyle.Space.x12) {
             Text(title)
                 .font(SharedStyle.Fonts.callout)
                 .foregroundStyle(SharedStyle.Colors.Text.main)
@@ -192,7 +192,7 @@ struct InfoMenuRow<Value: Hashable>: View {
                 .pickerStyle(.inline)
                 .labelsHidden()
             } label: {
-                HStack(spacing: SharedStyle.Spacing.small) {
+                HStack(spacing: SharedStyle.Space.x4) {
                     Text(options.first { $0.value == selection }?.title ?? "")
                         .font(SharedStyle.Fonts.subheadline)
                     Image(systemName: "chevron.up.chevron.down")

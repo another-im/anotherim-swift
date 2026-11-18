@@ -89,7 +89,7 @@ private extension ContactAttachmentsScreen {
             if viewModel.items.isEmpty {
                 emptyState
             } else {
-                LazyVStack(alignment: .leading, spacing: SharedStyle.Spacing.default, pinnedViews: [.sectionHeaders]) {
+                LazyVStack(alignment: .leading, spacing: SharedStyle.Space.x12, pinnedViews: [.sectionHeaders]) {
                     ForEach(viewModel.sections) { section in
                         SharedSection {
                             LazyVGrid(columns: mediaColumns, spacing: 1) {
@@ -123,7 +123,7 @@ private extension ContactAttachmentsScreen {
             if viewModel.items.isEmpty {
                 emptyState
             } else {
-                LazyVStack(alignment: .leading, spacing: SharedStyle.Spacing.default, pinnedViews: [.sectionHeaders]) {
+                LazyVStack(alignment: .leading, spacing: SharedStyle.Space.x12, pinnedViews: [.sectionHeaders]) {
                     ForEach(viewModel.sections) { section in
                         SharedSection {
                             ForEach(section.items) { item in
@@ -139,10 +139,10 @@ private extension ContactAttachmentsScreen {
                                             .font(SharedStyle.Fonts.caption2)
                                             .foregroundStyle(SharedStyle.Colors.Text.sub)
                                     }
-                                    .padding(.horizontal, SharedStyle.Padding.default)
-                                    .padding(.vertical, SharedStyle.Padding.small)
+                                    .padding(.horizontal, SharedStyle.Space.x16)
+                                    .padding(.vertical, SharedStyle.Space.x8)
                                     Divider()
-                                        .padding(.leading, SharedStyle.Padding.default)
+                                        .padding(.leading, SharedStyle.Space.x16)
                                 }
                             }
                         } header: {
@@ -161,7 +161,7 @@ private extension ContactAttachmentsScreen {
             if viewModel.items.isEmpty {
                 emptyState
             } else {
-                LazyVStack(alignment: .leading, spacing: SharedStyle.Spacing.default, pinnedViews: [.sectionHeaders]) {
+                LazyVStack(alignment: .leading, spacing: SharedStyle.Space.x12, pinnedViews: [.sectionHeaders]) {
                     ForEach(viewModel.sections) { section in
                         SharedSection {
                             ForEach(section.items) { item in
@@ -174,7 +174,7 @@ private extension ContactAttachmentsScreen {
                                         openURL(url)
                                     }
                                 } label: {
-                                    HStack(spacing: SharedStyle.Spacing.default) {
+                                    HStack(spacing: SharedStyle.Space.x12) {
                                         Image(systemName: "link")
                                             .font(SharedStyle.Fonts.title3)
                                             .foregroundStyle(SharedStyle.Colors.Elements.active)
@@ -196,8 +196,8 @@ private extension ContactAttachmentsScreen {
                                         }
                                         Spacer(minLength: 0)
                                     }
-                                    .padding(.horizontal, SharedStyle.Padding.default)
-                                    .padding(.vertical, SharedStyle.Padding.small)
+                                    .padding(.horizontal, SharedStyle.Space.x16)
+                                    .padding(.vertical, SharedStyle.Space.x8)
                                     .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
@@ -207,7 +207,7 @@ private extension ContactAttachmentsScreen {
                                     }
                                 }
                                 Divider()
-                                    .padding(.leading, SharedStyle.Padding.default)
+                                    .padding(.leading, SharedStyle.Space.x16)
                             }
                         } header: {
                             monthHeader(section)
@@ -225,8 +225,8 @@ private extension ContactAttachmentsScreen {
             .font(SharedStyle.Fonts.subheadline.weight(.semibold))
             .foregroundStyle(SharedStyle.Colors.Text.sub)
             .textCase(.uppercase)
-            .padding(.horizontal, SharedStyle.Padding.default)
-            .padding(.vertical, SharedStyle.Padding.small)
+            .padding(.horizontal, SharedStyle.Space.x16)
+            .padding(.vertical, SharedStyle.Space.x8)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(SharedStyle.Colors.Background.light)
     }

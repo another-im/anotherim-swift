@@ -19,8 +19,8 @@ struct DeviceLinkSheet: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 32) {
-                VStack(spacing: SharedStyle.Spacing.default) {
+            VStack(spacing: SharedStyle.Space.x32) {
+                VStack(spacing: SharedStyle.Space.x12) {
                     Image(systemName: "qrcode")
                         .font(.system(size: 44, weight: .light))
                         .foregroundStyle(SharedStyle.Colors.Elements.active)
@@ -79,9 +79,9 @@ struct DeviceLinkSheet: View {
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(.horizontal, SharedStyle.Padding.default)
-            .padding(.top, SharedStyle.Padding.default)
-            .padding(.bottom, 32)
+            .padding(.horizontal, SharedStyle.Space.x16)
+            .padding(.top, SharedStyle.Space.x16)
+            .padding(.bottom, SharedStyle.Space.x32)
         }
         .sharedTopBar(
             title: String(localized: "DeviceLink.title", defaultValue: "Link a device"),
@@ -105,14 +105,14 @@ struct DeviceLinkSheet: View {
     }
 
     private func codeCard(_ uri: String) -> some View {
-        VStack(spacing: SharedStyle.Spacing.default) {
+        VStack(spacing: SharedStyle.Space.x12) {
             if let image = model.qrImage {
                 Image(uiImage: image)
                     .interpolation(.none)
                     .resizable()
                     .scaledToFit()
                     .frame(maxWidth: 260)
-                    .padding(SharedStyle.Padding.small)
+                    .padding(SharedStyle.Space.x8)
                     .background {
                         RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default)
                             .fill(Color.white)
@@ -146,7 +146,7 @@ struct DeviceLinkSheet: View {
             }
             .buttonStyle(MicroButtonStyle())
         }
-        .padding(SharedStyle.Padding.default)
+        .padding(SharedStyle.Space.x16)
         .frame(maxWidth: .infinity)
         .background {
             RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default)

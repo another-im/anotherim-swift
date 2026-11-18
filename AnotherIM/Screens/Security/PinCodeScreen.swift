@@ -33,7 +33,7 @@ struct PinCodeScreen: View {
             // The one-time split of a store from before the two tiers,
             // above the busy keyboard rather than redacted with it.
             if let notice = viewModel.splittingNotice {
-                VStack(spacing: SharedStyle.Spacing.big) {
+                VStack(spacing: SharedStyle.Space.x16) {
                     ProgressView()
                     Text(notice)
                         .font(SharedStyle.Fonts.callout)
@@ -41,9 +41,9 @@ struct PinCodeScreen: View {
                         .foregroundStyle(SharedStyle.Colors.Text.main)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                .padding(SharedStyle.Padding.default)
+                .padding(SharedStyle.Space.x16)
                 .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
-                .padding(.horizontal, 32)
+                .padding(.horizontal, SharedStyle.Space.x32)
             }
         }
         .navigationBarBackButtonHidden()
@@ -70,10 +70,10 @@ struct PinCodeScreen: View {
 private extension PinCodeScreen {
     var content: some View {
         VStack(spacing: 0) {
-            Spacer(minLength: SharedStyle.Padding.default)
+            Spacer(minLength: SharedStyle.Space.x16)
                 .frame(maxHeight: 80)
 
-            VStack(spacing: 24) {
+            VStack(spacing: SharedStyle.Space.x24) {
                 Text(viewModel.title)
                     .font(SharedStyle.Fonts.title3.weight(.semibold))
                     .foregroundStyle(SharedStyle.Colors.Text.main)
@@ -85,10 +85,10 @@ private extension PinCodeScreen {
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                         .lineLimit(nil)
                         .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, SharedStyle.Space.x16)
                 }
 
-                HStack(spacing: SharedStyle.Spacing.big) {
+                HStack(spacing: SharedStyle.Space.x16) {
                     ForEach(0 ..< 6, id: \.self) { index in
                         PinDotView(isFilled: index < viewModel.pinCode.count)
                     }
@@ -122,7 +122,7 @@ private extension PinCodeScreen {
 
             Spacer(minLength: 0)
         }
-        .padding(SharedStyle.Padding.default)
+        .padding(SharedStyle.Space.x16)
         .frame(maxWidth: .infinity)
         .disabled(viewModel.isBusy)
         .skeleton { viewModel.isBusy }
@@ -132,8 +132,8 @@ private extension PinCodeScreen {
     /// rather than a keypad that runs off its bottom.
     var buttonSize: CGFloat {
         guard viewport.height > 0 else { return Style.buttonSize }
-        let byHeight = (viewport.height - Style.reservedHeight - 3 * SharedStyle.Spacing.big) / 4
-        let byWidth = (viewport.width - 2 * SharedStyle.Padding.default - 2 * Style.buttonSpacing) / 3
+        let byHeight = (viewport.height - Style.reservedHeight - 3 * SharedStyle.Space.x16) / 4
+        let byWidth = (viewport.width - 2 * SharedStyle.Space.x16 - 2 * Style.buttonSpacing) / 3
         return max(Style.minimumButtonSize, min(Style.buttonSize, byHeight, byWidth))
     }
 }
@@ -182,7 +182,7 @@ private struct PinKeyboardView: View {
 
     var body: some View {
         // Pin Keyboard
-        VStack(spacing: SharedStyle.Spacing.big) {
+        VStack(spacing: SharedStyle.Space.x16) {
             // Buttons 1-9
             ForEach(0 ..< 3) { row in
                 HStack(spacing: Style.buttonSpacing) {

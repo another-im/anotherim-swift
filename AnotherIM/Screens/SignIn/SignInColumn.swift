@@ -61,7 +61,7 @@ struct SignInScreenChrome: ViewModifier {
                 .frame(maxWidth: SignInColumn.width + 40)
                 .frame(maxWidth: .infinity)
                 .safeAreaInset(edge: .top, spacing: 0) {
-                    VStack(spacing: 8) {
+                    VStack(spacing: SharedStyle.Space.x8) {
                         HStack {
                             SignInBackButton(kind: .back) {
                                 router.dismissScreen()
@@ -76,8 +76,8 @@ struct SignInScreenChrome: ViewModifier {
                             .frame(maxWidth: SignInColumn.width)
                             .accessibilityAddTraits(.isHeader)
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 8)
+                    .padding(.horizontal, SharedStyle.Space.x16)
+                    .padding(.top, SharedStyle.Space.x8)
                 }
                 .background(Color(.systemGroupedBackground).ignoresSafeArea())
                 .toolbar(.hidden, for: .navigationBar)
@@ -116,8 +116,8 @@ struct SignInField<Field: View>: View {
                     .accessibilityHidden(true)
             }
         }
-        .padding(.horizontal, SharedStyle.isMac ? 8 : 12)
-        .frame(minHeight: SharedStyle.isMac ? 28 : 44)
+        .padding(.horizontal, SharedStyle.Space.x12)
+        .frame(minHeight: SharedStyle.isMac ? 36 : 44)
         .background(
             RoundedRectangle(cornerRadius: SharedStyle.isMac ? 6 : 10, style: .continuous)
                 .fill(Color(.tertiarySystemFill))

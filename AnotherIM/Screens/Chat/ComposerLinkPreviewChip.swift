@@ -186,7 +186,7 @@ private struct ComposerLinkPreviewChipContent: View {
 
     var body: some View {
         if let chip = model.chip {
-            HStack(spacing: SharedStyle.Spacing.halfBig) {
+            HStack(spacing: SharedStyle.Space.x8) {
                 Capsule()
                     .fill(SharedStyle.Colors.Elements.active)
                     .frame(width: 3)
@@ -233,15 +233,15 @@ private struct ComposerLinkPreviewChipContent: View {
                 .accessibilityLabel(String(localized: "Chat.linkPreview.remove", defaultValue: "Remove link preview"))
             }
             .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, SharedStyle.Padding.small)
-            .padding(.vertical, SharedStyle.Spacing.medium)
+            .padding(.horizontal, SharedStyle.Space.x8)
+            .padding(.vertical, SharedStyle.Space.x6)
             .materialBackground(cornerRadius: SharedStyle.CornerRadius.default)
             .accessibilityElement(children: .contain)
         }
     }
 
     private func lines(_ headline: String, _ detail: String) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
+        VStack(alignment: .leading, spacing: SharedStyle.Space.x2) {
             Text(headline)
                 .font(SharedStyle.Fonts.subheadline.weight(.semibold))
                 .foregroundStyle(SharedStyle.Colors.Text.main)

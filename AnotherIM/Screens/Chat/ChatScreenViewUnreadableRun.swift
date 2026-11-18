@@ -21,7 +21,7 @@ struct ChatScreenRowViewUnreadableRun: View {
             Button {
                 isExplaining = true
             } label: {
-                HStack(spacing: 6) {
+                HStack(spacing: SharedStyle.Space.x6) {
                     Image(systemName: "lock")
                         .font(SharedStyle.Fonts.caption)
                     Text(ChatScreenRowViewUnreadableRun.text(count: run.count, crypto: run.crypto))
@@ -29,8 +29,8 @@ struct ChatScreenRowViewUnreadableRun: View {
                 }
                 .font(SharedStyle.Fonts.subheadline.weight(.semibold))
                 .foregroundStyle(SharedStyle.Colors.Text.main.opacity(0.6))
-                .padding(.vertical, 4)
-                .padding(.horizontal, 10)
+                .padding(.vertical, SharedStyle.Space.x4)
+                .padding(.horizontal, SharedStyle.Space.x12)
                 .materialBackground(
                     cornerRadius: SharedStyle.CornerRadius.big
                 )
@@ -39,7 +39,7 @@ struct ChatScreenRowViewUnreadableRun: View {
 
             Spacer()
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, SharedStyle.Space.x6)
         .sheet(isPresented: $isExplaining) {
             ChatUnreadableRunSheet(crypto: run.crypto)
                 .presentationDetents([.medium, .large])
@@ -71,7 +71,7 @@ struct ChatUnreadableRunSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: SharedStyle.Space.x12) {
                     Text(String(
                         localized: "Chat.unreadable.why",
                         defaultValue: "These messages are end-to-end encrypted, but not for this device. Usually they were sent before this device was added to your account, or the sender's app does not trust this device yet."
@@ -86,9 +86,9 @@ struct ChatUnreadableRunSheet: View {
 
                     Text(String(localized: "Chat.unreadable.helps", defaultValue: "What helps"))
                         .font(SharedStyle.Fonts.headline)
-                        .padding(.top, 4)
+                        .padding(.top, SharedStyle.Space.x4)
 
-                    VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: SharedStyle.Space.x8) {
                         bullet(String(
                             localized: "Chat.unreadable.helps.verify",
                             defaultValue: "Verify this device from another device of yours, so your own messages are encrypted for it."
@@ -117,7 +117,7 @@ struct ChatUnreadableRunSheet: View {
     }
 
     private func bullet(_ text: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
+        HStack(alignment: .firstTextBaseline, spacing: SharedStyle.Space.x8) {
             Text(verbatim: "•")
             Text(text)
         }

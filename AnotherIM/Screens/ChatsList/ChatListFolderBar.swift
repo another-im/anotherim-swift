@@ -14,14 +14,14 @@ struct ChatListFolderBar: View {
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: SharedStyle.Spacing.small) {
+                HStack(spacing: SharedStyle.Space.x4) {
                     ForEach(folders) { folder in
                         chip(folder)
                             .id(folder.id)
                     }
                 }
-                .padding(.horizontal, SharedStyle.Padding.default)
-                .padding(.bottom, SharedStyle.Spacing.small)
+                .padding(.horizontal, SharedStyle.Space.x16)
+                .padding(.bottom, SharedStyle.Space.x4)
             }
             .onChange(of: activeID) { _, id in
                 withAnimation(.snappy) { proxy.scrollTo(id) }
@@ -37,7 +37,7 @@ struct ChatListFolderBar: View {
         return Button {
             onSelect(folder.id)
         } label: {
-            HStack(spacing: 5) {
+            HStack(spacing: SharedStyle.Space.x6) {
                 Text(folder.title)
                     .lineLimit(1)
                 if count > 0 {
@@ -48,8 +48,7 @@ struct ChatListFolderBar: View {
             }
             .font(SharedStyle.Fonts.subheadline.weight(.medium))
             .foregroundStyle(isActive ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
-            .padding(.horizontal, 14)
-            .padding(.vertical, 7)
+            .padding(SharedStyle.Label.chip)
             .background {
                 Capsule()
                     .fill(isActive ? AnyShapeStyle(SharedStyle.Colors.Elements.activeFill) : AnyShapeStyle(.fill.tertiary))
@@ -80,14 +79,14 @@ struct ChatListMessageHitRow: View {
 
     var body: some View {
         Button(action: onOpen) {
-            HStack(spacing: SharedStyle.Spacing.default) {
+            HStack(spacing: SharedStyle.Space.x12) {
                 if let peer {
                     PeerAvatarView(avatars: avatars, jid: peer, account: hit.owner, iconSize: .medium, letterSource: chatName)
                 } else {
                     SharedAvatarView(iconType: .none, iconSize: .medium, letterSource: chatName)
                 }
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 6) {
+                VStack(alignment: .leading, spacing: SharedStyle.Space.x6) {
+                    HStack(spacing: SharedStyle.Space.x6) {
                         Text(chatName)
                             .font(SharedStyle.Fonts.callout.weight(.semibold))
                             .foregroundStyle(SharedStyle.Colors.Text.main)
@@ -104,8 +103,8 @@ struct ChatListMessageHitRow: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            .padding(.horizontal, SharedStyle.Padding.default)
-            .padding(.vertical, SharedStyle.Spacing.default)
+            .padding(.horizontal, SharedStyle.Space.x16)
+            .padding(.vertical, SharedStyle.Space.x12)
             .background(SharedStyle.Colors.Background.light)
             .contentShape(Rectangle())
         }

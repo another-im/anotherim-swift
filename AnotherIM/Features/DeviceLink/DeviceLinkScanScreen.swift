@@ -24,7 +24,7 @@ struct DeviceLinkScanScreen: View {
 
     var body: some View {
         Form {
-            Section {
+            SharedSection {
                 Text(String(
                     localized: "SignIn.qr.how",
                     defaultValue: "On a device where you are signed in, open the account and choose Link a device. Then scan the code it shows, or paste its link."
@@ -33,7 +33,7 @@ struct DeviceLinkScanScreen: View {
                 .foregroundStyle(.secondary)
                 scanner
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 4)
+                    .padding(.vertical, SharedStyle.Space.x4)
             }
 
             SharedSection {
@@ -57,7 +57,7 @@ struct DeviceLinkScanScreen: View {
             } header: {
                 Text(String(localized: "SignIn.qr.paste", defaultValue: "Or paste the link"))
             } footer: {
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: SharedStyle.Space.x4) {
                     if model.busy {
                         Text(String(localized: "DeviceLinkScan.busy", defaultValue: "Signing in…"))
                     }
@@ -106,7 +106,7 @@ struct DeviceLinkScanScreen: View {
 
                 RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default)
                     .stroke(SharedStyle.Colors.Shape.white.opacity(0.8), lineWidth: 2)
-                    .padding(36)
+                    .padding(SharedStyle.Space.x32)
 
                 if model.busy {
                     SharedStyle.Colors.Shape.black.opacity(0.5)
@@ -119,7 +119,7 @@ struct DeviceLinkScanScreen: View {
                     .tint(SharedStyle.Colors.Text.white)
 
             case .denied:
-                VStack(spacing: SharedStyle.Spacing.default) {
+                VStack(spacing: SharedStyle.Space.x12) {
                     Image(systemName: "camera.slash")
                         .font(.system(size: 36, weight: .light))
                         .foregroundStyle(SharedStyle.Colors.Text.white)
@@ -130,7 +130,7 @@ struct DeviceLinkScanScreen: View {
                     .font(SharedStyle.Fonts.subheadline)
                     .foregroundStyle(SharedStyle.Colors.Text.white)
                     .multilineTextAlignment(.center)
-                    .padding(.horizontal, SharedStyle.Padding.default)
+                    .padding(.horizontal, SharedStyle.Space.x16)
                     Button {
                         if let url = UIApplication.settingsURL(pane: .camera) {
                             UIApplication.shared.open(url)
@@ -142,7 +142,7 @@ struct DeviceLinkScanScreen: View {
                 }
 
             case .unavailable:
-                VStack(spacing: SharedStyle.Spacing.default) {
+                VStack(spacing: SharedStyle.Space.x12) {
                     Image(systemName: "camera.slash")
                         .font(.system(size: 36, weight: .light))
                         .foregroundStyle(SharedStyle.Colors.Text.white)

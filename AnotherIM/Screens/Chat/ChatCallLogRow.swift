@@ -39,13 +39,13 @@ struct ChatCallLogRow: View {
     }
 
     private var bubble: some View {
-        HStack(spacing: SharedStyle.Spacing.small) {
-            VStack(alignment: .leading, spacing: 2) {
+        HStack(spacing: SharedStyle.Space.x4) {
+            VStack(alignment: .leading, spacing: SharedStyle.Space.x2) {
                 Text(call.title)
                     .font(SharedStyle.Fonts.callout.weight(.semibold))
                     .foregroundStyle(ink)
                     .lineLimit(2)
-                HStack(spacing: 4) {
+                HStack(spacing: SharedStyle.Space.x4) {
                     Image(systemName: call.outgoing ? "arrow.up.right" : "arrow.down.left")
                         .font(SharedStyle.Fonts.caption2.weight(.semibold))
                         .foregroundStyle(toneColor)
@@ -99,7 +99,7 @@ struct ChatCallLogRow: View {
 
     /// A room's centred line: the glyph, the title, the time; red when the call did not happen.
     private var line: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: SharedStyle.Space.x6) {
             Image(systemName: call.video ? "video.fill" : "phone.fill")
             Text(call.title)
             Text(call.detail(at: date))

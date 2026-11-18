@@ -9,8 +9,8 @@ struct SharedSectionTitle: View {
             Text(text)
                 .foregroundStyle(SharedStyle.Colors.Text.sub)
                 .font(SharedStyle.Fonts.subheadline)
-                .padding(.leading, 16)
-                .padding(.top, 16)
+                .padding(.leading, SharedStyle.Space.x16)
+                .padding(.top, SharedStyle.Space.x16)
             Spacer()
         }
         .listRowInsets(.zero)

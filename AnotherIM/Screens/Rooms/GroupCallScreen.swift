@@ -16,15 +16,15 @@ struct GroupCallScreen: View {
     @State private var refreshTask: Task<Void, Never>?
 
     var body: some View {
-        VStack(spacing: SharedStyle.Spacing.big) {
-            VStack(spacing: 4) {
+        VStack(spacing: SharedStyle.Space.x16) {
+            VStack(spacing: SharedStyle.Space.x4) {
                 Text(room.title)
                     .font(SharedStyle.Fonts.title3.weight(.semibold))
                 Text(statusLine)
                     .font(SharedStyle.Fonts.subheadline)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
             }
-            .padding(.top, SharedStyle.Padding.default)
+            .padding(.top, SharedStyle.Space.x16)
 
             List(participants, id: \.nick) { participant in
                 HStack {
@@ -44,7 +44,7 @@ struct GroupCallScreen: View {
                 GroupCallControls(calls: calls, videoOn: videoOn, onVideo: toggleVideo, onLeave: leave)
             }
         }
-        .padding(.bottom, SharedStyle.Padding.default)
+        .padding(.bottom, SharedStyle.Space.x16)
         .background(SharedStyle.Colors.Background.light)
         .task {
             await room.start()
@@ -128,7 +128,7 @@ private struct GroupCallControls: View {
     let onLeave: () -> Void
 
     var body: some View {
-        HStack(spacing: SharedStyle.Spacing.big) {
+        HStack(spacing: SharedStyle.Space.x16) {
             control(
                 calls.isGroupCallMuted ? "mic.slash.fill" : "mic.fill",
                 calls.isGroupCallMuted ? String(localized: "Rooms.call.unmute", defaultValue: "Unmute") : String(localized: "Rooms.call.mute", defaultValue: "Mute"),

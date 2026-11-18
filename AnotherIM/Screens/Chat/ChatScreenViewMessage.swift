@@ -9,6 +9,8 @@ struct ChatScreenViewMessage: View {
     /// Not observed: each picture follows its own slot (`PeerAvatarView`),
     /// so a picture changing elsewhere redraws no bubble.
     let avatars: AvatarService
+    /// The views line's faces are drawn at the screen's scale (`ChatReaderFaces`).
+    @Environment(\.displayScale) private var displayScale
     @State private var replySwipeOffset: CGFloat = 0
     @State private var replySwipeArmed = false
     @State private var replySwipeBubbleWidth: CGFloat = 0
@@ -53,6 +55,8 @@ struct ChatScreenViewMessage: View {
     var onMessagePrivately: () -> Void = {}
     var onModerate: () -> Void = {}
     var onOpenAuthor: () -> Void = {}
+    /// The views line of our room message's menu: who read it (ChatRoomViews.swift).
+    var onShowReaders: () -> Void = {}
     var onAcceptInvite: () -> Void = {}
     var onDeclineInvite: () -> Void = {}
     var onJoinCall: (Bool) -> Void = { _ in }
@@ -419,7 +423,7 @@ private extension ChatScreenViewMessage {
             }
 
             if container.config.isReadHere {
-                ChatReadEye(color: metaTint, readBy: container.config.readBy)
+                ChatReadEye(color: metaTint)
             }
 
             if message.isEncrypted && !message.retracted {
@@ -430,8 +434,9 @@ private extension ChatScreenViewMessage {
             }
 
             if let delivery = MessageDelivery.of(message) {
-                // The time's colour and strength, read as delivered: the eye says how far.
-                SharedMessageDeliveryIndicator(delivery: delivery, color: metaTint.opacity(0.7))
+                // The time's colour and strength, read as delivered: a 1:1 eye
+                // says how far, a room's pair "Read by N" and its menu who.
+                SharedMessageDeliveryIndicator(delivery: delivery, color: metaTint.opacity(0.7), readBy: container.config.readBy)
             }
         }
     }
@@ -463,6 +468,14 @@ private extension ChatScreenViewMessage {
     var menuView: some View {
         if canReact {
             ChatQuickReactions(mine: Set(reactionKinds.filter(\.mine).map(\.emoji)), onReact: onReact, onMore: onMoreReactions)
+        }
+
+        // Our room message: the pair, how many read it and a few faces, a
+        // tap who (room-views.ts `viewsHead`); none with no reader.
+        if isGroupChat, isOwn, !container.config.readBy.isEmpty {
+            Section {
+                ChatViewsMenuHead(readBy: container.config.readBy, picture: viewsPicture, action: onShowReaders)
+            }
         }
 
         if canReply {
@@ -548,6 +561,14 @@ private extension ChatScreenViewMessage {
 
 // MARK: - Derived values
 private extension ChatScreenViewMessage {
+    /// The views line's pair and faces, drawn once for the faces they are.
+    var viewsPicture: UIImage {
+        let faces = container.config.readBy.faces.compactMap {
+            ChatReaderFace.of($0, authors: authors, avatars: avatars, owner: owner)
+        }
+        return ChatReaderFaces.image(faces, scale: displayScale)
+    }
+
     /// A file's words are its caption: "Edit caption", or "Add caption" with none.
     var editTitle: String {
         guard message.isCaptioned else { return String(localized: .chatMessageActionsEdit) }

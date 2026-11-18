@@ -355,6 +355,7 @@ private extension ChatScreen {
                     guard viewModel.isGroupChat, !message.nick.isEmpty else { return }
                     showMemberCard(message.nick)
                 },
+                onShowReaders: { showReaders(container.config.readBy) },
                 onAcceptInvite: {
                     viewModel.acceptInvite(message)
                 },
@@ -1190,6 +1191,20 @@ private extension ChatScreen {
         guard let room = viewModel.room else { return }
         router.showModal {
             RoomMemberCard(room: room, nick: nick, onMention: { mention($0) })
+        }
+    }
+
+    /// "Read by N people" of our room message, from its menu's views line
+    /// (ChatRoomViews.swift): each reader's card opens over it.
+    func showReaders(_ readBy: ChatReadBy) {
+        guard let room = viewModel.room, !readBy.isEmpty else { return }
+        isInputFocused = false
+        // After the menu is down, as Forward's window opens.
+        Task { @MainActor in
+            await Task.yield()
+            router.showModal(size: .list) {
+                ChatRoomReadersPage(room: room, readBy: readBy, onMention: { mention($0) })
+            }
         }
     }
 

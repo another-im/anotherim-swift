@@ -112,7 +112,7 @@ final class ChatViewModel: ObservableObject {
     let room: RoomViewModel?
     /// The account's own pinned messages of this chat (ChatPins.swift).
     let pins: ChatPinsModel
-    /// Who read the room, the count after the eye; `nil` in a 1:1 chat (ChatReaders.swift).
+    /// Who read the room, each read row of ours and its menu's views; `nil` in a 1:1 chat (ChatReaders.swift).
     let readers: ChatReadersModel?
     /// The messages picked out with Select (ChatSelection.swift).
     let selection = ChatSelectionModel()
@@ -193,7 +193,7 @@ final class ChatViewModel: ObservableObject {
     private var holdsRoom = false
     private var marksChange: [AnyCancellable] = []
     /// The rows' pin glyphs and check circles, kept (ChatSelection.swift).
-    private var marks = ChatRowMarks()
+    private var marks: ChatRowMarks
     /// `strangerBounced` for the window as it is; `nil` once it changed.
     private var bouncedMemo: Bool?
     /// The roster's standing, read for a chat that has no row.
@@ -229,6 +229,7 @@ final class ChatViewModel: ObservableObject {
         room = isGroupChat ? RoomViewModel(appEnv: appEnv, owner: owner, room: peer, entry: entry) : nil
         pins = ChatPinsModel(owner: owner, chatJID: chatJID)
         readers = isGroupChat ? ChatReadersModel(owner: owner, chatJID: chatJID) : nil
+        marks = ChatRowMarks(isRoom: isGroupChat)
         schedule = ChatSchedule(owner: owner, chat: chatJID, api: { try? appEnv.api() })
         tray = appEnv.composerTrays.tray(account: owner, chat: chatJID)
         peerPresence = ChatPeerPresence(acc: owner.rawValue, jid: peer.rawValue, isSelf: !isGroupChat && (peer == owner || entry?.selfChat == true), entry: entry)

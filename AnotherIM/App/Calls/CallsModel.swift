@@ -1116,8 +1116,13 @@ private extension CallsModel {
                 }
                 if let open = openStoreToAnswer {
                     Task { [weak self] in
-                        guard await !open() else { return }
-                        self?.expirePendingVoIPPush(sid)
+                        guard await open() else {
+                            self?.expirePendingVoIPPush(sid)
+                            return
+                        }
+                        // The call ended while the store opened: nothing else will lock it.
+                        guard let self, !hasLiveCall, incomingInFlight.isEmpty else { return }
+                        await onCallOver?()
                     }
                 }
             }

@@ -471,7 +471,7 @@ private extension ChatScreenViewMessage {
             ChatQuickReactions(mine: Set(reactionKinds.filter(\.mine).map(\.emoji)), onReact: onReact, onMore: onMoreReactions)
         }
 
-        // Our room message: the pair, how many read it and a few faces, a
+        // Our room message: how many read it and a few faces, a
         // tap who (room-views.ts `viewsHead`); none with no reader.
         if isGroupChat, isOwn, !container.config.readBy.isEmpty {
             Section {
@@ -562,7 +562,7 @@ private extension ChatScreenViewMessage {
 
 // MARK: - Derived values
 private extension ChatScreenViewMessage {
-    /// The views line's pair and faces, drawn once for the faces they are.
+    /// The views line's faces, drawn once for the faces they are.
     var viewsPicture: UIImage {
         let faces = container.config.readBy.faces.compactMap {
             ChatReaderFace.of($0, authors: authors, avatars: avatars, owner: owner)

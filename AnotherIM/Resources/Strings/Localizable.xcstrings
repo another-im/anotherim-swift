@@ -2149,6 +2149,17 @@
         }
       }
     },
+    "Privacy.roomMarkersPublic" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read receipts in public rooms"
+          }
+        }
+      }
+    },
     "Privacy.serverHistory" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {

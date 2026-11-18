@@ -8,7 +8,9 @@ import UIKit
 /// A row the list should scroll to (a jump landed there); `token` makes a
 /// repeat of the same row a new command.
 struct ChatScrollRequest: Equatable {
-    let timestamp: Int64
+    let id: ChatScreenItem.ID
+    var position: ScrollEngineScrollPosition = .center
+    var animated = true
     let token: UInt64
 }
 
@@ -37,6 +39,8 @@ final class ChatViewModel: ObservableObject {
     static let pageSize = 50
     /// How long a jumped-to row stays tinted (the JS `HIGHLIGHT_MS`).
     static let highlightDuration: Duration = .milliseconds(1600)
+    /// how long the list gets to land on the new messages line before reading counts
+    static let landingSettle: Duration = .milliseconds(400)
 
     // MARK: Published state
 
@@ -199,6 +203,8 @@ final class ChatViewModel: ObservableObject {
     /// The row the new messages line stands over, for this visit.
     private var firstUnread: Int64?
     private var readPoint: Int64?
+    private var soughtReadPoint = false
+    private var holdsReading = false
     private var visit: UInt64 = 0
 
     /// `entry` is the chat list's row when the screen was opened from it;
@@ -603,6 +609,8 @@ final class ChatViewModel: ObservableObject {
         visit &+= 1
         firstUnread = nil
         readPoint = nil
+        soughtReadPoint = false
+        holdsReading = false
         rebuildItems()
         guard let api = try? appEnv.api() else { return }
         // Re-fires `conn State`, so a window opened after the account came up learns it is online.
@@ -693,7 +701,15 @@ final class ChatViewModel: ObservableObject {
             announce(anchor: timestamp)
             return
         }
-        guard let api = try? appEnv.api() else { return }
+        jump(to: timestamp, newestOnMiss: newestOnMiss) { [weak self] in self?.announce(anchor: $0) }
+    }
+
+    /// `landed` hears the row the page was read around, 0 when there is none.
+    private func jump(to timestamp: Int64, newestOnMiss: Bool, landed: @escaping (Int64) -> Void) {
+        guard let api = try? appEnv.api() else {
+            landed(0)
+            return
+        }
         // The jump is the newer instruction, so every other direction yields.
         cancelAll()
         let gen = begin(.goto)
@@ -719,12 +735,13 @@ final class ChatViewModel: ObservableObject {
                     olderExhausted = false
                     apply(result.messages)
                 }
-                announce(anchor: anchor)
+                landed(anchor)
             } catch {
                 guard inflight[.goto] == gen else { return }
                 finish(.goto)
                 setError(error, operation: "message.goto")
                 if newestOnMiss, messages.isEmpty { issue(.initial) }
+                landed(0)
             }
         }
     }
@@ -822,7 +839,7 @@ final class ChatViewModel: ObservableObject {
         highlightedTimestamp = anchor
         rebuildItems()
         scrollToken &+= 1
-        scrollRequest = ChatScrollRequest(timestamp: anchor, token: scrollToken)
+        scrollRequest = ChatScrollRequest(id: ChatScreenItem.messageID(anchor), token: scrollToken)
         highlightTask = Task { [weak self] in
             try? await Task.sleep(for: ChatViewModel.highlightDuration)
             guard !Task.isCancelled, let self else { return }
@@ -878,6 +895,11 @@ final class ChatViewModel: ObservableObject {
     private func cancelAll() {
         for direction in HistoryDirection.allCases {
             cancel(direction)
+        }
+        // the page around the read point was cancelled with the rest: no line this visit
+        if soughtReadPoint, readPoint != nil {
+            readPoint = nil
+            holdsReading = false
         }
         syncLoading()
     }
@@ -1125,30 +1147,60 @@ final class ChatViewModel: ObservableObject {
     // MARK: - New messages line (chat-view.ts `#newMark`)
 
     /// Where the chat was read up to before this visit, asked before
-    /// anything in it is marked read: with rows unread past it the line
-    /// goes over the first of them.
+    /// anything in it is marked read. With rows unread past it the line
+    /// goes over the first of them and the list lands on it; reading is
+    /// held until then, or the page opened at its newest row would be read
+    /// whole before the reader is taken up to the line.
     private func askReadPoint() {
         guard let api = try? appEnv.api() else { return }
+        holdsReading = true
         let visit = visit
         let acc = owner.rawValue
         let chat = chatJID
         Task { [weak self] in
             let point = try? await api.messageReadPoint(acc, chat: chat)
-            guard let self, self.visit == visit, let point, point.unread > 0, point.timestamp > 0 else { return }
+            guard let self, self.visit == visit else { return }
+            guard let point, point.unread > 0, point.timestamp > 0 else {
+                releaseReading()
+                return
+            }
             readPoint = point.timestamp
             placeNewMessages()
         }
     }
 
-    /// Once the read point and the newest page are both in; a page that
-    /// stops short of the read point has no line.
+    /// Once the read point and the newest page are both in. A page that
+    /// stops short of the read point is left for the one around it, read
+    /// once; if that brings nothing, the oldest unread row in the window
+    /// is the first.
     private func placeNewMessages() {
         guard let readPoint, firstUnread == nil, inflight[.initial] == nil else { return }
-        self.readPoint = nil
         let reaches = messages.first.map { $0.timestamp <= readPoint } ?? true
-        guard reaches || olderExhausted else { return }
-        firstUnread = ChatScreenLayout.firstUnread(in: messages, after: readPoint)
+        if !reaches, !olderExhausted, !soughtReadPoint {
+            jump(to: readPoint, newestOnMiss: true) { [weak self] _ in self?.placeNewMessages() }
+            soughtReadPoint = true
+            return
+        }
+        self.readPoint = nil
+        guard let first = ChatScreenLayout.firstUnread(in: messages, after: readPoint) else {
+            releaseReading()
+            return
+        }
+        firstUnread = first
         rebuildItems()
+        scrollToken &+= 1
+        scrollRequest = ChatScrollRequest(id: ChatScreenItem.newMessagesID, position: .top, animated: false, token: scrollToken)
+        let visit = visit
+        Task { [weak self] in
+            try? await Task.sleep(for: ChatViewModel.landingSettle)
+            guard let self, self.visit == visit else { return }
+            releaseReading()
+        }
+    }
+
+    private func releaseReading() {
+        holdsReading = false
+        markReadIfReading()
     }
 
     /// The line goes with the visit: the chat read and left, or answered.
@@ -1214,7 +1266,7 @@ final class ChatViewModel: ObservableObject {
     /// chat again does not tell the peer again. The chat's delivered
     /// notifications are withdrawn by the list model on `message OwnRead`.
     func markReadIfReading() {
-        guard isVisible, isAppActive, isAtBottom, atTail, !isBlocked else { return }
+        guard isVisible, isAppActive, isAtBottom, atTail, !isBlocked, !holdsReading else { return }
         let timestamp = newestTimestamp
         guard timestamp > 0, timestamp > markedRead, let api = try? appEnv.api() else { return }
         let checksStored = markedRead == 0

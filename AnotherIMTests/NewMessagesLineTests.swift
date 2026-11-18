@@ -86,13 +86,17 @@ final class NewMessagesLineTests: XCTestCase {
 
     // MARK: The open chat
 
-    func testAChatOpenedWithUnreadRowsHasTheLineOverTheFirst() async throws {
+    func testAChatOpenedWithUnreadRowsLandsOnTheLineBeforeItIsRead() async throws {
         let rows = [1, 2, 3].map { row(base + $0 * minute) }
-        let (model, _) = try await open(
+        let (model, transport) = try await open(
             rows: rows, readPoint: ["timestamp": .number(Double(base + minute)), "unread": 2]
         )
-        await waitUntil { await MainActor.run { model.items.contains(.newMessages) } }
+        await waitUntil { await MainActor.run { model.scrollRequest?.id == ChatScreenItem.newMessagesID } }
         XCTAssertEqual(kinds(model.items), ["day", "m1", "new", "m2", "m3"])
+        XCTAssertEqual(model.scrollRequest?.position, .top)
+        XCTAssertTrue(transport.calls("message", "mark_own_read").isEmpty, "not read before the list landed")
+        await waitUntil { await MainActor.run { !transport.calls("message", "mark_own_read").isEmpty } }
+        XCTAssertEqual(kinds(model.items), ["day", "m1", "new", "m2", "m3"], "the line stays for the visit")
     }
 
     func testAChatWithNothingUnreadHasNoLine() async throws {
@@ -101,6 +105,7 @@ final class NewMessagesLineTests: XCTestCase {
         )
         await waitUntil { await MainActor.run { !transport.calls("message", "own_read").isEmpty } }
         XCTAssertEqual(kinds(model.items), ["day", "m1"])
+        XCTAssertNil(model.scrollRequest)
     }
 
     func testOurAnswerTakesTheLineAway() async throws {

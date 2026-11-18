@@ -456,6 +456,12 @@ extension XMPPRuntimeTests {
         await waitUntil { await runtime.subscriptionRequestLine(reed, account: account).isEmpty }
     }
 
+    func testARequestsLineIsKeptAsOneBoundedLine() {
+        XCTAssertEqual(XMPPRuntime.requestLine(" Hi,\n\n it is\tReed "), "Hi, it is Reed")
+        XCTAssertEqual(XMPPRuntime.requestLine(String(repeating: "a", count: 500)).count, 200)
+        XCTAssertEqual(XMPPRuntime.requestLine(" \n "), "")
+    }
+
     /// A contact request and its answer are notice rows of the chat (libtacky
     /// 1.2.23), drawn as one line in libtacky's words.
     func testSubscriptionRowsAreNotices() {

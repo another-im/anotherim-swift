@@ -14,6 +14,7 @@ struct ChatScreenRowViewNotice: View {
             Spacer()
 
             Text(notice.text)
+                .lineLimit(4)
                 .multilineTextAlignment(.center)
                 .font(SharedStyle.Fonts.subheadline.weight(.semibold))
                 .foregroundStyle(SharedStyle.Colors.Text.main.opacity(0.6))

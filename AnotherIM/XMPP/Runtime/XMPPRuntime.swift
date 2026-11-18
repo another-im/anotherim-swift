@@ -151,7 +151,7 @@ actor XMPPRuntime {
         switch type {
         case "subscribe" where !preauth:
             subscriptionRequests[account, default: [:]][jid] = nick.trimmingCharacters(in: .whitespacesAndNewlines)
-            subscriptionRequestLines[account, default: [:]][jid] = status.trimmingCharacters(in: .whitespacesAndNewlines)
+            subscriptionRequestLines[account, default: [:]][jid] = Self.requestLine(status)
 
         case "unsubscribe", "unsubscribed":
             subscriptionRequests[account]?.removeValue(forKey: jid)
@@ -438,6 +438,12 @@ extension XMPPRuntime {
     func forgetSubscriptionRequest(_ jid: BareJID, account: BareJID) {
         subscriptionRequests[account]?.removeValue(forKey: jid)
         subscriptionRequestLines[account]?.removeValue(forKey: jid)
+    }
+
+    /// A request's line as it is kept: a stranger wrote it, so it is one
+    /// line of at most 200 characters.
+    static func requestLine(_ status: String) -> String {
+        String(status.split(whereSeparator: \.isWhitespace).joined(separator: " ").prefix(200))
     }
 
     /// The line an open request carried, "" when it had none or none is open.

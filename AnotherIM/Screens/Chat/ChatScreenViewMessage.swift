@@ -12,6 +12,7 @@ struct ChatScreenViewMessage: View {
     /// The views line's faces are drawn at the screen's scale and in its appearance (`ChatReaderFaces`).
     @Environment(\.displayScale) private var displayScale
     @Environment(\.colorScheme) private var colorScheme
+    @ScaledMetric(relativeTo: .body) private var viewsFaceSide = ChatReaderFaces.side
     @State private var replySwipeOffset: CGFloat = 0
     @State private var replySwipeArmed = false
     @State private var replySwipeBubbleWidth: CGFloat = 0
@@ -567,7 +568,7 @@ private extension ChatScreenViewMessage {
         let faces = container.config.readBy.faces.compactMap {
             ChatReaderFace.of($0, authors: authors, avatars: avatars, owner: owner)
         }
-        return ChatReaderFaces.image(faces, scale: displayScale, colorScheme: colorScheme)
+        return ChatReaderFaces.image(faces, side: viewsFaceSide, scale: displayScale, colorScheme: colorScheme)
     }
 
     /// A file's words are its caption: "Edit caption", or "Add caption" with none.

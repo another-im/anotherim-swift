@@ -65,10 +65,12 @@ struct ChatReaderFace {
 /// faces with it, and stands it out of line with the icons under it.
 @MainActor
 enum ChatReaderFaces {
-    /// A face's side in points.
+    /// A face's side in points at the standard text size: the menu's row asks
+    /// for it at the size its own icons are (`ScaledMetric`, the body's).
     static let side: CGFloat = 24
-    /// The widest picture a menu draws at its own size (measured, iOS 26 and 27).
-    static let slot: CGFloat = 34
+    /// The widest picture a menu draws at its own size, to a face's side
+    /// (measured, iOS 26 and 27: 34 pt at the standard text size).
+    static let slotToSide: CGFloat = 34 / 24
     /// The clear ring between a face and the one it overlaps.
     static let gap: CGFloat = 1.5
 
@@ -78,38 +80,39 @@ enum ChatReaderFaces {
         return cache
     }()
 
-    static func image(_ faces: [ChatReaderFace], scale: CGFloat, colorScheme: ColorScheme) -> UIImage {
-        let key = cacheKey(faces, scale: scale, colorScheme: colorScheme) as NSString
+    static func image(_ faces: [ChatReaderFace], side: CGFloat, scale: CGFloat, colorScheme: ColorScheme) -> UIImage {
+        let key = cacheKey(faces, side: side, scale: scale, colorScheme: colorScheme) as NSString
         if let image = drawn.object(forKey: key) {
             return image
         }
         // a renderer knows no appearance of its own: it draws light unless told
-        let renderer = ImageRenderer(content: Strip(faces: faces).environment(\.colorScheme, colorScheme))
+        let renderer = ImageRenderer(content: Strip(faces: faces, side: side).environment(\.colorScheme, colorScheme))
         renderer.scale = scale
         let image = (renderer.uiImage ?? UIImage()).withRenderingMode(.alwaysOriginal)
         drawn.setObject(image, forKey: key)
         return image
     }
 
-    /// What tells two pictures apart: the faces, whose picture each has, the scale, the appearance.
-    static func cacheKey(_ faces: [ChatReaderFace], scale: CGFloat, colorScheme: ColorScheme) -> String {
+    /// What tells two pictures apart: the faces, whose picture each has, their side, the scale, the appearance.
+    static func cacheKey(_ faces: [ChatReaderFace], side: CGFloat, scale: CGFloat, colorScheme: ColorScheme) -> String {
         let parts = faces.map { face in
             "\(face.key.rawValue)|\(face.name)|\(face.image.map { String(UInt(bitPattern: ObjectIdentifier($0).hashValue)) } ?? "-")"
         }
-        return "\(scale)|\(colorScheme == .dark ? "dark" : "light")\n" + parts.joined(separator: "\n")
+        return "\(side)|\(scale)|\(colorScheme == .dark ? "dark" : "light")\n" + parts.joined(separator: "\n")
     }
 
     /// The faces, each cut clear of the one under it: the gap shows the menu
     /// itself, whatever its ground is.
     private struct Strip: View {
         let faces: [ChatReaderFace]
+        let side: CGFloat
 
         var body: some View {
-            HStack(spacing: step - ChatReaderFaces.side) {
+            HStack(spacing: step - side) {
                 // the newest reader is first, and the last drawn lies on top
                 ForEach(Array(faces.reversed().enumerated()), id: \.offset) { _, face in
                     picture(face)
-                        .frame(width: ChatReaderFaces.side, height: ChatReaderFaces.side)
+                        .frame(width: side, height: side)
                         .clipShape(Circle())
                         .overlay(Circle().inset(by: -ChatReaderFaces.gap / 2).stroke(lineWidth: ChatReaderFaces.gap).blendMode(.destinationOut))
                 }
@@ -120,7 +123,7 @@ enum ChatReaderFaces {
         /// How far a face stands from the one before it: the stack fills the slot and no more.
         private var step: CGFloat {
             guard faces.count > 1 else { return 0 }
-            return (ChatReaderFaces.slot - ChatReaderFaces.side) / CGFloat(faces.count - 1)
+            return side * (ChatReaderFaces.slotToSide - 1) / CGFloat(faces.count - 1)
         }
 
         @ViewBuilder
@@ -130,7 +133,7 @@ enum ChatReaderFaces {
                     .resizable()
                     .scaledToFill()
             } else {
-                SharedLetterAvatarView(jid: face.key, size: ChatReaderFaces.side, letterSource: face.name)
+                SharedLetterAvatarView(jid: face.key, size: side, letterSource: face.name)
             }
         }
     }

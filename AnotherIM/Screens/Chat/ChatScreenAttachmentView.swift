@@ -85,10 +85,10 @@ struct AttachmentBubbleView: View {
                     Text(String(localized: "Chat.Attachments.savedToPhotos", defaultValue: "Saved to Photos"))
                         .font(SharedStyle.Fonts.subheadline)
                         .foregroundStyle(.white)
-                        .padding(.horizontal, SharedStyle.Padding.medium)
-                        .padding(.vertical, SharedStyle.Padding.small)
+                        .padding(.horizontal, SharedStyle.Space.x12)
+                        .padding(.vertical, SharedStyle.Space.x8)
                         .background(.black.opacity(0.7), in: Capsule())
-                        .padding(.bottom, SharedStyle.Padding.small)
+                        .padding(.bottom, SharedStyle.Space.x8)
                         .transition(.opacity)
                 }
             }
@@ -249,7 +249,7 @@ private extension AttachmentBubbleView {
                         .resizable()
                         .scaledToFill()
                 } else {
-                    VStack(spacing: SharedStyle.Spacing.small) {
+                    VStack(spacing: SharedStyle.Space.x4) {
                         Image(systemName: attachment.isVideo ? "video.fill" : "photo.fill")
                             .font(SharedStyle.Fonts.largeTitle)
                             .foregroundStyle(SharedStyle.Colors.Elements.active)
@@ -260,7 +260,7 @@ private extension AttachmentBubbleView {
                                 .lineLimit(2)
                                 .truncationMode(.middle)
                                 .multilineTextAlignment(.center)
-                                .padding(.horizontal, SharedStyle.Padding.small)
+                                .padding(.horizontal, SharedStyle.Space.x8)
                         }
                     }
                 }
@@ -370,7 +370,7 @@ private extension AttachmentBubbleView {
 private extension AttachmentBubbleView {
     var fileRow: some View {
         Button(action: primaryAction) {
-            HStack(spacing: SharedStyle.Spacing.default) {
+            HStack(spacing: SharedStyle.Space.x12) {
                 ZStack {
                     RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default)
                         .fill(SharedStyle.Colors.Elements.inactive.opacity(0.14))
@@ -624,9 +624,9 @@ struct ChatPendingUploadsView: View {
     let onDismiss: (PendingUpload) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: SharedStyle.Spacing.small) {
+        VStack(alignment: .leading, spacing: SharedStyle.Space.x4) {
             ForEach(uploads) { upload in
-                HStack(spacing: SharedStyle.Spacing.default) {
+                HStack(spacing: SharedStyle.Space.x12) {
                     Image(systemName: upload.error == nil ? "arrow.up.circle" : "exclamationmark.circle")
                         .foregroundStyle(upload.error == nil ? SharedStyle.Colors.Text.sub : .red)
                     VStack(alignment: .leading, spacing: 2) {

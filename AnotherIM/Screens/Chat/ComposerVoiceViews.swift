@@ -110,13 +110,13 @@ struct VoiceRecordButton: View {
 
     /// Over the held button: the padlock it slides up to, rising with the finger.
     private var lockHint: some View {
-        VStack(spacing: 2) {
+        VStack(spacing: SharedStyle.Space.x2) {
             Image(systemName: "lock")
             Image(systemName: "chevron.up")
         }
         .font(SharedStyle.Fonts.caption)
         .foregroundStyle(SharedStyle.Colors.Text.sub)
-        .padding(SharedStyle.Padding.small)
+        .padding(SharedStyle.Space.x8)
         .materialBackground()
         .offset(y: -56 - recorder.lift * 16)
         .opacity(0.6 + recorder.lift * 0.4)
@@ -131,7 +131,7 @@ struct VoiceRecordingBar: View {
     @ObservedObject var recorder: VoiceRecorder
 
     var body: some View {
-        HStack(spacing: SharedStyle.Spacing.medium) {
+        HStack(spacing: SharedStyle.Space.x6) {
             Circle()
                 .fill(SharedStyle.Colors.Status.red)
                 .frame(width: 10, height: 10)
@@ -152,8 +152,8 @@ struct VoiceRecordingBar: View {
             .minimumScaleFactor(0.8)
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, SharedStyle.Padding.medium)
-        .padding(.vertical, SharedStyle.Padding.small)
+        .padding(.horizontal, SharedStyle.Space.x12)
+        .padding(.vertical, SharedStyle.Space.x8)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .materialBackground()
         .accessibilityElement(children: .combine)

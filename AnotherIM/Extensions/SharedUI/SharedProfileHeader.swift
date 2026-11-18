@@ -37,7 +37,7 @@ struct SharedProfileHeader<Avatar: View, Actions: View>: View {
     }
 
     var body: some View {
-        VStack(spacing: SharedStyle.Spacing.default) {
+        VStack(spacing: SharedStyle.Space.x12) {
             avatar
             nameControl
             jidControl
@@ -51,7 +51,7 @@ private extension SharedProfileHeader {
     @ViewBuilder
     var nameControl: some View {
         if isEditing {
-            HStack(spacing: SharedStyle.Spacing.small) {
+            HStack(spacing: SharedStyle.Space.x4) {
                 TextField("", text: $draft)
                     .textFieldStyle(.plain)
                     .font(SharedStyle.Fonts.title2.weight(.semibold))
@@ -99,7 +99,7 @@ private extension SharedProfileHeader {
     }
 
     var nameLabel: some View {
-        HStack(spacing: SharedStyle.Spacing.small) {
+        HStack(spacing: SharedStyle.Space.x4) {
             Text(name)
             if isEditable {
                 Image(systemName: "pencil")
@@ -113,7 +113,7 @@ private extension SharedProfileHeader {
 
     var jidControl: some View {
         Button(action: onCopy) {
-            HStack(spacing: SharedStyle.Spacing.small) {
+            HStack(spacing: SharedStyle.Space.x4) {
                 Text(jid)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
                 Image(systemName: "document.on.document")

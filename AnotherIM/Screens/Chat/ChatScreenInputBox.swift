@@ -61,7 +61,7 @@ struct ChatScreenInputBox: View {
     @StateObject private var recorder = VoiceRecorder()
 
     var body: some View {
-        VStack(alignment: .leading, spacing: SharedStyle.Spacing.small) {
+        VStack(alignment: .leading, spacing: SharedStyle.Space.x4) {
             if editingMessage != nil {
                 editingHeader
             } else if let forwarding {
@@ -145,7 +145,7 @@ struct ChatScreenInputBox: View {
 
 private extension ChatScreenInputBox {
     var editingHeader: some View {
-        HStack(spacing: SharedStyle.Spacing.small) {
+        HStack(spacing: SharedStyle.Space.x4) {
             Image(systemName: "pencil")
             if editingMessage?.isCaptioned == true {
                 Text(String(localized: "Chat.message.editingCaption", defaultValue: "Editing the caption"))
@@ -158,7 +158,7 @@ private extension ChatScreenInputBox {
     }
 
     var inputRow: some View {
-        HStack(alignment: .bottom, spacing: SharedStyle.Spacing.medium) {
+        HStack(alignment: .bottom, spacing: SharedStyle.Space.x6) {
             if recorder.isLocked {
                 TextInputActionButton(
                     iconName: "trash",
@@ -202,7 +202,7 @@ private extension ChatScreenInputBox {
             }
 
             textField
-            .padding(.horizontal, SharedStyle.Padding.medium)
+            .padding(.horizontal, SharedStyle.Space.x12)
             .padding(.vertical, SharedStyle.Composer.fieldPadding)
             .materialBackground()
             .disabled(!isEnabled)
@@ -529,7 +529,7 @@ struct ChatBlockedGate: View {
     let onUnblock: () -> Void
 
     var body: some View {
-        HStack(spacing: SharedStyle.Spacing.medium) {
+        HStack(spacing: SharedStyle.Space.x6) {
             Image(systemName: "hand.raised.fill")
                 .foregroundStyle(SharedStyle.Colors.Text.sub)
             Text(String(localized: "Chat.Error.blocked"))
@@ -540,8 +540,8 @@ struct ChatBlockedGate: View {
                 .buttonStyle(.borderedProminent)
                 .controlSize(.small)
         }
-        .padding(.horizontal, SharedStyle.Padding.medium)
-        .padding(.vertical, SharedStyle.Padding.small)
+        .padding(.horizontal, SharedStyle.Space.x12)
+        .padding(.vertical, SharedStyle.Space.x8)
         .materialBackground()
     }
 }

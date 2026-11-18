@@ -104,13 +104,13 @@ struct SessionsScreen: View {
         Form {
             switch model.phase {
             case .offline:
-                Section {
+                SharedSection {
                     Text(String(localized: "Sessions.offline", defaultValue: "Connect to see your sessions."))
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                 }
 
             case .loading:
-                Section {
+                SharedSection {
                     ProgressView()
                         .frame(maxWidth: .infinity)
                 }
@@ -195,7 +195,7 @@ private extension SessionsScreen {
             }
         }
         if list.online.isEmpty, list.signedIn.isEmpty, !list.managed {
-            Section {
+            SharedSection {
                 Text(String(localized: "Sessions.unsupported", defaultValue: "Not offered by this server"))
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
             }
@@ -203,13 +203,13 @@ private extension SessionsScreen {
     }
 
     func row(_ session: OwnSession) -> some View {
-        HStack(alignment: .center, spacing: SharedStyle.Spacing.default) {
+        HStack(alignment: .center, spacing: SharedStyle.Space.x12) {
             Image(systemName: Self.glyph(session.form))
                 .font(SharedStyle.Fonts.title3.weight(.semibold))
                 .foregroundStyle(session.here ? SharedStyle.Colors.Elements.active : SharedStyle.Colors.Text.sub)
                 .frame(width: 28)
 
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: SharedStyle.Space.x2) {
                 (Text(session.name).foregroundStyle(SharedStyle.Colors.Text.main)
                     + Text(session.device.isEmpty ? "" : " · \(session.device)").foregroundStyle(SharedStyle.Colors.Text.sub))
                     .font(SharedStyle.Fonts.callout)

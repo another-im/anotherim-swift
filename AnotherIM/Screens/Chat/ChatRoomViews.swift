@@ -189,9 +189,9 @@ struct ChatReadersPage: View {
     }
 
     private func row(_ reader: ChatRoomReader) -> some View {
-        HStack(spacing: SharedStyle.Spacing.big) {
+        HStack(spacing: SharedStyle.Space.x16) {
             face(reader)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: SharedStyle.Space.x2) {
                 Text(reader.name)
                     .font(SharedStyle.Fonts.callout.weight(.semibold))
                     .foregroundStyle(authors.color(forNick: reader.nick) ?? SharedStyle.Colors.Text.main)

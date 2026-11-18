@@ -27,7 +27,7 @@ struct SignInProviderScreen: View {
                     model.otherServer = false
                     focus = nil
                 } label: {
-                    HStack(spacing: 12) {
+                    HStack(spacing: SharedStyle.Space.x12) {
                         ProviderMark(server: SignInMethods.defaultServer)
                         Text(verbatim: SignInMethods.defaultServer)
                             .font(SharedStyle.Fonts.headline)
@@ -39,9 +39,9 @@ struct SignInProviderScreen: View {
                 .foregroundStyle(.primary)
                 .accessibilityAddTraits(model.otherServer ? [] : .isSelected)
 
-                HStack(spacing: 12) {
+                HStack(spacing: SharedStyle.Space.x12) {
                     ProviderMark(server: model.serverText.trimmingCharacters(in: .whitespaces))
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: SharedStyle.Space.x2) {
                         Text(String(localized: "SignIn.provider.custom", defaultValue: "Custom server"))
                             .font(SharedStyle.Fonts.headline)
                         TextField(
@@ -121,7 +121,7 @@ struct SignInProviderScreen: View {
                 }
             }
 
-            Section {
+            SharedSection {
                 Button(action: use) {
                     Text(model.useProviderTitle)
                         .frame(maxWidth: .infinity)

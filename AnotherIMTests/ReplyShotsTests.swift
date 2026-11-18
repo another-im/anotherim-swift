@@ -100,7 +100,7 @@ final class ReplyShotsTests: XCTestCase {
         })
         .safeAreaInset(edge: .bottom) {
             // The composer's banners, replying and forwarding.
-            VStack(alignment: .leading, spacing: SharedStyle.Spacing.small) {
+            VStack(alignment: .leading, spacing: SharedStyle.Space.x4) {
                 ChatReplyPreview(
                     author: "koplenov", quotedBody: "", retracted: false, attachments: messages[0].attachments,
                     leadingIcon: "arrowshape.turn.up.left", accentColor: SharedStyle.Colors.Elements.active, action: nil
@@ -110,7 +110,7 @@ final class ReplyShotsTests: XCTestCase {
                     leadingIcon: "arrowshape.turn.up.right", accentColor: SharedStyle.Colors.Elements.active, action: nil
                 )
             }
-            .padding(SharedStyle.Padding.small)
+            .padding(SharedStyle.Space.x8)
             .background(SharedStyle.Colors.Chat.inbound)
         }
         .background(SharedStyle.Colors.ChatBackground.base)

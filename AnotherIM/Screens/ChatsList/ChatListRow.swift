@@ -74,11 +74,11 @@ struct ChatListRow: View {
     /// unread count, the crossed bell, the pin), no rules between rows. A
     /// pinned chat stays among the others, marked by its pin and a tint.
     private var row: some View {
-        HStack(spacing: SharedStyle.Spacing.default) {
+        HStack(spacing: SharedStyle.Space.x12) {
             avatar
 
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(alignment: .firstTextBaseline, spacing: SharedStyle.Spacing.medium) {
+            VStack(alignment: .leading, spacing: SharedStyle.Space.x2) {
+                HStack(alignment: .firstTextBaseline, spacing: SharedStyle.Space.x6) {
                     if entry.isRoom {
                         Image(systemName: "person.2.fill")
                             .font(SharedStyle.Fonts.caption2)
@@ -92,7 +92,7 @@ struct ChatListRow: View {
                         .italic(entry.isRoom && entry.roomState == "joining")
                         .lineLimit(1)
 
-                    Spacer(minLength: SharedStyle.Spacing.halfBig)
+                    Spacer(minLength: SharedStyle.Space.x8)
 
                     deliveryStatus
 
@@ -104,7 +104,7 @@ struct ChatListRow: View {
                 }
 
                 if entry.invited, let onAcceptInvite, let onDeclineInvite {
-                    HStack(spacing: SharedStyle.Spacing.medium) {
+                    HStack(spacing: SharedStyle.Space.x6) {
                         Text(String(localized: "Rooms.invite.title", defaultValue: "Group invitation"))
                             .foregroundStyle(SharedStyle.Colors.Elements.active)
                             .font(SharedStyle.Fonts.rowPreview)
@@ -118,7 +118,7 @@ struct ChatListRow: View {
                             .controlSize(.small)
                     }
                 } else {
-                    HStack(alignment: .top, spacing: SharedStyle.Spacing.halfBig) {
+                    HStack(alignment: .top, spacing: SharedStyle.Space.x8) {
                         Group {
                             if hasDraft {
                                 draftLine
@@ -129,12 +129,12 @@ struct ChatListRow: View {
                         .frame(maxWidth: .infinity, alignment: .topLeading)
 
                         marks
-                            .padding(.top, 2)
+                            .padding(.top, SharedStyle.Space.x2)
                     }
                 }
             }
         }
-        .padding(.horizontal, SharedStyle.Padding.default)
+        .padding(.horizontal, SharedStyle.Space.x16)
         .padding(.vertical, SharedStyle.ChatList.rowPadding)
         .background(rowBackground)
         .contentShape(Rectangle())
@@ -147,7 +147,7 @@ struct ChatListRow: View {
     /// The marks at the preview's end: blocked, mentioned, muted, then the
     /// count (or the marked-unread dot), else the pin of a pinned chat.
     private var marks: some View {
-        HStack(spacing: SharedStyle.Spacing.small) {
+        HStack(spacing: SharedStyle.Space.x4) {
             if isBlocked {
                 Image(systemName: "hand.raised.fill")
                     .font(SharedStyle.Fonts.rowDate)
@@ -197,7 +197,7 @@ struct ChatListRow: View {
     /// sealed. A file is its kind's glyph and its word or caption, as
     /// anotherim-js draws it, never its picture.
     private var previewLine: some View {
-        HStack(alignment: .firstTextBaseline, spacing: SharedStyle.Spacing.small) {
+        HStack(alignment: .firstTextBaseline, spacing: SharedStyle.Space.x4) {
             encryptionStatusView
             previewWords
                 .foregroundStyle(subColor)
@@ -304,7 +304,7 @@ struct ChatListRow: View {
 
     /// NOTIFY.md §3: "Draft:" and the first line, tinted, in place of the last message.
     private var draftLine: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: SharedStyle.Space.x4) {
             Text(String(localized: "ChatsList.draft", defaultValue: "Draft:"))
                 .foregroundStyle(SharedStyle.Colors.Status.red)
             Text(firstDraftLine)
@@ -408,7 +408,7 @@ private extension ChatListRow {
             if isOpenInPane {
                 RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default)
                     .fill(SharedStyle.Colors.Elements.activeFill)
-                    .padding(.horizontal, SharedStyle.Spacing.small)
+                    .padding(.horizontal, SharedStyle.Space.x4)
             } else if entry.pinned > 0 {
                 SharedStyle.Colors.Elements.active.opacity(0.06)
             }

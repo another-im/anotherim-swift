@@ -56,7 +56,7 @@ private struct ChatStyledPiece: View {
             ChatStyledText(text: MessageStyling.faced(text), color: color)
 
         case let .pre(lang, text):
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: SharedStyle.Space.x2) {
                 if !lang.isEmpty {
                     Text(verbatim: lang)
                         .font(SharedStyle.Fonts.caption2)
@@ -68,25 +68,25 @@ private struct ChatStyledPiece: View {
                     .multilineTextAlignment(.leading)
                     .textSelection(.enabled)
             }
-            .padding(.vertical, 6)
-            .padding(.horizontal, 8)
+            .padding(.vertical, SharedStyle.Space.x6)
+            .padding(.horizontal, SharedStyle.Space.x8)
             // A wash of the words' own colour: neutral on either bubble.
             .background(color.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .strokeBorder(SharedStyle.Colors.Shape.separator, lineWidth: 1 / displayScale)
             }
-            .padding(.vertical, 4)
+            .padding(.vertical, SharedStyle.Space.x4)
 
         case let .quote(_, pieces):
             ChatStyledBody(pieces: pieces, color: color, rule: rule)
-                .padding(.leading, 11)
+                .padding(.leading, SharedStyle.Space.x12)
                 .overlay(alignment: .leading) {
                     Rectangle()
                         .fill(rule)
                         .frame(width: 3)
                 }
-                .padding(.vertical, 2)
+                .padding(.vertical, SharedStyle.Space.x2)
         }
     }
 }

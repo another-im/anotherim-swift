@@ -215,7 +215,7 @@ final class ScrollEngineRowCostTests: XCTestCase {
             ))
         }
         measure("plain Text") { container in
-            AnyView(Text(container.message.body).padding(12).frame(maxWidth: .infinity, alignment: .leading))
+            AnyView(Text(container.message.body).padding(SharedStyle.Space.x12).frame(maxWidth: .infinity, alignment: .leading))
         }
     }
 }

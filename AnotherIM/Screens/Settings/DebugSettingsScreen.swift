@@ -145,7 +145,7 @@ private extension DebugSettingsScreen {
         }
 
         func pushDiagnosticRow(_ title: String, _ value: String) -> some View {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: SharedStyle.Space.x4) {
                 Text(title)
                     .font(SharedStyle.Fonts.subheadline)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)

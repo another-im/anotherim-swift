@@ -274,7 +274,7 @@ struct ChatSelectionBar: View {
             }
             item(String(localized: "Chat.message.actions.delete", defaultValue: "Delete"), "trash", actions.delete, "chat.selection.delete", onDelete, role: .destructive)
         }
-        .padding(.vertical, SharedStyle.Spacing.small)
+        .padding(.vertical, SharedStyle.Space.x4)
         .materialBackground(cornerRadius: SharedStyle.CornerRadius.medium)
     }
 
@@ -287,7 +287,7 @@ struct ChatSelectionBar: View {
         role: ButtonRole? = nil
     ) -> some View {
         Button(role: role, action: action) {
-            VStack(spacing: 2) {
+            VStack(spacing: SharedStyle.Space.x2) {
                 Image(systemName: systemImage)
                     .font(SharedStyle.Fonts.glyph)
                 Text(title)
@@ -325,7 +325,7 @@ struct ChatSelectionCircle: View {
                 .font(.system(size: 22))
                 .foregroundStyle(mark == .picked ? SharedStyle.Colors.Elements.active : SharedStyle.Colors.Elements.inactive)
                 .frame(width: 24, height: 24)
-                .padding(.bottom, 6)
+                .padding(.bottom, SharedStyle.Space.x6)
                 .accessibilityHidden(true)
         }
     }

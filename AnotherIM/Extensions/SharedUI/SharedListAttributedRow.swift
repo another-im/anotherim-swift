@@ -36,7 +36,7 @@ struct SharedListAttributedRow<LeadingItem: View, TrailingItem: View>: View {
     }
 
     private var content: some View {
-        HStack(spacing: SharedStyle.Spacing.default) {
+        HStack(spacing: SharedStyle.Space.x12) {
             leadingItem
 
             Text(title)
@@ -85,7 +85,7 @@ struct SharedSettingsAccessoryItem: View {
                 Image(systemName: "chevron.right")
 
             case .appWithWarning:
-                HStack(spacing: 4) {
+                HStack(spacing: SharedStyle.Space.x4) {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .foregroundStyle(SharedStyle.Colors.Status.red)
 

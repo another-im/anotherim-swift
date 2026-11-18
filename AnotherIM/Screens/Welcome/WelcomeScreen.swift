@@ -48,15 +48,15 @@ struct WelcomeScreen: View {
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .accessibilityElement(children: .combine)
-                    .padding(.top, 8)
-                    .padding(.bottom, 24)
+                    .padding(.top, SharedStyle.Space.x8)
+                    .padding(.bottom, SharedStyle.Space.x24)
 
                     disabledAccounts
                     ways
                     footer
                 }
                 .frame(maxWidth: 440)
-                .padding(.horizontal, 20)
+                .padding(.horizontal, SharedStyle.Space.x20)
                 .frame(maxWidth: .infinity, minHeight: proxy.size.height)
             }
             .scrollBounceBehavior(.basedOnSize)
@@ -76,7 +76,7 @@ struct WelcomeScreen: View {
                 } label: {
                     Image(systemName: "gear")
                         .font(SharedStyle.Fonts.title2)
-                        .padding(10)
+                        .padding(SharedStyle.Space.x12)
                         .contentShape(Rectangle())
                 }
                 .accessibilityLabel(String(localized: .settingsMainTitle))
@@ -88,7 +88,7 @@ struct WelcomeScreen: View {
 
     /// *I have an account*, *Create an account*, and the quiet restore.
     private var ways: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: SharedStyle.Space.x12) {
             Button {
                 router.showScreen(.push) { _ in
                     SignInScreen(model: SignInModel(env: env, context: .welcome, backup: canRestore))
@@ -119,7 +119,7 @@ struct WelcomeScreen: View {
                     }
                 }
                 .buttonStyle(.borderless)
-                .padding(.top, 4)
+                .padding(.top, SharedStyle.Space.x4)
             }
         }
         .controlSize(.large)
@@ -127,7 +127,7 @@ struct WelcomeScreen: View {
     }
 
     private var footer: some View {
-        VStack(spacing: 4) {
+        VStack(spacing: SharedStyle.Space.x4) {
             if let source = URL(string: "https://another.im/#source") {
                 Link(String(localized: "Welcome.source", defaultValue: "Don’t trust the words, read the code"), destination: source)
                     .foregroundStyle(.secondary)
@@ -138,8 +138,8 @@ struct WelcomeScreen: View {
         }
         .font(SharedStyle.Fonts.footnote)
         .multilineTextAlignment(.center)
-        .padding(.top, 20)
-        .padding(.bottom, 12)
+        .padding(.top, SharedStyle.Space.x20)
+        .padding(.bottom, SharedStyle.Space.x12)
     }
 
     /// A restore wants a store with no accounts in it.
@@ -157,7 +157,7 @@ struct WelcomeScreen: View {
     @ViewBuilder
     private var disabledAccounts: some View {
         if availability == .allDisabled {
-            VStack(spacing: 10) {
+            VStack(spacing: SharedStyle.Space.x12) {
                 Text(.accountsDisabledTitle)
                     .font(SharedStyle.Fonts.headline)
                     .multilineTextAlignment(.center)
@@ -183,7 +183,7 @@ struct WelcomeScreen: View {
                     .disabled(enabling != nil)
                 }
             }
-            .padding(.bottom, 24)
+            .padding(.bottom, SharedStyle.Space.x24)
         }
     }
 }

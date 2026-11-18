@@ -55,8 +55,8 @@ struct MicroButtonStyle: ButtonStyle {
             .label
             .font(SharedStyle.Fonts.callout.weight(.semibold))
             .foregroundStyle(SharedStyle.Colors.Text.main)
-            .padding(.vertical, 8)
-            .padding(.horizontal, 12)
+            .padding(.vertical, SharedStyle.Space.x8)
+            .padding(.horizontal, SharedStyle.Space.x12)
             .background {
                 Capsule()
                     .fill(SharedStyle.Colors.Background.light)

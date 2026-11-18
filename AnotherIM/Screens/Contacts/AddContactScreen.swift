@@ -25,13 +25,13 @@ struct AddContactScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            VStack(spacing: 32) {
+            VStack(spacing: SharedStyle.Space.x32) {
                 // Explanation text
                 Text(String(localized: .contactsAddExplanation))
                     .font(SharedStyle.Fonts.subheadline)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
                     .multilineTextAlignment(.center)
-                    .padding(.top, SharedStyle.Padding.default)
+                    .padding(.top, SharedStyle.Space.x16)
 
                 VStack(spacing: SharedStyle.Input.externalPadding) {
                     // Account selector
@@ -110,7 +110,7 @@ struct AddContactScreen: View {
                 Spacer()
             }
             .skeleton { viewModel.addPhase == .inProgress }
-            .padding(.horizontal, SharedStyle.Padding.default)
+            .padding(.horizontal, SharedStyle.Space.x16)
         }
         .task {
             await viewModel.start()

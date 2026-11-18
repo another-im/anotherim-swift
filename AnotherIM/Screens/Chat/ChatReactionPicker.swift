@@ -79,7 +79,7 @@ private extension ChatReactionPicker {
 
     var tabs: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 2) {
+            HStack(spacing: SharedStyle.Space.x2) {
                 if !preferences.recents.isEmpty {
                     tabButton(EmojiRules.recentTab, label: EmojiGroupNames.recent) {
                         Image(systemName: "clock")
@@ -93,8 +93,8 @@ private extension ChatReactionPicker {
                     }
                 }
             }
-            .padding(.horizontal, SharedStyle.Padding.small)
-            .padding(.vertical, 4)
+            .padding(.horizontal, SharedStyle.Space.x8)
+            .padding(.vertical, SharedStyle.Space.x4)
         }
     }
 
@@ -109,7 +109,7 @@ private extension ChatReactionPicker {
                 .grayscale(selected ? 0 : 1)
                 .opacity(selected ? 1 : 0.7)
                 .frame(width: 28, height: 28)
-                .padding(6)
+                .padding(SharedStyle.Space.x6)
                 .foregroundStyle(selected ? SharedStyle.Colors.Elements.active : SharedStyle.Colors.Text.sub)
                 .background(
                     selected ? SharedStyle.Colors.Elements.active.opacity(0.14) : Color.clear,
@@ -126,12 +126,12 @@ private extension ChatReactionPicker {
     @ViewBuilder
     var panel: some View {
         if failed {
-            VStack(alignment: .leading, spacing: SharedStyle.Spacing.small) {
+            VStack(alignment: .leading, spacing: SharedStyle.Space.x4) {
                 note(String(localized: "Chat.reactions.loadFailed", defaultValue: "The emoji did not load."))
                 Button(String(localized: "Chat.reactions.retry", defaultValue: "Try again")) {
                     Task { await load() }
                 }
-                .padding(.horizontal, SharedStyle.Padding.default)
+                .padding(.horizontal, SharedStyle.Space.x16)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         } else if let shown {
@@ -157,17 +157,17 @@ private extension ChatReactionPicker {
                 .font(SharedStyle.Fonts.caption)
                 .fontWeight(.semibold)
                 .foregroundStyle(SharedStyle.Colors.Text.sub)
-                .padding(.horizontal, 4)
-                .padding(.top, 10)
-                .padding(.bottom, 6)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: 2)], spacing: 2) {
+                .padding(.horizontal, SharedStyle.Space.x4)
+                .padding(.top, SharedStyle.Space.x12)
+                .padding(.bottom, SharedStyle.Space.x6)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: SharedStyle.Space.x2)], spacing: SharedStyle.Space.x2) {
                 ForEach(section.emoji, id: \.self) { emoji in
                     cell(emoji)
                 }
             }
         }
-        .padding(.horizontal, SharedStyle.Padding.small)
-        .padding(.bottom, SharedStyle.Padding.small)
+        .padding(.horizontal, SharedStyle.Space.x8)
+        .padding(.bottom, SharedStyle.Space.x8)
     }
 
     func cell(_ emoji: String) -> some View {
@@ -218,8 +218,8 @@ private extension ChatReactionPicker {
         Text(text)
             .font(SharedStyle.Fonts.subheadline)
             .foregroundStyle(SharedStyle.Colors.Text.sub)
-            .padding(.vertical, SharedStyle.Padding.default)
-            .padding(.horizontal, SharedStyle.Padding.default)
+            .padding(.vertical, SharedStyle.Space.x16)
+            .padding(.horizontal, SharedStyle.Space.x16)
     }
 
     func pick(_ emoji: String) {

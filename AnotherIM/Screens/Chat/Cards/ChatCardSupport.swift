@@ -240,10 +240,10 @@ struct ChatCardActionRow<Content: View>: View {
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: SharedStyle.Spacing.halfBig) {
+            HStack(spacing: SharedStyle.Space.x8) {
                 content()
             }
-            VStack(alignment: .leading, spacing: SharedStyle.Spacing.halfBig) {
+            VStack(alignment: .leading, spacing: SharedStyle.Space.x8) {
                 content()
             }
         }

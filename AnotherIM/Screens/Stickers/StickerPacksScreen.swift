@@ -34,7 +34,7 @@ struct StickerPacksScreen: View {
 
     var body: some View {
         List {
-            Section {
+            SharedSection {
                 Picker(String(localized: "Stickers.title", defaultValue: "Stickers"), selection: $tab) {
                     Text(String(localized: "Stickers.tab.all", defaultValue: "All stickers")).tag(Tab.all)
                     Text(String(localized: "Stickers.tab.mine", defaultValue: "My stickers")).tag(Tab.mine)
@@ -131,9 +131,9 @@ private extension StickerPacksScreen {
     func row(_ pack: TackyTypes.StickerPack, ownURLs: Set<String>) -> some View {
         let held = library.holds(pack)
         let owner = StickerRules.packOwner(pack.uri)
-        return HStack(spacing: SharedStyle.Spacing.default) {
+        return HStack(spacing: SharedStyle.Space.x12) {
             NavigationLink(value: StickerRoute.pack(StickerPackRequest(packID: pack.id, uri: pack.uri ?? ""))) {
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: SharedStyle.Space.x4) {
                     Text(StickerRules.title(of: pack))
                         .font(SharedStyle.Fonts.callout.weight(.semibold))
                         .foregroundStyle(SharedStyle.Colors.Text.main)
@@ -144,7 +144,7 @@ private extension StickerPacksScreen {
                             .foregroundStyle(SharedStyle.Colors.Text.sub)
                             .lineLimit(1)
                     }
-                    HStack(spacing: 4) {
+                    HStack(spacing: SharedStyle.Space.x4) {
                         ForEach(pack.stickers.prefix(5), id: \.id) { sticker in
                             let url = sticker.url ?? ""
                             StickerPictureView(

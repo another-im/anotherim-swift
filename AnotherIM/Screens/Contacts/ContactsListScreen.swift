@@ -42,7 +42,7 @@ struct ContactsListScreen: View {
             title: String(localized: .contactsTitle),
             subtitle: nil,
             trailing: {
-                HStack(spacing: SharedStyle.Spacing.default) {
+                HStack(spacing: SharedStyle.Space.x12) {
                     SharedTopBarButton(
                         image: Image(systemName: "arrow.clockwise"),
                         action: {

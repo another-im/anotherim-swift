@@ -102,7 +102,7 @@ private extension SecuritySettingsScreen {
                 }
             )
         } footer: {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: SharedStyle.Space.x8) {
                 Text(biometryAvailable
                     ? String(
                         localized: "Security.biometrics.footer.device",

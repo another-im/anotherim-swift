@@ -34,7 +34,7 @@ struct ChatReplyPreview: View {
     static let cornerRadius: CGFloat = 6
 
     var body: some View {
-        HStack(spacing: SharedStyle.Spacing.halfBig) {
+        HStack(spacing: SharedStyle.Space.x8) {
             if let leadingIcon {
                 Image(systemName: leadingIcon)
                     .font(SharedStyle.Fonts.callout)
@@ -57,7 +57,7 @@ struct ChatReplyPreview: View {
 
 private extension ChatReplyPreview {
     var quote: some View {
-        HStack(spacing: SharedStyle.Spacing.halfBig) {
+        HStack(spacing: SharedStyle.Space.x8) {
             if let attachment = previewAttachment {
                 attachmentPreview(attachment)
             } else if let kindPreview {
@@ -68,7 +68,7 @@ private extension ChatReplyPreview {
                 }
             }
 
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: SharedStyle.Space.x2) {
                 Text(author)
                     .font(SharedStyle.Fonts.subheadline.weight(.semibold))
                     .foregroundStyle(accentColor)
@@ -82,9 +82,9 @@ private extension ChatReplyPreview {
                     .multilineTextAlignment(.leading)
             }
         }
-        .padding(.leading, Self.barWidth + SharedStyle.Spacing.medium)
-        .padding(.trailing, SharedStyle.Spacing.halfBig)
-        .padding(.vertical, SharedStyle.Spacing.small)
+        .padding(.leading, Self.barWidth + SharedStyle.Space.x6)
+        .padding(.trailing, SharedStyle.Space.x8)
+        .padding(.vertical, SharedStyle.Space.x4)
         // The bubble's width, not the words': the bubble's column lays the
         // quote out as it does the foot line (`ChatBubbleColumn`).
         .frame(maxWidth: .infinity, alignment: .leading)

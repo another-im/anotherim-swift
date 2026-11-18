@@ -49,7 +49,7 @@ struct ContactInfoScreen: View {
             lastSection
         }
         .listSectionSpacing(.compact)
-        .contentMargins(.top, SharedStyle.Spacing.halfBig, for: .scrollContent)
+        .contentMargins(.top, SharedStyle.Space.x8, for: .scrollContent)
         .background(SharedStyle.Colors.Background.light)
         .sharedPageBar(title: String(localized: .contactInfoTitle), peer: barPeer)
         .task {
@@ -199,8 +199,8 @@ private extension ContactInfoScreen {
     }
 
     var headerSection: some View {
-        Section {
-            VStack(spacing: SharedStyle.Spacing.big) {
+        SharedSection {
+            VStack(spacing: SharedStyle.Space.x16) {
                 ContactInfoHeader(
                     presence: viewModel.peerPresence,
                     name: viewModel.displayName,
@@ -230,7 +230,7 @@ private extension ContactInfoScreen {
     /// and More. Four share a phone's width, so their captions stop growing
     /// a little above the default size.
     var tiles: some View {
-        HStack(spacing: SharedStyle.Spacing.halfBig) {
+        HStack(spacing: SharedStyle.Space.x8) {
             Button(action: openChat) {
                 ContactActionTileLabel(systemImage: "message.fill", title: String(localized: "ContactInfo.tile.openChat", defaultValue: "Open chat"))
             }
@@ -265,7 +265,7 @@ private extension ContactInfoScreen {
     @ViewBuilder
     var modernOnlySection: some View {
         if let omemo = viewModel.omemo, omemo.chatState?.enabled == true {
-            Section {
+            SharedSection {
                 ContactModernOnlyRow(model: omemo, isOnline: viewModel.connection.permitsOnlineActions) { message in
                     router.showStatusToast(.warning(title: message))
                 }
@@ -276,14 +276,14 @@ private extension ContactInfoScreen {
     /// The facts: the address with copy and QR; what their card says; the
     /// time it is there; the devices they are online on.
     var fieldsSection: some View {
-        Section {
+        SharedSection {
             ContactFieldRow(
                 caption: String(localized: "ContactInfo.field.address", defaultValue: "XMPP address"),
                 value: viewModel.peerJID.rawValue,
                 isAddress: true,
                 onCopy: copyAddress,
                 trailing: {
-                    HStack(spacing: SharedStyle.Spacing.default) {
+                    HStack(spacing: SharedStyle.Space.x12) {
                         Button(action: copyAddress) {
                             Image(systemName: "document.on.document")
                         }
@@ -337,8 +337,8 @@ private extension ContactInfoScreen {
     @ViewBuilder
     var sharingSection: some View {
         if !viewModel.isSelf, viewModel.supportsOMEMO {
-            Section {
-                VStack(alignment: .leading, spacing: 2) {
+            SharedSection {
+                VStack(alignment: .leading, spacing: SharedStyle.Space.x2) {
                     Text(viewModel.isInRoster
                         ? String(localized: "ContactInfo.sharing.inContacts", defaultValue: "In your contacts")
                         : String(localized: "ContactInfo.sharing.notInContacts", defaultValue: "Not in your contacts"))
@@ -350,7 +350,7 @@ private extension ContactInfoScreen {
                         .font(SharedStyle.Fonts.subheadline)
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                 }
-                .padding(.vertical, SharedStyle.Spacing.small)
+                .padding(.vertical, SharedStyle.Space.x4)
 
                 if viewModel.isInRoster {
                     seeTheirStatusToggle
@@ -418,7 +418,7 @@ private extension ContactInfoScreen {
 
     /// The chat's media.
     var mediaSection: some View {
-        Section {
+        SharedSection {
             InfoLinkRow(systemImage: "photo.on.rectangle.angled", title: String(localized: .contactInfoAttachmentsTitle), action: showAttachments)
         }
     }
@@ -428,7 +428,7 @@ private extension ContactInfoScreen {
     var lastSection: some View {
         let blocks = viewModel.blockingSupported && !viewModel.isSelf
         if viewModel.isInRoster || blocks {
-            Section {
+            SharedSection {
                 if viewModel.isInRoster {
                     InfoLinkRow.destructive(String(localized: "ContactInfo.action.removeContact", defaultValue: "Remove contact…"), systemImage: "person.slash") {
                         showsRemoveAlert = true

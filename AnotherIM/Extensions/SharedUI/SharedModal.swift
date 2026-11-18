@@ -288,7 +288,7 @@ struct SharedPageSearchField: View {
     @FocusState private var isFocused: Bool
 
     var body: some View {
-        HStack(spacing: SharedStyle.Spacing.halfBig) {
+        HStack(spacing: SharedStyle.Space.x8) {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(SharedStyle.Colors.Text.sub)
                 .accessibilityHidden(true)
@@ -315,11 +315,11 @@ struct SharedPageSearchField: View {
             }
         }
         .font(SharedStyle.Fonts.subheadline)
-        .padding(.horizontal, SharedStyle.Spacing.default)
+        .padding(.horizontal, SharedStyle.Space.x12)
         .frame(minHeight: 36)
         .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default, style: .continuous))
-        .padding(.horizontal, SharedStyle.Padding.default)
-        .padding(.bottom, SharedStyle.Spacing.halfBig)
+        .padding(.horizontal, SharedStyle.Space.x16)
+        .padding(.bottom, SharedStyle.Space.x8)
         .onAppear {
             if search.focusesOnAppear, isWideWindow { isFocused = true }
         }

@@ -31,7 +31,7 @@ struct SettingsScreen: View {
             globalSettingsSections
             debugSection
         }
-        .contentMargins(.top, isWideWindow ? SharedStyle.Padding.default : nil, for: .scrollContent)
+        .contentMargins(.top, isWideWindow ? SharedStyle.Space.x16 : nil, for: .scrollContent)
         .background(SharedStyle.Colors.Background.light)
         .sharedTopBar(
             title: String(localized: .settingsMainTitle),
@@ -219,14 +219,14 @@ private extension SettingsScreen {
             SharedSection(
                 header: Text(.settingsAboutHeader)
                     .modifier(WideSectionHeader()),
-                footer: VStack(spacing: SharedStyle.Spacing.default) {
+                footer: VStack(spacing: SharedStyle.Space.x12) {
                     Text(verbatim: "\(AppVersion.version)\n\(AppVersion.tacky)")
                         .font(SharedStyle.Fonts.subheadline)
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                         .multilineTextAlignment(.center)
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, SharedStyle.Padding.small)
+                .padding(.vertical, SharedStyle.Space.x8)
             ) {
                 SharedListAttributedRow(
                     leadingItem: {
@@ -493,7 +493,7 @@ private struct WideSectionHeader: ViewModifier {
 
     func body(content: Content) -> some View {
         if isWideWindow {
-            content.listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: SharedStyle.Spacing.halfBig, trailing: 0))
+            content.listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: SharedStyle.Space.x8, trailing: 0))
         } else {
             content
         }

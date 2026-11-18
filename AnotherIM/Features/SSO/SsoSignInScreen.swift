@@ -58,13 +58,13 @@ struct SsoSignInScreen: View {
                 }
             }
 
-            Section {
+            SharedSection {
                 Text(String(localized: "SignIn.sso.hint", defaultValue: "The broker signs you in on its own page and hands the account back here."))
                     .foregroundStyle(.secondary)
                 if login.stage == .browser {
                     Text(String(localized: "SignIn.sso.browser", defaultValue: "Finish signing in in your browser, then come back here."))
                 } else if login.stage == .exchanging {
-                    HStack(spacing: 10) {
+                    HStack(spacing: SharedStyle.Space.x12) {
                         ProgressView()
                         Text(String(localized: "SignIn.sso.exchanging", defaultValue: "Setting up your account…"))
                     }
@@ -76,7 +76,7 @@ struct SsoSignInScreen: View {
             }
             .font(SharedStyle.Fonts.subheadline)
 
-            Section {
+            SharedSection {
                 if login.busy {
                     Button(role: .cancel) {
                         login.cancel()

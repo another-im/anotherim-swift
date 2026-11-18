@@ -17,17 +17,17 @@ struct CallHistoryRow: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: SharedStyle.Spacing.default) {
+            HStack(spacing: SharedStyle.Space.x12) {
                 Button(action: openContact) {
-                    HStack(spacing: SharedStyle.Spacing.default) {
+                    HStack(spacing: SharedStyle.Space.x12) {
                         SharedAvatarView(
                             iconType: avatars.iconType(for: item.peer, account: item.owner),
                             iconSize: .medium,
                             letterSource: item.displayName
                         )
 
-                        VStack(alignment: .leading, spacing: SharedStyle.Spacing.small) {
-                            HStack(spacing: SharedStyle.Spacing.small) {
+                        VStack(alignment: .leading, spacing: SharedStyle.Space.x4) {
+                            HStack(spacing: SharedStyle.Space.x4) {
                                 Text(item.displayName)
                                     .foregroundStyle(SharedStyle.Colors.Text.main)
                                     .font(SharedStyle.Fonts.callout)
@@ -40,7 +40,7 @@ struct CallHistoryRow: View {
                                     .foregroundStyle(SharedStyle.Colors.Text.sub)
                             }
 
-                            HStack(spacing: SharedStyle.Spacing.medium) {
+                            HStack(spacing: SharedStyle.Space.x6) {
                                 Image(systemName: directionIcon)
                                     .accessibilityLabel(directionLabel)
 
@@ -86,8 +86,8 @@ struct CallHistoryRow: View {
                 .disabled(isCalling || (env.calls?.hasLiveCall ?? false))
                 .accessibilityLabel(String(localized: "CallsList.action.callAgain", defaultValue: "Call again"))
             }
-            .padding(.horizontal, SharedStyle.Padding.default)
-            .padding(.vertical, SharedStyle.Padding.small)
+            .padding(.horizontal, SharedStyle.Space.x16)
+            .padding(.vertical, SharedStyle.Space.x8)
 
             Rectangle()
                 .frame(maxWidth: .infinity)

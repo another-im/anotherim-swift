@@ -137,12 +137,12 @@ struct ChatHeaderIdentityLabel<Avatar: View>: View {
     @ViewBuilder let avatar: () -> Avatar
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: SharedStyle.Space.x12) {
             avatar()
                 .accessibilityHidden(true)
 
-            VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: SharedStyle.Spacing.medium) {
+            VStack(alignment: .leading, spacing: SharedStyle.Space.x2) {
+                HStack(spacing: SharedStyle.Space.x6) {
                     Text(name)
                         .font(SharedStyle.Fonts.rowTitle)
                         .foregroundStyle(SharedStyle.Colors.Text.main)
@@ -171,7 +171,7 @@ private struct ChatHeaderLineView: View {
     let line: ChatHeaderLine
 
     var body: some View {
-        HStack(spacing: SharedStyle.Spacing.small) {
+        HStack(spacing: SharedStyle.Space.x4) {
             if line.style == .typing {
                 ChatTypingDots()
                     .transition(.opacity)
@@ -216,7 +216,7 @@ private struct ChatTypingDots: View {
     }
 
     private func dots(lit: Int?) -> some View {
-        HStack(spacing: 2) {
+        HStack(spacing: SharedStyle.Space.x2) {
             ForEach(0..<3, id: \.self) { index in
                 Circle()
                     .frame(width: 4, height: 4)

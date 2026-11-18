@@ -1,9 +1,10 @@
 import SwiftUI
 
-/// A list's section with a title or a note: the title small capitals over
-/// it, the note a footnote under it, apart from the rows' words. On the
-/// Mac the app's body font is set at the root, which a plain `Section`
-/// would draw both in.
+/// A form's or a list's section: its title small capitals over it, its
+/// note a footnote under it, apart from the rows' words, and on the Mac
+/// its rows at our insets (`SharedStyle.Row`), which a plain `Section`
+/// leaves at the Mac's own, the words against the card's edge. A row with
+/// insets of its own keeps them.
 struct SharedSection<Header: View, Content: View, Footer: View>: View {
     private let header: Header
     private let content: Content
@@ -23,7 +24,11 @@ struct SharedSection<Header: View, Content: View, Footer: View>: View {
 
     var body: some View {
         Section {
-            content
+            if SharedStyle.isMac {
+                content.listRowInsets(SharedStyle.Row.insets)
+            } else {
+                content
+            }
         } header: {
             header
                 .font(SharedStyle.Fonts.sectionTitle)
@@ -34,6 +39,12 @@ struct SharedSection<Header: View, Content: View, Footer: View>: View {
                 .font(SharedStyle.Fonts.sectionNote)
                 .textCase(nil)
         }
+    }
+}
+
+extension SharedSection where Header == EmptyView, Footer == EmptyView {
+    init(@ViewBuilder content: () -> Content) {
+        self.init(content: content, header: { EmptyView() }, footer: { EmptyView() })
     }
 }
 

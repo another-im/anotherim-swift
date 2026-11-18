@@ -7,7 +7,7 @@ struct SharedUnreadBadge: View {
         Text(text)
             .font(SharedStyle.Fonts.badge)
             .foregroundStyle(Color.white)
-            .padding(.horizontal, 5)
+            .padding(.horizontal, SharedStyle.Space.x6)
             .frame(minWidth: 18, minHeight: 18)
             .background(SharedStyle.Colors.Elements.activeFill, in: Capsule())
             .accessibilityLabel(String(count))

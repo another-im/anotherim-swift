@@ -53,7 +53,7 @@ struct RoomInfoScreen: View {
             dangerSection
         }
         .listSectionSpacing(.compact)
-        .contentMargins(.top, SharedStyle.Spacing.halfBig, for: .scrollContent)
+        .contentMargins(.top, SharedStyle.Space.x8, for: .scrollContent)
         .background(SharedStyle.Colors.Background.light)
         .sharedPageBar(
             title: String(localized: "Rooms.info.title", defaultValue: "Group info"),
@@ -174,11 +174,11 @@ struct RoomInfoScreen: View {
 
 private extension RoomInfoScreen {
     var headerSection: some View {
-        Section {
-            VStack(spacing: SharedStyle.Spacing.big) {
-                VStack(spacing: SharedStyle.Spacing.small) {
+        SharedSection {
+            VStack(spacing: SharedStyle.Space.x16) {
+                VStack(spacing: SharedStyle.Space.x4) {
                     avatarView
-                        .padding(.bottom, SharedStyle.Spacing.small)
+                        .padding(.bottom, SharedStyle.Space.x4)
                     Text(room.title)
                         .font(SharedStyle.Fonts.title3.weight(.semibold))
                         .foregroundStyle(SharedStyle.Colors.Text.main)
@@ -218,7 +218,7 @@ private extension RoomInfoScreen {
     /// `#encryptionRow`), as on the web: a fifth tile left no room for its
     /// caption at the Mac panel's 320 points, and it shrank alone.
     var tiles: some View {
-        HStack(spacing: SharedStyle.Spacing.halfBig) {
+        HStack(spacing: SharedStyle.Space.x8) {
             Button(action: showMembers) {
                 ContactActionTileLabel(systemImage: "person.2.fill", title: String(localized: "Rooms.members.title", defaultValue: "Members"))
             }
@@ -251,7 +251,7 @@ private extension RoomInfoScreen {
 
     /// The topic, the description, the address with copy and QR, and the bookmark's autojoin.
     var factsSection: some View {
-        Section {
+        SharedSection {
             let subject = room.state.subject.trimmingCharacters(in: .whitespacesAndNewlines)
             if !subject.isEmpty || room.abilities.canChangeSubject {
                 ContactFieldRow(
@@ -284,7 +284,7 @@ private extension RoomInfoScreen {
                 isAddress: true,
                 onCopy: copyAddress,
                 trailing: {
-                    HStack(spacing: SharedStyle.Spacing.default) {
+                    HStack(spacing: SharedStyle.Space.x12) {
                         Button(action: copyAddress) {
                             Image(systemName: "document.on.document")
                         }
@@ -322,7 +322,7 @@ private extension RoomInfoScreen {
         if !me.nick.isEmpty {
             SharedSection {
                 Button(action: editNick) {
-                    HStack(spacing: SharedStyle.Spacing.default) {
+                    HStack(spacing: SharedStyle.Space.x12) {
                         if let row = ownRow {
                             RoomMemberAvatar(avatars: env.avatars, row: row, letterKey: authors.letterKey(forNick: row.displayName), owner: room.owner)
                         }
@@ -382,7 +382,7 @@ private extension RoomInfoScreen {
 
     /// Encryption information (muc-details.ts `#encryptionRow`) and the chat's media.
     var chatSection: some View {
-        Section {
+        SharedSection {
             let line = RoomPeople.encryptionLine(room.state.omemo)
             InfoLinkRow(
                 systemImage: line.isOff ? "lock.open.fill" : "lock.fill",
@@ -400,7 +400,7 @@ private extension RoomInfoScreen {
     }
 
     var notificationsSection: some View {
-        Section {
+        SharedSection {
             InfoMenuRow(
                 title: String(localized: "Rooms.notifications", defaultValue: "Notifications"),
                 options: [

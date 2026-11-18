@@ -19,8 +19,8 @@ struct RoomBannerView: View {
     var body: some View {
         content
             .font(SharedStyle.Fonts.subheadline)
-            .padding(.horizontal, SharedStyle.Padding.default)
-            .padding(.vertical, SharedStyle.Padding.small)
+            .padding(.horizontal, SharedStyle.Space.x16)
+            .padding(.vertical, SharedStyle.Space.x8)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(tint.opacity(0.12))
     }
@@ -29,7 +29,7 @@ struct RoomBannerView: View {
     private var content: some View {
         switch banner {
         case .exit(let exit):
-            HStack(spacing: SharedStyle.Spacing.halfBig) {
+            HStack(spacing: SharedStyle.Space.x8) {
                 Image(systemName: "person.crop.circle.badge.xmark")
                 Text(RoomPresentation.exitMessage(exit))
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -41,7 +41,7 @@ struct RoomBannerView: View {
 
         case .notSent(let members):
             Button(action: onShowEncryption) {
-                HStack(spacing: SharedStyle.Spacing.halfBig) {
+                HStack(spacing: SharedStyle.Space.x8) {
                     Image(systemName: "lock.trianglebadge.exclamationmark")
                     Text(RoomPresentation.notSentLine(members, name: nameOfJID))
                         .multilineTextAlignment(.leading)
@@ -52,7 +52,7 @@ struct RoomBannerView: View {
 
         case .encryptionLost(let reasons):
             Button(action: onShowEncryption) {
-                HStack(spacing: SharedStyle.Spacing.halfBig) {
+                HStack(spacing: SharedStyle.Space.x8) {
                     Image(systemName: "lock.open")
                     Text(String(localized: "Rooms.banner.encryptionLost", defaultValue: "Encryption in this group is off: \(reasons.map(RoomPresentation.reasonText).joined(separator: " "))"))
                         .multilineTextAlignment(.leading)
@@ -62,7 +62,7 @@ struct RoomBannerView: View {
             .buttonStyle(.plain)
 
         case .call(let count, let joined):
-            HStack(spacing: SharedStyle.Spacing.halfBig) {
+            HStack(spacing: SharedStyle.Space.x8) {
                 Image(systemName: "phone.fill")
                 Text(String(localized: "Rooms.banner.call", defaultValue: "Call in progress · \(count) in it"))
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -76,7 +76,7 @@ struct RoomBannerView: View {
             Button {
                 withAnimation(.easeOut(duration: 0.2)) { isSubjectExpanded.toggle() }
             } label: {
-                HStack(alignment: .top, spacing: SharedStyle.Spacing.halfBig) {
+                HStack(alignment: .top, spacing: SharedStyle.Space.x8) {
                     Image(systemName: "text.quote")
                     Text(subject)
                         .lineLimit(isSubjectExpanded ? 6 : 1)
@@ -125,19 +125,19 @@ struct RoomComposerGate: View {
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: SharedStyle.Spacing.default) {
+            HStack(spacing: SharedStyle.Space.x12) {
                 why
                 buttons
             }
-            VStack(alignment: .leading, spacing: SharedStyle.Spacing.halfBig) {
+            VStack(alignment: .leading, spacing: SharedStyle.Space.x8) {
                 why
-                HStack(spacing: SharedStyle.Spacing.default) {
+                HStack(spacing: SharedStyle.Space.x12) {
                     Spacer(minLength: 0)
                     buttons
                 }
             }
         }
-        .padding(SharedStyle.Padding.medium)
+        .padding(SharedStyle.Space.x12)
         .materialBackground(cornerRadius: SharedStyle.CornerRadius.medium)
     }
 
@@ -201,7 +201,7 @@ struct MentionSuggestionsView: View {
                 Button {
                     onPick(candidate.nick)
                 } label: {
-                    HStack(spacing: SharedStyle.Spacing.halfBig) {
+                    HStack(spacing: SharedStyle.Space.x8) {
                         Circle()
                             .fill(colorOf(candidate.nick) ?? SharedStyle.Colors.Elements.inactive)
                             .frame(width: 8, height: 8)
@@ -216,8 +216,8 @@ struct MentionSuggestionsView: View {
                                 .foregroundStyle(SharedStyle.Colors.Text.sub)
                         }
                     }
-                    .padding(.horizontal, SharedStyle.Padding.medium)
-                    .padding(.vertical, SharedStyle.Padding.small)
+                    .padding(.horizontal, SharedStyle.Space.x12)
+                    .padding(.vertical, SharedStyle.Space.x8)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -227,7 +227,7 @@ struct MentionSuggestionsView: View {
                 Button {
                     onPick(RoomMentions.everyoneToken)
                 } label: {
-                    HStack(spacing: SharedStyle.Spacing.halfBig) {
+                    HStack(spacing: SharedStyle.Space.x8) {
                         Image(systemName: "person.3.fill")
                             .font(SharedStyle.Fonts.caption2)
                             .foregroundStyle(SharedStyle.Colors.Elements.active)
@@ -240,8 +240,8 @@ struct MentionSuggestionsView: View {
                             .font(SharedStyle.Fonts.caption2)
                             .foregroundStyle(SharedStyle.Colors.Text.sub)
                     }
-                    .padding(.horizontal, SharedStyle.Padding.medium)
-                    .padding(.vertical, SharedStyle.Padding.small)
+                    .padding(.horizontal, SharedStyle.Space.x12)
+                    .padding(.vertical, SharedStyle.Space.x8)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -272,7 +272,7 @@ struct RoomInviteCard: View {
     let onDecline: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: SharedStyle.Spacing.halfBig) {
+        VStack(alignment: .leading, spacing: SharedStyle.Space.x8) {
             Label(String(localized: "Rooms.invite.title", defaultValue: "Group invitation"), systemImage: "person.3")
                 .font(SharedStyle.Fonts.subheadline.weight(.semibold))
             Text(invite.room)
@@ -318,7 +318,7 @@ struct RoomCallInviteCard: View {
     let onDecline: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: SharedStyle.Spacing.halfBig) {
+        VStack(alignment: .leading, spacing: SharedStyle.Space.x8) {
             Label(
                 invite.video
                     ? String(localized: "Rooms.callInvite.video", defaultValue: "Group video call")

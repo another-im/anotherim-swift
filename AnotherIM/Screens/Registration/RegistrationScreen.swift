@@ -36,8 +36,8 @@ struct RegistrationScreen: View {
     var body: some View {
         VStack {
             ScrollView {
-                VStack(spacing: SharedStyle.Padding.default) {
-                    VStack(alignment: .center, spacing: 24) {
+                VStack(spacing: SharedStyle.Space.x16) {
+                    VStack(alignment: .center, spacing: SharedStyle.Space.x24) {
                         providerRow
                         if viewModel.form == nil {
                             askingBlock
@@ -48,14 +48,14 @@ struct RegistrationScreen: View {
                         }
                         Spacer()
                     }
-                    .padding(.top, SharedStyle.Spacing.halfBig)
+                    .padding(.top, SharedStyle.Space.x8)
                 }
-                .padding(.horizontal, SharedStyle.Padding.default)
+                .padding(.horizontal, SharedStyle.Space.x16)
                 .scrollTargetLayout()
             }
             .scrollPosition(id: $scrollTarget)
             .scrollDismissesKeyboard(.interactively)
-            .safeAreaInset(edge: .bottom) { Color.clear.frame(height: SharedStyle.Padding.default) }
+            .safeAreaInset(edge: .bottom) { Color.clear.frame(height: SharedStyle.Space.x16) }
             .onChange(of: focus) { _, field in
                 guard let field else { return }
                 var transaction = Transaction()
@@ -99,9 +99,9 @@ struct RegistrationScreen: View {
 private extension RegistrationScreen {
     /// The provider, its mark and Change, as on the sign-in menu.
     var providerRow: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: SharedStyle.Space.x12) {
             ProviderMark(server: signIn.provider)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: SharedStyle.Space.x2) {
                 Text(signIn.provider)
                     .font(SharedStyle.Fonts.headline)
                     .lineLimit(1)
@@ -121,7 +121,7 @@ private extension RegistrationScreen {
             .buttonStyle(.borderless)
             .disabled(viewModel.phase == .submitting)
         }
-        .padding(12)
+        .padding(SharedStyle.Space.x12)
         .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12))
         .accessibilityElement(children: .combine)
     }
@@ -129,9 +129,9 @@ private extension RegistrationScreen {
     /// Before the form: what is being asked, and Try again once it failed.
     @ViewBuilder
     var askingBlock: some View {
-        VStack(spacing: 16) {
+        VStack(spacing: SharedStyle.Space.x16) {
             if viewModel.phase == .connecting {
-                HStack(spacing: 10) {
+                HStack(spacing: SharedStyle.Space.x12) {
                     ProgressView()
                     Text(String(localized: "SignIn.register.asking", defaultValue: "Asking \(viewModel.serverHost) what it needs…"))
                 }
@@ -252,7 +252,7 @@ private extension RegistrationScreen {
 
         case "list-multi" where !field.options.isEmpty:
             SharedInputView(header: header, info: info) {
-                VStack(spacing: SharedStyle.Spacing.small) {
+                VStack(spacing: SharedStyle.Space.x4) {
                     ForEach(field.options, id: \.value) { option in
                         Toggle(isOn: listValueBinding(option.value, variable: field.variable)) {
                             Text(option.label.isEmpty ? option.value : option.label)
@@ -274,7 +274,7 @@ private extension RegistrationScreen {
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
                     .frame(minHeight: 96)
-                    .padding(SharedStyle.Spacing.small)
+                    .padding(SharedStyle.Space.x4)
                     .background {
                         RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default)
                             .foregroundStyle(SharedStyle.Colors.Background.dark)
@@ -502,7 +502,7 @@ private struct CaptchaView: View {
     let reload: () -> Void
 
     var body: some View {
-        HStack(spacing: SharedStyle.Spacing.default) {
+        HStack(spacing: SharedStyle.Space.x12) {
             Image(uiImage: image)
                 .resizable()
                 .scaledToFit()
@@ -511,7 +511,7 @@ private struct CaptchaView: View {
             Spacer()
 
             Button(action: reload) {
-                HStack(spacing: SharedStyle.Spacing.default) {
+                HStack(spacing: SharedStyle.Space.x12) {
                     Image(systemName: "arrow.circlepath")
                         .frame(width: 44, height: 44)
 

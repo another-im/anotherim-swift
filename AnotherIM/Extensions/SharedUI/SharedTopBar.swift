@@ -137,14 +137,14 @@ private struct SharedTopBarView<Leading: View, Identity: View, Trailing: View, E
 
     var body: some View {
         VStack(spacing: 0) {
-            SharedTopBarRowLayout(spacing: SharedStyle.Spacing.small, titleLeads: !identityCentred && (isWideWindow || identityLeads)) {
-                HStack(spacing: SharedStyle.Spacing.small) {
+            SharedTopBarRowLayout(spacing: SharedStyle.Space.x4, titleLeads: !identityCentred && (isWideWindow || identityLeads)) {
+                HStack(spacing: SharedStyle.Space.x4) {
                     leading()
                 }
 
                 identity()
 
-                HStack(spacing: SharedStyle.Spacing.small) {
+                HStack(spacing: SharedStyle.Space.x4) {
                     trailing()
                 }
             }
@@ -152,7 +152,7 @@ private struct SharedTopBarView<Leading: View, Identity: View, Trailing: View, E
             // A row of fixed height: its text stops growing at the largest
             // non-accessibility size, as the system's bars do.
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-            .padding(.horizontal, SharedStyle.Padding.default)
+            .padding(.horizontal, SharedStyle.Space.x16)
             .padding(.top, onSheet ? SharedStyle.TopBar.sheetTopRoom : modal == nil ? -titlebarLift : 0)
             .padding(.bottom, isWideWindow ? 0 : SharedStyle.TopBar.barHeight - SharedStyle.TopBar.height)
 
@@ -167,7 +167,7 @@ private struct SharedTopBarView<Leading: View, Identity: View, Trailing: View, E
                 Capsule()
                     .fill(SharedStyle.Colors.Text.sub.opacity(0.5))
                     .frame(width: 36, height: 5)
-                    .padding(.top, 5)
+                    .padding(.top, SharedStyle.Space.x6)
                     .accessibilityHidden(true)
             }
         }

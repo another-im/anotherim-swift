@@ -16,7 +16,7 @@ struct AccountSecurityScreen: View {
             if isEnabled {
                 SharedOMEMOOwnDevicesView(env: env, owner: account)
             } else {
-                Section {
+                SharedSection {
                     Text(.securityDevicesAccountDisabled)
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                 }

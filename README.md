@@ -172,6 +172,13 @@ the Mac's sizes (`TextScale`).
 A form's section with a title or a note is a `SharedSection`, not a `Section`: it draws the title in small
 capitals (`Fonts.sectionTitle`) and the note as a footnote (`Fonts.sectionNote`).
 
+## The interface's distances
+
+A padding or a spacing is a step of `SharedStyle.Space` (2, 4, 6, 8, 12, 16, 20, 24, 32, 48), not a number. A place
+that repeats has a name: a bubble's insets (`SharedStyle.Bubble`), the composer's (`Composer`), words on a ground
+of their own (`SharedStyle.Label`: `badge`, `pill`, `chip`). A line never stands closer to the edge of its bubble
+or pill than these give it.
+
 ## The store and the PIN
 
 The backend's store is in two tiers (libtacky 1.0.4, `storage split`):

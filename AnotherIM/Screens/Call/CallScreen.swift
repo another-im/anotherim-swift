@@ -38,16 +38,16 @@ struct CallScreen: View {
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
-            .padding(.horizontal, 24)
-            .padding(.vertical, 18)
+            .padding(.horizontal, SharedStyle.Space.x24)
+            .padding(.vertical, SharedStyle.Space.x20)
 
             if let notice = calls.notice {
                 VStack {
                     noticeBanner(notice)
                     Spacer()
                 }
-                .padding(.top, 54)
-                .padding(.horizontal, 24)
+                .padding(.top, SharedStyle.Space.x48)
+                .padding(.horizontal, SharedStyle.Space.x24)
                 .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
@@ -108,7 +108,7 @@ private extension CallScreen {
     }
 
     var videoHeader: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: SharedStyle.Space.x6) {
             Text(call.name)
                 .font(SharedStyle.Fonts.title2.weight(.semibold))
                 .lineLimit(1)
@@ -118,7 +118,7 @@ private extension CallScreen {
 
             securityLine(onVideo: true)
         }
-        .padding(.top, 46)
+        .padding(.top, SharedStyle.Space.x48)
         .frame(maxWidth: .infinity)
         .foregroundStyle(SharedStyle.Colors.Shape.white)
     }
@@ -143,14 +143,14 @@ private extension CallScreen {
         guard screenHeight > 0 else { return 0 }
         let identityBottom = (screenHeight + identityHeight) / 2
         let controlsTop = screenHeight - controlsHeight - 18
-        return max(0, identityBottom - controlsTop + SharedStyle.Spacing.big)
+        return max(0, identityBottom - controlsTop + SharedStyle.Space.x16)
     }
 
     func identity(size: CGFloat) -> some View {
-        VStack(spacing: 24) {
+        VStack(spacing: SharedStyle.Space.x24) {
             avatar(size: size)
 
-            VStack(spacing: 6) {
+            VStack(spacing: SharedStyle.Space.x6) {
                 peerTitle
                     .font(SharedStyle.Fonts.largeTitle.weight(.semibold))
                     .multilineTextAlignment(.center)
@@ -168,7 +168,7 @@ private extension CallScreen {
 
             securityLine(onVideo: false)
         }
-        .padding(.horizontal, 36)
+        .padding(.horizontal, SharedStyle.Space.x32)
         .foregroundStyle(SharedStyle.Colors.Text.main)
         .onGeometryChange(for: CGFloat.self) { geometry in
             geometry.size.height
@@ -226,7 +226,7 @@ private extension CallScreen {
     func securityLine(onVideo: Bool) -> some View {
         if call.isLive, !call.sas.isEmpty || call.encryption == "omemo" {
             let tint = onVideo ? SharedStyle.Colors.Shape.white : SharedStyle.Colors.Text.main
-            VStack(spacing: 8) {
+            VStack(spacing: SharedStyle.Space.x8) {
                 if call.encryption == "omemo" {
                     Label(verdictText, systemImage: "lock.fill")
                         .font(SharedStyle.Fonts.footnote)
@@ -234,9 +234,9 @@ private extension CallScreen {
                         .multilineTextAlignment(.center)
                 }
                 if !call.sas.isEmpty {
-                    HStack(spacing: 10) {
+                    HStack(spacing: SharedStyle.Space.x12) {
                         ForEach(Array(call.sas.enumerated()), id: \.offset) { _, entry in
-                            VStack(spacing: 2) {
+                            VStack(spacing: SharedStyle.Space.x2) {
                                 Text(entry.emoji)
                                     .font(SharedStyle.Fonts.title2)
                                 Text(entry.name)
@@ -261,7 +261,7 @@ private extension CallScreen {
                     .multilineTextAlignment(.center)
                 }
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, SharedStyle.Space.x12)
         }
     }
 
@@ -282,8 +282,8 @@ private extension CallScreen {
         Text(text)
             .font(SharedStyle.Fonts.footnote)
             .foregroundStyle(SharedStyle.Colors.Shape.white)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
+            .padding(.horizontal, SharedStyle.Space.x16)
+            .padding(.vertical, SharedStyle.Space.x12)
             .background(SharedStyle.Colors.Shape.black.opacity(0.6))
             .clipShape(Capsule())
             .onTapGesture {
@@ -299,7 +299,7 @@ private extension CallScreen {
             if hasPictureInPicture {
                 pictureInPicture
                     .padding(.top, 112)
-                    .padding(.trailing, 16)
+                    .padding(.trailing, SharedStyle.Space.x16)
                     .onTapGesture {
                         withAnimation(.spring(response: 0.28, dampingFraction: 0.9)) {
                             localFullscreen.toggle()
@@ -387,10 +387,10 @@ private extension CallScreen {
     }
 
     var incomingControls: some View {
-        VStack(spacing: 22) {
+        VStack(spacing: SharedStyle.Space.x24) {
             secondaryControls(includeFlip: false)
 
-            HStack(spacing: 28) {
+            HStack(spacing: SharedStyle.Space.x32) {
                 Button {
                     calls.reject(sid: call.id)
                 } label: {
@@ -418,11 +418,11 @@ private extension CallScreen {
                 .accessibilityLabel(.callActionAnswer)
             }
         }
-        .padding(.bottom, 34)
+        .padding(.bottom, SharedStyle.Space.x32)
     }
 
     var activeControls: some View {
-        VStack(spacing: 22) {
+        VStack(spacing: SharedStyle.Space.x24) {
             secondaryControls(includeFlip: true)
 
             Button(action: calls.hangUp) {
@@ -436,15 +436,15 @@ private extension CallScreen {
             .buttonStyle(.plain)
             .accessibilityLabel(.callActionEnd)
         }
-        .padding(.bottom, 34)
+        .padding(.bottom, SharedStyle.Space.x32)
     }
 
     /// Four 58 pt buttons 24 pt apart are wider than a 320 pt screen: there
     /// they close up.
     func secondaryControls(includeFlip: Bool) -> some View {
         ViewThatFits(in: .horizontal) {
-            secondaryControlsRow(includeFlip: includeFlip, spacing: 24)
-            secondaryControlsRow(includeFlip: includeFlip, spacing: SharedStyle.Spacing.halfBig)
+            secondaryControlsRow(includeFlip: includeFlip, spacing: SharedStyle.Space.x24)
+            secondaryControlsRow(includeFlip: includeFlip, spacing: SharedStyle.Space.x8)
         }
     }
 
@@ -482,7 +482,7 @@ private extension CallScreen {
     }
 
     var terminalControls: some View {
-        VStack(spacing: 18) {
+        VStack(spacing: SharedStyle.Space.x20) {
             Text(finishText)
                 .font(SharedStyle.Fonts.headline)
                 .multilineTextAlignment(.center)
@@ -494,7 +494,7 @@ private extension CallScreen {
                     .multilineTextAlignment(.center)
             }
 
-            HStack(spacing: 28) {
+            HStack(spacing: SharedStyle.Space.x32) {
                 if call.direction == .outgoing, call.outcome != .ended {
                     terminalActionButton(
                         icon: "arrow.clockwise",
@@ -512,8 +512,8 @@ private extension CallScreen {
                 )
             }
         }
-        .padding(.horizontal, 20)
-        .padding(.bottom, 52)
+        .padding(.horizontal, SharedStyle.Space.x20)
+        .padding(.bottom, SharedStyle.Space.x48)
         .foregroundStyle(slotSurface ? SharedStyle.Colors.Text.main : SharedStyle.Colors.Shape.white)
     }
 

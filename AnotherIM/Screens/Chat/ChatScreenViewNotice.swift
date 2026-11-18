@@ -18,14 +18,13 @@ struct ChatScreenRowViewNotice: View {
                 .multilineTextAlignment(.center)
                 .font(SharedStyle.Fonts.subheadline.weight(.semibold))
                 .foregroundStyle(SharedStyle.Colors.Text.main.opacity(0.6))
-                .padding(.vertical, 4)
-                .padding(.horizontal, 10)
+                .padding(SharedStyle.Label.pill)
                 .materialBackground(
                     cornerRadius: SharedStyle.CornerRadius.big
                 )
 
             Spacer()
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, SharedStyle.Space.x6)
     }
 }

@@ -209,7 +209,7 @@ private extension BackupExportSheet {
             }
 
             if model.isPlain {
-                Section {
+                SharedSection {
                     Toggle(
                         String(localized: "Backup.passwords", defaultValue: "Include account passwords"),
                         isOn: $model.passwords
@@ -236,15 +236,15 @@ private extension BackupExportSheet {
             }
 
             if model.busy {
-                Section {
-                    HStack(spacing: SharedStyle.Spacing.small) {
+                SharedSection {
+                    HStack(spacing: SharedStyle.Space.x4) {
                         ProgressView()
                         Text(String(localized: "Backup.writing", defaultValue: "Writing \(model.fileName)…"))
                             .foregroundStyle(SharedStyle.Colors.Text.sub)
                     }
                 }
             } else if !model.error.isEmpty {
-                Section {
+                SharedSection {
                     Text(model.error)
                         .foregroundStyle(SharedStyle.Colors.Status.red)
                 }
@@ -257,7 +257,7 @@ private extension BackupExportSheet {
     func summary(_ result: TackyTypes.BackupSummary, file: URL) -> some View {
         Form {
             SharedSection {
-                VStack(alignment: .leading, spacing: SharedStyle.Spacing.small) {
+                VStack(alignment: .leading, spacing: SharedStyle.Space.x4) {
                     Text(file.lastPathComponent)
                         .font(SharedStyle.Fonts.callout.weight(.semibold))
                     Text(ByteCountFormatter.string(fromByteCount: Int64(result.bytes), countStyle: .file))
@@ -284,7 +284,7 @@ private extension BackupExportSheet {
                 Text(String(localized: "Backup.done.accounts", defaultValue: "Accounts"))
             }
 
-            Section {
+            SharedSection {
                 Button {
                     sharing = BackupShareItem(url: file)
                 } label: {

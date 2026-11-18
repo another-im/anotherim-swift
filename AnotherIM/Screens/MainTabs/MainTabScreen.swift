@@ -77,7 +77,7 @@ struct MainRail: View {
     var topRoom: CGFloat = 0
 
     var body: some View {
-        VStack(spacing: SharedStyle.Spacing.small) {
+        VStack(spacing: SharedStyle.Space.x4) {
             ForEach(chats.folders) { folder in
                 item(
                     title: folder.title,
@@ -94,9 +94,9 @@ struct MainRail: View {
             Spacer(minLength: 0)
             item(tab: .settings)
         }
-        .padding(.vertical, SharedStyle.Padding.default)
+        .padding(.vertical, SharedStyle.Space.x16)
         .padding(.top, topRoom)
-        .padding(.horizontal, SharedStyle.Spacing.small)
+        .padding(.horizontal, SharedStyle.Space.x4)
         .frame(maxHeight: .infinity)
         .background(SharedStyle.Colors.Background.light)
     }

@@ -95,13 +95,13 @@ struct ChatPresenceGate: View {
     var onReport: (() -> Void)?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: SharedStyle.Spacing.halfBig) {
+        VStack(alignment: .leading, spacing: SharedStyle.Space.x8) {
             Text(state.text(name: name))
                 .font(SharedStyle.Fonts.subheadline)
                 .foregroundStyle(SharedStyle.Colors.Text.sub)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.updatesFrequently)
-            HStack(spacing: SharedStyle.Spacing.medium) {
+            HStack(spacing: SharedStyle.Space.x6) {
                 if state != .waiting {
                     Button(String(localized: "Chat.presenceGate.send", defaultValue: "Send request"), action: onAsk)
                         .buttonStyle(.borderedProminent)
@@ -114,8 +114,8 @@ struct ChatPresenceGate: View {
             .controlSize(.small)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, SharedStyle.Padding.medium)
-        .padding(.vertical, SharedStyle.Padding.small)
+        .padding(.horizontal, SharedStyle.Space.x12)
+        .padding(.vertical, SharedStyle.Space.x8)
         .materialBackground()
     }
 }

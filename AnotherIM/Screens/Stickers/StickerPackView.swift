@@ -70,19 +70,19 @@ struct StickerPackView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: SharedStyle.Spacing.default) {
+            VStack(alignment: .leading, spacing: SharedStyle.Space.x12) {
                 if let pack = current {
                     packContent(pack)
                 } else {
                     alone
                 }
             }
-            .padding(SharedStyle.Padding.default)
+            .padding(SharedStyle.Space.x16)
         }
         .safeAreaInset(edge: .bottom) {
             action
-                .padding(.horizontal, SharedStyle.Padding.default)
-                .padding(.bottom, SharedStyle.Padding.small)
+                .padding(.horizontal, SharedStyle.Space.x16)
+                .padding(.bottom, SharedStyle.Space.x8)
         }
         .navigationTitle(current.map(StickerRules.title(of:)) ?? String(localized: "Stickers.sticker", defaultValue: "Sticker"))
         .navigationBarTitleDisplayMode(.inline)
@@ -151,7 +151,7 @@ private extension StickerPackView {
 
     func packContent(_ pack: TackyTypes.StickerPack) -> some View {
         let editable = isHeld && !(pack.restricted ?? false) && pack.stickers.count > 1
-        return VStack(alignment: .leading, spacing: SharedStyle.Spacing.small) {
+        return VStack(alignment: .leading, spacing: SharedStyle.Space.x4) {
             if let summary = pack.summary, !summary.isEmpty {
                 Text(summary)
                     .font(SharedStyle.Fonts.callout)
@@ -166,19 +166,19 @@ private extension StickerPackView {
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
             }
             let ownURLs = StickerRules.ownURLs(library.packs ?? [])
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 72), spacing: 4)], spacing: 4) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 72), spacing: SharedStyle.Space.x4)], spacing: SharedStyle.Space.x4) {
                 ForEach(pack.stickers, id: \.id) { sticker in
                     cell(sticker, of: pack, editable: editable, own: ownURLs.contains(sticker.url ?? ""))
                 }
             }
-            .padding(.top, SharedStyle.Spacing.small)
+            .padding(.top, SharedStyle.Space.x4)
         }
     }
 
     func cell(_ sticker: TackyTypes.Sticker, of pack: TackyTypes.StickerPack, editable: Bool, own: Bool) -> some View {
         let url = sticker.url ?? ""
         return StickerPictureView(url: url, mime: sticker.mime, name: sticker.name ?? "", pictures: library.pictures, from: own ? "" : owner)
-            .padding(4)
+            .padding(SharedStyle.Space.x4)
             .frame(height: 72)
             .frame(maxWidth: .infinity)
             .contentShape(Rectangle())
@@ -195,7 +195,7 @@ private extension StickerPackView {
 
     /// The tapped sticker large, and how the pack's read stands.
     var alone: some View {
-        VStack(spacing: SharedStyle.Spacing.default) {
+        VStack(spacing: SharedStyle.Space.x12) {
             Group {
                 if let hero {
                     Image(uiImage: hero)
@@ -207,10 +207,10 @@ private extension StickerPackView {
             }
             .frame(maxWidth: 192, maxHeight: 192)
             .frame(maxWidth: .infinity)
-            .padding(.vertical, SharedStyle.Spacing.small)
+            .padding(.vertical, SharedStyle.Space.x4)
 
             if isLoading {
-                HStack(spacing: SharedStyle.Spacing.small) {
+                HStack(spacing: SharedStyle.Space.x4) {
                     ProgressView()
                     Text(String(localized: "Stickers.pack.loading", defaultValue: "Loading the sticker pack…"))
                 }

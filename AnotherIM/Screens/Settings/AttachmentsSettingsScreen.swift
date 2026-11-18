@@ -111,7 +111,7 @@ private extension AttachmentsSettingsScreen {
     }
 
     func limitRow(icon: String, title: String, value: Binding<Double>) -> some View {
-        VStack(alignment: .leading, spacing: SharedStyle.Spacing.small) {
+        VStack(alignment: .leading, spacing: SharedStyle.Space.x4) {
             SharedListAttributedRow(
                 leadingItem: {
                     SharedSettingsItemSystemIcon(iconName: icon)

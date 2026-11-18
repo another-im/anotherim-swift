@@ -51,7 +51,7 @@ struct SharedInputView<Content: View>: View {
                             }
                     }
                     .accessibilityLabel(String(localized: "Input.info", defaultValue: "More information"))
-                    .padding(.trailing, 10)
+                    .padding(.trailing, SharedStyle.Space.x12)
                 }
             }
 

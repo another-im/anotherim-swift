@@ -85,7 +85,7 @@ struct ChatScreenViewMessage: View {
     var body: some View {
         // Selection's circle at the row's far end, after ours and theirs
         // alike (message-row.ts `.pick`).
-        HStack(alignment: .bottom, spacing: SharedStyle.Spacing.small) {
+        HStack(alignment: .bottom, spacing: SharedStyle.Space.x4) {
             if isOwn {
                 Spacer(minLength: 0)
             } else {
@@ -99,7 +99,7 @@ struct ChatScreenViewMessage: View {
             }
             ChatSelectionCircle(mark: container.config.selection)
         }
-        .padding(.horizontal, SharedStyle.Padding.small)
+        .padding(.horizontal, SharedStyle.Space.x8)
         .padding(.vertical, SharedStyle.Bubble.rowPadding)
         .frame(maxWidth: .infinity, alignment: isOwn ? .trailing : .leading)
         .background(
@@ -130,7 +130,7 @@ private extension ChatScreenViewMessage {
     }
 
     var messageStack: some View {
-        VStack(alignment: isOwn ? .trailing : .leading, spacing: 2) {
+        VStack(alignment: isOwn ? .trailing : .leading, spacing: SharedStyle.Space.x2) {
             if let call = message.call {
                 ChatCallLogRow(call: call, date: message.date, isRoom: isGroupChat, isSelecting: isSelecting, callBack: callBack)
             } else {
@@ -187,7 +187,7 @@ private extension ChatScreenViewMessage {
     var bubbleSurface: some View {
         ChatBubbleColumn {
             senderNameView
-            ChatBubbleColumn(spacing: SharedStyle.Spacing.small) {
+            ChatBubbleColumn(spacing: SharedStyle.Space.x4) {
                 if message.isForward && !message.retracted {
                     forwardHeader
                 }
@@ -237,7 +237,7 @@ private extension ChatScreenViewMessage {
             )
             .opacity(replySwipeProgress)
             .scaleEffect(0.75 + replySwipeProgress * 0.25)
-            .padding(.trailing, 6)
+            .padding(.trailing, SharedStyle.Space.x6)
             .accessibilityHidden(true)
     }
 
@@ -256,15 +256,14 @@ private extension ChatScreenViewMessage {
                 .foregroundStyle(authors.color(forNick: message.nick) ?? SharedStyle.Colors.Chat.inboundAttr.opacity(0.7))
                 .lineLimit(1)
                 .truncationMode(.middle)
-                .padding(.leading, 10)
-                .padding(.top, 4)
-                .padding(.trailing, 4)
+                .padding(.horizontal, SharedStyle.Bubble.side)
+                .padding(.top, SharedStyle.Bubble.top)
         }
     }
 
     /// C7: "Forwarded from <author>, <date>"; a bare `forward_from` is named as a reply header is.
     var forwardHeader: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: SharedStyle.Space.x4) {
             Image(systemName: "arrowshape.turn.up.right")
             Text(forwardText(when: $container.forwardWhen))
                 .lineLimit(2)
@@ -291,7 +290,7 @@ private extension ChatScreenViewMessage {
     @ViewBuilder
     var messageContent: some View {
         if message.retracted {
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: SharedStyle.Space.x4) {
                 Image(systemName: "trash")
                     .font(SharedStyle.Fonts.caption)
                 Text(tombstoneText)
@@ -308,7 +307,7 @@ private extension ChatScreenViewMessage {
             ChatContactCard(avatars: avatars, card: card, owner: owner)
         } else {
             if !message.attachments.isEmpty {
-                VStack(alignment: .leading, spacing: SharedStyle.Spacing.small) {
+                VStack(alignment: .leading, spacing: SharedStyle.Space.x4) {
                     ForEach(Array(message.attachments.enumerated()), id: \.offset) { _, attachment in
                         AttachmentBubbleView(attachment: attachment, message: message, owner: owner, chat: chat)
                     }
@@ -375,7 +374,7 @@ private extension ChatScreenViewMessage {
     /// The meta at the bubble's right for ours and its left for theirs,
     /// the reactions' pill at the other end (message-row.ts `.reaction-foot`).
     var footLine: some View {
-        HStack(spacing: SharedStyle.Spacing.small) {
+        HStack(spacing: SharedStyle.Space.x4) {
             if isOwn {
                 reactionsPill
                 Spacer(minLength: 0)
@@ -400,14 +399,13 @@ private extension ChatScreenViewMessage {
     /// screen with no hover in anotherim-js.
     var stickerMeta: some View {
         metaRow
-            .padding(.horizontal, 7)
-            .padding(.vertical, 1)
+            .padding(SharedStyle.Label.badge)
             .background(SharedStyle.Colors.Elements.activeFill.opacity(0.9), in: Capsule())
-            .padding(6)
+            .padding(SharedStyle.Space.x6)
     }
 
     var metaRow: some View {
-        HStack(spacing: SharedStyle.Spacing.small) {
+        HStack(spacing: SharedStyle.Space.x4) {
             Text(ChatDateFormatting.timeOfDayFormatter.string(from: message.date))
                 .font(SharedStyle.Fonts.messageMeta)
                 .foregroundStyle(metaTint)

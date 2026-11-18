@@ -7,7 +7,7 @@ struct StartScreen: View {
     @ScaledMetric(relativeTo: .largeTitle) private var logoSize: CGFloat = 112
 
     var body: some View {
-        VStack(spacing: 18) {
+        VStack(spacing: SharedStyle.Space.x20) {
             Image(.logo)
                 .resizable()
                 .scaledToFit()

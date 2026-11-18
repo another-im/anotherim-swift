@@ -213,7 +213,7 @@ struct ChatForwardPicker: View {
                         else { return }
                         encrypted[row.jid] = answer
                     }
-                    .listRowInsets(EdgeInsets(top: SharedStyle.Spacing.medium, leading: SharedStyle.Padding.default, bottom: SharedStyle.Spacing.medium, trailing: SharedStyle.Padding.default))
+                    .listRowInsets(EdgeInsets(top: SharedStyle.Space.x6, leading: SharedStyle.Space.x16, bottom: SharedStyle.Space.x6, trailing: SharedStyle.Space.x16))
                     .listRowBackground(Color.clear)
                 }
             } header: {
@@ -227,13 +227,13 @@ struct ChatForwardPicker: View {
     /// The comment for several chats over the button that says what happens.
     private var actionBar: some View {
         let targets = ForwardTargets.picked(picked, in: rows)
-        return VStack(spacing: SharedStyle.Spacing.halfBig) {
+        return VStack(spacing: SharedStyle.Space.x8) {
             if targets.count > 1 {
                 TextField(String(localized: "Chat.forward.comment", defaultValue: "Add a comment"), text: $comment)
                     .font(SharedStyle.Fonts.callout)
                     .submitLabel(.send)
                     .onSubmit { send(targets) }
-                    .padding(.horizontal, SharedStyle.Spacing.default)
+                    .padding(.horizontal, SharedStyle.Space.x12)
                     .frame(minHeight: 40)
                     .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default, style: .continuous))
             }
@@ -250,8 +250,8 @@ struct ChatForwardPicker: View {
             .disabled(targets.isEmpty)
             .keyboardShortcut(.defaultAction)
         }
-        .padding(.horizontal, SharedStyle.Padding.default)
-        .padding(.vertical, SharedStyle.Padding.medium)
+        .padding(.horizontal, SharedStyle.Space.x16)
+        .padding(.vertical, SharedStyle.Space.x12)
         .background {
             SharedStyle.Colors.Background.light.ignoresSafeArea(edges: .bottom)
         }
@@ -294,9 +294,9 @@ private struct ForwardTargetRow: View {
 
     var body: some View {
         Button(action: onTap) {
-            HStack(spacing: SharedStyle.Spacing.default) {
+            HStack(spacing: SharedStyle.Space.x12) {
                 avatar
-                VStack(alignment: .leading, spacing: 1) {
+                VStack(alignment: .leading, spacing: SharedStyle.Space.x2) {
                     Text(target.name)
                         .font(SharedStyle.Fonts.callout.weight(.semibold))
                         .foregroundStyle(SharedStyle.Colors.Text.main)

@@ -48,14 +48,14 @@ struct RoomEncryptionScreen: View {
     }
 
     private var statusSection: some View {
-        Section {
-            HStack(alignment: .top, spacing: SharedStyle.Spacing.default) {
+        SharedSection {
+            HStack(alignment: .top, spacing: SharedStyle.Space.x12) {
                 let on = status?.enabled ?? true
                 Image(systemName: on ? "lock.fill" : "lock.open.fill")
                     .font(SharedStyle.Fonts.glyph)
                     .foregroundStyle(on ? SharedStyle.Colors.Status.green : SharedStyle.Colors.Status.orange)
                     .frame(width: 24)
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: SharedStyle.Space.x2) {
                     Text(Self.title(status))
                         .font(SharedStyle.Fonts.callout.weight(.semibold))
                         .foregroundStyle(SharedStyle.Colors.Text.main)
@@ -64,7 +64,7 @@ struct RoomEncryptionScreen: View {
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                 }
             }
-            .padding(.vertical, SharedStyle.Padding.small)
+            .padding(.vertical, SharedStyle.Space.x8)
             .accessibilityElement(children: .combine)
 
             if status?.enabled == true {
@@ -83,7 +83,7 @@ struct RoomEncryptionScreen: View {
         if let status, !status.unreachable.isEmpty {
             SharedSection {
                 ForEach(status.unreachable, id: \.jid) { member in
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: SharedStyle.Space.x2) {
                         Text(room.displayName(ofJID: member.jid))
                             .font(SharedStyle.Fonts.callout.weight(.semibold))
                         Text(RoomPresentation.unreachableText(member.reason))
@@ -201,7 +201,7 @@ private struct RoomMemberKeysSection: View {
 
     var body: some View {
         SharedSection {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: SharedStyle.Space.x2) {
                 Text(String(localized: "Rooms.omemo.keyCounts", defaultValue: "Keys: \(member.keys), trusted: \(member.trusted)"))
                     .font(SharedStyle.Fonts.caption)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)

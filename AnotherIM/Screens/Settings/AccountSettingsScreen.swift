@@ -198,7 +198,7 @@ private extension AccountSettingsScreen {
     }
 
     func profileSection(_ account: AccountRecord) -> some View {
-        Section {
+        SharedSection {
             SharedProfileHeader(
                 name: accountDisplayName(account),
                 editValue: viewModel.nickname,
@@ -267,7 +267,7 @@ private extension AccountSettingsScreen {
                 },
                 title: String(localized: "Settings.Account.websocketUrl", defaultValue: "WebSocket URL"),
                 trailingItem: {
-                    HStack(spacing: SharedStyle.Spacing.small) {
+                    HStack(spacing: SharedStyle.Space.x4) {
                         Text(viewModel.savedWebsocketURL.isEmpty
                             ? String(localized: "Settings.Account.websocketUrl.tcp", defaultValue: "TCP")
                             : viewModel.savedWebsocketURL)

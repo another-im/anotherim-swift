@@ -23,7 +23,7 @@ struct InviteContactSheet: View {
         NavigationStack {
             Form {
                 if model.accounts.count > 1 {
-                    Section {
+                    SharedSection {
                         Picker(
                             String(localized: "Invite.account", defaultValue: "Account"),
                             selection: Binding(get: { model.account }, set: { model.choose($0) })
@@ -59,7 +59,7 @@ struct InviteContactSheet: View {
 
     private var codeSection: some View {
         SharedSection {
-            VStack(spacing: SharedStyle.Spacing.default) {
+            VStack(spacing: SharedStyle.Space.x12) {
                 qrCode
                 if !model.uri.isEmpty {
                     Text(model.uri)
@@ -100,7 +100,7 @@ struct InviteContactSheet: View {
                 .font(SharedStyle.Fonts.callout.weight(.semibold))
             }
             .frame(maxWidth: .infinity)
-            .padding(.vertical, SharedStyle.Padding.small)
+            .padding(.vertical, SharedStyle.Space.x8)
         } footer: {
             Text(String(
                 localized: "Invite.subtitle",
@@ -118,10 +118,10 @@ struct InviteContactSheet: View {
                     .interpolation(.none)
                     .resizable()
                     .scaledToFit()
-                    .padding(SharedStyle.Padding.small)
+                    .padding(SharedStyle.Space.x8)
                     .accessibilityLabel(String(localized: "Invite.qr.accessibility", defaultValue: "Invitation code"))
             } else if model.busy, model.pasted.isEmpty {
-                VStack(spacing: SharedStyle.Spacing.small) {
+                VStack(spacing: SharedStyle.Space.x4) {
                     ProgressView()
                     Text(String(localized: "Invite.making", defaultValue: "Making a code…"))
                         .font(SharedStyle.Fonts.caption)

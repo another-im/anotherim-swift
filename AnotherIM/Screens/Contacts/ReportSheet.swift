@@ -256,7 +256,7 @@ struct ReportSheet: View {
                 SharedSection {
                     Picker(selection: $model.reason) {
                         ForEach(TackyTypes.ReportReason.allCases, id: \.self) { reason in
-                            VStack(alignment: .leading, spacing: 2) {
+                            VStack(alignment: .leading, spacing: SharedStyle.Space.x2) {
                                 Text(reason.title)
                                 Text(reason.detail)
                                     .font(SharedStyle.Fonts.subheadline)
@@ -285,7 +285,7 @@ struct ReportSheet: View {
                 } footer: {
                     // The address the report and the block name, so a nick
                     // says nothing the sheet does not show.
-                    VStack(alignment: .leading, spacing: SharedStyle.Spacing.small) {
+                    VStack(alignment: .leading, spacing: SharedStyle.Space.x4) {
                         Text(footer)
                         Text(verbatim: model.target.jid.rawValue)
                             .lineLimit(1)

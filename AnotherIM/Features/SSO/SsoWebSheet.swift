@@ -19,7 +19,7 @@ struct SsoWebSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             if let loadError {
-                VStack(spacing: SharedStyle.Spacing.default) {
+                VStack(spacing: SharedStyle.Space.x12) {
                     Text(loadError)
                         .font(SharedStyle.Fonts.callout)
                         .foregroundStyle(SharedStyle.Colors.Status.red)
@@ -31,7 +31,7 @@ struct SsoWebSheet: View {
                             .textSelection(.enabled)
                     }
                 }
-                .padding(SharedStyle.Padding.default)
+                .padding(SharedStyle.Space.x16)
                 Spacer()
             } else if let url = login.authorizeURL, let redirect = login.redirectURL {
                 SsoWebView(

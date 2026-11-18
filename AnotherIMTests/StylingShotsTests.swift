@@ -35,7 +35,7 @@ final class StylingShotsTests: XCTestCase {
 
     func testTheChatListPreviews() throws {
         let lines = Self.messages().map { ChatMessagePreview.text(for: $0, groupchat: false, limit: 60) }
-        let view = VStack(alignment: .leading, spacing: 10) {
+        let view = VStack(alignment: .leading, spacing: SharedStyle.Space.x12) {
             ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
                 Text(verbatim: line)
                     .font(SharedStyle.Fonts.subheadline)

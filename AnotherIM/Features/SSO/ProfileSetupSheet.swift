@@ -28,11 +28,11 @@ struct ProfileSetupSheet: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 32) {
-                VStack(spacing: SharedStyle.Spacing.default) {
+            VStack(spacing: SharedStyle.Space.x32) {
+                VStack(spacing: SharedStyle.Space.x12) {
                     photoControl
 
-                    HStack(spacing: SharedStyle.Spacing.default) {
+                    HStack(spacing: SharedStyle.Space.x12) {
                         Button {
                             showsPicker = true
                         } label: {
@@ -65,7 +65,7 @@ struct ProfileSetupSheet: View {
                     }
                 }
 
-                VStack(alignment: .leading, spacing: SharedStyle.Spacing.halfBig) {
+                VStack(alignment: .leading, spacing: SharedStyle.Space.x8) {
                     SharedInputView(header: String(localized: "ProfileSetup.name", defaultValue: "Name")) {
                         TextField("", text: $model.displayName)
                             .focused($nameFocused)
@@ -76,7 +76,7 @@ struct ProfileSetupSheet: View {
                             .onSubmit {
                                 nameFocused = false
                             }
-                            .padding(SharedStyle.Padding.medium)
+                            .padding(SharedStyle.Space.x12)
                             .background {
                                 RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default)
                                     .fill(SharedStyle.Colors.Shape.white)
@@ -91,7 +91,7 @@ struct ProfileSetupSheet: View {
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
                 }
 
-                VStack(alignment: .leading, spacing: SharedStyle.Spacing.halfBig) {
+                VStack(alignment: .leading, spacing: SharedStyle.Space.x8) {
                     Toggle(isOn: $model.listed) {
                         Text(String(localized: "ProfileSetup.listed", defaultValue: "List me in the directory"))
                             .font(SharedStyle.Fonts.callout.weight(.semibold))
@@ -116,7 +116,7 @@ struct ProfileSetupSheet: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
-                VStack(spacing: SharedStyle.Spacing.default) {
+                VStack(spacing: SharedStyle.Space.x12) {
                     Button {
                         nameFocused = false
                         model.save()
@@ -140,9 +140,9 @@ struct ProfileSetupSheet: View {
                     .disabled(model.busy)
                 }
             }
-            .padding(.horizontal, SharedStyle.Padding.default)
-            .padding(.top, SharedStyle.Padding.default)
-            .padding(.bottom, 32)
+            .padding(.horizontal, SharedStyle.Space.x16)
+            .padding(.top, SharedStyle.Space.x16)
+            .padding(.bottom, SharedStyle.Space.x32)
         }
         .scrollDismissesKeyboard(.interactively)
         .sharedTopBar(

@@ -51,10 +51,10 @@ struct SharedOMEMOFingerprintButton: View {
         Button {
             copy()
         } label: {
-            VStack(alignment: .leading, spacing: SharedStyle.Spacing.small) {
+            VStack(alignment: .leading, spacing: SharedStyle.Space.x4) {
                 SharedOMEMOFingerprintView(fingerprint: OMEMOFingerprint.normalized(fingerprint))
 
-                HStack(spacing: SharedStyle.Spacing.halfBig) {
+                HStack(spacing: SharedStyle.Space.x8) {
                     Text(String(localized: "Omemo.fingerprint.caption", defaultValue: "OMEMO fingerprint"))
                         .font(SharedStyle.Fonts.caption2)
                         .fontWeight(.semibold)
@@ -95,8 +95,8 @@ struct SharedOMEMODeviceView: View {
     let onPick: (OMEMOTrustChoice) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: SharedStyle.Spacing.halfBig) {
-            HStack(alignment: .firstTextBaseline, spacing: SharedStyle.Spacing.halfBig) {
+        VStack(alignment: .leading, spacing: SharedStyle.Space.x8) {
+            HStack(alignment: .firstTextBaseline, spacing: SharedStyle.Space.x8) {
                 Text(device.displayName)
                     .font(device.label.isEmpty ? SharedStyle.Fonts.callout : SharedStyle.Fonts.callout.weight(.semibold))
                     .foregroundStyle(device.label.isEmpty ? SharedStyle.Colors.Text.sub : SharedStyle.Colors.Text.main)
@@ -144,7 +144,7 @@ struct SharedOMEMODeviceView: View {
                 }
             }
         }
-        .padding(.vertical, SharedStyle.Padding.small)
+        .padding(.vertical, SharedStyle.Space.x8)
     }
 }
 
@@ -158,14 +158,14 @@ struct SharedOMEMOSetAllView: View {
     let onPick: (OMEMOTrustChoice) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: SharedStyle.Spacing.small) {
+        VStack(alignment: .leading, spacing: SharedStyle.Space.x4) {
             Text(String(localized: "Omemo.devices.setAll", defaultValue: "Set all"))
                 .font(SharedStyle.Fonts.subheadline.weight(.semibold))
                 .foregroundStyle(SharedStyle.Colors.Text.sub)
 
             SharedOMEMOTrustPicker(selection: selection, isEnabled: !isWorking, onPick: onPick)
         }
-        .padding(.vertical, SharedStyle.Padding.small)
+        .padding(.vertical, SharedStyle.Space.x8)
     }
 }
 
@@ -254,8 +254,8 @@ struct SharedOMEMOOwnDevicesView: View {
     }
 
     private var thisDeviceRow: some View {
-        VStack(alignment: .leading, spacing: SharedStyle.Spacing.halfBig) {
-            HStack(alignment: .firstTextBaseline, spacing: SharedStyle.Spacing.halfBig) {
+        VStack(alignment: .leading, spacing: SharedStyle.Space.x8) {
+            HStack(alignment: .firstTextBaseline, spacing: SharedStyle.Space.x8) {
                 Text(model.ownLabel)
                     .font(SharedStyle.Fonts.callout.weight(.semibold))
                     .foregroundStyle(SharedStyle.Colors.Text.main)
@@ -296,7 +296,7 @@ struct SharedOMEMOOwnDevicesView: View {
                 )
             }
         }
-        .padding(.vertical, SharedStyle.Padding.small)
+        .padding(.vertical, SharedStyle.Space.x8)
         .alert(
             String(localized: "Omemo.devices.deviceName", defaultValue: "Device name"),
             isPresented: $isRenaming

@@ -102,10 +102,12 @@ enum ChatReaderFaces {
     }
 
     /// The faces, each cut clear of the one under it: the gap shows the menu
-    /// itself, whatever its ground is.
+    /// itself, whatever its ground is. On a light menu a face wears a thin
+    /// contour, a pale picture being lost on it (the user, 2026-11-18).
     private struct Strip: View {
         let faces: [ChatReaderFace]
         let side: CGFloat
+        @Environment(\.colorScheme) private var colorScheme
 
         var body: some View {
             HStack(spacing: step - side) {
@@ -114,6 +116,7 @@ enum ChatReaderFaces {
                     picture(face)
                         .frame(width: side, height: side)
                         .clipShape(Circle())
+                        .overlay(Circle().strokeBorder(.primary.opacity(colorScheme == .light ? 0.18 : 0), lineWidth: 1))
                         .overlay(Circle().inset(by: -ChatReaderFaces.gap / 2).stroke(lineWidth: ChatReaderFaces.gap).blendMode(.destinationOut))
                 }
             }

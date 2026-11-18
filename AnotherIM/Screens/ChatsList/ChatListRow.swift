@@ -79,18 +79,18 @@ struct ChatListRow: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline, spacing: SharedStyle.Spacing.medium) {
-                    Text(displayName)
-                        .foregroundStyle(nameColor)
-                        .font(SharedStyle.Fonts.title2semibold)
-                        .italic(entry.isRoom && entry.roomState == "joining")
-                        .lineLimit(1)
-
                     if entry.isRoom {
                         Image(systemName: "person.2.fill")
                             .font(SharedStyle.Fonts.sub1)
                             .foregroundStyle(subColor)
                             .accessibilityLabel(String(localized: "ChatsList.group", defaultValue: "Group"))
                     }
+
+                    Text(displayName)
+                        .foregroundStyle(nameColor)
+                        .font(SharedStyle.Fonts.title2semibold)
+                        .italic(entry.isRoom && entry.roomState == "joining")
+                        .lineLimit(1)
 
                     Spacer(minLength: SharedStyle.Spacing.halfBig)
 

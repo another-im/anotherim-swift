@@ -329,6 +329,12 @@ private extension AvatarService {
         }
     }
 
+    /// The network the pair's chat goes through, for the picture's badge.
+    func network(of jid: BareJID, account: BareJID) async -> ChatNetwork? {
+        guard let runtime else { return nil }
+        return await GatewayDomains.shared.network(of: jid.rawValue, acc: account.rawValue, api: runtime.api)
+    }
+
     /// Place the `visible` mark once.
     func mark(_ key: Key) async {
         guard let runtime, visible.insert(key).inserted else { return }
@@ -462,19 +468,35 @@ struct PeerAvatarView: View {
     let account: BareJID
     let iconSize: SharedListRowIconSize
     let letterSource: String?
+    let isRoom: Bool
+    @State private var network: ChatNetwork?
 
-    init(avatars: AvatarService, jid: BareJID, account: BareJID, iconSize: SharedListRowIconSize, letterSource: String? = nil) {
+    init(
+        avatars: AvatarService, jid: BareJID, account: BareJID, iconSize: SharedListRowIconSize, letterSource: String? = nil, isRoom: Bool = false
+    ) {
         self.avatars = avatars
         _slot = ObservedObject(wrappedValue: avatars.slot(for: jid, account: account))
         self.account = account
         self.iconSize = iconSize
         self.letterSource = letterSource
+        self.isRoom = isRoom
+        _network = State(initialValue: GatewayDomains.shared.knownNetwork(of: jid.rawValue, acc: account.rawValue))
     }
 
     var body: some View {
+        let pair = "\(account.rawValue)|\(slot.jid.rawValue)"
         SharedAvatarView(iconType: slot.iconType, iconSize: iconSize, letterSource: letterSource)
-            .task(id: "\(account.rawValue)|\(slot.jid.rawValue)") {
+            .overlay(alignment: .topLeading) {
+                // a message's author is too small a picture to carry it
+                if let network, iconSize != .extraSmall {
+                    SharedNetworkBadge(network: network, side: SharedStyle.Fonts.element(iconSize.size), isRoom: isRoom)
+                }
+            }
+            .task(id: pair) {
                 await avatars.watch(slot.jid, account: account)
+            }
+            .task(id: pair) {
+                network = await avatars.network(of: slot.jid, account: account)
             }
     }
 }

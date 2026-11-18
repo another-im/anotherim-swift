@@ -338,7 +338,10 @@ struct ChatListRow: View {
 
     @ViewBuilder private var avatar: some View {
         if let peer = item.peer {
-            PeerAvatarView(avatars: avatars, jid: peer, account: item.owner, iconSize: .chatList, letterSource: item.isSelfChat ? nil : displayName)
+            PeerAvatarView(
+                avatars: avatars, jid: peer, account: item.owner, iconSize: .chatList,
+                letterSource: item.isSelfChat ? nil : displayName, isRoom: item.entry.isRoom
+            )
         } else {
             SharedAvatarView(iconType: .none, iconSize: .chatList)
         }

@@ -248,9 +248,9 @@ final class ContactInfoViewModel: ObservableObject {
         let name: String? = rosterItem == nil
             ? (normalized(nickName) ?? normalized(card?.fullName) ?? normalized(card?.nickname))
             : nil
+        // One action: approve asks back by itself (ContactsListViewModel.accept).
         let succeeded = await perform { runtime in
-            await runtime.api.rosterApprove(self.owner.rawValue, jid: self.peerJID.rawValue)
-            await runtime.api.rosterAdd(self.owner.rawValue, jid: self.peerJID.rawValue, name: name)
+            await ContactsListViewModel.accept(runtime.api, owner: self.owner, jid: self.peerJID, name: name)
             await runtime.forgetSubscriptionRequest(self.peerJID, account: self.owner)
         }
         if succeeded {

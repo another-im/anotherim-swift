@@ -252,6 +252,57 @@ final class ContactInfoTests: XCTestCase {
         model.stop()
     }
 
+    /// Accepting a request is one action (the user's report of 2026-11-18):
+    /// `roster approve` alone, which asks back by itself (libtacky 1.2.23);
+    /// no `roster add` beside it to ask a second time.
+    func testAcceptingTheirRequestIsApproveAlone() async throws {
+        let (model, transport) = try await connectedModel(subscription: "none")
+        transport.emit("roster", "Subscribe", [
+            "acc": "me@example.org", "jid": "lena@example.org", "type": "subscribe",
+            "nick": "", "status": "", "preauth": false
+        ])
+        await waitUntil { await MainActor.run { model.hasIncomingRequest } }
+        transport.clear()
+        await model.approveSubscription()
+        XCTAssertEqual(transport.sent.map { "\($0.module) \($0.method)" }, ["roster approve"])
+        XCTAssertEqual(transport.last("roster", "approve")?.args, ["acc": "me@example.org", "jid": "lena@example.org"])
+        XCTAssertFalse(model.hasIncomingRequest)
+        model.stop()
+    }
+
+    /// A request libtacky answered itself (we asked first: `preauth`, reason
+    /// `asked`) is no question on the page.
+    func testARequestAnsweredUnaskedIsNoQuestion() async throws {
+        let (model, transport) = try await connectedModel(subscription: "to")
+        transport.emit("roster", "Subscribe", [
+            "acc": "me@example.org", "jid": "lena@example.org", "type": "subscribe",
+            "nick": "", "status": "", "preauth": true, "reason": "asked"
+        ])
+        transport.emit("chatlist", "Item", ["acc": "me@example.org", "item": ["jid": "lena@example.org", "muted": true]])
+        await waitUntil { await MainActor.run { model.isMuted } }
+        XCTAssertFalse(model.hasIncomingRequest)
+        model.stop()
+    }
+
+    /// Someone not in the roster: the name we know goes in as their item's
+    /// first, then `approve`.
+    func testAcceptingAStrangerNamesThemThenApproves() async throws {
+        let transport = FakeTransport()
+        let env = AppEnvironment.makeForTesting(transport: transport)
+        let runtime = try env.xmppRuntime()
+        try await runtime.start()
+        let owner = try BareJID("me@example.org")
+        let lena = try BareJID("lena@example.org")
+        await ContactsListViewModel.accept(runtime.api, owner: owner, jid: lena, name: "Lena Kask")
+        await ContactsListViewModel.accept(runtime.api, owner: owner, jid: lena, name: nil)
+        XCTAssertEqual(
+            transport.sent.map { "\($0.module) \($0.method)" },
+            ["roster item", "roster approve", "roster approve"]
+        )
+        XCTAssertEqual(transport.calls("roster", "item").first?.args, ["acc": "me@example.org", "jid": "lena@example.org", "name": "Lena Kask"])
+        XCTAssertTrue(transport.calls("roster", "add").isEmpty)
+    }
+
     func testTheLastSeenIsAskedAgainAfterTheyWereOnline() async throws {
         let show = Locked("offline")
         let seconds = Locked(3 * 3600)

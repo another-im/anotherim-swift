@@ -21,7 +21,7 @@ struct SharedInputView<Content: View>: View {
         VStack(spacing: SharedStyle.Input.padding) {
             HStack(spacing: 0) {
                 Text(header)
-                    .font(SharedStyle.Fonts.body2semibold)
+                    .font(SharedStyle.Fonts.callout.weight(.semibold))
                     .foregroundStyle(SharedStyle.Colors.Text.main)
                     .frame(alignment: .leading)
 
@@ -34,7 +34,7 @@ struct SharedInputView<Content: View>: View {
                         Image(systemName: "info.circle")
                             .resizable()
                             .scaledToFit()
-                            .font(SharedStyle.Fonts.head2semibold)
+                            .font(SharedStyle.Fonts.title3.weight(.semibold))
                             .foregroundStyle(Color.gray)
                             .frame(height: 20)
                             .popover(
@@ -43,7 +43,7 @@ struct SharedInputView<Content: View>: View {
                                 arrowEdge: .bottom
                             ) {
                                 Text(info)
-                                    .font(SharedStyle.Fonts.body3)
+                                    .font(SharedStyle.Fonts.subheadline)
                                     .foregroundStyle(SharedStyle.Colors.Text.main)
                                     .multilineTextAlignment(.center)
                                     .padding(SharedStyle.Input.padding)

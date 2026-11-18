@@ -23,11 +23,11 @@ struct ChatScreenRowViewUnreadableRun: View {
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "lock")
-                        .font(.caption)
+                        .font(SharedStyle.Fonts.caption)
                     Text(ChatScreenRowViewUnreadableRun.text(count: run.count, crypto: run.crypto))
                         .multilineTextAlignment(.center)
                 }
-                .font(SharedStyle.Fonts.body3semibold)
+                .font(SharedStyle.Fonts.subheadline.weight(.semibold))
                 .foregroundStyle(SharedStyle.Colors.Text.main.opacity(0.6))
                 .padding(.vertical, 4)
                 .padding(.horizontal, 10)
@@ -85,7 +85,7 @@ struct ChatUnreadableRunSheet: View {
                     }
 
                     Text(String(localized: "Chat.unreadable.helps", defaultValue: "What helps"))
-                        .font(.headline)
+                        .font(SharedStyle.Fonts.headline)
                         .padding(.top, 4)
 
                     VStack(alignment: .leading, spacing: 8) {

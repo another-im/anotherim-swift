@@ -147,10 +147,10 @@ private extension DebugSettingsScreen {
         func pushDiagnosticRow(_ title: String, _ value: String) -> some View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)
-                    .font(SharedStyle.Fonts.body3)
+                    .font(SharedStyle.Fonts.subheadline)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
                 Text(value)
-                    .font(.caption.monospaced())
+                    .font(SharedStyle.Fonts.caption.monospaced())
                     .textSelection(.enabled)
             }
             .frame(maxWidth: .infinity, alignment: .leading)

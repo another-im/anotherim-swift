@@ -103,7 +103,7 @@ private extension StickerPickerView {
                 if !library.recents.isEmpty {
                     tabButton(.recent, label: String(localized: "Stickers.recent", defaultValue: "Recently sent")) {
                         Image(systemName: "clock")
-                            .font(SharedStyle.Fonts.icon)
+                            .font(SharedStyle.Fonts.glyph)
                     }
                 }
                 ForEach(packs, id: \.id) { pack in
@@ -156,7 +156,7 @@ private extension StickerPickerView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 ForEach(sections) { section in
                     Text(section.title)
-                        .font(SharedStyle.Fonts.body4)
+                        .font(SharedStyle.Fonts.caption)
                         .fontWeight(.semibold)
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                         .lineLimit(1)
@@ -217,7 +217,7 @@ private extension StickerPickerView {
                 }
             }
         }
-        .font(SharedStyle.Fonts.body3)
+        .font(SharedStyle.Fonts.subheadline)
         .foregroundStyle(SharedStyle.Colors.Text.sub)
         .padding(.vertical, SharedStyle.Padding.default)
         .padding(.horizontal, 4)

@@ -28,12 +28,12 @@ struct DeviceLinkSheet: View {
                         localized: "DeviceLink.subtitle",
                         defaultValue: "Sign this account in on another device without its password: show it this code, or paste the text."
                     ))
-                    .font(SharedStyle.Fonts.body2)
+                    .font(SharedStyle.Fonts.callout)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     Text(model.account.rawValue)
-                        .font(SharedStyle.Fonts.body3semibold)
+                        .font(SharedStyle.Fonts.subheadline.weight(.semibold))
                         .foregroundStyle(SharedStyle.Colors.Text.main)
                 }
 
@@ -43,7 +43,7 @@ struct DeviceLinkSheet: View {
 
                 if let error = model.error {
                     Text(error)
-                        .font(SharedStyle.Fonts.body3)
+                        .font(SharedStyle.Fonts.subheadline)
                         .foregroundStyle(SharedStyle.Colors.Status.red)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
@@ -66,7 +66,7 @@ struct DeviceLinkSheet: View {
 
                 if model.busy {
                     Text(String(localized: "DeviceLink.busy", defaultValue: "Asking the server for a code…"))
-                        .font(SharedStyle.Fonts.body3)
+                        .font(SharedStyle.Fonts.subheadline)
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                 }
 
@@ -74,7 +74,7 @@ struct DeviceLinkSheet: View {
                     localized: "DeviceLink.note",
                     defaultValue: "The code disappears when this sheet closes. The token it carries stays valid on the server until it is used or expires."
                 ))
-                .font(SharedStyle.Fonts.body4)
+                .font(SharedStyle.Fonts.caption)
                 .foregroundStyle(SharedStyle.Colors.Text.sub)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
@@ -121,7 +121,7 @@ struct DeviceLinkSheet: View {
             }
 
             Text(uri)
-                .font(SharedStyle.Fonts.sub1.monospaced())
+                .font(SharedStyle.Fonts.caption2.monospaced())
                 .foregroundStyle(SharedStyle.Colors.Text.sub)
                 .multilineTextAlignment(.center)
                 .textSelection(.enabled)

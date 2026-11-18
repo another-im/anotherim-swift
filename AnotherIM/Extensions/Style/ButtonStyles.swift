@@ -13,7 +13,7 @@ struct PrimaryButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration
             .label
-            .font(SharedStyle.Fonts.head2semibold)
+            .font(SharedStyle.Fonts.button)
             .padding(ButtonSizes.padding)
             .frame(maxWidth: .infinity)
             .foregroundStyle(SharedStyle.Colors.Text.primaryButton)
@@ -34,7 +34,7 @@ struct SecondaryButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration
             .label
-            .font(SharedStyle.Fonts.head2semibold)
+            .font(SharedStyle.Fonts.button)
             .padding(ButtonSizes.padding)
             .frame(maxWidth: .infinity)
             .foregroundStyle(isEnabled ? SharedStyle.Colors.Elements.active : SharedStyle.Colors.Shape.separator)
@@ -53,7 +53,7 @@ struct MicroButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration
             .label
-            .font(SharedStyle.Fonts.body2semibold)
+            .font(SharedStyle.Fonts.callout.weight(.semibold))
             .foregroundStyle(SharedStyle.Colors.Text.main)
             .padding(.vertical, 8)
             .padding(.horizontal, 12)

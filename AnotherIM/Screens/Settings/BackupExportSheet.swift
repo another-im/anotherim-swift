@@ -259,9 +259,9 @@ private extension BackupExportSheet {
             Section {
                 VStack(alignment: .leading, spacing: SharedStyle.Spacing.small) {
                     Text(file.lastPathComponent)
-                        .font(SharedStyle.Fonts.body2semibold)
+                        .font(SharedStyle.Fonts.callout.weight(.semibold))
                     Text(ByteCountFormatter.string(fromByteCount: Int64(result.bytes), countStyle: .file))
-                        .font(SharedStyle.Fonts.body3)
+                        .font(SharedStyle.Fonts.subheadline)
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                 }
             } footer: {

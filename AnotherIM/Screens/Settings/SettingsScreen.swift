@@ -98,7 +98,7 @@ private extension SettingsScreen {
                     },
                     subBlock: {
                         Text(account.connection.label(enabled: viewModel.isEnabled(account)))
-                            .font(SharedStyle.Fonts.body3)
+                            .font(SharedStyle.Fonts.subheadline)
                             .foregroundStyle(account.connection.tint(enabled: viewModel.isEnabled(account)))
                             .lineLimit(1)
                     }
@@ -199,7 +199,7 @@ private extension SettingsScreen {
                     .modifier(WideSectionHeader()),
                 footer: VStack(spacing: SharedStyle.Spacing.default) {
                     Text(verbatim: "\(AppVersion.version)\n\(AppVersion.tacky)")
-                        .font(SharedStyle.Fonts.body3)
+                        .font(SharedStyle.Fonts.subheadline)
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                         .multilineTextAlignment(.center)
                 }
@@ -360,7 +360,7 @@ private extension SettingsScreen {
                     title: String(localized: "Settings.General.muteAll", defaultValue: "Mute all chats"),
                     trailingItem: {
                         Text(muteAllStatus)
-                            .font(SharedStyle.Fonts.body2)
+                            .font(SharedStyle.Fonts.callout)
                             .foregroundStyle(SharedStyle.Colors.Text.sub)
                     }
                 )

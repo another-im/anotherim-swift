@@ -71,7 +71,7 @@ struct SignInScreenChrome: ViewModifier {
                             Spacer()
                         }
                         Text(title)
-                            .font(.title2.bold())
+                            .font(SharedStyle.Fonts.title2.bold())
                             .multilineTextAlignment(.center)
                             .frame(maxWidth: SignInColumn.width)
                             .accessibilityAddTraits(.isHeader)

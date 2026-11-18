@@ -38,7 +38,7 @@ struct StickerPictureView: View {
                 } label: {
                     placeholder.overlay {
                         Image(systemName: "arrow.down.circle")
-                            .font(SharedStyle.Fonts.icon)
+                            .font(SharedStyle.Fonts.glyph)
                             .foregroundStyle(SharedStyle.Colors.Text.sub)
                     }
                 }

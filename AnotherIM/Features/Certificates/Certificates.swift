@@ -126,16 +126,16 @@ struct CertificatePromptSheet: View {
                                 String(localized: "Certificates.changed.title", defaultValue: "Warning: this is not the certificate you trusted for this server"),
                                 systemImage: "exclamationmark.octagon.fill"
                             )
-                            .font(SharedStyle.Fonts.body2)
+                            .font(SharedStyle.Fonts.callout)
                             .foregroundStyle(SharedStyle.Colors.Status.red)
                             Text(String(
                                 localized: "Certificates.changed.body",
                                 defaultValue: "Someone may be intercepting the connection. Do not continue unless you know the server’s certificate was replaced"
                             ))
-                            .font(SharedStyle.Fonts.body3)
+                            .font(SharedStyle.Fonts.subheadline)
                             if !certificate.previousSha256.isEmpty {
                                 Text(String(localized: "Certificates.changed.before", defaultValue: "Trusted before:"))
-                                    .font(SharedStyle.Fonts.body3)
+                                    .font(SharedStyle.Fonts.subheadline)
                                 Text(certificate.previousSha256)
                                     .font(.system(.caption, design: .monospaced))
                                     .textSelection(.enabled)
@@ -146,7 +146,7 @@ struct CertificatePromptSheet: View {
 
                 Section {
                     Text(lead)
-                        .font(SharedStyle.Fonts.body3)
+                        .font(SharedStyle.Fonts.subheadline)
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
@@ -166,7 +166,7 @@ struct CertificatePromptSheet: View {
                     }
                     VStack(alignment: .leading, spacing: 4) {
                         Text("SHA-256")
-                            .font(SharedStyle.Fonts.body3)
+                            .font(SharedStyle.Fonts.subheadline)
                             .foregroundStyle(SharedStyle.Colors.Text.sub)
                         Text(certificate.sha256)
                             .font(.system(.caption, design: .monospaced))
@@ -262,7 +262,7 @@ struct CertificatePromptSheet: View {
                 .multilineTextAlignment(.trailing)
                 .textSelection(.enabled)
         }
-        .font(SharedStyle.Fonts.body3)
+        .font(SharedStyle.Fonts.subheadline)
     }
 
     private func answer(_ run: @escaping () async throws -> Void) {
@@ -355,7 +355,7 @@ struct AccountCertificatesSection: View {
             ForEach(model.entries, id: \.host) { entry in
                 VStack(alignment: .leading, spacing: 4) {
                     Text(entry.host)
-                        .font(SharedStyle.Fonts.body2)
+                        .font(SharedStyle.Fonts.callout)
                     Text(AccountCertificatesModel.summary(entry))
                         .font(.system(.caption, design: .monospaced))
                         .foregroundStyle(SharedStyle.Colors.Text.sub)

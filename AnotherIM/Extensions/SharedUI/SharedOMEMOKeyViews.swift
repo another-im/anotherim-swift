@@ -30,7 +30,7 @@ struct SharedOMEMOKeyGroups: View {
                     }
                 }
             }
-            .font(SharedStyle.Fonts.body3.monospaced())
+            .font(SharedStyle.Fonts.subheadline.monospaced())
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -83,7 +83,7 @@ struct SharedOMEMOKeyRow: View {
     var body: some View {
         HStack(alignment: .top, spacing: SharedStyle.Spacing.default) {
             Image(systemName: device.shieldSymbol)
-                .font(SharedStyle.Fonts.icon)
+                .font(SharedStyle.Fonts.glyph)
                 .foregroundStyle(device.tone.color)
                 .frame(width: 24)
                 .accessibilityHidden(true)
@@ -95,13 +95,13 @@ struct SharedOMEMOKeyRow: View {
                     trust
                 }
                 Text(device.seenText())
-                    .font(SharedStyle.Fonts.body4)
+                    .font(SharedStyle.Fonts.caption)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
                 if device.hasKey {
                     SharedOMEMOKeyGroups(fingerprint: device.fingerprint)
                 } else {
                     Text(String(localized: "Omemo.devices.keyPending", defaultValue: "Its key has not arrived yet, so there is nothing to decide."))
-                        .font(SharedStyle.Fonts.body4)
+                        .font(SharedStyle.Fonts.caption)
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                 }
                 if case .compromised(let claimed) = device.trust, !claimed.isEmpty {
@@ -116,13 +116,13 @@ struct SharedOMEMOKeyRow: View {
 
     private var nameLine: some View {
         (Text(device.displayName)
-            .font(SharedStyle.Fonts.body2semibold)
+            .font(SharedStyle.Fonts.callout.weight(.semibold))
             .foregroundStyle(device.label.isEmpty ? SharedStyle.Colors.Text.sub : SharedStyle.Colors.Text.main)
             + Text(verbatim: "  #\(device.id)")
-            .font(SharedStyle.Fonts.body4)
+            .font(SharedStyle.Fonts.caption)
             .foregroundStyle(SharedStyle.Colors.Text.sub)
             + Text(verbatim: device.modeWord.map { " · \($0)" } ?? "")
-            .font(SharedStyle.Fonts.body4)
+            .font(SharedStyle.Fonts.caption)
             .foregroundStyle(SharedStyle.Colors.Text.sub))
             .lineLimit(2)
     }
@@ -133,7 +133,7 @@ struct SharedOMEMOKeyRow: View {
             Text(device.trustWord)
             Image(systemName: device.shieldSymbol)
         }
-        .font(SharedStyle.Fonts.body3semibold)
+        .font(SharedStyle.Fonts.subheadline.weight(.semibold))
         .foregroundStyle(device.tone.color)
         .lineLimit(1)
         .fixedSize()
@@ -154,7 +154,7 @@ struct SharedOMEMOKeyRow: View {
     private func newKey(_ claimed: String) -> some View {
         VStack(alignment: .leading, spacing: SharedStyle.Spacing.small) {
             Text(String(localized: "Omemo.devices.newKeyNote", defaultValue: "This device now uses a new key. Check it with the contact before you accept it."))
-                .font(SharedStyle.Fonts.body4)
+                .font(SharedStyle.Fonts.caption)
                 .foregroundStyle(SharedStyle.Colors.Status.red)
             SharedOMEMOKeyGroups(fingerprint: claimed)
             Button(String(localized: "Omemo.devices.acceptKey", defaultValue: "Accept new key")) {
@@ -217,7 +217,7 @@ struct SharedOMEMOTrustList: View {
         }
         if model.devices.isEmpty {
             Text(String(localized: "Omemo.devices.peerEmpty", defaultValue: "No keys seen for this contact yet."))
-                .font(SharedStyle.Fonts.body3)
+                .font(SharedStyle.Fonts.subheadline)
                 .foregroundStyle(SharedStyle.Colors.Text.sub)
         }
         if !inactive.isEmpty {
@@ -227,7 +227,7 @@ struct SharedOMEMOTrustList: View {
                 }
             } label: {
                 Text(String(localized: "Omemo.devices.inactiveKeys", defaultValue: "Inactive keys"))
-                    .font(SharedStyle.Fonts.body3)
+                    .font(SharedStyle.Fonts.subheadline)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
             }
         }
@@ -269,7 +269,7 @@ struct SharedOMEMOTrustList: View {
             }
         }
         .buttonStyle(.borderless)
-        .font(SharedStyle.Fonts.body3semibold)
+        .font(SharedStyle.Fonts.subheadline.weight(.semibold))
         .alert(String(localized: "Omemo.devices.clearInactive.title", defaultValue: "Remove unused keys?"), isPresented: $confirmsClear) {
             Button(.globalCancel, role: .cancel) {}
             Button(String(localized: "Omemo.devices.remove", defaultValue: "Remove"), role: .destructive) {

@@ -325,9 +325,9 @@ struct ChatSelectionBar: View {
         Button(role: role, action: action) {
             VStack(spacing: 2) {
                 Image(systemName: systemImage)
-                    .font(SharedStyle.Fonts.icon)
+                    .font(SharedStyle.Fonts.glyph)
                 Text(title)
-                    .font(SharedStyle.Fonts.sub1)
+                    .font(SharedStyle.Fonts.caption2)
                     .lineLimit(1)
             }
             .foregroundStyle(role == .destructive ? SharedStyle.Colors.Status.red : SharedStyle.Colors.Elements.active)

@@ -74,7 +74,7 @@ private extension InterfaceSettingsScreen {
                 title: String(localized: .preferencesInterfaceTextSizeHeader),
                 trailingItem: {
                     Text(textSizeValue)
-                        .font(SharedStyle.Fonts.body3)
+                        .font(SharedStyle.Fonts.subheadline)
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                         .monospacedDigit()
                 }
@@ -82,7 +82,7 @@ private extension InterfaceSettingsScreen {
 
             HStack(spacing: SharedStyle.Spacing.default) {
                 Image(systemName: "textformat.size.smaller")
-                    .font(SharedStyle.Fonts.body4)
+                    .font(SharedStyle.Fonts.caption)
                     .accessibilityHidden(true)
                 Slider(
                     value: textSizeIndexBinding,
@@ -95,7 +95,7 @@ private extension InterfaceSettingsScreen {
                 .accessibilityValue(textSizeValue)
                 .accessibilityIdentifier("settings.textSize")
                 Image(systemName: "textformat.size.larger")
-                    .font(SharedStyle.Fonts.head2)
+                    .font(SharedStyle.Fonts.title3)
                     .accessibilityHidden(true)
             }
             .foregroundStyle(SharedStyle.Colors.Text.sub)
@@ -110,10 +110,10 @@ private extension InterfaceSettingsScreen {
     var textSizePreview: some View {
         VStack(alignment: .leading, spacing: SharedStyle.Spacing.small) {
             Text(.preferencesInterfaceTextSizePreview)
-                .font(SharedStyle.Fonts.body1)
+                .font(SharedStyle.Fonts.body)
                 .foregroundStyle(SharedStyle.Colors.Text.main)
             Text(Date.now, style: .time)
-                .font(SharedStyle.Fonts.sub1)
+                .font(SharedStyle.Fonts.caption2)
                 .foregroundStyle(SharedStyle.Colors.Text.sub)
         }
         .padding(.horizontal, SharedStyle.Padding.medium)

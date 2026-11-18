@@ -629,7 +629,7 @@ private extension ChatScreen {
     var headerIdentity: some View {
         if isSelecting {
             Text(selectionTitle)
-                .font(SharedStyle.Fonts.title1)
+                .font(SharedStyle.Fonts.screenTitle)
                 .foregroundStyle(SharedStyle.Colors.Text.main)
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -896,7 +896,7 @@ private extension ChatScreen {
                 Button(String(localized: .globalRetry), action: viewModel.retry)
                     .buttonStyle(.borderless)
             }
-            .font(SharedStyle.Fonts.sub1)
+            .font(SharedStyle.Fonts.caption2)
             .foregroundStyle(SharedStyle.Colors.Text.main)
             .padding(.horizontal, SharedStyle.Padding.medium)
             .padding(.vertical, 6)

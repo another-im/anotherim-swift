@@ -38,7 +38,7 @@ final class StylingShotsTests: XCTestCase {
         let view = VStack(alignment: .leading, spacing: 10) {
             ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
                 Text(verbatim: line)
-                    .font(SharedStyle.Fonts.body3)
+                    .font(SharedStyle.Fonts.subheadline)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
                     .lineLimit(2)
             }

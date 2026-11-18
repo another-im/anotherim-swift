@@ -106,7 +106,7 @@ struct ContactsListScreen: View {
             }
         } label: {
             Image(systemName: "plus")
-                .font(SharedStyle.Fonts.icon)
+                .font(SharedStyle.Fonts.glyph)
                 .foregroundStyle(SharedStyle.Colors.Elements.active)
                 .frame(width: SharedStyle.TopBar.actionsHeight, height: SharedStyle.TopBar.actionsHeight)
                 .background {
@@ -122,7 +122,7 @@ struct ContactsListScreen: View {
         LazyVStack(spacing: 0) {
             ForEach(viewModel.visibleOwners, id: \.self) { owner in
                 if viewModel.visibleOwners.count > 1 {
-                    SharedSectionTitle(text: owner.rawValue)
+                    SectionTitle(text: owner.rawValue)
                 }
 
                 // One ForEach: a lazy stack keys its rows by ID across

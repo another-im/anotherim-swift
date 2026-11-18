@@ -57,7 +57,7 @@ struct SharedSettingsItemSystemIcon: View {
 
     var body: some View {
         Image(systemName: iconName)
-            .font(SharedStyle.Fonts.head2semibold)
+            .font(SharedStyle.Fonts.title3.weight(.semibold))
             .foregroundStyle(role.iconColor)
             .symbolRenderingMode(.hierarchical)
             .frame(width: SharedStyle.Fonts.element(24), height: SharedStyle.Fonts.element(24), alignment: .center)
@@ -99,7 +99,7 @@ struct SharedSettingsAccessoryItem: View {
                 EmptyView()
             }
         }
-        .font(SharedStyle.Fonts.body2)
+        .font(SharedStyle.Fonts.callout)
         .foregroundStyle(SharedStyle.Colors.Shape.separator)
     }
 }

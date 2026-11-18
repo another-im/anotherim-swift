@@ -30,18 +30,18 @@ struct ChatLocationCard: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(ChatLocationText.title(location))
-                        .font(SharedStyle.Fonts.body3semibold)
+                        .font(SharedStyle.Fonts.subheadline.weight(.semibold))
                         .foregroundStyle(SharedStyle.Colors.Text.main)
                         .lineLimit(2)
                     if !location.place.isEmpty, location.place != location.name {
                         Text(location.place)
-                            .font(SharedStyle.Fonts.body4)
+                            .font(SharedStyle.Fonts.caption)
                             .foregroundStyle(SharedStyle.Colors.Text.main)
                             .lineLimit(3)
                     }
                     if let line = ChatLocationText.coordinatesLine(location) {
                         Text(line)
-                            .font(SharedStyle.Fonts.body4)
+                            .font(SharedStyle.Fonts.caption)
                             .foregroundStyle(SharedStyle.Colors.Text.sub)
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
@@ -86,7 +86,7 @@ struct ChatLocationCard: View {
             // timeline has no entry of its own to give.
             let now = Date()
             Text(ChatLocationText.liveLine(location, updated: updated, now: now) ?? "")
-                .font(SharedStyle.Fonts.body4)
+                .font(SharedStyle.Fonts.caption)
                 .foregroundStyle(location.liveEnded(now: now) ? SharedStyle.Colors.Text.sub : SharedStyle.Colors.Elements.active)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)

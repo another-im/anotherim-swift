@@ -21,12 +21,12 @@ struct SsoWebSheet: View {
             if let loadError {
                 VStack(spacing: SharedStyle.Spacing.default) {
                     Text(loadError)
-                        .font(SharedStyle.Fonts.body2)
+                        .font(SharedStyle.Fonts.callout)
                         .foregroundStyle(SharedStyle.Colors.Status.red)
                         .multilineTextAlignment(.center)
                     if let url = login.authorizeURL {
                         Text(url.absoluteString)
-                            .font(SharedStyle.Fonts.body4)
+                            .font(SharedStyle.Fonts.caption)
                             .foregroundStyle(SharedStyle.Colors.Text.sub)
                             .textSelection(.enabled)
                     }

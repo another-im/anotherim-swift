@@ -259,7 +259,7 @@ struct ReportSheet: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(reason.title)
                                 Text(reason.detail)
-                                    .font(SharedStyle.Fonts.body3)
+                                    .font(SharedStyle.Fonts.subheadline)
                                     .foregroundStyle(SharedStyle.Colors.Text.sub)
                             }
                             .tag(reason)

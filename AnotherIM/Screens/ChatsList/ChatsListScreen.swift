@@ -106,7 +106,7 @@ struct ChatsListScreen: View {
         LazyVStack(spacing: 0) {
             ForEach(viewModel.chats.keys.sorted(), id: \.self) { owner in
                 if viewModel.chats.count > 1 {
-                    SharedSectionTitle(text: owner.rawValue)
+                    SectionTitle(text: owner.rawValue)
                 }
                 ForEach(viewModel.chats[owner] ?? []) { item in
                     ChatListRow(
@@ -154,7 +154,7 @@ struct ChatsListScreen: View {
                 }
             }
             if !viewModel.messageHits.isEmpty {
-                SharedSectionTitle(text: String(localized: "ChatsList.search.messages", defaultValue: "Messages"))
+                SectionTitle(text: String(localized: "ChatsList.search.messages", defaultValue: "Messages"))
                 ForEach(viewModel.messageHits) { hit in
                     let chat = viewModel.chat(of: hit)
                     let isRoom = chat.entry?.isRoom ?? hit.chatJID.hasSuffix(RoomAddress.joinSuffix)
@@ -360,7 +360,7 @@ private extension ChatsListScreen {
             }
         } label: {
             Image(systemName: "square.and.pencil")
-                .font(SharedStyle.Fonts.icon)
+                .font(SharedStyle.Fonts.glyph)
                 .symbolRenderingMode(.hierarchical)
                 .foregroundStyle(SharedStyle.Colors.Elements.active)
                 .frame(width: SharedStyle.TopBar.actionsHeight, height: SharedStyle.TopBar.actionsHeight)

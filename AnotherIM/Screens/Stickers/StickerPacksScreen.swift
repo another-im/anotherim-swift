@@ -112,7 +112,7 @@ private extension StickerPacksScreen {
         if let packs {
             if packs.isEmpty {
                 Text(error ?? empty)
-                    .font(SharedStyle.Fonts.body3)
+                    .font(SharedStyle.Fonts.subheadline)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
             }
             let ownURLs = StickerRules.ownURLs(library.packs ?? [])
@@ -135,12 +135,12 @@ private extension StickerPacksScreen {
             NavigationLink(value: StickerRoute.pack(StickerPackRequest(packID: pack.id, uri: pack.uri ?? ""))) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(StickerRules.title(of: pack))
-                        .font(SharedStyle.Fonts.body2semibold)
+                        .font(SharedStyle.Fonts.callout.weight(.semibold))
                         .foregroundStyle(SharedStyle.Colors.Text.main)
                         .lineLimit(1)
                     if let summary = pack.summary, !summary.isEmpty {
                         Text(summary)
-                            .font(SharedStyle.Fonts.body3)
+                            .font(SharedStyle.Fonts.subheadline)
                             .foregroundStyle(SharedStyle.Colors.Text.sub)
                             .lineLimit(1)
                     }
@@ -161,7 +161,7 @@ private extension StickerPacksScreen {
             }
             if held {
                 Image(systemName: "checkmark.circle.fill")
-                    .font(.title2)
+                    .font(SharedStyle.Fonts.title2)
                     .foregroundStyle(SharedStyle.Colors.Elements.active)
                     .accessibilityLabel(String(localized: "Stickers.pack.held", defaultValue: "In your stickers"))
             } else if pack.restricted != true {
@@ -169,7 +169,7 @@ private extension StickerPacksScreen {
                     add(pack)
                 } label: {
                     Image(systemName: "arrow.down.circle")
-                        .font(.title2)
+                        .font(SharedStyle.Fonts.title2)
                         .foregroundStyle(SharedStyle.Colors.Elements.active)
                 }
                 .buttonStyle(.borderless)

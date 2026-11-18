@@ -25,7 +25,7 @@ struct ContactInfoHeader<Avatar: View>: View {
 
             HStack(alignment: .firstTextBaseline, spacing: SharedStyle.Spacing.medium) {
                 Text(name)
-                    .font(SharedStyle.Fonts.head2semibold)
+                    .font(SharedStyle.Fonts.title3.weight(.semibold))
                     .foregroundStyle(SharedStyle.Colors.Text.main)
                     .multilineTextAlignment(.center)
                     .lineLimit(3)
@@ -40,7 +40,7 @@ struct ContactInfoHeader<Avatar: View>: View {
                 if isEditable {
                     Button(action: onRename) {
                         Image(systemName: "pencil")
-                            .font(SharedStyle.Fonts.body2semibold)
+                            .font(SharedStyle.Fonts.callout.weight(.semibold))
                             .foregroundStyle(SharedStyle.Colors.Elements.active)
                     }
                     .buttonStyle(.plain)
@@ -50,11 +50,11 @@ struct ContactInfoHeader<Avatar: View>: View {
 
             if isBlocked {
                 Label(String(localized: "Contacts.Status.blocked", defaultValue: "Blocked"), systemImage: "hand.raised.fill")
-                    .font(SharedStyle.Fonts.body3)
+                    .font(SharedStyle.Fonts.subheadline)
                     .foregroundStyle(SharedStyle.Colors.Status.red)
             } else if !line.text.isEmpty {
                 Text(line.text)
-                    .font(SharedStyle.Fonts.body3)
+                    .font(SharedStyle.Fonts.subheadline)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
                     .multilineTextAlignment(.center)
                     .lineLimit(3)
@@ -85,12 +85,12 @@ struct ContactActionTileLabel: View {
     var body: some View {
         VStack(spacing: SharedStyle.Spacing.small) {
             Image(systemName: systemImage)
-                .font(SharedStyle.Fonts.icon)
+                .font(SharedStyle.Fonts.glyph)
                 .symbolVariant(.fill)
                 .symbolRenderingMode(.hierarchical)
                 .frame(height: SharedStyle.Fonts.element(24))
             Text(title)
-                .font(SharedStyle.Fonts.body4)
+                .font(SharedStyle.Fonts.caption)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
         }
@@ -179,7 +179,7 @@ struct ContactDevicesRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: SharedStyle.Spacing.small) {
             Text(String(localized: "ContactInfo.field.devices", defaultValue: "Devices"))
-                .font(SharedStyle.Fonts.body4)
+                .font(SharedStyle.Fonts.caption)
                 .foregroundStyle(SharedStyle.Colors.Text.sub)
             ForEach(devices) { device in
                 HStack(spacing: SharedStyle.Spacing.halfBig) {
@@ -201,7 +201,7 @@ struct ContactDevicesRow: View {
                             .lineLimit(1)
                     }
                 }
-                .font(SharedStyle.Fonts.body3)
+                .font(SharedStyle.Fonts.subheadline)
             }
         }
         .listRowInsets(EdgeInsets(
@@ -230,10 +230,10 @@ struct ContactFieldRow<Trailing: View>: View {
         HStack(spacing: SharedStyle.Spacing.default) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(caption)
-                    .font(SharedStyle.Fonts.body4)
+                    .font(SharedStyle.Fonts.caption)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
                 valueText
-                    .font(SharedStyle.Fonts.body2)
+                    .font(SharedStyle.Fonts.callout)
                     .multilineTextAlignment(.leading)
                     .lineLimit(isAddress ? 1 : nil)
                     .truncationMode(.middle)
@@ -298,7 +298,7 @@ struct ContactAddressQRSheet: View {
                         .accessibilityLabel(jid)
                 }
                 Text(jid)
-                    .font(SharedStyle.Fonts.body2)
+                    .font(SharedStyle.Fonts.callout)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
                     .textSelection(.enabled)
                     .multilineTextAlignment(.center)

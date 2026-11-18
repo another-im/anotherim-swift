@@ -41,7 +41,7 @@ struct SharedSearchBar: View {
                     isFocused = false
                     onCancel()
                 }
-                .font(SharedStyle.Fonts.body1)
+                .font(SharedStyle.Fonts.body)
                 .foregroundStyle(SharedStyle.Colors.Elements.active)
                 .buttonStyle(.plain)
                 .transition(.move(edge: .trailing).combined(with: .opacity))
@@ -58,11 +58,11 @@ struct SharedSearchBar: View {
     private var fieldView: some View {
         HStack(spacing: SharedStyle.Spacing.halfBig) {
             Image(systemName: "magnifyingglass")
-                .font(SharedStyle.Fonts.body1)
+                .font(SharedStyle.Fonts.body)
                 .foregroundStyle(SharedStyle.Colors.Text.sub)
 
             TextField(placeholder, text: $text)
-                .font(SharedStyle.Fonts.body1)
+                .font(SharedStyle.Fonts.body)
                 .foregroundStyle(SharedStyle.Colors.Text.sub)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
@@ -73,7 +73,7 @@ struct SharedSearchBar: View {
                     text = ""
                 } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .font(SharedStyle.Fonts.body1)
+                        .font(SharedStyle.Fonts.body)
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                         .frame(minWidth: SharedStyle.SearchBar.fieldHeight, minHeight: SharedStyle.SearchBar.fieldHeight)
                         .contentShape(Rectangle())

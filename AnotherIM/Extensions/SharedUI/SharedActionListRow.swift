@@ -81,7 +81,7 @@ struct SharedActionListRow<IconOverlay: View, BottomBlock: View>: View {
                             ? SharedStyle.Colors.Text.placeholder
                             : SharedStyle.Colors.Text.main
                     )
-                    .font(SharedStyle.Fonts.body2)
+                    .font(SharedStyle.Fonts.callout)
                     .lineLimit(1)
 
                 subBlock

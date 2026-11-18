@@ -345,7 +345,7 @@ private extension PrivacySettingsScreen {
                 Text(title)
                     .foregroundStyle(SharedStyle.Colors.Text.main)
                 Text(subtitle)
-                    .font(SharedStyle.Fonts.body4)
+                    .font(SharedStyle.Fonts.caption)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
                     .fixedSize(horizontal: false, vertical: true)
             }

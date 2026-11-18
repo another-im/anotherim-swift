@@ -120,7 +120,7 @@ struct MainRail: View {
                         }
                     }
                 Text(title)
-                    .font(SharedStyle.Fonts.sub1)
+                    .font(SharedStyle.Fonts.caption2)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }

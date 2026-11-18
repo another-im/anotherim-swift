@@ -86,14 +86,14 @@ struct ContactGroupHeader: View {
             Button(action: onToggle) {
                 HStack(spacing: SharedStyle.Spacing.small) {
                     Image(systemName: "chevron.down")
-                        .font(.caption.weight(.semibold))
+                        .font(SharedStyle.Fonts.caption.weight(.semibold))
                         .rotationEffect(.degrees(folded ? -90 : 0))
                         .opacity(canFold ? 1 : 0.4)
                     Text(title)
-                        .font(SharedStyle.Fonts.body3semibold)
+                        .font(SharedStyle.Fonts.subheadline.weight(.semibold))
                         .lineLimit(1)
                     Text(verbatim: "\(count)")
-                        .font(SharedStyle.Fonts.sub1)
+                        .font(SharedStyle.Fonts.caption2)
                         .padding(.horizontal, 7)
                         .padding(.vertical, 1)
                         .background(Capsule().fill(SharedStyle.Colors.Shape.lightBorder))

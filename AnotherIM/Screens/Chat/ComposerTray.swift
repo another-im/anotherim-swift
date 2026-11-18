@@ -345,7 +345,7 @@ private struct ComposerTrayTile: View {
                 Image(systemName: "paperclip")
                     .font(.system(size: 18))
                 Text(item.name)
-                    .font(.caption2)
+                    .font(SharedStyle.Fonts.caption2)
                     .lineLimit(1)
                     .truncationMode(.middle)
             }

@@ -136,7 +136,7 @@ private extension ContactAttachmentsScreen {
                                             chat: item.chat
                                         )
                                         Text(rowCaption(item))
-                                            .font(SharedStyle.Fonts.sub1)
+                                            .font(SharedStyle.Fonts.caption2)
                                             .foregroundStyle(SharedStyle.Colors.Text.sub)
                                     }
                                     .padding(.horizontal, SharedStyle.Padding.default)
@@ -176,7 +176,7 @@ private extension ContactAttachmentsScreen {
                                 } label: {
                                     HStack(spacing: SharedStyle.Spacing.default) {
                                         Image(systemName: "link")
-                                            .font(.title3)
+                                            .font(SharedStyle.Fonts.title3)
                                             .foregroundStyle(SharedStyle.Colors.Elements.active)
                                             .frame(width: 44, height: 44)
                                             .background(
@@ -185,13 +185,13 @@ private extension ContactAttachmentsScreen {
                                             )
                                         VStack(alignment: .leading, spacing: 2) {
                                             Text(item.link)
-                                                .font(SharedStyle.Fonts.body2)
+                                                .font(SharedStyle.Fonts.callout)
                                                 .foregroundStyle(SharedStyle.Colors.Elements.active)
                                                 .lineLimit(2)
                                                 .truncationMode(.middle)
                                                 .multilineTextAlignment(.leading)
                                             Text(rowCaption(item))
-                                                .font(SharedStyle.Fonts.sub1)
+                                                .font(SharedStyle.Fonts.caption2)
                                                 .foregroundStyle(SharedStyle.Colors.Text.sub)
                                         }
                                         Spacer(minLength: 0)
@@ -222,7 +222,7 @@ private extension ContactAttachmentsScreen {
 
     func monthHeader(_ section: ContactAttachmentsSection) -> some View {
         Text(monthTitle(section.month))
-            .font(SharedStyle.Fonts.body3semibold)
+            .font(SharedStyle.Fonts.subheadline.weight(.semibold))
             .foregroundStyle(SharedStyle.Colors.Text.sub)
             .textCase(.uppercase)
             .padding(.horizontal, SharedStyle.Padding.default)
@@ -284,13 +284,13 @@ private extension ContactAttachmentsScreen {
 
                     case .notLoaded:
                         Image(systemName: "arrow.down.circle.fill")
-                            .font(.title2)
+                            .font(SharedStyle.Fonts.title2)
                             .foregroundStyle(.white)
                             .shadow(radius: 2)
 
                     case .failed:
                         Image(systemName: "exclamationmark.circle.fill")
-                            .font(.title2)
+                            .font(SharedStyle.Fonts.title2)
                             .foregroundStyle(SharedStyle.Colors.Status.red)
                             .shadow(radius: 2)
 
@@ -299,13 +299,13 @@ private extension ContactAttachmentsScreen {
                             ZStack(alignment: .bottomTrailing) {
                                 Color.clear
                                 Image(systemName: "play.fill")
-                                    .font(.title3)
+                                    .font(SharedStyle.Fonts.title3)
                                     .foregroundStyle(.white)
                                     .shadow(radius: 2)
                                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                                 if attachment.durationMilliseconds > 0 {
                                     Text(AttachmentFormatting.duration(milliseconds: attachment.durationMilliseconds))
-                                        .font(SharedStyle.Fonts.sub2)
+                                        .font(SharedStyle.Fonts.caption2)
                                         .foregroundStyle(.white)
                                         .padding(.horizontal, 4)
                                         .padding(.vertical, 2)
@@ -417,7 +417,7 @@ private struct ContactAttachmentsThumbnail: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 Image(systemName: attachment.isVideo ? "video.fill" : "photo.fill")
-                    .font(.title)
+                    .font(SharedStyle.Fonts.title)
                     .foregroundStyle(SharedStyle.Colors.Elements.active)
             }
         }

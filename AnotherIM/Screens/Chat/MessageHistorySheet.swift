@@ -45,11 +45,11 @@ struct MessageHistorySheet: View {
                 Spacer()
                 Text(Date(timeIntervalSince1970: TimeInterval(revision.timestamp) / 1_000_000).formatted(date: .abbreviated, time: .shortened))
             }
-            .font(SharedStyle.Fonts.sub1)
+            .font(SharedStyle.Fonts.caption2)
             .foregroundStyle(SharedStyle.Colors.Text.sub)
 
             Text(Self.text(revision))
-                .font(SharedStyle.Fonts.body2)
+                .font(SharedStyle.Fonts.callout)
                 .italic(revision.kind == "retract")
                 .foregroundStyle(revision.kind == "retract" ? SharedStyle.Colors.Text.sub : SharedStyle.Colors.Text.main)
                 .textSelection(.enabled)

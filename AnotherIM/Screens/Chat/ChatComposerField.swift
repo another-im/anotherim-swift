@@ -163,11 +163,10 @@ struct ChatComposerField: UIViewRepresentable {
     /// Pasted files and pictures; nil where the chat takes no attachment (they are then not pasted).
     let onPasteAttachments: (([PickedAttachment]) -> Void)?
 
-    /// SharedStyle.Fonts.body1's face and size, which the phone's field
-    /// and the prompt over this one are drawn in: SF Rounded 18, scaled
-    /// with the reader's text size.
+    /// SharedStyle.Fonts.composer for UIKit, which the phone's field and
+    /// the prompt over this one are drawn in, at the reader's text size.
     static var font: UIFont {
-        SharedStyle.Fonts.body1UIFont
+        SharedStyle.Fonts.composerUIFont
     }
 
     func makeCoordinator() -> Coordinator {

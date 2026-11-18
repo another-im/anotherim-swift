@@ -19,9 +19,9 @@ struct GroupCallScreen: View {
         VStack(spacing: SharedStyle.Spacing.big) {
             VStack(spacing: 4) {
                 Text(room.title)
-                    .font(SharedStyle.Fonts.head2semibold)
+                    .font(SharedStyle.Fonts.title3.weight(.semibold))
                 Text(statusLine)
-                    .font(SharedStyle.Fonts.body3)
+                    .font(SharedStyle.Fonts.subheadline)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
             }
             .padding(.top, SharedStyle.Padding.default)
@@ -34,7 +34,7 @@ struct GroupCallScreen: View {
                         Image(systemName: "video.fill").accessibilityLabel(String(localized: "Rooms.call.video", defaultValue: "Camera on"))
                     }
                     Text(legText(participant))
-                        .font(SharedStyle.Fonts.body4)
+                        .font(SharedStyle.Fonts.caption)
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                 }
             }
@@ -146,7 +146,7 @@ private struct GroupCallControls: View {
             )
             Button(action: onLeave) {
                 Image(systemName: "phone.down.fill")
-                    .font(.title2)
+                    .font(SharedStyle.Fonts.title2)
                     .foregroundStyle(.white)
                     .frame(width: 60, height: 60)
                     .background(SharedStyle.Colors.Status.red, in: Circle())
@@ -158,7 +158,7 @@ private struct GroupCallControls: View {
     private func control(_ icon: String, _ label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon)
-                .font(.title2)
+                .font(SharedStyle.Fonts.title2)
                 .frame(width: 60, height: 60)
                 .background(SharedStyle.Colors.Elements.inactive.opacity(0.15), in: Circle())
         }

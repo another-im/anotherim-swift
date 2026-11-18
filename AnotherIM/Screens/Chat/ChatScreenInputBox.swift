@@ -91,7 +91,7 @@ struct ChatScreenInputBox: View {
             }
             if let notice = recorder.notice {
                 Text(notice)
-                    .font(SharedStyle.Fonts.body4)
+                    .font(SharedStyle.Fonts.caption)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
                     .task(id: notice) {
                         try? await Task.sleep(for: .seconds(4))
@@ -153,7 +153,7 @@ private extension ChatScreenInputBox {
                 Text(String(localized: .chatMessageEditing))
             }
         }
-        .font(SharedStyle.Fonts.sub1)
+        .font(SharedStyle.Fonts.caption2)
         .foregroundStyle(SharedStyle.Colors.Text.sub)
     }
 
@@ -243,7 +243,7 @@ private extension ChatScreenInputBox {
                 axis: .vertical
             )
             .textFieldStyle(.plain)
-            .font(SharedStyle.Fonts.body1)
+            .font(SharedStyle.Fonts.composer)
             .foregroundStyle(SharedStyle.Colors.Text.main)
             .tint(SharedStyle.Colors.Shape.black)
             .focused($textFieldFocused)
@@ -277,7 +277,7 @@ private extension ChatScreenInputBox {
         .overlay(alignment: .topLeading) {
             if isEmpty {
                 Text(String(localized: .chatTextfieldPrompt))
-                    .font(SharedStyle.Fonts.body1)
+                    .font(SharedStyle.Fonts.composer)
                     .foregroundStyle(SharedStyle.Colors.Text.placeholder)
                     .allowsHitTesting(false)
             }
@@ -492,7 +492,7 @@ private struct TextInputActionButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: iconName)
-                .font(SharedStyle.Fonts.icon)
+                .font(SharedStyle.Fonts.glyph)
                 .foregroundStyle(foregroundStyle)
                 .symbolRenderingMode(.monochrome)
                 .composerGlyphFrame()
@@ -523,7 +523,7 @@ struct ChatBlockedGate: View {
             Image(systemName: "hand.raised.fill")
                 .foregroundStyle(SharedStyle.Colors.Text.sub)
             Text(String(localized: "Chat.Error.blocked"))
-                .font(SharedStyle.Fonts.body2)
+                .font(SharedStyle.Fonts.callout)
                 .foregroundStyle(SharedStyle.Colors.Text.sub)
             Spacer()
             Button(String(localized: "ChatsList.actions.unblock", defaultValue: "Unblock contact"), action: onUnblock)

@@ -30,13 +30,13 @@ struct CallHistoryRow: View {
                             HStack(spacing: SharedStyle.Spacing.small) {
                                 Text(item.displayName)
                                     .foregroundStyle(SharedStyle.Colors.Text.main)
-                                    .font(SharedStyle.Fonts.body2)
+                                    .font(SharedStyle.Fonts.callout)
                                     .lineLimit(1)
 
                                 Spacer()
 
                                 Text(item.date.formatted(date: .omitted, time: .shortened))
-                                    .font(SharedStyle.Fonts.body4)
+                                    .font(SharedStyle.Fonts.caption)
                                     .foregroundStyle(SharedStyle.Colors.Text.sub)
                             }
 
@@ -64,7 +64,7 @@ struct CallHistoryRow: View {
 
                                 Spacer()
                             }
-                            .font(SharedStyle.Fonts.sub1)
+                            .font(SharedStyle.Fonts.caption2)
                             .foregroundStyle(SharedStyle.Colors.Text.sub)
                         }
                     }
@@ -74,7 +74,7 @@ struct CallHistoryRow: View {
 
                 Button(action: callAgain) {
                     Image(systemName: item.call.video ? "video.fill" : "phone.fill")
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(SharedStyle.Fonts.headline)
                         .frame(width: 40, height: 40)
                         .foregroundStyle(SharedStyle.Colors.Text.main)
                         .background(SharedStyle.Colors.Background.dark)

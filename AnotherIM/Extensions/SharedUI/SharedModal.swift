@@ -314,7 +314,7 @@ struct SharedPageSearchField: View {
                 .accessibilityLabel(String(localized: .globalCancel))
             }
         }
-        .font(SharedStyle.Fonts.body3)
+        .font(SharedStyle.Fonts.subheadline)
         .padding(.horizontal, SharedStyle.Spacing.default)
         .frame(minHeight: 36)
         .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default, style: .continuous))

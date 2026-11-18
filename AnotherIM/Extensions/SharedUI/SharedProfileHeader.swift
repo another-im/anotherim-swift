@@ -54,7 +54,7 @@ private extension SharedProfileHeader {
             HStack(spacing: SharedStyle.Spacing.small) {
                 TextField("", text: $draft)
                     .textFieldStyle(.plain)
-                    .font(SharedStyle.Fonts.scaled(22, weight: .semibold, design: .rounded, relativeTo: .title2))
+                    .font(SharedStyle.Fonts.title2.weight(.semibold))
                     .foregroundStyle(SharedStyle.Colors.Text.main)
                     .multilineTextAlignment(.center)
                     .textInputAutocapitalization(.words)
@@ -103,11 +103,11 @@ private extension SharedProfileHeader {
             Text(name)
             if isEditable {
                 Image(systemName: "pencil")
-                    .font(SharedStyle.Fonts.body3)
+                    .font(SharedStyle.Fonts.subheadline)
                     .foregroundStyle(SharedStyle.Colors.Elements.active)
             }
         }
-        .font(SharedStyle.Fonts.scaled(22, weight: .semibold, design: .rounded, relativeTo: .title2))
+        .font(SharedStyle.Fonts.title2.weight(.semibold))
         .foregroundStyle(SharedStyle.Colors.Text.main)
     }
 
@@ -119,7 +119,7 @@ private extension SharedProfileHeader {
                 Image(systemName: "document.on.document")
                     .foregroundStyle(SharedStyle.Colors.Elements.active)
             }
-            .font(SharedStyle.Fonts.body3)
+            .font(SharedStyle.Fonts.subheadline)
         }
         .buttonStyle(.plain)
     }

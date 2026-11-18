@@ -180,12 +180,12 @@ private extension RoomInfoScreen {
                     avatarView
                         .padding(.bottom, SharedStyle.Spacing.small)
                     Text(room.title)
-                        .font(SharedStyle.Fonts.head2semibold)
+                        .font(SharedStyle.Fonts.title3.weight(.semibold))
                         .foregroundStyle(SharedStyle.Colors.Text.main)
                         .multilineTextAlignment(.center)
                         .lineLimit(3)
                     Text(room.subtitle)
-                        .font(SharedStyle.Fonts.body3)
+                        .font(SharedStyle.Fonts.subheadline)
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                         .multilineTextAlignment(.center)
                 }
@@ -264,7 +264,7 @@ private extension RoomInfoScreen {
                                 Image(systemName: "pencil")
                             }
                             .buttonStyle(.borderless)
-                            .font(SharedStyle.Fonts.icon)
+                            .font(SharedStyle.Fonts.glyph)
                             .foregroundStyle(SharedStyle.Colors.Elements.active)
                             .accessibilityLabel(String(localized: "Rooms.people.changeTopic", defaultValue: "Change topic…"))
                         }
@@ -298,7 +298,7 @@ private extension RoomInfoScreen {
                         .accessibilityLabel(String(localized: "ContactInfo.qr.show", defaultValue: "Show QR code"))
                     }
                     .buttonStyle(.borderless)
-                    .font(SharedStyle.Fonts.icon)
+                    .font(SharedStyle.Fonts.glyph)
                     .foregroundStyle(SharedStyle.Colors.Elements.active)
                 }
             )
@@ -334,7 +334,7 @@ private extension RoomInfoScreen {
                         )
                         .frame(maxWidth: .infinity, alignment: .leading)
                         Image(systemName: "pencil")
-                            .font(SharedStyle.Fonts.icon)
+                            .font(SharedStyle.Fonts.glyph)
                             .foregroundStyle(SharedStyle.Colors.Elements.active)
                             .accessibilityLabel(String(localized: "Rooms.people.changeNick", defaultValue: "Change my nickname…"))
                     }
@@ -351,7 +351,7 @@ private extension RoomInfoScreen {
             } footer: {
                 if me.role.lowercased() == "visitor" {
                     Text(String(localized: "Rooms.people.you.visitor", defaultValue: "Visitors cannot speak here."))
-                        .font(SharedStyle.Fonts.body3)
+                        .font(SharedStyle.Fonts.subheadline)
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                 }
             }
@@ -465,7 +465,7 @@ private extension RoomInfoScreen {
         } footer: {
             if RoomOwnership.isLastOwner(room.owner.rawValue, members: room.state.members) {
                 Text(String(localized: "Rooms.leave.lastOwner", defaultValue: "You are the group's only owner: name another owner first, or nobody will be able to manage it."))
-                    .font(SharedStyle.Fonts.body3)
+                    .font(SharedStyle.Fonts.subheadline)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
             }
         }

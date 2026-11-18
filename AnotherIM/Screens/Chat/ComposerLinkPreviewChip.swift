@@ -224,7 +224,7 @@ private struct ComposerLinkPreviewChipContent: View {
                     model.dismiss()
                 } label: {
                     Image(systemName: "xmark")
-                        .font(SharedStyle.Fonts.body3)
+                        .font(SharedStyle.Fonts.subheadline)
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                         .frame(width: 28, height: 28)
                         .contentShape(Rectangle())
@@ -243,11 +243,11 @@ private struct ComposerLinkPreviewChipContent: View {
     private func lines(_ headline: String, _ detail: String) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(headline)
-                .font(SharedStyle.Fonts.body3semibold)
+                .font(SharedStyle.Fonts.subheadline.weight(.semibold))
                 .foregroundStyle(SharedStyle.Colors.Text.main)
                 .lineLimit(1)
             Text(detail)
-                .font(SharedStyle.Fonts.body4)
+                .font(SharedStyle.Fonts.caption)
                 .foregroundStyle(SharedStyle.Colors.Text.sub)
                 .lineLimit(2)
         }

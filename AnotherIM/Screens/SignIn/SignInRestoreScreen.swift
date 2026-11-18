@@ -28,7 +28,7 @@ struct SignInRestoreScreen: View {
                     passphrase for this device
                     """
                 ))
-                .font(.subheadline)
+                .font(SharedStyle.Fonts.subheadline)
                 .foregroundStyle(.secondary)
             }
 

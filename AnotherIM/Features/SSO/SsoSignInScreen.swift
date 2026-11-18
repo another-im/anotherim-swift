@@ -74,7 +74,7 @@ struct SsoSignInScreen: View {
                         .foregroundStyle(.red)
                 }
             }
-            .font(.subheadline)
+            .font(SharedStyle.Fonts.subheadline)
 
             Section {
                 if login.busy {

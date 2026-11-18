@@ -30,7 +30,7 @@ struct VoiceRecordButton: View {
 
     var body: some View {
         Image(systemName: iconName)
-            .font(SharedStyle.Fonts.icon)
+            .font(SharedStyle.Fonts.glyph)
             .foregroundStyle(foreground)
             .symbolRenderingMode(.monochrome)
             .composerGlyphFrame()
@@ -114,7 +114,7 @@ struct VoiceRecordButton: View {
             Image(systemName: "lock")
             Image(systemName: "chevron.up")
         }
-        .font(SharedStyle.Fonts.body4)
+        .font(SharedStyle.Fonts.caption)
         .foregroundStyle(SharedStyle.Colors.Text.sub)
         .padding(SharedStyle.Padding.small)
         .materialBackground()
@@ -137,7 +137,7 @@ struct VoiceRecordingBar: View {
                 .frame(width: 10, height: 10)
             TimelineView(.periodic(from: .now, by: 0.5)) { context in
                 Text(Self.elapsed(since: recorder.startedAt, now: context.date))
-                    .font(SharedStyle.Fonts.body2)
+                    .font(SharedStyle.Fonts.callout)
                     .monospacedDigit()
                     .foregroundStyle(SharedStyle.Colors.Text.main)
             }
@@ -146,7 +146,7 @@ struct VoiceRecordingBar: View {
                     ? String(localized: "Chat.voice.recording", defaultValue: "Recording a voice message")
                     : String(localized: "Chat.voice.gestureHint", defaultValue: "Release to send, slide up to lock, slide away to cancel")
             )
-            .font(SharedStyle.Fonts.body4)
+            .font(SharedStyle.Fonts.caption)
             .foregroundStyle(SharedStyle.Colors.Text.sub)
             .lineLimit(2)
             .minimumScaleFactor(0.8)
@@ -175,13 +175,13 @@ extension View {
 }
 
 /// The square grows with Dynamic Type on the iPhone and iPad as the glyph
-/// in it does (`Fonts.icon`, relative to title3): at a larger size a fixed
+/// in it does (`Fonts.glyph`, title3): at a larger size a fixed
 /// square left the glyph spilling over its neighbours.
 private struct ComposerGlyphFrame: ViewModifier {
     @ScaledMetric(relativeTo: .title3) private var scaledSide = SharedStyle.Composer.glyphSide
 
     func body(content: Content) -> some View {
-        let side = SharedStyle.Fonts.element(TextScale.followsDynamicType ? scaledSide : SharedStyle.Composer.glyphSide)
+        let side = TextScale.followsDynamicType ? scaledSide : SharedStyle.Fonts.element(SharedStyle.Composer.glyphSide)
         content.frame(width: side, height: side)
     }
 }

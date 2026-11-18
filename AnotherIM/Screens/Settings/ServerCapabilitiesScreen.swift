@@ -93,9 +93,9 @@ private extension ServerCapabilitiesScreen {
                 ForEach(Array(viewModel.identities.enumerated()), id: \.offset) { _, identity in
                     VStack(alignment: .leading, spacing: 3) {
                         Text(identity.name.isEmpty ? "\(identity.category) / \(identity.type)" : identity.name)
-                            .font(SharedStyle.Fonts.body2)
+                            .font(SharedStyle.Fonts.callout)
                         Text("\(identity.category) / \(identity.type)")
-                            .font(.caption.monospaced())
+                            .font(SharedStyle.Fonts.caption.monospaced())
                             .foregroundStyle(SharedStyle.Colors.Text.sub)
                     }
                 }
@@ -132,10 +132,10 @@ private extension ServerCapabilitiesScreen {
             VStack(alignment: .leading, spacing: 3) {
                 if let descriptor {
                     Text("\(descriptor.xep) · \(descriptor.title)")
-                        .font(SharedStyle.Fonts.body2)
+                        .font(SharedStyle.Fonts.callout)
                 }
                 Text(feature)
-                    .font(.caption.monospaced())
+                    .font(SharedStyle.Fonts.caption.monospaced())
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
                     .textSelection(.enabled)
             }

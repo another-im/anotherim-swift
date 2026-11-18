@@ -34,26 +34,26 @@ final class TextScaleTests: XCTestCase {
         defaults.removePersistentDomain(forName: "TextScaleTests")
     }
 
-    /// The iPhone keeps today's type; an iPad draws the Mac's sizes, at
-    /// the factor of 1 the Mac has at its default text size.
-    func testThePlatformsProportion() {
-        XCTAssertEqual(TextScale.platformFactor, 1)
-        XCTAssertEqual(TextScale.usesMacType, UIDevice.current.userInterfaceIdiom == .pad || SharedStyle.isMac)
+    /// A step is as many Dynamic Type sizes over or under the system's,
+    /// kept within the system's range.
+    func testAStepMovesTheSystemsSize() {
+        XCTAssertEqual(TextScale.category(.large, movedBy: 1), .large)
+        XCTAssertEqual(TextScale.category(.large, movedBy: 0.8), .small)
+        XCTAssertEqual(TextScale.category(.large, movedBy: 1.5), .accessibilityMedium)
+        XCTAssertEqual(TextScale.category(.extraSmall, movedBy: 0.8), .extraSmall)
+        XCTAssertEqual(TextScale.category(.accessibilityExtraExtraExtraLarge, movedBy: 1.5), .accessibilityExtraExtraExtraLarge)
     }
 
-    /// The Mac's type at its default: a message 15pt, a preview 13, a time
-    /// 11, between and past the sizes named in proportion.
+    /// The Mac's type at its default: a message 15pt, a caption 11, a
+    /// time 10.5, between and past the sizes named in proportion.
     func testTheMacsSizes() {
-        XCTAssertEqual(MacType.size(16), 15)
-        XCTAssertEqual(MacType.size(14), 13)
-        XCTAssertEqual(MacType.size(12), 11)
-        XCTAssertEqual(MacType.size(17), 15.5, accuracy: 0.001)
+        XCTAssertEqual(MacType.size(.callout), 15)
+        XCTAssertEqual(MacType.size(.caption), 11)
+        XCTAssertEqual(MacType.size(.caption2), 10.5)
+        XCTAssertEqual(MacType.size(.body), 15.5, accuracy: 0.001)
+        XCTAssertEqual(MacType.size(.largeTitle), 28)
         XCTAssertEqual(MacType.size(4), 4, accuracy: 0.001)
         XCTAssertEqual(MacType.size(68), 56, accuracy: 0.001)
-        let set = SharedStyle.FontSet(factor: 1.2, followsDynamicType: false, macType: true)
-        XCTAssertEqual(set.size(16), 18, accuracy: 0.001)
-        XCTAssertEqual(set.body1UIFont.pointSize, 16 * 1.2, accuracy: 0.01)
-        XCTAssertEqual(SharedStyle.FontSet(factor: 1, followsDynamicType: false).size(16), 16)
     }
 
     func testAStepRedrawsTheTypeAndTheElements() {
@@ -62,13 +62,11 @@ final class TextScaleTests: XCTestCase {
         defer { scale.setStep(before) }
 
         scale.setStep(1)
-        let factor = scale.factor
+        let atDefault = SharedStyle.Fonts.composerUIFont.pointSize
         XCTAssertEqual(SharedStyle.Fonts.element(24), 24, "elements keep their size at the default")
 
         scale.setStep(1.5)
-        XCTAssertEqual(scale.factor, factor * 1.5, accuracy: 0.0001)
         XCTAssertEqual(SharedStyle.Fonts.element(24), 36)
-        let atDefault = SharedStyle.FontSet(factor: factor, followsDynamicType: TextScale.followsDynamicType, macType: TextScale.usesMacType)
-        XCTAssertEqual(scale.fonts.body1UIFont.pointSize, atDefault.body1UIFont.pointSize * 1.5, accuracy: 0.5)
+        XCTAssertGreaterThan(SharedStyle.Fonts.composerUIFont.pointSize, atDefault)
     }
 }

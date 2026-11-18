@@ -154,7 +154,7 @@ private extension SignInScreen {
                         noAccount
                     }
                 }
-                .font(.subheadline)
+                .font(SharedStyle.Fonts.subheadline)
                 .frame(maxWidth: .infinity)
             }
             .listRowBackground(Color.clear)
@@ -185,11 +185,11 @@ private extension SignInScreen {
             ProviderMark(server: model.provider)
             VStack(alignment: .leading, spacing: 2) {
                 Text(model.provider)
-                    .font(.headline)
+                    .font(SharedStyle.Fonts.headline)
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Text(String(localized: "SignIn.provider", defaultValue: "Provider"))
-                    .font(.caption)
+                    .font(SharedStyle.Fonts.caption)
                     .foregroundStyle(.secondary)
             }
             Spacer(minLength: 8)
@@ -285,7 +285,7 @@ private extension SignInScreen {
                 VStack(alignment: .leading, spacing: 10) {
                     oauthHint
                     usePasswordButton
-                        .font(.footnote.weight(.semibold))
+                        .font(SharedStyle.Fonts.footnote.weight(.semibold))
                 }
             }
         }
@@ -355,7 +355,7 @@ private extension SignInScreen {
                 wayLabel(way)
                 Spacer()
                 Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
+                    .font(SharedStyle.Fonts.footnote.weight(.semibold))
                     .foregroundStyle(.tertiary)
                     .accessibilityHidden(true)
             }
@@ -446,7 +446,7 @@ private extension SignInScreen {
                 .frame(width: SharedStyle.isMac ? 64 : 80, height: SharedStyle.isMac ? 64 : 80)
                 .accessibilityHidden(true)
             Text(title)
-                .font(.title.bold())
+                .font(SharedStyle.Fonts.title.bold())
                 .multilineTextAlignment(.center)
                 .accessibilityAddTraits(.isHeader)
         }
@@ -460,7 +460,7 @@ private extension SignInScreen {
         let methods = model.methods
         if !model.error.isEmpty {
             Label(model.error, systemImage: "exclamationmark.triangle.fill")
-                .font(.callout)
+                .font(SharedStyle.Fonts.callout)
                 .foregroundStyle(.red)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(10)
@@ -485,7 +485,7 @@ private extension SignInScreen {
                     }
                 }
                 addressNotes
-                    .font(.footnote)
+                    .font(SharedStyle.Fonts.footnote)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -494,12 +494,12 @@ private extension SignInScreen {
             if !model.withPassword {
                 VStack(spacing: 6) {
                     oauthHint
-                        .font(.footnote)
+                        .font(SharedStyle.Fonts.footnote)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                     usePasswordButton
                         .buttonStyle(.borderless)
-                        .font(.callout)
+                        .font(SharedStyle.Fonts.callout)
                 }
             }
         }
@@ -528,7 +528,7 @@ private extension SignInScreen {
                     noAccount
                 }
             }
-            .font(.callout)
+            .font(SharedStyle.Fonts.callout)
             .padding(.top, 8)
         }
         if methods.allSatisfy({ $0 == .restore }) {
@@ -543,7 +543,7 @@ private extension SignInScreen {
         HStack(spacing: 10) {
             VStack { Divider() }
             Text(String(localized: "SignIn.or", defaultValue: "or"))
-                .font(.footnote)
+                .font(SharedStyle.Fonts.footnote)
                 .foregroundStyle(.secondary)
             VStack { Divider() }
         }
@@ -591,7 +591,7 @@ private extension SignInScreen {
         let server = model.oauth.account?.domain ?? model.provider
         return VStack(alignment: .leading, spacing: 10) {
             Text(account)
-                .font(.headline)
+                .font(SharedStyle.Fonts.headline)
                 .lineLimit(1)
                 .truncationMode(.middle)
             switch model.oauth.stage {
@@ -705,7 +705,7 @@ struct ProviderMark: View {
                     .scaledToFit()
             } else {
                 Text(verbatim: String(server.first ?? "?").uppercased())
-                    .font(.headline)
+                    .font(SharedStyle.Fonts.headline)
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Circle().fill(Color.accentColor))

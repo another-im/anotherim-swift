@@ -156,7 +156,7 @@ private extension ChatAttachmentPicker {
                 dismiss()
             } label: {
                 Image(systemName: "xmark")
-                    .font(SharedStyle.Fonts.body2)
+                    .font(SharedStyle.Fonts.callout)
                     .frame(width: 32, height: 32)
                     .materialBackground(cornerRadius: 16)
                     .frame(width: 44, height: 44)
@@ -188,7 +188,7 @@ private extension ChatAttachmentPicker {
                 }
             } else {
                 Text("Media")
-                    .font(SharedStyle.Fonts.body2)
+                    .font(SharedStyle.Fonts.callout)
             }
 
             Spacer()
@@ -211,7 +211,7 @@ private extension ChatAttachmentPicker {
                     axis: .vertical
                 )
                 .lineLimit(1 ... 3)
-                .font(SharedStyle.Fonts.body2)
+                .font(SharedStyle.Fonts.callout)
                 .padding(.horizontal, SharedStyle.Padding.medium)
                 .padding(.vertical, SharedStyle.Padding.small)
                 .background(
@@ -233,7 +233,7 @@ private extension ChatAttachmentPicker {
                     Text(String(localized: "Chat.Attachments.attach", defaultValue: "Attach"))
                     Text("(\(selection.count))")
                 }
-                .font(SharedStyle.Fonts.body2semibold)
+                .font(SharedStyle.Fonts.callout.weight(.semibold))
                 .foregroundStyle(SharedStyle.Colors.Text.primaryButton)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, SharedStyle.Padding.medium)
@@ -290,7 +290,7 @@ private extension ChatAttachmentPicker {
                         .allowsHitTesting(false)
                 }
                 Image(systemName: "camera.fill")
-                    .font(.title2)
+                    .font(SharedStyle.Fonts.title2)
                     .foregroundStyle(.white)
                     .shadow(radius: 2)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -314,7 +314,7 @@ private extension ChatAttachmentPicker {
                 SharedStyle.Colors.Background.dark
 
                 Image(systemName: "camera.fill")
-                    .font(.title2)
+                    .font(SharedStyle.Fonts.title2)
                     .foregroundStyle(SharedStyle.Colors.Text.white)
                     .allowsHitTesting(false)
             }
@@ -332,7 +332,7 @@ private extension ChatAttachmentPicker {
                 SharedStyle.Colors.Shape.separator.opacity(0.2)
 
                 Image(systemName: "plus")
-                    .font(.title2)
+                    .font(SharedStyle.Fonts.title2)
                     .foregroundStyle(SharedStyle.Colors.Elements.active)
                     .allowsHitTesting(false)
             }
@@ -354,7 +354,7 @@ private extension ChatAttachmentPicker {
                     Text(String(count))
                 }
             }
-            .font(SharedStyle.Fonts.scaled(12, weight: .bold, relativeTo: .caption))
+            .font(SharedStyle.Fonts.caption.bold())
             .foregroundStyle(.white)
             .frame(minWidth: 24, minHeight: 24)
             .padding(.horizontal, count > 1 ? 5 : 0)
@@ -376,7 +376,7 @@ private extension ChatAttachmentPicker {
 
                 if asset.mediaType == .video {
                     Image(systemName: "video.fill")
-                        .font(SharedStyle.Fonts.sub1)
+                        .font(SharedStyle.Fonts.caption2)
                         .foregroundStyle(.white)
                         .padding(6)
                         .shadow(radius: 2)
@@ -411,7 +411,7 @@ private extension ChatAttachmentPicker {
         HStack(spacing: SharedStyle.Spacing.small) {
             Image(systemName: "exclamationmark.circle.fill")
             Text(text)
-                .font(SharedStyle.Fonts.body3)
+                .font(SharedStyle.Fonts.subheadline)
             Spacer()
         }
         .foregroundStyle(SharedStyle.Colors.Status.red)

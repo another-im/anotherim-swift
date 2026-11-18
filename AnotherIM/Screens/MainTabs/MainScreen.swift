@@ -302,7 +302,7 @@ private struct ChatPaneView: View {
                     .environment(\.isChatPaneRoot, true)
             } else {
                 Text(String(localized: "Main.pane.empty", defaultValue: "Choose a chat to start messaging"))
-                    .font(SharedStyle.Fonts.body3)
+                    .font(SharedStyle.Fonts.subheadline)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(SharedStyle.Colors.Background.light)

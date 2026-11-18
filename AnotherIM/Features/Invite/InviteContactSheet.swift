@@ -63,7 +63,7 @@ struct InviteContactSheet: View {
                 qrCode
                 if !model.uri.isEmpty {
                     Text(model.uri)
-                        .font(SharedStyle.Fonts.sub1.monospaced())
+                        .font(SharedStyle.Fonts.caption2.monospaced())
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                         .multilineTextAlignment(.center)
                         .textSelection(.enabled)
@@ -97,7 +97,7 @@ struct InviteContactSheet: View {
                     .disabled(model.busy || model.account == nil)
                 }
                 .buttonStyle(.borderless)
-                .font(SharedStyle.Fonts.body2semibold)
+                .font(SharedStyle.Fonts.callout.weight(.semibold))
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, SharedStyle.Padding.small)
@@ -124,7 +124,7 @@ struct InviteContactSheet: View {
                 VStack(spacing: SharedStyle.Spacing.small) {
                     ProgressView()
                     Text(String(localized: "Invite.making", defaultValue: "Making a code…"))
-                        .font(SharedStyle.Fonts.body4)
+                        .font(SharedStyle.Fonts.caption)
                         .foregroundStyle(Color(white: 0.33))
                 }
             } else {

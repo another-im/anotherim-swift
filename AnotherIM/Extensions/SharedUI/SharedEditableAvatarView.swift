@@ -98,7 +98,7 @@ private extension SharedEditableAvatarView {
                 ProgressView()
             } else {
                 Image(systemName: "camera.fill")
-                    .font(SharedStyle.Fonts.body4)
+                    .font(SharedStyle.Fonts.caption)
                     .foregroundStyle(SharedStyle.Colors.Elements.active)
             }
         }

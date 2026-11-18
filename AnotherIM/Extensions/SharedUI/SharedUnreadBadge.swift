@@ -5,7 +5,7 @@ struct SharedUnreadBadge: View {
 
     var body: some View {
         Text(text)
-            .font(SharedStyle.Fonts.scaled(10, weight: .bold, relativeTo: .caption2))
+            .font(SharedStyle.Fonts.badge)
             .foregroundStyle(Color.white)
             .padding(.horizontal, 5)
             .frame(minWidth: 18, minHeight: 18)

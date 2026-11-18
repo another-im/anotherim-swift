@@ -237,7 +237,7 @@ private extension AccountSettingsScreen {
                 actions: {
                     if viewModel.isOffline {
                         Text(String(localized: .settingsProfileOffline))
-                            .font(SharedStyle.Fonts.body3)
+                            .font(SharedStyle.Fonts.subheadline)
                             .foregroundStyle(SharedStyle.Colors.Text.sub)
                     }
                 }
@@ -271,7 +271,7 @@ private extension AccountSettingsScreen {
                         Text(viewModel.savedWebsocketURL.isEmpty
                             ? String(localized: "Settings.Account.websocketUrl.tcp", defaultValue: "TCP")
                             : viewModel.savedWebsocketURL)
-                            .font(SharedStyle.Fonts.body3)
+                            .font(SharedStyle.Fonts.subheadline)
                             .foregroundStyle(SharedStyle.Colors.Text.sub)
                             .lineLimit(1)
                             .truncationMode(.middle)

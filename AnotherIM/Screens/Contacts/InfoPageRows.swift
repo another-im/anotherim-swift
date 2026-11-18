@@ -41,7 +41,7 @@ struct InfoSectionHeader: View {
                     .foregroundStyle(SharedStyle.Colors.Elements.active)
             }
         }
-        .font(SharedStyle.Fonts.body4)
+        .font(SharedStyle.Fonts.caption)
         .fontWeight(.semibold)
         .tracking(0.5)
         .textCase(.uppercase)
@@ -59,7 +59,7 @@ struct InfoRowGlyph: View {
 
     var body: some View {
         Image(systemName: systemImage)
-            .font(SharedStyle.Fonts.icon)
+            .font(SharedStyle.Fonts.glyph)
             .symbolRenderingMode(.hierarchical)
             .foregroundStyle(tint)
             .frame(width: InfoPage.glyphColumn)
@@ -71,7 +71,7 @@ struct InfoRowGlyph: View {
 struct InfoChevron: View {
     var body: some View {
         Image(systemName: "chevron.right")
-            .font(SharedStyle.Fonts.body4)
+            .font(SharedStyle.Fonts.caption)
             .fontWeight(.semibold)
             .foregroundStyle(SharedStyle.Colors.Text.sub.opacity(0.7))
             .accessibilityHidden(true)
@@ -95,11 +95,11 @@ struct InfoLinkRow: View {
                 InfoRowGlyph(systemImage: systemImage, tint: tint)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title)
-                        .font(SharedStyle.Fonts.body2)
+                        .font(SharedStyle.Fonts.callout)
                         .foregroundStyle(titleColor)
                     if let subtitle {
                         Text(subtitle)
-                            .font(SharedStyle.Fonts.body3)
+                            .font(SharedStyle.Fonts.subheadline)
                             .foregroundStyle(SharedStyle.Colors.Text.sub)
                     }
                 }
@@ -153,11 +153,11 @@ struct InfoToggleRow: View {
         HStack(spacing: SharedStyle.Spacing.default) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(SharedStyle.Fonts.body2)
+                    .font(SharedStyle.Fonts.callout)
                     .foregroundStyle(SharedStyle.Colors.Text.main)
                 if let subtitle {
                     Text(subtitle)
-                        .font(SharedStyle.Fonts.body3)
+                        .font(SharedStyle.Fonts.subheadline)
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                 }
             }
@@ -181,7 +181,7 @@ struct InfoMenuRow<Value: Hashable>: View {
     var body: some View {
         HStack(spacing: SharedStyle.Spacing.default) {
             Text(title)
-                .font(SharedStyle.Fonts.body2)
+                .font(SharedStyle.Fonts.callout)
                 .foregroundStyle(SharedStyle.Colors.Text.main)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Menu {
@@ -195,9 +195,9 @@ struct InfoMenuRow<Value: Hashable>: View {
             } label: {
                 HStack(spacing: SharedStyle.Spacing.small) {
                     Text(options.first { $0.value == selection }?.title ?? "")
-                        .font(SharedStyle.Fonts.body3)
+                        .font(SharedStyle.Fonts.subheadline)
                     Image(systemName: "chevron.up.chevron.down")
-                        .font(SharedStyle.Fonts.body4)
+                        .font(SharedStyle.Fonts.caption)
                         .fontWeight(.semibold)
                 }
                 .foregroundStyle(SharedStyle.Colors.Text.sub)

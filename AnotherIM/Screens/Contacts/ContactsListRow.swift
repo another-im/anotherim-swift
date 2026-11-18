@@ -175,7 +175,7 @@ private extension ContactsListRow {
                         Text(String(localized: .contactsSubscriptionLongPressHint))
                     }
                 }
-                .font(SharedStyle.Fonts.sub1)
+                .font(SharedStyle.Fonts.caption2)
                 .foregroundColor(SharedStyle.Colors.Text.placeholder)
                 Spacer()
             }

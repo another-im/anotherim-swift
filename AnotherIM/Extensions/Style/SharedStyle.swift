@@ -170,35 +170,58 @@ enum SharedStyle {
         }
     }
 
-    /// The app's type scale. Each font is its design size at the default
-    /// Dynamic Type setting, by the reader's text size and the platform's
-    /// proportion (`TextScale`), and grows and shrinks with Dynamic Type
-    /// like the text style it is `relativeTo` (not on the Mac, whose base
-    /// is the system's body size). Read in a view's body, a font is drawn
-    /// again when the text size changes.
+    /// The app's type: the system's text styles under our names, so the
+    /// Mac, which has no Dynamic Type, can draw them at its own sizes
+    /// (`MacType`) and at the reader's text size. On the iPhone and the
+    /// iPad a name is the system's style, nothing more. Every text takes
+    /// its font here: a style's name, or a place's where one repeats.
     @MainActor
     enum Fonts {
-        static var head1l: Font { TextScale.shared.fonts.head1l }
-        static var head1r: Font { TextScale.shared.fonts.head1r }
-        static var head1semibold: Font { TextScale.shared.fonts.head1semibold }
-        static var head2: Font { TextScale.shared.fonts.head2 }
-        static var head2semibold: Font { TextScale.shared.fonts.head2semibold }
-        static var title1: Font { TextScale.shared.fonts.title1 }
-        static var title2semibold: Font { TextScale.shared.fonts.title2semibold }
-        static var body1: Font { TextScale.shared.fonts.body1 }
-        static var body1semibold: Font { TextScale.shared.fonts.body1semibold }
-        static var body2: Font { TextScale.shared.fonts.body2 }
-        static var body2semibold: Font { TextScale.shared.fonts.body2semibold }
-        static var body3: Font { TextScale.shared.fonts.body3 }
-        static var body3semibold: Font { TextScale.shared.fonts.body3semibold }
-        static var body4: Font { TextScale.shared.fonts.body4 }
-        static var sub1: Font { TextScale.shared.fonts.sub1 }
-        static var sub2: Font { TextScale.shared.fonts.sub2 }
-        static var icon: Font { TextScale.shared.fonts.icon }
-        /// The system's body (SF, not rounded) at the factor: what a
-        /// text with no font of its own is drawn in (`TextScaleBody`) --
-        /// the lists' and settings' rows, plain buttons and labels.
-        static var systemBody: Font { TextScale.shared.fonts.systemBody }
+        static var largeTitle: Font { style(.largeTitle) }
+        static var title: Font { style(.title) }
+        static var title2: Font { style(.title2) }
+        static var title3: Font { style(.title3) }
+        static var headline: Font { style(.headline) }
+        static var body: Font { style(.body) }
+        static var callout: Font { style(.callout) }
+        static var subheadline: Font { style(.subheadline) }
+        static var footnote: Font { style(.footnote) }
+        static var caption: Font { style(.caption) }
+        static var caption2: Font { style(.caption2) }
+
+        /// A message's words.
+        static var messageText: Font { callout }
+        /// Code in a message.
+        static var messageCode: Font { callout.monospaced() }
+        /// Who wrote it, over the words.
+        static var messageSender: Font { subheadline.weight(.semibold) }
+        /// The time and the marks at a bubble's foot, the forward's line.
+        static var messageMeta: Font { caption2 }
+        /// The composer's field and its prompt.
+        static var composer: Font { body }
+        /// A chat's or a contact's name in a list.
+        static var rowTitle: Font { callout.weight(.semibold) }
+        /// The last message under it.
+        static var rowPreview: Font { subheadline }
+        /// The date and the small marks beside it.
+        static var rowDate: Font { caption }
+        /// A count on the accent.
+        static var badge: Font { caption2.bold() }
+        /// A screen's title in its bar.
+        static var screenTitle: Font { headline }
+        /// A wide button's words.
+        static var button: Font { title3.weight(.semibold) }
+        /// A glyph in a bar or a row.
+        static var glyph: Font { title3 }
+
+        /// The composer's for UIKit, at the reader's text size.
+        static var composerUIFont: UIFont {
+            if isMac { return .systemFont(ofSize: MacType.size(.body) * TextScale.shared.macFactor) }
+            return .preferredFont(
+                forTextStyle: .body,
+                compatibleWith: UITraitCollection(preferredContentSizeCategory: TextScale.shared.contentSizeCategory)
+            )
+        }
 
         /// A size drawn beside the text (a glyph's frame, an avatar):
         /// `value` at the default text size, scaled with the reader's step.
@@ -206,131 +229,9 @@ enum SharedStyle {
             (value * TextScale.shared.elementFactor).rounded()
         }
 
-        /// A size of its own for words outside the type scale (a badge's
-        /// count, a reaction's emoji), at the reader's text size and, on the
-        /// iPhone and iPad, Dynamic Type relative to `style`.
-        static func scaled(
-            _ size: CGFloat,
-            weight: UIFont.Weight = .regular,
-            design: UIFontDescriptor.SystemDesign = .default,
-            relativeTo style: Font.TextStyle
-        ) -> Font {
-            FontSet.font(
-                TextScale.shared.fonts.size(size),
-                weight,
-                design: design,
-                relativeTo: TextScale.followsDynamicType ? style : nil
-            )
-        }
-
-        /// body1's face for UIKit (the Mac's composer): SF Rounded 18 at
-        /// the platform's size, with Dynamic Type where it applies.
-        static var body1UIFont: UIFont {
-            TextScale.shared.fonts.body1UIFont
-        }
-    }
-
-    /// The type scale at one factor (`TextScale`).
-    struct FontSet {
-        let head1l: Font
-        let head1r: Font
-        let head1semibold: Font
-        let head2: Font
-        let head2semibold: Font
-        let title1: Font
-        let title2semibold: Font
-        let body1: Font
-        let body1semibold: Font
-        let body2: Font
-        let body2semibold: Font
-        let body3: Font
-        let body3semibold: Font
-        let body4: Font
-        let sub1: Font
-        let sub2: Font
-        let icon: Font
-        let systemBody: Font
-        let body1UIFont: UIFont
-        let factor: Double
-        /// The Mac's sizes (`MacType`) in place of the iPhone's.
-        let macType: Bool
-
-        init(factor: Double, followsDynamicType: Bool, macType: Bool = false) {
-            self.factor = factor
-            self.macType = macType
-            let size = { (phone: CGFloat) in Self.size(phone, factor: factor, macType: macType) }
-            func scaled(
-                _ phone: CGFloat,
-                _ weight: UIFont.Weight,
-                design: UIFontDescriptor.SystemDesign = .rounded,
-                relativeTo style: Font.TextStyle
-            ) -> Font {
-                Self.font(size(phone), weight, design: design, relativeTo: followsDynamicType ? style : nil)
-            }
-            head1l = scaled(34, .light, relativeTo: .largeTitle)
-            head1r = scaled(34, .regular, relativeTo: .largeTitle)
-            head1semibold = scaled(34, .semibold, relativeTo: .largeTitle)
-            head2 = scaled(20, .regular, relativeTo: .title3)
-            head2semibold = scaled(20, .semibold, relativeTo: .title3)
-            title1 = scaled(18, .semibold, design: .default, relativeTo: .body)
-            title2semibold = scaled(16, .semibold, relativeTo: .callout)
-            body1 = scaled(18, .regular, relativeTo: .body)
-            body1semibold = scaled(18, .semibold, relativeTo: .body)
-            body2 = scaled(16, .regular, relativeTo: .callout)
-            body2semibold = scaled(16, .semibold, relativeTo: .callout)
-            body3 = scaled(14, .regular, relativeTo: .subheadline)
-            body3semibold = scaled(14, .semibold, relativeTo: .subheadline)
-            body4 = scaled(12, .regular, relativeTo: .caption)
-            sub1 = scaled(11, .regular, relativeTo: .caption2)
-            sub2 = scaled(8, .regular, relativeTo: .caption2)
-            icon = scaled(20, .regular, relativeTo: .title3)
-            if factor == 1, followsDynamicType, !macType {
-                systemBody = .body
-            } else {
-                let body = UIFont.systemFont(ofSize: size(TextScale.phoneBodySize))
-                systemBody = Font(followsDynamicType ? UIFontMetrics(forTextStyle: .body).scaledFont(for: body) : body)
-            }
-
-            let body1Size = size(18)
-            let system = UIFont.systemFont(ofSize: body1Size)
-            let rounded = system.fontDescriptor.withDesign(.rounded).map { UIFont(descriptor: $0, size: body1Size) } ?? system
-            body1UIFont = followsDynamicType ? UIFontMetrics(forTextStyle: .body).scaledFont(for: rounded) : rounded
-        }
-
-        /// A size of the iPhone's scale at this set's: the Mac's in its
-        /// place where it applies, by the factor.
-        func size(_ phone: CGFloat) -> CGFloat {
-            Self.size(phone, factor: factor, macType: macType)
-        }
-
-        private static func size(_ phone: CGFloat, factor: Double, macType: Bool) -> CGFloat {
-            (macType ? MacType.size(phone) : phone) * factor
-        }
-
-        /// SwiftUI has no `system(size:relativeTo:)`, so the system font is
-        /// named for `custom(_:size:relativeTo:)`, which scales with the
-        /// view's Dynamic Type size. Only a name the system resolves back to
-        /// the same face is used (the rounded faces' are; the default
-        /// design's `.SFUI-*` names resolve to Times); otherwise the size is
-        /// scaled once, by the app's setting at launch. Without a `style`
-        /// the size is fixed (the Mac).
-        fileprivate static func font(
-            _ size: CGFloat,
-            _ weight: UIFont.Weight,
-            design: UIFontDescriptor.SystemDesign,
-            relativeTo style: Font.TextStyle?
-        ) -> Font {
-            let system = UIFont.systemFont(ofSize: size, weight: weight)
-            let descriptor = system.fontDescriptor.withDesign(design) ?? system.fontDescriptor
-            let name = UIFont(descriptor: descriptor, size: size).fontName
-            guard let style else {
-                return .system(size: size, weight: Font.Weight(weight), design: Font.Design(design))
-            }
-            if design != .default, UIFont(name: name, size: size)?.fontName == name {
-                return .custom(name, size: size, relativeTo: style)
-            }
-            let scaledSize = UIFontMetrics(forTextStyle: style.uiTextStyle).scaledValue(for: size)
-            return .system(size: scaledSize, weight: Font.Weight(weight), design: Font.Design(design))
+        private static func style(_ style: Font.TextStyle) -> Font {
+            guard isMac else { return .system(style) }
+            return .system(size: MacType.size(style) * TextScale.shared.macFactor, weight: style == .headline ? .semibold : .regular)
         }
     }
 
@@ -372,7 +273,7 @@ extension SharedStyle {
     /// the Mac's own, unscaled): elements for a pointer, compact as
     /// anotherim-js's desktop window draws them (the user, 2026-11-16: the
     /// type "does not match elements size (which should also be
-    /// decreased)"), its type `MacType`'s. The one switch for every size
+    /// decreased)"), its type the system's. The one switch for every size
     /// here with a Mac value; the iPhone, and the iPad, which is touched,
     /// keep the touch measure.
     nonisolated static let isMac: Bool = {
@@ -451,45 +352,5 @@ extension SharedStyle {
         /// The square a button's glyph stands in, whichever glyph it is.
         static let glyphSide: CGFloat = isMac ? 20 : 24
         static let gapAbove: CGFloat = 8
-    }
-}
-
-private extension Font.TextStyle {
-    var uiTextStyle: UIFont.TextStyle {
-        switch self {
-        case .largeTitle: .largeTitle
-        case .title: .title1
-        case .title2: .title2
-        case .title3: .title3
-        case .headline: .headline
-        case .subheadline: .subheadline
-        case .callout: .callout
-        case .footnote: .footnote
-        case .caption: .caption1
-        case .caption2: .caption2
-        default: .body
-        }
-    }
-}
-
-private extension Font.Weight {
-    init(_ weight: UIFont.Weight) {
-        switch weight {
-        case .light: self = .light
-        case .semibold: self = .semibold
-        case .bold: self = .bold
-        default: self = .regular
-        }
-    }
-}
-
-private extension Font.Design {
-    init(_ design: UIFontDescriptor.SystemDesign) {
-        switch design {
-        case .rounded: self = .rounded
-        case .monospaced: self = .monospaced
-        case .serif: self = .serif
-        default: self = .default
-        }
     }
 }

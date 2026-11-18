@@ -90,9 +90,9 @@ struct RootScreen: View {
         case .failed(let reason):
             VStack(spacing: 16) {
                 Text(.globalStartupError)
-                    .font(.headline)
+                    .font(SharedStyle.Fonts.headline)
                 Text(reason)
-                    .font(.footnote)
+                    .font(SharedStyle.Fonts.footnote)
                     .multilineTextAlignment(.center)
                 Button(.globalRetry) {
                     Task {

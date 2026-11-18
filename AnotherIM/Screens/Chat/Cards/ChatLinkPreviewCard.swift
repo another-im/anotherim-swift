@@ -24,19 +24,19 @@ struct ChatLinkPreviewCard: View {
             HStack(alignment: .top, spacing: SharedStyle.Spacing.halfBig) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(preview.host)
-                        .font(SharedStyle.Fonts.body4)
+                        .font(SharedStyle.Fonts.caption)
                         .fontWeight(.semibold)
                         .foregroundStyle(accent)
                         .lineLimit(1)
                     if !preview.title.isEmpty {
                         Text(preview.title)
-                            .font(SharedStyle.Fonts.body3semibold)
+                            .font(SharedStyle.Fonts.subheadline.weight(.semibold))
                             .foregroundStyle(SharedStyle.Colors.Text.main)
                             .lineLimit(2)
                     }
                     if !preview.summary.isEmpty {
                         Text(preview.summary)
-                            .font(SharedStyle.Fonts.body4)
+                            .font(SharedStyle.Fonts.caption)
                             .foregroundStyle(SharedStyle.Colors.Text.sub)
                             .lineLimit(2)
                     }

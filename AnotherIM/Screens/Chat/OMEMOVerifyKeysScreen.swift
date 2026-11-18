@@ -97,7 +97,7 @@ struct OMEMOVerifyKeysScreen: View {
                 Text(camera == .denied
                     ? String(localized: "Omemo.verify.denied", defaultValue: "Camera access is off for another.im. Allow it in Settings, or paste the code below.")
                     : String(localized: "Omemo.verify.noCamera", defaultValue: "There is no camera to read a code with. Paste the code instead."))
-                    .font(SharedStyle.Fonts.body3)
+                    .font(SharedStyle.Fonts.subheadline)
                     .foregroundStyle(SharedStyle.Colors.Text.white)
                     .multilineTextAlignment(.center)
                     .padding(SharedStyle.Padding.default)

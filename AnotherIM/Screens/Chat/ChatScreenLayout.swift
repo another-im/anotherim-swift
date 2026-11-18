@@ -16,7 +16,8 @@ enum ChatScreenLayout {
     static func buildItems(
         _ messages: [TackyMessage],
         isGroupChat: Bool = false,
-        highlightedTimestamp: Int64? = nil
+        highlightedTimestamp: Int64? = nil,
+        firstUnread: Int64? = nil
     ) -> [ChatScreenItem] {
         guard !messages.isEmpty else { return [] }
 
@@ -31,13 +32,17 @@ enum ChatScreenLayout {
             if index == messages.startIndex || days[index] != days[index - 1] {
                 items.append(.daySeparator(makeDaySeparator(dayStart: days[index])))
             }
+            if messages[index].timestamp == firstUnread {
+                items.append(.newMessages)
+            }
             items.append(item(
                 at: index,
                 in: messages,
                 sameDayAsPrevious: index > messages.startIndex && days[index - 1] == days[index],
                 sameDayAsNext: index + 1 < messages.endIndex && days[index + 1] == days[index],
                 isGroupChat: isGroupChat,
-                highlightedTimestamp: highlightedTimestamp
+                highlightedTimestamp: highlightedTimestamp,
+                firstUnread: firstUnread
             ))
         }
 
@@ -51,7 +56,8 @@ enum ChatScreenLayout {
         at index: Int,
         in messages: [TackyMessage],
         isGroupChat: Bool,
-        highlightedTimestamp: Int64?
+        highlightedTimestamp: Int64?,
+        firstUnread: Int64? = nil
     ) -> ChatScreenItem {
         let date = messages[index].date
         return item(
@@ -60,7 +66,8 @@ enum ChatScreenLayout {
             sameDayAsPrevious: index > messages.startIndex && calendar.isDate(messages[index - 1].date, inSameDayAs: date),
             sameDayAsNext: index + 1 < messages.endIndex && calendar.isDate(messages[index + 1].date, inSameDayAs: date),
             isGroupChat: isGroupChat,
-            highlightedTimestamp: highlightedTimestamp
+            highlightedTimestamp: highlightedTimestamp,
+            firstUnread: firstUnread
         )
     }
 
@@ -73,16 +80,21 @@ enum ChatScreenLayout {
         of messages: [TackyMessage],
         to items: inout [ChatScreenItem],
         isGroupChat: Bool,
-        highlightedTimestamp: Int64?
+        highlightedTimestamp: Int64?,
+        firstUnread: Int64? = nil
     ) -> Bool {
         let index = messages.endIndex - 1
         guard index > messages.startIndex, items.last?.rowTimestamp == messages[index - 1].timestamp else { return false }
-        items[items.endIndex - 1] = item(at: index - 1, in: messages, isGroupChat: isGroupChat, highlightedTimestamp: highlightedTimestamp)
+        items[items.endIndex - 1] = item(
+            at: index - 1, in: messages, isGroupChat: isGroupChat, highlightedTimestamp: highlightedTimestamp, firstUnread: firstUnread
+        )
         let date = messages[index].date
         if !calendar.isDate(messages[index - 1].date, inSameDayAs: date) {
             items.append(.daySeparator(makeDaySeparator(dayStart: calendar.startOfDay(for: date))))
         }
-        items.append(item(at: index, in: messages, isGroupChat: isGroupChat, highlightedTimestamp: highlightedTimestamp))
+        items.append(item(
+            at: index, in: messages, isGroupChat: isGroupChat, highlightedTimestamp: highlightedTimestamp, firstUnread: firstUnread
+        ))
         return true
     }
 
@@ -102,7 +114,8 @@ enum ChatScreenLayout {
         sameDayAsPrevious: Bool,
         sameDayAsNext: Bool,
         isGroupChat: Bool,
-        highlightedTimestamp: Int64?
+        highlightedTimestamp: Int64?,
+        firstUnread: Int64?
     ) -> ChatScreenItem {
         let current = messages[index]
 
@@ -119,9 +132,12 @@ enum ChatScreenLayout {
 
         let previous = index > messages.startIndex ? messages[index - 1] : nil
         let next = index + 1 < messages.endIndex ? messages[index + 1] : nil
+        // the new messages line stands between two rows, so no run goes through it
         let groupPosition = makeGroupPosition(
-            joinsPrevious: sameDayAsPrevious && canGroup(lhs: previous, rhs: current, isGroupChat: isGroupChat),
-            joinsNext: sameDayAsNext && canGroup(lhs: current, rhs: next, isGroupChat: isGroupChat)
+            joinsPrevious: sameDayAsPrevious && current.timestamp != firstUnread
+                && canGroup(lhs: previous, rhs: current, isGroupChat: isGroupChat),
+            joinsNext: sameDayAsNext && next?.timestamp != firstUnread
+                && canGroup(lhs: current, rhs: next, isGroupChat: isGroupChat)
         )
         let isOwn = current.isOutgoing
 
@@ -147,6 +163,17 @@ enum ChatScreenLayout {
         case replaced
         /// The row of that stamp, already as reported.
         case unchanged
+    }
+
+    /// The first row past `readPoint` that libtacky counts as unread: someone
+    /// else's, said and readable (chat-view.ts `countsUnread`).
+    static func firstUnread(in messages: [TackyMessage], after readPoint: Int64) -> Int64? {
+        messages.first { $0.timestamp > readPoint && countsUnread($0) }?.timestamp
+    }
+
+    private static func countsUnread(_ message: TackyMessage) -> Bool {
+        !message.isOutgoing && !message.retracted && !message.isUnreadableRun && !message.isNotice
+            && message.unreadable.isEmpty && message.content?.type != .call
     }
 
     /// Put a message into the ascending list by timestamp, replacing a row

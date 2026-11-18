@@ -3,12 +3,16 @@ import Foundation
 // MARK: - Item
 /// One row of the chat's list: a message (a `TackyMessage` keyed by its
 /// microsecond stamp), a day's run of OMEMO messages this device could not
-/// read, a notice libtacky wrote into the chat, or a day separator.
+/// read, a notice libtacky wrote into the chat, a day separator, or the line
+/// over what was unread when the chat was opened.
 enum ChatScreenItem: Identifiable, Equatable, Sendable {
     case message(ChatMessageContainerItem)
     case unreadableRun(ChatUnreadableRunItem)
     case notice(ChatNoticeItem)
     case daySeparator(ChatDaySeparatorItem)
+    case newMessages
+
+    static let newMessagesID = "new-messages"
 
     var id: String {
         switch self {
@@ -23,6 +27,9 @@ enum ChatScreenItem: Identifiable, Equatable, Sendable {
 
         case .daySeparator(let separator):
             return separator.id
+
+        case .newMessages:
+            return ChatScreenItem.newMessagesID
         }
     }
 
@@ -37,7 +44,7 @@ enum ChatScreenItem: Identifiable, Equatable, Sendable {
         case .message(let container): return container.message.timestamp
         case .unreadableRun(let run): return run.message.timestamp
         case .notice(let notice): return notice.message.timestamp
-        case .daySeparator: return nil
+        case .daySeparator, .newMessages: return nil
         }
     }
 
@@ -56,12 +63,15 @@ extension ChatScreenItem: ScrollEngineRow {
         case .daySeparator: return 1
         case .notice: return 2
         case .unreadableRun: return 3
+        case .newMessages: return 4
         }
     }
 
     var isPassedOver: Bool {
-        if case .daySeparator = self { return true }
-        return false
+        switch self {
+        case .daySeparator, .newMessages: return true
+        case .message, .unreadableRun, .notice: return false
+        }
     }
 }
 

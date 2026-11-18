@@ -404,6 +404,9 @@ private extension ChatScreen {
 
         case .daySeparator(let separator):
             ChatScreenRowViewDateSeparator(separator: separator)
+
+        case .newMessages:
+            ChatScreenRowViewDateSeparator(title: String(localized: "Chat.newMessages", defaultValue: "New messages"))
         }
     }
 }

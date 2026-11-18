@@ -1194,16 +1194,19 @@ private extension ChatScreen {
         }
     }
 
-    /// "Read by N people" of our room message, from its menu's views line
-    /// (ChatRoomViews.swift): each reader's card opens over it.
+    /// "Read by N people" of our message, from its menu's views line
+    /// (ChatRoomViews.swift): in a room each reader's card opens over it; a
+    /// 1:1 chat's one row is the peer and when they read.
     func showReaders(_ readBy: ChatReadBy) {
-        guard let room = viewModel.room, !readBy.isEmpty else { return }
+        guard !readBy.isEmpty else { return }
+        let room = viewModel.room
+        let owner = viewModel.owner
         isInputFocused = false
         // After the menu is down, as Forward's window opens.
         Task { @MainActor in
             await Task.yield()
             router.showModal(size: .list) {
-                ChatRoomReadersPage(room: room, readBy: readBy, onMention: { mention($0) })
+                ChatReadersPage(room: room, owner: owner, readBy: readBy, onMention: { mention($0) })
             }
         }
     }

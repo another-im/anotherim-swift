@@ -68,7 +68,7 @@ enum XMPPEventKind: Equatable, Sendable {
     case messageRetracted(jid: String, timestamp: Int64, moderatedBy: String, reason: String)
     /// The chat's read point moved (from this or another device).
     case messageOwnRead(jid: String, timestamp: Int64)
-    /// `message Readers`: one reader of a room read further (ChatReaders.swift).
+    /// `message Readers`: one reader of a room, or a 1:1 chat's peer, read further (ChatReaders.swift).
     case messageReaders(TackyTypes.MessageReadersEvent)
     /// The chat's newest timestamp; rejoin the live tail when reached.
     case messageTail(jid: String, timestamp: Int64)

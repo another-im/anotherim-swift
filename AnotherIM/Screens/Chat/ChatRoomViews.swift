@@ -3,13 +3,14 @@ import SwiftUI
 import UIKit
 
 // MARK: - The views line
-/// Who read our message in a room, Telegram's way (anotherim-js
+/// Who read our message, Telegram's way (anotherim-js
 /// views/room-views.ts; the user, 2026-11-18: "Let it work like
-/// Telegram"): one check sent, the pair once any occupant's read point
+/// Telegram"): one check sent, the pair once a reader's read point
 /// reached it, and the message's menu headed by "N views" and a
-/// few readers' faces; a tap on that line lists them (`ChatRoomReadersPage`).
-/// With no reader the line is absent, rather than saying "0 views". A 1:1
-/// chat keeps its eye (`ChatReadEye`), and a room has none.
+/// few readers' faces; a tap on that line lists them (`ChatReadersPage`).
+/// With no reader the line is absent, rather than saying "0 views". The
+/// same in a room and in a 1:1 chat, whose one reader is the peer: no eye
+/// in either.
 struct ChatViewsMenuHead: View {
     let readBy: ChatReadBy
     /// The faces, drawn into one picture (`ChatReaderFaces`):
@@ -144,22 +145,26 @@ enum ChatReaderFaces {
 
 // MARK: - The readers' page
 /// "Read by N people" (room-views.ts `openReaders`): one row a reader, their
-/// picture, their name and the real JID where the room shows it, a tap
-/// their card. No "when": the read point says only that they got this far.
-/// Shown in the modal (`SharedModal`), so a card opens over it with Back.
-struct ChatRoomReadersPage: View {
+/// picture, their name, the real JID where a room shows it, and when they
+/// read (`read_at`, libtacky 1.2.22; none for a reader kept before it). In a
+/// room a tap opens their card, shown in the modal (`SharedModal`), so it
+/// opens over the list with Back; a 1:1 chat's one row, the peer, opens nothing.
+struct ChatReadersPage: View {
     @Environment(\.router) private var router
     @Environment(\.sharedModal) private var modal
     @EnvironmentObject private var env: AppEnvironment
-    @ObservedObject var room: RoomViewModel
+    /// The room; `nil` in a 1:1 chat.
+    let room: RoomViewModel?
+    let owner: BareJID
     @ObservedObject private var authors: RoomAuthorsModel
     let readBy: ChatReadBy
     /// "@nick" into the chat's field, from a card opened here.
     var onMention: ((String) -> Void)?
 
-    init(room: RoomViewModel, readBy: ChatReadBy, onMention: ((String) -> Void)? = nil) {
+    init(room: RoomViewModel?, owner: BareJID, readBy: ChatReadBy, onMention: ((String) -> Void)? = nil) {
         self.room = room
-        _authors = ObservedObject(wrappedValue: room.authors)
+        self.owner = owner
+        _authors = ObservedObject(wrappedValue: room?.authors ?? RoomAuthorsModel.none)
         self.readBy = readBy
         self.onMention = onMention
     }
@@ -167,12 +172,16 @@ struct ChatRoomReadersPage: View {
     var body: some View {
         List {
             ForEach(readBy.readers, id: \.reader) { reader in
-                Button {
-                    open(reader)
-                } label: {
+                if let room {
+                    Button {
+                        open(reader, in: room)
+                    } label: {
+                        row(reader)
+                    }
+                    .buttonStyle(.plain)
+                } else {
                     row(reader)
                 }
-                .buttonStyle(.plain)
             }
         }
         .background(SharedStyle.Colors.Background.light)
@@ -187,7 +196,7 @@ struct ChatRoomReadersPage: View {
                     .font(SharedStyle.Fonts.callout.weight(.semibold))
                     .foregroundStyle(authors.color(forNick: reader.nick) ?? SharedStyle.Colors.Text.main)
                     .lineLimit(1)
-                if let subtitle = Self.subtitle(of: reader) {
+                if room != nil, let subtitle = Self.subtitle(of: reader) {
                     Text(subtitle)
                         .font(SharedStyle.Fonts.caption2)
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
@@ -195,16 +204,22 @@ struct ChatRoomReadersPage: View {
                 }
             }
             Spacer(minLength: 0)
+            if let time = Self.readTime(of: reader) {
+                Text(time)
+                    .font(SharedStyle.Fonts.caption2)
+                    .foregroundStyle(SharedStyle.Colors.Text.sub)
+                    .lineLimit(1)
+            }
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
+        .accessibilityAddTraits(room == nil ? [] : .isButton)
     }
 
     @ViewBuilder
     private func face(_ reader: ChatRoomReader) -> some View {
         if let jid = ChatReaderFace.realJID(of: reader, authors: authors) {
-            PeerAvatarView(avatars: env.avatars, jid: jid, account: room.owner, iconSize: .small, letterSource: reader.name)
+            PeerAvatarView(avatars: env.avatars, jid: jid, account: owner, iconSize: .small, letterSource: reader.name)
         } else if let key = authors.letterKey(forNick: reader.nick.isEmpty ? reader.name : reader.nick) {
             SharedAvatarView(iconType: .charCircle(key), iconSize: .small, letterSource: reader.name)
         }
@@ -215,10 +230,20 @@ struct ChatRoomReadersPage: View {
         reader.realJid.isEmpty || reader.realJid == reader.name ? nil : reader.realJid
     }
 
+    /// When they read: the time today, else the chat list's day and the
+    /// time ("Yesterday, 14:05", "Mon, 14:05", "03.11, 14:05"); `nil` with
+    /// no time known (`read_at` 0).
+    static func readTime(of reader: ChatRoomReader, now: Date = .now) -> String? {
+        guard let date = reader.readDate else { return nil }
+        let time = ChatDateFormatting.timeOfDayFormatter.string(from: date)
+        if ChatDateFormatting.autoupdatingCalendar.isDateInToday(date) { return time }
+        return "\(date.chatListDateString(referenceDate: now)), \(time)"
+    }
+
     /// Their card, pushed in the modal (room-views.ts `readerItems`): by
     /// the nick while they are in, else by the real JID, else by the nick
     /// the card says is gone.
-    private func open(_ reader: ChatRoomReader) {
+    private func open(_ reader: ChatRoomReader, in room: RoomViewModel) {
         let card = Self.card(for: reader, present: room.memberRows.contains { $0.occupant?.nick == reader.nick && !reader.nick.isEmpty })
         router.showModal(in: modal) { [room, onMention] in
             RoomMemberCard(room: room, nick: card.nick, memberJID: card.memberJID, onMention: onMention)

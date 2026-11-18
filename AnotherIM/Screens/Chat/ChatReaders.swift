@@ -1,10 +1,11 @@
 import Foundation
 
-/// Who in a room read one row of ours, newest read first (anotherim-js
+/// Who read one row of ours, newest read first (anotherim-js
 /// views/room-views.ts `roomReadersOf`): the "Read by N" of its read pair,
-/// and its menu's "N views" line with a few of their faces. Empty in a
-/// 1:1 chat, whose one reader is the row's own `remote_status`, on a row
-/// of someone else's, and in a room whose readers are not read yet.
+/// and its menu's "N views" line with a few of their faces. In a room each
+/// occupant whose read point reached it; in a 1:1 chat (libtacky 1.2.22)
+/// the peer, once their marker covers it. Empty on a row of someone
+/// else's, in a room's private chat, and while the readers are not read yet.
 struct ChatReadBy: Equatable, Sendable {
     let readers: [ChatRoomReader]
 
@@ -29,8 +30,9 @@ struct ChatReadBy: Equatable, Sendable {
     }
 }
 
-/// One reader of a room as the rows show them: their name worked out once,
-/// when they came, so marking the rows walks no room state.
+/// One reader as the rows show them -- an occupant, or a 1:1 chat's peer:
+/// their name worked out once, when they came, so marking the rows walks
+/// no room state.
 struct ChatRoomReader: Equatable, Sendable {
     /// libtacky's key, stable across nick changes (`MessageReader.reader`).
     let reader: String
@@ -39,25 +41,35 @@ struct ChatRoomReader: Equatable, Sendable {
     let timestamp: Int64
     /// The nick they marked under; `""` where libtacky knows none.
     var nick = ""
-    /// Their real JID where the room shows it; `""` else.
+    /// Their real JID where the room shows it, a 1:1 peer's bare JID; `""` else.
     var realJid = ""
+    /// When their read point last moved, in microseconds (`MessageReader.read_at`,
+    /// libtacky 1.2.22); 0 when no time is known.
+    var readAt: Int64 = 0
+
+    /// When they read, `nil` with no time known (`readAt` 0).
+    var readDate: Date? {
+        readAt > 0 ? Date(timeIntervalSince1970: TimeInterval(readAt) / 1_000_000) : nil
+    }
 }
 
-/// Who read the open room (anotherim-js state/readers.ts): each read row
+/// Who read the open chat (anotherim-js state/readers.ts): each read row
 /// of ours carries the pair, and its menu says how many and who
 /// (room-views.ts; the user, 2026-11-18: "Let it work like Telegram").
-/// libtacky keeps each occupant's newest XEP-0333 displayed marker as their read point
+/// A room's readers are its occupants; a 1:1 chat's one reader is the
+/// peer (libtacky 1.2.22), so both kinds read alike and neither has an eye.
+/// libtacky keeps each reader's newest XEP-0333 displayed marker as their read point
 /// (`message readers`) and tells each move as `message <Readers>`; a reader
 /// of a later message read every one before it. The list is read once as
 /// the room opens and kept current by the event: no row asks for its own.
 /// A reconnect and a cleared history read it again, for what came meanwhile.
 @MainActor
 final class ChatReadersModel: ObservableObject {
-    /// The room's readers, newest read first; `nil` until read.
+    /// The chat's readers, newest read first; `nil` until read.
     @Published private(set) var readers: [ChatRoomReader]?
 
     let owner: BareJID
-    /// The room's `room@service?join`, as every `message` frame names it.
+    /// A room's `room@service?join`, or a 1:1 chat's bare JID, as every `message` frame names it.
     let chatJID: String
     /// A reader's name: the nick they marked under, else what the room
     /// knows of their real JID, else the JID, else libtacky's key.
@@ -197,7 +209,7 @@ final class ChatReadersModel: ObservableObject {
         }
     }
 
-    /// One event for this room (`wants` picked it).
+    /// One event for this chat (`wants` picked it).
     func handle(_ kind: XMPPEventKind) {
         switch kind {
         case .messageReaders(let moved):
@@ -221,7 +233,13 @@ final class ChatReadersModel: ObservableObject {
     /// The reader an event tells of; `nil` for one naming nobody.
     nonisolated static func reader(_ moved: TackyTypes.MessageReadersEvent) -> TackyTypes.MessageReader? {
         guard let key = moved.reader, !key.isEmpty else { return nil }
-        return TackyTypes.MessageReader(nick: moved.nick ?? "", readAt: moved.readAt ?? 0, reader: key, realJid: moved.realJid ?? "", timestamp: moved.timestamp ?? 0)
+        return TackyTypes.MessageReader(
+            nick: moved.nick ?? "",
+            readAt: moved.readAt ?? 0,
+            reader: key,
+            realJid: moved.realJid ?? "",
+            timestamp: moved.timestamp ?? 0
+        )
     }
 
     /// `list` with `moved` in its reader's place: one entry per reader, at
@@ -259,6 +277,13 @@ final class ChatReadersModel: ObservableObject {
     }
 
     private func resolve(_ reader: TackyTypes.MessageReader) -> ChatRoomReader {
-        ChatRoomReader(reader: reader.reader, name: name(reader), timestamp: reader.timestamp, nick: reader.nick, realJid: reader.realJid)
+        ChatRoomReader(
+            reader: reader.reader,
+            name: name(reader),
+            timestamp: reader.timestamp,
+            nick: reader.nick,
+            realJid: reader.realJid,
+            readAt: reader.readAt
+        )
     }
 }

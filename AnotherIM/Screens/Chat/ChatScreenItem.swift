@@ -88,11 +88,8 @@ struct ChatMessageContainerItem: Equatable, Sendable {
         var isPinned = false
         /// The check circle of selection mode (`ChatRowMarks`, ChatSelection.swift).
         var selection: ChatRowSelection = .off
-        /// The newest of our rows the peer has read, which wears a 1:1
-        /// chat's one eye (`ChatRowMarks`, message-row.ts `readHere`); a room has none.
-        var isReadHere = false
-        /// Who in a room read this row of ours: its read pair's words and
-        /// its menu's views (`ChatRowMarks`, ChatReaders.swift).
+        /// Who read this row of ours, in a room or a 1:1 chat: its read
+        /// pair's words and its menu's views (`ChatRowMarks`, ChatReaders.swift).
         var readBy: ChatReadBy = .none
     }
 

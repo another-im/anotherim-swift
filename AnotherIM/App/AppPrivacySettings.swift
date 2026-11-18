@@ -100,6 +100,10 @@ enum PrivacySwitch: String, CaseIterable, Sendable {
     /// peer learns this device's address (state/relay-only.ts, libtacky
     /// 1.2.13): off unless `1`.
     case relayOnly = "ice_relay_only"
+    /// Our XEP-0333 read markers to every room, not private rooms alone
+    /// (libtacky 1.2.22): off unless `1`; `send_chat_markers` `0` still
+    /// sends none anywhere.
+    case roomMarkersPublic = "room_markers_public"
 
     var key: String {
         rawValue
@@ -108,7 +112,7 @@ enum PrivacySwitch: String, CaseIterable, Sendable {
     /// What a key never written means.
     var defaultOn: Bool {
         switch self {
-        case .contactsFirst, .messagesFromStrangers, .callsFromStrangers, .relayOnly:
+        case .contactsFirst, .messagesFromStrangers, .callsFromStrangers, .relayOnly, .roomMarkersPublic:
             false
 
         case .shareLastActive, .linkPreviews, .legacyFileMetadata, .preserveHistory:
@@ -132,7 +136,7 @@ enum PrivacySwitch: String, CaseIterable, Sendable {
         case .shareLastActive, .legacyFileMetadata, .preserveHistory:
             value != "0"
 
-        case .messagesFromStrangers, .callsFromStrangers, .relayOnly:
+        case .messagesFromStrangers, .callsFromStrangers, .relayOnly, .roomMarkersPublic:
             value == "1"
         }
     }

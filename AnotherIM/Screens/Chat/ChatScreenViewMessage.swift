@@ -9,8 +9,10 @@ struct ChatScreenViewMessage: View {
     /// Not observed: each picture follows its own slot (`PeerAvatarView`),
     /// so a picture changing elsewhere redraws no bubble.
     let avatars: AvatarService
-    /// The views line's faces are drawn at the screen's scale (`ChatReaderFaces`).
+    /// The views line's faces are drawn at the screen's scale and in its appearance (`ChatReaderFaces`).
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.colorScheme) private var colorScheme
+    @ScaledMetric(relativeTo: .body) private var viewsFaceSide = ChatReaderFaces.side
     @State private var replySwipeOffset: CGFloat = 0
     @State private var replySwipeArmed = false
     @State private var replySwipeBubbleWidth: CGFloat = 0
@@ -470,7 +472,7 @@ private extension ChatScreenViewMessage {
             ChatQuickReactions(mine: Set(reactionKinds.filter(\.mine).map(\.emoji)), onReact: onReact, onMore: onMoreReactions)
         }
 
-        // Our room message: the pair, how many read it and a few faces, a
+        // Our room message: how many read it and a few faces, a
         // tap who (room-views.ts `viewsHead`); none with no reader.
         if isGroupChat, isOwn, !container.config.readBy.isEmpty {
             Section {
@@ -561,12 +563,12 @@ private extension ChatScreenViewMessage {
 
 // MARK: - Derived values
 private extension ChatScreenViewMessage {
-    /// The views line's pair and faces, drawn once for the faces they are.
+    /// The views line's faces, drawn once for the faces they are.
     var viewsPicture: UIImage {
         let faces = container.config.readBy.faces.compactMap {
             ChatReaderFace.of($0, authors: authors, avatars: avatars, owner: owner)
         }
-        return ChatReaderFaces.image(faces, scale: displayScale)
+        return ChatReaderFaces.image(faces, side: viewsFaceSide, scale: displayScale, colorScheme: colorScheme)
     }
 
     /// A file's words are its caption: "Edit caption", or "Add caption" with none.

@@ -6,13 +6,13 @@ import UIKit
 /// Who read our message in a room, Telegram's way (anotherim-js
 /// views/room-views.ts; the user, 2026-11-18: "Let it work like
 /// Telegram"): one check sent, the pair once any occupant's read point
-/// reached it, and the message's menu headed by the pair, "N views" and a
+/// reached it, and the message's menu headed by "N views" and a
 /// few readers' faces; a tap on that line lists them (`ChatRoomReadersPage`).
 /// With no reader the line is absent, rather than saying "0 views". A 1:1
 /// chat keeps its eye (`ChatReadEye`), and a room has none.
 struct ChatViewsMenuHead: View {
     let readBy: ChatReadBy
-    /// The pair and the faces, drawn into one picture (`ChatReaderFaces`):
+    /// The faces, drawn into one picture (`ChatReaderFaces`):
     /// a menu's item shows a picture, not a view.
     let picture: UIImage
     let action: () -> Void
@@ -58,14 +58,21 @@ struct ChatReaderFace {
     }
 }
 
-/// The views line's picture: the read pair in the accent and up to three
-/// faces overlapping, each drawn once for the faces it shows (a row's menu
-/// is built again at every redraw of the row).
+/// The views line's picture: up to three faces in a stack, the newest
+/// reader's on top, drawn once for the faces and the appearance it shows (a
+/// row's menu is built again at every redraw of the row). No wider than a
+/// menu's icon column holds: a wider picture the menu shrinks to fit, the
+/// faces with it, and stands it out of line with the icons under it.
 @MainActor
 enum ChatReaderFaces {
-    /// A face's side in points, and how far the next one overlaps it.
-    static let side: CGFloat = 22
-    static let overlap: CGFloat = 7
+    /// A face's side in points at the standard text size: the menu's row asks
+    /// for it at the size its own icons are (`ScaledMetric`, the body's).
+    static let side: CGFloat = 24
+    /// The widest picture a menu draws at its own size, to a face's side
+    /// (measured, iOS 26 and 27: 34 pt at the standard text size).
+    static let slotToSide: CGFloat = 34 / 24
+    /// The clear ring between a face and the one it overlaps.
+    static let gap: CGFloat = 1.5
 
     private static let drawn: NSCache<NSString, UIImage> = {
         let cache = NSCache<NSString, UIImage>()
@@ -73,46 +80,53 @@ enum ChatReaderFaces {
         return cache
     }()
 
-    static func image(_ faces: [ChatReaderFace], scale: CGFloat) -> UIImage {
-        let key = cacheKey(faces, scale: scale) as NSString
-        if let image = drawn.object(forKey: key) { return image }
-        let renderer = ImageRenderer(content: Strip(faces: faces))
+    static func image(_ faces: [ChatReaderFace], side: CGFloat, scale: CGFloat, colorScheme: ColorScheme) -> UIImage {
+        let key = cacheKey(faces, side: side, scale: scale, colorScheme: colorScheme) as NSString
+        if let image = drawn.object(forKey: key) {
+            return image
+        }
+        // a renderer knows no appearance of its own: it draws light unless told
+        let renderer = ImageRenderer(content: Strip(faces: faces, side: side).environment(\.colorScheme, colorScheme))
         renderer.scale = scale
         let image = (renderer.uiImage ?? UIImage()).withRenderingMode(.alwaysOriginal)
         drawn.setObject(image, forKey: key)
         return image
     }
 
-    /// What tells two pictures apart: the faces, whose picture each has, the scale.
-    static func cacheKey(_ faces: [ChatReaderFace], scale: CGFloat) -> String {
+    /// What tells two pictures apart: the faces, whose picture each has, their side, the scale, the appearance.
+    static func cacheKey(_ faces: [ChatReaderFace], side: CGFloat, scale: CGFloat, colorScheme: ColorScheme) -> String {
         let parts = faces.map { face in
             "\(face.key.rawValue)|\(face.name)|\(face.image.map { String(UInt(bitPattern: ObjectIdentifier($0).hashValue)) } ?? "-")"
         }
-        return "\(scale)\n" + parts.joined(separator: "\n")
+        return "\(side)|\(scale)|\(colorScheme == .dark ? "dark" : "light")\n" + parts.joined(separator: "\n")
     }
 
-    /// The pair, then the faces, each ringed by the menu's background.
+    /// The faces, each cut clear of the one under it: the gap shows the menu
+    /// itself, whatever its ground is. On a light menu a face wears a thin
+    /// contour, a pale picture being lost on it (the user, 2026-11-18).
     private struct Strip: View {
         let faces: [ChatReaderFace]
+        let side: CGFloat
+        @Environment(\.colorScheme) private var colorScheme
 
         var body: some View {
-            HStack(spacing: 6) {
-                HStack(spacing: -4) {
-                    Image(systemName: "checkmark")
-                    Image(systemName: "checkmark")
-                }
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(SharedStyle.Colors.Elements.active)
-                HStack(spacing: -ChatReaderFaces.overlap) {
-                    ForEach(Array(faces.enumerated()), id: \.offset) { _, face in
-                        picture(face)
-                            .frame(width: ChatReaderFaces.side, height: ChatReaderFaces.side)
-                            .clipShape(Circle())
-                            .overlay(Circle().stroke(Color(.systemBackground), lineWidth: 1.5))
-                    }
+            HStack(spacing: step - side) {
+                // the newest reader is first, and the last drawn lies on top
+                ForEach(Array(faces.reversed().enumerated()), id: \.offset) { _, face in
+                    picture(face)
+                        .frame(width: side, height: side)
+                        .clipShape(Circle())
+                        .overlay(Circle().strokeBorder(.primary.opacity(colorScheme == .light ? 0.18 : 0), lineWidth: 1))
+                        .overlay(Circle().inset(by: -ChatReaderFaces.gap / 2).stroke(lineWidth: ChatReaderFaces.gap).blendMode(.destinationOut))
                 }
             }
-            .padding(1)
+            .compositingGroup()
+        }
+
+        /// How far a face stands from the one before it: the stack fills the slot and no more.
+        private var step: CGFloat {
+            guard faces.count > 1 else { return 0 }
+            return side * (ChatReaderFaces.slotToSide - 1) / CGFloat(faces.count - 1)
         }
 
         @ViewBuilder
@@ -122,7 +136,7 @@ enum ChatReaderFaces {
                     .resizable()
                     .scaledToFill()
             } else {
-                SharedLetterAvatarView(jid: face.key, size: ChatReaderFaces.side, letterSource: face.name)
+                SharedLetterAvatarView(jid: face.key, size: side, letterSource: face.name)
             }
         }
     }

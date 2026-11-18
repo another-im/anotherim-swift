@@ -81,29 +81,51 @@ struct SettingsScreen: View {
 }
 
 private extension SettingsScreen {
+    /// Under an account's name: its server; what it is doing while it is
+    /// not there yet, and why in red when it failed. Whether it is on, the
+    /// switch says; that it is there, the mark on its picture.
+    func accountLine(_ account: SettingsAccountState) -> Text {
+        let enabled = viewModel.isEnabled(account)
+        if enabled, account.connection.isUnsettled {
+            return Text(account.connection.label(enabled: true))
+                .foregroundStyle(account.connection.isFailed ? SharedStyle.Colors.Status.red : SharedStyle.Colors.Text.sub)
+        }
+        return Text(verbatim: "@" + account.record.bareJID.domain)
+            .foregroundStyle(SharedStyle.Colors.Text.sub)
+    }
+
     var accountsSection: some View {
         SharedSection {
             ForEach(viewModel.accounts) { account in
                 SharedActionListRow(
                     iconType: .charCircle(account.record.bareJID),
-                    text: account.record.bareJID.rawValue,
+                    text: account.record.bareJID.localpart ?? account.record.bareJID.rawValue,
                     avatarLetterSource: account.nickname,
                     isTextPlaceholder: false,
+                    isIconGrey: !viewModel.isEnabled(account),
                     controlType: .switcher(isOn: enabledBinding(for: account)),
                     action: {
                         showAccount(account.record)
                     },
                     iconOverlay: {
-                        EmptyView()
+                        if let mark = account.connection.mark(enabled: viewModel.isEnabled(account)) {
+                            Circle()
+                                .fill(mark)
+                                .frame(width: 10, height: 10)
+                                .overlay {
+                                    Circle()
+                                        .stroke(SharedStyle.Colors.Background.light, lineWidth: 2)
+                                }
+                        }
                     },
                     subBlock: {
-                        Text(account.connection.label(enabled: viewModel.isEnabled(account)))
+                        accountLine(account)
                             .font(SharedStyle.Fonts.subheadline)
-                            .foregroundStyle(account.connection.tint(enabled: viewModel.isEnabled(account)))
                             .lineLimit(1)
+                            .truncationMode(.middle)
                     }
                 )
-                .disabled(viewModel.isChangingAccount)
+                .allowsHitTesting(!viewModel.isChangingAccount)
                 .paneRow(isOpen(.account(account.record.bareJID)))
             }
 
@@ -115,7 +137,7 @@ private extension SettingsScreen {
                     showAddAccount()
                 }
             )
-            .disabled(viewModel.isChangingAccount)
+            .allowsHitTesting(!viewModel.isChangingAccount)
         } header: {
             Text(String(localized: .settingsAccountsHeader))
                 .modifier(WideSectionHeader())
@@ -420,6 +442,30 @@ private extension XMPPConnectionState {
 
         case .failed:
             return String(localized: .settingsAccountsStatusFailed)
+        }
+    }
+
+    var isFailed: Bool {
+        if case .failed = self { return true }
+        return false
+    }
+
+    /// Neither there nor at rest: on its way, or failed.
+    var isUnsettled: Bool {
+        switch self {
+        case .ready, .stopped, .suspended: false
+        default: true
+        }
+    }
+
+    /// The mark on an account's picture: green there, orange on its way, red failed; none off or at rest.
+    func mark(enabled: Bool) -> Color? {
+        guard enabled else { return nil }
+        switch self {
+        case .ready: return SharedStyle.Colors.Status.green
+        case .failed: return SharedStyle.Colors.Status.red
+        case .stopped, .suspended: return nil
+        default: return SharedStyle.Colors.Status.orange
         }
     }
 

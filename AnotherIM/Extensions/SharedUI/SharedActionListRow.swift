@@ -10,6 +10,8 @@ struct SharedActionListRow<IconOverlay: View, BottomBlock: View>: View {
     let text: String
     let avatarLetterSource: String?
     let isTextPlaceholder: Bool
+    /// The picture in grey: an account that is off.
+    let isIconGrey: Bool
     let controlType: SharedActionListRowControlType
     let action: (() -> Void)?
     @ViewBuilder let iconOverlay: IconOverlay
@@ -20,6 +22,7 @@ struct SharedActionListRow<IconOverlay: View, BottomBlock: View>: View {
         text: String,
         avatarLetterSource: String? = nil,
         isTextPlaceholder: Bool,
+        isIconGrey: Bool = false,
         controlType: SharedActionListRowControlType,
         action: (() -> Void)? = nil,
         @ViewBuilder iconOverlay: () -> IconOverlay,
@@ -29,6 +32,7 @@ struct SharedActionListRow<IconOverlay: View, BottomBlock: View>: View {
         self.text = text
         self.avatarLetterSource = avatarLetterSource
         self.isTextPlaceholder = isTextPlaceholder
+        self.isIconGrey = isIconGrey
         self.controlType = controlType
         self.action = action
         self.iconOverlay = iconOverlay()
@@ -70,6 +74,8 @@ struct SharedActionListRow<IconOverlay: View, BottomBlock: View>: View {
                 iconSize: .medium,
                 letterSource: avatarLetterSource
             )
+            .grayscale(isIconGrey ? 1 : 0)
+            .opacity(isIconGrey ? 0.6 : 1)
             .overlay(alignment: .bottomTrailing) {
                 iconOverlay
             }
@@ -83,6 +89,7 @@ struct SharedActionListRow<IconOverlay: View, BottomBlock: View>: View {
                     )
                     .font(SharedStyle.Fonts.callout)
                     .lineLimit(1)
+                    .truncationMode(.middle)
 
                 subBlock
             }

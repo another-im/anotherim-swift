@@ -10,7 +10,7 @@ The apps are also governed by Apple's Licensed Application End User License Agre
 
 another.im is a messenger for XMPP, an open and federated chat standard. You can use the apps with an account on the another.im service or on any other XMPP server. Accounts, contacts and messages on another server are held by that server under its own terms and policy; these terms then cover only your use of the apps.
 
-Our Privacy Policy explains what data the apps and the service handle: https://another.im/privacy (also in PRIVACY.md).
+Our Privacy Policy explains what data the apps and the service handle: https://another.im/privacy.html (also in PRIVACY.md).
 
 ## 2. Who may use it
 

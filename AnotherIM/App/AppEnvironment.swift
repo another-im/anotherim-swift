@@ -1426,9 +1426,6 @@ extension AppEnvironment {
             logger.log("[push]", .error, "answer: unlock failed", ["error": error.localizedDescription])
             return false
         }
-        // The call ended while the store opened: nothing else will lock it.
-        await relockAfterBackgroundWake()
-        guard (try? await runtime.api.storageStatus())?.isReadable == true else { return false }
         await runtime.resumeAccounts()
         await runtime.networkChanged()
         return true

@@ -99,12 +99,15 @@ enum AppPushEncryption {
 }
 
 /// What a push says (mod_apush's summary, `"v": 2`): a message, a call,
-/// a wake with nothing to show, or a read push (the chat was read or
-/// answered on another device, so its notices are withdrawn). Never a
-/// message's text.
+/// a call over, a wake with nothing to show, or a read push (the chat was
+/// read or answered on another device, so its notices are withdrawn).
+/// Never a message's text.
 enum AppPushPayload: Equatable {
     case summary(AppPushSummary)
     case call(AppCallPush)
+    /// `kind: "callend"`: a call this device was rung for was answered or
+    /// declined on another device of the account, or the caller gave up.
+    case callEnd(AppCallEndPush)
     case wake
     /// `kind: "read"`, or a message summary with an explicit `count: 0`
     /// (anotherim-js docs/push.md, "Read elsewhere").
@@ -140,6 +143,13 @@ enum AppPushPayload: Equatable {
             }
             let media = (object["media"] as? [String] ?? []).compactMap(AppCallPush.Media.init(rawValue:))
             self = .call(AppCallPush(sender: chat, sessionID: id, media: Set(media), name: name, account: account))
+
+        case "callend":
+            guard let id = object["id"] as? String, !id.isEmpty else {
+                throw AppPushEncryptionError.invalidPayload
+            }
+            let reason = AppCallEndPush.Reason(rawValue: object["reason"] as? String ?? "") ?? .elsewhere
+            self = .callEnd(AppCallEndPush(account: account, caller: chat, sessionID: id, reason: reason))
 
         case "wake":
             self = .wake
@@ -182,6 +192,24 @@ struct AppCallPush: Equatable {
     /// The roster's name for the caller, when there is one.
     var name: String?
     var account = ""
+}
+
+/// A call push's end (mod_apush's call-end push): the call `sessionID` from
+/// `caller` is over for this device.
+struct AppCallEndPush: Equatable {
+    enum Reason: String {
+        /// Another device of the account answered or declined it (its
+        /// `<proceed/>`, `<accept/>` or `<reject/>`), or the caller's
+        /// `<finish/>` after a session elsewhere.
+        case elsewhere
+        /// The caller gave up (`<retract/>`): a missed call.
+        case retracted
+    }
+
+    let account: String
+    let caller: String
+    let sessionID: String
+    let reason: Reason
 }
 
 enum AppPushEncryptionError: Error {

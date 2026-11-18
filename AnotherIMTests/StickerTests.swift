@@ -47,6 +47,28 @@ final class StickerTests: XCTestCase {
         )
     }
 
+    /// The user, 2026-11-18: "replies with stickers do not work". A sticker
+    /// sent over a reply banner names the answered row, as words do.
+    func testSendAsAReplyNamesTheAnsweredRow() async throws {
+        let (api, transport) = try await makeAPI()
+        transport.answerRequests { _ in 1_700_000_000_000_001 }
+
+        _ = try await api.stickerSend("ann@example.org", jid: "room@muc.example.org", packID: "P1", stickerID: "s1", replyToTimestamp: 1_700_000_000_000_000)
+        XCTAssertEqual(
+            transport.last("stickers", "send")?.args,
+            ["acc": "ann@example.org", "jid": "room@muc.example.org", "pack_id": "P1", "sticker_id": "s1", "reply_to_ts": 1_700_000_000_000_000]
+        )
+    }
+
+    /// A quoted sticker says its emoji and "Sticker", in a bubble's quote
+    /// (libtacky's `reply_kind`) and in the composer's banner alike.
+    func testAQuotedStickerIsItsEmojiAndSticker() {
+        XCTAssertEqual(ChatReplyPreview.stickerQuote("😺"), "😺 Sticker")
+        XCTAssertEqual(ChatReplyPreview.stickerQuote(" 👋🏽 "), "👋🏽 Sticker")
+        XCTAssertEqual(ChatReplyPreview.stickerQuote("cat"), "Sticker")
+        XCTAssertEqual(ChatReplyPreview.stickerQuote(""), "Sticker")
+    }
+
     func testPacksAndCatalogueReadAsPacks() async throws {
         let (api, transport) = try await makeAPI()
         transport.answerRequests { _ in [Self.packJSON] }
@@ -242,6 +264,11 @@ final class StickerTests: XCTestCase {
             ["acc": "ann@example.org", "jid": "bob@example.org", "pack_id": "P1", "sticker_id": "s1"]
         )
         XCTAssertEqual(library.recentIDs, ["s1", "s2"])
+        try await library.send(item, to: "bob@example.org", replyToTimestamp: 42)
+        XCTAssertEqual(
+            transport.last("stickers", "send")?.args,
+            ["acc": "ann@example.org", "jid": "bob@example.org", "pack_id": "P1", "sticker_id": "s1", "reply_to_ts": 42]
+        )
         await waitUntil { transport.last("setting", "set") != nil }
         XCTAssertEqual(
             transport.last("setting", "set")?.args,

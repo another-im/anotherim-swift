@@ -108,6 +108,11 @@ private extension ChatReplyPreview {
         if retracted {
             return String(localized: .chatMessageDeleted)
         }
+        // A sticker: its emoji and "Sticker" (anotherim-js `stickerQuote`),
+        // in a bubble's quote and in the composer's banner alike.
+        if kind == "sticker" || previewAttachment?.isSticker == true {
+            return Self.stickerQuote(quotedBody ?? "")
+        }
         if let quotedBody {
             let trimmedBody = quotedBody.trimmingCharacters(in: .whitespacesAndNewlines)
             // An action (XEP-0245) is quoted as it is drawn, "* who rest"
@@ -168,6 +173,14 @@ extension ChatReplyPreview {
         if file.isVideoNote || file.type == "video" || file.mime.lowercased().hasPrefix("video/") { return .video }
         if file.type == "image" { return .image }
         return .file
+    }
+
+    /// A quoted sticker: "Sticker", after its emoji when that is its name
+    /// (`name`: the sticker row's body, or libtacky's `reply_body` for one).
+    static func stickerQuote(_ name: String) -> String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let word = String(localized: "Chat.message.reply.sticker", defaultValue: "Sticker")
+        return ChatMessagePreview.isOneEmoji(trimmed) ? "\(trimmed) \(word)" : word
     }
 
     /// The glyph and the words for a quoted file of `reply_kind`, nil for

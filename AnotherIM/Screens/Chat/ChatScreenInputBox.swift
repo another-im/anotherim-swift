@@ -339,7 +339,16 @@ private extension ChatScreenInputBox {
         .accessibilityLabel(String(localized: "Stickers.title", defaultValue: "Stickers"))
         .popover(isPresented: $showsStickers, arrowEdge: .bottom) {
             StickerPickerView(library: stickers.library) { item in
-                Task { @MainActor in await stickers.send(item) }
+                // The reply waiting over the field goes with the sticker,
+                // and its banner once the sticker went, as Send takes it.
+                let reply = replyingToMessage
+                Task { @MainActor in
+                    let generation = composerGeneration
+                    let sent = await stickers.send(item, reply)
+                    if sent, reply != nil, generation == composerGeneration {
+                        onCancelReplying()
+                    }
+                }
             }
             .frame(
                 minWidth: isWideWindow ? 360 : nil,
@@ -508,10 +517,11 @@ private struct TextInputActionButton: View {
 }
 
 /// What the composer's sticker button needs: the account's packs, and the
-/// send of one to the open chat.
+/// send of one to the open chat, as a reply to the row given (the banner's),
+/// answering whether it went.
 struct ComposerStickers {
     let library: StickerLibrary
-    let send: @MainActor (PackSticker) async -> Void
+    let send: @MainActor (PackSticker, TackyMessage?) async -> Bool
 }
 
 /// NOTIFY.md §4: a blocked contact's composer is replaced by a line and an Unblock button.

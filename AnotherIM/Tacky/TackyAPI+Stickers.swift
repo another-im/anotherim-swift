@@ -53,9 +53,17 @@ extension TackyAPI {
     }
 
     /// Send a sticker of a held pack to a chat or room; answers the row's
-    /// stamp. `at` (microseconds) schedules it as `message schedule` would.
+    /// stamp. `at` (microseconds) schedules it as `message schedule` would;
+    /// `replyToTimestamp` makes it a XEP-0461 reply to that row, as
+    /// `messageSend` does words (libtacky 1.2.22).
     @discardableResult
-    func stickerSend(_ acc: String, jid: String, packID: String, stickerID: String, at: Int64? = nil, silent: Bool = false) async throws -> Int64 {
-        try await backend.call(TackyWire.Stickers.send(acc: acc, jid: jid, packId: packID, stickerId: stickerID, at: at, silent: silent ? true : nil))
+    func stickerSend(
+        _ acc: String, jid: String, packID: String, stickerID: String,
+        at: Int64? = nil, replyToTimestamp: Int64? = nil, silent: Bool = false
+    ) async throws -> Int64 {
+        try await backend.call(TackyWire.Stickers.send(
+            acc: acc, jid: jid, packId: packID, stickerId: stickerID, at: at,
+            replyToTs: replyToTimestamp, silent: silent ? true : nil
+        ))
     }
 }

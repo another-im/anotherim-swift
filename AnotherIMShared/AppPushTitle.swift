@@ -36,6 +36,14 @@ enum AppPushTitle {
             : String(localized: "Push.newMessages", defaultValue: "\(count) new messages")
     }
 
+    /// A contact request's body, with the line it carried.
+    static func contactRequestBody(_ line: String) -> String {
+        let text = line.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return text.isEmpty
+            ? String(localized: "Push.contactRequest", defaultValue: "Wants to be your contact")
+            : String(localized: "Push.contactRequestSaying", defaultValue: "Wants to be your contact: \(text)")
+    }
+
     private static func localPart(_ jid: String) -> String {
         let bare = jid.split(separator: "/", maxSplits: 1).first.map(String.init) ?? jid
         return bare.split(separator: "@", maxSplits: 1).first.map(String.init) ?? bare

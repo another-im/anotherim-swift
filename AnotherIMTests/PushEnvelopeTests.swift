@@ -82,6 +82,23 @@ final class PushEnvelopeTests: XCTestCase {
         XCTAssertEqual(AppPushTitle.body(count: 3), "3 new messages")
     }
 
+    /// A contact request's push (kind subscribe): who asks and their line,
+    /// on the thread of their chat.
+    func testAContactRequestPushSaysWhoAsksAndTheirLine() throws {
+        let payload = try AppPushEncryption.decryptPayload(
+            seal(#"{"v":2,"kind":"subscribe","account":"ann@x","chat":"reed@y","name":"Reed","status":" hi,  from the meetup "}"#)
+        )
+        guard case .summary(let summary) = payload else {
+            return XCTFail("not a summary: \(payload)")
+        }
+        XCTAssertTrue(summary.isContactRequest)
+        XCTAssertEqual(summary.chat, "reed@y")
+        XCTAssertEqual(AppPushTitle.title(for: summary, isRoom: { _ in false }), "Reed")
+        XCTAssertEqual(AppPushTitle.contactRequestBody(summary.requestLine), "Wants to be your contact: hi, from the meetup")
+        XCTAssertEqual(AppPushTitle.contactRequestBody(""), "Wants to be your contact")
+        XCTAssertThrowsError(try AppPushEncryption.decryptPayload(seal(#"{"v":2,"kind":"subscribe","account":"ann@x"}"#)))
+    }
+
     func testTheRegistrationAsksMod_apushForCallsOnlyOnPushKit() {
         XCTAssertEqual(AppPushConfiguration.registrationOptions(voIP: true, encryptionPublicKey: "K")["apushCalls"], "only")
         XCTAssertNil(AppPushConfiguration.registrationOptions(voIP: false, encryptionPublicKey: "K")["apushCalls"])

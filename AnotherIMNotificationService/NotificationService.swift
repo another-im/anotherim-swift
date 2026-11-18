@@ -72,7 +72,11 @@ final class NotificationService: UNNotificationServiceExtension {
 
         let mirror = AppMuteMirror.load()
         content.title = AppPushTitle.title(for: summary, isRoom: mirror.isRoom)
-        content.body = AppPushTitle.body(count: summary.count)
+        // A contact request (kind subscribe) says so, with their line; its
+        // thread is their chat's, where the request is answered.
+        content.body = summary.isContactRequest
+            ? AppPushTitle.contactRequestBody(summary.requestLine)
+            : AppPushTitle.body(count: summary.count)
 
         // The chat is a contact's or a room's bare JID, or for a room's
         // private message `room@service/nick`, whose room the mute mirror keys.

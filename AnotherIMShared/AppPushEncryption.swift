@@ -141,6 +141,17 @@ enum AppPushPayload: Equatable {
             let media = (object["media"] as? [String] ?? []).compactMap(AppCallPush.Media.init(rawValue:))
             self = .call(AppCallPush(sender: chat, sessionID: id, media: Set(media), name: name, account: account))
 
+        case "subscribe":
+            // Someone asks to be a contact (anotherim-server
+            // feat/r14-subscribe-push): who, and the line they sent.
+            guard !chat.isEmpty else {
+                throw AppPushEncryptionError.invalidPayload
+            }
+            var summary = AppPushSummary(account: account, chat: chat, name: name, nick: nil, count: 1)
+            summary.isContactRequest = true
+            summary.requestLine = (object["status"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            self = .summary(summary)
+
         case "wake":
             self = .wake
 
@@ -167,6 +178,10 @@ struct AppPushSummary: Equatable {
     /// In a room, who wrote.
     let nick: String?
     let count: Int
+    /// `kind: "subscribe"`: a contact request, not a message.
+    var isContactRequest = false
+    /// The line the request carried, "" for none.
+    var requestLine = ""
 }
 
 /// A call push: the caller, the Jingle session it proposed, audio or video.

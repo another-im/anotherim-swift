@@ -1,6 +1,28 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Push.contactRequest" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wants to be your contact"
+          }
+        }
+      }
+    },
+    "Push.contactRequestSaying" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wants to be your contact: %@"
+          }
+        }
+      }
+    },
     "ContactInfo.sharing.theyAskSaying" : {
       "extractionState" : "manual",
       "localizations" : {

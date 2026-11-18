@@ -24,9 +24,8 @@ struct SignInRestoreScreen: View {
                 Text(String(
                     localized: "Restore.caption",
                     defaultValue: """
-                    A backup made by this application on another device (.aimbak) and the passphrase it was sealed with, \
-                    or a portable XMPP document (.xml, XEP-0227) from this or other software and a passphrase to lock \
-                    this device's storage with.
+                    An encrypted backup (.aimbak) with its passphrase, or an XMPP document (.xml, XEP-0227) with a new \
+                    passphrase for this device
                     """
                 ))
                 .font(.subheadline)
@@ -138,13 +137,13 @@ final class SignInRestoreModel: ObservableObject {
         guard !busy else { return }
         guard let file else {
             // The button is off for this, but Return in the field is not.
-            problem = String(localized: "Restore.needFile", defaultValue: "Choose the backup file first.")
+            problem = String(localized: "Restore.needFile", defaultValue: "Choose the backup file first")
             return
         }
         guard !passphrase.isEmpty else {
             problem = String(
                 localized: "Restore.needPassphrase",
-                defaultValue: "A passphrase is needed: the one the backup was sealed with, or one to lock this device with."
+                defaultValue: "Enter the backup’s passphrase, or a new one for this device"
             )
             return
         }

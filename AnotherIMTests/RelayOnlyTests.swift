@@ -45,8 +45,8 @@ final class RelayOnlyTests: XCTestCase {
 
     @MainActor
     func testTheRowSaysWhatTheSwitchWouldDo() {
-        XCTAssertEqual(PrivacySettingsScreen.relayOnlySubtitle(.none), "Your server has no relay for calls.")
-        XCTAssertEqual(PrivacySettingsScreen.relayOnlySubtitle(.some), "Calls fail on accounts whose server has no relay.")
-        XCTAssertEqual(PrivacySettingsScreen.relayOnlySubtitle(.all), "Calls and direct files go through your server.")
+        XCTAssertEqual(PrivacySettingsScreen.relayOnlySubtitle(.none), "Your server has no relay")
+        XCTAssertEqual(PrivacySettingsScreen.relayOnlySubtitle(.some), "Calls fail on accounts whose server has no relay")
+        XCTAssertEqual(PrivacySettingsScreen.relayOnlySubtitle(.all), "Uses a relay")
     }
 }

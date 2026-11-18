@@ -98,7 +98,7 @@ final class PinCodeViewModel: ObservableObject {
     private func showSplitting() {
         splittingNotice = String(
             localized: "PinCode.splitting",
-            defaultValue: "Updating your vault… Your messages get a key of their own, which only you can open."
+            defaultValue: "Updating your vault…"
         )
     }
 
@@ -107,7 +107,7 @@ final class PinCodeViewModel: ObservableObject {
         let seconds = Int(AppPinPolicy.remainingWait().rounded(.up))
         guard seconds > 0 else { return nil }
         let left = Duration.seconds(seconds).formatted(.units(allowed: [.minutes, .seconds], width: .wide))
-        return String(localized: "PinCode.wait", defaultValue: "Too many wrong PINs. Try again in \(left).")
+        return String(localized: "PinCode.wait", defaultValue: "Too many wrong PINs. Try again in \(left)")
     }
 
     private func fail(_ text: String) {

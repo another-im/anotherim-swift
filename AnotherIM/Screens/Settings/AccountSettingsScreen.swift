@@ -65,7 +65,7 @@ struct AccountSettingsScreen: View {
                 title: String(localized: .settingsAccountPasswordChange),
                 footer: String(
                     localized: "Settings.Account.password.serverFooter",
-                    defaultValue: "Changed at the server (XEP-0077) and kept here."
+                    defaultValue: "Changed at the server (XEP-0077) and kept here"
                 )
             ) { password in
                 showsServerPasswordSheet = false
@@ -84,7 +84,7 @@ struct AccountSettingsScreen: View {
                 title: String(localized: "Settings.Account.password.stored", defaultValue: "Stored password"),
                 footer: String(
                     localized: "Settings.Account.password.storedFooter",
-                    defaultValue: "Only the copy kept on this device changes; use it after the password was changed elsewhere."
+                    defaultValue: "Changes only the copy on this device. Use after changing the password elsewhere"
                 )
             ) { password in
                 showsStoredPasswordSheet = false
@@ -150,7 +150,7 @@ struct AccountSettingsScreen: View {
         } message: {
             Text(String(
                 localized: "Settings.Account.removeLocal.cacheMessage",
-                defaultValue: "This deletes its local cache: the message history, the files and the encryption keys on this device. The account stays on the server."
+                defaultValue: "This deletes its local cache: the message history, the files and the encryption keys on this device. The account stays on the server"
             ))
         }
         .alert(String(localized: .settingsAccountDeleteServerTitle), isPresented: $showsServerDeletionAlert) {
@@ -172,10 +172,6 @@ private extension AccountSettingsScreen {
     var presenceSection: some View {
         Section(String(localized: "Current status")) {
             OwnStatusRow(model: viewModel.ownStatus, isEnabled: viewModel.account?.enabled == true)
-
-            Text(.settingsAccountPresenceFooter)
-                .foregroundColor(SharedStyle.Colors.Text.sub)
-                .font(SharedStyle.Fonts.sub1)
         }
     }
 
@@ -184,7 +180,7 @@ private extension AccountSettingsScreen {
     var visibilitySection: some View {
         Section {
             Picker(
-                String(localized: "Settings.Account.visibility", defaultValue: "Who Can See My Profile"),
+                String(localized: "Settings.Account.visibility", defaultValue: "Who can see my profile"),
                 selection: Binding(
                     get: { viewModel.visibility ?? .contacts },
                     set: { level in Task { await viewModel.setVisibility(level) } }
@@ -197,7 +193,7 @@ private extension AccountSettingsScreen {
             .pickerStyle(.menu)
             .disabled(viewModel.visibility == nil || !viewModel.canEditProfile || viewModel.isWorking)
         } footer: {
-            Text(String(localized: "Settings.Account.visibility.footer", defaultValue: "Your name, photo and contact card. Contacts always see everything."))
+            Text(String(localized: "Settings.Account.visibility.footer", defaultValue: "Contacts always see everything"))
         }
     }
 
@@ -336,7 +332,7 @@ private extension AccountSettingsScreen {
         } footer: {
             Text(String(
                 localized: "Settings.Account.linkDevice.footer",
-                defaultValue: "Link a device shows a code another device scans to sign in to this account without the password."
+                defaultValue: "Shows a QR code for another device to scan"
             ))
         }
     }

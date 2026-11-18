@@ -22,7 +22,6 @@ struct SecuritySettingsScreen: View {
     var body: some View {
         Form {
             autolockSection
-            lockSection
             biometricsSection
             // The app's own accepted certificates (CERTPIN): the sign-in
             // broker's and the directory lookup's, each account's being on
@@ -76,19 +75,10 @@ private extension SecuritySettingsScreen {
             )
         } header: {
             Text(String(localized: "Security.autolock.header", defaultValue: "App lock"))
-        } footer: {
-            Text(String(
-                localized: "Security.autolock.footer.device",
-                defaultValue: """
-                Face ID, Touch ID or the passcode is asked again when you come back after this long in the background, \
-                and always after the app was closed. Lock now locks at once. \
-                A call answered from the lock screen opens only what the call needs.
-                """
-            ))
         }
     }
 
-    var lockSection: some View {
+    var biometricsSection: some View {
         Section {
             SharedListAttributedRow(
                 iconName: "lock.fill",
@@ -101,11 +91,6 @@ private extension SecuritySettingsScreen {
                     }
                 }
             )
-        }
-    }
-
-    var biometricsSection: some View {
-        Section {
             SharedListAttributedRow(
                 leadingItem: {
                     SharedSettingsItemSystemIcon(iconName: biometrySymbolName)
@@ -121,15 +106,16 @@ private extension SecuritySettingsScreen {
                 Text(biometryAvailable
                     ? String(
                         localized: "Security.biometrics.footer.device",
-                        defaultValue: "Your messages open only with you here: Face ID, Touch ID or the iPhone passcode, by a key the Secure Enclave releases only to you. There is no separate PIN. Calls can still be answered from the lock screen."
+                        defaultValue: "Opens your messages with Face ID, Touch ID or the iPhone passcode, by a Secure Enclave key"
                     )
                     : String(
                         localized: "Security.biometrics.footer.passcode",
-                        defaultValue: "Face ID or Touch ID is not set up on this device, or not allowed for this app in System Settings: the iPhone passcode opens your messages."
+                        defaultValue: "Face ID or Touch ID is not set up on this device, or not allowed for this app in System Settings: the iPhone passcode opens your messages"
                     ))
                 if let presenceNote {
                     Text(presenceNote)
                 }
+                Text(String(localized: "Security.calls.footer", defaultValue: "Calls can still be answered from the lock screen"))
             }
         }
     }
@@ -141,13 +127,13 @@ private extension SecuritySettingsScreen {
         if !env.presence.isAvailable() {
             return String(
                 localized: "Security.presence.footer.noPasscode.device",
-                defaultValue: "This iPhone has no passcode, so it cannot ask for you: your messages open with this device's key alone, without any check. Turn the passcode on, and the next unlock gives them a key only you can open."
+                defaultValue: "This iPhone has no passcode, so your messages open without any check. Turn the passcode on to protect them"
             )
         }
         if !env.presence.isHardwareBacked() {
             return String(
                 localized: "Security.presence.footer.software",
-                defaultValue: "This device has no Secure Enclave, so the key that opens your messages is not hardware-protected here (simulator)."
+                defaultValue: "This device has no Secure Enclave: the key is not hardware-protected (simulator)"
             )
         }
         return nil

@@ -86,7 +86,7 @@ struct AccountEndpointSheet: View {
                     } else {
                         Text(String(
                             localized: "Settings.Account.websocketUrl.footer",
-                            defaultValue: "Leave empty to connect over TCP. A change takes effect at the next connect."
+                            defaultValue: "Empty: connects over TCP. Applies at the next connect"
                         ))
                     }
                 }

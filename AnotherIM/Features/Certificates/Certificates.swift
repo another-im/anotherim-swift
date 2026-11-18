@@ -80,25 +80,25 @@ struct UntrustedCertificate: Equatable, Sendable, Identifiable {
     var reasonText: String {
         switch reason {
         case "self_signed":
-            return String(localized: "Certificates.reason.selfSigned", defaultValue: "The certificate is self-signed: no authority your system trusts vouches for it.")
+            return String(localized: "Certificates.reason.selfSigned", defaultValue: "The certificate is self-signed: no trusted authority vouches for it")
 
         case "unknown_issuer":
-            return String(localized: "Certificates.reason.unknownIssuer", defaultValue: "The certificate was issued by an authority your system does not trust.")
+            return String(localized: "Certificates.reason.unknownIssuer", defaultValue: "The certificate was issued by an authority your system does not trust")
 
         case "expired":
-            return String(localized: "Certificates.reason.expired", defaultValue: "The certificate has expired.")
+            return String(localized: "Certificates.reason.expired", defaultValue: "The certificate has expired")
 
         case "not_yet_valid":
-            return String(localized: "Certificates.reason.notYetValid", defaultValue: "The certificate is not valid yet.")
+            return String(localized: "Certificates.reason.notYetValid", defaultValue: "The certificate is not valid yet")
 
         case "hostname_mismatch":
-            return String(localized: "Certificates.reason.hostname", defaultValue: "The certificate is for a different server name.")
+            return String(localized: "Certificates.reason.hostname", defaultValue: "The certificate is for a different server name")
 
         case "revoked":
-            return String(localized: "Certificates.reason.revoked", defaultValue: "The certificate has been revoked.")
+            return String(localized: "Certificates.reason.revoked", defaultValue: "The certificate has been revoked")
 
         default:
-            return String(localized: "Certificates.reason.other", defaultValue: "The certificate could not be verified.")
+            return String(localized: "Certificates.reason.other", defaultValue: "The certificate could not be verified")
         }
     }
 }
@@ -123,14 +123,14 @@ struct CertificatePromptSheet: View {
                     Section {
                         VStack(alignment: .leading, spacing: 6) {
                             Label(
-                                String(localized: "Certificates.changed.title", defaultValue: "Warning: this is not the certificate you trusted for this server."),
+                                String(localized: "Certificates.changed.title", defaultValue: "Warning: this is not the certificate you trusted for this server"),
                                 systemImage: "exclamationmark.octagon.fill"
                             )
                             .font(SharedStyle.Fonts.body2)
                             .foregroundStyle(SharedStyle.Colors.Status.red)
                             Text(String(
                                 localized: "Certificates.changed.body",
-                                defaultValue: "Someone may be intercepting the connection. Do not continue unless you know the server’s certificate was replaced."
+                                defaultValue: "Someone may be intercepting the connection. Do not continue unless you know the server’s certificate was replaced"
                             ))
                             .font(SharedStyle.Fonts.body3)
                             if !certificate.previousSha256.isEmpty {
@@ -177,12 +177,12 @@ struct CertificatePromptSheet: View {
                         if certificate.exceptionEnded {
                             Text(String(
                                 localized: "Certificates.ended",
-                                defaultValue: "The seven days you chose to ignore certificate errors for this server are over."
+                                defaultValue: "The 7 days of ignoring this server’s certificate errors are over"
                             ))
                         }
                         Text(String(
                             localized: "Certificates.compare",
-                            defaultValue: "Compare the fingerprint with the one the server’s administrator gives you before you trust it."
+                            defaultValue: "Before trusting, compare the fingerprint with the server administrator’s"
                         ))
                     }
                 }
@@ -349,7 +349,7 @@ struct AccountCertificatesSection: View {
     var body: some View {
         Section {
             if model.entries.isEmpty {
-                Text(String(localized: "Certificates.none", defaultValue: "None."))
+                Text(String(localized: "Certificates.none", defaultValue: "None"))
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
             }
             ForEach(model.entries, id: \.host) { entry in
@@ -378,12 +378,12 @@ struct AccountCertificatesSection: View {
             if model.account == nil {
                 Text(String(
                     localized: "Certificates.section.footer.app",
-                    defaultValue: "Server certificates you chose to accept for sign-in and directory lookups although they could not be verified. Each account keeps its own on its Security page."
+                    defaultValue: "Certificates you accepted although they could not be verified. Each account keeps its own on its Security page"
                 ))
             } else {
                 Text(String(
                     localized: "Certificates.section.footer",
-                    defaultValue: "Server certificates you chose to accept although they could not be verified."
+                    defaultValue: "Certificates you accepted although they could not be verified"
                 ))
             }
         }
@@ -403,11 +403,6 @@ struct AccountCertificatesSection: View {
                 }
                 removing = nil
             }
-        } message: {
-            Text(String(
-                localized: "Certificates.remove.body",
-                defaultValue: "The next time the server is connected to, its certificate is checked as any other."
-            ))
         }
     }
 }

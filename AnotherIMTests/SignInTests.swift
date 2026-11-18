@@ -508,11 +508,11 @@ final class RestoreBackupTests: XCTestCase {
         }
         XCTAssertFalse(model.ready)
         await model.restore()
-        XCTAssertEqual(model.problem, "Choose the backup file first.")
+        XCTAssertEqual(model.problem, "Choose the backup file first")
         model.file = file
         XCTAssertEqual(model.problem, "", "a change clears it")
         await model.restore()
-        XCTAssertEqual(model.problem, "A passphrase is needed: the one the backup was sealed with, or one to lock this device with.")
+        XCTAssertEqual(model.problem, "Enter the backup’s passphrase, or a new one for this device")
         model.passphrase = "pw"
         XCTAssertTrue(model.ready)
         await model.restore()

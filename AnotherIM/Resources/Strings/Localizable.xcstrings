@@ -73,7 +73,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your server has no relay for calls."
+            "value" : "Your server has no relay"
           }
         }
       }
@@ -84,7 +84,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Calls fail on accounts whose server has no relay."
+            "value" : "Calls fail on accounts whose server has no relay"
           }
         }
       }
@@ -95,7 +95,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Calls and direct files go through your server."
+            "value" : "Uses a relay"
           }
         }
       }
@@ -349,7 +349,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Keep it somewhere safe: it leaves this device only through Share, and is removed from here when this sheet closes."
+            "value" : "Share it now: it’s removed from here when this sheet closes"
           }
         }
       }
@@ -360,7 +360,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "No account is in it."
+            "value" : "No accounts in it"
           }
         }
       }
@@ -382,7 +382,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "What to write"
+            "value" : "Format"
           }
         }
       }
@@ -426,7 +426,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "The two do not match yet."
+            "value" : "They don’t match yet"
           }
         }
       }
@@ -459,7 +459,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Your accounts and messages as a portable XMPP document (XEP-0227) that other XMPP software can import. It is not encrypted: anyone who gets the file can read everything in it, including your passwords unless they are left out."
+            "value" : "XEP-0227. Not encrypted: anyone with the file can read it, passwords included"
           }
         }
       }
@@ -470,7 +470,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Your accounts and messages on this device, in one encrypted file. It opens only with the passphrase set here, on this device or another; there is no way to recover it if the passphrase is lost."
+            "value" : "Opens only with this passphrase. Lose it and the backup is gone"
           }
         }
       }
@@ -1538,7 +1538,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "The key on this iPhone that opens your messages is gone (a restore onto another phone, or a reset Keychain), so they cannot be opened here. Start over to use the app again."
+            "value" : "The key to your messages is gone. Start over to use the app"
           }
         }
       }
@@ -1549,7 +1549,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "The key on this iPhone that opens your messages did not open. Without it they cannot be read here; Can’t Unlock? starts over."
+            "value" : "Couldn’t open your messages. “Can’t unlock?” starts over"
           }
         }
       }
@@ -1560,7 +1560,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Your messages open with Face ID, Touch ID or the iPhone passcode. Turn the passcode on in Settings."
+            "value" : "Turn on the iPhone passcode in Settings"
           }
         }
       }
@@ -1571,7 +1571,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Can’t Unlock?"
+            "value" : "Can’t unlock?"
           }
         }
       }
@@ -1582,7 +1582,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "If this iPhone can no longer open your messages, starting over deletes them and every account here. The accounts stay on their servers and can be signed in to again."
+            "value" : "If this iPhone can no longer open your messages, starting over deletes them and every account here. The accounts stay on their servers and can be signed in to again"
           }
         }
       }
@@ -1593,7 +1593,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Start Over?"
+            "value" : "Start over?"
           }
         }
       }
@@ -1615,7 +1615,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Your messages are encrypted on this iPhone and open with Face ID, Touch ID or your iPhone passcode. There is no separate PIN to remember."
+            "value" : "Opens with Face ID or your passcode"
           }
         }
       }
@@ -1626,7 +1626,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Protect Your Messages"
+            "value" : "Protect your messages"
           }
         }
       }
@@ -1638,17 +1638,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Unlock with Face ID"
-          }
-        }
-      }
-    },
-    "DeviceLock.unlock.message" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Your messages open with Face ID, Touch ID or your iPhone passcode."
           }
         }
       }
@@ -1670,7 +1659,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "another.im Is Locked"
+            "value" : "another.im is locked"
           }
         }
       }
@@ -1692,7 +1681,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "This iPhone’s keys no longer open the messages stored here (another build of the app may have changed them). Use “Can’t Unlock?” to start over; your accounts stay on their servers."
+            "value" : "This iPhone can no longer open your messages. “Can’t unlock?” starts over"
           }
         }
       }
@@ -1978,7 +1967,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "This device no longer has the key your PIN was bound to, so the PIN cannot open your messages here. Use “Forgot PIN?” to start over."
+            "value" : "The key for your PIN is gone. “Forgot PIN?” starts over"
           }
         }
       }
@@ -2000,7 +1989,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "A chat with someone who has not accepted you shows a contact request instead of a message box. Servers that refuse messages from strangers make this the only way anyway."
+            "value" : "Some servers refuse strangers’ messages anyway"
           }
         }
       }
@@ -2027,17 +2016,6 @@
         }
       }
     },
-    "Privacy.lastActive.subtitle" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Contacts see how long ago you last used another.im. You see theirs either way."
-          }
-        }
-      }
-    },
     "Privacy.legacyFileMetadata" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -2045,17 +2023,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Keep metadata for legacy clients"
-          }
-        }
-      }
-    },
-    "Privacy.legacyFileMetadata.subtitle" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "For devices with only the old OMEMO, file names, sizes and types are sent unencrypted, and servers may read them. Off: files arrive unnamed on those devices."
           }
         }
       }
@@ -2071,13 +2038,13 @@
         }
       }
     },
-    "Privacy.linkPreviews.subtitle" : {
-      "extractionState" : "extracted_with_value",
+    "Privacy.links.footer" : {
+      "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "On, previews are shown and a link you send gets one: this device opens its page, so the site sees your address; never in secret chats."
+            "state" : "translated",
+            "value" : "With previews on, sites you link to can see your IP address. With metadata on, servers can see file names, sizes and types"
           }
         }
       }
@@ -2121,7 +2088,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "This deletes from this device, for every account: earlier versions of edited messages; what retracted messages said, and their downloaded files; the cleared (archived) history of chats. From then on an edit overwrites the message, a retraction wipes it, and clearing a chat deletes its history. This cannot be undone. Type “Yes, I understand” to go on."
+            "value" : "This deletes from this device, for every account: earlier versions of edited messages; what retracted messages said, and their downloaded files; the cleared (archived) history of chats. From then on an edit overwrites the message, a retraction wipes it, and clearing a chat deletes its history. This cannot be undone. Type “Yes, I understand” to go on"
           }
         }
       }
@@ -2154,7 +2121,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Keeps every earlier version of a message on this device: the text before each edit, and what a retracted message said. The sender is not told. Off: only the latest version is kept."
+            "value" : "When on, edited and retracted messages are kept on this device. The sender is not told"
           }
         }
       }
@@ -2181,24 +2148,13 @@
         }
       }
     },
-    "Privacy.serverHistory.subtitle" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Your server keeps your messages so your other devices and a new sign-in can catch up. Off: they cannot catch up on messages they missed."
-          }
-        }
-      }
-    },
     "Privacy.serverHistory.subtitle.many" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Your servers keep your messages so your other devices and a new sign-in can catch up. Off: they cannot catch up on messages they missed. For every account."
+            "value" : "For every account"
           }
         }
       }
@@ -2209,7 +2165,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "A backup made by this application on another device (.aimbak) and the passphrase it was sealed with, or a portable XMPP document (.xml, XEP-0227) from this or other software and a passphrase to lock this device's storage with."
+            "value" : "An encrypted backup (.aimbak) with its passphrase, or an XMPP document (.xml, XEP-0227) with a new passphrase for this device"
           }
         }
       }
@@ -2231,7 +2187,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "A backup is restored onto a fresh install only, and this one has accounts."
+            "value" : "Backups restore only onto a fresh install, and this one has accounts"
           }
         }
       }
@@ -2264,7 +2220,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Choose the backup file first."
+            "value" : "Choose the backup file first"
           }
         }
       }
@@ -2275,7 +2231,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "A passphrase is needed: the one the backup was sealed with, or one to lock this device with."
+            "value" : "Enter the backup’s passphrase, or a new one for this device"
           }
         }
       }
@@ -3061,13 +3017,13 @@
         }
       }
     },
-    "Security.autolock.footer.device" : {
-      "extractionState" : "extracted_with_value",
+    "Security.calls.footer" : {
+      "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Face ID, Touch ID or the passcode is asked again when you come back after this long in the background, and always after the app was closed. Lock now locks at once. A call answered from the lock screen opens only what the call needs."
+            "state" : "translated",
+            "value" : "Calls can still be answered from the lock screen"
           }
         }
       }
@@ -3078,7 +3034,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Your messages open only with you here: Face ID, Touch ID or the iPhone passcode, by a key the Secure Enclave releases only to you. There is no separate PIN. Calls can still be answered from the lock screen."
+            "value" : "Opens your messages with Face ID, Touch ID or the iPhone passcode, by a Secure Enclave key"
           }
         }
       }
@@ -3089,7 +3045,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Face ID or Touch ID is not set up on this device, or not allowed for this app in System Settings: the iPhone passcode opens your messages."
+            "value" : "Face ID or Touch ID is not set up on this device, or not allowed for this app in System Settings: the iPhone passcode opens your messages"
           }
         }
       }
@@ -3100,7 +3056,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "This iPhone has no passcode, so it cannot ask for you: your messages open with this device's key alone, without any check. Turn the passcode on, and the next unlock gives them a key only you can open."
+            "value" : "This iPhone has no passcode, so your messages open without any check. Turn the passcode on to protect them"
           }
         }
       }
@@ -3364,7 +3320,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Who Can See My Profile"
+            "value" : "Who can see my profile"
           }
         }
       }
@@ -3375,7 +3331,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Name and Photo for Everyone"
+            "value" : "Name and photo for everyone"
           }
         }
       }
@@ -3386,7 +3342,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "My Contacts"
+            "value" : "My contacts"
           }
         }
       }
@@ -3397,7 +3353,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Your name, photo and contact card. Contacts always see everything."
+            "value" : "Contacts always see everything"
           }
         }
       }
@@ -3420,17 +3376,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Open another.im website"
-          }
-        }
-      }
-    },
-    "Settings.debug.footer" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Logs, push diagnostics and what each server supports, for reporting a problem."
           }
         }
       }
@@ -3463,7 +3408,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Debug Tools"
+            "value" : "Debug tools"
           }
         }
       }
@@ -5311,7 +5256,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Someone may be intercepting the connection. Do not continue unless you know the server’s certificate was replaced."
+            "value" : "Someone may be intercepting the connection. Do not continue unless you know the server’s certificate was replaced"
           }
         }
       }
@@ -5333,7 +5278,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Warning: this is not the certificate you trusted for this server."
+            "value" : "Warning: this is not the certificate you trusted for this server"
           }
         }
       }
@@ -5344,7 +5289,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Compare the fingerprint with the one the server’s administrator gives you before you trust it."
+            "value" : "Before trusting, compare the fingerprint with the server administrator’s"
           }
         }
       }
@@ -5355,7 +5300,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "The seven days you chose to ignore certificate errors for this server are over."
+            "value" : "The 7 days of ignoring this server’s certificate errors are over"
           }
         }
       }
@@ -5443,7 +5388,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "None."
+            "value" : "None"
           }
         }
       }
@@ -5454,7 +5399,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "The certificate has expired."
+            "value" : "The certificate has expired"
           }
         }
       }
@@ -5465,7 +5410,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "The certificate is for a different server name."
+            "value" : "The certificate is for a different server name"
           }
         }
       }
@@ -5476,7 +5421,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "The certificate is not valid yet."
+            "value" : "The certificate is not valid yet"
           }
         }
       }
@@ -5487,7 +5432,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "The certificate could not be verified."
+            "value" : "The certificate could not be verified"
           }
         }
       }
@@ -5498,7 +5443,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "The certificate has been revoked."
+            "value" : "The certificate has been revoked"
           }
         }
       }
@@ -5509,7 +5454,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "The certificate is self-signed: no authority your system trusts vouches for it."
+            "value" : "The certificate is self-signed: no trusted authority vouches for it"
           }
         }
       }
@@ -5520,7 +5465,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "The certificate was issued by an authority your system does not trust."
+            "value" : "The certificate was issued by an authority your system does not trust"
           }
         }
       }
@@ -5532,17 +5477,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Remove"
-          }
-        }
-      }
-    },
-    "Certificates.remove.body" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "The next time the server is connected to, its certificate is checked as any other."
           }
         }
       }
@@ -5575,7 +5509,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Server certificates you chose to accept although they could not be verified."
+            "value" : "Certificates you accepted although they could not be verified"
           }
         }
       }
@@ -5586,7 +5520,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Server certificates you chose to accept for sign-in and directory lookups although they could not be verified. Each account keeps its own on its Security page."
+            "value" : "Certificates you accepted although they could not be verified. Each account keeps its own on its Security page"
           }
         }
       }
@@ -10827,7 +10761,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "A call is on. Unlock when it has ended."
+            "value" : "A call is on. Unlock when it ends"
           }
         }
       }
@@ -10915,7 +10849,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Face ID, Touch ID or the passcode did not confirm it is you."
+            "value" : "Couldn’t confirm it’s you"
           }
         }
       }
@@ -10948,7 +10882,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Without the PIN this phone's messages and keys cannot be opened. Starting over deletes them and every account here; the accounts stay on their servers and can be signed in to again."
+            "value" : "Without the PIN this phone's messages and keys cannot be opened. Starting over deletes them and every account here; the accounts stay on their servers and can be signed in to again"
           }
         }
       }
@@ -10970,7 +10904,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Updating your vault… Your messages get a key of their own, which only you can open."
+            "value" : "Updating your vault…"
           }
         }
       }
@@ -10981,7 +10915,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Too many wrong PINs. Try again in %@."
+            "value" : "Too many wrong PINs. Try again in %@"
           }
         }
       }
@@ -11466,18 +11400,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Calls from Unknown"
-          }
-        }
-      }
-    },
-    "Privacy.incoming.footer" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Decide if people outside your contacts can reach you"
+            "value" : "Calls from strangers"
           }
         }
       }
@@ -11499,18 +11422,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Messages from Unknown"
-          }
-        }
-      }
-    },
-    "Privacy.linkPreviews.subtitle.received" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "On, the previews a sender attached are shown; a link you send gets none, so this device opens no page. Turned off and on again, yours get one too: this device opens the page, and the site sees your address."
+            "value" : "Messages from strangers"
           }
         }
       }
@@ -11521,18 +11433,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Delivery Receipts"
-          }
-        }
-      }
-    },
-    "Privacy.messaging.footer" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Control whether others receive delivery and typing status information"
+            "value" : "Delivery receipts"
           }
         }
       }
@@ -11554,7 +11455,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Typing Status"
+            "value" : "Typing status"
           }
         }
       }
@@ -14892,7 +14793,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "This device has no Secure Enclave, so the key that opens your messages is not hardware-protected here (simulator)."
+            "value" : "This device has no Secure Enclave: the key is not hardware-protected (simulator)"
           }
         }
       }
@@ -15244,7 +15145,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This requests permanent account deletion from the XMPP server. Local account data will be removed only after the server confirms deletion."
+            "value" : "This requests permanent account deletion from the XMPP server. Local account data will be removed only after the server confirms deletion"
           }
         }
       }
@@ -15299,7 +15200,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Messages stored on this device will be deleted. The server archive is not deleted."
+            "value" : "Messages stored on this device will be deleted. The server archive is not deleted"
           }
         }
       }
@@ -15332,7 +15233,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Link a device shows a code another device scans to sign in to this account without the password."
+            "value" : "Shows a QR code for another device to scan"
           }
         }
       }
@@ -15409,7 +15310,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Changed at the server (XEP-0077) and kept here."
+            "value" : "Changed at the server (XEP-0077) and kept here"
           }
         }
       }
@@ -15431,18 +15332,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Only the copy kept on this device changes; use it after the password was changed elsewhere."
-          }
-        }
-      }
-    },
-    "Settings.Account.presence.footer" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Used for your current presence when online and as the initial presence after reconnecting."
+            "value" : "Changes only the copy on this device. Use after changing the password elsewhere"
           }
         }
       }
@@ -15508,7 +15398,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "This deletes its local cache: the message history, the files and the encryption keys on this device. The account stays on the server."
+            "value" : "This deletes its local cache: the message history, the files and the encryption keys on this device. The account stays on the server"
           }
         }
       }
@@ -15585,7 +15475,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Leave empty to connect over TCP. A change takes effect at the next connect."
+            "value" : "Empty: connects over TCP. Applies at the next connect"
           }
         }
       }
@@ -15607,18 +15497,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Disable Account"
-          }
-        }
-      }
-    },
-    "Settings.Accounts.actions.alert.message" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Disabling the last active account will return you to the welcome screen."
+            "value" : "Disable account"
           }
         }
       }
@@ -15662,7 +15541,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This account is already added. Manage it in Settings."
+            "value" : "This account is already added"
           }
         }
       }
@@ -15684,7 +15563,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This account is unavailable. Enable it and wait for the connection."
+            "value" : "Enable this account and wait for it to connect"
           }
         }
       }
@@ -16135,7 +16014,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Enable this account and wait for it to connect before editing the profile."
+            "value" : "Enable this account and wait for it to connect"
           }
         }
       }

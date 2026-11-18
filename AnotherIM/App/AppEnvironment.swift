@@ -656,7 +656,7 @@ extension AppEnvironment {
                 // opens it here, so it is no miss, and "Wrong PIN" would lie.
                 return .notPresent(String(
                     localized: "PinCode.deviceKeyGone",
-                    defaultValue: "This device no longer has the key your PIN was bound to, so the PIN cannot open your messages here. Use “Forgot PIN?” to start over."
+                    defaultValue: "The key for your PIN is gone. “Forgot PIN?” starts over"
                 ))
             }
             let context = LAContext()
@@ -714,7 +714,7 @@ extension AppEnvironment {
             guard let deviceKey = try AppDeviceKey.load() else {
                 return String(
                     localized: "DeviceLock.deviceKeyGone",
-                    defaultValue: "The key on this iPhone that opens your messages is gone (a restore onto another phone, or a reset Keychain), so they cannot be opened here. Start over to use the app again."
+                    defaultValue: "The key to your messages is gone. Start over to use the app"
                 )
             }
             if let refusal = try await relockForThePerson(runtime) {
@@ -745,7 +745,7 @@ extension AppEnvironment {
             guard message.contains("storage key is incorrect") else { return message }
             return String(
                 localized: "DeviceLock.wrongKey",
-                defaultValue: "This iPhone’s keys no longer open the messages stored here (another build of the app may have changed them). Use “Can’t Unlock?” to start over; your accounts stay on their servers."
+                defaultValue: "This iPhone can no longer open your messages. “Can’t unlock?” starts over"
             )
         }
     }
@@ -788,7 +788,7 @@ extension AppEnvironment {
                 case .passcodeNotSet:
                     throw PresenceDeclined(text: String(
                         localized: "DeviceLock.presence.noPasscode",
-                        defaultValue: "Your messages open with Face ID, Touch ID or the iPhone passcode. Turn the passcode on in Settings."
+                        defaultValue: "Turn on the iPhone passcode in Settings"
                     ))
 
                 default:
@@ -798,7 +798,7 @@ extension AppEnvironment {
             logger.log("[storage]", .warn, "the person was not confirmed", ["error": error.localizedDescription])
             throw PresenceDeclined(text: String(
                 localized: "PinCode.presence.failed",
-                defaultValue: "Face ID, Touch ID or the passcode did not confirm it is you."
+                defaultValue: "Couldn’t confirm it’s you"
             ))
         }
     }
@@ -821,7 +821,7 @@ extension AppEnvironment {
             guard let key else {
                 throw PresenceDeclined(text: String(
                     localized: "DeviceLock.presence.missing",
-                    defaultValue: "The key on this iPhone that opens your messages did not open. Without it they cannot be read here; Can’t Unlock? starts over."
+                    defaultValue: "Couldn’t open your messages. “Can’t unlock?” starts over"
                 ))
             }
             return key
@@ -868,7 +868,7 @@ extension AppEnvironment {
     private func relockForThePerson(_ runtime: XMPPRuntime) async throws -> String? {
         guard try await runtime.api.storageStatus() == .unlocked else { return nil }
         if calls?.hasLiveCall == true {
-            return String(localized: "PinCode.callLive", defaultValue: "A call is on. Unlock when it has ended.")
+            return String(localized: "PinCode.callLive", defaultValue: "A call is on. Unlock when it ends")
         }
         try await runtime.api.storageLock()
         return nil
@@ -1005,7 +1005,7 @@ extension AppEnvironment {
         do {
             let runtime = try xmppRuntime()
             guard accounts.isEmpty else {
-                return String(localized: "Restore.error.hasAccounts", defaultValue: "A backup is restored onto a fresh install only, and this one has accounts.")
+                return String(localized: "Restore.error.hasAccounts", defaultValue: "Backups restore only onto a fresh install, and this one has accounts")
             }
             _ = try await runtime.api.storageInspectBackup(path: copy.path)
             // The person first, as at the setup: nothing is written if the

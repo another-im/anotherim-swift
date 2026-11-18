@@ -65,8 +65,6 @@ struct SettingsScreen: View {
                     await viewModel.setEnabled(false, for: accountPendingDisable)
                 }
             }
-        } message: {
-            Text(.settingsAccountsActionsAlertMessage)
         }
         .alert(
             String(localized: .globalError),
@@ -260,7 +258,7 @@ private extension SettingsScreen {
                 leadingItem: {
                     SharedSettingsItemSystemIcon(iconName: "ladybug")
                 },
-                title: String(localized: "Settings.debug.toggle", defaultValue: "Debug Tools"),
+                title: String(localized: "Settings.debug.toggle", defaultValue: "Debug tools"),
                 trailingItem: {
                     Toggle("", isOn: $showsDebugTools)
                         .labelsHidden()
@@ -283,11 +281,6 @@ private extension SettingsScreen {
         } header: {
             Text(String(localized: "Settings.debug.header", defaultValue: "Debug"))
                 .modifier(WideSectionHeader())
-        } footer: {
-            Text(String(
-                localized: "Settings.debug.footer",
-                defaultValue: "Logs, push diagnostics and what each server supports, for reporting a problem."
-            ))
         }
     }
 

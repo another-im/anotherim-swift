@@ -9,7 +9,9 @@ import SwiftUI
 /// their way. Once the server has it, the peer's own word (`remote_status`:
 /// a receipt, `delivered`, or a displayed marker, `read`) outranks it, being
 /// the later fact. A room's rows are read too: libtacky marks ours `read`
-/// by the first displayed marker that covers them (HANDBOOK `<Readers>`).
+/// by the first displayed marker that covers them (HANDBOOK `<Readers>`),
+/// so a room's message of ours shows one check sent and the pair once any
+/// occupant read it, Telegram's way (the user, 2026-11-18).
 enum MessageDelivery: Equatable, Sendable {
     case sending
     case sent
@@ -69,8 +71,10 @@ enum MessageDelivery: Equatable, Sendable {
 /// The delivery tick, as anotherim-js draws it: a clock while it goes, one
 /// check for sent, the pair for delivered and for read, a red mark for a
 /// send that failed. In a bubble every check is the meta line's own colour,
-/// as the time is: how far the other side read is the one eye's to say
-/// (`ChatReadEye`), never a shade (message-row.ts `.tick`). In the chat list
+/// as the time is: how far a 1:1 peer read is the one eye's to say
+/// (`ChatReadEye`), never a shade (message-row.ts `.tick`); a room's read
+/// pair says who in its words ("Read by 3 people") and its row's menu
+/// (room-views.ts `readTickLabel`). In the chat list
 /// read is the pair in the accent (chat-list.ts `.tick--read`, the user,
 /// 2026-10-25: "read = two colored marks (0.7.0 behaviour)").
 ///
@@ -82,15 +86,24 @@ struct SharedMessageDeliveryIndicator: View {
     let color: Color
     /// Read's colour: the accent in the chat list, `color` in a bubble.
     let readColor: Color
+    /// A room's readers of the row, for the read pair's words.
+    let readBy: ChatReadBy
 
     init(
         delivery: MessageDelivery,
         color: Color = SharedStyle.Colors.Text.sub,
-        readColor: Color? = nil
+        readColor: Color? = nil,
+        readBy: ChatReadBy = .none
     ) {
         self.delivery = delivery
         self.color = color
         self.readColor = readColor ?? color
+        self.readBy = readBy
+    }
+
+    /// "Read by 3 people" for a room's pair whose readers are known, else the state's own words.
+    var spokenLabel: String {
+        delivery == .read && !readBy.isEmpty ? readBy.title : delivery.accessibilityLabel
     }
 
     var body: some View {
@@ -100,7 +113,7 @@ struct SharedMessageDeliveryIndicator: View {
         }
         .font(SharedStyle.Fonts.sub1)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(delivery.accessibilityLabel)
+        .accessibilityLabel(spokenLabel)
     }
 
     @ViewBuilder private var glyph: some View {
@@ -136,61 +149,21 @@ struct SharedMessageDeliveryIndicator: View {
     }
 }
 
-/// "Read up to here": the one eye in the chat, on the newest of our
-/// messages the other side has read, right before the lock, drawn as the
-/// meta line's other glyphs are, the pin and the lock (message-row.ts
-/// `#readEye`; the user, 2026-10-25: "should be only ONE eye - in the last
-/// read message"; 2026-11-11: "two ticks plus the eye, in same style as
-/// other glyphs in chat bubble"). Which row has it is `ChatRowMarks`' to say.
-///
-/// In a room, how many read it follows the eye in the meta line's own
-/// figures (2026-10-29: "just (eye) 10"), and the two are a control: who
-/// read it shows on hovering a pointer (the system's tooltip, a Mac's or an
-/// iPad's) and in the menu a click or a tap opens. A 1:1 chat's one reader
-/// has no name to show: the eye stays alone.
+/// "Read up to here": a 1:1 chat's one eye, on the newest of our messages
+/// the peer has read, right before the lock, drawn as the meta line's
+/// other glyphs are, the pin and the lock (message-row.ts `#readEye`; the
+/// user, 2026-10-25: "should be only ONE eye - in the last read message";
+/// 2026-11-11: "two ticks plus the eye, in same style as other glyphs in
+/// chat bubble"). Which row has it is `ChatRowMarks`' to say. A room has
+/// none: its read pairs and their menus say who (2026-11-18: "Let it work
+/// like Telegram").
 struct ChatReadEye: View {
     let color: Color
-    var readBy: ChatReadBy = .none
 
     var body: some View {
-        if readBy.names.isEmpty {
-            glyph
-                .accessibilityLabel(String(localized: "Chat.message.readHere", defaultValue: "Read up to here"))
-        } else {
-            Menu {
-                Section(readBy.title) {
-                    ForEach(Array(readBy.names.enumerated()), id: \.offset) { _, name in
-                        Text(name)
-                    }
-                }
-            } label: {
-                counted
-            }
-            .menuStyle(.button)
-            .buttonStyle(.plain)
-            .help("\(readBy.title)\n\(readBy.names.joined(separator: ", "))")
-            .accessibilityLabel(readBy.title)
-            .accessibilityHint(readBy.names.joined(separator: ", "))
-        }
-    }
-
-    /// The eye and how many read it, the menu's label.
-    var counted: some View {
-        HStack(spacing: 2) {
-            glyph
-            Text(readBy.count.formatted())
-                .font(SharedStyle.Fonts.sub1)
-                .monospacedDigit()
-                .foregroundStyle(color)
-                // Never "…" for a count: the meta line gives it its room.
-                .fixedSize()
-        }
-        .contentShape(Rectangle())
-    }
-
-    private var glyph: some View {
         Image(systemName: "eye.fill")
             .font(SharedStyle.Fonts.sub1)
             .foregroundStyle(color)
+            .accessibilityLabel(String(localized: "Chat.message.readHere", defaultValue: "Read up to here"))
     }
 }

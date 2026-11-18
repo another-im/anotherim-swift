@@ -1,23 +1,35 @@
 import Foundation
 
-/// How many read the row the eye is on, and who, by name, newest read
-/// first (anotherim-js chat-view.ts `#readBy`): the count after the eye,
-/// the names in its menu. Empty draws the eye alone: a 1:1 chat, whose one
-/// reader is the row's own `remote_status`, or a room whose readers are
-/// not read yet.
+/// Who in a room read one row of ours, newest read first (anotherim-js
+/// views/room-views.ts `roomReadersOf`): the "Read by N" of its read pair,
+/// and its menu's "N views" line with a few of their faces. Empty in a
+/// 1:1 chat, whose one reader is the row's own `remote_status`, on a row
+/// of someone else's, and in a room whose readers are not read yet.
 struct ChatReadBy: Equatable, Sendable {
-    let names: [String]
+    let readers: [ChatRoomReader]
 
-    static let none = ChatReadBy(names: [])
+    static let none = ChatReadBy(readers: [])
 
-    var count: Int { names.count }
+    /// The faces the views line shows at most, overlapping (room-views.ts `VIEW_FACES`).
+    static let faceLimit = 3
+
+    var count: Int { readers.count }
+    var isEmpty: Bool { readers.isEmpty }
+    var names: [String] { readers.map(\.name) }
+    /// The few readers whose faces the views line shows.
+    var faces: [ChatRoomReader] { Array(readers.prefix(Self.faceLimit)) }
     /// "Read by 10 people".
     var title: String {
         String(localized: "Chat.message.readBy", defaultValue: "Read by \(count) people")
     }
+
+    /// "10 views", the menu's line (the user, 2026-11-18: "Let it work like Telegram").
+    var views: String {
+        String(localized: "Chat.message.views", defaultValue: "\(count) views")
+    }
 }
 
-/// One reader of a room as the eye shows them: their name worked out once,
+/// One reader of a room as the rows show them: their name worked out once,
 /// when they came, so marking the rows walks no room state.
 struct ChatRoomReader: Equatable, Sendable {
     /// libtacky's key, stable across nick changes (`MessageReader.reader`).
@@ -25,12 +37,16 @@ struct ChatRoomReader: Equatable, Sendable {
     let name: String
     /// The stamp of the newest message they read: every one at or before it is read.
     let timestamp: Int64
+    /// The nick they marked under; `""` where libtacky knows none.
+    var nick = ""
+    /// Their real JID where the room shows it; `""` else.
+    var realJid = ""
 }
 
-/// Who read the open room (anotherim-js state/readers.ts; the user,
-/// 2026-10-29: "(eye) 1 which means "1 person read it". in public chats we
-/// can have "10 persons read it". just (eye) 10"). libtacky keeps each
-/// occupant's newest XEP-0333 displayed marker as their read point
+/// Who read the open room (anotherim-js state/readers.ts): each read row
+/// of ours carries the pair, and its menu says how many and who
+/// (room-views.ts; the user, 2026-11-18: "Let it work like Telegram").
+/// libtacky keeps each occupant's newest XEP-0333 displayed marker as their read point
 /// (`message readers`) and tells each move as `message <Readers>`; a reader
 /// of a later message read every one before it. The list is read once as
 /// the room opens and kept current by the event: no row asks for its own.
@@ -226,7 +242,7 @@ final class ChatReadersModel: ObservableObject {
     /// is at or past it (state/readers.ts `readersOf`).
     nonisolated static func readBy(_ list: [ChatRoomReader]?, timestamp: Int64) -> ChatReadBy {
         guard let list, timestamp > 0 else { return .none }
-        return ChatReadBy(names: list.filter { $0.timestamp >= timestamp }.map(\.name))
+        return ChatReadBy(readers: list.filter { $0.timestamp >= timestamp })
     }
 
     /// The nick, else the real JID, else libtacky's key (chat-view.ts `#readBy`).
@@ -243,6 +259,6 @@ final class ChatReadersModel: ObservableObject {
     }
 
     private func resolve(_ reader: TackyTypes.MessageReader) -> ChatRoomReader {
-        ChatRoomReader(reader: reader.reader, name: name(reader), timestamp: reader.timestamp)
+        ChatRoomReader(reader: reader.reader, name: name(reader), timestamp: reader.timestamp, nick: reader.nick, realJid: reader.realJid)
     }
 }

@@ -267,6 +267,29 @@
         }
       }
     },
+    "Chat.message.views" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld view"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld views"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "Chat.forward.count" : {
       "extractionState" : "manual",
       "localizations" : {

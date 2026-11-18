@@ -139,7 +139,8 @@ enum ChatRowSelection: Equatable, Sendable {
     case picked
 }
 
-/// The pin glyph, the check circle and the read eye, written into the rows' configs so a
+/// The pin glyph, the check circle, the 1:1 chat's read eye and a room's
+/// readers of each row of ours, written into the rows' configs so a
 /// change reconfigures and measures again exactly the rows it touches: a
 /// row is configured once (ScrollEngine), and the circle narrows the room
 /// the bubble has, which may wrap its words again.
@@ -148,9 +149,12 @@ enum ChatRowSelection: Equatable, Sendable {
 /// the rows nor the marks (a keystroke, a presence tick) then hands the
 /// engine the very array it drew (ScrollEngine `sameStorage`), where a
 /// fresh one cost a row-by-row diff of the whole window. Marked again only
-/// when the rows, the pinned keys, the picked keys or the eye's
-/// readers change.
+/// when the rows, the pinned keys, the picked keys or the room's readers
+/// change.
 struct ChatRowMarks {
+    /// A room: no eye, and its read rows of ours carry who read them
+    /// (room-views.ts; the user, 2026-11-18: "Let it work like Telegram").
+    let isRoom: Bool
     /// The rows as the list draws them.
     private(set) var rows: [ChatScreenItem] = []
     /// The window's pinned rows by their keys, for the pinned bar's words.
@@ -169,10 +173,10 @@ struct ChatRowMarks {
     private var counting = true
     /// A room's readers (ChatReaders.swift); `nil` in a 1:1 chat or until read.
     private var readers: [ChatRoomReader]?
-    /// The eye's row and who read it, as last marked: a reader's move that
-    /// changes neither marks no row again.
-    private var readHere: Int64?
-    private var readBy = ChatReadBy.none
+
+    init(isRoom: Bool = false) {
+        self.isRoom = isRoom
+    }
 
     mutating func set(items: [ChatScreenItem]) {
         self.items = items
@@ -206,14 +210,16 @@ struct ChatRowMarks {
     mutating func set(readers: [ChatRoomReader]?) {
         guard readers != self.readers else { return }
         self.readers = readers
-        guard ChatReadersModel.readBy(readers, timestamp: readHere ?? 0) != readBy else { return }
+        // Only a row whose readers changed is configured again (`apply`).
+        guard isRoom else { return }
         mark()
     }
 
     private mutating func mark() {
-        readHere = atTail && counting ? Self.newestRead(in: items) : nil
-        readBy = ChatReadersModel.readBy(readers, timestamp: readHere ?? 0)
-        rows = Self.apply(to: items, pinned: pinned, picked: picked, readHere: readHere, readBy: readBy)
+        // A room has no eye: its rows of ours say who read each (`roomReadBy`).
+        let readHere = !isRoom && atTail && counting ? Self.newestRead(in: items) : nil
+        let roomReaders = isRoom && counting ? readers : nil
+        rows = Self.apply(to: items, pinned: pinned, picked: picked, readHere: readHere, roomReaders: roomReaders)
         pinnedRows = Self.pinnedRows(in: items, pinned: pinned)
     }
 
@@ -222,9 +228,9 @@ struct ChatRowMarks {
         pinned: Set<TackyMessageKey>,
         picked: Set<TackyMessageKey>?,
         readHere: Int64? = nil,
-        readBy: ChatReadBy = .none
+        roomReaders: [ChatRoomReader]? = nil
     ) -> [ChatScreenItem] {
-        guard !pinned.isEmpty || picked != nil || readHere != nil else { return items }
+        guard !pinned.isEmpty || picked != nil || readHere != nil || roomReaders != nil else { return items }
         return items.map { item in
             guard case .message(let container) = item else { return item }
             let message = container.message
@@ -232,7 +238,7 @@ struct ChatRowMarks {
             var config = container.config
             config.isPinned = key.map(pinned.contains) ?? false
             config.isReadHere = message.timestamp == readHere
-            config.readBy = config.isReadHere ? readBy : .none
+            config.readBy = roomReaders.map { roomReadBy(message, readers: $0) } ?? .none
             if let picked {
                 if !ChatSelectionModel.isSelectable(message) {
                     config.selection = .unavailable
@@ -243,6 +249,15 @@ struct ChatRowMarks {
             guard config != container.config else { return item }
             return .message(ChatMessageContainerItem(message: message, config: config))
         }
+    }
+
+    /// Who in a room read `message` (room-views.ts `roomReadersOf`): every
+    /// reader whose read point is at or past it, for a message of ours the
+    /// server took -- not one still going or failed, withdrawn, or a call's
+    /// record.
+    static func roomReadBy(_ message: TackyMessage, readers: [ChatRoomReader]) -> ChatReadBy {
+        guard let delivery = MessageDelivery.of(message), delivery != .sending, delivery != .failed else { return .none }
+        return ChatReadersModel.readBy(readers, timestamp: message.timestamp)
     }
 
     /// The stamp of the newest of our own messages the other side has read,

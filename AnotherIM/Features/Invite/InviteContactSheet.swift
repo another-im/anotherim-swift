@@ -58,7 +58,7 @@ struct InviteContactSheet: View {
     // MARK: The code
 
     private var codeSection: some View {
-        Section {
+        SharedSection {
             VStack(spacing: SharedStyle.Spacing.default) {
                 qrCode
                 if !model.uri.isEmpty {
@@ -139,7 +139,7 @@ struct InviteContactSheet: View {
     // MARK: Accepting one
 
     private var acceptSection: some View {
-        Section {
+        SharedSection {
             HStack {
                 TextField(text: $model.pasted, prompt: Text(verbatim: "xmpp:…?roster;preauth=…")) {
                     Text(String(localized: "Invite.received", defaultValue: "Received an invitation?"))

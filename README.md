@@ -169,6 +169,9 @@ Do not write `.font(.body)` or `.font(.system(size:))` for text: neither follows
 text size there. Settings › Interface › Text Size moves the system's Dynamic Type size for the app, and multiplies
 the Mac's sizes (`TextScale`).
 
+A form's section with a title or a note is a `SharedSection`, not a `Section`: it draws the title in small
+capitals (`Fonts.sectionTitle`) and the note as a footnote (`Fonts.sectionNote`).
+
 ## The store and the PIN
 
 The backend's store is in two tiers (libtacky 1.0.4, `storage split`):

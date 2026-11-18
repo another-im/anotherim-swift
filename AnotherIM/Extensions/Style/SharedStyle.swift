@@ -211,6 +211,10 @@ enum SharedStyle {
         static var screenTitle: Font { headline }
         /// A wide button's words.
         static var button: Font { title3.weight(.semibold) }
+        /// A section's title over its rows, in small capitals.
+        static var sectionTitle: Font { caption.weight(.semibold) }
+        /// A section's note under its rows.
+        static var sectionNote: Font { footnote }
         /// A glyph in a bar or a row.
         static var glyph: Font { title3 }
 

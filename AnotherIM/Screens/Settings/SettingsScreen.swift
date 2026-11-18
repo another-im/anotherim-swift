@@ -82,7 +82,7 @@ struct SettingsScreen: View {
 
 private extension SettingsScreen {
     var accountsSection: some View {
-        Section {
+        SharedSection {
             ForEach(viewModel.accounts) { account in
                 SharedActionListRow(
                     iconType: .charCircle(account.record.bareJID),
@@ -124,7 +124,7 @@ private extension SettingsScreen {
 
     var globalSettingsSections: some View {
         Group {
-            Section {
+            SharedSection {
                 SharedListAttributedRow(
                     iconName: "lock",
                     title: String(localized: .settingsGeneralPrivacy),
@@ -166,7 +166,7 @@ private extension SettingsScreen {
                     .modifier(WideSectionHeader())
             }
 
-            Section {
+            SharedSection {
                 SharedListAttributedRow(
                     iconName: "paintpalette",
                     title: String(localized: .settingsPreferencesInterface),
@@ -194,7 +194,7 @@ private extension SettingsScreen {
                     .modifier(WideSectionHeader())
             }
 
-            Section(
+            SharedSection(
                 header: Text(.settingsAboutHeader)
                     .modifier(WideSectionHeader()),
                 footer: VStack(spacing: SharedStyle.Spacing.default) {
@@ -253,7 +253,7 @@ private extension SettingsScreen {
     /// debug info into one category ... it may be enabled or disabled"): a
     /// switch, off by default and kept, and while it is on the Debug page.
     var debugSection: some View {
-        Section {
+        SharedSection {
             SharedListAttributedRow(
                 leadingItem: {
                     SharedSettingsItemSystemIcon(iconName: "ladybug")

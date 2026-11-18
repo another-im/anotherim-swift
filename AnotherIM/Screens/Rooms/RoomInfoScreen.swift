@@ -320,7 +320,7 @@ private extension RoomInfoScreen {
     var youSection: some View {
         let me = room.state.me
         if !me.nick.isEmpty {
-            Section {
+            SharedSection {
                 Button(action: editNick) {
                     HStack(spacing: SharedStyle.Spacing.default) {
                         if let row = ownRow {
@@ -361,7 +361,7 @@ private extension RoomInfoScreen {
     /// The first few members, as the members page draws them, and the way to all of them.
     var membersSection: some View {
         let rows = room.memberRows
-        return Section {
+        return SharedSection {
             ForEach(rows.prefix(5)) { row in
                 Button {
                     router.showMemberCard(row, room: room, in: modal, onMention: onMention)
@@ -425,7 +425,7 @@ private extension RoomInfoScreen {
 
     /// The owner's settings (muc-details.ts `#settingsRow`), the ban list and the followers.
     var managementSection: some View {
-        Section {
+        SharedSection {
             if room.abilities.canConfigure {
                 InfoLinkRow(
                     systemImage: "gearshape",
@@ -450,7 +450,7 @@ private extension RoomInfoScreen {
     }
 
     var dangerSection: some View {
-        Section {
+        SharedSection {
             InfoLinkRow.destructive(String(localized: "Rooms.leave", defaultValue: "Leave group"), systemImage: "rectangle.portrait.and.arrow.right") {
                 showsLeave = true
             }

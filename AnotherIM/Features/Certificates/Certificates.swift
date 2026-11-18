@@ -150,7 +150,7 @@ struct CertificatePromptSheet: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
-                Section {
+                SharedSection {
                     row(String(localized: "Certificates.server", defaultValue: "Server"), certificate.host)
                     if !certificate.subject.isEmpty {
                         row(String(localized: "Certificates.subject", defaultValue: "Issued to"), certificate.subject)
@@ -347,7 +347,7 @@ struct AccountCertificatesSection: View {
     }
 
     var body: some View {
-        Section {
+        SharedSection {
             if model.entries.isEmpty {
                 Text(String(localized: "Certificates.none", defaultValue: "None"))
                     .foregroundStyle(SharedStyle.Colors.Text.sub)

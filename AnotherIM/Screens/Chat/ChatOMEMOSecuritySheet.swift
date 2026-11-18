@@ -151,7 +151,7 @@ struct OMEMOKeysScreen: View {
     }
 
     private var keysSection: some View {
-        Section {
+        SharedSection {
             SharedOMEMOTrustList(model: model) { message in
                 router.showStatusToast(.warning(title: message))
             }
@@ -179,7 +179,7 @@ struct OMEMOKeysScreen: View {
     @ViewBuilder private var ownSection: some View {
         let waiting = own.devices.filter { $0.active && $0.trust == .undecided }
         if !waiting.isEmpty {
-            Section(String(localized: "Omemo.keys.yourDevices", defaultValue: "Your devices")) {
+            SharedSection(String(localized: "Omemo.keys.yourDevices", defaultValue: "Your devices")) {
                 ForEach(waiting) { device in
                     SharedOMEMOKeyRow(
                         device: device,

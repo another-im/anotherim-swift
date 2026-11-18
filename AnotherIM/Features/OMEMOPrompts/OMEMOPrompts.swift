@@ -210,7 +210,7 @@ struct OMEMOPromptSheet: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
-                Section {
+                SharedSection {
                     if env.accounts.count > 1 {
                         row(String(localized: "OmemoPrompt.account", defaultValue: "Account"), prompt.account.rawValue)
                     }

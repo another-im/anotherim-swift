@@ -122,7 +122,7 @@ struct ContactsListScreen: View {
         LazyVStack(spacing: 0) {
             ForEach(viewModel.visibleOwners, id: \.self) { owner in
                 if viewModel.visibleOwners.count > 1 {
-                    SectionTitle(text: owner.rawValue)
+                    SharedSectionTitle(text: owner.rawValue)
                 }
 
                 // One ForEach: a lazy stack keys its rows by ID across

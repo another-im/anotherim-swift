@@ -30,7 +30,7 @@ struct InterfaceSettingsScreen: View {
 
             textSizeSection
 
-            Section {
+            SharedSection {
                 settingsToggleRow(
                     icon: "character.cursor.ibeam",
                     title: String(localized: .preferencesInterfaceAutofocusHeader),
@@ -66,7 +66,7 @@ private extension InterfaceSettingsScreen {
     /// every screen following as it moves (Telegram for macOS's "Font
     /// size", kept to steps).
     var textSizeSection: some View {
-        Section {
+        SharedSection {
             SharedListAttributedRow(
                 leadingItem: {
                     SharedSettingsItemSystemIcon(iconName: "textformat.size")

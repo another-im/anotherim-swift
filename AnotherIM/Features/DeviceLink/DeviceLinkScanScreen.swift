@@ -36,7 +36,7 @@ struct DeviceLinkScanScreen: View {
                     .padding(.vertical, 4)
             }
 
-            Section {
+            SharedSection {
                 HStack {
                     TextField(text: $pasted, prompt: Text(verbatim: "xmpp:…")) {
                         Text(String(localized: "SignIn.qr.paste", defaultValue: "Or paste the link"))

@@ -22,7 +22,7 @@ struct SignInProviderScreen: View {
 
     var body: some View {
         Form {
-            Section {
+            SharedSection {
                 Button {
                     model.otherServer = false
                     focus = nil
@@ -83,7 +83,7 @@ struct SignInProviderScreen: View {
                 }
             }
 
-            Section {
+            SharedSection {
                 DisclosureGroup(String(localized: "SignIn.provider.advanced", defaultValue: "Advanced settings"), isExpanded: $model.showsAdvanced) {
                     TextField(String(localized: "SignIn.provider.host", defaultValue: "Host"), text: $model.serverHost)
                         .textContentType(.URL)

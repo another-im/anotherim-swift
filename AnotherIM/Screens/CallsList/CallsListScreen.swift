@@ -59,7 +59,7 @@ private extension CallsListScreen {
     var callsList: some View {
         List {
             ForEach(daySections) { section in
-                SectionTitle(text: sectionTitle(for: section.day))
+                SharedSectionTitle(text: sectionTitle(for: section.day))
                     .accessibilityAddTraits(.isHeader)
 
                 ForEach(section.items) { item in

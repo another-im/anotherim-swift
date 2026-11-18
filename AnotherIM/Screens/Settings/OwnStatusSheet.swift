@@ -260,7 +260,7 @@ struct OwnStatusSheet: View {
     }
 
     private var statusSection: some View {
-        Section {
+        SharedSection {
             HStack(spacing: SharedStyle.Spacing.default) {
                 Button {
                     emoji = ""

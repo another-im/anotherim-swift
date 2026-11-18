@@ -64,7 +64,7 @@ struct DebugSettingsScreen: View {
 private extension DebugSettingsScreen {
     /// One row per account: what its server answered to service discovery.
     var serversSection: some View {
-        Section(String(localized: .settingsAccountCapabilitiesHeader)) {
+        SharedSection(String(localized: .settingsAccountCapabilitiesHeader)) {
             ForEach(accounts, id: \.bareJID) { account in
                 SharedListAttributedRow(
                     iconName: "server.rack",
@@ -81,7 +81,7 @@ private extension DebugSettingsScreen {
     }
 
     var logsSection: some View {
-        Section(String(localized: .settingsDiagnosticsHeader)) {
+        SharedSection(String(localized: .settingsDiagnosticsHeader)) {
             SharedListAttributedRow(
                 iconName: "square.and.arrow.up",
                 title: String(localized: .settingsDiagnosticsShareLogs),
@@ -109,7 +109,7 @@ private extension DebugSettingsScreen {
 
     #if DEBUG
         var pushDiagnosticsSection: some View {
-            Section("Push diagnostics") {
+            SharedSection("Push diagnostics") {
                 if let pushDiagnostics {
                     pushDiagnosticRow("APNs environment (project)", pushDiagnostics.apsEnvironment)
                     pushDiagnosticRow("Notification authorization", pushDiagnostics.authorization)

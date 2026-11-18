@@ -72,7 +72,7 @@ struct ScheduledMessagesScreen: View {
             let now = Date()
             List {
                 ForEach(ScheduleRules.days(of: schedule.messages), id: \.first?.id) { day in
-                    Section {
+                    SharedSection {
                         ForEach(day) { message in
                             row(message, now: now)
                         }

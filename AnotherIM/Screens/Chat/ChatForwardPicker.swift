@@ -196,7 +196,7 @@ struct ChatForwardPicker: View {
     @ViewBuilder
     private func section(_ title: String, _ rows: [ForwardTarget]) -> some View {
         if !rows.isEmpty {
-            Section {
+            SharedSection {
                 ForEach(rows) { row in
                     ForwardTargetRow(
                         target: row,

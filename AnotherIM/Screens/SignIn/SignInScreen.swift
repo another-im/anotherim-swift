@@ -132,7 +132,7 @@ private extension SignInScreen {
         }
         let others = model.otherWays
         if !others.isEmpty {
-            Section {
+            SharedSection {
                 ForEach(others, id: \.self) { way in
                     wayRow(way)
                 }
@@ -203,7 +203,7 @@ private extension SignInScreen {
     }
 
     var addressSection: some View {
-        Section {
+        SharedSection {
             HStack(spacing: 0) {
                 addressField
                 if let suffix = addressSuffix {
@@ -277,7 +277,7 @@ private extension SignInScreen {
 
     /// Sign in with the password, or Continue on the provider's page.
     var goSection: some View {
-        Section {
+        SharedSection {
             goButton
                 .controlSize(.large)
         } footer: {

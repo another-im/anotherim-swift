@@ -24,7 +24,7 @@ struct OMEMOVerifyKeysScreen: View {
 
     var body: some View {
         Form {
-            Section {
+            SharedSection {
                 ownCode
             } header: {
                 Text(String(localized: "Omemo.verify.show", defaultValue: "Show this to them"))
@@ -32,7 +32,7 @@ struct OMEMOVerifyKeysScreen: View {
                 Text(String(localized: "Omemo.verify.showNote", defaultValue: "Scanning it on their device marks this device trusted there."))
             }
 
-            Section {
+            SharedSection {
                 scanner
                     .frame(maxWidth: .infinity)
                     .frame(height: 260)

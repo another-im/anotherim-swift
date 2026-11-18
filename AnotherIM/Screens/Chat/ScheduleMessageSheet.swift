@@ -37,7 +37,7 @@ struct ScheduleMessageSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section {
+                SharedSection {
                     presetRow(String(localized: "Chat.schedule.inOneHour", defaultValue: "In 1 hour"), \.inOneHour)
                     presetRow(String(localized: "Chat.schedule.inEightHours", defaultValue: "In 8 hours"), \.inEightHours)
                     presetRow(String(localized: "Chat.schedule.tomorrowMorning", defaultValue: "Tomorrow at 9:00"), \.tomorrowMorning)

@@ -113,7 +113,7 @@ struct RoomMemberCard: View {
     /// Report…, or, where the room hides their address, why it is not offered.
     private func reportSection(_ report: ReportRequest) -> some View {
         let hidden = if case .hiddenAddress = report { true } else { false }
-        return Section {
+        return SharedSection {
             InfoLinkRow.destructive(String(localized: "Report.action", defaultValue: "Report…"), systemImage: "exclamationmark.bubble") {
                 reportRequest = report
             }

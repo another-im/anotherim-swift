@@ -22,7 +22,7 @@ struct AttachmentsSettingsScreen: View {
 
 private extension AttachmentsSettingsScreen {
     var mediaSection: some View {
-        Section(.preferencesAttachmentsMediaHeader) {
+        SharedSection(.preferencesAttachmentsMediaHeader) {
             settingsToggleRow(
                 icon: "square.and.arrow.down.on.square",
                 title: String(localized: .preferencesAttachmentsMediaAutodownload),
@@ -38,7 +38,7 @@ private extension AttachmentsSettingsScreen {
     }
 
     var limitsSection: some View {
-        Section(.preferencesAttachmentsLimitsHeader) {
+        SharedSection(.preferencesAttachmentsLimitsHeader) {
             limitRow(
                 icon: "wifi",
                 title: String(localized: .preferencesAttachmentsLimitsWifi),

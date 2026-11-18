@@ -1,6 +1,6 @@
 import SwiftUI
 
-struct SectionTitle: View {
+struct SharedSectionTitle: View {
     let text: String
 
     var body: some View {

@@ -133,7 +133,7 @@ struct RoomEditScreen: View {
                 ForEach(RoomConfigLayout.Group.allCases, id: \.self) { group in
                     let rows = layout.common.filter { $0.spec.group == group }
                     if !rows.isEmpty {
-                        Section {
+                        SharedSection {
                             ForEach(rows) { row(for: $0, in: form) }
                         } header: {
                             Text(title(of: group))

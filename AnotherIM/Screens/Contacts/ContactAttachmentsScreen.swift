@@ -91,7 +91,7 @@ private extension ContactAttachmentsScreen {
             } else {
                 LazyVStack(alignment: .leading, spacing: SharedStyle.Spacing.default, pinnedViews: [.sectionHeaders]) {
                     ForEach(viewModel.sections) { section in
-                        Section {
+                        SharedSection {
                             LazyVGrid(columns: mediaColumns, spacing: 1) {
                                 ForEach(section.items) { item in
                                     if let attachment = item.attachment {
@@ -125,7 +125,7 @@ private extension ContactAttachmentsScreen {
             } else {
                 LazyVStack(alignment: .leading, spacing: SharedStyle.Spacing.default, pinnedViews: [.sectionHeaders]) {
                     ForEach(viewModel.sections) { section in
-                        Section {
+                        SharedSection {
                             ForEach(section.items) { item in
                                 if let attachment = item.attachment {
                                     VStack(alignment: .leading, spacing: 4) {
@@ -163,7 +163,7 @@ private extension ContactAttachmentsScreen {
             } else {
                 LazyVStack(alignment: .leading, spacing: SharedStyle.Spacing.default, pinnedViews: [.sectionHeaders]) {
                     ForEach(viewModel.sections) { section in
-                        Section {
+                        SharedSection {
                             ForEach(section.items) { item in
                                 Button {
                                     // A link a peer sent: only the schemes libtacky

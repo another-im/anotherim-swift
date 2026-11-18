@@ -54,7 +54,7 @@ struct RoomMembersScreen: View {
                 voiceRequestsSection
             }
             ForEach(sections, id: \.section) { group in
-                Section {
+                SharedSection {
                     ForEach(group.rows) { row in
                         memberRow(row, isIgnored: group.section == .ignored)
                     }
@@ -122,7 +122,7 @@ struct RoomMembersScreen: View {
     }
 
     private var voiceRequestsSection: some View {
-        Section {
+        SharedSection {
             ForEach(room.state.voiceRequests) { request in
                 HStack {
                     Text(request.nick)
@@ -258,7 +258,7 @@ struct RoomBanListScreen: View {
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                         .listRowBackground(Color.clear)
                 } else {
-                    Section {
+                    SharedSection {
                         ForEach(list) { item in
                             banRow(item)
                         }

@@ -260,7 +260,7 @@ struct NewGroupSheet: View {
                 }
                 TextField(String(localized: "Rooms.new.description", defaultValue: "Description (optional)"), text: $details, axis: .vertical)
             }
-            Section {
+            SharedSection {
                 Picker(String(localized: "Rooms.new.kind", defaultValue: "Kind"), selection: $preset) {
                     Text(String(localized: "Rooms.new.private", defaultValue: "Private group")).tag(RoomPreset.privateGroup)
                     Text(String(localized: "Rooms.new.channel", defaultValue: "Public channel")).tag(RoomPreset.publicChannel)
@@ -276,7 +276,7 @@ struct NewGroupSheet: View {
                     ? String(localized: "Rooms.new.private.footer", defaultValue: "Only invited people can join. Messages are end-to-end encrypted, and members see each other's addresses.")
                     : String(localized: "Rooms.new.channel.footer", defaultValue: "Anyone can find and join it. End-to-end encryption is not available, and only moderators see addresses."))
             }
-            Section(String(localized: "Rooms.new.advanced", defaultValue: "Advanced")) {
+            SharedSection(String(localized: "Rooms.new.advanced", defaultValue: "Advanced")) {
                 TextField(String(localized: "Rooms.new.service", defaultValue: "Service (found automatically)"), text: $service)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
@@ -439,7 +439,7 @@ struct JoinRoomSheet: View {
                         SecureField(String(localized: "Rooms.join.password", defaultValue: "Password"), text: $password)
                     }
                 }
-                Section(String(localized: "Rooms.directory", defaultValue: "Directory")) {
+                SharedSection(String(localized: "Rooms.directory", defaultValue: "Directory")) {
                     HStack {
                         TextField(String(localized: "Rooms.new.service", defaultValue: "Service"), text: $service)
                             .textInputAutocapitalization(.never)

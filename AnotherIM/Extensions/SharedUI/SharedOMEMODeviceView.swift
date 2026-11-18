@@ -186,7 +186,7 @@ struct SharedOMEMOOwnDevicesView: View {
     }
 
     var body: some View {
-        Section {
+        SharedSection {
             thisDeviceRow
                 // One row that is always there carries the model's lifecycle;
                 // a modifier on the whole `Group` would run once per section.
@@ -205,7 +205,7 @@ struct SharedOMEMOOwnDevicesView: View {
             ))
         }
 
-        Section {
+        SharedSection {
             SharedListAttributedRow(
                 leadingItem: {
                     SharedSettingsItemSystemIcon(iconName: "checkmark.shield")

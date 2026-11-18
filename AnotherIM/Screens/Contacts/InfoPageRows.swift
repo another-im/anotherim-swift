@@ -41,8 +41,7 @@ struct InfoSectionHeader: View {
                     .foregroundStyle(SharedStyle.Colors.Elements.active)
             }
         }
-        .font(SharedStyle.Fonts.caption)
-        .fontWeight(.semibold)
+        .font(SharedStyle.Fonts.sectionTitle)
         .tracking(0.5)
         .textCase(.uppercase)
         .foregroundStyle(SharedStyle.Colors.Text.sub)

@@ -81,7 +81,7 @@ struct RoomEncryptionScreen: View {
     /// Who the last message could not be encrypted to, and whether it went to the rest.
     @ViewBuilder private var unreachableSection: some View {
         if let status, !status.unreachable.isEmpty {
-            Section {
+            SharedSection {
                 ForEach(status.unreachable, id: \.jid) { member in
                     VStack(alignment: .leading, spacing: 2) {
                         Text(room.displayName(ofJID: member.jid))
@@ -106,7 +106,7 @@ struct RoomEncryptionScreen: View {
     /// "Members' devices": the hint, then a section per member.
     @ViewBuilder private var membersSection: some View {
         if let status, status.eligible {
-            Section {
+            SharedSection {
                 if status.attention > 0 {
                     Text(String(localized: "Rooms.omemo.attention", defaultValue: "Need attention: \(status.attention)"))
                         .font(SharedStyle.Fonts.subheadline)
@@ -200,7 +200,7 @@ private struct RoomMemberKeysSection: View {
     }
 
     var body: some View {
-        Section {
+        SharedSection {
             VStack(alignment: .leading, spacing: 2) {
                 Text(String(localized: "Rooms.omemo.keyCounts", defaultValue: "Keys: \(member.keys), trusted: \(member.trusted)"))
                     .font(SharedStyle.Fonts.caption)

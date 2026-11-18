@@ -174,7 +174,7 @@ private extension SessionsScreen {
     @ViewBuilder
     func sections(_ list: OwnSessionList) -> some View {
         if !list.online.isEmpty {
-            Section {
+            SharedSection {
                 ForEach(list.online) { row($0) }
             } header: {
                 Text(String(localized: "Sessions.online", defaultValue: "Online now"))
@@ -188,7 +188,7 @@ private extension SessionsScreen {
             }
         }
         if !list.signedIn.isEmpty {
-            Section {
+            SharedSection {
                 ForEach(list.signedIn) { row($0) }
             } header: {
                 Text(String(localized: "Sessions.signedIn", defaultValue: "Signed in, not connected"))

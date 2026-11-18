@@ -45,7 +45,7 @@ struct ServerCapabilitiesScreen: View {
 
 private extension ServerCapabilitiesScreen {
     var serverSection: some View {
-        Section(String(localized: "Settings.Account.capabilities.server")) {
+        SharedSection(String(localized: "Settings.Account.capabilities.server")) {
             LabeledContent(
                 String(localized: "Settings.Account.capabilities.domain"),
                 value: viewModel.account.domain
@@ -89,7 +89,7 @@ private extension ServerCapabilitiesScreen {
     @ViewBuilder
     var identitiesSection: some View {
         if !viewModel.identities.isEmpty {
-            Section(String(localized: "Settings.Account.capabilities.identities")) {
+            SharedSection(String(localized: "Settings.Account.capabilities.identities")) {
                 ForEach(Array(viewModel.identities.enumerated()), id: \.offset) { _, identity in
                     VStack(alignment: .leading, spacing: 3) {
                         Text(identity.name.isEmpty ? "\(identity.category) / \(identity.type)" : identity.name)
@@ -104,7 +104,7 @@ private extension ServerCapabilitiesScreen {
     }
 
     var capabilitiesSection: some View {
-        Section(String(localized: .settingsAccountCapabilitiesHeader)) {
+        SharedSection(String(localized: .settingsAccountCapabilitiesHeader)) {
             if viewModel.isLoading, viewModel.features.isEmpty {
                 ProgressView(String(localized: .settingsAccountCapabilitiesLoading))
             } else if let error = viewModel.errorMessage, viewModel.features.isEmpty {

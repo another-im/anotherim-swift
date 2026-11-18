@@ -65,9 +65,7 @@ final class ChatViewModel: ObservableObject {
     /// An older page came back empty: the archive is dry for now.
     @Published private(set) var olderExhausted = false
     /// The window holds the chat's newest row.
-    @Published private(set) var atTail = true {
-        didSet { marks.set(atTail: atTail) }
-    }
+    @Published private(set) var atTail = true
     @Published private(set) var isOnline = false
     @Published private(set) var isBlocked = false
     @Published private(set) var canSend = false
@@ -112,8 +110,9 @@ final class ChatViewModel: ObservableObject {
     let room: RoomViewModel?
     /// The account's own pinned messages of this chat (ChatPins.swift).
     let pins: ChatPinsModel
-    /// Who read the room, each read row of ours and its menu's views; `nil` in a 1:1 chat (ChatReaders.swift).
-    let readers: ChatReadersModel?
+    /// Who read the chat -- a room's occupants, a 1:1 chat's peer -- for each
+    /// read row of ours and its menu's views (ChatReaders.swift).
+    let readers: ChatReadersModel
     /// The messages picked out with Select (ChatSelection.swift).
     let selection = ChatSelectionModel()
     /// The chat's scheduled messages and whether it can be scheduled (ChatSchedule.swift).
@@ -228,8 +227,8 @@ final class ChatViewModel: ObservableObject {
         chatJID = isGroupChat ? RoomAddress.chat(peer.rawValue) : peer.rawValue
         room = isGroupChat ? RoomViewModel(appEnv: appEnv, owner: owner, room: peer, entry: entry) : nil
         pins = ChatPinsModel(owner: owner, chatJID: chatJID)
-        readers = isGroupChat ? ChatReadersModel(owner: owner, chatJID: chatJID) : nil
-        marks = ChatRowMarks(isRoom: isGroupChat)
+        readers = ChatReadersModel(owner: owner, chatJID: chatJID)
+        marks = ChatRowMarks()
         schedule = ChatSchedule(owner: owner, chat: chatJID, api: { try? appEnv.api() })
         tray = appEnv.composerTrays.tray(account: owner, chat: chatJID)
         peerPresence = ChatPeerPresence(acc: owner.rawValue, jid: peer.rawValue, isSelf: !isGroupChat && (peer == owner || entry?.selfChat == true), entry: entry)
@@ -264,18 +263,23 @@ final class ChatViewModel: ObservableObject {
             pins.$pins.sink { [weak self] list in self?.marks.set(pinned: Set(list.compactMap(TackyMessageKey.init))) },
             selection.$picked.sink { [weak self] picked in self?.marks.set(picked: picked.isEmpty ? nil : Set(picked.keys)) }
         ]
-        if let readers, let room {
+        if let room {
             // The nick they marked under, else the room's name for their real JID.
             readers.name = { [weak room] reader in
                 guard reader.nick.isEmpty, !reader.realJid.isEmpty, let room else { return ChatReadersModel.plainName(reader) }
                 return room.displayName(ofJID: reader.realJid)
             }
-            marksChange.append(readers.$readers.sink { [weak self] list in
-                guard let self else { return }
-                marks.set(readers: list)
-                objectWillChange.send()
-            })
+        } else {
+            // A 1:1 chat's one reader is the peer: the name its header shows.
+            readers.name = { [weak self] reader in
+                self?.peerDisplayName ?? ChatReadersModel.plainName(reader)
+            }
         }
+        marksChange.append(readers.$readers.sink { [weak self] list in
+            guard let self else { return }
+            marks.set(readers: list)
+            objectWillChange.send()
+        })
         pins.onError = { [weak self] text in self?.lastError = text }
         // The header's menu and the Send button's read the schedule: its changes redraw them.
         scheduleChange = schedule.objectWillChange.sink { [weak self] _ in
@@ -431,7 +435,7 @@ final class ChatViewModel: ObservableObject {
             observeLifecycle()
             await observeUploads()
             await pins.start(api: runtime.api, runtime: runtime)
-            await readers?.start(api: runtime.api, runtime: runtime)
+            await readers.start(api: runtime.api, runtime: runtime)
             if let room {
                 // Not once the screen went, nor twice for one stay: a start
                 // landing after `stop` left the room listening for good.
@@ -528,7 +532,7 @@ final class ChatViewModel: ObservableObject {
             room?.stop()
         }
         pins.stop()
-        readers?.stop()
+        readers.stop()
         selection.clear()
         schedule.stop()
         isActive = false

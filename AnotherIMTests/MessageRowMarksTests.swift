@@ -2,9 +2,9 @@ import Foundation
 import XCTest
 @testable import AnotherIM
 
-/// The delivery ticks, the one read eye and the avatars beside the rows,
-/// after anotherim-js (message-row.ts `deliveryStatus` and `newestRead`,
-/// chat-list.ts `tickStatus`, chat-view.ts `runEnd`).
+/// The delivery ticks and the avatars beside the rows, after anotherim-js
+/// (message-row.ts `deliveryStatus`, chat-list.ts `tickStatus`, chat-view.ts
+/// `runEnd`). Who read a row is ChatReadersTests'; no row wears an eye.
 final class MessageRowMarksTests: XCTestCase {
     private let base: Int64 = 1_760_000_000_000_000
 
@@ -50,32 +50,6 @@ final class MessageRowMarksTests: XCTestCase {
         let gone = TackyMessage(["timestamp": 1, "is_outgoing": true, "retracted": true])
         XCTAssertNil(MessageDelivery.of(gone))
         XCTAssertEqual(MessageDelivery.of(row(1, remote: "delivered")), .delivered)
-    }
-
-    // MARK: - The read eye
-
-    func testTheEyeIsOnTheNewestReadRowAlone() {
-        let messages = [row(1, remote: "read"), row(2, remote: "read"), row(3, remote: "delivered"), row(4, outgoing: false)]
-        let items = ChatScreenLayout.buildItems(messages)
-        XCTAssertEqual(ChatRowMarks.newestRead(in: items), base + 2)
-        var marks = ChatRowMarks()
-        marks.set(items: items)
-        XCTAssertEqual(configs(marks.rows).map(\.isReadHere), [false, true, false, false])
-    }
-
-    func testAFailedSendIsNotReadBecauseALaterOneWas() {
-        let items = ChatScreenLayout.buildItems([row(1, remote: "read"), row(2, server: "failed", remote: "read")])
-        XCTAssertEqual(ChatRowMarks.newestRead(in: items), base + 1)
-    }
-
-    func testNoEyeWhileTheWindowFallsShortOfTheNewest() {
-        var marks = ChatRowMarks()
-        marks.set(items: ChatScreenLayout.buildItems([row(1, remote: "read")]))
-        XCTAssertEqual(configs(marks.rows).map(\.isReadHere), [true])
-        marks.set(atTail: false)
-        XCTAssertEqual(configs(marks.rows).map(\.isReadHere), [false], "a newer read row may lie past the window")
-        marks.set(atTail: true)
-        XCTAssertEqual(configs(marks.rows).map(\.isReadHere), [true])
     }
 
     // MARK: - Avatars

@@ -758,8 +758,9 @@ extension TackyAPI {
         return (reply.timestamp ?? 0, reply.unread ?? 0)
     }
 
-    /// Who read a room, each occupant's newest XEP-0333 displayed marker,
-    /// newest read first; empty for a 1:1 chat (ChatReaders.swift).
+    /// Who read a chat, each reader's newest XEP-0333 displayed marker and
+    /// when it came (`read_at`), newest read first: a room's occupants, a 1:1
+    /// chat's peer (libtacky 1.2.22); empty for a room's private chat (ChatReaders.swift).
     func messageReaders(_ acc: String, chat: String) async throws -> [TackyTypes.MessageReader] {
         try await backend.call(TackyWire.Message.readers(acc: acc, chat: chat))
     }

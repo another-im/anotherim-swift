@@ -424,10 +424,6 @@ private extension ChatScreenViewMessage {
                 ChatPinGlyph(color: metaTint)
             }
 
-            if container.config.isReadHere {
-                ChatReadEye(color: metaTint)
-            }
-
             if message.isEncrypted && !message.retracted {
                 Image(systemName: "lock.fill")
                     .font(SharedStyle.Fonts.sub1)
@@ -436,8 +432,8 @@ private extension ChatScreenViewMessage {
             }
 
             if let delivery = MessageDelivery.of(message) {
-                // The time's colour and strength, read as delivered: a 1:1 eye
-                // says how far, a room's pair "Read by N" and its menu who.
+                // The time's colour and strength, read as delivered: the read
+                // pair says "Read by N", and its menu who.
                 SharedMessageDeliveryIndicator(delivery: delivery, color: metaTint.opacity(0.7), readBy: container.config.readBy)
             }
         }
@@ -472,9 +468,9 @@ private extension ChatScreenViewMessage {
             ChatQuickReactions(mine: Set(reactionKinds.filter(\.mine).map(\.emoji)), onReact: onReact, onMore: onMoreReactions)
         }
 
-        // Our room message: how many read it and a few faces, a
-        // tap who (room-views.ts `viewsHead`); none with no reader.
-        if isGroupChat, isOwn, !container.config.readBy.isEmpty {
+        // Our message, in a room or a 1:1 chat: how many read it and a few
+        // faces, a tap who (room-views.ts `viewsHead`); none with no reader.
+        if isOwn, !container.config.readBy.isEmpty {
             Section {
                 ChatViewsMenuHead(readBy: container.config.readBy, picture: viewsPicture, action: onShowReaders)
             }

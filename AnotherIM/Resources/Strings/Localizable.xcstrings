@@ -6615,17 +6615,6 @@
         }
       }
     },
-    "Chat.message.readHere" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Read up to here"
-          }
-        }
-      }
-    },
     "Chat.message.encrypted" : {
       "extractionState" : "manual",
       "localizations" : {

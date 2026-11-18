@@ -3,27 +3,29 @@ import Foundation
 import XCTest
 @testable import AnotherIM
 
-/// Who read a room and its rows' readers, after anotherim-js
-/// (state/readers.ts, views/room-views.ts, message-row.ts `newestRead`).
+/// Who read a chat -- a room's occupants, a 1:1 chat's peer -- and its rows'
+/// readers, after anotherim-js (state/readers.ts, views/room-views.ts).
 @MainActor
 final class ChatReadersTests: XCTestCase {
     private let account = "me@example.org"
     private let chat = "room@muc.example.org?join"
     private let base: Int64 = 1_760_000_000_000_000
 
-    private func reader(_ key: String, nick: String = "", jid: String = "", at offset: Int64) -> TackyTypes.MessageReader {
-        TackyTypes.MessageReader(nick: nick, reader: key, realJid: jid, timestamp: base + offset)
+    private func reader(_ key: String, nick: String = "", jid: String = "", at offset: Int64, readAt: Int64 = 0) -> TackyTypes.MessageReader {
+        TackyTypes.MessageReader(nick: nick, readAt: readAt, reader: key, realJid: jid, timestamp: base + offset)
     }
 
-    private func moved(_ key: String, nick: String, jid: String = "", at offset: Int64) -> TackyEvent {
-        TackyEvent(module: "message", name: "<Readers>", args: [
-            "acc": .string(account), "jid": .string(chat), "reader": .string(key),
+    private func moved(_ key: String, nick: String, jid: String = "", at offset: Int64, in chat: String? = nil, readAt: Int64? = nil) -> TackyEvent {
+        var args: [String: JSONValue] = [
+            "acc": .string(account), "jid": .string(chat ?? self.chat), "reader": .string(key),
             "nick": .string(nick), "real_jid": .string(jid), "timestamp": .number(Double(base + offset))
-        ])
+        ]
+        if let readAt { args["read_at"] = .number(Double(readAt)) }
+        return TackyEvent(module: "message", name: "<Readers>", args: .object(args))
     }
 
-    private func model() throws -> ChatReadersModel {
-        ChatReadersModel(owner: try BareJID(account), chatJID: chat)
+    private func model(_ chat: String? = nil) throws -> ChatReadersModel {
+        ChatReadersModel(owner: try BareJID(account), chatJID: chat ?? self.chat)
     }
 
     private func row(_ offset: Int64, remote: String = "read", outgoing: Bool = true) -> TackyMessage {
@@ -136,7 +138,7 @@ final class ChatReadersTests: XCTestCase {
     // MARK: - A room's rows (Telegram's ticks, room-views.ts)
 
     private func roomMarks(_ messages: [TackyMessage], readers: [ChatRoomReader]) -> ChatRowMarks {
-        var marks = ChatRowMarks(isRoom: true)
+        var marks = ChatRowMarks()
         marks.set(items: ChatScreenLayout.buildItems(messages, isGroupChat: true))
         marks.set(readers: readers)
         return marks
@@ -154,11 +156,6 @@ final class ChatReadersTests: XCTestCase {
         XCTAssertEqual(rows.map(\.readBy.count), [3, 2, 1, 0], "a reader of a later message read every one before it")
         XCTAssertEqual(rows[1].readBy.names, ["Ann", "Bob"], "newest read first")
         XCTAssertEqual(rows[1].readBy.readers.last?.realJid, "bob@example.org")
-    }
-
-    func testARoomHasNoEye() {
-        let marks = roomMarks([row(1), row(2)], readers: three)
-        XCTAssertEqual(configs(marks.rows).map(\.isReadHere), [false, false])
     }
 
     func testOnlyOurSettledRowsCountReaders() {
@@ -181,10 +178,9 @@ final class ChatReadersTests: XCTestCase {
     }
 
     func testReadersNotReadYetLeaveThePairAlone() {
-        var marks = ChatRowMarks(isRoom: true)
+        var marks = ChatRowMarks()
         marks.set(items: ChatScreenLayout.buildItems([row(1)], isGroupChat: true))
         XCTAssertEqual(configs(marks.rows).map(\.readBy), [.none])
-        XCTAssertEqual(configs(marks.rows).map(\.isReadHere), [false])
     }
 
     func testReadReceiptsOffCountNoReaders() {
@@ -220,36 +216,96 @@ final class ChatReadersTests: XCTestCase {
     }
 
     func testAReadersRowShowsTheRealJIDWhereItIsNotTheName() {
-        XCTAssertEqual(ChatRoomReadersPage.subtitle(of: three[1]), "bob@example.org")
-        XCTAssertNil(ChatRoomReadersPage.subtitle(of: three[0]))
-        XCTAssertNil(ChatRoomReadersPage.subtitle(of: ChatRoomReader(reader: "jid:x", name: "x@example.org", timestamp: 1, realJid: "x@example.org")))
+        XCTAssertEqual(ChatReadersPage.subtitle(of: three[1]), "bob@example.org")
+        XCTAssertNil(ChatReadersPage.subtitle(of: three[0]))
+        XCTAssertNil(ChatReadersPage.subtitle(of: ChatRoomReader(reader: "jid:x", name: "x@example.org", timestamp: 1, realJid: "x@example.org")))
     }
 
     func testAReadersRowOpensTheirCard() {
         let both = ChatRoomReader(reader: "occ:b", name: "Bob", timestamp: 1, nick: "Bob", realJid: "bob@example.org/phone")
-        XCTAssertEqual(ChatRoomReadersPage.card(for: both, present: true).nick, "Bob", "in the room: by the nick")
-        XCTAssertNil(ChatRoomReadersPage.card(for: both, present: true).memberJID)
-        XCTAssertEqual(ChatRoomReadersPage.card(for: both, present: false).nick, "", "gone: by the real JID")
-        XCTAssertEqual(ChatRoomReadersPage.card(for: both, present: false).memberJID, "bob@example.org")
+        XCTAssertEqual(ChatReadersPage.card(for: both, present: true).nick, "Bob", "in the room: by the nick")
+        XCTAssertNil(ChatReadersPage.card(for: both, present: true).memberJID)
+        XCTAssertEqual(ChatReadersPage.card(for: both, present: false).nick, "", "gone: by the real JID")
+        XCTAssertEqual(ChatReadersPage.card(for: both, present: false).memberJID, "bob@example.org")
         let nickOnly = ChatRoomReader(reader: "occ:a", name: "Ann", timestamp: 1, nick: "Ann")
-        XCTAssertEqual(ChatRoomReadersPage.card(for: nickOnly, present: false).nick, "Ann")
+        XCTAssertEqual(ChatReadersPage.card(for: nickOnly, present: false).nick, "Ann")
     }
 
-    // MARK: - A 1:1 chat's eye
+    // MARK: - When they read (libtacky 1.2.22 `read_at`)
 
-    func testAOneToOneEyeStaysAlone() {
+    func testTheReadTimeComesFromTheListAndTheEvent() throws {
+        let readers = try model()
+        readers.set([reader("occ:a", nick: "Ann", at: 5, readAt: base + 50), reader("occ:b", nick: "Bob", at: 3)])
+        XCTAssertEqual(readers.readers?.map(\.readAt), [base + 50, 0], "0 from a reader kept before 1.2.22")
+        readers.handle(XMPPEvent(moved("occ:b", nick: "Bob", at: 7, readAt: base + 70)).kind)
+        readers.flush()
+        XCTAssertEqual(readers.readers?.first?.readAt, base + 70)
+        readers.handle(XMPPEvent(moved("occ:c", nick: "Cy", at: 6)).kind)
+        readers.flush()
+        XCTAssertEqual(readers.readers?.first { $0.reader == "occ:c" }?.readAt, 0, "an event without read_at: no time")
+    }
+
+    func testAReaderWithNoTimeShowsNone() {
+        XCTAssertNil(ChatRoomReader(reader: "occ:a", name: "Ann", timestamp: 1).readDate)
+        XCTAssertNil(ChatReadersPage.readTime(of: ChatRoomReader(reader: "occ:a", name: "Ann", timestamp: 1)))
+    }
+
+    func testAReadTimeTodayIsTheTimeAlone() {
+        let now = Date()
+        let readAt = Int64(now.timeIntervalSince1970 * 1_000_000)
+        let reader = ChatRoomReader(reader: "occ:a", name: "Ann", timestamp: 1, readAt: readAt)
+        XCTAssertEqual(reader.readDate.map { Int64($0.timeIntervalSince1970) }, Int64(now.timeIntervalSince1970))
+        XCTAssertEqual(ChatReadersPage.readTime(of: reader, now: now), ChatDateFormatting.timeOfDayFormatter.string(from: now))
+    }
+
+    func testAnOlderReadTimeSaysTheDayToo() throws {
+        let now = Date()
+        let then = try XCTUnwrap(ChatDateFormatting.autoupdatingCalendar.date(byAdding: .day, value: -10, to: now))
+        let reader = ChatRoomReader(reader: "occ:a", name: "Ann", timestamp: 1, readAt: Int64(then.timeIntervalSince1970 * 1_000_000))
+        let time = ChatDateFormatting.timeOfDayFormatter.string(from: then)
+        XCTAssertEqual(ChatReadersPage.readTime(of: reader, now: now), "\(then.chatListDateString(referenceDate: now)), \(time)")
+    }
+
+    // MARK: - A 1:1 chat: the peer is its one reader, no eye
+
+    private let peerChat = "ann@example.org"
+
+    func testAOneToOneChatsPeerIsItsReader() throws {
+        let readers = try model(peerChat)
+        readers.set([reader("jid:ann@example.org", nick: "Ann", jid: "ann@example.org", at: 2, readAt: base + 20)])
         var marks = ChatRowMarks()
-        marks.set(items: ChatScreenLayout.buildItems([row(1), row(2)]))
-        XCTAssertEqual(configs(marks.rows).map(\.isReadHere), [false, true])
-        XCTAssertEqual(configs(marks.rows).map(\.readBy), [.none, .none])
+        marks.set(items: ChatScreenLayout.buildItems([row(1), row(2), row(3, remote: "delivered")]))
+        marks.set(readers: readers.readers)
+        let rows = configs(marks.rows)
+        XCTAssertEqual(rows.map(\.readBy.count), [1, 1, 0], "every row up to their read point, as Telegram's pair")
+        XCTAssertEqual(rows[0].readBy.names, ["Ann"])
+        XCTAssertEqual(rows[0].readBy.readers.first?.readAt, base + 20)
     }
 
-    func testReadReceiptsOffDrawNoEye() {
+    func testAOneToOneMoveIsPickedForThatChat() throws {
+        let event = XMPPEvent(moved("jid:ann@example.org", nick: "Ann", jid: "ann@example.org", at: 4, in: peerChat, readAt: base + 40))
+        XCTAssertTrue(ChatReadersModel.wants(event, owner: try BareJID(account), chatJID: peerChat))
+        XCTAssertFalse(ChatReadersModel.wants(event, owner: try BareJID(account), chatJID: "bob@example.org"))
+        let readers = try model(peerChat)
+        readers.set([])
+        readers.handle(event.kind)
+        readers.flush()
+        XCTAssertEqual(readers.readers?.map(\.name), ["Ann"])
+        XCTAssertEqual(readers.readers?.first?.readAt, base + 40)
+    }
+
+    func testANoteToSelfHasNoReader() throws {
+        let readers = try model(account)
+        readers.set([reader("jid:me@example.org", jid: account, at: 1)])
+        XCTAssertEqual(readers.readers, [])
+    }
+
+    func testReadReceiptsOffCountNoPeer() {
         var marks = ChatRowMarks()
         marks.set(items: ChatScreenLayout.buildItems([row(1)]))
+        marks.set(readers: [ChatRoomReader(reader: "jid:ann@example.org", name: "Ann", timestamp: base + 1, realJid: "ann@example.org")])
+        XCTAssertEqual(configs(marks.rows).map(\.readBy.count), [1])
         marks.set(counting: false)
-        XCTAssertEqual(configs(marks.rows).map(\.isReadHere), [false])
-        marks.set(counting: true)
-        XCTAssertEqual(configs(marks.rows).map(\.isReadHere), [true])
+        XCTAssertEqual(configs(marks.rows).map(\.readBy), [.none])
     }
 }

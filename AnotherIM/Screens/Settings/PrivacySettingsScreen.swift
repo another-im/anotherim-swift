@@ -127,6 +127,14 @@ private extension PrivacySettingsScreen {
                 isOn: deliveryReceiptsBinding
             )
 
+            // Private rooms get our read markers; public ones only when asked (libtacky 1.2.22).
+            settingsToggleRow(
+                icon: "person.3",
+                title: String(localized: "Privacy.roomMarkersPublic", defaultValue: "Read receipts in public rooms"),
+                isOn: switchBinding(.roomMarkersPublic)
+            )
+            .disabled(!env.privacySettings.deliveryReceipts)
+
             settingsToggleRow(
                 icon: "ellipsis.bubble",
                 title: String(localized: .privacyMessagingTyping),

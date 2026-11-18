@@ -43,7 +43,9 @@ final class PrivacySettingsTests: XCTestCase {
             Written(.messagesFromStrangers, true, ["key": "messages_from_strangers", "value": "1"]),
             Written(.callsFromStrangers, false, ["key": "calls_from_strangers", "value": "0"]),
             Written(.relayOnly, true, ["key": "ice_relay_only", "value": "1"]),
-            Written(.relayOnly, false, ["key": "ice_relay_only", "value": "0"])
+            Written(.relayOnly, false, ["key": "ice_relay_only", "value": "0"]),
+            Written(.roomMarkersPublic, true, ["key": "room_markers_public", "value": "1"]),
+            Written(.roomMarkersPublic, false, ["key": "room_markers_public", "value": "0"])
         ]
         for written in cases {
             await env.setPrivacySwitch(written.setting, on: written.on)
@@ -66,6 +68,8 @@ final class PrivacySettingsTests: XCTestCase {
         XCTAssertEqual(read[.messagesFromStrangers], false)
         XCTAssertEqual(read[.callsFromStrangers], false)
         XCTAssertEqual(read[.relayOnly], false)
+        // libtacky 1.2.22: our read markers go to private rooms alone unless told.
+        XCTAssertEqual(read[.roomMarkersPublic], false)
         XCTAssertEqual(read, PrivacySwitch.defaults)
     }
 
@@ -97,7 +101,7 @@ final class PrivacySettingsTests: XCTestCase {
             transport.last("setting", "get_many")?.args,
             ["keys": [
                 "contacts_first", "send_idle", "link_previews", "legacy_file_metadata", "preserve_history",
-                "messages_from_strangers", "calls_from_strangers", "ice_relay_only"
+                "messages_from_strangers", "calls_from_strangers", "ice_relay_only", "room_markers_public"
             ]]
         )
     }

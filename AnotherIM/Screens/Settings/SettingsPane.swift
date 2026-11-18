@@ -24,6 +24,12 @@ final class SettingsPane {
     func close() {
         page = nil
     }
+
+    func forget(accountsBut kept: [BareJID]) {
+        if case .account(let jid) = page, !kept.contains(jid) {
+            close()
+        }
+    }
 }
 
 struct SettingsPaneView: View {
@@ -31,8 +37,14 @@ struct SettingsPaneView: View {
 
     var body: some View {
         RouterView { _ in
-            pane.content()
-                .environment(\.isSettingsPaneRoot, true)
+            if pane.page != nil {
+                pane.content()
+                    .environment(\.isSettingsPaneRoot, true)
+            } else {
+                Color.clear
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(SharedStyle.Colors.Background.light)
+            }
         }
         .id(pane.page)
     }

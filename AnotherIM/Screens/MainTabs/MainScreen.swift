@@ -84,21 +84,29 @@ struct MainScreen: View {
 
                 if isWide {
                     PaneSeparator()
-                    if selectedTab == .settings, settingsPane.page != nil {
-                        SettingsPaneView(pane: settingsPane)
-                            .frame(maxWidth: .infinity)
-                    } else {
-                        ChatPaneView(pane: pane)
-                            .frame(maxWidth: .infinity)
-                            .overlay(alignment: .trailing) {
-                                if !infoFits, pane.isInfoOpen, pane.chat != nil {
-                                    InfoDrawer(pane: pane)
+                    // the chat stays under the settings, so it is found where it was left
+                    let isCovered = selectedTab == .settings
+                    ZStack {
+                        HStack(spacing: 0) {
+                            ChatPaneView(pane: pane)
+                                .frame(maxWidth: .infinity)
+                                .overlay(alignment: .trailing) {
+                                    if !infoFits, pane.isInfoOpen, pane.chat != nil {
+                                        InfoDrawer(pane: pane)
+                                    }
                                 }
+                            if infoFits, pane.isInfoOpen, pane.chat != nil {
+                                PaneSeparator()
+                                ChatInfoPaneView(pane: pane)
+                                    .frame(width: Self.infoWidth)
                             }
-                        if infoFits, pane.isInfoOpen, pane.chat != nil {
-                            PaneSeparator()
-                            ChatInfoPaneView(pane: pane)
-                                .frame(width: Self.infoWidth)
+                        }
+                        .opacity(isCovered ? 0 : 1)
+                        .allowsHitTesting(!isCovered)
+                        .accessibilityHidden(isCovered)
+                        .environment(\.isChatPaneCovered, isCovered)
+                        if isCovered {
+                            SettingsPaneView(pane: settingsPane)
                         }
                     }
                 }
@@ -119,9 +127,10 @@ struct MainScreen: View {
                 Self.fitMacWindow(toInfo: false)
             }
             // The drawer is for the chat it was opened over.
-            .onChange(of: pane.chat.map(ObjectIdentifier.init)) {
+            // a chat opened from the settings tab goes to the chats tab: settings own the pane
+            .onChange(of: pane.chat.map(ObjectIdentifier.init)) { _, chat in
                 if !infoFits { pane.closeInfo() }
-                settingsPane.close()
+                if chat != nil, selectedTab == .settings { selectedTab = .chats }
             }
             // The menu bar's Settings, New Chat, Search Chats, and Next and
             // Previous Chat while the list and the chat are side by side
@@ -157,9 +166,6 @@ struct MainScreen: View {
             if old == .contacts {
                 contactsViewModel.deactivate()
             }
-            if old == .settings {
-                settingsPane.close()
-            }
         }
         // The messages opened again after a stay away, the screens kept:
         // the lists read again what came meanwhile.
@@ -177,6 +183,7 @@ struct MainScreen: View {
             }
         }
         .onReceive(appEnv.$accountsRevision.removeDuplicates().dropFirst()) { _ in
+            settingsPane.forget(accountsBut: appEnv.accounts.map(\.bareJID))
             Task {
                 await chatsListViewModel.accountsDidChange()
             }
@@ -440,6 +447,8 @@ extension EnvironmentValues {
     /// Set on the chat at the root of the pane: it has no way back, and a
     /// room forgotten there empties the pane.
     @Entry var isChatPaneRoot = false
+    /// The settings stand over the pane: the chat in it is not read.
+    @Entry var isChatPaneCovered = false
     /// The window is laid out in panes (`MainScreen`): the screens take the
     /// look of Telegram for macOS's -- their titles at the leading edge, bare
     /// buttons, a search field over the list, the folders in the rail.

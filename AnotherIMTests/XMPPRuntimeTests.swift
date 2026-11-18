@@ -399,6 +399,34 @@ extension XMPPRuntimeTests {
         XCTAssertTrue(active.isEmpty)
     }
 
+    // MARK: - Catch-ups
+
+    // A chat opened mid-run never heard its start (ChatViewModel.learnCatchup).
+    func testTheCatchupsRunningAreKnownToAChatOpenedMidRun() async throws {
+        let (runtime, transport) = try await makeRuntime()
+        let account = jid
+        let room = "room@muc.example.org"
+        let covers: @Sendable (String) async -> Bool = { chat in await runtime.isCatchingUp(account, chat: chat) }
+        let none = await covers("bob@example.org")
+        XCTAssertFalse(none)
+
+        transport.emit("message", "CatchupStarted", accArgs(["jid": ""]))
+        transport.emit("message", "CatchupStarted", accArgs(["jid": .string(room + "?join")]))
+        await waitUntil { await covers("bob@example.org") }
+
+        // The account's walk ends; the room's own goes on.
+        transport.emit("message", "CatchupDone", accArgs(["jid": "", "count": 3]))
+        await waitUntil { await !covers("bob@example.org") }
+        let roomRunning = await covers(room + "?join")
+        XCTAssertTrue(roomRunning)
+        let sameRoom = await covers(room)
+        XCTAssertTrue(sameRoom, "a room's chat with or without ?join")
+
+        // A drop cuts a run off with no end said.
+        transport.emit("conn", "State", accArgs(["state": "waiting", "retry_in": 5000, "attempt": 1]))
+        await waitUntil { await !covers(room) }
+    }
+
     // MARK: - Subscription requests
 
     /// BUG_84: the requests said at login, before any screen listens, are

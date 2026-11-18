@@ -108,6 +108,80 @@ final class NewMessagesLineTests: XCTestCase {
         XCTAssertNil(model.scrollRequest)
     }
 
+    // MARK: Opened while a catch-up runs
+
+    /// A chat opened while the account's catch-up walks the archive: the
+    /// store holds what was read, the run's newest page, and a hole between
+    /// that the walk fills later; libtacky draws the newest page over it.
+    private func openUnderCatchup(
+        store: Locked<[JSONValue]>, readPoint: Int64, unread: Int
+    ) async throws -> (ChatViewModel, FakeTransport) {
+        let transport = FakeTransport()
+        let env = AppEnvironment.makeForTesting(transport: transport)
+        let runtime = try env.xmppRuntime()
+        try await runtime.start()
+        transport.answerRequests { frame in
+            switch (frame.module, frame.method) {
+            case ("message", "history"):
+                let rows = store.value
+                let limit = frame.args["limit"].intValue
+                if let before = frame.args["before"].int64 {
+                    return .array(Array(rows.filter { $0["timestamp"].int64Value < before }.suffix(limit)))
+                }
+                if let after = frame.args["after"].int64 {
+                    return .array(Array(rows.filter { $0["timestamp"].int64Value > after }.prefix(limit)))
+                }
+                return .array(Array(rows.suffix(limit)))
+
+            case ("message", "own_read"):
+                return ["timestamp": .number(Double(readPoint)), "unread": .number(Double(unread))]
+
+            case ("blocking", "list"), ("chatlist", "get"), ("roster", "get"):
+                return .array([])
+
+            default:
+                return .null
+            }
+        }
+        // The run started before the chat was opened: the screen never hears its start.
+        transport.emit("message", "CatchupStarted", ["acc": "me@example.org", "jid": ""])
+        let owner = owner
+        await waitUntil { await runtime.isCatchingUp(owner, chat: "ann@example.org") }
+        let entry = ChatEntry(.object(["jid": "ann@example.org", "kind": "chat", "source": "roster", "subscription": "both"]))
+        let model = ChatViewModel(appEnv: env, owner: owner, peer: peer, entry: entry)
+        hold = ChatScreenHold(chat: model)
+        hold?.appeared()
+        return (model, transport)
+    }
+
+    func testAChatOpenedUnderACatchupIsReadAgainAndTheLineGoesOverTheRowsItFilled() async throws {
+        // m1 and m2 read, m3...m12 in the hole, m13...m15 the run's newest page.
+        let store = Locked(([1, 2] + [13, 14, 15]).map { row(base + Int64($0) * minute) })
+        let (model, transport) = try await openUnderCatchup(store: store, readPoint: base + 2 * minute, unread: 13)
+        await waitUntil { await MainActor.run { model.items.contains(.newMessages) } }
+        XCTAssertEqual(kinds(model.items), ["day", "m1", "m2", "new", "m13", "m14", "m15"])
+        let landing = try XCTUnwrap(model.scrollRequest)
+        XCTAssertEqual(landing.id, ChatScreenItem.newMessagesID)
+
+        // Past the landing's settle: the rows the hole hides are not read.
+        try await Task.sleep(for: ChatViewModel.landingSettle * 2)
+        XCTAssertTrue(transport.calls("message", "mark_own_read").isEmpty, "nothing read while the run may fill the hole")
+
+        // The walk fills the hole and ends: the window is read again, the
+        // line goes over the first row it brought, and the list lands there.
+        store.value = (1 ... 15).map { row(base + Int64($0) * minute) }
+        transport.emit("message", "CatchupDone", ["acc": "me@example.org", "jid": "ann@example.org", "count": 10])
+        transport.emit("message", "CatchupDone", ["acc": "me@example.org", "jid": "", "count": 10])
+        await waitUntil { await MainActor.run { model.messages.count == 15 } }
+        await waitUntil { await MainActor.run { (model.scrollRequest?.token ?? 0) > landing.token } }
+        XCTAssertEqual(kinds(model.items), ["day", "m1", "m2", "new"] + (3 ... 15).map { "m\($0)" })
+        XCTAssertEqual(model.scrollRequest?.id, ChatScreenItem.newMessagesID)
+        XCTAssertEqual(model.scrollRequest?.position, .top)
+
+        // Reading counts from here: the rows fit, the list is at its newest row.
+        await waitUntil { await MainActor.run { !transport.calls("message", "mark_own_read").isEmpty } }
+    }
+
     func testOurAnswerTakesTheLineAway() async throws {
         let rows = [1, 2].map { row(base + $0 * minute) }
         let (model, transport) = try await open(
@@ -119,5 +193,16 @@ final class NewMessagesLineTests: XCTestCase {
         ])
         await waitUntil { await MainActor.run { model.messages.count == 3 } }
         XCTAssertFalse(model.items.contains(.newMessages))
+    }
+}
+
+/// A value the store closure reads while the test changes it.
+private final class Locked<Value>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: Value
+    init(_ value: Value) { stored = value }
+    var value: Value {
+        get { lock.lock(); defer { lock.unlock() }; return stored }
+        set { lock.lock(); stored = newValue; lock.unlock() }
     }
 }

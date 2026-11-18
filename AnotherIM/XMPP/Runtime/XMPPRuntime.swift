@@ -19,6 +19,11 @@ actor XMPPRuntime {
     private var subscriptionRequests: [BareJID: [BareJID: String]] = [:]
     /// The line each open request carried (RFC 6121 <status/>), when it had one.
     private var subscriptionRequestLines: [BareJID: [BareJID: String]] = [:]
+    /// The catch-ups running, by account: "" for the account's archive
+    /// walk, a chat's JID for its own (a room's, a gateway contact's fill),
+    /// from `message <CatchupStarted>` to its `<CatchupDone>`. A chat
+    /// opened mid-run never heard the start (ChatViewModel.learnCatchup).
+    private var catchups: [BareJID: Set<String>] = [:]
     private var subscribers: [UUID: Subscriber] = [:]
     private var pumpTask: Task<Void, Never>?
     private var started = false
@@ -97,6 +102,7 @@ actor XMPPRuntime {
         lastConnectionErrors.removeAll()
         subscriptionRequests.removeAll()
         subscriptionRequestLines.removeAll()
+        catchups.removeAll()
         try await backend.start()
         pump(await backend.events())
     }
@@ -110,6 +116,7 @@ actor XMPPRuntime {
         states.removeAll()
         subscriptionRequests.removeAll()
         subscriptionRequestLines.removeAll()
+        catchups.removeAll()
         for subscriber in subscribers.values {
             subscriber.continuation.finish()
         }
@@ -197,6 +204,7 @@ actor XMPPRuntime {
             subscriptionRequests.removeAll()
             subscriptionRequestLines.removeAll()
         }
+        trackCatchups(event)
         for subscriber in subscribers.values where subscriber.wants(event) {
             subscriber.continuation.yield(event)
         }
@@ -528,4 +536,40 @@ struct AccountEndpoint: Equatable, Sendable {
     var port: Int?
     var directTLS = false
     var websocketURL = ""
+}
+
+// MARK: - Catch-ups
+extension XMPPRuntime {
+    /// Whether a catch-up covers the chat now: the account's archive walk,
+    /// or the chat's own.
+    func isCatchingUp(_ account: BareJID, chat: String) -> Bool {
+        guard let running = catchups[account] else { return false }
+        return running.contains { $0.isEmpty || RoomAddress.sameChat($0, chat) }
+    }
+
+    /// `catchups` kept from the brackets. A catch-up cut off by a drop, or
+    /// by the backend's end, never closes (ChatViewModel.connectionChanged).
+    private func trackCatchups(_ event: XMPPEvent) {
+        if case .backendDead = event.kind {
+            catchups.removeAll()
+            return
+        }
+        guard let account = event.account else { return }
+        switch event.kind {
+        case .messageCatchupStarted(let jid):
+            catchups[account, default: []].insert(jid)
+
+        case .messageCatchupDone(let jid, _):
+            catchups[account]?.remove(jid)
+
+        case .connectionState(let state) where !state.permitsOnlineActions:
+            catchups.removeValue(forKey: account)
+
+        case .accountRemoved, .accountDisabled:
+            catchups.removeValue(forKey: account)
+
+        default:
+            break
+        }
+    }
 }

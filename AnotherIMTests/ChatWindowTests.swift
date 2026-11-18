@@ -188,6 +188,52 @@ final class ChatWindowTests: XCTestCase {
         model.stop()
     }
 
+    // The phone locked and unlocked (the messages closed while away,
+    // AppEnvironment.closeMainWhileAway): more than a page came meanwhile,
+    // so the catch-up's reconcile page stops short of the tail.
+    private func unlockAfter(_ newer: Int, store: Locked<[JSONValue]>, _ transport: FakeTransport) {
+        let first = store.value.count
+        store.value += (first ..< first + newer).map { row(base + Int64($0) * hour) }
+        let newest = base + Int64(first + newer - 1) * hour
+        transport.emit("message", "Tail", ["acc": "me@example.org", "jid": "ann@example.org", "timestamp": .number(Double(newest))])
+        transport.emit("message", "CatchupDone", ["acc": "me@example.org", "jid": "ann@example.org", "count": .number(Double(newer))])
+    }
+
+    func testAReaderUpInTheHistoryStaysThereWhenACatchupStopsShortOfTheTail() async throws {
+        let store = Locked((0 ..< 50).map { row(base + Int64($0) * hour) })
+        let (model, transport) = try await makeModel { _ in store.value }
+        await waitUntil { await MainActor.run { model.messages.count == 50 } }
+        // Reading older messages, then the lock.
+        model.setAtBottom(false)
+
+        unlockAfter(120, store: store, transport)
+        await waitUntil { await MainActor.run { model.messages.count == 100 } }
+        XCTAssertEqual(model.messages.first?.timestamp, base, "the rows read stay: the list keeps its anchor on them")
+        XCTAssertFalse(model.atTail, "a hole after the window: the rest comes by paging forward")
+        XCTAssertEqual(transport.calls("message", "history").filter { $0.args["tag"].stringValue.hasSuffix("/init") }.count, 1, "never read again from the newest page")
+
+        // Down to the end of the window: the rest comes in order, up to the tail.
+        model.setAtBottom(true)
+        await waitUntil { await MainActor.run { model.messages.count == 150 } }
+        model.setAtBottom(false)
+        model.setAtBottom(true)
+        await waitUntil { await MainActor.run { model.messages.count == 170 && model.atTail } }
+        XCTAssertEqual(model.messages.map(\.timestamp), (0 ..< 170).map { base + Int64($0) * hour })
+        model.stop()
+    }
+
+    func testAReaderAtTheNewestRowFollowsTheChatPastTheHole() async throws {
+        let store = Locked((0 ..< 50).map { row(base + Int64($0) * hour) })
+        let (model, transport) = try await makeModel { _ in store.value }
+        await waitUntil { await MainActor.run { model.messages.count == 50 } }
+
+        unlockAfter(120, store: store, transport)
+        await waitUntil { await MainActor.run { model.messages.last?.timestamp == self.base + 169 * self.hour } }
+        XCTAssertEqual(model.messages.count, 50, "the newest page, as before")
+        XCTAssertTrue(model.atTail)
+        model.stop()
+    }
+
     func testThePeersTypingEndsWhenNothingFollowsIt() async throws {
         let rows = [row(base)]
         let (model, transport) = try await makeModel { _ in rows }

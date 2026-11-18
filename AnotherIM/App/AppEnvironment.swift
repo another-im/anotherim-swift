@@ -463,8 +463,13 @@ extension AppEnvironment {
         guard let runtime else { return }
         #if DEBUG
             // The backend logs warnings only by default; a debug build wants
-            // its MAM pages and OMEMO decisions in the console.
+            // its MAM pages and OMEMO decisions in the console, and kept in
+            // its log file (the cache directory's tacky.log), which a call
+            // the backend ended before ringing is read from
+            // (`CallsModel.readBackendLog`): the device log has no other
+            // word of why.
             await runtime.api.logSetLevel("debug")
+            await runtime.api.logSetEnabled(true)
         #endif
         await runtime.api.settingSet("send_chat_states", value: privacySettings.typingStatus ? "1" : "0")
         await runtime.api.settingSet("send_chat_markers", value: privacySettings.deliveryReceipts ? "1" : "0")

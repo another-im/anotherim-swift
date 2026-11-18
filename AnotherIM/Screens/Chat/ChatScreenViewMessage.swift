@@ -9,8 +9,9 @@ struct ChatScreenViewMessage: View {
     /// Not observed: each picture follows its own slot (`PeerAvatarView`),
     /// so a picture changing elsewhere redraws no bubble.
     let avatars: AvatarService
-    /// The views line's faces are drawn at the screen's scale (`ChatReaderFaces`).
+    /// The views line's faces are drawn at the screen's scale and in its appearance (`ChatReaderFaces`).
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.colorScheme) private var colorScheme
     @State private var replySwipeOffset: CGFloat = 0
     @State private var replySwipeArmed = false
     @State private var replySwipeBubbleWidth: CGFloat = 0
@@ -566,7 +567,7 @@ private extension ChatScreenViewMessage {
         let faces = container.config.readBy.faces.compactMap {
             ChatReaderFace.of($0, authors: authors, avatars: avatars, owner: owner)
         }
-        return ChatReaderFaces.image(faces, scale: displayScale)
+        return ChatReaderFaces.image(faces, scale: displayScale, colorScheme: colorScheme)
     }
 
     /// A file's words are its caption: "Edit caption", or "Add caption" with none.

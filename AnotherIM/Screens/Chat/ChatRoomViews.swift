@@ -59,13 +59,15 @@ struct ChatReaderFace {
 }
 
 /// The views line's picture: the read pair in the accent and up to three
-/// faces overlapping, each drawn once for the faces it shows (a row's menu
-/// is built again at every redraw of the row).
+/// faces overlapping, each drawn once for the faces and the appearance it
+/// shows (a row's menu is built again at every redraw of the row).
 @MainActor
 enum ChatReaderFaces {
     /// A face's side in points, and how far the next one overlaps it.
     static let side: CGFloat = 22
     static let overlap: CGFloat = 7
+    /// The clear ring between a face and the one it overlaps.
+    static let gap: CGFloat = 1.5
 
     private static let drawn: NSCache<NSString, UIImage> = {
         let cache = NSCache<NSString, UIImage>()
@@ -73,25 +75,29 @@ enum ChatReaderFaces {
         return cache
     }()
 
-    static func image(_ faces: [ChatReaderFace], scale: CGFloat) -> UIImage {
-        let key = cacheKey(faces, scale: scale) as NSString
-        if let image = drawn.object(forKey: key) { return image }
-        let renderer = ImageRenderer(content: Strip(faces: faces))
+    static func image(_ faces: [ChatReaderFace], scale: CGFloat, colorScheme: ColorScheme) -> UIImage {
+        let key = cacheKey(faces, scale: scale, colorScheme: colorScheme) as NSString
+        if let image = drawn.object(forKey: key) {
+            return image
+        }
+        // a renderer knows no appearance of its own: it draws light unless told
+        let renderer = ImageRenderer(content: Strip(faces: faces).environment(\.colorScheme, colorScheme))
         renderer.scale = scale
         let image = (renderer.uiImage ?? UIImage()).withRenderingMode(.alwaysOriginal)
         drawn.setObject(image, forKey: key)
         return image
     }
 
-    /// What tells two pictures apart: the faces, whose picture each has, the scale.
-    static func cacheKey(_ faces: [ChatReaderFace], scale: CGFloat) -> String {
+    /// What tells two pictures apart: the faces, whose picture each has, the scale, the appearance.
+    static func cacheKey(_ faces: [ChatReaderFace], scale: CGFloat, colorScheme: ColorScheme) -> String {
         let parts = faces.map { face in
             "\(face.key.rawValue)|\(face.name)|\(face.image.map { String(UInt(bitPattern: ObjectIdentifier($0).hashValue)) } ?? "-")"
         }
-        return "\(scale)\n" + parts.joined(separator: "\n")
+        return "\(scale)|\(colorScheme == .dark ? "dark" : "light")\n" + parts.joined(separator: "\n")
     }
 
-    /// The pair, then the faces, each ringed by the menu's background.
+    /// The pair, then the faces, each cut clear of the one under it: the gap
+    /// shows the menu itself, whatever its ground is.
     private struct Strip: View {
         let faces: [ChatReaderFace]
 
@@ -108,9 +114,10 @@ enum ChatReaderFaces {
                         picture(face)
                             .frame(width: ChatReaderFaces.side, height: ChatReaderFaces.side)
                             .clipShape(Circle())
-                            .overlay(Circle().stroke(Color(.systemBackground), lineWidth: 1.5))
+                            .overlay(Circle().inset(by: -ChatReaderFaces.gap / 2).stroke(lineWidth: ChatReaderFaces.gap).blendMode(.destinationOut))
                     }
                 }
+                .compositingGroup()
             }
             .padding(1)
         }

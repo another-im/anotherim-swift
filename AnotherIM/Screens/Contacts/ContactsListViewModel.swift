@@ -207,18 +207,31 @@ extension ContactsListViewModel {
         }
     }
 
-    /// Accept a request: approve, and add them so they see ours too (D2).
+    /// Accept a request in one action (the user's report of 2026-11-18):
+    /// `roster approve` lets them see us and asks to see them back unless we
+    /// already do or asked (libtacky 1.2.23), and their client, or their
+    /// server's pre-approval, answers that without a question. A name we
+    /// know for someone not in the roster goes in first as their item's;
+    /// `roster add` beside it would ask a second time.
     func approveSubscription(owner: BareJID, jid: BareJID) async {
         let inRoster = allContacts[owner, default: []].contains(where: { $0.jid == jid })
         let name = inRoster ? nil : knownName(for: jid, owner: owner)
         let succeeded = await perform(owner: owner) { runtime in
-            await runtime.api.rosterApprove(owner.rawValue, jid: jid.rawValue)
-            await runtime.api.rosterAdd(owner.rawValue, jid: jid.rawValue, name: name)
+            await Self.accept(runtime.api, owner: owner, jid: jid, name: name)
             await runtime.forgetSubscriptionRequest(jid, account: owner)
         }
         if succeeded {
             subscriptionRequests[owner]?.remove(jid)
         }
+    }
+
+    /// The frames of an accepted request: the name as the roster item's,
+    /// when there is one, then `approve`, which asks back by itself.
+    nonisolated static func accept(_ api: TackyAPI, owner: BareJID, jid: BareJID, name: String?) async {
+        if let name, !name.isEmpty {
+            await api.rosterRename(owner.rawValue, jid: jid.rawValue, name: name)
+        }
+        await api.rosterApprove(owner.rawValue, jid: jid.rawValue)
     }
 
     /// Decline a request, stop sharing presence, or revoke a pre-approval:

@@ -17,6 +17,8 @@ actor XMPPRuntime {
     private var states: [BareJID: XMPPConnectionState] = [:]
     private var lastConnectionErrors: [BareJID: XMPPError] = [:]
     private var subscriptionRequests: [BareJID: [BareJID: String]] = [:]
+    /// The line each open request carried (RFC 6121 <status/>), when it had one.
+    private var subscriptionRequestLines: [BareJID: [BareJID: String]] = [:]
     private var subscribers: [UUID: Subscriber] = [:]
     private var pumpTask: Task<Void, Never>?
     private var started = false
@@ -94,6 +96,7 @@ actor XMPPRuntime {
         states.removeAll()
         lastConnectionErrors.removeAll()
         subscriptionRequests.removeAll()
+        subscriptionRequestLines.removeAll()
         try await backend.start()
         pump(await backend.events())
     }
@@ -106,6 +109,7 @@ actor XMPPRuntime {
         pumpTask = nil
         states.removeAll()
         subscriptionRequests.removeAll()
+        subscriptionRequestLines.removeAll()
         for subscriber in subscribers.values {
             subscriber.continuation.finish()
         }
@@ -142,14 +146,16 @@ actor XMPPRuntime {
 
     /// A pre-approved subscribe (`preauth`) asks nothing; `unsubscribe` and
     /// `unsubscribed` close the question, as the screens always had it.
-    private func noteSubscription(account: BareJID, jidText: String, type: String, nick: String, preauth: Bool) {
+    private func noteSubscription(account: BareJID, jidText: String, type: String, nick: String, status: String, preauth: Bool) {
         guard let jid = try? BareJID(jidText), jid != account else { return }
         switch type {
         case "subscribe" where !preauth:
             subscriptionRequests[account, default: [:]][jid] = nick.trimmingCharacters(in: .whitespacesAndNewlines)
+            subscriptionRequestLines[account, default: [:]][jid] = status.trimmingCharacters(in: .whitespacesAndNewlines)
 
         case "unsubscribe", "unsubscribed":
             subscriptionRequests[account]?.removeValue(forKey: jid)
+            subscriptionRequestLines[account]?.removeValue(forKey: jid)
 
         default:
             break
@@ -172,13 +178,14 @@ actor XMPPRuntime {
             case .connError(let message), .disconnected(let message):
                 lastConnectionErrors[account] = XMPPError(.connectionFailed, message.isEmpty ? "Connection failed." : message)
 
-            case .rosterSubscribe(let jidText, let type, let nick, _, let preauth):
-                noteSubscription(account: account, jidText: jidText, type: type, nick: nick, preauth: preauth)
+            case .rosterSubscribe(let jidText, let type, let nick, let status, let preauth):
+                noteSubscription(account: account, jidText: jidText, type: type, nick: nick, status: status, preauth: preauth)
 
             case .accountRemoved, .accountDisabled:
                 states.removeValue(forKey: account)
                 lastConnectionErrors.removeValue(forKey: account)
                 subscriptionRequests.removeValue(forKey: account)
+                subscriptionRequestLines.removeValue(forKey: account)
 
             default:
                 break
@@ -188,6 +195,7 @@ actor XMPPRuntime {
         // keeps quiet about a request it said less than 60 s before.
         if case .storageDestroyed = event.kind {
             subscriptionRequests.removeAll()
+            subscriptionRequestLines.removeAll()
         }
         for subscriber in subscribers.values where subscriber.wants(event) {
             subscriber.continuation.yield(event)
@@ -213,21 +221,6 @@ actor XMPPRuntime {
 
     func lastConnectionError(for account: BareJID) -> XMPPError? {
         lastConnectionErrors[account]
-    }
-
-    /// The open requests to see an account's presence, contact -> the nick
-    /// they gave. The backend keeps no list of them and says each once per
-    /// login, right after the unlock and before a screen may listen (BUG_84:
-    /// the contacts screen subscribed when its tab was first opened), so they
-    /// are kept here, filled in `consume` before any subscriber hears the event.
-    func subscriptionRequests(for account: BareJID) -> [BareJID: String] {
-        subscriptionRequests[account] ?? [:]
-    }
-
-    /// A request answered: here (`roster approve` or `roster deny`), or
-    /// elsewhere, as a roster item now `from` or `both` says.
-    func forgetSubscriptionRequest(_ jid: BareJID, account: BareJID) {
-        subscriptionRequests[account]?.removeValue(forKey: jid)
     }
 
     /// The accounts the session has reported a state for.
@@ -426,6 +419,30 @@ actor XMPPRuntime {
     /// A path change: a waiting reconnect dials now, a live one is probed.
     func networkChanged() async {
         await api.connNetworkChanged(nil)
+    }
+}
+
+// MARK: - Subscription requests
+extension XMPPRuntime {
+    /// The open requests to see an account's presence, contact -> the nick
+    /// they gave. The backend keeps no list of them and says each once per
+    /// login, right after the unlock and before a screen may listen (BUG_84:
+    /// the contacts screen subscribed when its tab was first opened), so they
+    /// are kept here, filled in `consume` before any subscriber hears the event.
+    func subscriptionRequests(for account: BareJID) -> [BareJID: String] {
+        subscriptionRequests[account] ?? [:]
+    }
+
+    /// A request answered: here (`roster approve` or `roster deny`), or
+    /// elsewhere, as a roster item now `from` or `both` says.
+    func forgetSubscriptionRequest(_ jid: BareJID, account: BareJID) {
+        subscriptionRequests[account]?.removeValue(forKey: jid)
+        subscriptionRequestLines[account]?.removeValue(forKey: jid)
+    }
+
+    /// The line an open request carried, "" when it had none or none is open.
+    func subscriptionRequestLine(_ jid: BareJID, account: BareJID) -> String {
+        subscriptionRequestLines[account]?[jid] ?? ""
     }
 }
 

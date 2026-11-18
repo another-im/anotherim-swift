@@ -27,6 +27,8 @@ final class ContactInfoViewModel: ObservableObject {
     @Published private(set) var isWorking = false
     @Published private(set) var didRemoveContact = false
     @Published private(set) var hasIncomingRequest = false
+    /// The line their open request carried (RFC 6121 <status/>), "" for none.
+    @Published private(set) var requestLine = ""
     @Published var errorMessage: String?
 
     let owner: BareJID
@@ -248,9 +250,9 @@ final class ContactInfoViewModel: ObservableObject {
         let name: String? = rosterItem == nil
             ? (normalized(nickName) ?? normalized(card?.fullName) ?? normalized(card?.nickname))
             : nil
+        // One action: approve asks back by itself (ContactsListViewModel.accept).
         let succeeded = await perform { runtime in
-            await runtime.api.rosterApprove(self.owner.rawValue, jid: self.peerJID.rawValue)
-            await runtime.api.rosterAdd(self.owner.rawValue, jid: self.peerJID.rawValue, name: name)
+            await ContactsListViewModel.accept(runtime.api, owner: self.owner, jid: self.peerJID, name: name)
             await runtime.forgetSubscriptionRequest(self.peerJID, account: self.owner)
         }
         if succeeded {
@@ -362,8 +364,10 @@ private extension ContactInfoViewModel {
         isMuted = appEnv.isMuted(account: owner, jid: peerJID.rawValue)
         // A request said before this screen opened (BUG_84).
         let request = await runtime.subscriptionRequests(for: owner)[peerJID]
+        let line = await runtime.subscriptionRequestLine(peerJID, account: owner)
         if generation == loadGeneration {
             hasIncomingRequest = request != nil
+            requestLine = line
         }
 
         await reloadRoster(runtime: runtime, generation: generation)
@@ -487,12 +491,13 @@ private extension ContactInfoViewModel {
         case .rosterChanged:
             await reloadRoster(runtime: runtime, generation: generation)
 
-        case .rosterSubscribe(let jidText, let type, let nick, _, let preauth):
+        case .rosterSubscribe(let jidText, let type, let nick, let status, let preauth):
             guard let jid = try? BareJID(jidText), jid == peerJID else { return }
             switch type {
             case "subscribe":
                 guard !preauth else { return }
                 hasIncomingRequest = true
+                requestLine = status.trimmingCharacters(in: .whitespacesAndNewlines)
                 if nickName == nil, let nick = normalized(nick) {
                     nickName = nick
                 }

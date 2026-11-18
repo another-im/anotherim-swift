@@ -62,6 +62,25 @@ final class PushEnvelopeTests: XCTestCase {
         XCTAssertThrowsError(try AppPushEncryption.decryptPayload(seal(#"{"v":2,"kind":"read","account":"ann@x"}"#, version: 2)))
     }
 
+    func testACallEndPushNamesTheCallAndWhyItIsOver() throws {
+        // mod_apush's call-end push (anotherim-server ae9f194): another
+        // device answered or declined, or the caller gave up.
+        XCTAssertEqual(
+            try AppPushEncryption.decryptPayload(seal(#"{"v":2,"kind":"callend","account":"ann@example.org","chat":"bob@example.org","id":"sid-1","reason":"elsewhere"}"#)),
+            .callEnd(AppCallEndPush(account: "ann@example.org", caller: "bob@example.org", sessionID: "sid-1", reason: .elsewhere))
+        )
+        XCTAssertEqual(
+            try AppPushEncryption.decryptPayload(seal(#"{"v":2,"kind":"callend","account":"ann@x","chat":"bob@x","id":"sid-2","reason":"retracted"}"#, version: 2)),
+            .callEnd(AppCallEndPush(account: "ann@x", caller: "bob@x", sessionID: "sid-2", reason: .retracted))
+        )
+        // A reason this build does not know still ends the ring.
+        guard case .callEnd(let end) = try AppPushEncryption.decryptPayload(seal(#"{"v":2,"kind":"callend","chat":"bob@x","id":"sid-3","reason":"later"}"#)) else {
+            return XCTFail("not read as a call end")
+        }
+        XCTAssertEqual(end.reason, .elsewhere)
+        XCTAssertThrowsError(try AppPushEncryption.decryptPayload(seal(#"{"v":2,"kind":"callend","chat":"bob@x"}"#)))
+    }
+
     func testAnEnvelopeUnderAnotherLabelOrForgedDoesNotOpen() throws {
         let json = #"{"v":2,"kind":"wake"}"#
         var bytes = try XCTUnwrap(Data(base64Encoded: seal(json)))

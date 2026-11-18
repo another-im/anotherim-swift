@@ -221,7 +221,7 @@ final class ChatReadersModel: ObservableObject {
     /// The reader an event tells of; `nil` for one naming nobody.
     nonisolated static func reader(_ moved: TackyTypes.MessageReadersEvent) -> TackyTypes.MessageReader? {
         guard let key = moved.reader, !key.isEmpty else { return nil }
-        return TackyTypes.MessageReader(nick: moved.nick ?? "", reader: key, realJid: moved.realJid ?? "", timestamp: moved.timestamp ?? 0)
+        return TackyTypes.MessageReader(nick: moved.nick ?? "", readAt: moved.readAt ?? 0, reader: key, realJid: moved.realJid ?? "", timestamp: moved.timestamp ?? 0)
     }
 
     /// `list` with `moved` in its reader's place: one entry per reader, at

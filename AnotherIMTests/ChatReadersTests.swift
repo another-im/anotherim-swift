@@ -12,7 +12,7 @@ final class ChatReadersTests: XCTestCase {
     private let base: Int64 = 1_760_000_000_000_000
 
     private func reader(_ key: String, nick: String = "", jid: String = "", at offset: Int64) -> TackyTypes.MessageReader {
-        TackyTypes.MessageReader(nick: nick, reader: key, realJid: jid, timestamp: base + offset)
+        TackyTypes.MessageReader(nick: nick, readAt: 0, reader: key, realJid: jid, timestamp: base + offset)
     }
 
     private func moved(_ key: String, nick: String, jid: String = "", at offset: Int64) -> TackyEvent {

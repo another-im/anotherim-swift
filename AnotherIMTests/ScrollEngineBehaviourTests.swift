@@ -58,6 +58,37 @@ final class ScrollEngineBehaviourTests: XCTestCase {
         XCTAssertGreaterThan(heights.count, 2, "\(heights)")
     }
 
+    func testAListMadeWithItsRowsOpensAtTheNewestRow() {
+        let host = ScrollEngineHost()
+        self.host = host
+        host.model.items = ChatScreenLayout.buildItems(ScrollEngineFixtures.messages(count: 200))
+        host.pump(0.3)
+        XCTAssertTrue(host.isAtBottom, host.geometry)
+        XCTAssertEqual(host.visibleRows().last?.id, host.model.items.last?.id)
+        XCTAssertEqual(lastRowOverhang(host), 0, accuracy: 1)
+    }
+
+    func testAListMadeAnewOpensWhereTheLastOneWasLeft() throws {
+        let first = open(count: 200)
+        XCTAssertNil(first.model.leftPlace, "at the newest row there is no place to keep")
+        first.model.scroll(.scrollToItem(id: first.model.items[120].id, position: .top, animated: false))
+        // told a main-queue turn after the list got there: waited for, not pumped for a fixed while
+        first.pump(until: { first.model.leftPlace != nil })
+        let place = try XCTUnwrap(first.model.leftPlace)
+        let rows = first.model.items
+        first.close()
+
+        let host = ScrollEngineHost()
+        self.host = host
+        host.model.readerPlace = place
+        host.model.items = rows
+        host.pump(until: { host.model.leftPlace?.id == place.id })
+        XCTAssertFalse(host.isAtBottom, host.geometry)
+        let top = host.collectionView.adjustedContentInset.top
+        XCTAssertEqual(host.screenY(of: place.id) ?? 0, top + place.offset, accuracy: 2, host.geometry)
+        XCTAssertEqual(host.model.leftPlace?.id, place.id)
+    }
+
     func testAShortChatHangsFromTheComposer() {
         let host = open(count: 3)
         XCTAssertTrue(host.isAtBottom)

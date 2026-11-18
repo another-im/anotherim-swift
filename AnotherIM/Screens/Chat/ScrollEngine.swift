@@ -21,6 +21,15 @@ enum ScrollEngineScrollCommand<ItemID: Hashable>: Equatable {
     case scrollToItem(id: ItemID, position: ScrollEngineScrollPosition, animated: Bool)
 }
 
+/// Where the reader is when not at the newest row: the row under the top
+/// edge and how far its top is from it. What a list tells the screen as
+/// it moves, and what a list made anew is handed to open where the last
+/// one was left.
+struct ScrollEngineReaderPlace<ItemID: Hashable>: Equatable {
+    let id: ItemID
+    let offset: CGFloat
+}
+
 /// What a row says about its height before a cell has measured it: rows
 /// of one class (a day separator, a message) are estimated from the ones
 /// of that class measured so far.
@@ -65,6 +74,10 @@ extension EnvironmentValues {
     /// under the keyboard.
     private var lastSize: CGSize = .zero
     private var anchorAcrossLayout: ScrollEngineAnchor?
+    /// Where a list handed its rows before it had a size opens.
+    var anchorAtBirth: () -> ScrollEngineAnchor = { .bottom }
+    /// The list has been laid out at a size: its offset says where the reader is.
+    var isLaidOut: Bool { lastSize != .zero }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -89,6 +102,11 @@ extension EnvironmentValues {
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
+        // rows handed over before the list had a size were laid out in none,
+        // and no offset was theirs: the list opens where it is told to
+        if lastSize == .zero, view.bounds.size != .zero, !layout.rows.heights.isEmpty, anchorAcrossLayout == nil {
+            anchorAcrossLayout = anchorAtBirth()
+        }
         lastSize = view.bounds.size
         if let anchor = anchorAcrossLayout {
             anchorAcrossLayout = nil
@@ -117,6 +135,9 @@ extension EnvironmentValues {
     var measureToken: UInt64 = 0
     var onReachedTop: () -> Void = {}
     var onIsAtBottomChanged: (Bool) -> Void = { _ in }
+    /// Where a list made with its rows opens; nil is the newest row.
+    var readerPlace: ScrollEngineReaderPlace<Item.ID>?
+    var onReaderPlaceChanged: (ScrollEngineReaderPlace<Item.ID>?) -> Void = { _ in }
 
     func makeCoordinator() -> ScrollEngineCoordinator<Item, CellContent> {
         .init(parent: self)
@@ -166,6 +187,8 @@ extension EnvironmentValues {
     private var bottomBeforeLiveRows: CGFloat?
     private var lastPublishedAtBottom: Bool?
     private var isViewportPublicationScheduled = false
+    private var lastPublishedPlace: ScrollEngineReaderPlace<Item.ID>??
+    private var isPlacePublicationScheduled = false
 
     private let reuseIdentifier = "ScrollEngineHostingCell"
 
@@ -276,6 +299,12 @@ private extension ScrollEngineCoordinator {
         }
         controller.didLayoutBlock = { [weak self] in
             self?.remeasureIfWidthChanged()
+        }
+        controller.anchorAtBirth = { [weak self] in
+            guard let self, let place = parent.readerPlace, let index = rendered.firstIndex(where: { $0.id == place.id }) else {
+                return .bottom
+            }
+            return .row(index: index, offset: place.offset)
         }
         // Another type size: every height is to be measured again.
         collectionView.registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { [weak self] (_: UICollectionView, _) in
@@ -649,8 +678,31 @@ private extension ScrollEngineCoordinator {
 
     /// Whether the list is at its newest row, told once per turn and only
     /// when it changed.
+    /// Where the reader is, told once a turn of the main loop at most and
+    /// only when it changed; not before the list has a size, nor once it
+    /// is off the window, when its offset is nobody's place.
+    func publishReaderPlace() {
+        guard !isPlacePublicationScheduled else { return }
+        isPlacePublicationScheduled = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            isPlacePublicationScheduled = false
+            guard let controller, controller.isLaidOut, controller.collectionView.window != nil, !rendered.isEmpty else { return }
+            let layout = controller.layout
+            var place: ScrollEngineReaderPlace<Item.ID>?
+            if case .row(let index, let offset) = layout.rows.anchor(in: layout.viewport, passing: layout.isPassedOver),
+               let row = rendered[safe: index] {
+                place = ScrollEngineReaderPlace(id: row.id, offset: offset)
+            }
+            guard lastPublishedPlace != .some(place) else { return }
+            lastPublishedPlace = .some(place)
+            parent.onReaderPlaceChanged(place)
+        }
+    }
+
     func publishViewportSignals() {
         guard let controller else { return }
+        publishReaderPlace()
         let atBottom = controller.layout.rows.isAtBottom(controller.layout.viewport)
         guard atBottom != lastPublishedAtBottom else { return }
         lastPublishedAtBottom = atBottom

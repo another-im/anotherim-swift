@@ -82,7 +82,9 @@ struct ChatScreen: View {
             onIsAtBottomChanged: { atBottom in
                 isAtBottom = atBottom
                 viewModel.setAtBottom(atBottom)
-            }
+            },
+            readerPlace: viewModel.readerPlace,
+            onReaderPlaceChanged: { viewModel.readerPlace = $0 }
         )
         .ignoresSafeArea(.container, edges: [.top, .bottom])
         .safeAreaInset(edge: .bottom, spacing: 0) {

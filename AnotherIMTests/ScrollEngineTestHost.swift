@@ -57,6 +57,8 @@ final class ScrollEngineHostModel: ObservableObject {
     @Published var token: UInt64 = 0
     @Published var measureToken: UInt64 = 0
     var reachedTop = 0
+    var readerPlace: ScrollEngineReaderPlace<ChatScreenItem.ID>?
+    var leftPlace: ScrollEngineReaderPlace<ChatScreenItem.ID>?
     var atBottom = true
     var atBottomChanges: [Bool] = []
 
@@ -85,7 +87,9 @@ private struct ScrollEngineHostView: View {
             onIsAtBottomChanged: { atBottom in
                 model.atBottom = atBottom
                 model.atBottomChanges.append(atBottom)
-            }
+            },
+            readerPlace: model.readerPlace,
+            onReaderPlaceChanged: { model.leftPlace = $0 }
         )
         .ignoresSafeArea()
     }

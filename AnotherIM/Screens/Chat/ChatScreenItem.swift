@@ -115,8 +115,9 @@ struct ChatUnreadableRunItem: Equatable, Sendable {
 
 // MARK: - Notice
 /// A notice libtacky wrote into the chat, a fact about it rather than
-/// something said: today only `omemo_session` (libtacky 1.0.0-beta4), an
-/// OMEMO 0.3 session started with a device where OMEMO 2 was possible.
+/// something said: `omemo_session` (libtacky 1.0.0-beta4), an OMEMO 0.3
+/// session started with a device where OMEMO 2 was possible, and since
+/// libtacky 1.2.23 a contact request and its answer (`subscription_*`).
 struct ChatNoticeItem: Equatable, Sendable {
     let message: TackyMessage
 

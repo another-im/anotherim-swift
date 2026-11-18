@@ -22,6 +22,10 @@ extension ContactInfoViewModel {
     /// The share switch's second line: their request waiting, or ours approved ahead.
     var shareSubtitle: String? {
         if hasIncomingRequest, !sharesPresence {
+            // The line they sent with it, as Conversations and Dino show it.
+            if !requestLine.isEmpty {
+                return String(localized: "ContactInfo.sharing.theyAskSaying", defaultValue: "They ask to see your status: “\(requestLine)”")
+            }
             return String(localized: "ContactInfo.sharing.theyAsk", defaultValue: "They ask to see your status.")
         }
         if rosterItem?.approved == true, !sharesPresence {

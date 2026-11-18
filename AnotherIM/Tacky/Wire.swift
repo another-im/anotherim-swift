@@ -450,7 +450,13 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
     /// Whether the row is a notice libtacky wrote into the chat (content
     /// `omemo_session`) rather than something anyone said.
     var isNotice: Bool {
-        content?.type == .omemoSession
+        switch content?.type {
+        case .omemoSession, .subscriptionRequest, .subscriptionApproved, .subscriptionAccepted:
+            return true
+
+        default:
+            return false
+        }
     }
 
     /// The text a bubble shows: a `text` content's body, a `media` one's
@@ -587,6 +593,13 @@ enum TackyContentType: String, Equatable, Sendable {
     /// possible, under the chat's `auto` mode. No sender (`from_jid` empty),
     /// never unread or notified; `body` is libtacky's English line.
     case omemoSession = "omemo_session"
+    /// A contact request and its answer, notices libtacky 1.2.23 writes into
+    /// the contact's chat (the user's ruling of 2026-11-18): their request
+    /// with its line, our accepting it, their accepting ours. Unlike the
+    /// others these date and preview the chat; `body` is libtacky's line.
+    case subscriptionRequest = "subscription_request"
+    case subscriptionApproved = "subscription_approved"
+    case subscriptionAccepted = "subscription_accepted"
     /// A shared place and a shared contact (libtacky 1.1.5), drawn as cards (`TackyContentCard`).
     case location
     case contact

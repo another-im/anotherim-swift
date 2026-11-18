@@ -440,6 +440,34 @@ extension XMPPRuntimeTests {
         await waitUntil { await runtime.subscriptionRequests(for: account).isEmpty }
     }
 
+    /// The line a request carried (RFC 6121 <status/>) is kept with it and
+    /// goes when it is answered or withdrawn.
+    func testARequestKeepsTheLineItCarried() async throws {
+        let (runtime, transport) = try await makeRuntime()
+        let account = jid
+        let reed = try BareJID("reed@example.org")
+        transport.emit("roster", "Subscribe", accArgs([
+            "jid": "reed@example.org", "type": "subscribe", "nick": "", "status": " Hi, it is Reed ", "preauth": false
+        ]))
+        await waitUntil { await runtime.subscriptionRequestLine(reed, account: account) == "Hi, it is Reed" }
+        transport.emit("roster", "Subscribe", accArgs([
+            "jid": "reed@example.org", "type": "unsubscribe", "nick": "", "status": "", "preauth": false
+        ]))
+        await waitUntil { await runtime.subscriptionRequestLine(reed, account: account).isEmpty }
+    }
+
+    /// A contact request and its answer are notice rows of the chat (libtacky
+    /// 1.2.23), drawn as one line in libtacky's words.
+    func testSubscriptionRowsAreNotices() {
+        for type in ["subscription_request", "subscription_approved", "subscription_accepted", "omemo_session"] {
+            let row = TackyMessage(["timestamp": 1, "content": ["type": .string(type), "body": "Added to contacts"]])
+            XCTAssertTrue(row.isNotice, type)
+        }
+        XCTAssertFalse(TackyMessage(["timestamp": 1, "content": ["type": "text", "body": "hi"]]).isNotice)
+        let request = TackyMessage(["timestamp": 1, "content": ["type": "subscription_request", "body": "Subscription request: hi"]])
+        XCTAssertEqual(ChatNoticeItem(message: request).text, "Subscription request: hi")
+    }
+
     // MARK: - Events
 
     func testEventsFoldFramesIntoXMPPEventsInOrder() async throws {

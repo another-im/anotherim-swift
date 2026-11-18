@@ -70,11 +70,12 @@ enum MessageDelivery: Equatable, Sendable {
 // MARK: - Glyph
 /// The delivery tick, as anotherim-js draws it: a clock while it goes, one
 /// check for sent, the pair for delivered and for read, a red mark for a
-/// send that failed. In a bubble every check is the meta line's own colour,
-/// as the time is, never a shade (message-row.ts `.tick`); a read pair
-/// says who in its words ("Read by 3 people") and its row's menu
-/// (room-views.ts `readTickLabel`), in a room and in a 1:1 chat alike, with
-/// no eye anywhere. In the chat list
+/// send that failed. In a bubble every check is the meta line's own colour:
+/// faint until read (`unreadOpacity`), the read pair at full strength (the
+/// user, 2026-11-18: "a very transparent check, two very transparent ones
+/// and two normal ones"); a read pair says who in its words ("Read by 3
+/// people") and its row's menu (room-views.ts `readTickLabel`), in a room
+/// and in a 1:1 chat alike, with no eye anywhere. In the chat list
 /// read is the pair in the accent (chat-list.ts `.tick--read`, the user,
 /// 2026-10-25: "read = two colored marks (0.7.0 behaviour)").
 ///
@@ -88,6 +89,13 @@ struct SharedMessageDeliveryIndicator: View {
     let readColor: Color
     /// The row's readers, for the read pair's words.
     let readBy: ChatReadBy
+
+    /// A bubble's checks before the row is read: 2.7:1 on our bubble in
+    /// light and 2.3:1 in dark, under the 3:1 a state's glyph wants, so
+    /// Increase Contrast takes them to the time's strength.
+    static func unreadOpacity(_ contrast: ColorSchemeContrast) -> Double {
+        contrast == .increased ? 0.7 : 0.5
+    }
 
     init(
         delivery: MessageDelivery,

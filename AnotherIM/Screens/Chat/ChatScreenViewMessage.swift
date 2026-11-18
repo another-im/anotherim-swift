@@ -12,6 +12,7 @@ struct ChatScreenViewMessage: View {
     /// The views line's faces are drawn at the screen's scale and in its appearance (`ChatReaderFaces`).
     @Environment(\.displayScale) private var displayScale
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
     @ScaledMetric(relativeTo: .body) private var viewsFaceSide = ChatReaderFaces.side
     @State private var replySwipeOffset: CGFloat = 0
     @State private var replySwipeArmed = false
@@ -432,9 +433,14 @@ private extension ChatScreenViewMessage {
             }
 
             if let delivery = MessageDelivery.of(message) {
-                // The time's colour and strength, read as delivered: the read
-                // pair says "Read by N", and its menu who.
-                SharedMessageDeliveryIndicator(delivery: delivery, color: metaTint.opacity(0.7), readBy: container.config.readBy)
+                // Faint until read, the read pair at full strength: the pair
+                // says "Read by N", and its menu who.
+                SharedMessageDeliveryIndicator(
+                    delivery: delivery,
+                    color: metaTint.opacity(SharedMessageDeliveryIndicator.unreadOpacity(contrast)),
+                    readColor: metaTint,
+                    readBy: container.config.readBy
+                )
             }
         }
     }

@@ -228,7 +228,8 @@ final class ChatWindowTests: XCTestCase {
         await waitUntil { await MainActor.run { model.messages.count == 50 } }
 
         unlockAfter(120, store: store, transport)
-        await waitUntil { await MainActor.run { model.messages.last?.timestamp == self.base + 169 * self.hour } }
+        let newest = base + 169 * hour
+        await waitUntil { await MainActor.run { model.messages.last?.timestamp == newest } }
         XCTAssertEqual(model.messages.count, 50, "the newest page, as before")
         XCTAssertTrue(model.atTail)
         model.stop()

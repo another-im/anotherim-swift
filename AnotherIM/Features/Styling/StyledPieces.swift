@@ -13,20 +13,28 @@ enum StyledPiece: Equatable {
 }
 
 /// The colours baked into a styled body's text: a directive's, stepped
-/// back (anotherim-js `.marker`, opacity 0.55), and a mention's.
+/// back (anotherim-js `.marker`, opacity 0.55), and a mention's. An
+/// address is underlined where it is in the words' own colour.
 struct StyledInk {
     let marker: Color
     let mention: Color
+    var underlinesLinks = false
+}
+
+/// A mention's words and whom they open (`BodyLinks.mentionURL`).
+struct StyledMention: Equatable {
+    let words: String
+    var link: URL?
 }
 
 extension MessageStyling {
     /// The tree in pieces, a mention's words in bold and tinted where they
-    /// stand outside code (`mentionRanges`). `lead` goes before the first
+    /// stand outside code (`mentionRanges`), the addresses as links. `lead` goes before the first
     /// line: a `/me ` row's tree is parsed from the words after the
     /// command, which the bubble still shows as written.
     static func pieces(
         _ blocks: [TackyTypes.StyledBlock],
-        mentions: [String] = [],
+        mentions: [StyledMention] = [],
         ink: StyledInk,
         lead: String = ""
     ) -> [StyledPiece] {
@@ -67,18 +75,25 @@ extension MessageStyling {
         return out
     }
 
-    /// One line of runs. A mention is looked for over the line's whole
-    /// text, so words that run through a styled span are still found; a
-    /// `mono` run and a directive are blanked first, so a mention never
-    /// reaches into code or swallows the `*` that closes a span.
-    static func line(_ runs: [TackyTypes.StyledRun], mentions: [String], ink: StyledInk) -> AttributedString {
+    /// One line of runs. A mention and an address are looked for over the
+    /// line's whole text, so words that run through a styled span are still
+    /// found; a `mono` run is blanked first, and a directive too for a
+    /// mention, so neither reaches into code nor swallows the `*` that
+    /// closes a span. A mention wins over an address it overlaps.
+    static func line(_ runs: [TackyTypes.StyledRun], mentions: [StyledMention], ink: StyledInk) -> AttributedString {
         let pieces = runs.map { Array($0.text) }
-        var found: [Range<Int>] = []
+        let outsideCode = zip(runs, pieces).flatMap { run, characters in
+            run.styles.contains("mono") ? Array(repeating: " ", count: characters.count) : characters
+        }
+        var found: [(range: Range<Int>, mention: StyledMention)] = []
         if !mentions.isEmpty {
             let plain = zip(runs, pieces).flatMap { run, characters in
                 run.marker || run.styles.contains("mono") ? Array(repeating: " ", count: characters.count) : characters
             }
-            found = mentionRanges(in: plain, words: mentions)
+            found = mentionPlaces(in: plain, words: mentions.map(\.words)).map { ($0.range, mentions[$0.word]) }
+        }
+        let addresses = BodyLinks.addressOffsets(in: String(outsideCode)).filter { address in
+            !found.contains { $0.range.overlaps(address.range) }
         }
         var out = AttributedString()
         var at = 0
@@ -86,14 +101,15 @@ extension MessageStyling {
             let from = at
             at += characters.count
             var cuts = Set([0, characters.count])
-            for range in found where range.lowerBound < at && from < range.upperBound {
+            for range in found.map(\.range) + addresses.map(\.range) where range.lowerBound < at && from < range.upperBound {
                 cuts.insert(max(range.lowerBound - from, 0))
                 cuts.insert(min(range.upperBound - from, characters.count))
             }
             let bounds = cuts.sorted()
             for (low, high) in zip(bounds, bounds.dropFirst()) where low < high {
-                let inMention = found.contains { $0.contains(from + low) }
-                out.append(AttributedString(String(characters[low ..< high]), attributes: attributes(run, inMention: inMention, ink: ink)))
+                let mention = found.first { $0.range.contains(from + low) }?.mention
+                let address = addresses.first { $0.range.contains(from + low) }?.url
+                out.append(AttributedString(String(characters[low ..< high]), attributes: attributes(run, mention: mention, address: address, ink: ink)))
             }
         }
         return out
@@ -102,7 +118,7 @@ extension MessageStyling {
     /// A run's spans as presentation intents, which the text's own font
     /// (the reader's size, the Mac's type) is drawn in: bold, italic,
     /// struck through, monospaced. A style not known is ignored, the text kept.
-    static func attributes(_ run: TackyTypes.StyledRun, inMention: Bool, ink: StyledInk) -> AttributeContainer {
+    static func attributes(_ run: TackyTypes.StyledRun, mention: StyledMention?, address: URL?, ink: StyledInk) -> AttributeContainer {
         var intent: InlinePresentationIntent = []
         for style in run.styles {
             switch style {
@@ -114,9 +130,14 @@ extension MessageStyling {
             }
         }
         var container = AttributeContainer()
-        if inMention {
+        if let mention {
             intent.insert(.stronglyEmphasized)
             container.foregroundColor = ink.mention
+            container.link = mention.link
+        } else if let address {
+            container.link = address
+            container.foregroundColor = ink.mention
+            if ink.underlinesLinks { container.underlineStyle = .single }
         } else if run.marker {
             container.foregroundColor = ink.marker
         }

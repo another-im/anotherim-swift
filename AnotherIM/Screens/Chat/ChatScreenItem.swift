@@ -91,6 +91,8 @@ struct ChatMessageContainerItem: Equatable, Sendable {
         /// Who read this row of ours, in a room or a 1:1 chat: its read
         /// pair's words and its menu's views (`ChatRowMarks`, ChatReaders.swift).
         var readBy: ChatReadBy = .none
+        /// A room member's `@nick` in the words that came with no mention of its own.
+        var nickMentions: [TackyTypes.Mention] = []
     }
 
     let message: TackyMessage

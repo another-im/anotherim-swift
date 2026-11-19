@@ -293,7 +293,7 @@ private extension ChatScreen {
                 avatars: env.avatars,
                 owner: viewModel.owner,
                 chat: viewModel.peer,
-                container: container,
+                container: withNickMentions(container),
                 canRetry: viewModel.canRetry(message),
                 canReply: viewModel.canReply(message),
                 canReact: viewModel.canReact(message),
@@ -363,6 +363,7 @@ private extension ChatScreen {
                     guard viewModel.isGroupChat, !message.nick.isEmpty else { return }
                     showMemberCard(message.nick)
                 },
+                onOpenLink: openBodyLink,
                 onShowReaders: { showReaders(container.config.readBy) },
                 onAcceptInvite: {
                     viewModel.acceptInvite(message)
@@ -1227,6 +1228,49 @@ private extension ChatScreen {
             router.showModal(size: .list) {
                 ChatReadersPage(room: room, owner: owner, readBy: readBy, onMention: { mention($0) })
             }
+        }
+    }
+
+    /// A room member's `@nick` the sender's app sent as words only, marked
+    /// as a mention (`RoomMentions.mentions`).
+    func withNickMentions(_ container: ChatMessageContainerItem) -> ChatMessageContainerItem {
+        let body = container.message.body
+        guard let room = viewModel.room, body.contains("@") else { return container }
+        var config = container.config
+        config.nickMentions = RoomMentions.mentions(in: body, room: room.roomJID, nicks: room.state.mentionCandidates.map(\.nick))
+        return ChatMessageContainerItem(message: container.message, config: config)
+    }
+
+    /// A link in a bubble's words: a mention opens the person, an `xmpp:`
+    /// address goes to the app's own links, the rest to the system.
+    func openBodyLink(_ url: URL) -> OpenURLAction.Result {
+        if let uri = BodyLinks.mentionURI(of: url) {
+            openMention(uri)
+            return .handled
+        }
+        if url.scheme?.lowercased() == "xmpp" {
+            env.links.receive(text: url.absoluteString)
+            return .handled
+        }
+        return .systemAction
+    }
+
+    /// In a room, the occupant's or the member's card; else the contact's page.
+    func openMention(_ uri: String) {
+        if let room = viewModel.room, let nick = RoomMentions.nick(fromURI: uri, room: room.roomJID) {
+            showMemberCard(nick)
+            return
+        }
+        let address = uri.dropFirst("xmpp:".count).prefix { $0 != "?" }
+        guard uri.lowercased().hasPrefix("xmpp:"), let jid = try? BareJID(String(address)), jid != viewModel.owner else { return }
+        if let room = viewModel.room, let member = room.state.mentionCandidates.first(where: { $0.jid == jid.rawValue }) {
+            router.showModal {
+                RoomMemberCard(room: room, nick: member.isPresent ? member.nick : "", memberJID: member.jid, onMention: { mention($0) })
+            }
+            return
+        }
+        router.showScreen(.push) { _ in
+            ContactInfoScreen(viewModel: .init(appEnv: env, owner: viewModel.owner, peerJID: jid))
         }
     }
 

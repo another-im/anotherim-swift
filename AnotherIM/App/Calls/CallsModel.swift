@@ -409,13 +409,15 @@ extension CallsModel {
     /// is remembered, so a late call push or `Incoming` for it rings
     /// nothing.
     ///
-    /// True when CallKit held a call as the push came (this one or another):
-    /// PushKit then needs no new report (Apple DTS: while the app has an
-    /// active call, it is not required to report further VoIP pushes as
-    /// calls). False when the caller must report one and end it at once.
+    /// True when CallKit still holds a call once the ring is ended (another
+    /// call, or this one answered here): PushKit then needs no new report
+    /// (Apple DTS: while the app has an active call, it is not required to
+    /// report further VoIP pushes as calls). False when the caller must
+    /// report one and end it at once -- also when the ring this push ended
+    /// was the only call: whether a call ended during the push's handling
+    /// still counts is not documented, so it is not relied on.
     func endRingFromPush(_ end: AppCallEndPush) async -> Bool {
         let sid = end.sessionID
-        let hadCall = hasCallKitCall
         let outcome: CallOutcome = end.reason == .retracted ? .missed : .otherDevice
         log("call-end push", sid: sid, message: end.reason.rawValue)
         if var pending = pendingVoIPPushes.removeValue(forKey: sid) {
@@ -424,7 +426,7 @@ extension CallsModel {
             ringWatch.endedElsewhere(sid, at: now())
             dropPendingVoIPPush(pending, reason: Self.callKitReason(outcome, direction: .incoming))
             ringEnded(sid)
-            return hadCall
+            return hasCallKitCall
         }
         ringWatch.endedElsewhere(sid, at: now())
         if let call = activeCall, call.id == sid, call.isIncomingRinging {
@@ -432,7 +434,20 @@ extension CallsModel {
         } else {
             ringEnded(sid)
         }
-        return hadCall
+        return hasCallKitCall
+    }
+
+    /// The name a call-end push's placeholder call is reported under, for
+    /// the Recents entry it leaves: the roster's (the mirror's, as the
+    /// backend may be down), else the caller's bare JID.
+    func callEndName(_ end: AppCallEndPush) -> String {
+        Self.callEndName(end, callers: callers)
+    }
+
+    nonisolated static func callEndName(_ end: AppCallEndPush, callers: CallerMirror) -> String {
+        let caller = end.caller.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !caller.isEmpty else { return "another.im" }
+        return callers.name(caller, account: end.account) ?? caller
     }
 
     /// A call CallKit is showing: a ring a push reported, or the call in

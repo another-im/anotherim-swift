@@ -220,10 +220,6 @@ final class SignInModel: ObservableObject {
             notice = ""
             Task { await oauth.start(jid) }
 
-        case .server(let domain):
-            // oauth_begin takes an account, so a server alone wants the name.
-            addressProblem = String(localized: "SignIn.address.addName", defaultValue: "Add your name to the address: name@\(domain).")
-
         case .none:
             addressProblem = String(localized: "SignIn.address.notAnAddress", defaultValue: "That is not an address. It looks like name@\(provider).")
         }

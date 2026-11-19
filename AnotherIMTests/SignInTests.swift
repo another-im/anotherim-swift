@@ -47,7 +47,7 @@ final class SignInMethodsTests: XCTestCase {
         XCTAssertEqual(AddressTarget("Ann", provider: "another.im"), .account(try BareJID("ann@another.im")))
         XCTAssertEqual(AddressTarget("ann", provider: "Example.org"), .account(try BareJID("ann@example.org")))
         XCTAssertEqual(AddressTarget(" Ann@Example.org ", provider: "another.im"), .account(try BareJID("ann@example.org")))
-        XCTAssertEqual(AddressTarget("example.org", provider: "another.im"), .server("example.org"))
+        XCTAssertEqual(AddressTarget("ann.appstore", provider: "another.im"), .account(try BareJID("ann.appstore@another.im")))
         XCTAssertEqual(AddressTarget("", provider: "another.im"), .none)
         XCTAssertEqual(AddressTarget("ann smith", provider: "another.im"), .none)
         XCTAssertEqual(AddressTarget("ann@localhost", provider: "another.im"), .none)
@@ -166,12 +166,9 @@ final class SignInModelTests: XCTestCase {
 
     // MARK: - OAuth
 
-    func testAServerAloneAsksForTheName() async throws {
+    func testANotAddressAsksForOne() async throws {
         let (env, transport) = try await environment()
-        let model = model(env) { _ in XCTFail("no page without a name"); return nil }
-        model.address = "example.org"
-        model.continueOnProvider()
-        XCTAssertEqual(model.addressProblem, "Add your name to the address: name@example.org.")
+        let model = model(env) { _ in XCTFail("no page without an address"); return nil }
         model.address = "ann/x"
         model.continueOnProvider()
         XCTAssertEqual(model.addressProblem, "That is not an address. It looks like name@another.im.")

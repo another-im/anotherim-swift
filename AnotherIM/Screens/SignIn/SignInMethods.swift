@@ -84,14 +84,12 @@ enum SignInMethods {
 /// What the address field names (web's `addressTarget`).
 enum AddressTarget: Equatable, Sendable {
     case account(BareJID)
-    /// A server alone: a dot, no @.
-    case server(String)
     case none
 
     /// The address field read against the provider: `ann@example.org` is
-    /// that account, `ann` is ann at the provider, `example.org` is a server
-    /// alone, and anything else is not yet an address. An account comes back
-    /// lowercased, as the server binds it.
+    /// that account, `ann` and `ann.smith` are names at the provider, as the
+    /// field's `@provider` suffix shows them, and anything else is not yet an
+    /// address. An account comes back lowercased, as the server binds it.
     init(_ text: String, provider: String) {
         let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !value.isEmpty, !value.contains(where: { $0.isWhitespace || $0 == "/" }) else {
@@ -106,10 +104,6 @@ enum AddressTarget: Equatable, Sendable {
             self = .account(jid)
             return
         }
-        if value.contains("."), SignInMethods.validServer(value) {
-            self = .server(value.lowercased())
-            return
-        }
         let domain = provider.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard SignInMethods.validServer(domain), let jid = try? BareJID("\(value.lowercased())@\(domain)") else {
             self = .none
@@ -122,7 +116,6 @@ enum AddressTarget: Equatable, Sendable {
     var domain: String? {
         switch self {
         case .account(let jid): jid.domain
-        case .server(let domain): domain
         case .none: nil
         }
     }

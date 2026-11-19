@@ -8740,6 +8740,28 @@
         }
       }
     },
+    "Contacts.Add.add" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add"
+          }
+        }
+      }
+    },
+    "Contacts.Add.address" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "name@example.org"
+          }
+        }
+      }
+    },
     "Contacts.Add.Error.invalidJid" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8784,6 +8806,17 @@
         }
       }
     },
+    "Contacts.Add.name" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Name (optional)"
+          }
+        }
+      }
+    },
     "Contacts.Add.nameLabel" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -8824,6 +8857,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "name@domain.tld"
+          }
+        }
+      }
+    },
+    "Contacts.Add.note" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "They are asked to share their status with you"
           }
         }
       }

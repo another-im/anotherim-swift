@@ -17231,6 +17231,17 @@
         }
       }
     },
+    "Chat.nextMention" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next mention"
+          }
+        }
+      }
+    },
     "Chat.jumpToLatest" : {
       "extractionState" : "manual",
       "localizations" : {

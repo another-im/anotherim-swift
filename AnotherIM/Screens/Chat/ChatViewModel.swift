@@ -43,6 +43,9 @@ final class ChatViewModel: ObservableObject {
     static let landingSettle: Duration = .milliseconds(400)
     /// The most rows the window's read after a catch-up asks beyond its own.
     static let refillCap = 1000
+    /// How far past the read point the mentions are looked for: pages of rows, so many of them.
+    static let mentionPage = 200
+    static let mentionPages = 5
 
     // MARK: Published state
 
@@ -231,6 +234,11 @@ final class ChatViewModel: ObservableObject {
     private var catchupAfter: Int64 = 0
     /// The rows the next `fresh` read asks beyond the window's own.
     private var freshExtra = 0
+    /// Rows past the read point that name us and have not been on screen
+    /// this visit, oldest first: the mentions button's count and its jumps.
+    @Published private(set) var unreadMentions: [Int64] = []
+    private var seenMentions: Set<Int64> = []
+    private var shownRows: Set<ChatScreenItem.ID> = []
     /// The catch-up brackets heard, so the runtime's answer about one
     /// (`learnCatchup`) never overrides a bracket heard while it was asked.
     private var catchupEvents: UInt64 = 0
@@ -530,13 +538,15 @@ final class ChatViewModel: ObservableObject {
             composingSent = false
             Task { await api.messageChatState(owner.rawValue, chat: chatJID, state: "inactive") }
         }
-        if markedRead > 0 { dropNewMessages() }
+        if markedRead > 0, markedRead >= newestTimestamp { dropNewMessages() }
     }
 
     /// A screen of the chat went for good (popped, or replaced in the pane):
     /// with the last one, unless the pane keeps the chat, it closes.
     func stop() {
         screens = max(screens - 1, 0)
+        // the next screen's list says where it opens: until then nothing new is taken as read
+        if screens == 0 { isAtBottom = false }
         guard screens == 0, !heldByPane else { return }
         close()
     }
@@ -655,12 +665,16 @@ final class ChatViewModel: ObservableObject {
         readingHeldForCatchup = false
         drawnUnderCatchup = false
         refilling = false
+        unreadMentions = []
+        seenMentions = []
+        shownRows = []
         rebuildItems()
         guard let api = try? appEnv.api() else { return }
         // Re-fires `conn State`, so a window opened after the account came up learns it is online.
         Task { await api.connPull(owner.rawValue, event: "State") }
         issue(.initial)
         askReadPoint()
+        seekMentions()
     }
 
     /// Page back from the oldest row, unless that direction failed or is out.
@@ -991,7 +1005,7 @@ final class ChatViewModel: ObservableObject {
     /// is at the newest row, or the line (or the row under it) is under
     /// the top edge.
     private var readerIsWhereTheOpeningPutThem: Bool {
-        guard let place = readerPlace else { return true }
+        guard !isAtBottom, let place = readerPlace else { return true }
         if place.id == ChatScreenItem.newMessagesID { return true }
         return firstUnread.map { place.id == ChatScreenItem.messageID($0) } ?? false
     }
@@ -1203,6 +1217,7 @@ final class ChatViewModel: ObservableObject {
     /// A row gone with no tombstone (`message Removed`), and from the selection.
     private func removeRow(_ timestamp: Int64) {
         selection.drop { $0.timestamp == timestamp }
+        unreadMentions.removeAll { $0 == timestamp }
         guard let at = ChatScreenLayout.index(of: timestamp, in: messages) else { return }
         messages.remove(at: at)
         rebuildItems()
@@ -1247,6 +1262,7 @@ final class ChatViewModel: ObservableObject {
     private func catchupDone(count: Int) {
         catchupEvents &+= 1
         endCatchup()
+        seekMentions()
         if drawnUnderCatchup {
             refill(more: count)
         } else {
@@ -1419,6 +1435,8 @@ final class ChatViewModel: ObservableObject {
             return
         }
         holdsReading = false
+        dropShownMentions()
+        markShownRead()
         markReadIfReading()
     }
 
@@ -1478,11 +1496,70 @@ final class ChatViewModel: ObservableObject {
         markReadIfReading()
     }
 
+    // MARK: - Mentions of us
+
+    /// The rows naming us past the read point, read from the store a page
+    /// at a time: the chat list counts them (`unread_mentions`) but does
+    /// not say where they are.
+    private func seekMentions() {
+        // The list's count says whether there is anything to look for, and how much.
+        let wanted = entry?.unreadMentions
+        guard isGroupChat, wanted != 0, let api = try? appEnv.api() else { return }
+        let visit = visit
+        let acc = owner.rawValue
+        let chat = chatJID
+        let tag = "\(chatJID)/mentions"
+        Task { [weak self] in
+            guard let point = try? await api.messageReadPoint(acc, chat: chat), point.unread > 0 else { return }
+            var found: [Int64] = []
+            var after = point.timestamp
+            for _ in 0 ..< ChatViewModel.mentionPages {
+                guard let page = try? await api.messageHistory(acc, chat: chat, limit: ChatViewModel.mentionPage, tag: tag, after: after) else { break }
+                found += page.filter { $0.mentionsMe && !$0.isOutgoing && !$0.retracted }.map(\.timestamp)
+                if let wanted, found.count >= wanted { break }
+                guard page.count >= ChatViewModel.mentionPage, let last = page.map(\.timestamp).max() else { break }
+                after = last
+            }
+            guard let self, self.visit == visit else { return }
+            addMentions(found)
+        }
+    }
+
+    private func addMentions(_ timestamps: [Int64]) {
+        let fresh = timestamps.filter { $0 > markedRead && !seenMentions.contains($0) && !unreadMentions.contains($0) }
+        guard !fresh.isEmpty else { return }
+        unreadMentions = (unreadMentions + fresh).sorted()
+        dropShownMentions()
+    }
+
+    func rowsShown(_ ids: [ChatScreenItem.ID]) {
+        shownRows = Set(ids)
+        dropShownMentions()
+        markShownRead()
+    }
+
+    /// A mention the list shows is seen; not while the list is still landing.
+    private func dropShownMentions() {
+        guard !unreadMentions.isEmpty, !holdsReading else { return }
+        let seen = unreadMentions.filter { shownRows.contains(ChatScreenItem.messageID($0)) }
+        guard !seen.isEmpty else { return }
+        seenMentions.formUnion(seen)
+        unreadMentions.removeAll { seen.contains($0) }
+    }
+
+    /// To the oldest mention not seen yet.
+    func gotoNextMention() {
+        guard let next = unreadMentions.first else { return }
+        seenMentions.insert(next)
+        unreadMentions.removeFirst()
+        goto(timestamp: next)
+    }
+
     // MARK: - Read markers (C12)
 
-    /// Move the read point to the newest row whenever the chat is being
-    /// read: visible, the app active, the list at its newest row. Forward
-    /// only, never at or below the last one sent. `mark_displayed` is the
+    /// Move the read point whenever the chat is being read: visible, the
+    /// app active; to the newest row at the list's end, else to the newest
+    /// row on screen (`markShownRead`). Forward only, never at or below the last one sent. `mark_displayed` is the
     /// wire half: XEP-0333's marker to the peer in a 1:1, the XEP-0490 read
     /// point in a room (as web's `chatMarkRead`), so other clients see the
     /// room read too. libtacky does not hold back a repeated 1:1 marker, so
@@ -1491,11 +1568,25 @@ final class ChatViewModel: ObservableObject {
     /// chat again does not tell the peer again. The chat's delivered
     /// notifications are withdrawn by the list model on `message OwnRead`.
     func markReadIfReading() {
-        guard isVisible, isAppActive, isAtBottom, atTail, !isBlocked, !holdsReading else { return }
-        let timestamp = newestTimestamp
+        guard isAtBottom, atTail else { return }
+        markRead(upTo: newestTimestamp)
+    }
+
+    /// Read as it shows: the newest row on screen, and with it every row
+    /// above, the ones a jump went past included.
+    private func markShownRead() {
+        guard !shownRows.isEmpty,
+              let newest = messages.last(where: { $0.timestamp > 0 && shownRows.contains(ChatScreenItem.messageID($0.timestamp)) })
+        else { return }
+        markRead(upTo: newest.timestamp)
+    }
+
+    private func markRead(upTo timestamp: Int64) {
+        guard isVisible, isAppActive, !isBlocked, !holdsReading else { return }
         guard timestamp > 0, timestamp > markedRead, let api = try? appEnv.api() else { return }
         let checksStored = markedRead == 0
         markedRead = timestamp
+        unreadMentions.removeAll { $0 <= timestamp }
         let acc = owner.rawValue
         let chat = chatJID
         Task {
@@ -1505,6 +1596,7 @@ final class ChatViewModel: ObservableObject {
             await api.messageMarkOwnRead(acc, chat: chat, timestamp: timestamp)
             await api.messageMarkDisplayed(acc, chat: chat, timestamp: timestamp)
         }
+        guard atTail, timestamp >= newestTimestamp else { return }
         // Notifications name the chat by its bare JID (a room's without `?join`), as the list withdraws them.
         ChatNotificationWithdrawal.withdraw(account: owner, chat: peer.rawValue)
     }
@@ -2423,6 +2515,7 @@ final class ChatViewModel: ObservableObject {
             guard isThisChat(jid) else { return }
             if !isGroupChat, !message.isOutgoing { peerPresence.typingLapsed() }
             if message.isOutgoing { dropNewMessages() }
+            if message.mentionsMe, !message.isOutgoing { addMentions([message.timestamp]) }
             // Off the tail the row waits in the store for the forward
             // paging: inserting it would leave a gap for ever. An open
             // catch-up bracket is no reason to drop: the row is shown at
@@ -2504,6 +2597,7 @@ final class ChatViewModel: ObservableObject {
         case .messageOwnRead(let jid, let timestamp):
             guard isThisChat(jid) else { return }
             markedRead = max(markedRead, timestamp)
+            unreadMentions.removeAll { $0 <= markedRead }
 
         case .chatListItem(let row):
             guard isThisChat(row.jid) else { return }

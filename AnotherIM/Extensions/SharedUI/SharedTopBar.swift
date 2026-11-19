@@ -100,6 +100,7 @@ private struct SharedTopBarModifier<Leading: View, Identity: View, Trailing: Vie
     func body(content: Content) -> some View {
         content
             .toolbar(.hidden, for: .navigationBar)
+            .background(SharedBackSwipe())
             .safeAreaInset(edge: .top, spacing: 0) {
                 SharedTopBarView(
                     background: background,

@@ -89,16 +89,16 @@ enum MessageStyling {
 
 // MARK: - Mentions
 extension MessageStyling {
-    /// The words each mention covers in the body as sent: the tree has no
-    /// offsets into the body (its fences and markers are not where the body
-    /// has them), so a mention is found again by its words.
-    static func mentionWords(_ body: String, mentions: [TackyTypes.Mention]) -> [String] {
+    /// The words each mention covers in the body as sent, and whom they
+    /// open: the tree has no offsets into the body (its fences and markers
+    /// are not where the body has them), so a mention is found again by its words.
+    static func mentionWords(_ body: String, mentions: [TackyTypes.Mention]) -> [StyledMention] {
         let scalars = Array(body.unicodeScalars)
         return mentions.compactMap { mention in
             guard mention.begin >= 0, mention.begin < mention.end, mention.end <= scalars.count else { return nil }
             var view = String.UnicodeScalarView()
             view.append(contentsOf: scalars[mention.begin ..< mention.end])
-            return String(view)
+            return StyledMention(words: String(view), link: BodyLinks.mentionURL(mention))
         }
     }
 
@@ -106,12 +106,17 @@ extension MessageStyling {
     /// blanked), in characters: each place once, not inside a longer word,
     /// never over another (anotherim-js `mentionRangesIn`).
     static func mentionRanges(in characters: [Character], words: [String]) -> [Range<Int>] {
-        var out: [Range<Int>] = []
+        mentionPlaces(in: characters, words: words).map(\.range)
+    }
+
+    /// `mentionRanges` with the index of the word found at each place.
+    static func mentionPlaces(in characters: [Character], words: [String]) -> [(range: Range<Int>, word: Int)] {
+        var out: [(range: Range<Int>, word: Int)] = []
         // Each place taken by a mention so far: the overlap check in one
         // read, as the words and the line are both the sender's and a long
         // line of a short word found often is cheap to send.
         var taken = [Bool](repeating: false, count: characters.count)
-        for word in words {
+        for (index, word) in words.enumerated() {
             let needle = Array(word)
             guard let first = needle.first, needle.count <= characters.count else { continue }
             for start in 0 ... (characters.count - needle.count)
@@ -120,11 +125,11 @@ extension MessageStyling {
                 if start > 0, isWordCharacter(characters[start - 1]) { continue }
                 if end < characters.count, isWordCharacter(characters[end]) { continue }
                 if taken[start ..< end].contains(true) { continue }
-                for index in start ..< end { taken[index] = true }
-                out.append(start ..< end)
+                for place in start ..< end { taken[place] = true }
+                out.append((start ..< end, index))
             }
         }
-        return out.sorted { $0.lowerBound < $1.lowerBound }
+        return out.sorted { $0.range.lowerBound < $1.range.lowerBound }
     }
 
     /// Whether a character carries a word on, so a mention's words that run into it are not the mention.

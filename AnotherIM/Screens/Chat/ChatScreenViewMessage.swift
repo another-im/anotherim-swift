@@ -58,6 +58,8 @@ struct ChatScreenViewMessage: View {
     var onMessagePrivately: () -> Void = {}
     var onModerate: () -> Void = {}
     var onOpenAuthor: () -> Void = {}
+    /// An address or a mention tapped in the words (`BodyLinks`).
+    var onOpenLink: (URL) -> OpenURLAction.Result = { _ in .systemAction }
     /// The views line of our room message's menu: who read it (ChatRoomViews.swift).
     var onShowReaders: () -> Void = {}
     var onAcceptInvite: () -> Void = {}
@@ -316,6 +318,8 @@ private extension ChatScreenViewMessage {
             // A sticker's words are its name, the picture's alt, not a body.
             if !message.body.isEmpty && !isSticker {
                 ChatMessageBodyText(plain: $container.bodyText, styled: $container.styledBody, color: metaColor, rule: ruleColor)
+                    .tint(isOwn ? SharedStyle.Colors.Chat.outboundAttr : SharedStyle.Colors.Elements.active)
+                    .environment(\.openURL, OpenURLAction(handler: onOpenLink))
             } else if message.attachments.isEmpty {
                 Text(fallbackText)
                     .font(SharedStyle.Fonts.messageText)
@@ -692,18 +696,18 @@ struct ChatBubbleRow {
         let message = wrappedValue.message
         // Our own bubble is the accent in Night: a mention on it in the bubble's words' colour.
         let mentionTint = message.isOutgoing ? SharedStyle.Colors.Chat.outboundAttr : SharedStyle.Colors.Elements.active
+        let words = message.isOutgoing ? SharedStyle.Colors.Chat.outboundAttr : SharedStyle.Colors.Chat.inboundAttr
+        let ink = StyledInk(marker: words.opacity(0.55), mention: mentionTint, underlinesLinks: message.isOutgoing)
+        let mentions = message.mentions + wrappedValue.config.nickMentions
         projectedValue = Derived(
             isSticker: !message.retracted && message.attachments.contains(where: \.isSticker),
             reactionKinds: message.retracted ? [] : ChatReactionKind.kinds(message.reactions),
-            bodyText: message.mentions.isEmpty
-                ? AttributedString(message.body)
-                : MentionText.attributed(message.body, mentions: message.mentions, tint: mentionTint),
+            bodyText: BodyLinks.plain(message.body, mentions: mentions, ink: ink),
             styledBody: MessageStyling.blocks(of: message).map { blocks in
-                let words = message.isOutgoing ? SharedStyle.Colors.Chat.outboundAttr : SharedStyle.Colors.Chat.inboundAttr
-                return MessageStyling.pieces(
+                MessageStyling.pieces(
                     blocks,
-                    mentions: MessageStyling.mentionWords(message.body, mentions: message.mentions),
-                    ink: StyledInk(marker: words.opacity(0.55), mention: mentionTint),
+                    mentions: MessageStyling.mentionWords(message.body, mentions: mentions),
+                    ink: ink,
                     lead: message.raw["me"].boolValue ? "/me " : ""
                 )
             },

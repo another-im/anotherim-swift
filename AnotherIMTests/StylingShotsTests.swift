@@ -132,7 +132,13 @@ final class StylingShotsTests: XCTestCase {
             row(6, "> the old line\nand *the answer*", [
                 ["kind": "quote", "depth": 1, "blocks": [line([run("the old line")])]],
                 line([run("and ")] + span("bold", "the answer"))
-            ], extra: ["reply_to_ts": 60_000_000, "reply_body": "the old line", "reply_id": "r1"])
+            ], extra: ["reply_to_ts": 60_000_000, "reply_body": "the old line", "reply_id": "r1"]),
+            row(7, "@Ann the terms are at https://another.im/terms, the web app at web.telegram.org", [], extra: [
+                "mentions": [["begin": 0, "end": 4, "uri": "xmpp:ann@another.im"]]
+            ]),
+            row(8, "see *this* first: https://dev.another.im/another-im", [line(
+                [run("see ")] + span("bold", "this") + [run(" first: https://dev.another.im/another-im")]
+            )], extra: ["is_outgoing": true])
         ]
     }
 }

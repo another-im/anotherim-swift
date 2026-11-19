@@ -16,7 +16,7 @@ struct ChatScreenViewMessage: View {
     @ScaledMetric(relativeTo: .body) private var viewsFaceSide = ChatReaderFaces.side
     @State private var replySwipeOffset: CGFloat = 0
     @State private var replySwipeArmed = false
-    @State private var replySwipeBubbleWidth: CGFloat = 0
+    @State private var replySwipeRowWidth: CGFloat = 0
 
     let owner: BareJID
     let chat: BareJID
@@ -102,6 +102,40 @@ struct ChatScreenViewMessage: View {
         .padding(.horizontal, SharedStyle.Space.x8)
         .padding(.vertical, SharedStyle.Bubble.rowPadding)
         .frame(maxWidth: .infinity, alignment: isOwn ? .trailing : .leading)
+        .offset(x: replySwipeOffset)
+        .background(alignment: .trailing) {
+            if canSwipeToReply {
+                replySwipeIndicator
+            }
+        }
+        .contentShape(Rectangle())
+        .onGeometryChange(for: CGFloat.self) { geometry in
+            geometry.size.width
+        } action: { width in
+            replySwipeRowWidth = width
+        }
+        .gesture(
+            ChatReplyPanGesture(
+                isEnabled: canSwipeToReply,
+                rowWidth: replySwipeRowWidth,
+                onChanged: { distance in
+                    replySwipeOffset = -min(distance, 60)
+                    replySwipeArmed = distance >= 44
+                },
+                onEnded: { shouldReply in
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
+                        replySwipeOffset = 0
+                        replySwipeArmed = false
+                    }
+                    if shouldReply, canSwipeToReply {
+                        onReply()
+                    }
+                }
+            )
+        )
+        .sensoryFeedback(.selection, trigger: replySwipeArmed) { previousValue, currentValue in
+            !previousValue && currentValue
+        }
         .background(
             container.config.isHighlighted
                 ? SharedStyle.Colors.Elements.active.opacity(0.14)
@@ -143,41 +177,8 @@ private extension ChatScreenViewMessage {
     }
 
     var bubbleView: some View {
-        ZStack(alignment: .trailing) {
-            if canReply && !isSelecting {
-                replySwipeIndicator
-            }
-            bubbleSurface
-                .offset(x: replySwipeOffset)
-                .onGeometryChange(for: CGFloat.self) { geometry in
-                    geometry.size.width
-                } action: { width in
-                    replySwipeBubbleWidth = width
-                }
-                .gesture(
-                    ChatReplyPanGesture(
-                        isEnabled: canReply && !isSelecting,
-                        bubbleWidth: replySwipeBubbleWidth,
-                        onChanged: { distance in
-                            replySwipeOffset = -min(distance, 60)
-                            replySwipeArmed = distance >= 44
-                        },
-                        onEnded: { shouldReply in
-                            withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
-                                replySwipeOffset = 0
-                                replySwipeArmed = false
-                            }
-                            if shouldReply, canReply {
-                                onReply()
-                            }
-                        }
-                    )
-                )
-        }
-        .modifier(ChatBubbleWidth(isOwn: isOwn))
-        .sensoryFeedback(.selection, trigger: replySwipeArmed) { previousValue, currentValue in
-            !previousValue && currentValue
-        }
+        bubbleSurface
+            .modifier(ChatBubbleWidth(isOwn: isOwn))
     }
 
     /// anotherim-js's order: the nick, the forward's line, the quote, the
@@ -239,6 +240,10 @@ private extension ChatScreenViewMessage {
             .scaleEffect(0.75 + replySwipeProgress * 0.25)
             .padding(.trailing, SharedStyle.Space.x6)
             .accessibilityHidden(true)
+    }
+
+    var canSwipeToReply: Bool {
+        canReply && !isSelecting && message.call == nil
     }
 
     var replySwipeProgress: CGFloat {

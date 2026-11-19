@@ -8,7 +8,6 @@ struct AddContactScreen: View {
     private let onOpenSelfChat: @MainActor (BareJID) -> Void
 
     enum Field {
-        case account
         case contact
         case name
     }
@@ -24,115 +23,62 @@ struct AddContactScreen: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            VStack(spacing: SharedStyle.Space.x32) {
-                // Explanation text
-                Text(String(localized: .contactsAddExplanation))
-                    .font(SharedStyle.Fonts.subheadline)
-                    .foregroundStyle(SharedStyle.Colors.Text.sub)
-                    .multilineTextAlignment(.center)
-                    .padding(.top, SharedStyle.Space.x16)
-
-                VStack(spacing: SharedStyle.Input.externalPadding) {
-                    // Account selector
-                    SharedInputView(header: String(localized: .contactsAddUseAccountLabel)) {
-                        UniversalInputCollection.DropDownMenu(
-                            prompt: String(localized: .contactsAddUseAccountPrompt),
-                            elements: viewModel.activeAccounts,
-                            selected: $viewModel.ownerCredentials,
-                            focus: $focus,
-                            fieldType: .account
-                        )
+        NavigationStack {
+            Form {
+                // One account needs no choice, as in New group and Join a group.
+                if viewModel.activeAccounts.count > 1 {
+                    Picker(String(localized: "Rooms.account", defaultValue: "Account"), selection: owner) {
+                        ForEach(viewModel.activeAccounts, id: \.self) { Text($0.rawValue).tag($0) }
                     }
-
-                    // Contact text input
-                    SharedInputView(header: String(localized: .contactsAddNewContactLabel)) {
-                        UniversalInputCollection.TextField(
-                            prompt: String(localized: .contactsAddNewContactPrompt),
-                            text: $viewModel.contactJID,
-                            focus: $focus,
-                            fieldType: .contact,
-                            contentType: .emailAddress,
-                            keyboardType: .emailAddress,
-                            submitLabel: .next,
-                            action: {
-                                focus = .name
-                            }
-                        )
-                    }
-
-                    // Optional name
-                    SharedInputView(header: String(localized: "Contacts.Add.nameLabel", defaultValue: "Name (optional)")) {
-                        UniversalInputCollection.TextField(
-                            prompt: String(localized: "Contacts.Add.namePrompt", defaultValue: "How you want to see them"),
-                            text: $viewModel.contactName,
-                            focus: $focus,
-                            fieldType: .name,
-                            contentType: .name,
-                            keyboardType: .default,
-                            submitLabel: .done,
-                            action: {
-                                focus = nil
-                                if viewModel.inputValid {
-                                    viewModel.save()
-                                }
-                            }
-                        )
-                    }
-
+                }
+                SharedSection {
+                    TextField(String(localized: "Contacts.Add.address", defaultValue: "name@example.org"), text: $viewModel.contactJID)
+                        .textContentType(.emailAddress)
+                        .keyboardType(.emailAddress)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .submitLabel(.next)
+                        .focused($focus, equals: .contact)
+                        .onSubmit { focus = .name }
+                    TextField(String(localized: "Contacts.Add.name", defaultValue: "Name (optional)"), text: $viewModel.contactName)
+                        .textContentType(.name)
+                        .submitLabel(.done)
+                        .focused($focus, equals: .name)
+                        .onSubmit(save)
+                } footer: {
                     if !viewModel.suggestedName.isEmpty, viewModel.contactName.isEmpty {
-                        Button {
+                        Button(String(
+                            localized: "Contacts.Add.suggestedName",
+                            defaultValue: "Use the name the link gives: \(viewModel.suggestedName)"
+                        )) {
                             viewModel.contactName = viewModel.suggestedName
-                        } label: {
-                            Text(String(
-                                localized: "Contacts.Add.suggestedName",
-                                defaultValue: "Use the name the link gives: \(viewModel.suggestedName)"
-                            ))
-                            .font(SharedStyle.Fonts.caption)
-                            .multilineTextAlignment(.leading)
-                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
+                    } else {
+                        Text(String(localized: "Contacts.Add.note", defaultValue: "They are asked to share their status with you"))
                     }
                 }
-
-                // Save button
-                Button {
-                    focus = nil
-                    viewModel.save()
-                } label: {
-                    Text(String(localized: .globalSave))
-                }
-                .buttonStyle(PrimaryButtonStyle())
-                .disabled(!viewModel.inputValid)
-                .padding(.top)
-
-                //
-                Spacer()
             }
-            .skeleton { viewModel.addPhase == .inProgress }
-            .padding(.horizontal, SharedStyle.Space.x16)
+            .disabled(viewModel.addPhase == .inProgress)
+            .navigationTitle(String(localized: .contactsAddTitle))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(String(localized: .globalCancel)) { router.dismissScreen() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    if viewModel.addPhase == .inProgress {
+                        ProgressView()
+                    } else {
+                        Button(String(localized: "Contacts.Add.add", defaultValue: "Add"), action: save)
+                            .disabled(!viewModel.inputValid)
+                    }
+                }
+            }
         }
         .task {
             await viewModel.start()
+            if viewModel.contactJID.isEmpty { focus = .contact }
         }
-        .background(
-            SharedStyle.Colors.Background.light
-                .ignoresSafeArea()
-        )
-        .sharedTopBar(
-            title: String(localized: .contactsAddTitle),
-            subtitle: nil,
-            background: .color(.clear),
-            leading: {
-                SharedTopBarButton(
-                    image: Image(systemName: "xmark"),
-                    action: {
-                        router.dismissScreen()
-                    }
-                )
-            }
-        )
-        .sharedTopBarOverWindow()
         .onChange(of: viewModel.addPhase) { _, new in
             switch new {
             case .failed(let err):
@@ -165,5 +111,19 @@ struct AddContactScreen: View {
         .onDisappear {
             viewModel.stop()
         }
+    }
+
+    /// The picker's choice; the first account until the model has one.
+    private var owner: Binding<BareJID> {
+        Binding(
+            get: { viewModel.ownerCredentials ?? viewModel.activeAccounts[0] },
+            set: { viewModel.ownerCredentials = $0 }
+        )
+    }
+
+    private func save() {
+        guard viewModel.inputValid else { return }
+        focus = nil
+        viewModel.save()
     }
 }

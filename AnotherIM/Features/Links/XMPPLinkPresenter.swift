@@ -244,7 +244,7 @@ struct XMPPLinkPresenter: ViewModifier {
         model.contactJID = jidText
         // The link author's name for them is offered, never filled in unasked.
         model.suggestedName = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        router.showScreen(.fullScreenCover) { _ in
+        router.showScreen(.sheet) { _ in
             AddContactScreen(viewModel: model) { owner in
                 openChat(owner: owner, peer: owner)
             }

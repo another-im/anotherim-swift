@@ -32,7 +32,7 @@ struct ChatCardActions {
                 model.ownerCredentials = owner
                 model.contactJID = address
                 model.contactName = name
-                router.showScreen(.fullScreenCover) { _ in
+                router.showScreen(.sheet) { _ in
                     AddContactScreen(viewModel: model) { selfChat in
                         router.showChat(in: chatPane, ChatViewModel(appEnv: env, owner: selfChat, peer: selfChat))
                     }

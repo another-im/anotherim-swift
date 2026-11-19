@@ -130,15 +130,18 @@ final class PushEnvelopeTests: XCTestCase {
     }
 
     func testTheModuleFollowsTheProfilesAPSEnvironment() {
-        func profile(_ aps: String) -> Data {
+        func profile(_ aps: String, key: String = "aps-environment") -> Data {
             Data([0x30, 0x82, 0x3C, 0x00]) + Data("""
             <?xml version="1.0" encoding="UTF-8"?>
             <plist version="1.0"><dict><key>Entitlements</key><dict>\
-            <key>aps-environment</key><string>\(aps)</string></dict></dict></plist>
+            <key>\(key)</key><string>\(aps)</string></dict></dict></plist>
             """.utf8) + Data([0xA0, 0x82, 0x00])
         }
         XCTAssertEqual(AppPushConfiguration.apsEnvironment(profile: profile("development")), "development")
         XCTAssertEqual(AppPushConfiguration.apsEnvironment(profile: profile("production")), "production")
+        let mac = "com.apple.developer.aps-environment"
+        XCTAssertEqual(AppPushConfiguration.apsEnvironment(profile: profile("development", key: mac)), "development")
+        XCTAssertEqual(AppPushConfiguration.apsEnvironment(profile: profile("production", key: mac)), "production")
         XCTAssertNil(AppPushConfiguration.apsEnvironment(profile: Data([0x30, 0x82])))
     }
 }

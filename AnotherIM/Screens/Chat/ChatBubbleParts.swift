@@ -5,22 +5,22 @@ struct ChatReplyPanGesture: UIGestureRecognizerRepresentable {
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         let converter: UIGestureRecognizerRepresentableCoordinateSpaceConverter
         var isEnabled: Bool
-        var bubbleWidth: CGFloat
+        var rowWidth: CGFloat
 
         init(
             converter: UIGestureRecognizerRepresentableCoordinateSpaceConverter,
             isEnabled: Bool,
-            bubbleWidth: CGFloat
+            rowWidth: CGFloat
         ) {
             self.converter = converter
             self.isEnabled = isEnabled
-            self.bubbleWidth = bubbleWidth
+            self.rowWidth = rowWidth
         }
 
         func gestureRecognizerShouldBegin(_: UIGestureRecognizer) -> Bool {
             guard
                 isEnabled,
-                bubbleWidth > 0,
+                rowWidth > 0,
                 let velocity = converter.localVelocity,
                 converter.localTranslation != nil
             else {
@@ -35,7 +35,7 @@ struct ChatReplyPanGesture: UIGestureRecognizerRepresentable {
     }
 
     let isEnabled: Bool
-    let bubbleWidth: CGFloat
+    let rowWidth: CGFloat
     let onChanged: (CGFloat) -> Void
     let onEnded: (Bool) -> Void
 
@@ -43,7 +43,7 @@ struct ChatReplyPanGesture: UIGestureRecognizerRepresentable {
         Coordinator(
             converter: converter,
             isEnabled: isEnabled,
-            bubbleWidth: bubbleWidth
+            rowWidth: rowWidth
         )
     }
 
@@ -59,7 +59,7 @@ struct ChatReplyPanGesture: UIGestureRecognizerRepresentable {
         context: Context
     ) {
         context.coordinator.isEnabled = isEnabled
-        context.coordinator.bubbleWidth = bubbleWidth
+        context.coordinator.rowWidth = rowWidth
     }
 
     func handleUIGestureRecognizerAction(

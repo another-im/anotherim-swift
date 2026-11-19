@@ -97,34 +97,36 @@ private extension SettingsScreen {
     var accountsSection: some View {
         SharedSection {
             ForEach(viewModel.accounts) { account in
-                SharedActionListRow(
-                    iconType: .charCircle(account.record.bareJID),
-                    text: account.record.bareJID.localpart ?? account.record.bareJID.rawValue,
-                    avatarLetterSource: account.nickname,
-                    isTextPlaceholder: false,
-                    isIconGrey: !viewModel.isEnabled(account),
-                    controlType: .switcher(isOn: enabledBinding(for: account)),
-                    action: {
-                        showAccount(account.record)
-                    },
-                    iconOverlay: {
-                        if let mark = account.connection.mark(enabled: viewModel.isEnabled(account)) {
-                            Circle()
-                                .fill(mark)
-                                .frame(width: 10, height: 10)
-                                .overlay {
-                                    Circle()
-                                        .stroke(SharedStyle.Colors.Background.light, lineWidth: 2)
-                                }
+                AccountPicture(avatars: env.avatars, jid: account.record.bareJID) { iconType in
+                    SharedActionListRow(
+                        iconType: iconType,
+                        text: account.record.bareJID.localpart ?? account.record.bareJID.rawValue,
+                        avatarLetterSource: account.nickname,
+                        isTextPlaceholder: false,
+                        isIconGrey: !viewModel.isEnabled(account),
+                        controlType: .switcher(isOn: enabledBinding(for: account)),
+                        action: {
+                            showAccount(account.record)
+                        },
+                        iconOverlay: {
+                            if let mark = account.connection.mark(enabled: viewModel.isEnabled(account)) {
+                                Circle()
+                                    .fill(mark)
+                                    .frame(width: 10, height: 10)
+                                    .overlay {
+                                        Circle()
+                                            .stroke(SharedStyle.Colors.Background.light, lineWidth: 2)
+                                    }
+                            }
+                        },
+                        subBlock: {
+                            accountLine(account)
+                                .font(SharedStyle.Fonts.subheadline)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
                         }
-                    },
-                    subBlock: {
-                        accountLine(account)
-                            .font(SharedStyle.Fonts.subheadline)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                    }
-                )
+                    )
+                }
                 .allowsHitTesting(!viewModel.isChangingAccount)
                 .paneRow(isOpen(.account(account.record.bareJID)))
             }
@@ -497,5 +499,24 @@ private struct WideSectionHeader: ViewModifier {
         } else {
             content
         }
+    }
+}
+
+private struct AccountPicture<Content: View>: View {
+    let avatars: AvatarService
+    @ObservedObject private var slot: AvatarSlot
+    let content: (SharedListRowIconType) -> Content
+
+    init(avatars: AvatarService, jid: BareJID, @ViewBuilder content: @escaping (SharedListRowIconType) -> Content) {
+        self.avatars = avatars
+        _slot = ObservedObject(wrappedValue: avatars.slot(for: jid, account: jid))
+        self.content = content
+    }
+
+    var body: some View {
+        content(slot.iconType)
+            .task(id: slot.jid) {
+                await avatars.watch(slot.jid, account: slot.jid)
+            }
     }
 }

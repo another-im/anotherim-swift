@@ -173,6 +173,31 @@ final class CallRingTests: XCTestCase {
         XCTAssertFalse(reported)
     }
 
+    func testACallEndPushThatEndsTheOnlyRingAsksForAPlaceholder() async throws {
+        let (model, _) = try await makeModel(mirror: [contact.rawValue])
+        let push = AppCallPush(sender: contact.rawValue, sessionID: "tk-1", media: [.audio], name: "Ann", account: account.rawValue)
+        // Rung by its push, where CallKit takes the report (a test host may refuse it).
+        if await model.reportIncomingVoIPPush(push) {
+            XCTAssertTrue(model.hasCallKitCall)
+        }
+        let end = AppCallEndPush(account: account.rawValue, caller: contact.rawValue, sessionID: "tk-1", reason: .elsewhere)
+        let held = await model.endRingFromPush(end)
+        // Read after the ring was ended: the call it ended counts for nothing.
+        XCTAssertFalse(held, "the only call is gone: PushKit needs one reported and ended")
+        XCTAssertFalse(model.hasCallKitCall)
+    }
+
+    func testAPlaceholderForACallEndPushIsNamedAfterTheCaller() {
+        var callers = CallerMirror()
+        callers.set(account: account.rawValue, rows: [roster(contact.rawValue, name: "Ann")])
+        let retract = { (caller: String) in
+            AppCallEndPush(account: self.account.rawValue, caller: caller, sessionID: "tk-1", reason: .retracted)
+        }
+        XCTAssertEqual(CallsModel.callEndName(retract(contact.rawValue), callers: callers), "Ann", "the roster's name")
+        XCTAssertEqual(CallsModel.callEndName(retract(stranger.rawValue), callers: callers), stranger.rawValue, "else the JID")
+        XCTAssertEqual(CallsModel.callEndName(retract(""), callers: callers), "another.im", "a push that names no one")
+    }
+
     func testACallEndPushLeavesOtherCallsRinging() async throws {
         let (model, transport) = try await makeModel(mirror: [contact.rawValue])
         _ = await model.endRingFromPush(AppCallEndPush(account: account.rawValue, caller: contact.rawValue, sessionID: "tk-1", reason: .retracted))

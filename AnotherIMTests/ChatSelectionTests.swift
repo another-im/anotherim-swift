@@ -110,6 +110,7 @@ final class ChatSelectionTests: XCTestCase {
         let items = ChatScreenLayout.buildItems([row(1, id: "a"), row(2, id: "b")], isGroupChat: false, highlightedTimestamp: nil)
         // Nothing pinned or picked: the rows as they were.
         XCTAssertEqual(ChatRowMarks.apply(to: items, pinned: [], picked: nil), items)
+        XCTAssertEqual(ChatRowMarks.apply(to: items, pinned: [], picked: nil, readers: []), items, "no reader yet")
 
         let marked = ChatRowMarks.apply(to: items, pinned: [.id("a")], picked: [.id("b")])
         XCTAssertEqual(configs(marked).map(\.isPinned), [true, false])

@@ -64,6 +64,19 @@ final class ChatReadersTests: XCTestCase {
         XCTAssertEqual(readers.readers?.map(\.name), ["Ann Roster"])
     }
 
+    func testTheReadersAreNamedAgainWhenTheNameComes() throws {
+        let readers = try model("ann@example.org")
+        var known: String?
+        readers.name = { known ?? ChatReadersModel.plainName($0) }
+        readers.set([reader("jid:ann@example.org", jid: "ann@example.org", at: 1, readAt: 7)])
+        XCTAssertEqual(readers.readers?.map(\.name), ["ann@example.org"], "read before the roster's name was known")
+        known = "Ann"
+        readers.rename()
+        XCTAssertEqual(readers.readers?.map(\.name), ["Ann"])
+        XCTAssertEqual(readers.readers?.first?.timestamp, base + 1)
+        XCTAssertEqual(readers.readers?.first?.readAt, 7)
+    }
+
     func testOurOwnDevicesAreNoReaders() throws {
         let readers = try model()
         readers.set([reader("jid:me@example.org", nick: "me", jid: "Me@example.org", at: 5), reader("occ:b", nick: "Bob", at: 3)])

@@ -23,6 +23,7 @@ struct ContactsListScreen: View {
                 ScrollView {
                     listContent
                 }
+                .scrollsToTopOnReselect()
             } else {
                 SharedRevealScrollView(
                     revealHeight: SharedStyle.SearchBar.height,

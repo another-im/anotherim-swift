@@ -34,6 +34,8 @@ struct MainScreen: View {
     @State private var settingsPane = SettingsPane()
     /// ⌘F's so far (`MainCommands`), for the chat list's search field.
     @State private var searchRequests = 0
+    /// The rail's selected item clicked again so far, for its list (`listTopRequests`).
+    @State private var listTopRequests = 0
 
     init(appEnv: AppEnvironment) {
         self.appEnv = appEnv
@@ -61,7 +63,8 @@ struct MainScreen: View {
                         selectedTab: $selectedTab,
                         chats: chatsListViewModel,
                         calls: callsListViewModel,
-                        topRoom: titlebarRoom
+                        topRoom: titlebarRoom,
+                        onReselect: { listTopRequests &+= 1 }
                     )
                     .frame(width: Self.railWidth)
                     PaneSeparator()
@@ -76,6 +79,7 @@ struct MainScreen: View {
                     )
                     .xmppLinks(.main)
                 }
+                .environment(\.listTopRequests, listTopRequests)
                 // The tabs drawn as on a phone, their bar at the bottom of
                 // the column, not the iPad's bar over the window's top.
                 .environment(\.horizontalSizeClass, .compact)
@@ -392,12 +396,16 @@ final class ChatPane {
     /// Kept from chat to chat, as Telegram for macOS keeps its panel open.
     private(set) var isInfoOpen = false
 
+    /// Asked of the chat in the pane: go to its latest messages (`showLatest`).
+    private(set) var latestRequests = 0
+
     /// The chat put in the pane. The same chat opened again keeps the one
-    /// there, its place in the history with it, unless it is to land on a
+    /// there and goes to its latest messages, unless it is to land on a
     /// message. The pane holds the chat it shows open (`holdInPane`), so a
     /// window made narrow and wide again finds it as it was.
     func show(_ chat: ChatViewModel) {
         if isShowing(owner: chat.owner, peer: chat.peer), chat.landingTimestamp == 0 {
+            showLatest()
             return
         }
         guard chat !== self.chat else { return }
@@ -405,6 +413,11 @@ final class ChatPane {
         chat.holdInPane()
         self.chat = chat
         going?.releaseFromPane()
+    }
+
+    /// The open chat clicked again in a list: down to its latest messages.
+    func showLatest() {
+        latestRequests &+= 1
     }
 
     func close() {
@@ -453,6 +466,9 @@ extension EnvironmentValues {
     /// look of Telegram for macOS's -- their titles at the leading edge, bare
     /// buttons, a search field over the list, the folders in the rail.
     @Entry var isWideWindow = false
+    /// The rail's selected item clicked again so far: the list shown sent back to its top
+    /// (`scrollsToTopOnReselect`).
+    @Entry var listTopRequests = 0
     /// Set on the page at the root of the info panel: it closes the panel
     /// where a pushed page would go back.
     @Entry var isInfoPanelRoot = false
@@ -479,10 +495,13 @@ extension AnyRouter {
 
     /// The same, for a caller that knows the chat before its model: the
     /// chat already in the pane is kept without a model made for it and
-    /// thrown away (`ChatPane.show` keeps the one there).
+    /// thrown away (`ChatPane.show` keeps the one there, sent to its latest).
     @MainActor
     func showChat(in pane: ChatPane?, owner: BareJID, peer: BareJID, _ chat: @escaping @autoclosure () -> ChatViewModel) {
-        if let pane, pane.isShowing(owner: owner, peer: peer) { return }
+        if let pane, pane.isShowing(owner: owner, peer: peer) {
+            pane.showLatest()
+            return
+        }
         showChat(in: pane, chat())
     }
 }

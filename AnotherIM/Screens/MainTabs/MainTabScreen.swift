@@ -75,6 +75,8 @@ struct MainRail: View {
     @ObservedObject var calls: CallsListViewModel
     /// Left free at the top for the Mac's traffic lights (MainScreen).
     var topRoom: CGFloat = 0
+    /// The selected item clicked again.
+    var onReselect: () -> Void = {}
 
     var body: some View {
         VStack(spacing: SharedStyle.Space.x4) {
@@ -85,8 +87,12 @@ struct MainRail: View {
                     badge: chats.folderUnreadCounts[folder.id] ?? 0,
                     isSelected: selectedTab == .chats && chats.activeFolderID == folder.id
                 ) {
-                    selectedTab = .chats
-                    chats.selectFolder(folder.id)
+                    if selectedTab == .chats, chats.activeFolderID == folder.id {
+                        onReselect()
+                    } else {
+                        selectedTab = .chats
+                        chats.selectFolder(folder.id)
+                    }
                 }
             }
             item(tab: .contacts)
@@ -103,7 +109,11 @@ struct MainRail: View {
 
     private func item(tab: MainTab, badge: Int = 0) -> some View {
         item(title: tab.title, icon: tab.icon, badge: badge, isSelected: selectedTab == tab) {
-            selectedTab = tab
+            if selectedTab == tab {
+                onReselect()
+            } else {
+                selectedTab = tab
+            }
         }
     }
 
@@ -146,6 +156,27 @@ struct MainRail: View {
         case ChatListFolder.groupsID: return "person.2"
         default: return "folder"
         }
+    }
+}
+
+extension View {
+    /// A list in the wide window's column, sent back to its top when the rail's selected item
+    /// is clicked again.
+    func scrollsToTopOnReselect() -> some View {
+        modifier(ScrollsToTopOnReselect())
+    }
+}
+
+private struct ScrollsToTopOnReselect: ViewModifier {
+    @Environment(\.listTopRequests) private var requests
+    @State private var position = ScrollPosition(edge: .top)
+
+    func body(content: Content) -> some View {
+        content
+            .scrollPosition($position)
+            .onChange(of: requests) {
+                withAnimation { position.scrollTo(edge: .top) }
+            }
     }
 }
 

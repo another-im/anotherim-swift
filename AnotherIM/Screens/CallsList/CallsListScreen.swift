@@ -4,6 +4,7 @@ import SwiftUI
 struct CallsListScreen: View {
     @EnvironmentObject private var env: AppEnvironment
     @ObservedObject private var viewModel: CallsListViewModel
+    @Environment(\.listTopRequests) private var listTopRequests
 
     private let isActive: Bool
 
@@ -57,10 +58,21 @@ private extension CallsListScreen {
     }
 
     var callsList: some View {
+        ScrollViewReader { proxy in
+            calls
+                .onChange(of: listTopRequests) {
+                    guard let first = daySections.first else { return }
+                    withAnimation { proxy.scrollTo(first.id, anchor: .top) }
+                }
+        }
+    }
+
+    var calls: some View {
         List {
             ForEach(daySections) { section in
                 SharedSectionTitle(text: sectionTitle(for: section.day))
                     .accessibilityAddTraits(.isHeader)
+                    .id(section.id)
 
                 ForEach(section.items) { item in
                     CallHistoryRow(

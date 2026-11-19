@@ -42,7 +42,7 @@ final class RoomGateTests: XCTestCase {
         for condition in ["jid-malformed", "policy-violation", "not-acceptable"] {
             let error = RoomJoinError(condition: condition, text: "")
             XCTAssertTrue(error.offersNickChange, condition)
-            XCTAssertEqual(error.message, "The group does not take this nickname.")
+            XCTAssertEqual(error.message, "The group does not take this nickname")
         }
         XCTAssertEqual(RoomJoinError(condition: "policy-violation", text: "Nick too long").message, "Nick too long", "the room's words where it gave some")
         XCTAssertFalse(RoomJoinError(condition: "forbidden", text: "").offersNickChange)
@@ -110,7 +110,7 @@ final class RoomGateTests: XCTestCase {
         state.apply(.bookmarkState(room: roomJID, state: "error", reason: "x", error: "forbidden"))
         XCTAssertNil(gate(state, online: false), "the account's sends wait; no room's business")
         XCTAssertEqual(gate(state)?.kind, .joinFailed(.banned))
-        XCTAssertEqual(gate(state)?.why, "You are banned from this group.")
+        XCTAssertEqual(gate(state)?.why, "You are banned from this group")
     }
 
     func testAJoinHeldForItsCaptchaOffersVerify() {
@@ -157,7 +157,7 @@ final class RoomGateTests: XCTestCase {
             for (key, value) in more { all[key] = value }
             return ChatEntry(.object(all))
         }
-        XCTAssertEqual(RoomPresentation.rowStatusLine(row(["room_state": "error", "room_error": "registration-required"])), "Join failed: This group is for members only.")
+        XCTAssertEqual(RoomPresentation.rowStatusLine(row(["room_state": "error", "room_error": "registration-required"])), "Join failed: This group is for members only")
         XCTAssertEqual(RoomPresentation.rowStatusLine(row(["room_state": "error"])), "Join failed")
         XCTAssertEqual(RoomPresentation.rowStatusLine(row(["room_state": "joining"])), "Joining…")
         XCTAssertNil(RoomPresentation.rowStatusLine(row(["room_state": "joined"])))

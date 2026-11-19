@@ -305,9 +305,9 @@ extension OccupantAction {
 
     var confirmMessage: String {
         switch self {
-        case .kick: return String(localized: "Rooms.people.kick.message", defaultValue: "Reason (optional). A kick only lasts until they walk back in.")
-        case .ban: return String(localized: "Rooms.people.ban.message", defaultValue: "Reason (optional). A ban keeps them out until it is lifted.")
-        default: return String(localized: "Rooms.action.revokeMembership.hint", defaultValue: "In a members-only group they will be put out.")
+        case .kick: return String(localized: "Rooms.people.kick.message", defaultValue: "Reason (optional). A kick only lasts until they walk back in")
+        case .ban: return String(localized: "Rooms.people.ban.message", defaultValue: "Reason (optional). A ban keeps them out until it is lifted")
+        default: return String(localized: "Rooms.action.revokeMembership.hint", defaultValue: "In a members-only group they will be put out")
         }
     }
 

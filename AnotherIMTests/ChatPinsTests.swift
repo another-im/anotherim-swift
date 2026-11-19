@@ -105,9 +105,9 @@ final class ChatPinsTests: XCTestCase {
         await model.start(api: TackyAPI(backend: backend), runtime: nil)
 
         model.pin(message(5, id: "r1"))
-        await eventually { said == ["The message could not be pinned."] }
+        await eventually { said == ["The message could not be pinned"] }
         model.unpin(message(5, id: "r1"))
-        await eventually { said.last == "The message could not be unpinned." }
+        await eventually { said.last == "The message could not be unpinned" }
     }
 
     func testTheListIsReadWhenTheChatOpens() async throws {

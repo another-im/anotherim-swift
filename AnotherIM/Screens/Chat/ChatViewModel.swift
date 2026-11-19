@@ -1574,7 +1574,7 @@ final class ChatViewModel: ObservableObject {
             return false
         }
         if let room, !room.canSend {
-            lastError = String(localized: "Rooms.send.notAllowed", defaultValue: "You cannot write in this group right now.")
+            lastError = String(localized: "Rooms.send.notAllowed", defaultValue: "You cannot write in this group right now")
             return false
         }
         guard let api = try? appEnv.api() else { return false }
@@ -1650,7 +1650,7 @@ final class ChatViewModel: ObservableObject {
             return false
         }
         if let room, !room.canSend {
-            lastError = String(localized: "Rooms.send.notAllowed", defaultValue: "You cannot write in this group right now.")
+            lastError = String(localized: "Rooms.send.notAllowed", defaultValue: "You cannot write in this group right now")
             return false
         }
         let outgoing = ComposerTray.outgoing(words: text, items: tray.take(), replying: replyTo != nil)
@@ -1773,7 +1773,7 @@ final class ChatViewModel: ObservableObject {
             return false
         }
         if let room, !room.canSend {
-            lastError = String(localized: "Rooms.send.notAllowed", defaultValue: "You cannot write in this group right now.")
+            lastError = String(localized: "Rooms.send.notAllowed", defaultValue: "You cannot write in this group right now")
             return false
         }
         do {
@@ -2087,7 +2087,7 @@ final class ChatViewModel: ObservableObject {
         guard let invite = message.callInvite, invite.isJoinable, let api = try? appEnv.api() else { return false }
         // The session opens on the call's `Joined` (CallsModel); a live 1:1 call holds the line.
         if appEnv.calls?.hasLiveOneToOneCall == true {
-            lastError = String(localized: "Rooms.call.busy", defaultValue: "Finish the current call first.")
+            lastError = String(localized: "Rooms.call.busy", defaultValue: "Finish the current call first")
             return false
         }
         let acc = owner.rawValue
@@ -2554,8 +2554,8 @@ final class ChatViewModel: ObservableObject {
             setDraftText(body)
             linkPreviews.restore(linkChip)
         }
-        lastError = ScheduleRules.refusalText(error) + " "
-            + String(localized: "Chat.schedule.backInField", defaultValue: "The message is back in the field.")
+        lastError = ScheduleRules.refusalText(error) + ". "
+            + String(localized: "Chat.schedule.backInField", defaultValue: "The message is back in the field")
         appEnv.logChatError(operation: "message.schedule", owner: owner, dialog: peer, error: error)
     }
 

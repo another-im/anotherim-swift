@@ -120,7 +120,7 @@ struct XMPPLinkPresenter: ViewModifier {
     private func act(_ route: XMPPLinkRoute?, on pending: XMPPLinkInbox.Pending) async {
         guard let route else {
             env.links.take(pending.id)
-            showProblem(String(localized: "Links.notALink", defaultValue: "That is not a link this app can open."))
+            showProblem(String(localized: "Links.notALink", defaultValue: "That is not a link this app can open"))
             return
         }
         if scope == .welcome, !route.actsWithoutAccount {
@@ -128,7 +128,7 @@ struct XMPPLinkPresenter: ViewModifier {
             if !pending.quiet {
                 env.links.hush(pending.id)
                 showProblem(
-                    String(localized: "Links.signInFirst", defaultValue: "Sign in first: the link opens once you are signed in."),
+                    String(localized: "Links.signInFirst", defaultValue: "Sign in first: the link opens once you are signed in"),
                     title: String(localized: "Links.signInFirst.title", defaultValue: "Not signed in")
                 )
             }
@@ -157,7 +157,7 @@ struct XMPPLinkPresenter: ViewModifier {
             await addContact(jid, name: name, authority: XMPPLinkRoute.authority(pending.uri))
 
         case .unsupported:
-            showProblem(String(localized: "Links.unsupported", defaultValue: "This app cannot do what that link asks yet."))
+            showProblem(String(localized: "Links.unsupported", defaultValue: "This app cannot do what that link asks yet"))
         }
     }
 
@@ -169,7 +169,7 @@ struct XMPPLinkPresenter: ViewModifier {
             title: String(localized: "Links.login.title", defaultValue: "Sign in on this device?"),
             subtitle: jid.isEmpty
                 ? nil
-                : String(localized: "Links.login.message", defaultValue: "The link signs \(jid) in here, without its password.")
+                : String(localized: "Links.login.message", defaultValue: "The link signs \(jid) in here, without its password")
         ) {
             Button(String(localized: .globalCancel), role: .cancel) {}
             Button(String(localized: "DeviceLinkScan.signIn")) {
@@ -264,7 +264,7 @@ struct XMPPLinkPresenter: ViewModifier {
     private func linkOwner(for target: BareJID?, authority: BareJID?) async -> (account: BareJID, entry: ChatEntry?)? {
         let enabled = ((try? await env.accounts()) ?? []).filter(\.enabled).map(\.bareJID).sorted()
         guard !enabled.isEmpty, let runtime = try? env.xmppRuntime() else {
-            showProblem(String(localized: "Links.noAccount", defaultValue: "Turn on an account to open this link."))
+            showProblem(String(localized: "Links.noAccount", defaultValue: "Turn on an account to open this link"))
             return nil
         }
         // Named by the link: only its own list is read.

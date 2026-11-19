@@ -91,38 +91,38 @@ enum RoomJoinError: Equatable, Sendable {
     var message: String {
         switch self {
         case .passwordRequired:
-            return String(localized: "Rooms.join.error.password", defaultValue: "This group needs a password.")
+            return String(localized: "Rooms.join.error.password", defaultValue: "This group needs a password")
 
         case .nickConflict:
-            return String(localized: "Rooms.join.error.nick", defaultValue: "Someone in this group already uses that nickname.")
+            return String(localized: "Rooms.join.error.nick", defaultValue: "Someone in this group already uses that nickname")
 
         case .membersOnly:
-            return String(localized: "Rooms.join.error.membersOnly", defaultValue: "This group is for members only.")
+            return String(localized: "Rooms.join.error.membersOnly", defaultValue: "This group is for members only")
 
         case .banned:
-            return String(localized: "Rooms.join.error.banned", defaultValue: "You are banned from this group.")
+            return String(localized: "Rooms.join.error.banned", defaultValue: "You are banned from this group")
 
         case .notFound:
-            return String(localized: "Rooms.join.error.notFound", defaultValue: "This group does not exist.")
+            return String(localized: "Rooms.join.error.notFound", defaultValue: "This group does not exist")
 
         case .gone:
-            return String(localized: "Rooms.join.error.gone", defaultValue: "This group no longer exists.")
+            return String(localized: "Rooms.join.error.gone", defaultValue: "This group no longer exists")
 
         case .nickRefused(let text):
-            return text.isEmpty ? String(localized: "Rooms.join.error.nickRefused", defaultValue: "The group does not take this nickname.") : text
+            return text.isEmpty ? String(localized: "Rooms.join.error.nickRefused", defaultValue: "The group does not take this nickname") : text
 
         case .unavailable:
-            return String(localized: "Rooms.join.error.unavailable", defaultValue: "The group is not taking anyone right now.")
+            return String(localized: "Rooms.join.error.unavailable", defaultValue: "The group is not taking anyone right now")
 
         case .timeout:
-            return String(localized: "Rooms.join.error.timeout", defaultValue: "The group did not answer.")
+            return String(localized: "Rooms.join.error.timeout", defaultValue: "The group did not answer")
 
         case .notAllowed:
-            return String(localized: "Rooms.join.error.notAllowed", defaultValue: "The server does not allow this.")
+            return String(localized: "Rooms.join.error.notAllowed", defaultValue: "The server does not allow this")
 
         case .other(let text):
             return text.isEmpty
-                ? String(localized: "Rooms.join.error.generic", defaultValue: "Could not join the group.")
+                ? String(localized: "Rooms.join.error.generic", defaultValue: "Could not join the group")
                 : String(localized: "Rooms.join.error.withReason", defaultValue: "Could not join: \(text)")
         }
     }

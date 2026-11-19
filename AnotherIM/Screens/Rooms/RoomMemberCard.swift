@@ -68,7 +68,7 @@ struct RoomMemberCard: View {
                     reportSection(report)
                 }
             } else {
-                Text(String(localized: "Rooms.people.gone", defaultValue: "They are no longer in this group."))
+                Text(String(localized: "Rooms.people.gone", defaultValue: "They are no longer in this group"))
                     .font(SharedStyle.Fonts.subheadline)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
                     .listRowBackground(Color.clear)
@@ -123,7 +123,7 @@ struct RoomMemberCard: View {
             if hidden {
                 Text(String(
                     localized: "Report.hidden.footer",
-                    defaultValue: "This group does not show you their address, so they can't be reported to your server. Ask the group's moderators."
+                    defaultValue: "This group does not show you their address, so they can't be reported to your server. Ask the group's moderators"
                 ))
                 .font(SharedStyle.Fonts.subheadline)
                 .foregroundStyle(SharedStyle.Colors.Text.sub)

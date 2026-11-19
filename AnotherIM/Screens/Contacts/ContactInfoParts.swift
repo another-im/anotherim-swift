@@ -149,7 +149,7 @@ struct ContactModernOnlyRow: View {
     var body: some View {
         InfoToggleRow(
             title: String(localized: "ContactInfo.modernOnly.title", defaultValue: "Only devices with modern encryption"),
-            subtitle: String(localized: "ContactInfo.modernOnly.subtitle", defaultValue: "Older apps of theirs won't be able to read your messages."),
+            subtitle: String(localized: "ContactInfo.modernOnly.subtitle", defaultValue: "Older apps won’t read your messages"),
             isOn: Binding(
                 get: { model.mode == .modern },
                 set: { on in

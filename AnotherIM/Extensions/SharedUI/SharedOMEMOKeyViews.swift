@@ -100,7 +100,7 @@ struct SharedOMEMOKeyRow: View {
                 if device.hasKey {
                     SharedOMEMOKeyGroups(fingerprint: device.fingerprint)
                 } else {
-                    Text(String(localized: "Omemo.devices.keyPending", defaultValue: "Its key has not arrived yet, so there is nothing to decide."))
+                    Text(String(localized: "Omemo.devices.keyPending", defaultValue: "Its key has not arrived yet"))
                         .font(SharedStyle.Fonts.caption)
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                 }
@@ -153,7 +153,7 @@ struct SharedOMEMOKeyRow: View {
 
     private func newKey(_ claimed: String) -> some View {
         VStack(alignment: .leading, spacing: SharedStyle.Space.x4) {
-            Text(String(localized: "Omemo.devices.newKeyNote", defaultValue: "This device now uses a new key. Check it with the contact before you accept it."))
+            Text(String(localized: "Omemo.devices.newKeyNote", defaultValue: "This device now uses a new key. Check it with the contact before you accept it"))
                 .font(SharedStyle.Fonts.caption)
                 .foregroundStyle(SharedStyle.Colors.Status.red)
             SharedOMEMOKeyGroups(fingerprint: claimed)
@@ -167,7 +167,7 @@ struct SharedOMEMOKeyRow: View {
             Button(.globalCancel, role: .cancel) {}
             Button(String(localized: "Omemo.devices.acceptKey", defaultValue: "Accept new key")) { onAccept(claimed) }
         } message: {
-            Text(String(localized: "Omemo.devices.acceptKey.message", defaultValue: "Accept only after checking the fingerprint with the contact."))
+            Text(String(localized: "Omemo.devices.acceptKey.message", defaultValue: "Accept only after checking the fingerprint with the contact"))
         }
     }
 }
@@ -216,7 +216,7 @@ struct SharedOMEMOTrustList: View {
             row(device)
         }
         if model.devices.isEmpty {
-            Text(String(localized: "Omemo.devices.peerEmpty", defaultValue: "No keys seen for this contact yet."))
+            Text(String(localized: "Omemo.devices.peerEmpty", defaultValue: "No keys seen for this contact yet"))
                 .font(SharedStyle.Fonts.subheadline)
                 .foregroundStyle(SharedStyle.Colors.Text.sub)
         }
@@ -245,7 +245,7 @@ struct SharedOMEMOTrustList: View {
                     do {
                         try await model.acceptKey(device.id, fingerprint: claimed)
                     } catch {
-                        onError(String(localized: "Omemo.devices.acceptKey.failed", defaultValue: "The new key could not be accepted."))
+                        onError(String(localized: "Omemo.devices.acceptKey.failed", defaultValue: "The new key could not be accepted"))
                     }
                 }
             }
@@ -277,7 +277,7 @@ struct SharedOMEMOTrustList: View {
                     do {
                         try await model.forgetInactive()
                     } catch {
-                        onError(String(localized: "Omemo.devices.clearInactive.failed", defaultValue: "The inactive devices could not be cleared."))
+                        onError(String(localized: "Omemo.devices.clearInactive.failed", defaultValue: "The inactive devices could not be cleared"))
                     }
                 }
             }
@@ -291,7 +291,7 @@ struct SharedOMEMOTrustList: View {
             setAllButtons(level)
         } message: { level in
             if level == .verified {
-                Text(String(localized: "Omemo.devices.setAll.verifiedNote", defaultValue: "Verified says you compared each key with the other person."))
+                Text(String(localized: "Omemo.devices.setAll.verifiedNote", defaultValue: "Verified means you compared each key with the person"))
             }
         }
     }

@@ -172,7 +172,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No other chats yet."
+            "value" : "No other chats yet"
           }
         }
       }
@@ -183,7 +183,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nothing matches."
+            "value" : "Nothing matches"
           }
         }
       }
@@ -570,7 +570,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "This file was encrypted in a way this app cannot open."
+            "value" : "This file was encrypted in a way this app cannot open"
           }
         }
       }
@@ -614,7 +614,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Delete for everyone retracts the message in this chat. Delete for me removes it from this device only."
+            "value" : "Delete for everyone retracts the message in this chat. Delete for me removes it from this device only"
           }
         }
       }
@@ -625,7 +625,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "The message will be removed from this device only. Others in the chat keep it."
+            "value" : "The message will be removed from this device only. Others in the chat keep it"
           }
         }
       }
@@ -636,7 +636,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "The message will not be end-to-end encrypted. Servers on its way can read it."
+            "value" : "The message will not be end-to-end encrypted. Servers on its way can read it"
           }
         }
       }
@@ -669,7 +669,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "The message is back in the field."
+            "value" : "The message is back in the field"
           }
         }
       }
@@ -746,7 +746,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Pick a time in the future."
+            "value" : "Pick a time in the future"
           }
         }
       }
@@ -768,7 +768,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "The encryption keys are still being fetched. Try again in a moment."
+            "value" : "Still fetching the encryption keys. Try again in a moment"
           }
         }
       }
@@ -779,7 +779,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Messages to a room can be scheduled only while you are subscribed to it."
+            "value" : "Scheduling works only in groups you are subscribed to"
           }
         }
       }
@@ -801,7 +801,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Too many scheduled messages already."
+            "value" : "Too many scheduled messages already"
           }
         }
       }
@@ -824,17 +824,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Without sound"
-          }
-        }
-      }
-    },
-    "Chat.schedule.silent.subtitle" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "They get it without a sound or a vibration."
           }
         }
       }
@@ -911,7 +900,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "That time is too far ahead to schedule."
+            "value" : "That time is too far ahead to schedule"
           }
         }
       }
@@ -1043,7 +1032,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "It will not be sent."
+            "value" : "It will not be sent"
           }
         }
       }
@@ -1098,7 +1087,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "No scheduled messages in this chat."
+            "value" : "No scheduled messages in this chat"
           }
         }
       }
@@ -1208,7 +1197,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Microphone access is off. Allow it in Settings to record voice messages."
+            "value" : "Microphone access is off. Allow it in Settings"
           }
         }
       }
@@ -1219,7 +1208,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The voice message was deleted: the chat was left while it recorded."
+            "value" : "Voice message deleted: you left the chat while recording"
           }
         }
       }
@@ -1263,7 +1252,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "A voice message cannot be recorded during a call."
+            "value" : "Can’t record during a call"
           }
         }
       }
@@ -1384,7 +1373,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Delete the group %@? Its contacts stay in your roster."
+            "value" : "Delete the group %@? Its contacts stay"
           }
         }
       }
@@ -1506,7 +1495,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your server did not accept the change for %@."
+            "value" : "Your server did not accept the change for %@"
           }
         }
       }
@@ -1759,7 +1748,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Contact request sent to %@."
+            "value" : "Contact request sent to %@"
           }
         }
       }
@@ -1858,7 +1847,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Turn on an account to invite someone."
+            "value" : "Turn on an account to invite someone"
           }
         }
       }
@@ -1869,7 +1858,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "That is not a sign-in code or an invitation link."
+            "value" : "That is not a sign-in code or an invitation link"
           }
         }
       }
@@ -1913,7 +1902,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Let them scan this, or send them the link. It works once."
+            "value" : "Let them scan this, or send them the link. It works once"
           }
         }
       }
@@ -1935,7 +1924,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The link signs %@ in here, without its password."
+            "value" : "The link signs %@ in here, without its password"
           }
         }
       }
@@ -1957,7 +1946,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Turn on an account to open this link."
+            "value" : "Turn on an account to open this link"
           }
         }
       }
@@ -1968,7 +1957,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "That is not a link this app can open."
+            "value" : "That is not a link this app can open"
           }
         }
       }
@@ -1979,7 +1968,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sign in first: the link opens once you are signed in."
+            "value" : "Sign in first: the link opens once you are signed in"
           }
         }
       }
@@ -2001,7 +1990,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This app cannot do what that link asks yet."
+            "value" : "This app cannot do what that link asks yet"
           }
         }
       }
@@ -2375,7 +2364,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Not joined on connect. On bookmarks the group and joins it now."
+            "value" : "Turning on bookmarks the group and joins it"
           }
         }
       }
@@ -2386,7 +2375,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bookmarked: joined whenever this account connects. Off leaves the group and keeps the bookmark."
+            "value" : "Turning off leaves the group, the bookmark stays"
           }
         }
       }
@@ -2408,7 +2397,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reason (optional). A ban keeps them out until it is lifted."
+            "value" : "Reason (optional). A ban keeps them out until it is lifted"
           }
         }
       }
@@ -2474,7 +2463,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nobody is here yet."
+            "value" : "Nobody is here yet"
           }
         }
       }
@@ -2485,7 +2474,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nobody in this group matches that."
+            "value" : "Nobody in this group matches that"
           }
         }
       }
@@ -2496,7 +2485,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "You are not in this group, so nobody is listed. Join it to see who is here."
+            "value" : "Join the group to see who is here"
           }
         }
       }
@@ -2584,7 +2573,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "They are no longer in this group."
+            "value" : "They are no longer in this group"
           }
         }
       }
@@ -2650,7 +2639,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reason (optional). A kick only lasts until they walk back in."
+            "value" : "Reason (optional). A kick only lasts until they walk back in"
           }
         }
       }
@@ -2798,17 +2787,6 @@
         }
       }
     },
-    "Rooms.people.settings.caption" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Name, who can join, moderation"
-          }
-        }
-      }
-    },
     "Rooms.people.settings.menu" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2848,7 +2826,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Visitors cannot speak here."
+            "value" : "Visitors cannot speak here"
           }
         }
       }
@@ -2936,7 +2914,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The group archives its messages, for newcomers and your other devices."
+            "value" : "For newcomers and your other devices"
           }
         }
       }
@@ -2963,17 +2941,6 @@
         }
       }
     },
-    "Rooms.settings.membersOnly.caption" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Only people made members can join. Off, anyone with the address can."
-          }
-        }
-      }
-    },
     "Rooms.settings.moderated" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2991,7 +2958,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Only people given a voice can write. Newcomers are visitors until then."
+            "value" : "When on, only people given a voice can write"
           }
         }
       }
@@ -3003,17 +2970,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "More settings"
-          }
-        }
-      }
-    },
-    "Rooms.settings.more.caption" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Everything else this server lets you set"
           }
         }
       }
@@ -3040,17 +2996,6 @@
         }
       }
     },
-    "Rooms.settings.persistent.caption" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The group stays when the last person leaves. Off, it goes with them."
-          }
-        }
-      }
-    },
     "Rooms.settings.public" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3058,17 +3003,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Listed publicly"
-          }
-        }
-      }
-    },
-    "Rooms.settings.public.caption" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Shown in the server's list of groups, for anyone to find."
           }
         }
       }
@@ -3189,7 +3123,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Connect to see your sessions."
+            "value" : "Connect to see your sessions"
           }
         }
       }
@@ -3233,7 +3167,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "%@ is signed out of this account and has to sign in again."
+            "value" : "%@ will have to sign in again"
           }
         }
       }
@@ -3354,7 +3288,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Not offered by this server: these are your devices online now."
+            "value" : "Not offered by this server: these are your devices online now"
           }
         }
       }
@@ -4236,7 +4170,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Open Settings to enable an account."
+            "value" : "Open Settings to enable an account"
           }
         }
       }
@@ -4531,7 +4465,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Compare these with %@. If they differ, someone is between you."
+            "value" : "Compare these with %@. If they differ, someone is between you"
           }
         }
       }
@@ -4949,7 +4883,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your call history will appear here."
+            "value" : "Your call history will appear here"
           }
         }
       }
@@ -5807,7 +5741,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "The file is on a server outside your account's domain; tap to load it anyway."
+            "value" : "The file is on another server. Tap to load it anyway"
           }
         }
       }
@@ -5873,7 +5807,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Allow access to Photos in Settings to save."
+            "value" : "Allow access to Photos in Settings to save"
           }
         }
       }
@@ -6181,7 +6115,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This contact is blocked."
+            "value" : "This contact is blocked"
           }
         }
       }
@@ -6225,7 +6159,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No earlier versions of this message were kept."
+            "value" : "No earlier versions of this message were kept"
           }
         }
       }
@@ -6797,7 +6731,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The message could not be pinned."
+            "value" : "The message could not be pinned"
           }
         }
       }
@@ -6841,7 +6775,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The message could not be unpinned."
+            "value" : "The message could not be unpinned"
           }
         }
       }
@@ -6852,7 +6786,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ is not a contact yet. Ask first; messages to strangers are not delivered here."
+            "value" : "%@ is not a contact yet. Ask first; messages to strangers are not delivered here"
           }
         }
       }
@@ -6863,7 +6797,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The server did not deliver your message: %@ has not accepted you as a contact yet. Ask first."
+            "value" : "Not delivered: %@ has not accepted you as a contact yet. Ask first"
           }
         }
       }
@@ -6885,7 +6819,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Waiting for %@ to accept your contact request. Messages can be sent once they do."
+            "value" : "Waiting for %@ to accept your contact request"
           }
         }
       }
@@ -7006,7 +6940,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The emoji did not load."
+            "value" : "The emoji did not load"
           }
         }
       }
@@ -7017,7 +6951,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No emoji matches that."
+            "value" : "No emoji matches that"
           }
         }
       }
@@ -7182,7 +7116,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Delete for everyone retracts these messages in this chat. Delete for me removes them from this device only."
+            "value" : "Delete for everyone retracts these messages in this chat. Delete for me removes them from this device only"
           }
         }
       }
@@ -7193,7 +7127,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "These messages will be removed from this device only. Others in the chat keep them."
+            "value" : "These messages will be removed from this device only. Others in the chat keep them"
           }
         }
       }
@@ -7338,7 +7272,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Messages sent before this device was added stay unreadable here; read them on a device that had them."
+            "value" : "Messages sent before this device was added stay unreadable here. Read them on a device that had them"
           }
         }
       }
@@ -7349,7 +7283,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ask the contact to trust this device in their app."
+            "value" : "Ask the contact to trust this device in their app"
           }
         }
       }
@@ -7360,7 +7294,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Verify this device from another device of yours, so your own messages are encrypted for it."
+            "value" : "Verify this device from another device of yours, so your own messages are encrypted for it"
           }
         }
       }
@@ -7382,7 +7316,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "These messages are end-to-end encrypted, but not for this device. Usually they were sent before this device was added to your account, or the sender's app does not trust this device yet."
+            "value" : "These messages are end-to-end encrypted, but not for this device: they were sent before it was added, or the sender’s app does not trust it yet"
           }
         }
       }
@@ -7481,7 +7415,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Messages and calls from this contact will be refused by the server."
+            "value" : "The server will refuse messages and calls from this contact"
           }
         }
       }
@@ -7514,7 +7448,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No chat is in this folder right now."
+            "value" : "No chat is in this folder right now"
           }
         }
       }
@@ -7536,7 +7470,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "There are no unread messages."
+            "value" : "There are no unread messages"
           }
         }
       }
@@ -7635,7 +7569,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Check the connection and try again."
+            "value" : "Check the connection and try again"
           }
         }
       }
@@ -7734,7 +7668,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "You leave the group and its chat leaves your list; the history is kept. The bookmark stays, with automatic joining turned off, so you can join it again."
+            "value" : "You leave the group and the chat leaves your list. The history and the bookmark stay, so you can join again"
           }
         }
       }
@@ -8284,7 +8218,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The messages with %@ are deleted from this device."
+            "value" : "The messages with %@ are deleted from this device"
           }
         }
       }
@@ -8542,17 +8476,6 @@
         }
       }
     },
-    "ContactInfo.remove.message" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Contact will be removed from your roster."
-          }
-        }
-      }
-    },
     "ContactInfo.remove.title" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8603,7 +8526,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Waiting for them to approve your request."
+            "value" : "Waiting for them to approve your request"
           }
         }
       }
@@ -8614,7 +8537,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "You can each see the other's status."
+            "value" : "You can each see the other's status"
           }
         }
       }
@@ -8625,7 +8548,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "They see your status. You cannot see theirs."
+            "value" : "They see your status. You cannot see theirs"
           }
         }
       }
@@ -8636,7 +8559,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Neither of you can see the other's status."
+            "value" : "Neither of you can see the other's status"
           }
         }
       }
@@ -8647,7 +8570,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "You see their status. They cannot see yours."
+            "value" : "You see their status. They cannot see yours"
           }
         }
       }
@@ -8669,7 +8592,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ will no longer see when you are online or your status message. They can ask again later."
+            "value" : "They won’t see when you’re online or your status message"
           }
         }
       }
@@ -8823,7 +8746,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Operation is not performed. Server returns error."
+            "value" : "Couldn’t add the contact: the server returned an error"
           }
         }
       }
@@ -8933,18 +8856,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "%@ will not be able to message or call you."
-          }
-        }
-      }
-    },
-    "Contacts.Delete.message" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Contact will be removed from roster"
+            "value" : "%@ will not be able to message or call you"
           }
         }
       }
@@ -9065,7 +8977,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wants to see your presence (subscription request)."
+            "value" : "Wants to see when you’re online"
           }
         }
       }
@@ -9076,7 +8988,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Long press for actions."
+            "value" : "Long press for actions"
           }
         }
       }
@@ -9087,7 +8999,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mutual subscription requests pending."
+            "value" : "Mutual subscription requests pending"
           }
         }
       }
@@ -9164,7 +9076,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your subscription request is waiting for approval."
+            "value" : "Waiting for them to accept"
           }
         }
       }
@@ -9176,17 +9088,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Contacts"
-          }
-        }
-      }
-    },
-    "Contacts.Unblock.message" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%@ will be able to message and call you again."
           }
         }
       }
@@ -9250,7 +9151,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The server answered without a code."
+            "value" : "The server answered without a code"
           }
         }
       }
@@ -9261,7 +9162,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The code disappears when this sheet closes. The token it carries stays valid on the server until it is used or expires."
+            "value" : "The code is gone when this sheet closes. Its token stays valid on the server until used or expired"
           }
         }
       }
@@ -9305,7 +9206,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sign this account in on another device without its password: show it this code, or paste the text."
+            "value" : "Show this code to your other device, or paste the text there. No password needed"
           }
         }
       }
@@ -9534,7 +9435,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Startup failed. Probably this device not supported yet."
+            "value" : "Startup failed. Probably this device not supported yet"
           }
         }
       }
@@ -9762,7 +9663,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Applies to this account. New keys are trusted until you decide otherwise."
+            "value" : "Applies to this account. New keys are trusted until you decide otherwise"
           }
         }
       }
@@ -9806,7 +9707,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This device can be trusted once its key arrives."
+            "value" : "This device can be trusted once its key arrives"
           }
         }
       }
@@ -9828,7 +9729,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "No other devices yet."
+            "value" : "No other devices yet"
           }
         }
       }
@@ -9839,7 +9740,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "This device gets its key once the account has connected."
+            "value" : "Gets its key once the account connects"
           }
         }
       }
@@ -9850,7 +9751,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "No keys seen for this contact yet."
+            "value" : "No keys seen for this contact yet"
           }
         }
       }
@@ -9894,7 +9795,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Compare this fingerprint with what your contacts see for this device."
+            "value" : "Compare this fingerprint with what your contacts see for this device"
           }
         }
       }
@@ -10081,7 +9982,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "New devices on your account must be trusted or rejected before they participate in encrypted messages."
+            "value" : "A new device of yours gets encrypted messages only after you trust it"
           }
         }
       }
@@ -10125,7 +10026,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "An authenticated OMEMO opt-out blocks outgoing messages until you explicitly allow plaintext. Encryption can be resumed at any time."
+            "value" : "An authenticated OMEMO opt-out blocks outgoing messages until you explicitly allow plaintext. Encryption can be resumed at any time"
           }
         }
       }
@@ -10653,7 +10554,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Compare it with the fingerprint the device itself shows, side by side or over a call."
+            "value" : "Compare it with the fingerprint the device itself shows, side by side or over a call"
           }
         }
       }
@@ -10708,7 +10609,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "%@ has a new device. Your messages are not encrypted to it until you decide."
+            "value" : "%@ has a new device. Your messages are not encrypted to it until you decide"
           }
         }
       }
@@ -10719,7 +10620,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "A device of %@ now has a different key. A reinstalled app looks like this, and so does someone else posing as the device. Until you accept the new key, the old one is kept."
+            "value" : "A device of %@ now has a different key. A reinstalled app looks like this, and so does someone else posing as the device. Until you accept the new key, the old one is kept"
           }
         }
       }
@@ -10730,7 +10631,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "A new device has signed in to %@. Your messages are not encrypted to it, and it cannot read them, until you trust it. If you did not sign in anywhere new, do not trust it."
+            "value" : "A new device has signed in to %@. Your messages are not encrypted to it, and it cannot read them, until you trust it. If you did not sign in anywhere new, do not trust it"
           }
         }
       }
@@ -11179,7 +11080,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The size of the text across the app. The default follows the system's text size."
+            "value" : "The default follows the system’s text size"
           }
         }
       }
@@ -11201,7 +11102,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hi! This is how your messages and chats will read."
+            "value" : "Hi! This is how your messages and chats will read"
           }
         }
       }
@@ -11234,7 +11135,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Connect to set your status."
+            "value" : "Connect to set your status"
           }
         }
       }
@@ -11423,7 +11324,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "One status for all your devices. Every XMPP app shows it."
+            "value" : "One status for all your devices. Every XMPP app shows it"
           }
         }
       }
@@ -12193,7 +12094,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "In a members-only group they will be put out."
+            "value" : "In a members-only group they will be put out"
           }
         }
       }
@@ -12259,7 +12160,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Nobody is banned."
+            "value" : "Nobody is banned"
           }
         }
       }
@@ -12314,7 +12215,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Finish the current call first."
+            "value" : "Finish the current call first"
           }
         }
       }
@@ -12601,7 +12502,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "No contacts to pick."
+            "value" : "No contacts to pick"
           }
         }
       }
@@ -12612,7 +12513,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "The address may not contain spaces or \" & ' / : < > @."
+            "value" : "The address may not contain spaces or \" & ' / : < > @"
           }
         }
       }
@@ -12645,7 +12546,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Give the group a name."
+            "value" : "Give the group a name"
           }
         }
       }
@@ -12656,7 +12557,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Your server offers no group chat service."
+            "value" : "Your server offers no group chat service"
           }
         }
       }
@@ -12667,7 +12568,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "%@ is already taken."
+            "value" : "%@ is already taken"
           }
         }
       }
@@ -12689,7 +12590,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "The group is deleted for everyone, for good. Type its name to confirm."
+            "value" : "The group is deleted for everyone, for good. Type its name to confirm"
           }
         }
       }
@@ -12700,7 +12601,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "The name did not match; nothing was deleted."
+            "value" : "The name did not match; nothing was deleted"
           }
         }
       }
@@ -12744,7 +12645,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "That service lists no groups."
+            "value" : "That service lists no groups"
           }
         }
       }
@@ -12766,7 +12667,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "An open or anonymous group cannot be end-to-end encrypted. New messages will go out unencrypted."
+            "value" : "An open or anonymous group cannot be end-to-end encrypted. New messages will go out unencrypted"
           }
         }
       }
@@ -12832,7 +12733,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "They are not in the group now."
+            "value" : "They are not in the group now"
           }
         }
       }
@@ -12843,7 +12744,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "The group does not show their address."
+            "value" : "The group does not show their address"
           }
         }
       }
@@ -12854,7 +12755,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "You were banned from the group."
+            "value" : "You were banned from the group"
           }
         }
       }
@@ -12865,7 +12766,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "%@ banned you from the group."
+            "value" : "%@ banned you from the group"
           }
         }
       }
@@ -12876,7 +12777,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "The group was deleted."
+            "value" : "The group was deleted"
           }
         }
       }
@@ -12887,7 +12788,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "You were removed from the group."
+            "value" : "You were removed from the group"
           }
         }
       }
@@ -12898,7 +12799,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "%@ removed you from the group."
+            "value" : "%@ removed you from the group"
           }
         }
       }
@@ -12909,7 +12810,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "You are no longer a member of this group."
+            "value" : "You are no longer a member of this group"
           }
         }
       }
@@ -12920,7 +12821,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "The group is now for members only."
+            "value" : "The group is now for members only"
           }
         }
       }
@@ -12931,7 +12832,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "The group service is shutting down."
+            "value" : "The group service is shutting down"
           }
         }
       }
@@ -12953,18 +12854,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "The server did not let this device follow the group."
-          }
-        }
-      }
-    },
-    "Rooms.follow.footer" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "The server keeps this device subscribed, so messages arrive as notifications even while the app is closed."
+            "value" : "The server did not let this device follow the group"
           }
         }
       }
@@ -12986,7 +12876,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "You are not in this group."
+            "value" : "You are not in this group"
           }
         }
       }
@@ -13008,7 +12898,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Only members with a voice can write here."
+            "value" : "Only members with a voice can write here"
           }
         }
       }
@@ -13041,7 +12931,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This group was deleted."
+            "value" : "This group was deleted"
           }
         }
       }
@@ -13074,7 +12964,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This group asks you to verify before it lets you in."
+            "value" : "This group asks you to verify before it lets you in"
           }
         }
       }
@@ -13162,7 +13052,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "New members cannot read encrypted messages sent before they joined."
+            "value" : "New members cannot read encrypted messages sent before they joined"
           }
         }
       }
@@ -13195,7 +13085,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Invitations sent."
+            "value" : "Invitations sent"
           }
         }
       }
@@ -13272,7 +13162,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "You are banned from this group."
+            "value" : "You are banned from this group"
           }
         }
       }
@@ -13283,7 +13173,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Could not join the group."
+            "value" : "Could not join the group"
           }
         }
       }
@@ -13294,7 +13184,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "This group is for members only."
+            "value" : "This group is for members only"
           }
         }
       }
@@ -13305,7 +13195,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Someone in this group already uses that nickname."
+            "value" : "Someone in this group already uses that nickname"
           }
         }
       }
@@ -13316,7 +13206,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "The server does not allow this."
+            "value" : "The server does not allow this"
           }
         }
       }
@@ -13327,7 +13217,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "This group does not exist."
+            "value" : "This group does not exist"
           }
         }
       }
@@ -13338,7 +13228,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "This group needs a password."
+            "value" : "This group needs a password"
           }
         }
       }
@@ -13349,7 +13239,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "The group did not answer."
+            "value" : "The group did not answer"
           }
         }
       }
@@ -13360,7 +13250,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "The group is not taking anyone right now."
+            "value" : "The group is not taking anyone right now"
           }
         }
       }
@@ -13382,7 +13272,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This group no longer exists."
+            "value" : "This group no longer exists"
           }
         }
       }
@@ -13393,7 +13283,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The group does not take this nickname."
+            "value" : "The group does not take this nickname"
           }
         }
       }
@@ -13437,7 +13327,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "That is not a group address."
+            "value" : "That is not a group address"
           }
         }
       }
@@ -13504,7 +13394,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "You are the group's only owner: name another owner first, or nobody will be able to manage it."
+            "value" : "You’re the only owner. Name another first, or nobody can manage the group"
           }
         }
       }
@@ -13515,7 +13405,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "You will stop getting messages from this group. Its history stays on this device."
+            "value" : "Its history stays on this device"
           }
         }
       }
@@ -13636,7 +13526,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "The message will be removed for everyone in the group."
+            "value" : "The message will be removed for everyone in the group"
           }
         }
       }
@@ -13713,7 +13603,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Anyone can find and join it. End-to-end encryption is not available, and only moderators see addresses."
+            "value" : "Anyone can find and join. No end-to-end encryption; only moderators see addresses"
           }
         }
       }
@@ -13760,13 +13650,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld person will be invited."
+                  "value" : "%lld person will be invited"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld people will be invited."
+                  "value" : "%lld people will be invited"
                 }
               }
             }
@@ -13846,7 +13736,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Only invited people can join. Messages are end-to-end encrypted, and members see each other's addresses."
+            "value" : "Invite only. End-to-end encrypted; members see each other’s addresses"
           }
         }
       }
@@ -13978,7 +13868,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "%@ declined the invitation."
+            "value" : "%@ declined the invitation"
           }
         }
       }
@@ -13989,7 +13879,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "%@ changed the topic."
+            "value" : "%@ changed the topic"
           }
         }
       }
@@ -14077,7 +13967,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "You turned encryption off for this group."
+            "value" : "You turned encryption off for this group"
           }
         }
       }
@@ -14091,13 +13981,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Messages are end-to-end encrypted for %lld member."
+                  "value" : "Messages are end-to-end encrypted for %lld member"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Messages are end-to-end encrypted for %lld members."
+                  "value" : "Messages are end-to-end encrypted for %lld members"
                 }
               }
             }
@@ -14111,7 +14001,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "The server does not show the member list."
+            "value" : "The server does not show the member list"
           }
         }
       }
@@ -14122,7 +14012,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "The server did not show the whole member list: some members may not be able to read your messages."
+            "value" : "The member list is incomplete: some members may not be able to read your messages"
           }
         }
       }
@@ -14133,7 +14023,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "The member list is still being fetched."
+            "value" : "The member list is still being fetched"
           }
         }
       }
@@ -14144,7 +14034,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "The member list was taken from who is in the group now."
+            "value" : "The member list was taken from who is in the group now"
           }
         }
       }
@@ -14155,7 +14045,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Not sent: it could not be encrypted for %@."
+            "value" : "Not sent: it could not be encrypted for %@"
           }
         }
       }
@@ -14166,7 +14056,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "The group hides its members' addresses."
+            "value" : "The group hides its members' addresses"
           }
         }
       }
@@ -14177,7 +14067,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Anyone may join, so the readers are not known."
+            "value" : "Anyone may join, so the readers are not known"
           }
         }
       }
@@ -14188,7 +14078,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "The group has not said what it is yet."
+            "value" : "The group has not said what it is yet"
           }
         }
       }
@@ -14199,7 +14089,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Open group: end-to-end encryption is not available."
+            "value" : "Open group: end-to-end encryption is not available"
           }
         }
       }
@@ -14342,7 +14232,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "The group is removed from all your devices."
+            "value" : "The group is removed from all your devices"
           }
         }
       }
@@ -14408,7 +14298,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "You cannot write in this group right now."
+            "value" : "You cannot write in this group right now"
           }
         }
       }
@@ -14663,7 +14553,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Asked the moderators for permission to write."
+            "value" : "Asked the moderators for permission to write"
           }
         }
       }
@@ -14970,7 +14860,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Blocking information is unavailable."
+            "value" : "Blocking information is unavailable"
           }
         }
       }
@@ -15003,7 +14893,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The server does not support XMPP blocking."
+            "value" : "The server does not support XMPP blocking"
           }
         }
       }
@@ -15025,7 +14915,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The server reported no capabilities."
+            "value" : "The server reported no capabilities"
           }
         }
       }
@@ -15168,7 +15058,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Server capabilities are unavailable."
+            "value" : "Server capabilities are unavailable"
           }
         }
       }
@@ -15283,17 +15173,6 @@
         }
       }
     },
-    "Settings.Account.linkDevice.footer" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Shows a QR code for another device to scan"
-          }
-        }
-      }
-    },
     "Settings.Account.password.action" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -15344,7 +15223,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Passwords do not match."
+            "value" : "Passwords do not match"
           }
         }
       }
@@ -15465,7 +15344,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Local credentials and data will be removed. The account will remain on the XMPP server."
+            "value" : "Local credentials and data will be removed. The account will remain on the XMPP server"
           }
         }
       }
@@ -15608,7 +15487,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This account no longer exists."
+            "value" : "This account no longer exists"
           }
         }
       }
@@ -16344,7 +16223,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Free and secure messaging and calls."
+            "value" : "Free and secure messaging and calls"
           }
         }
       }
@@ -16441,7 +16320,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Its key has not arrived yet, so there is nothing to decide."
+            "value" : "Its key has not arrived yet"
           }
         }
       }
@@ -16463,7 +16342,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This device now uses a new key. Check it with the contact before you accept it."
+            "value" : "This device now uses a new key. Check it with the contact before you accept it"
           }
         }
       }
@@ -16496,7 +16375,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Accept only after checking the fingerprint with the contact."
+            "value" : "Accept only after checking the fingerprint with the contact"
           }
         }
       }
@@ -16518,7 +16397,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The new key could not be accepted."
+            "value" : "The new key could not be accepted"
           }
         }
       }
@@ -16573,7 +16452,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The inactive devices could not be cleared."
+            "value" : "The inactive devices could not be cleared"
           }
         }
       }
@@ -16607,7 +16486,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Verified says you compared each key with the other person."
+            "value" : "Verified means you compared each key with the person"
           }
         }
       }
@@ -16851,7 +16730,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Turned on by you. Messages to %@ are end-to-end encrypted."
+            "value" : "End-to-end encrypted, turned on by you"
           }
         }
       }
@@ -16862,7 +16741,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Messages to %@ are end-to-end encrypted. Their keys are being fetched."
+            "value" : "End-to-end encrypted. Fetching their keys"
           }
         }
       }
@@ -16873,7 +16752,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Turned off by you. Messages to %@ are sent without end-to-end encryption."
+            "value" : "Not encrypted: turned off by you"
           }
         }
       }
@@ -16884,7 +16763,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ doesn't support OMEMO, so messages are sent without end-to-end encryption."
+            "value" : "Not encrypted: %@ doesn’t support OMEMO"
           }
         }
       }
@@ -16895,7 +16774,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Messages to %@ are end-to-end encrypted."
+            "value" : "End-to-end encrypted"
           }
         }
       }
@@ -16917,7 +16796,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Scanning it on their device marks this device trusted there."
+            "value" : "Scanning it on their device marks this device trusted there"
           }
         }
       }
@@ -16972,7 +16851,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Camera access is off for another.im. Allow it in Settings, or paste the code below."
+            "value" : "Camera access is off for another.im. Allow it in Settings, or paste the code below"
           }
         }
       }
@@ -16983,7 +16862,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "There is no camera to read a code with. Paste the code instead."
+            "value" : "No camera here. Paste the code instead"
           }
         }
       }
@@ -16994,7 +16873,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "That code belongs to someone else."
+            "value" : "That code belongs to someone else"
           }
         }
       }
@@ -17005,7 +16884,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No key of theirs matches that code."
+            "value" : "No key of theirs matches that code"
           }
         }
       }
@@ -17016,7 +16895,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "1 key verified."
+            "value" : "1 key verified"
           }
         }
       }
@@ -17050,7 +16929,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "They ask to see your status."
+            "value" : "They ask to see your status"
           }
         }
       }
@@ -17061,7 +16940,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "They will see your status as soon as they ask."
+            "value" : "They will see your status as soon as they ask"
           }
         }
       }
@@ -17072,7 +16951,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your server shares your status only once they ask. Ask to see theirs first."
+            "value" : "Your server shares your status only once they ask. Ask to see theirs first"
           }
         }
       }
@@ -17116,7 +16995,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Scan each other's code or compare keys another way before marking one verified. Tap a key to copy."
+            "value" : "Compare keys before marking one verified. Tap a key to copy"
           }
         }
       }
@@ -17128,17 +17007,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Your devices"
-          }
-        }
-      }
-    },
-    "Rooms.nick.message" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "How this group sees you. Kept in the bookmark, so the next join uses it too."
           }
         }
       }
@@ -17182,7 +17050,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Messages here will be sent without end-to-end encryption, readable by the servers they pass through. You can turn encryption back on from the padlock at any time."
+            "value" : "Messages here will be sent without end-to-end encryption, readable by the servers they pass through. You can turn encryption back on from the padlock at any time"
           }
         }
       }
@@ -17424,7 +17292,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Older apps of theirs won't be able to read your messages."
+            "value" : "Older apps won’t read your messages"
           }
         }
       }
@@ -17458,17 +17326,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Stop seeing"
-          }
-        }
-      }
-    },
-    "ContactInfo.stopSeeing.message" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "You will no longer see when %@ is online. You can ask again later."
           }
         }
       }
@@ -17523,7 +17380,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "You have a conversation with them but have never added them."
+            "value" : "Not in your contacts"
           }
         }
       }
@@ -17679,7 +17536,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Members on older apps won't be able to read your messages."
+            "value" : "Older apps won’t read your messages"
           }
         }
       }
@@ -17701,7 +17558,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "It went to the other members, but could not be encrypted to these."
+            "value" : "It went to the other members, but could not be encrypted to these"
           }
         }
       }
@@ -17712,7 +17569,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Not sent: it could not be encrypted to every member. Try again later, or turn encryption off."
+            "value" : "Not sent: it could not be encrypted to every member. Try again later, or turn encryption off"
           }
         }
       }
@@ -17734,7 +17591,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No other members are known yet."
+            "value" : "No other members are known yet"
           }
         }
       }
@@ -17855,7 +17712,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Only an https: link can be added."
+            "value" : "Only an https: link can be added"
           }
         }
       }
@@ -17866,7 +17723,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A picture at an https: link goes into your own pack, on all your devices."
+            "value" : "A picture at an https: link goes into your own pack, on all your devices"
           }
         }
       }
@@ -17899,7 +17756,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No public packs on this server yet."
+            "value" : "No public packs on this server yet"
           }
         }
       }
@@ -17954,7 +17811,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A pack address begins with xmpp: or https:."
+            "value" : "A pack address begins with xmpp: or https:"
           }
         }
       }
@@ -17976,7 +17833,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "You have no sticker packs yet: add one from All stickers."
+            "value" : "No packs yet. Add one from All stickers"
           }
         }
       }
@@ -17998,7 +17855,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No sticker matches that."
+            "value" : "No sticker matches that"
           }
         }
       }
@@ -18009,7 +17866,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No stickers yet: find packs with +."
+            "value" : "No stickers yet: find packs with +"
           }
         }
       }
@@ -18076,7 +17933,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This sticker names no pack."
+            "value" : "This sticker names no pack"
           }
         }
       }
@@ -18120,7 +17977,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "It goes from your other devices too."
+            "value" : "It goes from your other devices too"
           }
         }
       }
@@ -18142,7 +17999,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This pack cannot be added."
+            "value" : "This pack cannot be added"
           }
         }
       }
@@ -18351,7 +18208,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Blocked. Your server does not accept reports."
+            "value" : "Blocked. Your server does not accept reports"
           }
         }
       }
@@ -18373,7 +18230,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ will also be blocked: they can't message or call you. Your server's administrators receive the report."
+            "value" : "%@ will also be blocked: they can't message or call you. Your server's administrators receive the report"
           }
         }
       }
@@ -18384,7 +18241,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The message goes with it."
+            "value" : "The message goes with it"
           }
         }
       }
@@ -18395,7 +18252,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Their latest messages go with it."
+            "value" : "Their latest messages go with it"
           }
         }
       }
@@ -18406,7 +18263,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This group does not show you their address, so they can't be reported to your server. Ask the group's moderators."
+            "value" : "This group does not show you their address, so they can't be reported to your server. Ask the group's moderators"
           }
         }
       }
@@ -18417,7 +18274,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "They have left the group, so your server can't be told who they are. Ask the group's moderators."
+            "value" : "They have left the group, so your server can't be told who they are. Ask the group's moderators"
           }
         }
       }
@@ -18428,7 +18285,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This group does not show you their address, so your server can't be told who they are. Ask the group's moderators, or leave the group."
+            "value" : "This group does not show you their address, so your server can't be told who they are. Ask the group's moderators, or leave the group"
           }
         }
       }
@@ -18472,7 +18329,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Harassment, threats or offensive content."
+            "value" : "Harassment, threats or offensive content"
           }
         }
       }
@@ -18505,7 +18362,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Unwanted ads, scams or mass messages."
+            "value" : "Unwanted ads, scams or mass messages"
           }
         }
       }

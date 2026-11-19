@@ -682,7 +682,7 @@ enum AttachmentPhotoSaver {
     static func save(_ fileURL: URL, isVideo: Bool) async throws {
         let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
         guard status == .authorized || status == .limited else {
-            throw XMPPError(.unsupported, String(localized: "Chat.Attachments.photosDenied", defaultValue: "Allow access to Photos in Settings to save."))
+            throw XMPPError(.unsupported, String(localized: "Chat.Attachments.photosDenied", defaultValue: "Allow access to Photos in Settings to save"))
         }
         try await PHPhotoLibrary.shared().performChanges {
             if isVideo {

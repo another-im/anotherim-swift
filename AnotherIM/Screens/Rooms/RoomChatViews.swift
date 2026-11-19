@@ -54,7 +54,7 @@ struct RoomBannerView: View {
             Button(action: onShowEncryption) {
                 HStack(spacing: SharedStyle.Space.x8) {
                     Image(systemName: "lock.open")
-                    Text(String(localized: "Rooms.banner.encryptionLost", defaultValue: "Encryption in this group is off: \(reasons.map(RoomPresentation.reasonText).joined(separator: " "))"))
+                    Text(String(localized: "Rooms.banner.encryptionLost", defaultValue: "Encryption in this group is off: \(reasons.map(RoomPresentation.reasonText).joined(separator: ". "))"))
                         .multilineTextAlignment(.leading)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }

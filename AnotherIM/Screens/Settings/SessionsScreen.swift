@@ -105,7 +105,7 @@ struct SessionsScreen: View {
             switch model.phase {
             case .offline:
                 SharedSection {
-                    Text(String(localized: "Sessions.offline", defaultValue: "Connect to see your sessions."))
+                    Text(String(localized: "Sessions.offline", defaultValue: "Connect to see your sessions"))
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                 }
 
@@ -153,7 +153,7 @@ struct SessionsScreen: View {
         } message: { session in
             Text(String(
                 localized: "Sessions.revoke.message",
-                defaultValue: "\(session.name) is signed out of this account and has to sign in again."
+                defaultValue: "\(session.name) will have to sign in again"
             ))
         }
         .alert(
@@ -182,7 +182,7 @@ private extension SessionsScreen {
                 if !list.managed {
                     Text(String(
                         localized: "Sessions.unmanaged",
-                        defaultValue: "Not offered by this server: these are your devices online now."
+                        defaultValue: "Not offered by this server: these are your devices online now"
                     ))
                 }
             }

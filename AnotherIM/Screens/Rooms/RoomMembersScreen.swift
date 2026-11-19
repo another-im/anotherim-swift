@@ -99,7 +99,7 @@ struct RoomMembersScreen: View {
                     let failed = await room.invite(jids)
                     inviteFailures = failed
                     if failed.isEmpty {
-                        router.showStatusToast(.normal(iconName: "person.badge.plus", title: String(localized: "Rooms.invite.sent", defaultValue: "Invitations sent.")))
+                        router.showStatusToast(.normal(iconName: "person.badge.plus", title: String(localized: "Rooms.invite.sent", defaultValue: "Invitations sent")))
                     }
                 }
             }
@@ -253,7 +253,7 @@ struct RoomBanListScreen: View {
         List {
             if let list = room.state.outcasts {
                 if list.isEmpty {
-                    Text(String(localized: "Rooms.banned.none", defaultValue: "Nobody is banned."))
+                    Text(String(localized: "Rooms.banned.none", defaultValue: "Nobody is banned"))
                         .font(SharedStyle.Fonts.subheadline)
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                         .listRowBackground(Color.clear)

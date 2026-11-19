@@ -36,11 +36,11 @@ extension RoomViewModel {
         switch notice {
         case .declined(let from, let reason):
             let who = from.split(separator: "@").first.map(String.init) ?? from
-            let base = String(localized: "Rooms.notice.declined", defaultValue: "\(who) declined the invitation.")
-            return reason.isEmpty ? base : "\(base) \(reason)"
+            let base = String(localized: "Rooms.notice.declined", defaultValue: "\(who) declined the invitation")
+            return reason.isEmpty ? base : "\(base). \(reason)"
 
         case .subjectChanged(let nick):
-            return String(localized: "Rooms.notice.subject", defaultValue: "\(nick) changed the topic.")
+            return String(localized: "Rooms.notice.subject", defaultValue: "\(nick) changed the topic")
 
         case .callFailed(let reason):
             return String(localized: "Rooms.notice.callFailed", defaultValue: "The call could not start: \(reason)")

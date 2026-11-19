@@ -263,8 +263,8 @@ final class ChatPinsModel: ObservableObject {
                 self?.set(list)
             } catch {
                 self?.onError(pin
-                    ? String(localized: "Chat.pins.pinFailed", defaultValue: "The message could not be pinned.")
-                    : String(localized: "Chat.pins.unpinFailed", defaultValue: "The message could not be unpinned."))
+                    ? String(localized: "Chat.pins.pinFailed", defaultValue: "The message could not be pinned")
+                    : String(localized: "Chat.pins.unpinFailed", defaultValue: "The message could not be unpinned"))
             }
         }
     }

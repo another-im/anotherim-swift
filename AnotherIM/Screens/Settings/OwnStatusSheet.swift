@@ -81,7 +81,7 @@ final class OwnStatusModel: ObservableObject {
     func set(show: String, emoji: String, text: String) async -> Bool {
         guard !isWorking, let api = api() else { return false }
         guard await isOnline() else {
-            errorMessage = String(localized: "Presence.offline", defaultValue: "Connect to set your status.")
+            errorMessage = String(localized: "Presence.offline", defaultValue: "Connect to set your status")
             return false
         }
         let newEmoji = emoji.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -311,7 +311,7 @@ struct OwnStatusSheet: View {
             } else {
                 Text(String(
                     localized: "Presence.status.footer",
-                    defaultValue: "One status for all your devices. Every XMPP app shows it."
+                    defaultValue: "One status for all your devices. Every XMPP app shows it"
                 ))
             }
         }

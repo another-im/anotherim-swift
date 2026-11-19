@@ -141,19 +141,19 @@ final class ContactInfoViewModel: ObservableObject {
     var sharingNote: String {
         switch rosterItem?.subscription ?? .none {
         case .both:
-            return String(localized: "ContactInfo.sharing.both", defaultValue: "You can each see the other's status.")
+            return String(localized: "ContactInfo.sharing.both", defaultValue: "You can each see the other's status")
 
         case .to:
-            return String(localized: "ContactInfo.sharing.to", defaultValue: "You see their status. They cannot see yours.")
+            return String(localized: "ContactInfo.sharing.to", defaultValue: "You see their status. They cannot see yours")
 
         case .from:
-            return String(localized: "ContactInfo.sharing.from", defaultValue: "They see your status. You cannot see theirs.")
+            return String(localized: "ContactInfo.sharing.from", defaultValue: "They see your status. You cannot see theirs")
 
         case .none:
             if hasOutgoingRequest {
-                return String(localized: "ContactInfo.sharing.asked", defaultValue: "Waiting for them to approve your request.")
+                return String(localized: "ContactInfo.sharing.asked", defaultValue: "Waiting for them to approve your request")
             }
-            return String(localized: "ContactInfo.sharing.none", defaultValue: "Neither of you can see the other's status.")
+            return String(localized: "ContactInfo.sharing.none", defaultValue: "Neither of you can see the other's status")
         }
     }
 

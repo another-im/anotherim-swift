@@ -47,18 +47,15 @@ enum RoomConfigLayout {
         Spec(variables: ["muc#roomconfig_roomdesc"], kind: .text, group: .about, title: String(localized: "Rooms.settings.description", defaultValue: "Description")),
         Spec(
             variables: ["muc#roomconfig_membersonly"], kind: .toggle, group: .access,
-            title: String(localized: "Rooms.settings.membersOnly", defaultValue: "Members only"),
-            subtitle: String(localized: "Rooms.settings.membersOnly.caption", defaultValue: "Only people made members can join. Off, anyone with the address can.")
+            title: String(localized: "Rooms.settings.membersOnly", defaultValue: "Members only")
         ),
         Spec(
             variables: ["muc#roomconfig_publicroom"], kind: .toggle, group: .access,
-            title: String(localized: "Rooms.settings.public", defaultValue: "Listed publicly"),
-            subtitle: String(localized: "Rooms.settings.public.caption", defaultValue: "Shown in the server's list of groups, for anyone to find.")
+            title: String(localized: "Rooms.settings.public", defaultValue: "Listed publicly")
         ),
         Spec(
             variables: ["muc#roomconfig_persistentroom"], kind: .toggle, group: .access,
-            title: String(localized: "Rooms.settings.persistent", defaultValue: "Keep when empty"),
-            subtitle: String(localized: "Rooms.settings.persistent.caption", defaultValue: "The group stays when the last person leaves. Off, it goes with them.")
+            title: String(localized: "Rooms.settings.persistent", defaultValue: "Keep when empty")
         ),
         Spec(variables: ["muc#roomconfig_maxusers"], kind: .choice, group: .access, title: String(localized: "Rooms.settings.maxUsers", defaultValue: "Most people at once")),
         Spec(
@@ -68,7 +65,7 @@ enum RoomConfigLayout {
         Spec(
             variables: ["muc#roomconfig_moderatedroom", "muc#roomconfig_moderated"], kind: .toggle, group: .inside,
             title: String(localized: "Rooms.settings.moderated", defaultValue: "Moderated"),
-            subtitle: String(localized: "Rooms.settings.moderated.caption", defaultValue: "Only people given a voice can write. Newcomers are visitors until then.")
+            subtitle: String(localized: "Rooms.settings.moderated.caption", defaultValue: "When on, only people given a voice can write")
         ),
         Spec(variables: ["muc#roomconfig_whois"], kind: .choice, group: .inside, title: String(localized: "Rooms.settings.whois", defaultValue: "Who sees real addresses")),
         Spec(variables: ["muc#roomconfig_allowinvites"], kind: .toggle, group: .inside, title: String(localized: "Rooms.settings.allowInvites", defaultValue: "Anyone can invite people")),
@@ -76,7 +73,7 @@ enum RoomConfigLayout {
         Spec(
             variables: ["muc#roomconfig_mam", "mam"], kind: .toggle, group: .inside,
             title: String(localized: "Rooms.settings.mam", defaultValue: "Keep message history"),
-            subtitle: String(localized: "Rooms.settings.mam.caption", defaultValue: "The group archives its messages, for newcomers and your other devices.")
+            subtitle: String(localized: "Rooms.settings.mam.caption", defaultValue: "For newcomers and your other devices")
         )
     ] }
 

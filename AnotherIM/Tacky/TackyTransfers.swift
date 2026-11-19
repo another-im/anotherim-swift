@@ -189,7 +189,7 @@ enum AttachmentHTTPError: Error, LocalizedError, Equatable {
 
         case .refused: String(
             localized: "Chat.attachments.error.refused",
-            defaultValue: "The file is on a server outside your account's domain; tap to load it anyway."
+            defaultValue: "The file is on another server. Tap to load it anyway"
         )
 
         case .failed(let message): message

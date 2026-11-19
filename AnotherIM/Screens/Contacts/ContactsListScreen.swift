@@ -219,7 +219,7 @@ struct ContactsListScreen: View {
             title: String(localized: "Contacts.groups.deleteTitle", defaultValue: "Delete group"),
             subtitle: String(
                 localized: "Contacts.groups.deleteMessage",
-                defaultValue: "Delete the group \(group)? Its contacts stay in your roster."
+                defaultValue: "Delete the group \(group)? Its contacts stay"
             )
         ) {
             Button(String(localized: .globalCancel), role: .cancel) {}

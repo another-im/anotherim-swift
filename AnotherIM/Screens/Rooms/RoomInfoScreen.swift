@@ -103,13 +103,13 @@ struct RoomInfoScreen: View {
                 let confirmed = destroyConfirmation.trimmingCharacters(in: .whitespacesAndNewlines) == room.title
                 destroyConfirmation = ""
                 guard confirmed else {
-                    room.lastError = String(localized: "Rooms.destroy.mismatch", defaultValue: "The name did not match; nothing was deleted.")
+                    room.lastError = String(localized: "Rooms.destroy.mismatch", defaultValue: "The name did not match; nothing was deleted")
                     return
                 }
                 Task { await room.destroy(reason: nil) }
             }
         } message: {
-            Text(String(localized: "Rooms.destroy.message", defaultValue: "The group is deleted for everyone, for good. Type its name to confirm."))
+            Text(String(localized: "Rooms.destroy.message", defaultValue: "The group is deleted for everyone, for good. Type its name to confirm"))
         }
         .alert(String(localized: "Rooms.leave", defaultValue: "Leave group"), isPresented: $showsLeave) {
             Button(.globalCancel, role: .cancel) {}
@@ -118,8 +118,8 @@ struct RoomInfoScreen: View {
             }
         } message: {
             Text(RoomOwnership.isLastOwner(room.owner.rawValue, members: room.state.members)
-                ? String(localized: "Rooms.leave.lastOwner", defaultValue: "You are the group's only owner: name another owner first, or nobody will be able to manage it.")
-                : String(localized: "Rooms.leave.message", defaultValue: "You will stop getting messages from this group. Its history stays on this device."))
+                ? String(localized: "Rooms.leave.lastOwner", defaultValue: "You’re the only owner. Name another first, or nobody can manage the group")
+                : String(localized: "Rooms.leave.message", defaultValue: "Its history stays on this device"))
         }
         .alert(String(localized: "Rooms.remove", defaultValue: "Leave and delete"), isPresented: $showsRemove) {
             Button(.globalCancel, role: .cancel) {}
@@ -130,7 +130,7 @@ struct RoomInfoScreen: View {
                 Task { await room.remove(clearHistory: true) }
             }
         } message: {
-            Text(String(localized: "Rooms.remove.message", defaultValue: "The group is removed from all your devices."))
+            Text(String(localized: "Rooms.remove.message", defaultValue: "The group is removed from all your devices"))
         }
         .sheet(isPresented: $showsQRCode) {
             ContactAddressQRSheet(name: room.title, jid: room.roomJID, uri: RoomAddress.shareURI(room.roomJID))
@@ -141,14 +141,14 @@ struct RoomInfoScreen: View {
                 title: String(localized: "Rooms.invite.action", defaultValue: "Invite"),
                 excluded: Set(room.state.members?.map(\.jid) ?? []),
                 note: room.isMembersOnly && room.state.omemo?.enabled == true
-                    ? String(localized: "Rooms.invite.historyNote", defaultValue: "New members cannot read encrypted messages sent before they joined.")
+                    ? String(localized: "Rooms.invite.historyNote", defaultValue: "New members cannot read encrypted messages sent before they joined")
                     : nil
             ) { jids in
                 Task {
                     let failed = await room.invite(jids)
                     inviteFailures = failed
                     if failed.isEmpty {
-                        room.toast = String(localized: "Rooms.invite.sent", defaultValue: "Invitations sent.")
+                        room.toast = String(localized: "Rooms.invite.sent", defaultValue: "Invitations sent")
                     }
                 }
             }
@@ -350,7 +350,7 @@ private extension RoomInfoScreen {
                 InfoSectionHeader(title: String(localized: "Rooms.people.you.title", defaultValue: "You in this group"))
             } footer: {
                 if me.role.lowercased() == "visitor" {
-                    Text(String(localized: "Rooms.people.you.visitor", defaultValue: "Visitors cannot speak here."))
+                    Text(String(localized: "Rooms.people.you.visitor", defaultValue: "Visitors cannot speak here"))
                         .font(SharedStyle.Fonts.subheadline)
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                 }
@@ -416,7 +416,6 @@ private extension RoomInfoScreen {
             if room.mucsubSupported {
                 InfoToggleRow(
                     title: String(localized: "Rooms.follow", defaultValue: "Get messages in the background"),
-                    subtitle: String(localized: "Rooms.follow.footer", defaultValue: "The server keeps this device subscribed, so messages arrive as notifications even while the app is closed."),
                     isOn: Binding(get: { room.state.subscription != nil }, set: { on in Task { await room.setFollowed(on) } })
                 )
             }
@@ -430,7 +429,6 @@ private extension RoomInfoScreen {
                 InfoLinkRow(
                     systemImage: "gearshape",
                     title: String(localized: "Rooms.people.settings", defaultValue: "Group settings"),
-                    subtitle: String(localized: "Rooms.people.settings.caption", defaultValue: "Name, who can join, moderation"),
                     action: showSettings
                 )
             }
@@ -464,7 +462,7 @@ private extension RoomInfoScreen {
             }
         } footer: {
             if RoomOwnership.isLastOwner(room.owner.rawValue, members: room.state.members) {
-                Text(String(localized: "Rooms.leave.lastOwner", defaultValue: "You are the group's only owner: name another owner first, or nobody will be able to manage it."))
+                Text(String(localized: "Rooms.leave.lastOwner", defaultValue: "You’re the only owner. Name another first, or nobody can manage the group"))
                     .font(SharedStyle.Fonts.subheadline)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
             }

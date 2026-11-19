@@ -56,7 +56,7 @@ struct StickerPickerView: View {
                 remove(pack)
             }
         } message: { _ in
-            Text(String(localized: "Stickers.pack.removeMessage", defaultValue: "It goes from your other devices too."))
+            Text(String(localized: "Stickers.pack.removeMessage", defaultValue: "It goes from your other devices too"))
         }
         .alert(
             .globalError,
@@ -207,10 +207,10 @@ private extension StickerPickerView {
                 ProgressView()
                     .frame(maxWidth: .infinity)
             } else if !packs.isEmpty {
-                Text(String(localized: "Stickers.noMatch", defaultValue: "No sticker matches that."))
+                Text(String(localized: "Stickers.noMatch", defaultValue: "No sticker matches that"))
             } else {
                 VStack(alignment: .leading, spacing: SharedStyle.Space.x4) {
-                    Text(String(localized: "Stickers.none", defaultValue: "No stickers yet: find packs with +."))
+                    Text(String(localized: "Stickers.none", defaultValue: "No stickers yet: find packs with +"))
                     if let error = library.error {
                         Text(error)
                     }

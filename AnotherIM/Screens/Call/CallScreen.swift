@@ -254,7 +254,7 @@ private extension CallScreen {
                     ))
                     Text(String(
                         localized: "Call.security.compare",
-                        defaultValue: "Compare these with \(call.name). If they differ, someone is between you."
+                        defaultValue: "Compare these with \(call.name). If they differ, someone is between you"
                     ))
                     .font(SharedStyle.Fonts.caption)
                     .foregroundStyle(tint.opacity(0.6))

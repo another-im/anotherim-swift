@@ -101,11 +101,11 @@ final class InviteContactTests: XCTestCase {
         let (model, transport) = (harness.model, harness.transport)
         await model.start()
         model.accept()
-        XCTAssertEqual(model.error, "That is not a sign-in code or an invitation link.")
+        XCTAssertEqual(model.error, "That is not a sign-in code or an invitation link")
         model.pasted = "hello"
         XCTAssertEqual(model.error, "", "typing clears the line")
         model.accept()
-        XCTAssertEqual(model.error, "That is not a sign-in code or an invitation link.")
+        XCTAssertEqual(model.error, "That is not a sign-in code or an invitation link")
         await settle()
         XCTAssertNil(transport.last("roster", "accept_invite"))
     }

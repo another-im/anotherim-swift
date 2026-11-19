@@ -628,7 +628,7 @@ extension RoomViewModel {
                 next.subscription = state.me.nick
                 set(next)
             } else {
-                lastError = String(localized: "Rooms.follow.error", defaultValue: "The server did not let this device follow the group.")
+                lastError = String(localized: "Rooms.follow.error", defaultValue: "The server did not let this device follow the group")
             }
         } else {
             await run { try await $0.api.mucsubUnsubscribe(self.owner.rawValue, jid: self.roomJID) }
@@ -641,7 +641,7 @@ extension RoomViewModel {
     func requestVoice() async {
         guard let api = environment.api() else { return }
         await api.mucRequestVoice(owner.rawValue, jid: roomJID)
-        toast = String(localized: "Rooms.voice.requested", defaultValue: "Asked the moderators for permission to write.")
+        toast = String(localized: "Rooms.voice.requested", defaultValue: "Asked the moderators for permission to write")
     }
 
     func answer(_ request: RoomVoiceRequest, allow: Bool) async {
@@ -677,7 +677,7 @@ extension RoomViewModel {
     /// Whether a group call may start now; says why not when it may not.
     private func lineIsFree() -> Bool {
         guard environment.audio()?.hasLiveOneToOneCall == true else { return true }
-        lastError = String(localized: "Rooms.call.busy", defaultValue: "Finish the current call first.")
+        lastError = String(localized: "Rooms.call.busy", defaultValue: "Finish the current call first")
         return false
     }
 

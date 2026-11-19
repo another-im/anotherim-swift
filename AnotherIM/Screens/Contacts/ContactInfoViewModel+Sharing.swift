@@ -26,10 +26,10 @@ extension ContactInfoViewModel {
             if !requestLine.isEmpty {
                 return String(localized: "ContactInfo.sharing.theyAskSaying", defaultValue: "They ask to see your status: “\(requestLine)”")
             }
-            return String(localized: "ContactInfo.sharing.theyAsk", defaultValue: "They ask to see your status.")
+            return String(localized: "ContactInfo.sharing.theyAsk", defaultValue: "They ask to see your status")
         }
         if rosterItem?.approved == true, !sharesPresence {
-            return String(localized: "ContactInfo.sharing.preapproved", defaultValue: "They will see your status as soon as they ask.")
+            return String(localized: "ContactInfo.sharing.preapproved", defaultValue: "They will see your status as soon as they ask")
         }
         return nil
     }
@@ -92,7 +92,7 @@ enum ContactSharingError: LocalizedError {
     var errorDescription: String? {
         String(
             localized: "ContactInfo.sharing.noPreapproval",
-            defaultValue: "Your server shares your status only once they ask. Ask to see theirs first."
+            defaultValue: "Your server shares your status only once they ask. Ask to see theirs first"
         )
     }
 }

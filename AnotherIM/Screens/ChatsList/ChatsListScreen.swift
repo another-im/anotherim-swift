@@ -199,7 +199,7 @@ struct ChatsListScreen: View {
             title: String(localized: "ChatsList.leaveAndClose.title", defaultValue: "Leave and close \(room)?"),
             subtitle: String(
                 localized: "ChatsList.leaveAndClose.message",
-                defaultValue: "You leave the group and its chat leaves your list; the history is kept. The bookmark stays, with automatic joining turned off, so you can join it again."
+                defaultValue: "You leave the group and the chat leaves your list. The history and the bookmark stay, so you can join again"
             )
         ) {
             Button(role: .cancel) {} label: {
@@ -218,7 +218,7 @@ struct ChatsListScreen: View {
         router.showAlert(
             .alert,
             title: String(localized: "ChatsList.actions.block"),
-            subtitle: String(localized: "ChatsList.block.message", defaultValue: "Messages and calls from this contact will be refused by the server.")
+            subtitle: String(localized: "ChatsList.block.message", defaultValue: "The server will refuse messages and calls from this contact")
         ) {
             Button(role: .cancel) {} label: {
                 Text(String(localized: .globalCancel))
@@ -255,8 +255,8 @@ struct ChatsListScreen: View {
         } description: {
             Text(
                 viewModel.activeFolderID == ChatListFolder.unreadID
-                    ? String(localized: "ChatsList.folder.empty.unreadSubtitle", defaultValue: "There are no unread messages.")
-                    : String(localized: "ChatsList.folder.empty.subtitle", defaultValue: "No chat is in this folder right now.")
+                    ? String(localized: "ChatsList.folder.empty.unreadSubtitle", defaultValue: "There are no unread messages")
+                    : String(localized: "ChatsList.folder.empty.subtitle", defaultValue: "No chat is in this folder right now")
             )
         } actions: {
             Button(String(localized: "ChatsList.folder.showAll", defaultValue: "Show all chats")) {

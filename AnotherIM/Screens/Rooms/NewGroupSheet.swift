@@ -82,7 +82,7 @@ struct ContactPickerList: View {
             if isLoading {
                 ProgressView()
             } else if filtered.isEmpty {
-                Text(String(localized: "Rooms.contacts.none", defaultValue: "No contacts to pick."))
+                Text(String(localized: "Rooms.contacts.none", defaultValue: "No contacts to pick"))
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
             }
             ForEach(filtered) { contact in
@@ -273,8 +273,8 @@ struct NewGroupSheet: View {
                 }
             } footer: {
                 Text(preset == .privateGroup
-                    ? String(localized: "Rooms.new.private.footer", defaultValue: "Only invited people can join. Messages are end-to-end encrypted, and members see each other's addresses.")
-                    : String(localized: "Rooms.new.channel.footer", defaultValue: "Anyone can find and join it. End-to-end encryption is not available, and only moderators see addresses."))
+                    ? String(localized: "Rooms.new.private.footer", defaultValue: "Invite only. End-to-end encrypted; members see each other’s addresses")
+                    : String(localized: "Rooms.new.channel.footer", defaultValue: "Anyone can find and join. No end-to-end encryption; only moderators see addresses"))
             }
             SharedSection(String(localized: "Rooms.new.advanced", defaultValue: "Advanced")) {
                 TextField(String(localized: "Rooms.new.service", defaultValue: "Service (found automatically)"), text: $service)
@@ -285,7 +285,7 @@ struct NewGroupSheet: View {
             }
             if !invitees.isEmpty {
                 SharedSection {
-                    Text(String(localized: "Rooms.new.inviting", defaultValue: "\(invitees.count) people will be invited."))
+                    Text(String(localized: "Rooms.new.inviting", defaultValue: "\(invitees.count) people will be invited"))
                 }
             }
         }
@@ -414,7 +414,7 @@ struct JoinRoomSheet: View {
                         .autocorrectionDisabled()
                         .keyboardType(.emailAddress)
                     if !address.isEmpty, parsed == nil {
-                        Text(String(localized: "Rooms.join.invalid", defaultValue: "That is not a group address."))
+                        Text(String(localized: "Rooms.join.invalid", defaultValue: "That is not a group address"))
                             .font(SharedStyle.Fonts.caption)
                             .foregroundStyle(SharedStyle.Colors.Status.red)
                     }
@@ -546,7 +546,7 @@ struct JoinRoomSheet: View {
             do {
                 let rooms = try await api.mucDiscoverRooms(owner.rawValue, service: target)
                 directory = rooms
-                directoryNote = rooms.isEmpty ? String(localized: "Rooms.directory.empty", defaultValue: "That service lists no groups.") : nil
+                directoryNote = rooms.isEmpty ? String(localized: "Rooms.directory.empty", defaultValue: "That service lists no groups") : nil
             } catch {
                 directory = nil
                 directoryNote = String(localized: "Rooms.directory.failed", defaultValue: "Could not list the groups: \(XMPPError.from(error).message)")

@@ -182,7 +182,7 @@ final class VoiceRecorder: ObservableObject {
         let wasLocked = isLocked
         finish(send: false)
         if wasLocked {
-            notice = String(localized: "Chat.voice.discarded", defaultValue: "The voice message was deleted: the chat was left while it recorded.")
+            notice = String(localized: "Chat.voice.discarded", defaultValue: "Voice message deleted: you left the chat while recording")
         }
     }
 
@@ -214,7 +214,7 @@ final class VoiceRecorder: ObservableObject {
 
     private func begin(locked: Bool) {
         if isInCall() {
-            notice = String(localized: "Chat.voice.inCall", defaultValue: "A voice message cannot be recorded during a call.")
+            notice = String(localized: "Chat.voice.inCall", defaultValue: "Can’t record during a call")
             return
         }
         switch access.status {
@@ -277,7 +277,7 @@ final class VoiceRecorder: ObservableObject {
     static var deniedText: String {
         String(
             localized: "Chat.voice.denied",
-            defaultValue: "Microphone access is off. Allow it in Settings to record voice messages."
+            defaultValue: "Microphone access is off. Allow it in Settings"
         )
     }
 }

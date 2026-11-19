@@ -156,20 +156,20 @@ enum OMEMOChatWords {
         guard let state else { return "" }
         switch state.reason {
         case "explicit":
-            return String(localized: "Omemo.reason.explicit", defaultValue: "Turned on by you. Messages to \(name) are end-to-end encrypted.")
+            return String(localized: "Omemo.reason.explicit", defaultValue: "End-to-end encrypted, turned on by you")
 
         case "default" where state.peerSupports == "unknown":
-            return String(localized: "Omemo.reason.fetching", defaultValue: "Messages to \(name) are end-to-end encrypted. Their keys are being fetched.")
+            return String(localized: "Omemo.reason.fetching", defaultValue: "End-to-end encrypted. Fetching their keys")
 
         case "off_by_user":
-            return String(localized: "Omemo.reason.offByUser", defaultValue: "Turned off by you. Messages to \(name) are sent without end-to-end encryption.")
+            return String(localized: "Omemo.reason.offByUser", defaultValue: "Not encrypted: turned off by you")
 
         case "peer_unsupported":
-            return String(localized: "Omemo.reason.unsupported", defaultValue: "\(name) doesn't support OMEMO, so messages are sent without end-to-end encryption.")
+            return String(localized: "Omemo.reason.unsupported", defaultValue: "Not encrypted: \(name) doesn’t support OMEMO")
 
         default:
             return state.enabled
-                ? String(localized: "Omemo.reason.on", defaultValue: "Messages to \(name) are end-to-end encrypted.")
+                ? String(localized: "Omemo.reason.on", defaultValue: "End-to-end encrypted")
                 : ""
         }
     }

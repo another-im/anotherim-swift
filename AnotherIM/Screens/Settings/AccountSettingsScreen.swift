@@ -329,11 +329,6 @@ private extension AccountSettingsScreen {
             .disabled(viewModel.isWorking)
         } header: {
             Text(.settingsAccountActionsHeader)
-        } footer: {
-            Text(String(
-                localized: "Settings.Account.linkDevice.footer",
-                defaultValue: "Shows a QR code for another device to scan"
-            ))
         }
     }
 

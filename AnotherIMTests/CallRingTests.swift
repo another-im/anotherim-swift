@@ -310,6 +310,14 @@ final class CallRingTests: XCTestCase {
     /// A started model over a fake backend in storage `call`: `roster get`
     /// refused, as libtacky refuses it there, and the mirror holding
     /// `mirror` for the account.
+    func testACallRingsInTheBackgroundWithoutAPush() async throws {
+        let (model, transport) = try await makeModel(mirror: [contact.rawValue])
+        model.setForeground(false)
+        transport.emit("calls", "Incoming", ["acc": .string(account.rawValue), "sid": "tk-1", "from": .string(contact.rawValue), "video": false])
+        await waitUntil(timeout: .seconds(15)) { await MainActor.run { model.activeCall?.id == "tk-1" } || transport.sentMethods.contains("calls reject") }
+        XCTAssertEqual(model.activeCall?.id, "tk-1", "turned away: \(transport.sentMethods)")
+    }
+
     private func makeModel(mirror: [String], startSid: String = "tk-out", offerTimeout: String = "") async throws -> (CallsModel, FakeTransport) {
         let (runtime, transport) = try await makeRuntime()
         let url = FileManager.default.temporaryDirectory

@@ -80,7 +80,10 @@ final class ChatViewModel: ObservableObject {
     @Published private(set) var omemoEnabled: Bool?
     /// The peer's devices as `omemo trust_list` reports them; `nil` until it answers.
     @Published private(set) var omemoDevices: [OmemoTrustRow]?
-    @Published private(set) var peerDisplayName: String?
+    @Published private(set) var peerDisplayName: String? {
+        // The 1:1 reader is named as the header names the peer (`readers.name`).
+        didSet { if !isGroupChat, peerDisplayName != oldValue { readers.rename() } }
+    }
     @Published private(set) var lastError: String?
     @Published private(set) var scrollRequest: ChatScrollRequest?
     @Published private(set) var highlightedTimestamp: Int64?
@@ -477,12 +480,14 @@ final class ChatViewModel: ObservableObject {
             }
 
             await refreshBlocking()
-            open()
+            // Known before the first page is asked: a page landing before
+            // the runtime answered would read the rows its holes hide.
+            let underCatchup = await learnCatchup(runtime)
+            open(underCatchup: underCatchup)
             if landingTimestamp > 0 {
                 goto(timestamp: landingTimestamp, newestOnMiss: true)
                 landingTimestamp = 0
             }
-            await learnCatchup(runtime)
             await refreshEntryIfNeeded()
             await reopenIfClosed()
             await refreshOMEMO()
@@ -625,7 +630,8 @@ final class ChatViewModel: ObservableObject {
 
     /// Show the chat from its newest page: what was out is cancelled and
     /// everything learnt (the tail, the watermark, the failures) goes with it.
-    private func open() {
+    /// `underCatchup`: a catch-up covers the chat, so the page is drawn under it.
+    private func open(underCatchup: Bool = false) {
         cancelAll()
         readerPlace = nil
         highlightTask?.cancel()
@@ -636,7 +642,7 @@ final class ChatViewModel: ObservableObject {
         markedRead = 0
         messages = []
         atTail = true
-        catchupBusy = false
+        catchupBusy = underCatchup
         heldTicks.removeAll()
         olderExhausted = false
         historyError = nil
@@ -971,9 +977,14 @@ final class ChatViewModel: ObservableObject {
             if unmoved { landOnNewMessages() }
         }
         reconcile()
-        guard readingHeldForCatchup else { return }
-        readingHeldForCatchup = false
-        settleReading()
+        if readingHeldForCatchup {
+            readingHeldForCatchup = false
+            settleReading()
+        } else {
+            // Reading was not held: the rows the read brought to the tail
+            // are read as `swapIn` reads them outside a refill.
+            markReadIfReading()
+        }
     }
 
     /// The reader has not moved the list since the opening landed it: it
@@ -985,17 +996,14 @@ final class ChatViewModel: ObservableObject {
         return firstUnread.map { place.id == ChatScreenItem.messageID($0) } ?? false
     }
 
-    /// What the runtime knows of a catch-up running when the chat opened:
-    /// its `<CatchupStarted>` came before the screen listened. Not taken
-    /// over a bracket heard while it was asked.
-    private func learnCatchup(_ runtime: XMPPRuntime) async {
+    /// Whether a catch-up covers the chat as it opens: the runtime's word
+    /// for a `<CatchupStarted>` that came before the screen listened, the
+    /// screen's own for a bracket heard while it was asked. Asked before
+    /// the first page, which is then drawn under it (`open(underCatchup:)`).
+    private func learnCatchup(_ runtime: XMPPRuntime) async -> Bool {
         let heard = catchupEvents
         let running = await runtime.isCatchingUp(owner, chat: chatJID)
-        guard running, heard == catchupEvents, isActive, !catchupBusy else { return }
-        catchupBusy = true
-        if !messages.isEmpty || inflight[.initial] != nil || inflight[.goto] != nil {
-            drawnUnderCatchup = true
-        }
+        return heard == catchupEvents ? running : catchupBusy
     }
 
     private func announce(anchor: Int64) {

@@ -211,7 +211,8 @@ struct ChatRowMarks {
         picked: Set<TackyMessageKey>?,
         readers: [ChatRoomReader]? = nil
     ) -> [ChatScreenItem] {
-        guard !pinned.isEmpty || picked != nil || readers != nil else { return items }
+        // No reader marks nothing: a 1:1 chat's `[]` keeps the rows as drawn.
+        guard !pinned.isEmpty || picked != nil || !(readers?.isEmpty ?? true) else { return items }
         return items.map { item in
             guard case .message(let container) = item else { return item }
             let message = container.message

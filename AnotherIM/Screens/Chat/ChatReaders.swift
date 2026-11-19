@@ -165,6 +165,18 @@ final class ChatReadersModel: ObservableObject {
         if shown != readers { readers = shown }
     }
 
+    /// The readers named again by `name` as it names them now: a 1:1
+    /// chat's peer whose name came after the list was read.
+    func rename() {
+        guard let held = latest else { return }
+        latest = held.mapValues { shown in
+            resolve(TackyTypes.MessageReader(
+                nick: shown.nick, readAt: shown.readAt, reader: shown.reader, realJid: shown.realJid, timestamp: shown.timestamp
+            ))
+        }
+        flush()
+    }
+
     /// The moves held for the burst drawn now: one sort and one publish
     /// for the lot, where each marker sorted the readers, marked every
     /// row and redrew the chat.

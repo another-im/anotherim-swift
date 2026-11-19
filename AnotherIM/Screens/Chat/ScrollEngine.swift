@@ -79,15 +79,29 @@ extension EnvironmentValues {
     /// The list has been laid out at a size: its offset says where the reader is.
     var isLaidOut: Bool { lastSize != .zero }
 
+    /// how far the keyboard covers the list above the bottom safe area: the list keeps its size
+    /// under the keyboard and takes it as an inset, so a keyboard dragged down lays nothing out again
+    var keyboardOverlap: CGFloat {
+        max(0, view.bounds.height - view.safeAreaInsets.bottom - view.keyboardLayoutGuide.layoutFrame.minY)
+    }
+
     override func viewDidLoad() {
         super.viewDidLoad()
         view.addSubview(collectionView)
         collectionView.translatesAutoresizingMaskIntoConstraints = false
+        let keyboardTracker = UIView()
+        keyboardTracker.isHidden = true
+        keyboardTracker.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(keyboardTracker)
         NSLayoutConstraint.activate([
             collectionView.topAnchor.constraint(equalTo: view.topAnchor),
             collectionView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             collectionView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            collectionView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
+            collectionView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            keyboardTracker.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            keyboardTracker.widthAnchor.constraint(equalToConstant: 1),
+            keyboardTracker.heightAnchor.constraint(equalToConstant: 1),
+            keyboardTracker.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor)
         ])
     }
 
@@ -297,8 +311,9 @@ private extension ScrollEngineCoordinator {
         controller.layout.isPassedOver = { [weak self] index in
             self?.rendered[safe: index]?.isPassedOver ?? false
         }
-        controller.didLayoutBlock = { [weak self] in
+        controller.didLayoutBlock = { [weak self, weak controller] in
             self?.remeasureIfWidthChanged()
+            if let controller { self?.applyInsetsIfNeeded(to: controller) }
         }
         controller.anchorAtBirth = { [weak self] in
             guard let self, let place = parent.readerPlace, let index = rendered.firstIndex(where: { $0.id == place.id }) else {
@@ -359,13 +374,18 @@ private extension ScrollEngineCoordinator {
     /// place under the one and over the other.
     func applyInsetsIfNeeded(to controller: ScrollEngineController) {
         let collectionView = controller.collectionView
-        let newInsets = parent.contentInsets
+        // the dismiss starts where the finger meets the composer, which rides on the keyboard
+        collectionView.keyboardLayoutGuide.keyboardDismissPadding = parent.contentInsets.bottom
+        var newInsets = parent.contentInsets
+        newInsets.bottom += controller.keyboardOverlap
         guard collectionView.contentInset != newInsets else { return }
         let layout = controller.layout
         let scrolling = isUserScrolling
         let anchor = layout.rows.anchor(in: layout.viewport, allowBottom: !scrolling, passing: layout.isPassedOver)
         collectionView.contentInset = newInsets
         collectionView.scrollIndicatorInsets = newInsets
+        // a short chat sits at the foot of the viewport, which the inset just moved
+        layout.invalidateLayout()
         guard !scrolling, !rendered.isEmpty, let wanted = layout.rows.offset(restoring: anchor, in: layout.viewport) else { return }
         collectionView.contentOffset.y = wanted
     }

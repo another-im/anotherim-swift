@@ -61,34 +61,39 @@ struct ChatScreen: View {
     }
 
     private var chatBody: some View {
-        ScrollEngineListView(
-            items: viewModel.markedItems,
-            cellContent: cellContent,
-            isLoadingOlder: viewModel.isLoadingOlder,
-            // On top of the device's own safe area, which the collection
-            // view adds itself (it ignores SwiftUI's): the bar and its
-            // banners, the composer.
-            contentInsets: .init(
-                top: SharedStyle.TopBar.barHeight + securityStatusHeight,
-                left: 0,
-                bottom: inputHeight + SharedStyle.Composer.gapAbove,
-                right: 0
-            ),
-            scrollCommand: scrollCommand,
-            scrollCommandToken: scrollCommandToken,
-            // "Format text" turned over: every styled row is another height.
-            measureToken: stylingOn ? 1 : 0,
-            onReachedTop: viewModel.loadOlder,
-            onIsAtBottomChanged: { atBottom in
-                isAtBottom = atBottom
-                viewModel.setAtBottom(atBottom)
-            },
-            readerPlace: viewModel.readerPlace,
-            onReaderPlaceChanged: { viewModel.readerPlace = $0 }
-        )
-        .ignoresSafeArea(.container, edges: [.top, .bottom])
+        // the list sits behind and under the keyboard at one size: a keyboard moving takes it as an
+        // inset (ScrollEngineController.keyboardOverlap), the composer alone rides on the keyboard
+        Color.clear
         .safeAreaInset(edge: .bottom, spacing: 0) {
             composer
+        }
+        .background {
+            ScrollEngineListView(
+                items: viewModel.markedItems,
+                cellContent: cellContent,
+                isLoadingOlder: viewModel.isLoadingOlder,
+                // On top of the device's own safe area, which the collection
+                // view adds itself (it ignores SwiftUI's): the bar and its
+                // banners, the composer.
+                contentInsets: .init(
+                    top: SharedStyle.TopBar.barHeight + securityStatusHeight,
+                    left: 0,
+                    bottom: inputHeight + SharedStyle.Composer.gapAbove,
+                    right: 0
+                ),
+                scrollCommand: scrollCommand,
+                scrollCommandToken: scrollCommandToken,
+                // "Format text" turned over: every styled row is another height.
+                measureToken: stylingOn ? 1 : 0,
+                onReachedTop: viewModel.loadOlder,
+                onIsAtBottomChanged: { atBottom in
+                    isAtBottom = atBottom
+                    viewModel.setAtBottom(atBottom)
+                },
+                readerPlace: viewModel.readerPlace,
+                onReaderPlaceChanged: { viewModel.readerPlace = $0 }
+            )
+            .ignoresSafeArea(edges: [.top, .bottom])
         }
         .gradientBackground()
         .overlay(alignment: .top) {
@@ -513,6 +518,16 @@ private extension ChatScreen {
         } action: { newHeight in
             inputHeight = newHeight
         }
+        // a pull down that starts on the composer puts the keyboard away too, not only one on the list
+        .simultaneousGesture(
+            DragGesture(minimumDistance: SharedStyle.Space.x12)
+                .onEnded { drag in
+                    guard isInputFocused, drag.translation.height > abs(drag.translation.width),
+                          drag.predictedEndTranslation.height > inputHeight
+                    else { return }
+                    isInputFocused = false
+                }
+        )
     }
 
     /// Settings' "Ask to be a contact before messaging", or a bounce (ChatPresenceGate.swift).

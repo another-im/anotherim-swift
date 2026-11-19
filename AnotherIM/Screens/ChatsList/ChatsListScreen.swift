@@ -301,6 +301,7 @@ private extension ChatsListScreen {
         ScrollView {
             listContent
         }
+        .scrollsToTopOnReselect()
         .onScrollPhaseChange(closeSwipeOnScroll)
         .sharedTopBar(
             title: wideTitle,

@@ -34,6 +34,8 @@ struct MainScreen: View {
     @State private var settingsPane = SettingsPane()
     /// ⌘F's so far (`MainCommands`), for the chat list's search field.
     @State private var searchRequests = 0
+    /// The rail's selected item clicked again so far, for its list (`listTopRequests`).
+    @State private var listTopRequests = 0
 
     init(appEnv: AppEnvironment) {
         self.appEnv = appEnv
@@ -61,7 +63,8 @@ struct MainScreen: View {
                         selectedTab: $selectedTab,
                         chats: chatsListViewModel,
                         calls: callsListViewModel,
-                        topRoom: titlebarRoom
+                        topRoom: titlebarRoom,
+                        onReselect: { listTopRequests &+= 1 }
                     )
                     .frame(width: Self.railWidth)
                     PaneSeparator()
@@ -76,6 +79,7 @@ struct MainScreen: View {
                     )
                     .xmppLinks(.main)
                 }
+                .environment(\.listTopRequests, listTopRequests)
                 // The tabs drawn as on a phone, their bar at the bottom of
                 // the column, not the iPad's bar over the window's top.
                 .environment(\.horizontalSizeClass, .compact)
@@ -462,6 +466,9 @@ extension EnvironmentValues {
     /// look of Telegram for macOS's -- their titles at the leading edge, bare
     /// buttons, a search field over the list, the folders in the rail.
     @Entry var isWideWindow = false
+    /// The rail's selected item clicked again so far: the list shown sent back to its top
+    /// (`scrollsToTopOnReselect`).
+    @Entry var listTopRequests = 0
     /// Set on the page at the root of the info panel: it closes the panel
     /// where a pushed page would go back.
     @Entry var isInfoPanelRoot = false

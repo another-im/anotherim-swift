@@ -138,6 +138,9 @@ struct ChatScreen: View {
             scrollCommand = .scrollToItem(id: request.id, position: request.position, animated: request.animated)
             scrollCommandToken &+= 1
         }
+        .onChange(of: isChatPaneRoot ? chatPane?.latestRequests : nil) { _, request in
+            if request != nil { jumpToLatest() }
+        }
         .onChange(of: viewModel.lastError) { _, error in
             guard let error else { return }
             router.showStatusToast(.warning(title: error))
@@ -914,21 +917,22 @@ private extension ChatScreen {
     }
 
     /// Jump to latest: a scroll when the window holds the tail, a reload from the newest page when it left it.
+    func jumpToLatest() {
+        if viewModel.atTail {
+            scrollCommand = .scrollToBottom(animated: true)
+        } else {
+            viewModel.resetToBottom()
+            scrollCommand = .scrollToBottom(animated: false)
+        }
+        scrollCommandToken &+= 1
+    }
+
     var jumpButton: some View {
         VStack {
             Spacer()
             HStack {
                 Spacer()
-                Button {
-                    if viewModel.atTail {
-                        scrollCommand = .scrollToBottom(animated: true)
-                        scrollCommandToken &+= 1
-                    } else {
-                        viewModel.resetToBottom()
-                        scrollCommand = .scrollToBottom(animated: false)
-                        scrollCommandToken &+= 1
-                    }
-                } label: {
+                Button(action: jumpToLatest) {
                     Image(systemName: "arrow.down")
                         .foregroundStyle(SharedStyle.Colors.Elements.active)
                         .frame(width: 44, height: 44)

@@ -392,12 +392,16 @@ final class ChatPane {
     /// Kept from chat to chat, as Telegram for macOS keeps its panel open.
     private(set) var isInfoOpen = false
 
+    /// Asked of the chat in the pane: go to its latest messages (`showLatest`).
+    private(set) var latestRequests = 0
+
     /// The chat put in the pane. The same chat opened again keeps the one
-    /// there, its place in the history with it, unless it is to land on a
+    /// there and goes to its latest messages, unless it is to land on a
     /// message. The pane holds the chat it shows open (`holdInPane`), so a
     /// window made narrow and wide again finds it as it was.
     func show(_ chat: ChatViewModel) {
         if isShowing(owner: chat.owner, peer: chat.peer), chat.landingTimestamp == 0 {
+            showLatest()
             return
         }
         guard chat !== self.chat else { return }
@@ -405,6 +409,11 @@ final class ChatPane {
         chat.holdInPane()
         self.chat = chat
         going?.releaseFromPane()
+    }
+
+    /// The open chat clicked again in a list: down to its latest messages.
+    func showLatest() {
+        latestRequests &+= 1
     }
 
     func close() {
@@ -479,10 +488,13 @@ extension AnyRouter {
 
     /// The same, for a caller that knows the chat before its model: the
     /// chat already in the pane is kept without a model made for it and
-    /// thrown away (`ChatPane.show` keeps the one there).
+    /// thrown away (`ChatPane.show` keeps the one there, sent to its latest).
     @MainActor
     func showChat(in pane: ChatPane?, owner: BareJID, peer: BareJID, _ chat: @escaping @autoclosure () -> ChatViewModel) {
-        if let pane, pane.isShowing(owner: owner, peer: peer) { return }
+        if let pane, pane.isShowing(owner: owner, peer: peer) {
+            pane.showLatest()
+            return
+        }
         showChat(in: pane, chat())
     }
 }

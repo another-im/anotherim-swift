@@ -47,13 +47,13 @@ struct StickerPacksScreen: View {
             case .all:
                 packRows(library.catalogue, error: library.catalogueError, empty: String(
                     localized: "Stickers.catalogue.empty",
-                    defaultValue: "No public packs on this server yet."
+                    defaultValue: "No public packs on this server yet"
                 ))
 
             case .mine:
                 packRows(library.packs, error: library.error, empty: String(
                     localized: "Stickers.mine.empty",
-                    defaultValue: "You have no sticker packs yet: add one from All stickers."
+                    defaultValue: "No packs yet. Add one from All stickers"
                 ))
             }
         }
@@ -90,7 +90,7 @@ struct StickerPacksScreen: View {
             }
         } message: {
             if prompt == .stickerLink {
-                Text(String(localized: "Stickers.addLink.message", defaultValue: "A picture at an https: link goes into your own pack, on all your devices."))
+                Text(String(localized: "Stickers.addLink.message", defaultValue: "A picture at an https: link goes into your own pack, on all your devices"))
             }
         }
         .alert(
@@ -202,14 +202,14 @@ private extension StickerPacksScreen {
         switch prompt {
         case .stickerLink:
             guard lower.hasPrefix("https://") else {
-                actionError = String(localized: "Stickers.addLink.https", defaultValue: "Only an https: link can be added.")
+                actionError = String(localized: "Stickers.addLink.https", defaultValue: "Only an https: link can be added")
                 return
             }
             run { try await library.save(url: text) }
 
         case .packAddress:
             guard lower.hasPrefix("xmpp:") || lower.hasPrefix("https://") else {
-                actionError = String(localized: "Stickers.importAddress.scheme", defaultValue: "A pack address begins with xmpp: or https:.")
+                actionError = String(localized: "Stickers.importAddress.scheme", defaultValue: "A pack address begins with xmpp: or https:")
                 return
             }
             run { try await library.importPack(uri: text) }

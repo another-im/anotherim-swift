@@ -278,7 +278,7 @@ enum ScheduleRules {
     /// scheduler's horizon (`maxAt`, 0 for none known). `nil` when fine.
     static func problem(at: Int64, now: Date, maxAt: Int64) -> String? {
         if at <= microseconds(now) {
-            return String(localized: "Chat.schedule.pastTime", defaultValue: "Pick a time in the future.")
+            return String(localized: "Chat.schedule.pastTime", defaultValue: "Pick a time in the future")
         }
         if maxAt > 0, at > maxAt {
             return tooFar
@@ -325,18 +325,18 @@ enum ScheduleRules {
         }
         if says("past what the scheduler takes|too-far|TOO_FAR") { return tooFar }
         if says("as many scheduled messages|too-many|TOO_MANY") {
-            return String(localized: "Chat.schedule.refused.tooMany", defaultValue: "Too many scheduled messages already.")
+            return String(localized: "Chat.schedule.refused.tooMany", defaultValue: "Too many scheduled messages already")
         }
         if says("MUC/Sub subscriber") {
             return String(
                 localized: "Chat.schedule.refused.notSubscribed",
-                defaultValue: "Messages to a room can be scheduled only while you are subscribed to it."
+                defaultValue: "Scheduling works only in groups you are subscribed to"
             )
         }
         if says("keys are still being fetched|NOT_READY") {
             return String(
                 localized: "Chat.schedule.refused.keys",
-                defaultValue: "The encryption keys are still being fetched. Try again in a moment."
+                defaultValue: "Still fetching the encryption keys. Try again in a moment"
             )
         }
         return String(localized: "Chat.schedule.refused.other", defaultValue: "Could not schedule the message: \(why)")
@@ -385,6 +385,6 @@ enum ScheduleRules {
     }
 
     private static var tooFar: String {
-        String(localized: "Chat.schedule.tooFar", defaultValue: "That time is too far ahead to schedule.")
+        String(localized: "Chat.schedule.tooFar", defaultValue: "That time is too far ahead to schedule")
     }
 }

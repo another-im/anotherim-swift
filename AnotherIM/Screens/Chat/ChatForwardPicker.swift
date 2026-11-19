@@ -177,8 +177,8 @@ struct ChatForwardPicker: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if shown.isEmpty {
             Text(query.isEmpty
-                ? String(localized: "Chat.forward.none", defaultValue: "No other chats yet.")
-                : String(localized: "Chat.forward.noMatch", defaultValue: "Nothing matches."))
+                ? String(localized: "Chat.forward.none", defaultValue: "No other chats yet")
+                : String(localized: "Chat.forward.noMatch", defaultValue: "Nothing matches"))
                 .font(SharedStyle.Fonts.subheadline)
                 .foregroundStyle(SharedStyle.Colors.Text.sub)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

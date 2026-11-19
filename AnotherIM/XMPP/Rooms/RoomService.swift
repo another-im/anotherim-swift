@@ -184,10 +184,10 @@ enum RoomServiceError: Error, Equatable, LocalizedError {
     var errorDescription: String? {
         switch self {
         case .notPresent:
-            return String(localized: "Rooms.error.notPresent", defaultValue: "They are not in the group now.")
+            return String(localized: "Rooms.error.notPresent", defaultValue: "They are not in the group now")
 
         case .unknownJID:
-            return String(localized: "Rooms.error.unknownJID", defaultValue: "The group does not show their address.")
+            return String(localized: "Rooms.error.unknownJID", defaultValue: "The group does not show their address")
         }
     }
 }
@@ -240,16 +240,16 @@ enum RoomCreationError: Error, Equatable, LocalizedError {
     var errorDescription: String? {
         switch self {
         case .emptyName:
-            return String(localized: "Rooms.create.error.name", defaultValue: "Give the group a name.")
+            return String(localized: "Rooms.create.error.name", defaultValue: "Give the group a name")
 
         case .invalidAddress:
-            return String(localized: "Rooms.create.error.address", defaultValue: "The address may not contain spaces or \" & ' / : < > @.")
+            return String(localized: "Rooms.create.error.address", defaultValue: "The address may not contain spaces or \" & ' / : < > @")
 
         case .noService:
-            return String(localized: "Rooms.create.error.service", defaultValue: "Your server offers no group chat service.")
+            return String(localized: "Rooms.create.error.service", defaultValue: "Your server offers no group chat service")
 
         case .addressTaken(let room):
-            return String(localized: "Rooms.create.error.taken", defaultValue: "\(room) is already taken.")
+            return String(localized: "Rooms.create.error.taken", defaultValue: "\(room) is already taken")
 
         case .joinFailed(let reason):
             return reason.message

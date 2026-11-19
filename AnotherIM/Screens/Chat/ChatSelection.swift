@@ -113,16 +113,16 @@ extension ChatSelectionActions {
     static func deleteSubtitle(several: Bool, canRetract: Bool) -> String {
         switch (several, canRetract) {
         case (false, true):
-            return String(localized: "Chat.message.delete.choice", defaultValue: "Delete for everyone retracts the message in this chat. Delete for me removes it from this device only.")
+            return String(localized: "Chat.message.delete.choice", defaultValue: "Delete for everyone retracts the message in this chat. Delete for me removes it from this device only")
 
         case (false, false):
-            return String(localized: "Chat.message.delete.forMe.message", defaultValue: "The message will be removed from this device only. Others in the chat keep it.")
+            return String(localized: "Chat.message.delete.forMe.message", defaultValue: "The message will be removed from this device only. Others in the chat keep it")
 
         case (true, true):
-            return String(localized: "Chat.selection.delete.choice", defaultValue: "Delete for everyone retracts these messages in this chat. Delete for me removes them from this device only.")
+            return String(localized: "Chat.selection.delete.choice", defaultValue: "Delete for everyone retracts these messages in this chat. Delete for me removes them from this device only")
 
         case (true, false):
-            return String(localized: "Chat.selection.delete.forMe", defaultValue: "These messages will be removed from this device only. Others in the chat keep them.")
+            return String(localized: "Chat.selection.delete.forMe", defaultValue: "These messages will be removed from this device only. Others in the chat keep them")
         }
     }
 }

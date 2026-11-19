@@ -127,7 +127,7 @@ private extension ChatReactionPicker {
     var panel: some View {
         if failed {
             VStack(alignment: .leading, spacing: SharedStyle.Space.x4) {
-                note(String(localized: "Chat.reactions.loadFailed", defaultValue: "The emoji did not load."))
+                note(String(localized: "Chat.reactions.loadFailed", defaultValue: "The emoji did not load"))
                 Button(String(localized: "Chat.reactions.retry", defaultValue: "Try again")) {
                     Task { await load() }
                 }
@@ -137,7 +137,7 @@ private extension ChatReactionPicker {
         } else if let shown {
             ScrollView {
                 if shown.emoji.isEmpty {
-                    note(String(localized: "Chat.reactions.noMatch", defaultValue: "No emoji matches that."))
+                    note(String(localized: "Chat.reactions.noMatch", defaultValue: "No emoji matches that"))
                         .frame(maxWidth: .infinity, alignment: .leading)
                 } else {
                     grid(shown)

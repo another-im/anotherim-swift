@@ -227,7 +227,7 @@ struct OMEMOPromptSheet: View {
                 } footer: {
                     Text(String(
                         localized: "OmemoPrompt.compare",
-                        defaultValue: "Compare it with the fingerprint the device itself shows, side by side or over a call."
+                        defaultValue: "Compare it with the fingerprint the device itself shows, side by side or over a call"
                     ))
                 }
 
@@ -302,19 +302,19 @@ struct OMEMOPromptSheet: View {
         case .newDevice(own: true):
             return String(
                 localized: "OmemoPrompt.lead.own",
-                defaultValue: "A new device has signed in to \(jid). Your messages are not encrypted to it, and it cannot read them, until you trust it. If you did not sign in anywhere new, do not trust it."
+                defaultValue: "A new device has signed in to \(jid). Your messages are not encrypted to it, and it cannot read them, until you trust it. If you did not sign in anywhere new, do not trust it"
             )
 
         case .newDevice:
             return String(
                 localized: "OmemoPrompt.lead.contact",
-                defaultValue: "\(jid) has a new device. Your messages are not encrypted to it until you decide."
+                defaultValue: "\(jid) has a new device. Your messages are not encrypted to it until you decide"
             )
 
         case .keyChanged:
             return String(
                 localized: "OmemoPrompt.lead.keyChanged",
-                defaultValue: "A device of \(jid) now has a different key. A reinstalled app looks like this, and so does someone else posing as the device. Until you accept the new key, the old one is kept."
+                defaultValue: "A device of \(jid) now has a different key. A reinstalled app looks like this, and so does someone else posing as the device. Until you accept the new key, the old one is kept"
             )
         }
     }

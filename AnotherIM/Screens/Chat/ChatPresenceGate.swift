@@ -67,19 +67,19 @@ enum ChatPresenceGateState: Equatable {
         case .ask:
             String(
                 localized: "Chat.presenceGate.ask",
-                defaultValue: "\(name) is not a contact yet. Ask first; messages to strangers are not delivered here."
+                defaultValue: "\(name) is not a contact yet. Ask first; messages to strangers are not delivered here"
             )
 
         case .waiting:
             String(
                 localized: "Chat.presenceGate.waiting",
-                defaultValue: "Waiting for \(name) to accept your contact request. Messages can be sent once they do."
+                defaultValue: "Waiting for \(name) to accept your contact request"
             )
 
         case .bounced:
             String(
                 localized: "Chat.presenceGate.bounced",
-                defaultValue: "The server did not deliver your message: \(name) has not accepted you as a contact yet. Ask first."
+                defaultValue: "Not delivered: \(name) has not accepted you as a contact yet. Ask first"
             )
         }
     }

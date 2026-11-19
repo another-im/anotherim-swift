@@ -26,7 +26,7 @@ struct DeviceLinkSheet: View {
                         .foregroundStyle(SharedStyle.Colors.Elements.active)
                     Text(String(
                         localized: "DeviceLink.subtitle",
-                        defaultValue: "Sign this account in on another device without its password: show it this code, or paste the text."
+                        defaultValue: "Show this code to your other device, or paste the text there. No password needed"
                     ))
                     .font(SharedStyle.Fonts.callout)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
@@ -72,7 +72,7 @@ struct DeviceLinkSheet: View {
 
                 Text(String(
                     localized: "DeviceLink.note",
-                    defaultValue: "The code disappears when this sheet closes. The token it carries stays valid on the server until it is used or expires."
+                    defaultValue: "The code is gone when this sheet closes. Its token stays valid on the server until used or expired"
                 ))
                 .font(SharedStyle.Fonts.caption)
                 .foregroundStyle(SharedStyle.Colors.Text.sub)
@@ -216,7 +216,7 @@ final class DeviceLinkModel: ObservableObject {
                 guard let self, self.run == thisRun else { return }
                 self.busy = false
                 if link.uri.isEmpty {
-                    self.error = String(localized: "DeviceLink.error.empty", defaultValue: "The server answered without a code.")
+                    self.error = String(localized: "DeviceLink.error.empty", defaultValue: "The server answered without a code")
                     return
                 }
                 self.uri = link.uri

@@ -70,7 +70,7 @@ struct RoomEncryptionScreen: View {
             if status?.enabled == true {
                 Toggle(isOn: Binding(get: { mode == .modern }, set: { on in Task { await setModernOnly(on) } })) {
                     Text(String(localized: "ContactInfo.modernOnly.title", defaultValue: "Only devices with modern encryption"))
-                    Text(String(localized: "Rooms.modernOnly.subtitle", defaultValue: "Members on older apps won't be able to read your messages."))
+                    Text(String(localized: "Rooms.modernOnly.subtitle", defaultValue: "Older apps won’t read your messages"))
                 }
                 .tint(SharedStyle.Colors.Elements.active)
                 .disabled(mode == nil || !room.isOnline)
@@ -97,8 +97,8 @@ struct RoomEncryptionScreen: View {
                     : String(localized: "Rooms.omemo.blocked", defaultValue: "The last message was not sent"))
             } footer: {
                 Text(status.unreachableSent
-                    ? String(localized: "Rooms.omemo.partlySent.note", defaultValue: "It went to the other members, but could not be encrypted to these.")
-                    : String(localized: "Rooms.omemo.blocked.note", defaultValue: "Not sent: it could not be encrypted to every member. Try again later, or turn encryption off."))
+                    ? String(localized: "Rooms.omemo.partlySent.note", defaultValue: "It went to the other members, but could not be encrypted to these")
+                    : String(localized: "Rooms.omemo.blocked.note", defaultValue: "Not sent: it could not be encrypted to every member. Try again later, or turn encryption off"))
             }
         }
     }
@@ -113,7 +113,7 @@ struct RoomEncryptionScreen: View {
                         .foregroundStyle(SharedStyle.Colors.Status.orange)
                 }
                 if status.members.isEmpty {
-                    Text(String(localized: "Rooms.omemo.noMembers", defaultValue: "No other members are known yet."))
+                    Text(String(localized: "Rooms.omemo.noMembers", defaultValue: "No other members are known yet"))
                         .font(SharedStyle.Fonts.subheadline)
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                 }
@@ -122,7 +122,7 @@ struct RoomEncryptionScreen: View {
             } footer: {
                 Text(String(
                     localized: "Omemo.keys.hint",
-                    defaultValue: "Scan each other's code or compare keys another way before marking one verified. Tap a key to copy."
+                    defaultValue: "Compare keys before marking one verified. Tap a key to copy"
                 ))
             }
             ForEach(steady(status.members), id: \.jid) { member in

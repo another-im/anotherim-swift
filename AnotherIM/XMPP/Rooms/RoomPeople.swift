@@ -82,12 +82,12 @@ enum RoomPeople {
     /// nobody here yet, or nobody matching the filter.
     static func emptyText(_ state: RoomState, filtering: Bool) -> String {
         if filtering {
-            return String(localized: "Rooms.people.empty.noMatch", defaultValue: "Nobody in this group matches that.")
+            return String(localized: "Rooms.people.empty.noMatch", defaultValue: "Nobody in this group matches that")
         }
         if !state.me.isPresent, state.members?.isEmpty ?? true {
-            return String(localized: "Rooms.people.empty.notJoined", defaultValue: "You are not in this group, so nobody is listed. Join it to see who is here.")
+            return String(localized: "Rooms.people.empty.notJoined", defaultValue: "Join the group to see who is here")
         }
-        return String(localized: "Rooms.people.empty.nobody", defaultValue: "Nobody is here yet.")
+        return String(localized: "Rooms.people.empty.nobody", defaultValue: "Nobody is here yet")
     }
 
     // MARK: A member's menu
@@ -162,7 +162,7 @@ enum RoomPeople {
     /// The Join automatically switch's caption (muc-details.ts `#autojoinRow`).
     static func autojoinCaption(_ isOn: Bool) -> String {
         isOn
-            ? String(localized: "Rooms.people.autojoin.on", defaultValue: "Bookmarked: joined whenever this account connects. Off leaves the group and keeps the bookmark.")
-            : String(localized: "Rooms.people.autojoin.off", defaultValue: "Not joined on connect. On bookmarks the group and joins it now.")
+            ? String(localized: "Rooms.people.autojoin.on", defaultValue: "Turning off leaves the group, the bookmark stays")
+            : String(localized: "Rooms.people.autojoin.off", defaultValue: "Turning on bookmarks the group and joins it")
     }
 }

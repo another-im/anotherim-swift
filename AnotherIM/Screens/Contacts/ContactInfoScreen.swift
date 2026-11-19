@@ -106,8 +106,6 @@ struct ContactInfoScreen: View {
                     await viewModel.removeContact()
                 }
             }
-        } message: {
-            Text(.contactInfoRemoveMessage)
         }
         .alert(String(localized: "Contacts.Action.block"), isPresented: $showsBlockAlert) {
             Button(.globalCancel, role: .cancel) {}
@@ -119,7 +117,7 @@ struct ContactInfoScreen: View {
         } message: {
             Text(String(
                 localized: "Contacts.Block.message",
-                defaultValue: "\(viewModel.displayName) will not be able to message or call you."
+                defaultValue: "\(viewModel.displayName) will not be able to message or call you"
             ))
         }
         .alert(String(localized: "Contacts.Action.unblock", defaultValue: "Unblock contact"), isPresented: $showsUnblockAlert) {
@@ -129,11 +127,6 @@ struct ContactInfoScreen: View {
                     await viewModel.unblock()
                 }
             }
-        } message: {
-            Text(String(
-                localized: "Contacts.Unblock.message",
-                defaultValue: "\(viewModel.displayName) will be able to message and call you again."
-            ))
         }
         .alert(String(localized: "ContactInfo.action.clearHistory", defaultValue: "Clear history"), isPresented: $showsClearAlert) {
             Button(.globalCancel, role: .cancel) {}
@@ -145,7 +138,7 @@ struct ContactInfoScreen: View {
         } message: {
             Text(String(
                 localized: "ContactInfo.clearHistory.message",
-                defaultValue: "The messages with \(viewModel.displayName) are deleted from this device."
+                defaultValue: "The messages with \(viewModel.displayName) are deleted from this device"
             ))
         }
         // As web's contact-info.ts `#stopSharing` asks.
@@ -159,7 +152,7 @@ struct ContactInfoScreen: View {
         } message: {
             Text(String(
                 localized: "ContactInfo.stopSharing.message",
-                defaultValue: "\(viewModel.displayName) will no longer see when you are online or your status message. They can ask again later."
+                defaultValue: "They won’t see when you’re online or your status message"
             ))
         }
         .alert(String(localized: "ContactInfo.stopSeeing.title", defaultValue: "Stop seeing their status?"), isPresented: $showsStopSeeingAlert) {
@@ -169,11 +162,6 @@ struct ContactInfoScreen: View {
                     await viewModel.stopSeeing()
                 }
             }
-        } message: {
-            Text(String(
-                localized: "ContactInfo.stopSeeing.message",
-                defaultValue: "You will no longer see when \(viewModel.displayName) is online. You can ask again later."
-            ))
         }
     }
 }
@@ -346,7 +334,7 @@ private extension ContactInfoScreen {
                         .foregroundStyle(SharedStyle.Colors.Text.main)
                     Text(viewModel.isInRoster
                         ? viewModel.sharingNote
-                        : String(localized: "ContactInfo.sharing.stranger", defaultValue: "You have a conversation with them but have never added them."))
+                        : String(localized: "ContactInfo.sharing.stranger", defaultValue: "Not in your contacts"))
                         .font(SharedStyle.Fonts.subheadline)
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                 }

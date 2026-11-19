@@ -126,7 +126,7 @@ struct SharedOMEMODeviceView: View {
                 if !device.hasKey {
                     Text(String(
                         localized: "Omemo.devices.noKeyNote",
-                        defaultValue: "This device can be trusted once its key arrives."
+                        defaultValue: "This device can be trusted once its key arrives"
                     ))
                     .font(SharedStyle.Fonts.subheadline)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
@@ -201,7 +201,7 @@ struct SharedOMEMOOwnDevicesView: View {
         } footer: {
             Text(String(
                 localized: "Omemo.devices.thisDeviceFooter",
-                defaultValue: "Compare this fingerprint with what your contacts see for this device."
+                defaultValue: "Compare this fingerprint with what your contacts see for this device"
             ))
         }
 
@@ -239,7 +239,7 @@ struct SharedOMEMOOwnDevicesView: View {
             }
 
             if model.devices.isEmpty {
-                Text(String(localized: "Omemo.devices.ownEmpty", defaultValue: "No other devices yet."))
+                Text(String(localized: "Omemo.devices.ownEmpty", defaultValue: "No other devices yet"))
                     .font(SharedStyle.Fonts.subheadline)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
             }
@@ -248,7 +248,7 @@ struct SharedOMEMOOwnDevicesView: View {
         } footer: {
             Text(String(
                 localized: "Omemo.devices.blindTrustFooter",
-                defaultValue: "Applies to this account. New keys are trusted until you decide otherwise."
+                defaultValue: "Applies to this account. New keys are trusted until you decide otherwise"
             ))
         }
     }
@@ -285,7 +285,7 @@ struct SharedOMEMOOwnDevicesView: View {
             if model.ownFingerprint.isEmpty {
                 Text(String(
                     localized: "Omemo.devices.ownPending",
-                    defaultValue: "This device gets its key once the account has connected."
+                    defaultValue: "Gets its key once the account connects"
                 ))
                 .font(SharedStyle.Fonts.subheadline)
                 .foregroundStyle(SharedStyle.Colors.Text.sub)

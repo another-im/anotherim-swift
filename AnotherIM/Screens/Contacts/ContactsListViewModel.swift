@@ -750,7 +750,7 @@ private extension ContactsListViewModel {
         let message = left.count == 1
             ? String(
                 localized: "Contacts.groups.refusedOne",
-                defaultValue: "Your server did not accept the change for \(displayName(for: first, owner: owner))."
+                defaultValue: "Your server did not accept the change for \(displayName(for: first, owner: owner))"
             )
             : String(
                 localized: "Contacts.groups.refusedMany",

@@ -108,7 +108,7 @@ struct StickerPackView: View {
                             remove(pack)
                         }
                     } message: {
-                        Text(String(localized: "Stickers.pack.removeMessage", defaultValue: "It goes from your other devices too."))
+                        Text(String(localized: "Stickers.pack.removeMessage", defaultValue: "It goes from your other devices too"))
                     }
                 }
             }
@@ -161,7 +161,7 @@ private extension StickerPackView {
                 .font(SharedStyle.Fonts.subheadline)
                 .foregroundStyle(SharedStyle.Colors.Text.sub)
             if pack.restricted == true {
-                Text(String(localized: "Stickers.pack.restricted", defaultValue: "This pack cannot be added."))
+                Text(String(localized: "Stickers.pack.restricted", defaultValue: "This pack cannot be added"))
                     .font(SharedStyle.Fonts.subheadline)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
             }
@@ -268,7 +268,7 @@ private extension StickerPackView {
         if library.packs == nil { await library.read() }
         guard current == nil else { return }
         guard !request.uri.isEmpty else {
-            loadError = String(localized: "Stickers.pack.none", defaultValue: "This sticker names no pack.")
+            loadError = String(localized: "Stickers.pack.none", defaultValue: "This sticker names no pack")
             return
         }
         isLoading = true

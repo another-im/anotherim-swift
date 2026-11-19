@@ -117,9 +117,9 @@ final class RoomPresentationTests: XCTestCase {
     }
 
     func testExitMessages() {
-        XCTAssertEqual(RoomPresentation.exitMessage(.kicked(actor: "", reason: "")), "You were removed from the group.")
+        XCTAssertEqual(RoomPresentation.exitMessage(.kicked(actor: "", reason: "")), "You were removed from the group")
         XCTAssertEqual(RoomPresentation.exitMessage(.kicked(actor: "mod", reason: " spam ")), "mod removed you from the group. spam")
-        XCTAssertEqual(RoomPresentation.exitMessage(.banned(actor: "mod", reason: "")), "mod banned you from the group.")
+        XCTAssertEqual(RoomPresentation.exitMessage(.banned(actor: "mod", reason: "")), "mod banned you from the group")
         XCTAssertEqual(RoomPresentation.exitMessage(.destroyed(reason: "moved", altRoom: "")), "The group was deleted. moved")
         XCTAssertFalse(RoomPresentation.exitMessage(.membershipRevoked).isEmpty)
         XCTAssertFalse(RoomPresentation.exitMessage(.becameMembersOnly).isEmpty)
@@ -140,7 +140,7 @@ final class RoomPresentationTests: XCTestCase {
 
     func testEncryptionSummaryNamesTheCountAndTheReasons() {
         XCTAssertTrue(RoomPresentation.encryptionSummary(status()).contains("2 members"))
-        XCTAssertTrue(RoomPresentation.encryptionSummary(status(list: "partial")).contains("whole member list"))
+        XCTAssertTrue(RoomPresentation.encryptionSummary(status(list: "partial")).contains("member list is incomplete"))
         let open = RoomPresentation.encryptionSummary(status(enabled: false, eligible: false, reasons: ["not_members_only", "anonymous", "weird"]))
         XCTAssertTrue(open.contains("Anyone may join"))
         XCTAssertTrue(open.contains("hides its members"))

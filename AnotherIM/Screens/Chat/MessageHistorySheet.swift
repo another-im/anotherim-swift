@@ -25,7 +25,7 @@ struct MessageHistorySheet: View {
         if let revisions {
             if revisions.isEmpty {
                 ContentUnavailableView(
-                    String(localized: "Chat.history.empty", defaultValue: "No earlier versions of this message were kept."),
+                    String(localized: "Chat.history.empty", defaultValue: "No earlier versions of this message were kept"),
                     systemImage: "clock.arrow.circlepath"
                 )
             } else {

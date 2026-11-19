@@ -29,7 +29,7 @@ struct OMEMOVerifyKeysScreen: View {
             } header: {
                 Text(String(localized: "Omemo.verify.show", defaultValue: "Show this to them"))
             } footer: {
-                Text(String(localized: "Omemo.verify.showNote", defaultValue: "Scanning it on their device marks this device trusted there."))
+                Text(String(localized: "Omemo.verify.showNote", defaultValue: "Scanning it on their device marks this device trusted there"))
             }
 
             SharedSection {
@@ -74,7 +74,7 @@ struct OMEMOVerifyKeysScreen: View {
                 .frame(maxWidth: .infinity)
                 .accessibilityLabel(String(localized: "Omemo.verify.show", defaultValue: "Show this to them"))
         } else {
-            Text(String(localized: "Omemo.devices.ownPending", defaultValue: "This device gets its key once the account has connected."))
+            Text(String(localized: "Omemo.devices.ownPending", defaultValue: "Gets its key once the account connects"))
                 .foregroundStyle(SharedStyle.Colors.Text.sub)
         }
     }
@@ -95,8 +95,8 @@ struct OMEMOVerifyKeysScreen: View {
 
             case .denied, .unavailable:
                 Text(camera == .denied
-                    ? String(localized: "Omemo.verify.denied", defaultValue: "Camera access is off for another.im. Allow it in Settings, or paste the code below.")
-                    : String(localized: "Omemo.verify.noCamera", defaultValue: "There is no camera to read a code with. Paste the code instead."))
+                    ? String(localized: "Omemo.verify.denied", defaultValue: "Camera access is off for another.im. Allow it in Settings, or paste the code below")
+                    : String(localized: "Omemo.verify.noCamera", defaultValue: "No camera here. Paste the code instead"))
                     .font(SharedStyle.Fonts.subheadline)
                     .foregroundStyle(SharedStyle.Colors.Text.white)
                     .multilineTextAlignment(.center)
@@ -122,11 +122,11 @@ struct OMEMOVerifyKeysScreen: View {
     /// A code's keys set Verified on the contact's matching devices (verify-keys.ts `verifyScanned`).
     private func verify(_ text: String) {
         guard let matched = OMEMOKeyCode.matches(text, contact: model.peer.rawValue, devices: model.devices) else {
-            result = String(localized: "Omemo.verify.someoneElse", defaultValue: "That code belongs to someone else.")
+            result = String(localized: "Omemo.verify.someoneElse", defaultValue: "That code belongs to someone else")
             return
         }
         guard !matched.isEmpty else {
-            result = String(localized: "Omemo.verify.noMatch", defaultValue: "No key of theirs matches that code.")
+            result = String(localized: "Omemo.verify.noMatch", defaultValue: "No key of theirs matches that code")
             return
         }
         Task {
@@ -136,7 +136,7 @@ struct OMEMOVerifyKeysScreen: View {
         }
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         result = matched.count == 1
-            ? String(localized: "Omemo.verify.oneDone", defaultValue: "1 key verified.")
+            ? String(localized: "Omemo.verify.oneDone", defaultValue: "1 key verified")
             : String(localized: "Omemo.verify.done", defaultValue: "\(matched.count) keys verified.")
     }
 }

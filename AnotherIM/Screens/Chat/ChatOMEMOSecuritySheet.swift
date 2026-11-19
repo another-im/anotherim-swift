@@ -170,7 +170,7 @@ struct OMEMOKeysScreen: View {
         } footer: {
             Text(String(
                 localized: "Omemo.keys.hint",
-                defaultValue: "Scan each other's code or compare keys another way before marking one verified. Tap a key to copy."
+                defaultValue: "Compare keys before marking one verified. Tap a key to copy"
             ))
         }
     }

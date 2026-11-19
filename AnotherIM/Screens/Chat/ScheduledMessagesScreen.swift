@@ -48,7 +48,7 @@ struct ScheduledMessagesScreen: View {
                 Task { await schedule.cancel(message) }
             }
         } message: { _ in
-            Text(String(localized: "Chat.scheduled.delete.message", defaultValue: "It will not be sent."))
+            Text(String(localized: "Chat.scheduled.delete.message", defaultValue: "It will not be sent"))
         }
         .alert(
             schedule.lastError ?? "",
@@ -65,7 +65,7 @@ struct ScheduledMessagesScreen: View {
     private var content: some View {
         if schedule.messages.isEmpty {
             ContentUnavailableView(
-                String(localized: "Chat.scheduled.empty", defaultValue: "No scheduled messages in this chat."),
+                String(localized: "Chat.scheduled.empty", defaultValue: "No scheduled messages in this chat"),
                 systemImage: "clock"
             )
         } else {

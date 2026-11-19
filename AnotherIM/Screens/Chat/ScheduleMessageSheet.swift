@@ -70,12 +70,7 @@ struct ScheduleMessageSheet: View {
                 if mode == .send {
                     SharedSection {
                         Toggle(isOn: $silent) {
-                            VStack(alignment: .leading, spacing: SharedStyle.Space.x2) {
-                                Text(String(localized: "Chat.schedule.silent", defaultValue: "Without sound"))
-                                Text(String(localized: "Chat.schedule.silent.subtitle", defaultValue: "They get it without a sound or a vibration."))
-                                    .font(SharedStyle.Fonts.caption)
-                                    .foregroundStyle(SharedStyle.Colors.Text.sub)
-                            }
+                            Text(String(localized: "Chat.schedule.silent", defaultValue: "Without sound"))
                         }
                     }
                 }

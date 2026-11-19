@@ -104,36 +104,36 @@ enum RoomPresentation {
         case .kicked(let actor, let reason):
             return described(
                 actor.isEmpty
-                    ? String(localized: "Rooms.exit.kicked", defaultValue: "You were removed from the group.")
-                    : String(localized: "Rooms.exit.kickedBy", defaultValue: "\(actor) removed you from the group."),
+                    ? String(localized: "Rooms.exit.kicked", defaultValue: "You were removed from the group")
+                    : String(localized: "Rooms.exit.kickedBy", defaultValue: "\(actor) removed you from the group"),
                 reason: reason
             )
 
         case .banned(let actor, let reason):
             return described(
                 actor.isEmpty
-                    ? String(localized: "Rooms.exit.banned", defaultValue: "You were banned from the group.")
-                    : String(localized: "Rooms.exit.bannedBy", defaultValue: "\(actor) banned you from the group."),
+                    ? String(localized: "Rooms.exit.banned", defaultValue: "You were banned from the group")
+                    : String(localized: "Rooms.exit.bannedBy", defaultValue: "\(actor) banned you from the group"),
                 reason: reason
             )
 
         case .destroyed(let reason, _):
-            return described(String(localized: "Rooms.exit.destroyed", defaultValue: "The group was deleted."), reason: reason)
+            return described(String(localized: "Rooms.exit.destroyed", defaultValue: "The group was deleted"), reason: reason)
 
         case .membershipRevoked:
-            return String(localized: "Rooms.exit.membershipRevoked", defaultValue: "You are no longer a member of this group.")
+            return String(localized: "Rooms.exit.membershipRevoked", defaultValue: "You are no longer a member of this group")
 
         case .becameMembersOnly:
-            return String(localized: "Rooms.exit.membersOnly", defaultValue: "The group is now for members only.")
+            return String(localized: "Rooms.exit.membersOnly", defaultValue: "The group is now for members only")
 
         case .serviceShutdown:
-            return String(localized: "Rooms.exit.shutdown", defaultValue: "The group service is shutting down.")
+            return String(localized: "Rooms.exit.shutdown", defaultValue: "The group service is shutting down")
         }
     }
 
     static func described(_ text: String, reason: String) -> String {
         let reason = reason.trimmingCharacters(in: .whitespacesAndNewlines)
-        return reason.isEmpty ? text : "\(text) \(reason)"
+        return reason.isEmpty ? text : "\(text). \(reason)"
     }
 
     // MARK: Encryption (§4)
@@ -161,32 +161,32 @@ enum RoomPresentation {
 
         case .encrypted(let partial):
             let count = status?.members.count ?? 0
-            let base = String(localized: "Rooms.omemo.encrypted", defaultValue: "Messages are end-to-end encrypted for \(count) members.")
-            return partial ? base + " " + memberListNote(status?.memberList ?? "") : base
+            let base = String(localized: "Rooms.omemo.encrypted", defaultValue: "Messages are end-to-end encrypted for \(count) members")
+            return partial ? base + ". " + memberListNote(status?.memberList ?? "") : base
 
         case .disabledByUser:
-            return String(localized: "Rooms.omemo.disabled", defaultValue: "You turned encryption off for this group.")
+            return String(localized: "Rooms.omemo.disabled", defaultValue: "You turned encryption off for this group")
 
         case .unavailable(let reasons):
-            let why = reasons.map(reasonText).joined(separator: " ")
-            let base = String(localized: "Rooms.omemo.unavailable", defaultValue: "Open group: end-to-end encryption is not available.")
-            return why.isEmpty ? base : "\(base) \(why)"
+            let why = reasons.map(reasonText).joined(separator: ". ")
+            let base = String(localized: "Rooms.omemo.unavailable", defaultValue: "Open group: end-to-end encryption is not available")
+            return why.isEmpty ? base : "\(base). \(why)"
         }
     }
 
     static func memberListNote(_ memberList: String) -> String {
         switch memberList {
         case "partial":
-            return String(localized: "Rooms.omemo.list.partial", defaultValue: "The server did not show the whole member list: some members may not be able to read your messages.")
+            return String(localized: "Rooms.omemo.list.partial", defaultValue: "The member list is incomplete: some members may not be able to read your messages")
 
         case "presence":
-            return String(localized: "Rooms.omemo.list.presence", defaultValue: "The member list was taken from who is in the group now.")
+            return String(localized: "Rooms.omemo.list.presence", defaultValue: "The member list was taken from who is in the group now")
 
         case "pending":
-            return String(localized: "Rooms.omemo.list.pending", defaultValue: "The member list is still being fetched.")
+            return String(localized: "Rooms.omemo.list.pending", defaultValue: "The member list is still being fetched")
 
         case "none":
-            return String(localized: "Rooms.omemo.list.none", defaultValue: "The server does not show the member list.")
+            return String(localized: "Rooms.omemo.list.none", defaultValue: "The server does not show the member list")
 
         default:
             return ""
@@ -197,13 +197,13 @@ enum RoomPresentation {
     static func reasonText(_ reason: String) -> String {
         switch reason {
         case "not_members_only":
-            return String(localized: "Rooms.omemo.reason.notMembersOnly", defaultValue: "Anyone may join, so the readers are not known.")
+            return String(localized: "Rooms.omemo.reason.notMembersOnly", defaultValue: "Anyone may join, so the readers are not known")
 
         case "anonymous":
-            return String(localized: "Rooms.omemo.reason.anonymous", defaultValue: "The group hides its members' addresses.")
+            return String(localized: "Rooms.omemo.reason.anonymous", defaultValue: "The group hides its members' addresses")
 
         case "unknown":
-            return String(localized: "Rooms.omemo.reason.unknown", defaultValue: "The group has not said what it is yet.")
+            return String(localized: "Rooms.omemo.reason.unknown", defaultValue: "The group has not said what it is yet")
 
         default:
             return reason
@@ -233,7 +233,7 @@ enum RoomPresentation {
     /// "Not sent: it could not be encrypted for Anna (has no device…), Ben (…)".
     static func notSentLine(_ members: [TackyTypes.OmemoUnreachableMember], name: (String) -> String) -> String {
         let list = members.map { "\(name($0.jid)) (\(unreachableText($0.reason)))" }.joined(separator: ", ")
-        return String(localized: "Rooms.omemo.notSent", defaultValue: "Not sent: it could not be encrypted for \(list).")
+        return String(localized: "Rooms.omemo.notSent", defaultValue: "Not sent: it could not be encrypted for \(list)")
     }
 
     // MARK: Members (§5.6)

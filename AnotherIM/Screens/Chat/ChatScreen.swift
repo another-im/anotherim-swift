@@ -252,7 +252,7 @@ private extension ChatScreen {
             } message: {
                 Text(rejoinPrompt == .passwordRequired
                     ? rejoinPrompt?.message ?? ""
-                    : String(localized: "Rooms.nick.message", defaultValue: "How this group sees you. Kept in the bookmark, so the next join uses it too."))
+                    : "")
             }
             .alert(
                 String(localized: "Rooms.message.moderate", defaultValue: "Delete for everyone"),
@@ -269,7 +269,7 @@ private extension ChatScreen {
                     moderationReason = ""
                 }
             } message: {
-                Text(String(localized: "Rooms.message.moderate.message", defaultValue: "The message will be removed for everyone in the group."))
+                Text(String(localized: "Rooms.message.moderate.message", defaultValue: "The message will be removed for everyone in the group"))
             }
     }
 }
@@ -564,7 +564,7 @@ private extension ChatScreen {
                 } message: {
                     Text(String(
                         localized: "Chat.lock.off.message",
-                        defaultValue: "Messages here will be sent without end-to-end encryption, readable by the servers they pass through. You can turn encryption back on from the padlock at any time."
+                        defaultValue: "Messages here will be sent without end-to-end encryption, readable by the servers they pass through. You can turn encryption back on from the padlock at any time"
                     ))
                 }
             }
@@ -1225,8 +1225,8 @@ private extension ChatScreen {
             .alert,
             title: String(localized: "Rooms.leave", defaultValue: "Leave group"),
             subtitle: lastOwner
-                ? String(localized: "Rooms.leave.lastOwner", defaultValue: "You are the group's only owner: name another owner first, or nobody will be able to manage it.")
-                : String(localized: "Rooms.leave.message", defaultValue: "You will stop getting messages from this group. Its history stays on this device.")
+                ? String(localized: "Rooms.leave.lastOwner", defaultValue: "You’re the only owner. Name another first, or nobody can manage the group")
+                : String(localized: "Rooms.leave.message", defaultValue: "Its history stays on this device")
         ) {
             Button(role: .cancel) {} label: {
                 Text(String(localized: .globalCancel))
@@ -1281,7 +1281,7 @@ private extension ChatScreen {
         router.showAlert(
             .alert,
             title: String(localized: "Chat.message.plaintext.title", defaultValue: "Send Without Encryption?"),
-            subtitle: String(localized: "Chat.message.plaintext.message", defaultValue: "The message will not be end-to-end encrypted. Servers on its way can read it.")
+            subtitle: String(localized: "Chat.message.plaintext.message", defaultValue: "The message will not be end-to-end encrypted. Servers on its way can read it")
         ) {
             Button(role: .cancel) {} label: {
                 Text(String(localized: .globalCancel))
@@ -1326,7 +1326,7 @@ private extension ChatScreen {
         router.showAlert(
             .alert,
             title: String(localized: "ChatsList.actions.block"),
-            subtitle: String(localized: "ChatsList.block.message", defaultValue: "Messages and calls from this contact will be refused by the server.")
+            subtitle: String(localized: "ChatsList.block.message", defaultValue: "The server will refuse messages and calls from this contact")
         ) {
             Button(role: .cancel) {} label: {
                 Text(String(localized: .globalCancel))

@@ -74,7 +74,7 @@ struct ChatUnreadableRunSheet: View {
                 VStack(alignment: .leading, spacing: SharedStyle.Space.x12) {
                     Text(String(
                         localized: "Chat.unreadable.why",
-                        defaultValue: "These messages are end-to-end encrypted, but not for this device. Usually they were sent before this device was added to your account, or the sender's app does not trust this device yet."
+                        defaultValue: "These messages are end-to-end encrypted, but not for this device: they were sent before it was added, or the sender’s app does not trust it yet"
                     ))
 
                     if crypto > 0 {
@@ -91,15 +91,15 @@ struct ChatUnreadableRunSheet: View {
                     VStack(alignment: .leading, spacing: SharedStyle.Space.x8) {
                         bullet(String(
                             localized: "Chat.unreadable.helps.verify",
-                            defaultValue: "Verify this device from another device of yours, so your own messages are encrypted for it."
+                            defaultValue: "Verify this device from another device of yours, so your own messages are encrypted for it"
                         ))
                         bullet(String(
                             localized: "Chat.unreadable.helps.trust",
-                            defaultValue: "Ask the contact to trust this device in their app."
+                            defaultValue: "Ask the contact to trust this device in their app"
                         ))
                         bullet(String(
                             localized: "Chat.unreadable.helps.older",
-                            defaultValue: "Messages sent before this device was added stay unreadable here; read them on a device that had them."
+                            defaultValue: "Messages sent before this device was added stay unreadable here. Read them on a device that had them"
                         ))
                     }
                 }

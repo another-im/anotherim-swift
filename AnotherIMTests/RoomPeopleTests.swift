@@ -72,9 +72,9 @@ final class RoomPeopleTests: XCTestCase {
     }
 
     func testEmptyLineSaysWhy() {
-        XCTAssertEqual(RoomPeople.emptyText(room([]), filtering: true), "Nobody in this group matches that.")
-        XCTAssertEqual(RoomPeople.emptyText(RoomState(room: roomJID, account: "me@x"), filtering: false), "You are not in this group, so nobody is listed. Join it to see who is here.")
-        XCTAssertEqual(RoomPeople.emptyText(room([]), filtering: false), "Nobody is here yet.")
+        XCTAssertEqual(RoomPeople.emptyText(room([]), filtering: true), "Nobody in this group matches that")
+        XCTAssertEqual(RoomPeople.emptyText(RoomState(room: roomJID, account: "me@x"), filtering: false), "Join the group to see who is here")
+        XCTAssertEqual(RoomPeople.emptyText(room([]), filtering: false), "Nobody is here yet")
     }
 
     func testEncryptionLine() {
@@ -86,8 +86,8 @@ final class RoomPeopleTests: XCTestCase {
         XCTAssertFalse(RoomPeople.encryptionLine(status(enabled: true, eligible: true)).isOff)
         XCTAssertEqual(RoomPeople.encryptionLine(status(enabled: false, eligible: true)).text, "Not encrypted")
         XCTAssertTrue(RoomPeople.encryptionLine(status(enabled: false, eligible: false)).isOff)
-        XCTAssertTrue(RoomPeople.autojoinCaption(true).hasPrefix("Bookmarked"))
-        XCTAssertTrue(RoomPeople.autojoinCaption(false).hasPrefix("Not joined on connect"))
+        XCTAssertTrue(RoomPeople.autojoinCaption(true).hasPrefix("Turning off"))
+        XCTAssertTrue(RoomPeople.autojoinCaption(false).hasPrefix("Turning on"))
     }
 
     // MARK: A member's menu: who may do what to whom

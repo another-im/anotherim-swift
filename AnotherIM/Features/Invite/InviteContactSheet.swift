@@ -104,7 +104,7 @@ struct InviteContactSheet: View {
         } footer: {
             Text(String(
                 localized: "Invite.subtitle",
-                defaultValue: "Let them scan this, or send them the link. It works once."
+                defaultValue: "Let them scan this, or send them the link. It works once"
             ))
         }
     }
@@ -160,7 +160,7 @@ struct InviteContactSheet: View {
             Text(String(localized: "Invite.received", defaultValue: "Received an invitation?"))
         } footer: {
             if !model.accepted.isEmpty {
-                Text(String(localized: "Invite.accepted", defaultValue: "Contact request sent to \(model.accepted)."))
+                Text(String(localized: "Invite.accepted", defaultValue: "Contact request sent to \(model.accepted)"))
                     .foregroundStyle(SharedStyle.Colors.Status.green)
             } else if !model.error.isEmpty {
                 Text(model.error)
@@ -244,7 +244,7 @@ final class InviteCodeModel: ObservableObject {
             accept()
         }
         guard account != nil else {
-            error = String(localized: "Invite.noAccount", defaultValue: "Turn on an account to invite someone.")
+            error = String(localized: "Invite.noAccount", defaultValue: "Turn on an account to invite someone")
             return
         }
         if !startsOnAccept, uri.isEmpty {
@@ -291,7 +291,7 @@ final class InviteCodeModel: ObservableObject {
             guard let account else {
                 // Tapped before the accounts were read: done once they are.
                 if loaded {
-                    error = String(localized: "Invite.noAccount", defaultValue: "Turn on an account to invite someone.")
+                    error = String(localized: "Invite.noAccount", defaultValue: "Turn on an account to invite someone")
                 } else {
                     acceptsWhenLoaded = true
                 }
@@ -317,7 +317,7 @@ final class InviteCodeModel: ObservableObject {
         case .other:
             error = String(
                 localized: "Invite.notAnInvitation",
-                defaultValue: "That is not a sign-in code or an invitation link."
+                defaultValue: "That is not a sign-in code or an invitation link"
             )
         }
     }

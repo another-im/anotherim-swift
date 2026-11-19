@@ -139,7 +139,7 @@ struct RoomEditScreen: View {
                             Text(title(of: group))
                         } footer: {
                             if group == .access, losesEncryption {
-                                Text(String(localized: "Rooms.edit.encryption.message", defaultValue: "An open or anonymous group cannot be end-to-end encrypted. New messages will go out unencrypted."))
+                                Text(String(localized: "Rooms.edit.encryption.message", defaultValue: "An open or anonymous group cannot be end-to-end encrypted. New messages will go out unencrypted"))
                                     .foregroundStyle(SharedStyle.Colors.Status.orange)
                             }
                         }
@@ -151,14 +151,7 @@ struct RoomEditScreen: View {
                         DisclosureGroup(isExpanded: $showsAll) {
                             DataFormFieldsView(fields: layout.rest, values: $values)
                         } label: {
-                            VStack(alignment: .leading, spacing: SharedStyle.Space.x2) {
-                                Text(String(localized: "Rooms.settings.more", defaultValue: "More settings"))
-                                if !showsAll {
-                                    Text(String(localized: "Rooms.settings.more.caption", defaultValue: "Everything else this server lets you set"))
-                                        .font(SharedStyle.Fonts.caption)
-                                        .foregroundStyle(SharedStyle.Colors.Text.sub)
-                                }
-                            }
+                            Text(String(localized: "Rooms.settings.more", defaultValue: "More settings"))
                         }
                     }
                 }
@@ -201,7 +194,7 @@ struct RoomEditScreen: View {
             Button(.globalCancel, role: .cancel) {}
             Button(String(localized: "Rooms.save", defaultValue: "Save"), role: .destructive) { save() }
         } message: {
-            Text(String(localized: "Rooms.edit.encryption.message", defaultValue: "An open or anonymous group cannot be end-to-end encrypted. New messages will go out unencrypted."))
+            Text(String(localized: "Rooms.edit.encryption.message", defaultValue: "An open or anonymous group cannot be end-to-end encrypted. New messages will go out unencrypted"))
         }
     }
 

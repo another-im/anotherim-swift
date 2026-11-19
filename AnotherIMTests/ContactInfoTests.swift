@@ -97,12 +97,12 @@ final class ContactInfoTests: XCTestCase {
         XCTAssertEqual(OMEMOChatWords.title(nil), "Checking encryption…")
         let on = TackyTypes.OmemoChatState(enabled: true, explicit: false, jid: "a@b", legacyJids: [], peerSupports: "yes", profiles: [], reason: "default")
         XCTAssertEqual(OMEMOChatWords.title(on), "Encrypted with OMEMO")
-        XCTAssertEqual(OMEMOChatWords.reason(on, name: "Lena"), "Messages to Lena are end-to-end encrypted.")
+        XCTAssertEqual(OMEMOChatWords.reason(on, name: "Lena"), "End-to-end encrypted")
         var off = on
         off.enabled = false
         off.reason = "peer_unsupported"
         XCTAssertEqual(OMEMOChatWords.title(off), "Not encrypted")
-        XCTAssertEqual(OMEMOChatWords.reason(off, name: "Lena"), "Lena doesn't support OMEMO, so messages are sent without end-to-end encryption.")
+        XCTAssertEqual(OMEMOChatWords.reason(off, name: "Lena"), "Not encrypted: Lena doesn’t support OMEMO")
     }
 
     func testAScannedCodeVerifiesTheMatchingKeysOnly() {

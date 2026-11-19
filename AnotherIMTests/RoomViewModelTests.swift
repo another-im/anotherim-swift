@@ -285,7 +285,7 @@ final class RoomViewModelTests: XCTestCase {
         model.toast = nil
         transport.emit("muc", "Subject", args(["nick": "ann", "subject": "News"]))
         await eventually { model.toast != nil }
-        XCTAssertEqual(model.toast, "ann changed the topic.")
+        XCTAssertEqual(model.toast, "ann changed the topic")
     }
 
     func testABanReloadsTheMemberList() async throws {

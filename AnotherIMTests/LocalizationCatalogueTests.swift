@@ -76,7 +76,7 @@ final class LocalizationCatalogueTests: XCTestCase {
         let one = 1
         XCTAssertEqual(String(localized: "Rooms.status.people", defaultValue: "\(one) people"), "1 person")
         XCTAssertEqual(String(localized: "Rooms.join.people", defaultValue: "\(one) people"), "1 person")
-        XCTAssertEqual(String(localized: "Rooms.new.inviting", defaultValue: "\(one) people will be invited."), "1 person will be invited.")
+        XCTAssertEqual(String(localized: "Rooms.new.inviting", defaultValue: "\(one) people will be invited"), "1 person will be invited")
         XCTAssertEqual(String(localized: "Stickers.pack.count", defaultValue: "\(one) stickers"), "1 sticker")
         XCTAssertEqual(
             String(localized: "Rooms.status.members", defaultValue: "\(one) members, \(one) online"),

@@ -222,8 +222,8 @@ extension TackyTypes.ReportReason {
 
     var detail: String {
         switch self {
-        case .spam: String(localized: "Report.reason.spam.detail", defaultValue: "Unwanted ads, scams or mass messages.")
-        case .abuse: String(localized: "Report.reason.abuse.detail", defaultValue: "Harassment, threats or offensive content.")
+        case .spam: String(localized: "Report.reason.spam.detail", defaultValue: "Unwanted ads, scams or mass messages")
+        case .abuse: String(localized: "Report.reason.abuse.detail", defaultValue: "Harassment, threats or offensive content")
         }
     }
 }
@@ -233,7 +233,7 @@ extension ReportOutcome {
     var toastTitle: String {
         switch self {
         case .reported: String(localized: "Report.done", defaultValue: "Reported and blocked")
-        case .blockedOnly: String(localized: "Report.done.blockedOnly", defaultValue: "Blocked. Your server does not accept reports.")
+        case .blockedOnly: String(localized: "Report.done.blockedOnly", defaultValue: "Blocked. Your server does not accept reports")
         }
     }
 }
@@ -334,17 +334,17 @@ struct ReportSheet: View {
     private var footer: String {
         let blocked = String(
             localized: "Report.footer.blocked",
-            defaultValue: "\(name) will also be blocked: they can't message or call you. Your server's administrators receive the report."
+            defaultValue: "\(name) will also be blocked: they can't message or call you. Your server's administrators receive the report"
         )
         switch model.target.messageIDs.count {
         case 0:
             return blocked
 
         case 1:
-            return blocked + " " + String(localized: "Report.footer.message", defaultValue: "The message goes with it.")
+            return blocked + ". " + String(localized: "Report.footer.message", defaultValue: "The message goes with it")
 
         default:
-            return blocked + " " + String(localized: "Report.footer.messages", defaultValue: "Their latest messages go with it.")
+            return blocked + ". " + String(localized: "Report.footer.messages", defaultValue: "Their latest messages go with it")
         }
     }
 
@@ -383,12 +383,12 @@ private struct ReportPresenter: ViewModifier {
                 if case .gone = refusal {
                     Text(String(
                         localized: "Report.gone.message",
-                        defaultValue: "They have left the group, so your server can't be told who they are. Ask the group's moderators."
+                        defaultValue: "They have left the group, so your server can't be told who they are. Ask the group's moderators"
                     ))
                 } else {
                     Text(String(
                         localized: "Report.hidden.message",
-                        defaultValue: "This group does not show you their address, so your server can't be told who they are. Ask the group's moderators, or leave the group."
+                        defaultValue: "This group does not show you their address, so your server can't be told who they are. Ask the group's moderators, or leave the group"
                     ))
                 }
             }

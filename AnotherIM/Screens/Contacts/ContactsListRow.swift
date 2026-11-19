@@ -204,7 +204,7 @@ private extension ContactsListRow {
         router.showAlert(
             .alert,
             title: String(localized: .contactsActionDeleteContact),
-            subtitle: String(localized: .contactsDeleteMessage)
+            subtitle: nil
         ) {
             Button(role: .cancel) {} label: {
                 Text(String(localized: .globalCancel))
@@ -223,7 +223,7 @@ private extension ContactsListRow {
             title: String(localized: "Contacts.Action.block"),
             subtitle: String(
                 localized: "Contacts.Block.message",
-                defaultValue: "\(displayName) will not be able to message or call you."
+                defaultValue: "\(displayName) will not be able to message or call you"
             )
         ) {
             Button(role: .cancel) {} label: {

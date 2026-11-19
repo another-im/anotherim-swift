@@ -169,7 +169,7 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
         if !attachment.unreadable.isEmpty {
             return .failed(String(
                 localized: "Chat.attachment.unreadable",
-                defaultValue: "This file was encrypted in a way this app cannot open."
+                defaultValue: "This file was encrypted in a way this app cannot open"
             ))
         }
         let key = Key(account: account, storeKey: AttachmentStore.key(for: attachment.url))

@@ -38,12 +38,12 @@ final class ScheduleTests: XCTestCase {
 
     func testAPickedTimeMustBeAheadAndWithinTheHorizon() {
         let nowUS = ScheduleRules.microseconds(now)
-        XCTAssertEqual(ScheduleRules.problem(at: nowUS, now: now, maxAt: 0), "Pick a time in the future.")
-        XCTAssertEqual(ScheduleRules.problem(at: nowUS - 1, now: now, maxAt: 0), "Pick a time in the future.")
+        XCTAssertEqual(ScheduleRules.problem(at: nowUS, now: now, maxAt: 0), "Pick a time in the future")
+        XCTAssertEqual(ScheduleRules.problem(at: nowUS - 1, now: now, maxAt: 0), "Pick a time in the future")
         XCTAssertNil(ScheduleRules.problem(at: nowUS + 60_000_000, now: now, maxAt: 0))
         let maxAt = nowUS + 3_600_000_000
         XCTAssertNil(ScheduleRules.problem(at: maxAt, now: now, maxAt: maxAt))
-        XCTAssertEqual(ScheduleRules.problem(at: maxAt + 1, now: now, maxAt: maxAt), "That time is too far ahead to schedule.")
+        XCTAssertEqual(ScheduleRules.problem(at: maxAt + 1, now: now, maxAt: maxAt), "That time is too far ahead to schedule")
     }
 
     func testTheMenuItemIsGreyedWithTheSchedulersReason() {
@@ -65,15 +65,15 @@ final class ScheduleTests: XCTestCase {
     }
 
     func testRefusalsAreWordedFromTheSchedulersCodes() {
-        XCTAssertEqual(ScheduleRules.refusalText(TackyError.backend("SCHEDULE TOO_FAR at is past what the scheduler takes")), "That time is too far ahead to schedule.")
-        XCTAssertEqual(ScheduleRules.refusalText(TackyError.backend("{SCHEDULE TOO_MANY}")), "Too many scheduled messages already.")
+        XCTAssertEqual(ScheduleRules.refusalText(TackyError.backend("SCHEDULE TOO_FAR at is past what the scheduler takes")), "That time is too far ahead to schedule")
+        XCTAssertEqual(ScheduleRules.refusalText(TackyError.backend("{SCHEDULE TOO_MANY}")), "Too many scheduled messages already")
         XCTAssertEqual(
             ScheduleRules.refusalText(TackyError.backend("only a MUC/Sub subscriber can schedule")),
-            "Messages to a room can be scheduled only while you are subscribed to it."
+            "Scheduling works only in groups you are subscribed to"
         )
         XCTAssertEqual(
             ScheduleRules.refusalText(TackyError.backend("OMEMO NOT_READY")),
-            "The encryption keys are still being fetched. Try again in a moment."
+            "Still fetching the encryption keys. Try again in a moment"
         )
         XCTAssertEqual(ScheduleRules.refusalText(TackyError.backend("item-not-found")), "Could not schedule the message: item-not-found")
     }
@@ -205,7 +205,7 @@ final class ScheduleTests: XCTestCase {
         // A refused new time: drawn at once, then the refusal, then the list as it is.
         let first = try XCTUnwrap(schedule.messages.first)
         await schedule.reschedule(first, at: 300)
-        XCTAssertEqual(schedule.lastError, "That time is too far ahead to schedule.")
+        XCTAssertEqual(schedule.lastError, "That time is too far ahead to schedule")
         XCTAssertEqual(schedule.messages.map(\.scheduledAt), [100, 200])
 
         // Sent now: gone from the list before the scheduler's answer comes back as a list.

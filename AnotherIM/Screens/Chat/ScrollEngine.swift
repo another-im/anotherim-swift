@@ -1,6 +1,8 @@
 import SwiftUI
 import UIKit
 
+// swiftlint:disable file_length
+
 // The chat's list: a collection view over `ScrollEngineLayout`, hosting
 // SwiftUI rows, that keeps the reader where they are through everything
 // that changes under them. The screen hands it the rows and hears whether
@@ -21,7 +23,7 @@ enum ScrollEngineScrollCommand<ItemID: Hashable>: Equatable {
     case scrollToItem(id: ItemID, position: ScrollEngineScrollPosition, animated: Bool)
 }
 
-/// Where the reader is when not at the newest row: the row under the top
+/// Where the reader is, at the newest row too: the row under the top
 /// edge and how far its top is from it. What a list tells the screen as
 /// it moves, and what a list made anew is handed to open where the last
 /// one was left.
@@ -105,7 +107,9 @@ extension EnvironmentValues {
         // rows handed over before the list had a size were laid out in none,
         // and no offset was theirs: the list opens where it is told to
         if lastSize == .zero, view.bounds.size != .zero, !layout.rows.heights.isEmpty, anchorAcrossLayout == nil {
-            anchorAcrossLayout = anchorAtBirth()
+            let birth = anchorAtBirth()
+            anchorAcrossLayout = birth
+            if case .row = birth { layout.heldAnchor = birth }
         }
         lastSize = view.bounds.size
         if let anchor = anchorAcrossLayout {
@@ -138,6 +142,8 @@ extension EnvironmentValues {
     /// Where a list made with its rows opens; nil is the newest row.
     var readerPlace: ScrollEngineReaderPlace<Item.ID>?
     var onReaderPlaceChanged: (ScrollEngineReaderPlace<Item.ID>?) -> Void = { _ in }
+    /// the rows between the bars, told with the reader's place
+    var onRowsShown: ([Item.ID]) -> Void = { _ in }
 
     func makeCoordinator() -> ScrollEngineCoordinator<Item, CellContent> {
         .init(parent: self)
@@ -188,6 +194,7 @@ extension EnvironmentValues {
     private var lastPublishedAtBottom: Bool?
     private var isViewportPublicationScheduled = false
     private var lastPublishedPlace: ScrollEngineReaderPlace<Item.ID>??
+    private var lastShownRows: [Item.ID] = []
     private var isPlacePublicationScheduled = false
 
     private let reuseIdentifier = "ScrollEngineHostingCell"
@@ -249,6 +256,7 @@ extension EnvironmentValues {
 
     /// A finger takes the list from an animation.
     func scrollViewWillBeginDragging(_: UIScrollView) {
+        controller?.layout.heldAnchor = nil
         scrollAnimation?.cancel()
         scrollAnimation = nil
     }
@@ -293,6 +301,7 @@ private extension ScrollEngineCoordinator {
         }
         controller.layout.onMeasured = { [weak self] index, height in
             self?.remember(index: index, height: height)
+            self?.publishReaderPlace()
         }
         controller.layout.isPassedOver = { [weak self] index in
             self?.rendered[safe: index]?.isPassedOver ?? false
@@ -400,7 +409,7 @@ private extension ScrollEngineCoordinator {
         let scrolling = isUserScrolling
         let viewport = layout.viewport
         let wasAtBottom = layout.rows.isAtBottom(viewport)
-        let anchorBefore = layout.rows.anchor(in: viewport, allowBottom: !scrolling, passing: layout.isPassedOver)
+        let anchorBefore = layout.heldAnchor ?? layout.rows.anchor(in: viewport, allowBottom: !scrolling, passing: layout.isPassedOver)
         var anchorID: Item.ID?
         if case .row(let index, _) = anchorBefore, let row = rendered[safe: index] {
             anchorID = row.id
@@ -431,6 +440,9 @@ private extension ScrollEngineCoordinator {
                 }
                 layout.pendingAnchor = anchor
                 layout.clampsAnchor = !scrolling
+                if layout.heldAnchor != nil {
+                    if case .row = anchor { layout.heldAnchor = anchor } else { layout.heldAnchor = nil }
+                }
                 collectionView.deleteItems(at: diff.deletes.map { IndexPath(item: $0, section: 0) })
                 collectionView.insertItems(at: diff.inserts.map { IndexPath(item: $0, section: 0) })
             }
@@ -567,6 +579,7 @@ private extension ScrollEngineCoordinator {
     func applyScrollCommandIfNeeded(to controller: ScrollEngineController) {
         guard lastAppliedScrollCommandToken != parent.scrollCommandToken else { return }
         lastAppliedScrollCommandToken = parent.scrollCommandToken
+        controller.layout.heldAnchor = nil
 
         switch parent.scrollCommand {
         case .none:
@@ -690,9 +703,19 @@ private extension ScrollEngineCoordinator {
             guard let controller, controller.isLaidOut, controller.collectionView.window != nil, !rendered.isEmpty else { return }
             let layout = controller.layout
             var place: ScrollEngineReaderPlace<Item.ID>?
-            if case .row(let index, let offset) = layout.rows.anchor(in: layout.viewport, passing: layout.isPassedOver),
+            // at the end too the place is the row read last: the rows that come while away go under it
+            if case .row(let index, let offset) = layout.rows.anchor(in: layout.viewport, allowBottom: false, passing: layout.isPassedOver),
                let row = rendered[safe: index] {
                 place = ScrollEngineReaderPlace(id: row.id, offset: offset)
+            }
+            let viewport = layout.viewport
+            // a row still at its estimate may stand where it will not: the rows from the first one end there
+            let shown = layout.rows.indices(in: CGRect(x: 0, y: viewport.visibleTop, width: 1, height: viewport.visibleHeight), viewport: viewport)
+                .prefix { layout.rows.measured[safe: $0] == true }
+                .compactMap { rendered[safe: $0]?.id }
+            if shown != lastShownRows {
+                lastShownRows = shown
+                parent.onRowsShown(shown)
             }
             guard lastPublishedPlace != .some(place) else { return }
             lastPublishedPlace = .some(place)

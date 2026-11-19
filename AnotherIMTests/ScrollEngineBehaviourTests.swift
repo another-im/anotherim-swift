@@ -70,10 +70,9 @@ final class ScrollEngineBehaviourTests: XCTestCase {
 
     func testAListMadeAnewOpensWhereTheLastOneWasLeft() throws {
         let first = open(count: 200)
-        XCTAssertNil(first.model.leftPlace, "at the newest row there is no place to keep")
         first.model.scroll(.scrollToItem(id: first.model.items[120].id, position: .top, animated: false))
         // told a main-queue turn after the list got there: waited for, not pumped for a fixed while
-        first.pump(until: { first.model.leftPlace != nil })
+        first.pump(until: { first.model.leftPlace?.id == first.model.items[120].id })
         let place = try XCTUnwrap(first.model.leftPlace)
         let rows = first.model.items
         first.close()
@@ -87,6 +86,25 @@ final class ScrollEngineBehaviourTests: XCTestCase {
         let top = host.collectionView.adjustedContentInset.top
         XCTAssertEqual(host.screenY(of: place.id) ?? 0, top + place.offset, accuracy: 2, host.geometry)
         XCTAssertEqual(host.model.leftPlace?.id, place.id)
+    }
+
+    func testAListLeftAtTheNewestRowOpensThereWithTheNewRowsUnderIt() throws {
+        let first = open(count: 200)
+        first.pump(0.5)
+        let place = try XCTUnwrap(first.model.leftPlace, "the newest row read is a place too")
+        let rows = first.model.items
+        first.close()
+
+        let host = ScrollEngineHost()
+        self.host = host
+        host.model.readerPlace = place
+        host.model.items = ChatScreenLayout.buildItems(ScrollEngineFixtures.messages(count: 220))
+        host.pump(until: { host.model.leftPlace?.id == place.id })
+        host.pump(0.5)
+        XCTAssertFalse(host.isAtBottom, "the rows that came while away are under it: \(host.geometry)")
+        let top = host.collectionView.adjustedContentInset.top
+        XCTAssertEqual(host.screenY(of: place.id) ?? 0, top + place.offset, accuracy: 2, host.geometry)
+        XCTAssertTrue(rows.contains { $0.id == place.id })
     }
 
     func testAShortChatHangsFromTheComposer() {

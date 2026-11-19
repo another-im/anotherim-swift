@@ -84,7 +84,8 @@ struct ChatScreen: View {
                 viewModel.setAtBottom(atBottom)
             },
             readerPlace: viewModel.readerPlace,
-            onReaderPlaceChanged: { viewModel.readerPlace = $0 }
+            onReaderPlaceChanged: { viewModel.readerPlace = $0 },
+            onRowsShown: viewModel.rowsShown
         )
         .ignoresSafeArea(.container, edges: [.top, .bottom])
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -95,10 +96,8 @@ struct ChatScreen: View {
             historyPill
                 .padding(.top, SharedStyle.TopBar.barHeight + securityStatusHeight + SharedStyle.Space.x8)
         }
-        .overlay {
-            if showsJumpButton {
-                jumpButton
-            }
+        .overlay(alignment: .bottomTrailing) {
+            jumpButtons
         }
         .overlay(alignment: .bottom) {
             mentionOverlay
@@ -913,33 +912,61 @@ private extension ChatScreen {
         !isAtBottom || !viewModel.atTail
     }
 
-    /// Jump to latest: a scroll when the window holds the tail, a reload from the newest page when it left it.
-    var jumpButton: some View {
-        VStack {
-            Spacer()
-            HStack {
-                Spacer()
-                Button {
-                    if viewModel.atTail {
-                        scrollCommand = .scrollToBottom(animated: true)
-                        scrollCommandToken &+= 1
-                    } else {
-                        viewModel.resetToBottom()
-                        scrollCommand = .scrollToBottom(animated: false)
-                        scrollCommandToken &+= 1
-                    }
-                } label: {
-                    Image(systemName: "arrow.down")
-                        .foregroundStyle(SharedStyle.Colors.Elements.active)
-                        .frame(width: 44, height: 44)
-                        .materialBackground(cornerRadius: SharedStyle.CornerRadius.big)
-                }
-                .accessibilityLabel(String(localized: "Chat.jumpToLatest", defaultValue: "Go to the latest message"))
-                .accessibilityIdentifier("chat.jumpToLatest")
-                .padding(.trailing, SharedStyle.Space.x12)
-                .padding(.bottom, inputHeight + SharedStyle.Space.x8)
+    /// The mentions of us not seen yet over jump to latest; either alone takes the lowest place.
+    var jumpButtons: some View {
+        VStack(spacing: SharedStyle.Space.x12) {
+            if !viewModel.unreadMentions.isEmpty {
+                mentionsButton
+            }
+            if showsJumpButton {
+                jumpButton
             }
         }
+        .padding(.trailing, SharedStyle.Space.x12)
+        .padding(.bottom, inputHeight + SharedStyle.Space.x8)
+        .animation(.default, value: viewModel.unreadMentions.isEmpty)
+    }
+
+    var mentionsButton: some View {
+        Button(action: viewModel.gotoNextMention) {
+            jumpFace("at")
+                .overlay(alignment: .top) {
+                    SharedUnreadBadge(count: UInt64(viewModel.unreadMentions.count))
+                        .alignmentGuide(.top) { $0[VerticalAlignment.center] }
+                }
+        }
+        .accessibilityLabel(String(localized: "Chat.nextMention", defaultValue: "Next mention"))
+        .accessibilityValue(String(viewModel.unreadMentions.count))
+        .accessibilityIdentifier("chat.nextMention")
+        .transition(.scale.combined(with: .opacity))
+    }
+
+    /// Jump to latest: a scroll when the window holds the tail, a reload from the newest page when it left it.
+    var jumpButton: some View {
+        Button {
+            if viewModel.atTail {
+                scrollCommand = .scrollToBottom(animated: true)
+                scrollCommandToken &+= 1
+            } else {
+                viewModel.resetToBottom()
+                scrollCommand = .scrollToBottom(animated: false)
+                scrollCommandToken &+= 1
+            }
+        } label: {
+            jumpFace("arrow.down")
+        }
+        .accessibilityLabel(String(localized: "Chat.jumpToLatest", defaultValue: "Go to the latest message"))
+        .accessibilityIdentifier("chat.jumpToLatest")
+    }
+
+    /// The composer's buttons' size, grown with the text as theirs is.
+    func jumpFace(_ systemImage: String) -> some View {
+        Image(systemName: systemImage)
+            .font(SharedStyle.Fonts.glyph)
+            .foregroundStyle(SharedStyle.Colors.Elements.active)
+            .composerGlyphFrame()
+            .padding(SharedStyle.Composer.buttonPadding)
+            .materialBackground(cornerRadius: SharedStyle.CornerRadius.big)
     }
 }
 

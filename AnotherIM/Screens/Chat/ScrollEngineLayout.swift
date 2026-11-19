@@ -40,9 +40,9 @@ final class ScrollEngineLayout: UICollectionViewLayout {
     /// (a drag past the ends is not fought).
     var pendingAnchor: ScrollEngineAnchor?
     var clampsAnchor = true
-    /// The row a list made anew opened on, kept while rows are measured
-    /// until the reader moves: rows still at their estimate under it would
-    /// otherwise make it look like the end, and the end would be kept.
+    /// The row a list made anew opened on, kept while the rows in view are
+    /// measured or until the reader moves: rows still at their estimate under it
+    /// would otherwise make it look like the end, and the end would be kept.
     var heldAnchor: ScrollEngineAnchor?
     /// A row's cell measured it: the row and its height, for the cache.
     var onMeasured: ((Int, CGFloat) -> Void)?

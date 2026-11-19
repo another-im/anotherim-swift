@@ -750,9 +750,14 @@ private extension ScrollEngineCoordinator {
             }
             let viewport = layout.viewport
             // a row still at its estimate may stand where it will not: the rows from the first one end there
-            let shown = layout.rows.indices(in: CGRect(x: 0, y: viewport.visibleTop, width: 1, height: viewport.visibleHeight), viewport: viewport)
+            let inView = layout.rows.indices(in: CGRect(x: 0, y: viewport.visibleTop, width: 1, height: viewport.visibleHeight), viewport: viewport)
+            let shown = inView
                 .prefix { layout.rows.measured[safe: $0] == true }
                 .compactMap { rendered[safe: $0]?.id }
+            // the opening has landed once every row in view is measured: from here the end is the end again
+            if layout.heldAnchor != nil, !inView.isEmpty, shown.count == inView.count {
+                layout.heldAnchor = nil
+            }
             if shown != lastShownRows {
                 lastShownRows = shown
                 parent.onRowsShown(shown)

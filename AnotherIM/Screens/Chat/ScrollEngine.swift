@@ -84,7 +84,10 @@ extension EnvironmentValues {
     /// how far the keyboard covers the list above the bottom safe area: the list keeps its size
     /// under the keyboard and takes it as an inset, so a keyboard dragged down lays nothing out again
     var keyboardOverlap: CGFloat {
-        max(0, view.bounds.height - view.safeAreaInsets.bottom - view.keyboardLayoutGuide.layoutFrame.minY)
+        // before the list is in a window at a size the guide has no frame, and the whole height would read as covered
+        let guide = view.keyboardLayoutGuide.layoutFrame
+        guard view.window != nil, !view.bounds.isEmpty, !guide.isEmpty else { return 0 }
+        return max(0, view.bounds.height - view.safeAreaInsets.bottom - guide.minY)
     }
 
     override func viewDidLoad() {
@@ -196,6 +199,7 @@ extension EnvironmentValues {
     /// The mean measured height per estimate class.
     private var estimates: [Int: (total: CGFloat, count: Int)] = [:]
     private var pendingParent: Props?
+    private var isDrainScheduled = false
     private var isApplyingUpdate = false
     private var lastAppliedScrollCommandToken: UInt64 = 0
     private var lastAppliedMeasureToken: UInt64 = 0
@@ -356,8 +360,11 @@ private extension ScrollEngineCoordinator {
         applyInsetsIfNeeded(to: controller)
         guard !isBusy else {
             pendingParent = parent
+            drainWhenFree()
             return
         }
+        // what was held is behind what is applied now
+        pendingParent = nil
         applyItemsIfNeeded(to: controller)
         applyMeasureTokenIfNeeded()
         applyScrollCommandIfNeeded(to: controller)
@@ -370,6 +377,19 @@ private extension ScrollEngineCoordinator {
         guard parent.measureToken != lastAppliedMeasureToken else { return }
         lastAppliedMeasureToken = parent.measureToken
         remeasureEverything()
+    }
+
+    /// UIKit's own move of the offset (after an inset changed) ends without a word:
+    /// what was held for it is looked at again until the list is free.
+    func drainWhenFree() {
+        guard !isDrainScheduled else { return }
+        isDrainScheduled = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+            guard let self else { return }
+            isDrainScheduled = false
+            guard pendingParent != nil else { return }
+            if isBusy { drainWhenFree() } else { drainPendingUpdate() }
+        }
     }
 
     func drainPendingUpdate() {

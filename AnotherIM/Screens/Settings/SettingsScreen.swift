@@ -11,6 +11,7 @@ struct SettingsScreen: View {
     @Environment(\.router) private var router
     @Environment(\.settingsPane) private var settingsPane
     @Environment(\.isWideWindow) private var isWideWindow
+    @Environment(\.listTopRequests) private var listTopRequests
     @EnvironmentObject private var env: AppEnvironment
     @StateObject private var viewModel: SettingsViewModel
 
@@ -31,6 +32,7 @@ struct SettingsScreen: View {
             globalSettingsSections
             debugSection
         }
+        .formScrollsToTop(on: listTopRequests)
         .contentMargins(.top, isWideWindow ? SharedStyle.Space.x16 : nil, for: .scrollContent)
         .background(SharedStyle.Colors.Background.light)
         .sharedTopBar(

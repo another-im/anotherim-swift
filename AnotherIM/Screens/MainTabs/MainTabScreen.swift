@@ -18,9 +18,23 @@ struct MainTabScreen: View {
 
     var body: some View {
         if isWideWindow {
-            screen(for: selectedTab)
+            wideTabs
         } else {
             tabBar
+        }
+    }
+
+    /// The wide window's tabs, all kept as the tab bar keeps them, so each list stays where it was
+    /// left; only the selected one is shown.
+    private var wideTabs: some View {
+        ZStack {
+            ForEach([MainTab.chats, .contacts, .calls, .settings], id: \.self) { tab in
+                let isSelected = tab == selectedTab
+                screen(for: tab)
+                    .opacity(isSelected ? 1 : 0)
+                    .allowsHitTesting(isSelected)
+                    .accessibilityHidden(!isSelected)
+            }
         }
     }
 

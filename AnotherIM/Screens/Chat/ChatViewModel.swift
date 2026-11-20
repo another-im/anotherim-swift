@@ -1788,6 +1788,17 @@ final class ChatViewModel: ObservableObject {
         }
     }
 
+    /// files dropped on the chat go into the tray, as a pick or a paste does
+    func takeDropped(_ providers: [NSItemProvider], allowsFiles: Bool, limit: Int) async {
+        let dropped = await ChatDrop.attachments(from: providers)
+        tray.add(dropped.attachments, allowsFiles: allowsFiles, limit: limit)
+        guard !dropped.unreadable.isEmpty else { return }
+        let names = dropped.unreadable.filter { !$0.isEmpty }
+        lastError = names.isEmpty
+            ? String(localized: "Chat.drop.unreadableFile", defaultValue: "Could not read the dropped file")
+            : String(localized: "Chat.drop.unreadable", defaultValue: "Could not read \(names.joined(separator: ", "))")
+    }
+
     func reportAttachmentPickerError(_ error: any Error) {
         let cocoaError = error as? CocoaError
         guard cocoaError?.code != .userCancelled else { return }

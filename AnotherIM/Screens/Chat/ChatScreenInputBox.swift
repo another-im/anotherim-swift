@@ -48,6 +48,8 @@ struct ChatScreenInputBox: View {
     /// Messages forwarded here, over the field until sent or dropped.
     var forwarding: ChatPendingForward?
     var onCancelForwarding: @MainActor () -> Void = {}
+    /// files dropped on the field, sent where the chat sends files dropped on it
+    var onDropFiles: (([NSItemProvider]) -> Void)?
 
     @State private var editText = ""
     @State private var isSending = false
@@ -272,7 +274,8 @@ private extension ChatScreenInputBox {
             isFocused: $isFocused,
             isEnabled: isEnabled,
             onSubmit: { sendMessage() },
-            onPasteAttachments: canOpenAttachmentPicker ? { pasteAttachments($0) } : nil
+            onPasteAttachments: canOpenAttachmentPicker ? { pasteAttachments($0) } : nil,
+            onDropFiles: canOpenAttachmentPicker ? onDropFiles : nil
         )
         .overlay(alignment: .topLeading) {
             if isEmpty {

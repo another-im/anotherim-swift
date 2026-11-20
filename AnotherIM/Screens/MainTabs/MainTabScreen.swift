@@ -11,12 +11,30 @@ struct MainTabScreen: View {
     @ObservedObject var chats: ChatsListViewModel
     @ObservedObject var calls: CallsListViewModel
     let settings: SettingsViewModel
+    /// The selected tab clicked again so far, per tab, each tab's list told of its own alone.
+    var listTopRequests: [MainTab: Int] = [:]
+    /// The selected tab tapped again on the tab bar.
+    var onReselect: (MainTab) -> Void = { _ in }
 
     var body: some View {
         if isWideWindow {
-            screen(for: selectedTab)
+            wideTabs
         } else {
             tabBar
+        }
+    }
+
+    /// The wide window's tabs, all kept as the tab bar keeps them, so each list stays where it was
+    /// left; only the selected one is shown.
+    private var wideTabs: some View {
+        ZStack {
+            ForEach([MainTab.chats, .contacts, .calls, .settings], id: \.self) { tab in
+                let isSelected = tab == selectedTab
+                screen(for: tab)
+                    .opacity(isSelected ? 1 : 0)
+                    .allowsHitTesting(isSelected)
+                    .accessibilityHidden(!isSelected)
+            }
         }
     }
 
@@ -25,7 +43,13 @@ struct MainTabScreen: View {
     /// before it, badges and VoiceOver its own. The tabs are built the first
     /// time they are shown and kept.
     private var tabBar: some View {
-        TabView(selection: $selectedTab) {
+        TabView(selection: Binding(
+            get: { selectedTab },
+            set: { tab in
+                if tab == selectedTab { onReselect(tab) }
+                selectedTab = tab
+            }
+        )) {
             Tab(MainTab.contacts.title, systemImage: MainTab.contacts.icon, value: MainTab.contacts) {
                 screen(for: .contacts)
             }
@@ -48,8 +72,13 @@ struct MainTabScreen: View {
         .tint(SharedStyle.Colors.Elements.active)
     }
 
-    @ViewBuilder
     private func screen(for tab: MainTab) -> some View {
+        content(for: tab)
+            .environment(\.listTopRequests, listTopRequests[tab] ?? 0)
+    }
+
+    @ViewBuilder
+    private func content(for tab: MainTab) -> some View {
         switch tab {
         case .contacts:
             ContactsListScreen(viewModel: contacts)
@@ -75,8 +104,8 @@ struct MainRail: View {
     @ObservedObject var calls: CallsListViewModel
     /// Left free at the top for the Mac's traffic lights (MainScreen).
     var topRoom: CGFloat = 0
-    /// The selected item clicked again.
-    var onReselect: () -> Void = {}
+    /// The selected item clicked again, with its tab.
+    var onReselect: (MainTab) -> Void = { _ in }
 
     var body: some View {
         VStack(spacing: SharedStyle.Space.x4) {
@@ -88,7 +117,7 @@ struct MainRail: View {
                     isSelected: selectedTab == .chats && chats.activeFolderID == folder.id
                 ) {
                     if selectedTab == .chats, chats.activeFolderID == folder.id {
-                        onReselect()
+                        onReselect(.chats)
                     } else {
                         selectedTab = .chats
                         chats.selectFolder(folder.id)
@@ -110,7 +139,7 @@ struct MainRail: View {
     private func item(tab: MainTab, badge: Int = 0) -> some View {
         item(title: tab.title, icon: tab.icon, badge: badge, isSelected: selectedTab == tab) {
             if selectedTab == tab {
-                onReselect()
+                onReselect(tab)
             } else {
                 selectedTab = tab
             }
@@ -165,10 +194,75 @@ extension View {
     func scrollsToTopOnReselect() -> some View {
         modifier(ScrollsToTopOnReselect())
     }
+
+    /// A list sent back to its top each time `requests` changes.
+    func scrollsToTop(on requests: Int) -> some View {
+        modifier(ScrollsToTop(requests: requests))
+    }
+
+    /// A form sent back to its top each time `requests` changes. A form does not follow
+    /// `scrollPosition` or `ScrollViewReader` reliably, so its own scroll view is moved.
+    func formScrollsToTop(on requests: Int) -> some View {
+        background(FormTopScroller(requests: requests))
+    }
+}
+
+private struct FormTopScroller: UIViewRepresentable {
+    let requests: Int
+
+    final class Coordinator {
+        var requests: Int
+
+        init(requests: Int) {
+            self.requests = requests
+        }
+    }
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(requests: requests)
+    }
+
+    func makeUIView(context _: Context) -> UIView {
+        let view = UIView()
+        view.isUserInteractionEnabled = false
+        return view
+    }
+
+    func updateUIView(_ view: UIView, context: Context) {
+        guard context.coordinator.requests != requests else { return }
+        context.coordinator.requests = requests
+        guard let scrollView = Self.nearestScrollView(around: view) else { return }
+        let top = CGPoint(x: scrollView.contentOffset.x, y: -scrollView.adjustedContentInset.top)
+        scrollView.setContentOffset(top, animated: true)
+    }
+
+    /// The closest scroll view among the probe's ancestors' descendants, nearest level first.
+    private static func nearestScrollView(around view: UIView) -> UIScrollView? {
+        var ancestor = view.superview
+        while let current = ancestor {
+            var level = current.subviews
+            while !level.isEmpty {
+                if let found = level.first(where: { $0 is UIScrollView }) as? UIScrollView {
+                    return found
+                }
+                level = level.flatMap(\.subviews)
+            }
+            ancestor = current.superview
+        }
+        return nil
+    }
 }
 
 private struct ScrollsToTopOnReselect: ViewModifier {
     @Environment(\.listTopRequests) private var requests
+
+    func body(content: Content) -> some View {
+        content.scrollsToTop(on: requests)
+    }
+}
+
+private struct ScrollsToTop: ViewModifier {
+    let requests: Int
     @State private var position = ScrollPosition(edge: .top)
 
     func body(content: Content) -> some View {

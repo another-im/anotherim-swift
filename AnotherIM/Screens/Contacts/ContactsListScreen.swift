@@ -37,6 +37,7 @@ struct ContactsListScreen: View {
                         listContent
                     }
                 )
+                .scrollsToTopOnReselect()
             }
         }
         .sharedTopBar(

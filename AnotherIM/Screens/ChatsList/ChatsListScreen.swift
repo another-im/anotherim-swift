@@ -7,6 +7,7 @@ struct ChatsListScreen: View {
     @Environment(\.chatPane) private var chatPane
     @Environment(\.isWideWindow) private var isWideWindow
     @Environment(\.chatSearchRequests) private var searchRequests
+    @Environment(\.listTopRequests) private var listTopRequests
     @ObservedObject private var viewModel: ChatsListViewModel
     private let onNewChat: () -> Void
     @State private var showsNewGroup = false
@@ -14,6 +15,8 @@ struct ChatsListScreen: View {
     @State private var showsInvite = false
     /// The row whose swipe is open on its buttons, and on which side: one at a time.
     @State private var swipedRow: ChatListSwipe.Open?
+    /// The open folder's capsule or the tab tapped again so far: the list sent back to its top.
+    @State private var topRequests = 0
 
     init(viewModel: ChatsListViewModel, onNewChat: @escaping () -> Void) {
         self.viewModel = viewModel
@@ -57,6 +60,8 @@ struct ChatsListScreen: View {
                 listContent
             }
         )
+        .scrollsToTop(on: topRequests)
+        .onChange(of: listTopRequests) { topRequests &+= 1 }
         .onScrollPhaseChange(closeSwipeOnScroll)
         .refreshable {
             await viewModel.refresh()
@@ -76,7 +81,11 @@ struct ChatsListScreen: View {
                         unreadCounts: viewModel.folderUnreadCounts,
                         onSelect: { id in
                             swipedRow = nil
-                            viewModel.selectFolder(id)
+                            if id == viewModel.activeFolderID {
+                                topRequests &+= 1
+                            } else {
+                                viewModel.selectFolder(id)
+                            }
                         }
                     )
                 }

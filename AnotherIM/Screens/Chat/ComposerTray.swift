@@ -119,22 +119,17 @@ final class ComposerTray: ObservableObject {
         var isAlbum: Bool
         /// The album's caption.
         var caption: String?
-        /// Words that go as a message of their own: a reply's.
-        var words: String?
     }
 
     /// Two files or more go as one album with the words as its caption,
-    /// one file as a file with them as its caption, as anotherim-js does.
-    /// With a reply up the words go as the reply, and the files without
-    /// them: a file is sent here with no reply (AttachmentService), where
-    /// anotherim-js puts the reply on the file.
-    nonisolated static func outgoing(words: String, items: [PickedAttachment], replying: Bool) -> Outgoing {
+    /// one file as a file with them as its caption, as anotherim-js does;
+    /// a reply goes on the file or the album, the caption with it.
+    nonisolated static func outgoing(words: String, items: [PickedAttachment]) -> Outgoing {
         let body = words.trimmingCharacters(in: .whitespacesAndNewlines)
-        let caption = body.isEmpty || replying ? nil : body
-        let reply = body.isEmpty || !replying ? nil : body
+        let caption = body.isEmpty ? nil : body
         let isAlbum = items.count >= 2
         let files = isAlbum ? items.map { $0.captioned(nil) } : items.map { $0.captioned(caption) }
-        return Outgoing(files: files, isAlbum: isAlbum, caption: isAlbum ? caption : nil, words: reply)
+        return Outgoing(files: files, isAlbum: isAlbum, caption: isAlbum ? caption : nil)
     }
 }
 

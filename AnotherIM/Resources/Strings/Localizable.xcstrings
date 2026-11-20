@@ -4196,16 +4196,6 @@
         }
       }
     },
-    "Attachment source" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Attachment source"
-          }
-        }
-      }
-    },
     "Call.action.answer" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9386,16 +9376,6 @@
         }
       }
     },
-    "Files" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Files"
-          }
-        }
-      }
-    },
     "Global.cancel" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9666,16 +9646,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Let's go!"
-          }
-        }
-      }
-    },
-    "Media" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Media"
           }
         }
       }
@@ -18462,6 +18432,171 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Report"
+          }
+        }
+      }
+    },
+    "Chat.Attachments.menu.file" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "File…"
+          }
+        }
+      }
+    },
+    "Chat.Attachments.library" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Photo or Video…"
+          }
+        }
+      }
+    },
+    "Chat.Attachments.camera" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Camera…"
+          }
+        }
+      }
+    },
+    "Chat.Attachments.cameraOff" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Camera access is off"
+          }
+        }
+      }
+    },
+    "Chat.camera.none" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "No camera"
+          }
+        }
+      }
+    },
+    "Chat.camera.failed" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The camera did not start"
+          }
+        }
+      }
+    },
+    "Chat.camera.retake" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Retake"
+          }
+        }
+      }
+    },
+    "Chat.camera.use" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Use Photo"
+          }
+        }
+      }
+    },
+    "Chat.camera.choose" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Camera"
+          }
+        }
+      }
+    },
+    "Chat.camera.shoot" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Take Photo"
+          }
+        }
+      }
+    },
+    "Chat.Attachments.libraryEmpty" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "No photos or videos"
+          }
+        }
+      }
+    },
+    "Chat.Attachments.recents" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Recents"
+          }
+        }
+      }
+    },
+    "Chat.Attachments.limited" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Only the photos you chose are shown"
+          }
+        }
+      }
+    },
+    "Chat.Attachments.limited.more" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Select More Photos…"
+          }
+        }
+      }
+    },
+    "Chat.Attachments.limited.manage" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Manage"
           }
         }
       }

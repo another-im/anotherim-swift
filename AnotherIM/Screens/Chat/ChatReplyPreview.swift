@@ -27,6 +27,11 @@ struct ChatReplyPreview: View {
     /// The quoted words: the bubble's own words' colour.
     var textColor: Color = SharedStyle.Colors.Text.main
     let action: (() -> Void)?
+    /// the composer's banner: a cross after the quote takes it away
+    var onClose: (() -> Void)?
+    var closeDisabled = false
+    /// what it reads aloud, where it is not a reply
+    var accessibilityText: String?
 
     /// The bar's width, and the corners: Telegram's, rounder than the
     /// bubble's padding would leave a concentric corner.
@@ -34,24 +39,42 @@ struct ChatReplyPreview: View {
     static let cornerRadius: CGFloat = 6
 
     var body: some View {
-        HStack(spacing: SharedStyle.Space.x8) {
-            if let leadingIcon {
-                Image(systemName: leadingIcon)
-                    .font(SharedStyle.Fonts.callout)
-                    .foregroundStyle(accentColor)
-                    .accessibilityHidden(true)
-            }
-            if let action {
-                Button(action: action) {
+        // in the composer the icon, the quote and the cross stand in the input row's columns
+        let spacing = onClose == nil ? SharedStyle.Space.x8 : SharedStyle.Space.x6
+        HStack(spacing: spacing) {
+            HStack(spacing: spacing) {
+                if let leadingIcon {
+                    Image(systemName: leadingIcon)
+                        .font(SharedStyle.Fonts.callout)
+                        .foregroundStyle(accentColor)
+                        .modifier(ComposerColumn(isComposer: onClose != nil))
+                        .accessibilityHidden(true)
+                }
+                if let action {
+                    Button(action: action) {
+                        quote
+                    }
+                    .buttonStyle(.plain)
+                } else {
                     quote
                 }
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(accessibilityText ?? String(localized: "Chat.message.reply.accessibility", defaultValue: "Reply to \(author): \(previewText)"))
+            if let onClose {
+                // the send button's square, so the cross stands over it
+                Button(action: onClose) {
+                    Image(systemName: "xmark")
+                        .font(SharedStyle.Fonts.callout.weight(.semibold))
+                        .foregroundStyle(SharedStyle.Colors.Elements.active)
+                        .modifier(ComposerColumn(isComposer: true))
+                        .contentShape(Rectangle())
+                }
                 .buttonStyle(.plain)
-            } else {
-                quote
+                .disabled(closeDisabled)
+                .accessibilityLabel(.globalCancel)
             }
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(String(localized: "Chat.message.reply.accessibility", defaultValue: "Reply to \(author): \(previewText)"))
     }
 }
 
@@ -198,6 +221,21 @@ extension ChatReplyPreview {
         case "sticker": return ("face.smiling", String(localized: "Chat.message.reply.sticker", defaultValue: "Sticker"))
         case "file": return (ChatMessagePreview.Kind.file.symbol, String(localized: .chatAttachmentsFile))
         default: return nil
+        }
+    }
+}
+
+/// the width of a composer button, so what stands over one is centred on it
+private struct ComposerColumn: ViewModifier {
+    let isComposer: Bool
+
+    func body(content: Content) -> some View {
+        if isComposer {
+            content
+                .composerGlyphFrame()
+                .padding(.horizontal, SharedStyle.Composer.buttonPadding)
+        } else {
+            content
         }
     }
 }

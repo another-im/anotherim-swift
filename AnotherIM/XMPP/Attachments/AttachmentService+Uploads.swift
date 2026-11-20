@@ -13,6 +13,8 @@ extension AttachmentService {
         let picked: PickedAttachment
         /// Sent attached to the file (XEP-0367) when it goes out on its own.
         var caption: String?
+        /// The message it answers (XEP-0461), carried as the caption is.
+        var replyTo: Int64?
         let createdAt: Date
         /// Kept once it succeeded: its value is what went up, for Send.
         var task: Task<Uploaded, any Error>?

@@ -6587,7 +6587,7 @@ enum TackyTypes {
         var raw: JSONValue = .null
     }
 
-    /// `omemo DecryptFailed`: A message could not be decrypted, or was refused; the chat gets a row with `text` as its body in its place. Told for live messages; for an archived one (the catch-up) only an `sce` refusal is told (since 1.2.9), its other failures being the row alone.
+    /// `omemo DecryptFailed`: A message could not be decrypted, or was refused; the chat gets a row with `text` as its body in its place. Told for live messages; for an archived one (the catch-up) only an `sce` refusal is told (since 1.2.9), its other failures being the row alone. A stanza with no `<body/>` beside its ciphertext (a sealed receipt, marker, reaction or retraction: every message carries XEP-0384's fallback body) is no message: when it does not open it is neither told nor a row, live, carbon or archived, but for `untrusted`.
     struct OmemoDecryptFailedEvent: Equatable, Sendable {
         static let event = TackyEventName(module: "omemo", name: "DecryptFailed")
 

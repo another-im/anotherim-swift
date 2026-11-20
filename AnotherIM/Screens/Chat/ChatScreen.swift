@@ -37,6 +37,7 @@ struct ChatScreen: View {
     @State private var scrollCommand: ScrollEngineScrollCommand<ChatScreenItem.ID> = .none
     @State private var scrollCommandToken: UInt64 = 0
     @State private var isAtBottom = true
+    @State private var isDropTargeted = false
     @State private var editingMessage: TackyMessage?
     @State private var replyingToMessage: TackyMessage?
     @State private var reactionPickerMessage: TackyMessage?
@@ -50,6 +51,9 @@ struct ChatScreen: View {
     /// the list measures every row again when it is turned over.
     @AppStorage(MessageStyling.defaultsKey) private var stylingOn = true
     @State private var rejoinText = ""
+
+    /// the most files the composer's tray holds
+    static let attachmentLimit = 8
 
     init(viewModel: ChatViewModel) {
         _viewModel = StateObject(wrappedValue: viewModel)
@@ -132,6 +136,23 @@ struct ChatScreen: View {
                 ProgressView()
             }
         }
+        .overlay {
+            if isDropTargeted {
+                SharedStyle.Colors.Background.light
+                    .opacity(0.6)
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+            }
+        }
+        .onDrop(
+            of: [.item],
+            delegate: ChatDropTarget(
+                isTargeted: $isDropTargeted,
+                offeredTypes: takesDroppedFiles ? (env.attachmentSettings.accessFromFiles ? ChatDrop.offeredTypes : [.image]) : [],
+                onDrop: takeDropped
+            )
+        )
         .animation(.spring(response: 0.32, dampingFraction: 0.9), value: showsTopSurface)
         .onChange(of: showsTopSurface) { _, isVisible in
             guard !isVisible else { return }
@@ -463,7 +484,7 @@ private extension ChatScreen {
                         canAttach: viewModel.canAttach,
                         allowsFileAttachments: env.attachmentSettings.accessFromFiles,
                         autofocusAllowed: env.interfaceSettings.chatAutofocus,
-                        attachmentLimit: 8,
+                        attachmentLimit: Self.attachmentLimit,
                         tray: viewModel.tray,
                         editingMessage: editingMessage,
                         replyingToMessage: replyingToMessage,
@@ -500,7 +521,8 @@ private extension ChatScreen {
                         ),
                         stickers: ComposerStickers(library: viewModel.stickerLibrary, send: viewModel.sendSticker),
                         forwarding: viewModel.pendingForward,
-                        onCancelForwarding: { viewModel.pendingForward = nil }
+                        onCancelForwarding: { viewModel.pendingForward = nil },
+                        onDropFiles: takeDropped
                     )
                     .environment(\.composerLinkPreviews, viewModel.linkPreviews)
                 }
@@ -531,6 +553,18 @@ private extension ChatScreen {
                     isInputFocused = false
                 }
         )
+    }
+
+    /// where the composer would take a picked or a pasted file
+    var takesDroppedFiles: Bool {
+        !isSelecting && !viewModel.isBlocked && presenceGate == .open && viewModel.room?.gate == nil
+            && editingMessage == nil && replyingToMessage == nil && viewModel.pendingForward == nil
+            && viewModel.canSend && viewModel.canAttach
+    }
+
+    func takeDropped(_ providers: [NSItemProvider]) {
+        let allowsFiles = env.attachmentSettings.accessFromFiles
+        Task { await viewModel.takeDropped(providers, allowsFiles: allowsFiles, limit: Self.attachmentLimit) }
     }
 
     /// Settings' "Ask to be a contact before messaging", or a bounce (ChatPresenceGate.swift).

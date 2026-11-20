@@ -541,7 +541,7 @@ private extension ChatScreen {
     /// where the composer would take a picked or a pasted file
     var takesDroppedFiles: Bool {
         !isSelecting && !viewModel.isBlocked && presenceGate == .open && viewModel.room?.gate == nil
-            && editingMessage == nil && replyingToMessage == nil && viewModel.pendingForward == nil
+            && editingMessage == nil && viewModel.pendingForward == nil
             && viewModel.canSend && viewModel.canAttach
     }
 

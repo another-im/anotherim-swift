@@ -1,3 +1,4 @@
+// swiftlint:disable file_length
 import CryptoKit
 import Foundation
 
@@ -384,14 +385,14 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
     /// to it); a file staged from the tray sends what went up, waiting while
     /// it goes. Returns once the share is sent; throws with the upload kept
     /// as a failed `PendingUpload` the chat can retry or dismiss.
-    func send(_ picked: PickedAttachment, account: BareJID, chat: String) async throws {
+    func send(_ picked: PickedAttachment, replyTo: Int64? = nil, account: BareJID, chat: String) async throws {
         let key = UploadKey(account: account, id: picked.id)
-        guard adopt(picked, caption: picked.caption, key: key, chat: chat) else {
+        guard adopt(picked, caption: picked.caption, replyTo: replyTo, key: key, chat: chat) else {
             // Listed already: a voice note recorded offline, kept for its retry.
             if suspendedAccounts.contains(account) { throw XMPPError.offline }
             return
         }
-        await sendFile(try await uploaded(key), caption: picked.caption, account: account, chat: chat)
+        await sendFile(try await uploaded(key), caption: picked.caption, replyTo: replyTo, account: account, chat: chat)
         finishUpload(key, removeFile: true)
     }
 
@@ -401,7 +402,7 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
     /// share) with the caption, and a failed one stays a `PendingUpload`
     /// whose retry sends it on its own (the first of them with the caption
     /// when nothing went). Throws the first failure after sending the rest.
-    func sendAlbum(_ picked: [PickedAttachment], caption: String?, account: BareJID, chat: String) async throws {
+    func sendAlbum(_ picked: [PickedAttachment], caption: String?, replyTo: Int64? = nil, account: BareJID, chat: String) async throws {
         let keys = picked.compactMap { item -> UploadKey? in
             let key = UploadKey(account: account, id: item.id)
             return adopt(item, caption: nil, key: key, chat: chat) ? key : nil
@@ -421,12 +422,15 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
         }
         if sent.isEmpty {
             // Nothing went: the caption goes with the first file retried.
-            if let first = keys.first(where: { uploads[$0] != nil }) { uploads[first]?.caption = caption }
+            if let first = keys.first(where: { uploads[$0] != nil }) {
+                uploads[first]?.caption = caption
+                uploads[first]?.replyTo = replyTo
+            }
         } else if sent.count == 1 {
-            await sendFile(sent[0], caption: caption, account: account, chat: chat)
+            await sendFile(sent[0], caption: caption, replyTo: replyTo, account: account, chat: chat)
         } else {
             await runtime.api.messageSendAlbum(
-                account.rawValue, chat: chat, files: sent.map(Self.albumFile), caption: caption ?? ""
+                account.rawValue, chat: chat, files: sent.map(Self.albumFile), caption: caption ?? "", replyToTimestamp: replyTo
             )
         }
         for key in sentKeys { finishUpload(key, removeFile: true) }
@@ -457,7 +461,7 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
         guard let entry = uploads[key], entry.task == nil else { return }
         guard !suspendedAccounts.contains(account) else { throw XMPPError.offline }
         restartUpload(key)
-        await sendFile(try await runUpload(key), caption: entry.caption, account: account, chat: entry.pending.chat)
+        await sendFile(try await runUpload(key), caption: entry.caption, replyTo: entry.replyTo, account: account, chat: entry.pending.chat)
         finishUpload(key, removeFile: true)
     }
 
@@ -513,12 +517,15 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
     }
 
     /// Lists a new upload; false when one with its id is already listed.
-    private func register(_ picked: PickedAttachment, caption: String?, key: UploadKey, chat: String, report: (@Sendable (PendingUpload) -> Void)? = nil) -> Bool {
+    private func register(
+        _ picked: PickedAttachment, caption: String?, replyTo: Int64? = nil, key: UploadKey, chat: String, report: (@Sendable (PendingUpload) -> Void)? = nil
+    ) -> Bool {
         guard uploads[key] == nil else { return false }
         uploads[key] = Upload(
             pending: PendingUpload(id: picked.id, chat: chat, name: picked.name, fraction: 0, error: nil, finished: false),
             picked: picked,
             caption: caption,
+            replyTo: replyTo,
             createdAt: Date(),
             task: nil,
             report: report
@@ -530,10 +537,11 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
     /// Send's hold on a file: one the tray staged is taken over (listed in
     /// the chat from now, its file the service's to delete), any other
     /// listed anew; false for one Send has already.
-    private func adopt(_ picked: PickedAttachment, caption: String?, key: UploadKey, chat: String) -> Bool {
-        guard uploads[key]?.report != nil else { return register(picked, caption: caption, key: key, chat: chat) }
+    private func adopt(_ picked: PickedAttachment, caption: String?, replyTo: Int64? = nil, key: UploadKey, chat: String) -> Bool {
+        guard uploads[key]?.report != nil else { return register(picked, caption: caption, replyTo: replyTo, key: key, chat: chat) }
         uploads[key]?.report = nil
         uploads[key]?.caption = caption
+        uploads[key]?.replyTo = replyTo
         publishUpload(key)
         return true
     }
@@ -558,7 +566,7 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
         publishUpload(key)
     }
 
-    private func sendFile(_ file: Uploaded, caption: String?, account: BareJID, chat: String) async {
+    private func sendFile(_ file: Uploaded, caption: String?, replyTo: Int64? = nil, account: BareJID, chat: String) async {
         let picked = file.picked
         await runtime.api.messageSendFile(
             account.rawValue,
@@ -573,7 +581,8 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
             kind: picked.isVoiceNote ? "voice" : nil,
             durationMilliseconds: picked.voiceDurationMilliseconds ?? 0,
             hash: file.hash,
-            caption: caption ?? ""
+            caption: caption ?? "",
+            replyToTimestamp: replyTo
         )
         logger.log("[attachment]", .debug, "sent", ["account": account.rawValue, "bytes": String(picked.size), "hashed": file.hash == nil ? "0" : "1"])
     }

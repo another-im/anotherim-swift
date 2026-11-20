@@ -434,7 +434,6 @@ private extension ChatScreenInputBox {
 
     var canOpenAttachmentPicker: Bool {
         editingMessage == nil
-            && replyingToMessage == nil
             && forwarding == nil
             && !isSending
             && canAttach

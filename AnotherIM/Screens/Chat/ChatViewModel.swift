@@ -1628,8 +1628,29 @@ final class ChatViewModel: ObservableObject {
             return true
         }
         guard !editedBody.isEmpty else { return false }
-        await api.messageEdit(owner.rawValue, chat: chatJID, id: message.rowID, body: editedBody)
-        return true
+        var waited: Duration = .zero
+        while true {
+            do {
+                try await api.messageEdit(owner.rawValue, chat: chatJID, id: message.rowID, body: editedBody)
+                return true
+            } catch where Self.waitsForKeys(error) && waited < Self.keysWait {
+                try? await Task.sleep(for: .seconds(1))
+                waited += .seconds(1)
+            } catch {
+                setError(error, operation: "message.edit")
+                return false
+            }
+        }
+    }
+
+    /// how long a correction waits for the peer's keys before it is refused
+    static let keysWait: Duration = .seconds(10)
+
+    /// a correction into an encrypted chat is refused while the peer's keys are still being fetched
+    /// (on the mac the first edit after opening a chat): it goes once they are in
+    nonisolated static func waitsForKeys(_ error: any Error) -> Bool {
+        guard case TackyError.backend(let words) = error else { return false }
+        return words.localizedCaseInsensitiveContains("fetching keys")
     }
 
     /// The message's earlier forms, oldest first (`message revisions`).

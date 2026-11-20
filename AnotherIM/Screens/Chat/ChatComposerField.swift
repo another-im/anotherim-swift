@@ -88,10 +88,13 @@ enum ComposerPaste {
     static func pasted(from pasteboard: UIPasteboard) -> [Pasted] {
         let count = pasteboard.numberOfItems
         guard count > 0, let typesByItem = pasteboard.types(forItemSet: IndexSet(integersIn: 0 ..< count)) else { return [] }
+        let choices = typesByItem.map(choice(for:))
+        // finder puts each copied file's icon beside it, as an item of its own
+        let hasFiles = choices.contains(.file)
         var pasted: [Pasted] = []
-        for (index, types) in typesByItem.enumerated() {
+        for (index, choice) in choices.enumerated() {
             let item = IndexSet(integer: index)
-            switch choice(for: types) {
+            switch choice {
             case .text:
                 continue
 
@@ -103,7 +106,7 @@ enum ComposerPaste {
                 }
 
             case let .image(type, mime):
-                if let data = pasteboard.data(forPasteboardType: type, inItemSet: item)?.first, !data.isEmpty {
+                if !hasFiles, let data = pasteboard.data(forPasteboardType: type, inItemSet: item)?.first, !data.isEmpty {
                     pasted.append(.image(data, type: type, mime: mime, index: index))
                 }
             }

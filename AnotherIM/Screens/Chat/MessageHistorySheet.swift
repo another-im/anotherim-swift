@@ -8,16 +8,29 @@ struct MessageHistorySheet: View {
 
     /// `nil` while the read is out.
     @State private var revisions: [TackyTypes.MessageRevision]?
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        NavigationStack {
-            content
-                .navigationTitle(String(localized: "Chat.message.actions.history", defaultValue: "Edit history"))
-                .navigationBarTitleDisplayMode(.inline)
-        }
-        .task {
-            revisions = (try? await load()) ?? []
-        }
+        content
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .sharedTopBar(
+                leads: false,
+                centred: true,
+                onSheet: true,
+                leading: {
+                    SharedTopBarButton(image: Image(systemName: "xmark"), action: { dismiss() })
+                        .keyboardShortcut(.cancelAction)
+                        .accessibilityLabel(String(localized: "Main.info.close", defaultValue: "Close"))
+                },
+                identity: {
+                    SharedTopBarTitle(title: String(localized: "Chat.message.actions.history", defaultValue: "Edit history"), subtitle: nil, centred: true)
+                }
+            )
+            .sharedTopBarOverWindow()
+            .background(SharedStyle.Colors.Background.light.ignoresSafeArea())
+            .task {
+                revisions = (try? await load()) ?? []
+            }
     }
 
     @ViewBuilder

@@ -273,6 +273,8 @@ private struct ComposerTrayTile: View {
                 .background(SharedStyle.Colors.Elements.inactive.opacity(0.12))
                 .overlay { uploadOverlay }
                 .clipShape(RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.medium))
+                // a wide picture spills past the tile unseen and took the clicks meant for the cross before it
+                .contentShape(RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.medium))
             Button(action: onRemove) {
                 Image(systemName: "xmark")
                     .font(.system(size: 10, weight: .bold))

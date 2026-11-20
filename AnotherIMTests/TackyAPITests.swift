@@ -180,6 +180,23 @@ final class TackyAPITests: XCTestCase {
         XCTAssertEqual(album.args["reply_to_ts"].int64, 1_695_600_000_123_457)
     }
 
+    /// a correction the backend refuses is an error, not a quiet nothing (2026-11-20: on the mac an edit went at the second try)
+    func testARefusedEditIsThrown() async throws {
+        let (api, transport) = try await makeAPI()
+        transport.onSend = { [weak transport] frame in
+            guard let token = frame.token, frame.module == "message", frame.method == "edit" else { return }
+            transport?.fail(token, "The correction could not be encrypted: fetching keys for reed@example.org")
+        }
+
+        do {
+            try await api.messageEdit("ann@example.org", chat: "reed@example.org", timestamp: 1, body: "fixed")
+            XCTFail("the refusal was not thrown")
+        } catch {
+            XCTAssertTrue(ChatViewModel.waitsForKeys(error))
+        }
+        XCTAssertFalse(ChatViewModel.waitsForKeys(TackyError.backend("TACKY_MESSAGE EDIT NOT_OURS")))
+    }
+
     func testMessageHistoryLeavesTheWindowBoundsOutWhenNil() async throws {
         let (api, transport) = try await makeAPI()
         transport.answerRequests { _ in [] }

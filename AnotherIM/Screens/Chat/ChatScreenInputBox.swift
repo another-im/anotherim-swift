@@ -4,7 +4,7 @@ import UIKit
 
 /// The composer: the text field over the chat's draft (a binding into the
 /// view model, so a draft from another device can land in it), the
-/// attachment picker, the reply banner, a forward waiting for a comment
+/// attachment menu, the reply banner, a forward waiting for a comment
 /// (ChatForwardPicker.swift: Send sends the words, then the forward,
 /// with nothing typed too), the edit mode (the OMEMO padlock is the
 /// header's alone: the user, 2026-11-12, "omemo lock icon duplicated:
@@ -54,8 +54,6 @@ struct ChatScreenInputBox: View {
     @State private var editText = ""
     @State private var isSending = false
     @State private var composerGeneration: UInt64 = 0
-    @State private var showsAttachmentPicker = false
-    @State private var selectedAttachments: [PickedAttachment] = []
     @State private var showsScheduleSheet = false
     @State private var showsStickers = false
     /// The iPhone's SwiftUI field's focus, kept in step with `isFocused`.
@@ -116,19 +114,6 @@ struct ChatScreenInputBox: View {
         .onAppear(perform: connectRecorder)
         .onDisappear(perform: recorder.dismiss)
         .onReceive(callChanges) { recorder.callsChanged() }
-        .sheet(isPresented: $showsAttachmentPicker, onDismiss: commitAttachmentSelection) {
-            ChatAttachmentPicker(
-                selection: $selectedAttachments,
-                selectionLimit: attachmentLimit,
-                existingSelectionCount: tray.items.count,
-                allowsFiles: allowsFileAttachments,
-                // The field is the caption, as in anotherim-js.
-                allowsCaption: false,
-                onError: onPickerError
-            )
-            .presentationDetents([.fraction(2.0 / 3.0), .large])
-            .presentationDragIndicator(.visible)
-        }
         .onAppear(perform: autofocusIfNeeded)
         .onChange(of: editingMessage?.timestamp) { previous, current in
             composerGeneration &+= 1
@@ -183,15 +168,20 @@ private extension ChatScreenInputBox {
             } else if recorder.isRecording {
                 EmptyView()
             } else {
-                TextInputActionButton(
-                    // Telegram for macOS's paperclip in the wide window.
-                    iconName: isWideWindow ? "paperclip" : "plus",
-                    foregroundStyle: canOpenAttachmentPicker
-                        ? SharedStyle.Colors.Elements.active
-                        : SharedStyle.Colors.Elements.inactive,
-                    backgroundStyle: nil,
-                    action: openAttachmentPicker
-                )
+                ChatAttachMenu(
+                    allowsFiles: allowsFileAttachments,
+                    remaining: attachmentLimit - tray.items.count,
+                    onPick: pasteAttachments,
+                    onError: onPickerError
+                ) {
+                    TextInputActionGlyph(
+                        // Telegram for macOS's paperclip in the wide window.
+                        iconName: isWideWindow ? "paperclip" : "plus",
+                        foregroundStyle: canOpenAttachmentPicker
+                            ? SharedStyle.Colors.Elements.active
+                            : SharedStyle.Colors.Elements.inactive
+                    )
+                }
                 .disabled(!canOpenAttachmentPicker)
                 .accessibilityLabel(String(localized: "Chat.Attachments.attach", defaultValue: "Attach"))
             }
@@ -280,7 +270,7 @@ private extension ChatScreenInputBox {
         }
     }
 
-    /// A pasted picture or file goes into the tray as the picker's would;
+    /// A pasted picture or file goes into the tray as a picked one does;
     /// the field keeps the keys, for the caption.
     func pasteAttachments(_ attachments: [PickedAttachment]) {
         tray.add(attachments, allowsFiles: allowsFileAttachments, limit: attachmentLimit)
@@ -433,19 +423,6 @@ private extension ChatScreenInputBox {
             && tray.items.count < attachmentLimit
     }
 
-    func openAttachmentPicker() {
-        guard canOpenAttachmentPicker else { return }
-        selectedAttachments = []
-        showsAttachmentPicker = true
-    }
-
-    /// What the picker handed back goes into the tray, not out.
-    func commitAttachmentSelection() {
-        let selected = selectedAttachments
-        selectedAttachments = []
-        tray.add(selected, allowsFiles: allowsFileAttachments, limit: attachmentLimit)
-    }
-
     func sendMessage(silent: Bool = false, at: Int64? = nil) {
         guard canSend else { return }
         let message = trimmedText
@@ -514,6 +491,23 @@ private struct TextInputActionButton: View {
                 )
                 .materialBackground()
         }
+    }
+}
+
+/// a plain composer button's look, for a menu's label
+private struct TextInputActionGlyph: View {
+    let iconName: String
+    let foregroundStyle: Color
+
+    var body: some View {
+        Image(systemName: iconName)
+            .font(SharedStyle.Fonts.glyph)
+            .foregroundStyle(foregroundStyle)
+            .symbolRenderingMode(.monochrome)
+            .composerGlyphFrame()
+            .padding(SharedStyle.Composer.buttonPadding)
+            .contentShape(Rectangle())
+            .materialBackground()
     }
 }
 

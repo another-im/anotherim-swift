@@ -1,6 +1,6 @@
 import Foundation
 
-// Scheduled messages (urn:tacky:schedule:0, libtacky 1.1.4; HANDBOOK
+// Scheduled messages (https://ns.another.im/schedule/0, libtacky 1.1.4; HANDBOOK
 // §schedule): a message written now and sent later by the chat's scheduler,
 // the account's server or a gateway that holds it in its own network. Until
 // its time it is a row of `schedule list`, never of the history; `message
@@ -15,7 +15,7 @@ struct ScheduledMessage: Equatable, Sendable, Identifiable {
     let scheduledAt: Int64
     /// The scheduler's id for it, `""` while it has not been taken.
     let scheduleID: String
-    /// Sent quietly (urn:tacky:silent:0): the recipient gets no sound.
+    /// Sent quietly (https://ns.another.im/silent/0): the recipient gets no sound.
     let silent: Bool
 
     /// A scheduled row has no `id` (HANDBOOK Message.id): the scheduler names it by its stamp.

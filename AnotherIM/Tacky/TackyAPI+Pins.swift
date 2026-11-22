@@ -3,12 +3,10 @@ import Foundation
 // The account's own pinned messages (`chats pin_message`, `unpin_message`,
 // `pinned_messages`; HANDBOOK §chats), named by the row's own id as
 // anotherim-js names every row since libtacky 1.2 (protocol/message-key.ts).
-// TackyAPI's older wrappers take the stamp alone, which moves when a send of
-// ours is confirmed under the server's; they stay for what still calls them.
 
-/// A row of a chat as a method names it: libtacky's `Message.id`, which
-/// never changes while the row lives, else the deprecated `-timestamp` for
-/// a row the backend gave no id (anotherim-js `MsgKey`, `keyArgs`).
+/// A row of a chat: libtacky's `Message.id`, which never changes while the
+/// row lives, else its stamp for a row the backend gave no id (anotherim-js
+/// `MsgKey`). Since libtacky 1.3 a method names a row by its id alone.
 enum TackyMessageKey: Hashable, Sendable {
     case id(String)
     case timestamp(Int64)
@@ -34,7 +32,6 @@ enum TackyMessageKey: Hashable, Sendable {
         }
     }
 
-    /// `-id` or `-timestamp`, whichever names the row.
     var id: String? {
         if case .id(let value) = self { return value }
         return nil
@@ -49,13 +46,13 @@ enum TackyMessageKey: Hashable, Sendable {
 extension TackyAPI {
     /// Pin a message for this account, on every device of ours; answers the
     /// chat's pins in the order they were pinned. Nothing is told to the chat.
-    func chatPinMessage(_ acc: String, jid: String, key: TackyMessageKey) async throws -> [TackyTypes.PinnedMessage] {
-        try await backend.call(TackyWire.Chats.pinMessage(acc: acc, jid: jid, id: key.id, timestamp: key.timestamp))
+    func chatPinMessage(_ acc: String, jid: String, id: String) async throws -> [TackyTypes.PinnedMessage] {
+        try await backend.call(TackyWire.Chats.pinMessage(acc: acc, jid: jid, id: id))
     }
 
     /// Unpin a message; answers the pins left.
-    func chatUnpinMessage(_ acc: String, jid: String, key: TackyMessageKey) async throws -> [TackyTypes.PinnedMessage] {
-        try await backend.call(TackyWire.Chats.unpinMessage(acc: acc, jid: jid, id: key.id, timestamp: key.timestamp))
+    func chatUnpinMessage(_ acc: String, jid: String, id: String) async throws -> [TackyTypes.PinnedMessage] {
+        try await backend.call(TackyWire.Chats.unpinMessage(acc: acc, jid: jid, id: id))
     }
 
     /// The one stored row at `timestamp`, for a pin whose row the chat's

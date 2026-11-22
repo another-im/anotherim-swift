@@ -82,11 +82,9 @@ final class ChatPinsTests: XCTestCase {
         XCTAssertEqual(transport.last("chats", "unpin_message")?.args, ["acc": .string(account), "jid": .string(chat), "id": "r1"])
     }
 
-    func testARowWithoutAnIdIsPinnedByItsStamp() async throws {
-        let (model, transport) = try await model { _ in [] }
-        model.pin(message(7))
-        await waitUntil { transport.last("chats", "pin_message") != nil }
-        XCTAssertEqual(transport.last("chats", "pin_message")?.args, ["acc": .string(account), "jid": .string(chat), "timestamp": 7])
+    func testARowWithoutAnIdCannotBePinned() {
+        XCTAssertFalse(ChatPinsModel.canPin(message(7)))
+        XCTAssertTrue(ChatPinsModel.canPin(message(7, id: "r7")))
     }
 
     func testARefusedPinIsSaidInTheChatsToast() async throws {

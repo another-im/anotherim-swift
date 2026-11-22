@@ -265,14 +265,14 @@ final class ChatsListViewModel: ObservableObject {
         if item.entry.unread == 0, item.entry.markedUnread {
             return (try? await appEnv.api().chatlistMarkUnread(item.owner.rawValue, jid: item.entry.jid, on: false)) ?? ()
         }
-        // A message's stamp only (as web): `mark_displayed` finds no row at
-        // a bare activity stamp and would send nothing. A mark goes with the
+        // A message's row id (as web; the methods take `-id` alone since
+        // libtacky 1.3), never a bare activity stamp. A mark goes with the
         // read (libtacky takes it away on `mark_own_read`).
-        guard item.entry.unread > 0, !isBlocked(item), let timestamp = item.entry.lastMessage?.timestamp, timestamp > 0,
+        guard item.entry.unread > 0, !isBlocked(item), let id = item.entry.lastMessage?.rowID, !id.isEmpty,
               let api = try? appEnv.api() else { return }
-        await api.messageMarkOwnRead(item.owner.rawValue, chat: item.entry.jid, timestamp: timestamp)
+        await api.messageMarkOwnRead(item.owner.rawValue, chat: item.entry.jid, id: id)
         // The peer's XEP-0333 marker in a 1:1, the XEP-0490 read point in a room.
-        await api.messageMarkDisplayed(item.owner.rawValue, chat: item.entry.jid, timestamp: timestamp)
+        await api.messageMarkDisplayed(item.owner.rawValue, chat: item.entry.jid, id: id)
         ChatNotificationWithdrawal.withdraw(account: item.owner, chat: item.entry.bareJID)
     }
 
@@ -304,7 +304,7 @@ final class ChatsListViewModel: ObservableObject {
     func acceptRoomInvite(_ item: ChatListItem) async {
         guard let peer = item.peer, let api = try? appEnv.api() else { return }
         if let last = item.entry.lastMessage, last.invite != nil {
-            guard (try? await api.mucAcceptInvite(item.owner.rawValue, chat: item.entry.jid, timestamp: last.timestamp)) != nil else { return }
+            guard (try? await api.mucAcceptInvite(item.owner.rawValue, chat: item.entry.jid, id: last.rowID)) != nil else { return }
         } else {
             await api.bookmarksJoin(item.owner.rawValue, jid: peer.rawValue)
         }
@@ -314,7 +314,7 @@ final class ChatsListViewModel: ObservableObject {
     func declineRoomInvite(_ item: ChatListItem) async {
         guard let api = try? appEnv.api() else { return }
         if let last = item.entry.lastMessage, last.invite != nil {
-            try? await api.mucDeclineInvite(item.owner.rawValue, chat: item.entry.jid, timestamp: last.timestamp)
+            try? await api.mucDeclineInvite(item.owner.rawValue, chat: item.entry.jid, id: last.rowID)
         } else {
             await api.chatClose(item.owner.rawValue, jid: item.entry.jid)
         }

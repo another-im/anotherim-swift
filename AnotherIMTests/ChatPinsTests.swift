@@ -82,11 +82,15 @@ final class ChatPinsTests: XCTestCase {
         XCTAssertEqual(transport.last("chats", "unpin_message")?.args, ["acc": .string(account), "jid": .string(chat), "id": "r1"])
     }
 
-    func testARowWithoutAnIdIsPinnedByItsStamp() async throws {
+    /// libtacky 1.3 took `-timestamp` off every method: a row with no id
+    /// cannot be named, so nothing goes out and the toast says so.
+    func testARowWithoutAnIdIsNotPinned() async throws {
         let (model, transport) = try await model { _ in [] }
+        var said: [String] = []
+        model.onError = { said.append($0) }
         model.pin(message(7))
-        await waitUntil { transport.last("chats", "pin_message") != nil }
-        XCTAssertEqual(transport.last("chats", "pin_message")?.args, ["acc": .string(account), "jid": .string(chat), "timestamp": 7])
+        await eventually { said == ["The message could not be pinned"] }
+        XCTAssertNil(transport.last("chats", "pin_message"))
     }
 
     func testARefusedPinIsSaidInTheChatsToast() async throws {

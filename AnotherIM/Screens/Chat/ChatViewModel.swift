@@ -1584,6 +1584,10 @@ final class ChatViewModel: ObservableObject {
     private func markRead(upTo timestamp: Int64) {
         guard isVisible, isAppActive, !isBlocked, !holdsReading else { return }
         guard timestamp > 0, timestamp > markedRead, let api = try? appEnv.api() else { return }
+        // The methods name a row by its id since libtacky 1.3: the newest row
+        // at or under the read stamp, which the window holds (both callers
+        // take the stamp from it).
+        guard let rowID = messages.last(where: { $0.timestamp <= timestamp && !$0.rowID.isEmpty })?.rowID else { return }
         let checksStored = markedRead == 0
         markedRead = timestamp
         unreadMentions.removeAll { $0 <= timestamp }
@@ -1593,8 +1597,8 @@ final class ChatViewModel: ObservableObject {
             if checksStored, let stored = try? await api.messageOwnRead(acc, chat: chat), stored >= timestamp {
                 return
             }
-            await api.messageMarkOwnRead(acc, chat: chat, timestamp: timestamp)
-            await api.messageMarkDisplayed(acc, chat: chat, timestamp: timestamp)
+            await api.messageMarkOwnRead(acc, chat: chat, id: rowID)
+            await api.messageMarkDisplayed(acc, chat: chat, id: rowID)
         }
         guard atTail, timestamp >= newestTimestamp else { return }
         // Notifications name the chat by its bare JID (a room's without `?join`), as the list withdraws them.
@@ -1719,7 +1723,7 @@ final class ChatViewModel: ObservableObject {
         guard let api = try? appEnv.api() else { return false }
         if message.isCaptioned {
             do {
-                try await api.messageSetCaption(owner.rawValue, chat: chatJID, timestamp: message.timestamp, caption: editedBody)
+                try await api.messageSetCaption(owner.rawValue, chat: chatJID, id: message.rowID, caption: editedBody)
             } catch {
                 setError(error, operation: "message.set_caption")
                 return false
@@ -1730,7 +1734,7 @@ final class ChatViewModel: ObservableObject {
         var waited: Duration = .zero
         while true {
             do {
-                try await api.messageEdit(owner.rawValue, chat: chatJID, timestamp: message.timestamp, body: editedBody)
+                try await api.messageEdit(owner.rawValue, chat: chatJID, id: message.rowID, body: editedBody)
                 return true
             } catch where Self.waitsForKeys(error) && waited < Self.keysWait {
                 try? await Task.sleep(for: .seconds(1))
@@ -1754,7 +1758,7 @@ final class ChatViewModel: ObservableObject {
 
     /// The message's earlier forms, oldest first (`message revisions`).
     func revisions(of message: TackyMessage) async throws -> [TackyTypes.MessageRevision] {
-        try await appEnv.api().messageRevisions(owner.rawValue, chat: chatJID, timestamp: message.timestamp)
+        try await appEnv.api().messageRevisions(owner.rawValue, chat: chatJID, id: message.rowID)
     }
 
     /// Send with files in the tray: they and the words go as
@@ -1931,10 +1935,10 @@ final class ChatViewModel: ObservableObject {
         guard canReact(message), !emoji.isEmpty, let api = try? appEnv.api() else { return }
         let acc = owner.rawValue
         let chat = chatJID
-        let timestamp = message.timestamp
+        let id = message.rowID
         Task { [weak self] in
             do {
-                try await api.messageReact(acc, chat: chat, timestamp: timestamp, emoji: emoji)
+                try await api.messageReact(acc, chat: chat, id: id, emoji: emoji)
             } catch {
                 self?.reactionRefused(error)
             }
@@ -1950,7 +1954,7 @@ final class ChatViewModel: ObservableObject {
     /// A tombstone; the view confirms first.
     func retract(_ message: TackyMessage) {
         guard canRetract(message), let api = try? appEnv.api() else { return }
-        Task { await api.messageRetract(owner.rawValue, chat: chatJID, timestamp: message.timestamp) }
+        Task { await api.messageRetract(owner.rawValue, chat: chatJID, id: message.rowID) }
     }
 
     /// Gone from this device only (`message delete`): the others keep it,
@@ -1985,16 +1989,16 @@ final class ChatViewModel: ObservableObject {
     func retry(_ message: TackyMessage) {
         guard canRetry(message), let api = try? appEnv.api() else { return }
         if let first = message.attachments.first, first.url.isEmpty, !first.path.isEmpty {
-            Task { await api.messageRetryUpload(owner.rawValue, chat: chatJID, timestamp: message.timestamp) }
+            Task { await api.messageRetryUpload(owner.rawValue, chat: chatJID, id: message.rowID) }
         } else {
-            Task { await api.messageResend(owner.rawValue, chat: chatJID, timestamp: message.timestamp, plaintext: false) }
+            Task { await api.messageResend(owner.rawValue, chat: chatJID, id: message.rowID, plaintext: false) }
         }
     }
 
     /// "Send without encryption": `resend … plaintext:1` for a row OMEMO could not wrap.
     func sendUnencrypted(_ message: TackyMessage) {
         guard allowsPlaintextFallback(message), let api = try? appEnv.api() else { return }
-        Task { await api.messageResend(owner.rawValue, chat: chatJID, timestamp: message.timestamp, plaintext: true) }
+        Task { await api.messageResend(owner.rawValue, chat: chatJID, id: message.rowID, plaintext: true) }
     }
 
     /// Forward from the backend's own row; the copy arrives as a `New` in `to`.
@@ -2006,8 +2010,8 @@ final class ChatViewModel: ObservableObject {
     /// so the order holds; a `comment` goes to each ahead of its forwards,
     /// as a message of its own (anotherim-js `forwardWithComment`).
     func forward(_ messages: [TackyMessage], to targets: [String], comment: String = "") {
-        let stamps = messages.filter { !$0.retracted }.sorted { $0.timestamp < $1.timestamp }.map(\.timestamp)
-        guard !stamps.isEmpty, let api = try? appEnv.api() else { return }
+        let ids = messages.filter { !$0.retracted }.sorted { $0.timestamp < $1.timestamp }.map(\.rowID)
+        guard !ids.isEmpty, let api = try? appEnv.api() else { return }
         let acc = owner.rawValue
         let chat = chatJID
         let words = comment.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -2020,8 +2024,8 @@ final class ChatViewModel: ObservableObject {
                         self?.setError(error, operation: "message.send")
                     }
                 }
-                for timestamp in stamps {
-                    await api.messageForward(acc, chat: chat, timestamp: timestamp, to: target)
+                for id in ids {
+                    await api.messageForward(acc, chat: chat, id: id, to: target)
                 }
             }
         }
@@ -2037,8 +2041,8 @@ final class ChatViewModel: ObservableObject {
         pendingForward = nil
         let acc = owner.rawValue
         let target = chatJID
-        for timestamp in pending.timestamps {
-            await api.messageForward(acc, chat: pending.sourceChat, timestamp: timestamp, to: target)
+        for id in pending.ids {
+            await api.messageForward(acc, chat: pending.sourceChat, id: id, to: target)
         }
         return true
     }
@@ -2164,10 +2168,10 @@ final class ChatViewModel: ObservableObject {
         guard canModerate(message), let api = try? appEnv.api() else { return }
         let acc = owner.rawValue
         let chat = chatJID
-        let timestamp = message.timestamp
+        let id = message.rowID
         Task { [weak self] in
             do {
-                try await api.messageModerate(acc, chat: chat, timestamp: timestamp, reason: reason)
+                try await api.messageModerate(acc, chat: chat, id: id, reason: reason)
             } catch {
                 self?.setError(error, operation: "message.moderate")
             }
@@ -2188,7 +2192,7 @@ final class ChatViewModel: ObservableObject {
         let chat = chatJID
         Task { [weak self] in
             do {
-                try await api.mucAcceptInvite(acc, chat: chat, timestamp: message.timestamp)
+                try await api.mucAcceptInvite(acc, chat: chat, id: message.rowID)
                 await RoomService(api: api, account: acc, room: invite.room).followAfterJoin(preferredNick: nil)
             } catch {
                 self?.setError(error, operation: "muc.acceptInvite")
@@ -2202,7 +2206,7 @@ final class ChatViewModel: ObservableObject {
         let chat = chatJID
         Task { [weak self] in
             do {
-                try await api.mucDeclineInvite(acc, chat: chat, timestamp: message.timestamp)
+                try await api.mucDeclineInvite(acc, chat: chat, id: message.rowID)
             } catch {
                 self?.setError(error, operation: "muc.declineInvite")
             }
@@ -2223,7 +2227,7 @@ final class ChatViewModel: ObservableObject {
         let chat = chatJID
         Task { [weak self] in
             do {
-                try await api.groupcallJoin(acc, chat: chat, timestamp: message.timestamp, video: video)
+                try await api.groupcallJoin(acc, chat: chat, messageID: message.rowID, video: video)
             } catch {
                 self?.setError(error, operation: "groupcall.join")
             }
@@ -2237,7 +2241,7 @@ final class ChatViewModel: ObservableObject {
         let chat = chatJID
         Task { [weak self] in
             do {
-                try await api.groupcallDecline(acc, chat: chat, timestamp: message.timestamp)
+                try await api.groupcallDecline(acc, chat: chat, id: message.rowID)
             } catch {
                 self?.setError(error, operation: "groupcall.decline")
             }

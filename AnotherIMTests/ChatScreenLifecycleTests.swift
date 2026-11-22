@@ -14,7 +14,7 @@ final class ChatScreenLifecycleTests: XCTestCase {
 
     private func row(_ timestamp: Int64, outgoing: Bool = false) -> JSONValue {
         [
-            "timestamp": .number(Double(timestamp)), "is_outgoing": .bool(outgoing), "jid": "ann@example.org",
+            "timestamp": .number(Double(timestamp)), "is_outgoing": .bool(outgoing), "jid": "ann@example.org", "id": .string("m\(timestamp)"),
             "from_jid": outgoing ? "me@example.org" : "ann@example.org",
             "server_status": "sent", "content": ["type": "text", "body": "hi"]
         ]

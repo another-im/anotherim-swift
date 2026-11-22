@@ -672,6 +672,9 @@ final class ChatViewModel: ObservableObject {
         guard let api = try? appEnv.api() else { return }
         // Re-fires `conn State`, so a window opened after the account came up learns it is online.
         Task { await api.connPull(owner.rawValue, event: "State") }
+        let acc = owner.rawValue
+        let chat = chatJID
+        Task { await api.messagePullTail(acc, chat: chat) }
         issue(.initial)
         askReadPoint()
         seekMentions()
@@ -907,7 +910,7 @@ final class ChatViewModel: ObservableObject {
         case .old where added == 0:
             olderExhausted = true
 
-        case .new where tailTimestamp > 0 && newestTimestamp == tailTimestamp:
+        case .new where page.count < ChatViewModel.pageSize || (tailTimestamp > 0 && newestTimestamp >= tailTimestamp):
             atTail = true
 
         default:
@@ -2611,6 +2614,9 @@ final class ChatViewModel: ObservableObject {
             if !atTail, !messages.isEmpty, newestTimestamp == timestamp {
                 atTail = true
                 markReadIfReading()
+            } else if !atTail, isAtBottom, timestamp > newestTimestamp {
+                // a reader at the end of a window off the tail gets what came
+                loadNewer()
             }
 
         case .messageChatState(let jid, let state, _):

@@ -685,7 +685,7 @@ final class ChatViewModel: ObservableObject {
 
     /// Page forward from the newest row; nothing to do while at the tail.
     func loadNewer() {
-        guard !messages.isEmpty, !failed.contains(.new), !atTail else { return }
+        guard !messages.isEmpty, !atTail else { return }
         issue(.new)
     }
 

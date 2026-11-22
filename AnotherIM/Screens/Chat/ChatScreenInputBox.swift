@@ -292,7 +292,7 @@ private extension ChatScreenInputBox {
         .accessibilityLabel(editingMessage != nil ? String(localized: .globalSave) : String(localized: "Chat.input.send", defaultValue: "Send"))
         .contextMenu {
             // A long press: the same words, with no sound at the other end
-            // (urn:tacky:silent:0). Not with files queued: a file goes with
+            // (https://ns.another.im/silent/0). Not with files queued: a file goes with
             // a sound and now (AttachmentService).
             if editingMessage == nil, canSend, tray.isEmpty {
                 Button(

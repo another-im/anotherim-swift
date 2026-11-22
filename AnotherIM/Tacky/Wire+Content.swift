@@ -10,7 +10,7 @@ import ImageIO
 
 /// A shared place (XEP-0080 in the message, or a body that is only a geo:
 /// URI; libtacky's content `location`), and since libtacky 1.1.5 a venue's
-/// name, address and page, and a live location (urn:tacky:live-location:0).
+/// name, address and page, and a live location (https://ns.another.im/live-location/0).
 struct TackyLocation: Equatable, Sendable {
     /// WGS84 degrees; `nil` when the row does not carry a readable pair.
     let latitude: Double?
@@ -77,7 +77,7 @@ struct TackyLocation: Equatable, Sendable {
     }
 }
 
-/// A shared contact (urn:tacky:contact:0; libtacky's content `contact`):
+/// A shared contact (https://ns.another.im/contact/0; libtacky's content `contact`):
 /// what the sender's card names. The name is only the sender's word.
 struct TackyContactCard: Equatable, Sendable {
     /// The contact's bare JID, `""` when the card names only phones.

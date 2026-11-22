@@ -660,7 +660,7 @@ extension TackyAPI {
     /// words. `replyTo` makes it a XEP-0461 reply, the body stays unquoted.
     /// `mentions`: XEP-0372 references into `body`, code-point offsets (`RoomMentions`); left out when empty.
     @discardableResult
-    /// `silent`: the recipient's client announces it with no sound (urn:tacky:silent:0, libtacky 1.1.4).
+    /// `silent`: the recipient's client announces it with no sound (https://ns.another.im/silent/0, libtacky 1.1.4).
     func messageSend(_ acc: String, chat: String, body: String, replyToTimestamp: Int64? = nil, mentions: [TackyTypes.Mention] = [], silent: Bool = false) async throws -> Int64 {
         try await backend.call(TackyWire.Message.send(acc: acc, body: body, chat: chat, mentions: mentions.isEmpty ? nil : mentions, replyToTs: replyToTimestamp, silent: silent ? true : nil))
     }

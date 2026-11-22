@@ -7,7 +7,7 @@ import SwiftUI
 /// About the place. No map is drawn: a tile fetched for the card would
 /// tell its server which place was shared.
 ///
-/// A live location (urn:tacky:live-location:0) says until when it runs and
+/// A live location (https://ns.another.im/live-location/0) says until when it runs and
 /// when it last moved, and "Live location ended" once it stopped or ran
 /// out: a timeline redraws the line at the end, since no stop comes when
 /// the sender's phone died. The line is one line whatever it says, so the

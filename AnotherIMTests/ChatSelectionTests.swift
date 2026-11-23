@@ -214,7 +214,7 @@ final class ChatSelectionTests: XCTestCase {
         let (model, transport) = try await viewModel()
         model.forward([row(2, id: "b"), row(1, id: "a")], to: ["x@example.org", "y@example.org"])
         await waitUntil { transport.calls("message", "forward").count == 4 }
-        let sent = transport.calls("message", "forward").map { "\($0.args["to"].stringValue) \($0.args["timestamp"].int64Value)" }
-        XCTAssertEqual(sent, ["x@example.org 1", "x@example.org 2", "y@example.org 1", "y@example.org 2"])
+        let sent = transport.calls("message", "forward").map { "\($0.args["to"].stringValue) \($0.args["id"].stringValue)" }
+        XCTAssertEqual(sent, ["x@example.org a", "x@example.org b", "y@example.org a", "y@example.org b"])
     }
 }

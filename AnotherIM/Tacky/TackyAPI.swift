@@ -581,17 +581,6 @@ extension TackyAPI {
         await backend.tell(TackyWire.Chatlist.unpin(acc: acc, jid: jid))
     }
 
-    /// Pin a message for this account, synced to our other devices; answers the chat's pins.
-    @discardableResult
-    func chatPinMessage(_ acc: String, jid: String, timestamp: Int64) async throws -> [TackyTypes.PinnedMessage] {
-        try await backend.call(TackyWire.Chats.pinMessage(acc: acc, jid: jid, timestamp: timestamp))
-    }
-
-    @discardableResult
-    func chatUnpinMessage(_ acc: String, jid: String, timestamp: Int64) async throws -> [TackyTypes.PinnedMessage] {
-        try await backend.call(TackyWire.Chats.unpinMessage(acc: acc, jid: jid, timestamp: timestamp))
-    }
-
     /// A chat's pinned messages, in pinning order; `timestamp` 0 for one not stored here.
     func chatPinnedMessages(_ acc: String, jid: String) async throws -> [TackyTypes.PinnedMessage] {
         try await backend.call(TackyWire.Chats.pinnedMessages(acc: acc, jid: jid))
@@ -660,8 +649,8 @@ extension TackyAPI {
         await backend.notify(TackyWire.Message.cancel(acc: acc, tag: tag))
     }
 
-    func messageRawXML(_ acc: String, chat: String, timestamp: Int64) async throws -> String {
-        try await backend.request(TackyWire.Message.rawXml(acc: acc, chat: chat, timestamp: timestamp)).stringValue
+    func messageRawXML(_ acc: String, chat: String, id: String) async throws -> String {
+        try await backend.request(TackyWire.Message.rawXml(acc: acc, chat: chat, id: id)).stringValue
     }
 
     /// A request: it answers the stored row's timestamp, the key its
@@ -671,51 +660,51 @@ extension TackyAPI {
     /// words. `replyTo` makes it a XEP-0461 reply, the body stays unquoted.
     /// `mentions`: XEP-0372 references into `body`, code-point offsets (`RoomMentions`); left out when empty.
     @discardableResult
-    /// `silent`: the recipient's client announces it with no sound (urn:tacky:silent:0, libtacky 1.1.4).
+    /// `silent`: the recipient's client announces it with no sound (https://ns.another.im/silent/0, libtacky 1.1.4).
     func messageSend(_ acc: String, chat: String, body: String, replyToTimestamp: Int64? = nil, mentions: [TackyTypes.Mention] = [], silent: Bool = false) async throws -> Int64 {
         try await backend.call(TackyWire.Message.send(acc: acc, body: body, chat: chat, mentions: mentions.isEmpty ? nil : mentions, replyToTs: replyToTimestamp, silent: silent ? true : nil))
     }
 
     /// a request: since 1.2.9 a correction that cannot go is an error, thrown in the backend's words
-    func messageEdit(_ acc: String, chat: String, timestamp: Int64, body: String) async throws {
-        _ = try await backend.call(TackyWire.Message.edit(acc: acc, body: body, chat: chat, timestamp: timestamp))
+    func messageEdit(_ acc: String, chat: String, id: String, body: String) async throws {
+        _ = try await backend.call(TackyWire.Message.edit(acc: acc, body: body, chat: chat, id: id))
     }
 
     /// Set, change or remove (`""`) the caption of one of our media rows
     /// (libtacky 1.1.5); the row comes again as `message Edited`. A request,
     /// so a refusal is thrown in the backend's words.
-    func messageSetCaption(_ acc: String, chat: String, timestamp: Int64, caption: String) async throws {
-        _ = try await backend.request(TackyWire.Message.setCaption(acc: acc, caption: caption, chat: chat, timestamp: timestamp))
+    func messageSetCaption(_ acc: String, chat: String, id: String, caption: String) async throws {
+        _ = try await backend.request(TackyWire.Message.setCaption(acc: acc, caption: caption, chat: chat, id: id))
     }
 
     /// The earlier forms of a message, oldest first (`Message.has_history`).
-    func messageRevisions(_ acc: String, chat: String, timestamp: Int64) async throws -> [TackyTypes.MessageRevision] {
-        try await backend.call(TackyWire.Message.revisions(acc: acc, chat: chat, timestamp: timestamp))
+    func messageRevisions(_ acc: String, chat: String, id: String) async throws -> [TackyTypes.MessageRevision] {
+        try await backend.call(TackyWire.Message.revisions(acc: acc, chat: chat, id: id))
     }
 
-    func messageRetract(_ acc: String, chat: String, timestamp: Int64) async {
-        await backend.tell(TackyWire.Message.retract(acc: acc, chat: chat, timestamp: timestamp))
+    func messageRetract(_ acc: String, chat: String, id: String) async {
+        await backend.tell(TackyWire.Message.retract(acc: acc, chat: chat, id: id))
     }
 
     /// Toggle one emoji on a row; the outcome is `message Reactions`. A
     /// request, not a notify: the backend refuses anything that is not one
     /// emoji (XEP-0444: text, two emoji) and a secret chat's reaction, and
     /// the refusal is its reply, thrown here in its words.
-    func messageReact(_ acc: String, chat: String, timestamp: Int64, emoji: String) async throws {
-        _ = try await backend.request(TackyWire.Message.react(acc: acc, chat: chat, emoji: emoji, timestamp: timestamp))
+    func messageReact(_ acc: String, chat: String, id: String, emoji: String) async throws {
+        _ = try await backend.request(TackyWire.Message.react(acc: acc, chat: chat, emoji: emoji, id: id))
     }
 
-    func messageReactClear(_ acc: String, chat: String, timestamp: Int64) async {
-        await backend.tell(TackyWire.Message.clearReactions(acc: acc, chat: chat, timestamp: timestamp))
+    func messageReactClear(_ acc: String, chat: String, id: String) async {
+        await backend.tell(TackyWire.Message.clearReactions(acc: acc, chat: chat, id: id))
     }
 
     /// Send a failed row again; `plaintext` drops OMEMO for this one send.
-    func messageResend(_ acc: String, chat: String, timestamp: Int64, plaintext: Bool = false) async {
-        await backend.notify(TackyWire.Message.resend(acc: acc, chat: chat, plaintext: plaintext, timestamp: timestamp))
+    func messageResend(_ acc: String, chat: String, id: String, plaintext: Bool = false) async {
+        await backend.notify(TackyWire.Message.resend(acc: acc, chat: chat, id: id, plaintext: plaintext))
     }
 
-    func messageRetryUpload(_ acc: String, chat: String, timestamp: Int64) async {
-        await backend.tell(TackyWire.Message.retryUpload(acc: acc, chat: chat, timestamp: timestamp))
+    func messageRetryUpload(_ acc: String, chat: String, id: String) async {
+        await backend.tell(TackyWire.Message.retryUpload(acc: acc, chat: chat, id: id))
     }
 
     /// Every row of ours whose file is still only on this device --
@@ -740,12 +729,12 @@ extension TackyAPI {
     }
 
     /// Forward from the backend's own row; the copy arrives as a `New` in `to`.
-    func messageForward(_ acc: String, chat: String, timestamp: Int64, to: String) async {
-        await backend.tell(TackyWire.Message.forward(acc: acc, chat: chat, to: to, timestamp: timestamp))
+    func messageForward(_ acc: String, chat: String, id: String, to: String) async {
+        await backend.tell(TackyWire.Message.forward(acc: acc, chat: chat, to: to, id: id))
     }
 
-    func messageMarkOwnRead(_ acc: String, chat: String, timestamp: Int64) async {
-        await backend.tell(TackyWire.Message.markOwnRead(acc: acc, chat: chat, timestamp: timestamp))
+    func messageMarkOwnRead(_ acc: String, chat: String, id: String) async {
+        await backend.tell(TackyWire.Message.markOwnRead(acc: acc, chat: chat, id: id))
     }
 
     /// Our read watermark in a chat (`message own_read`); 0 when none is kept.
@@ -768,8 +757,8 @@ extension TackyAPI {
 
     /// The XEP-0333 `displayed` marker to the peer in a 1:1 (and the XEP-0490
     /// read point for our other devices); in a room only the XEP-0490 read point.
-    func messageMarkDisplayed(_ acc: String, chat: String, timestamp: Int64) async {
-        await backend.tell(TackyWire.Message.markDisplayed(acc: acc, chat: chat, timestamp: timestamp))
+    func messageMarkDisplayed(_ acc: String, chat: String, id: String) async {
+        await backend.tell(TackyWire.Message.markDisplayed(acc: acc, chat: chat, id: id))
     }
 
     /// XEP-0085: `active`, `composing`, `paused`, `inactive`, `gone`.
@@ -837,11 +826,11 @@ extension TackyAPI {
         try await backend.call(TackyWire.Message.threads(acc: acc, chat: chat))
     }
 
-    /// The thread the message at `timestamp` opens (THREADS.md §2): its id and
+    /// The thread the message `id` opens (THREADS.md §2): its id and
     /// the thread the message is itself in; `thread` is "" for a message that
     /// has no id yet and so cannot anchor one.
-    func messageThreadID(_ acc: String, chat: String, timestamp: Int64) async throws -> TackyTypes.MessageThreadAnchor {
-        try await backend.call(TackyWire.Message.threadId(acc: acc, chat: chat, timestamp: timestamp))
+    func messageThreadID(_ acc: String, chat: String, id: String) async throws -> TackyTypes.MessageThreadAnchor {
+        try await backend.call(TackyWire.Message.threadId(acc: acc, chat: chat, id: id))
     }
 
     /// Whether a file for this chat would go straight to the contact's device
@@ -854,8 +843,8 @@ extension TackyAPI {
 
     /// The url of a file this client uploaded for a row the backend already
     /// has: the answer to `message UploadNeeded`.
-    func messageUploaded(_ acc: String, chat: String, timestamp: Int64, url: String) async {
-        await backend.tell(TackyWire.Message.uploaded(acc: acc, chat: chat, url: url, timestamp: timestamp))
+    func messageUploaded(_ acc: String, chat: String, id: String, url: String) async {
+        await backend.tell(TackyWire.Message.uploaded(acc: acc, chat: chat, url: url, id: id))
     }
 
     /// Whether a chat's archive can search text, so a "Server" leg is worth
@@ -935,8 +924,8 @@ extension TackyAPI {
     }
 
     /// Take one ended call off the history (the row stays in its chat).
-    func callsHide(_ acc: String, chat: String, timestamp: Int64) async throws {
-        _ = try await backend.request(TackyWire.Calls.hide(acc: acc, chat: chat, timestamp: timestamp))
+    func callsHide(_ acc: String, chat: String, id: String) async throws {
+        _ = try await backend.request(TackyWire.Calls.hide(acc: acc, chat: chat, id: id))
     }
 }
 

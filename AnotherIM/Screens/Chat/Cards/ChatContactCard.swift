@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A shared contact (urn:tacky:contact:0, libtacky's content `contact`), as
+/// A shared contact (https://ns.another.im/contact/0, libtacky's content `contact`), as
 /// anotherim-js `views/rows/contact-card.ts` draws it: the picture when the
 /// card names a JID, the name the sender gave it, the JID and the phones
 /// (a tap copies one). Message opens the chat with the JID; Add contact

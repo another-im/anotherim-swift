@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 @testable import AnotherIM
 
-/// Scheduled messages (urn:tacky:schedule:0; web `state/schedule.ts`,
+/// Scheduled messages (https://ns.another.im/schedule/0; web `state/schedule.ts`,
 /// `views/schedule-sheet.ts`): the sheet's presets and checks, the reasons
 /// "Schedule message…" is greyed, the refusals in words, the `schedule`
 /// frames, and the per-chat list kept by `schedule <Changed>`.

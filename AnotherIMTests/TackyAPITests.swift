@@ -189,7 +189,7 @@ final class TackyAPITests: XCTestCase {
         }
 
         do {
-            try await api.messageEdit("ann@example.org", chat: "reed@example.org", timestamp: 1, body: "fixed")
+            try await api.messageEdit("ann@example.org", chat: "reed@example.org", id: "r1", body: "fixed")
             XCTFail("the refusal was not thrown")
         } catch {
             XCTAssertTrue(ChatViewModel.waitsForKeys(error))
@@ -212,12 +212,12 @@ final class TackyAPITests: XCTestCase {
     func testMessageReactIsARequestAndThrowsTheRefusal() async throws {
         let (api, transport) = try await makeAPI()
         transport.answerRequests { _ in "" }
-        try await api.messageReact("ann@example.org", chat: "reed@example.org", timestamp: 1_695_600_000_123_456, emoji: "👍")
+        try await api.messageReact("ann@example.org", chat: "reed@example.org", id: "r1", emoji: "👍")
         let frame = try XCTUnwrap(transport.last("message", "react"))
         XCTAssertNotNil(frame.token)
         XCTAssertEqual(
             frame.args,
-            ["acc": "ann@example.org", "chat": "reed@example.org", "timestamp": 1_695_600_000_123_456, "emoji": "👍"]
+            ["acc": "ann@example.org", "chat": "reed@example.org", "id": "r1", "emoji": "👍"]
         )
 
         // Text, or two emoji, is refused by the backend and nothing is sent.
@@ -226,7 +226,7 @@ final class TackyAPITests: XCTestCase {
             transport?.fail(token, "a reaction is one emoji")
         }
         do {
-            try await api.messageReact("ann@example.org", chat: "reed@example.org", timestamp: 1, emoji: "+1")
+            try await api.messageReact("ann@example.org", chat: "reed@example.org", id: "r1", emoji: "+1")
             XCTFail("the refusal should have thrown")
         } catch {
             XCTAssertEqual(error as? TackyError, .backend("a reaction is one emoji"))

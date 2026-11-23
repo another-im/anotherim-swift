@@ -4,7 +4,7 @@ import XCTest
 
 /// MLS channels over libtacky 1.3.0-beta7 (TACKY-MIGRATION.md §11,
 /// MLS-API.md): `mls <ChannelStatus>` folded into the app's events, the
-/// chat row's `muc2_mls` and `requires`, the frames the `channel_*` calls
+/// chat row's `mux_mls` and `requires`, the frames the `channel_*` calls
 /// and a channel with requirements send, the rules (gate, refusal words,
 /// devices by person) and the store's handling of the event. Written blind,
 /// 2026-11-23.
@@ -46,13 +46,13 @@ final class MlsChannelTests: XCTestCase {
     }
 
     func testTheChatRowSaysMls() {
-        let row = ChatEntry(.object(["jid": .string(channel + "?join"), "groupchat": true, "muc2_room": "proj@muc2.example",
-            "muc2_kind": "text", "muc2_mls": true, "requires": [.string(MlsChannelRules.namespace)]]))
+        let row = ChatEntry(.object(["jid": .string(channel + "?join"), "groupchat": true, "mux_room": "proj@muc2.example",
+            "mux_kind": "text", "mux_mls": true, "requires": [.string(MlsChannelRules.namespace)]]))
         XCTAssertTrue(row.isMlsChannel)
         XCTAssertEqual(row.requires, [MlsChannelRules.namespace])
         let byRequirement = ChatEntry(.object(["jid": "x@muc2.example?join", "requires": [.string(MlsChannelRules.namespace)]]))
         XCTAssertTrue(byRequirement.isMlsChannel)
-        XCTAssertFalse(ChatEntry(.object(["jid": "plain@muc2.example?join", "muc2_room": "proj@muc2.example"])).isMlsChannel)
+        XCTAssertFalse(ChatEntry(.object(["jid": "plain@muc2.example?join", "mux_room": "proj@muc2.example"])).isMlsChannel)
     }
 
     // MARK: - Rules
@@ -107,7 +107,7 @@ final class MlsChannelTests: XCTestCase {
                          "vouched": true, "leaf": 0]]
             case "mls channel_invite": return ["token": "TOK", "uri": "xmpp:proj@muc2.example?join;password=TOK"]
             case "mls voice_keys": return ["jid": "voice.proj@muc2.example", "state": "partial", "index": 0, "missing": ["occ-bob"]]
-            case "muc2 create_channel": return ["room": "proj@muc2.example", "channels": [["jid": .string(channel), "kind": "text"]]]
+            case "mux create_channel": return ["room": "proj@muc2.example", "channels": [["jid": .string(channel), "kind": "text"]]]
             default: return ""
             }
         }
@@ -133,7 +133,7 @@ final class MlsChannelTests: XCTestCase {
         XCTAssertEqual(keys.missing, ["occ-bob"])
         _ = try await api.muc2CreateChannel(account, room: "proj@muc2.example", slug: "secret", name: "secret", kind: "text",
                                            requires: [MlsChannelRules.namespace])
-        XCTAssertEqual(transport.last("muc2", "create_channel")?.args["requires"], [.string(MlsChannelRules.namespace)])
+        XCTAssertEqual(transport.last("mux", "create_channel")?.args["requires"], [.string(MlsChannelRules.namespace)])
     }
 
     // MARK: - The store

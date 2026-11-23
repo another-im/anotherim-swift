@@ -57,7 +57,7 @@ extension TackyAPI {
 
     /// Invite someone into an MLS channel: the only way in (nobody is added
     /// by others); they accept the invitation row with `muc accept_invite`.
-    func mlsChannelInvite(_ acc: String, channel: String, to: String, reason: String? = nil) async throws -> TackyTypes.Muc2Invite {
+    func mlsChannelInvite(_ acc: String, channel: String, to: String, reason: String? = nil) async throws -> TackyTypes.MuxInvite {
         try await backend.call(TackyWire.Mls.channelInvite(
             acc: acc, jid: channel, to: to, reason: reason.flatMap { $0.isEmpty ? nil : $0 }
         ))
@@ -72,8 +72,8 @@ extension TackyAPI {
     func muc2CreateChannel(
         _ acc: String, room: String, slug: String, name: String, kind: String, category: String? = nil,
         requires: [String]
-    ) async throws -> TackyTypes.Muc2Created {
-        try await backend.call(TackyWire.Muc2.createChannel(
+    ) async throws -> TackyTypes.MuxCreated {
+        try await backend.call(TackyWire.Mux.createChannel(
             acc: acc, room: room, slug: slug, category: category.flatMap { $0.isEmpty ? nil : $0 },
             kind: kind, name: name, requires: requires.isEmpty ? nil : requires
         ))

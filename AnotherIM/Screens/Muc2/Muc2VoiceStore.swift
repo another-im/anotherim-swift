@@ -46,7 +46,7 @@ final class Muc2VoiceStore: ObservableObject {
     @Published private(set) var ownCall: OwnCall?
 
     private let runtime: XMPPRuntime?
-    private var infos: [Key: TackyTypes.Muc2VoiceInfo] = [:]
+    private var infos: [Key: TackyTypes.MuxVoiceInfo] = [:]
     private var asking: Set<Key> = []
     private var failed: [Key: Date] = [:]
     private var occupants: [Key: [Muc2VoiceOccupant]] = [:]
@@ -73,7 +73,7 @@ final class Muc2VoiceStore: ObservableObject {
     // MARK: - Reading
 
     /// The channel's #info form, asked once (again a minute after a failure); nil until it came.
-    func info(_ owner: BareJID, _ jid: String) -> TackyTypes.Muc2VoiceInfo? {
+    func info(_ owner: BareJID, _ jid: String) -> TackyTypes.MuxVoiceInfo? {
         startEventsIfNeeded()
         let key = Key(owner, jid)
         if let found = infos[key] { return found }
@@ -85,7 +85,7 @@ final class Muc2VoiceStore: ObservableObject {
 
     /// Read the #info form now, a failed one too (what a press asks before it joins).
     @discardableResult
-    func resolve(_ owner: BareJID, _ jid: String) async -> TackyTypes.Muc2VoiceInfo? {
+    func resolve(_ owner: BareJID, _ jid: String) async -> TackyTypes.MuxVoiceInfo? {
         guard let api else { return nil }
         let key = Key(owner, jid)
         asking.insert(key)
@@ -252,7 +252,7 @@ final class Muc2VoiceStore: ObservableObject {
     func handle(_ event: XMPPEvent) {
         guard let owner = event.account else { return }
         switch event.kind {
-        case .groupCall(.state(let state)) where state.kind == "muc2voice":
+        case .groupCall(.state(let state)) where state.kind == "muxvoice":
             apply(state, owner: owner)
 
         case .groupCall(.streamWatch(let watch)):
@@ -264,7 +264,7 @@ final class Muc2VoiceStore: ObservableObject {
             changed()
 
         case .groupCall(.warning):
-            guard let warning = event.raw.decode(TackyTypes.GroupcallWarningEvent.self), warning.kind == "muc2voice" else { return }
+            guard let warning = event.raw.decode(TackyTypes.GroupcallWarningEvent.self), warning.kind == "muxvoice" else { return }
             let words = Muc2Rules.voiceWarning(code: warning.code ?? "") ?? warning.reason
             if !words.isEmpty { notice = words }
 

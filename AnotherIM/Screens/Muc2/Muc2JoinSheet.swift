@@ -25,7 +25,7 @@ struct Muc2JoinSheet: View {
     @State private var error: String?
     // Join by link
     @State private var link = ""
-    @State private var preview: TackyTypes.Muc2Preview?
+    @State private var preview: TackyTypes.MuxPreview?
     @State private var knocked = false
     // Create
     @State private var service = ""

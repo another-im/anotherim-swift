@@ -222,14 +222,14 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
     /// The policy as one word (chatlist.tcl): `all` (not muted), `mentions`
     /// (muted, a mention still alerts: a room's default) or `none`.
     let notify: String
-    /// A MUC2 channel's room (libtacky 1.3, `muc2_room`): the room its
+    /// A MUC2 channel's room (libtacky 1.3, `mux_room`): the room its
     /// channels group under in the list, the lobby's being its own JID; ""
     /// for every other row.
     let muc2Room: String
     /// Beside `muc2Room`: `text`, `voice` or `feed`.
     let muc2Kind: String
     /// Beside `muc2Room` (libtacky 1.3.0-beta7): an MLS text channel
-    /// (`muc2_mls`), whose chat libtacky's mls fills: no XEP-0045 join.
+    /// (`mux_mls`), whose chat libtacky's mls fills: no XEP-0045 join.
     let muc2Mls: Bool
     /// What a client needs to use the channel (`requires`, feature vars).
     let requires: [String]
@@ -273,9 +273,9 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
         invited = value["invited"].boolValue
         closed = value["closed"].boolValue
         notify = value["notify"].stringValue
-        muc2Room = value["muc2_room"].stringValue
-        muc2Kind = value["muc2_kind"].stringValue
-        muc2Mls = value["muc2_mls"].boolValue
+        muc2Room = value["mux_room"].stringValue
+        muc2Kind = value["mux_kind"].stringValue
+        muc2Mls = value["mux_mls"].boolValue
         requires = value["requires"].arrayValue.map(\.stringValue)
         raw = value
     }

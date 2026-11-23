@@ -10,8 +10,8 @@ import Foundation
 // Written blind on 2026-11-23 (TACKY-MIGRATION.md §10).
 
 enum Muc2Rules {
-    static let namespace = "https://ns.another.im/muc2/0"
-    static let voiceNamespace = "https://ns.another.im/muc2/voice/0"
+    static let namespace = "https://ns.another.im/mux/0"
+    static let voiceNamespace = "https://ns.another.im/mux/voice/0"
     static let joinModels = ["open", "knock", "invite", "closed"]
     static let templates = ["private-group", "team", "community"]
     /// The longest slug a service takes when its policy does not say (muc2-0 §5.1).
@@ -21,7 +21,7 @@ enum Muc2Rules {
 
     /// A room's channels in its list's order: by their category's first
     /// place, then position, then name (`channelOrder`).
-    static func channelOrder(_ channels: [TackyTypes.Muc2Channel]) -> [TackyTypes.Muc2Channel] {
+    static func channelOrder(_ channels: [TackyTypes.MuxChannel]) -> [TackyTypes.MuxChannel] {
         var categoryAt: [String: Int] = [:]
         for channel in channels.sorted(by: { ($0.position ?? 0) < ($1.position ?? 0) }) {
             let key = channel.category ?? ""
@@ -41,8 +41,8 @@ enum Muc2Rules {
 
     /// The channels under their headings, in order: one section per
     /// category, the unnamed one ("") first where it comes first.
-    static func sections(_ channels: [TackyTypes.Muc2Channel]) -> [(category: String, channels: [TackyTypes.Muc2Channel])] {
-        var out: [(category: String, channels: [TackyTypes.Muc2Channel])] = []
+    static func sections(_ channels: [TackyTypes.MuxChannel]) -> [(category: String, channels: [TackyTypes.MuxChannel])] {
+        var out: [(category: String, channels: [TackyTypes.MuxChannel])] = []
         for channel in channelOrder(channels) {
             let category = channel.category ?? ""
             if let last = out.indices.last, out[last].category == category {
@@ -56,7 +56,7 @@ enum Muc2Rules {
 
     /// A channel's own name under its room: the room's list's, else the
     /// row's with the room's "Room · " taken off (`channelName`).
-    static func channelName(rowName: String, jid: String, roomName: String, channel: TackyTypes.Muc2Channel? = nil) -> String {
+    static func channelName(rowName: String, jid: String, roomName: String, channel: TackyTypes.MuxChannel? = nil) -> String {
         if let name = channel?.name, !name.isEmpty { return name }
         let lead = "\(roomName) · "
         if !roomName.isEmpty, rowName.hasPrefix(lead) { return String(rowName.dropFirst(lead.count)) }
@@ -184,7 +184,7 @@ extension Muc2Rules {
         var muted: @MainActor (ChatListItem) -> Bool = { _ in false }
         var total: @MainActor (String) -> Int? = { _ in nil }
         /// The room's channels when read and we are a member, for the ghosts.
-        var channels: @MainActor (String) -> [TackyTypes.Muc2Channel]? = { _ in nil }
+        var channels: @MainActor (String) -> [TackyTypes.MuxChannel]? = { _ in nil }
     }
 
     /// A line of a room's group with where it goes.

@@ -54,7 +54,7 @@ struct RoomListItem: Equatable, Sendable, Identifiable {
 extension TackyAPI {
     /// Enter a room; answers once the room took us in, with the nick it gave us.
     func mucJoin(_ acc: String, jid: String, nick: String, password: String? = nil, history: TackyTypes.MucHistory? = nil) async throws -> TackyTypes.MucJoined {
-        try await backend.call(TackyWire.Muc.join(acc: acc, jid: jid, nick: nick, history: history, password: password.flatMap { $0.isEmpty ? nil : $0 }))
+        try await backend.call(TackyWire.Muc.join(acc: acc, jid: jid, history: history, nick: nick, password: password.flatMap { $0.isEmpty ? nil : $0 }))
     }
 
     func mucLeave(_ acc: String, jid: String) async {

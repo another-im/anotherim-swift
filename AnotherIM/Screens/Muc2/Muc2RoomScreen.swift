@@ -27,7 +27,7 @@ struct Muc2RoomScreen: View {
     @State private var showsNewChannel = false
     @State private var showsLeave = false
     @State private var showsDestroy = false
-    @State private var invite: TackyTypes.Muc2Invite?
+    @State private var invite: TackyTypes.MuxInvite?
     @State private var watched: Set<String> = []
 
     init(env: AppEnvironment, owner: BareJID, room: String) {
@@ -37,7 +37,7 @@ struct Muc2RoomScreen: View {
         self.room = RoomAddress.room(room)
     }
 
-    private var info: TackyTypes.Muc2Room? { store.room(owner, room) }
+    private var info: TackyTypes.MuxRoom? { store.room(owner, room) }
     private var isMember: Bool { store.isMember(owner, room) }
     private var name: String { store.roomName(owner, room) }
 
@@ -189,7 +189,7 @@ private extension Muc2RoomScreen {
         }
     }
 
-    @ViewBuilder func channelRow(_ channel: TackyTypes.Muc2Channel) -> some View {
+    @ViewBuilder func channelRow(_ channel: TackyTypes.MuxChannel) -> some View {
         let jid = RoomAddress.room(channel.jid)
         let title = (channel.name ?? "").isEmpty ? String(jid.split(separator: "@").first ?? "") : channel.name ?? ""
         switch channel.kind {
@@ -389,7 +389,7 @@ struct Muc2InviteLink: Identifiable {
 
     var id: String { link }
 
-    init(_ invite: TackyTypes.Muc2Invite) {
+    init(_ invite: TackyTypes.MuxInvite) {
         uri = invite.uri ?? ""
         link = (invite.landingUrl ?? "").isEmpty ? uri : invite.landingUrl ?? ""
         expire = invite.expire ?? 0

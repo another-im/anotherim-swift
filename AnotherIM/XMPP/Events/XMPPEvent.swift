@@ -383,7 +383,7 @@ struct XMPPEvent: Equatable, Sendable {
         case ("groupcall", _):
             return GroupCallEvent.from(event).map(XMPPEventKind.groupCall) ?? .other
 
-        case ("muc2", _), ("muc2voice", _):
+        case ("mux", _), ("muxvoice", _):
             return Muc2Event.from(event).map(XMPPEventKind.muc2) ?? .other
 
         case ("mls", "ChannelStatus"):

@@ -15,19 +15,19 @@ final class Muc2Store: ObservableObject {
     /// What a join came to: in, filed for a moderator (a knock room), or
     /// refused with the room's words.
     enum JoinResult: Equatable {
-        case joined(TackyTypes.Muc2Joined)
+        case joined(TackyTypes.MuxJoined)
         case knocked
         case refused(String)
     }
 
     private struct Account {
-        var services: [TackyTypes.Muc2Service]?
+        var services: [TackyTypes.MuxService]?
         var servicesAsking = false
         var servicesRetry = Date.distantPast
-        var rooms: [String: TackyTypes.Muc2Room] = [:]
-        var channels: [String: [TackyTypes.Muc2Channel]] = [:]
+        var rooms: [String: TackyTypes.MuxRoom] = [:]
+        var channels: [String: [TackyTypes.MuxChannel]] = [:]
         /// Our permissions by room or channel JID (lower case).
-        var perms: [String: TackyTypes.Muc2Permissions] = [:]
+        var perms: [String: TackyTypes.MuxPermissions] = [:]
         var asking: Set<String> = []
         /// Rooms whose join waits for a moderator.
         var knocked: Set<String> = []
@@ -69,7 +69,7 @@ final class Muc2Store: ObservableObject {
     // MARK: - Services
 
     /// The account's MUC2 services; nil until read (asked once, again a minute after a failure).
-    func services(_ owner: BareJID) -> [TackyTypes.Muc2Service]? {
+    func services(_ owner: BareJID) -> [TackyTypes.MuxService]? {
         startEventsIfNeeded()
         let account = accounts[owner] ?? Account()
         if account.services == nil, !account.servicesAsking, Date() >= account.servicesRetry {
@@ -79,7 +79,7 @@ final class Muc2Store: ObservableObject {
     }
 
     /// The services where this account may make a room.
-    func creatable(_ owner: BareJID) -> [TackyTypes.Muc2Service]? {
+    func creatable(_ owner: BareJID) -> [TackyTypes.MuxService]? {
         services(owner)?.filter { $0.mayCreate != false }
     }
 
@@ -108,7 +108,7 @@ final class Muc2Store: ObservableObject {
     // MARK: - A room
 
     /// A room's facts and our standing there; nil until read.
-    func room(_ owner: BareJID, _ room: String) -> TackyTypes.Muc2Room? {
+    func room(_ owner: BareJID, _ room: String) -> TackyTypes.MuxRoom? {
         startEventsIfNeeded()
         let key = RoomAddress.room(room)
         let found = accounts[owner]?.rooms[key]
@@ -119,7 +119,7 @@ final class Muc2Store: ObservableObject {
     }
 
     @discardableResult
-    func refreshRoom(_ owner: BareJID, _ room: String) async -> TackyTypes.Muc2Room? {
+    func refreshRoom(_ owner: BareJID, _ room: String) async -> TackyTypes.MuxRoom? {
         guard let api else { return nil }
         let key = RoomAddress.room(room)
         accounts[owner, default: Account()].asking.insert("r \(key)")
@@ -134,7 +134,7 @@ final class Muc2Store: ObservableObject {
     }
 
     /// A room's channels in the room's order; nil until read.
-    func channels(_ owner: BareJID, _ room: String) -> [TackyTypes.Muc2Channel]? {
+    func channels(_ owner: BareJID, _ room: String) -> [TackyTypes.MuxChannel]? {
         startEventsIfNeeded()
         let key = RoomAddress.room(room)
         let found = accounts[owner]?.channels[key]
@@ -158,7 +158,7 @@ final class Muc2Store: ObservableObject {
     }
 
     /// A channel as its room lists it.
-    func channel(_ owner: BareJID, room: String, jid: String) -> TackyTypes.Muc2Channel? {
+    func channel(_ owner: BareJID, room: String, jid: String) -> TackyTypes.MuxChannel? {
         accounts[owner]?.channels[RoomAddress.room(room)]?.first { RoomAddress.room($0.jid) == RoomAddress.room(jid) }
     }
 
@@ -177,7 +177,7 @@ final class Muc2Store: ObservableObject {
     }
 
     /// Our permissions in a room or a channel: from the join, an event, else asked once.
-    func permissions(_ owner: BareJID, _ jid: String) -> TackyTypes.Muc2Permissions? {
+    func permissions(_ owner: BareJID, _ jid: String) -> TackyTypes.MuxPermissions? {
         let key = RoomAddress.room(jid)
         let account = accounts[owner] ?? Account()
         if let found = account.perms[key] { return found }
@@ -362,13 +362,13 @@ final class Muc2Store: ObservableObject {
     }
 
     /// Make an invite link for the room (or one channel of it).
-    func invite(_ owner: BareJID, room: String, channel: String = "") async throws -> TackyTypes.Muc2Invite {
+    func invite(_ owner: BareJID, room: String, channel: String = "") async throws -> TackyTypes.MuxInvite {
         guard let api else { throw XMPPError.notRunning }
         return try await api.muc2Invite(owner.rawValue, room: RoomAddress.room(room), channel: channel)
     }
 
     /// The card a link opens; throws with the room's words (an expired link, say).
-    func preview(_ owner: BareJID, room: String, token: String) async throws -> TackyTypes.Muc2Preview {
+    func preview(_ owner: BareJID, room: String, token: String) async throws -> TackyTypes.MuxPreview {
         guard let api else { throw XMPPError.notRunning }
         return try await api.muc2Preview(owner.rawValue, room: RoomAddress.room(room), token: token)
     }
@@ -493,7 +493,7 @@ extension Muc2Store {
             reread.channels = account.channels[room] != nil
 
         case .permissionsChanged(_, let channel, let allow, let version, let until):
-            account.perms[channel] = TackyTypes.Muc2Permissions(allow: allow, until: until, version: version)
+            account.perms[channel] = TackyTypes.MuxPermissions(allow: allow, until: until, version: version)
             account.permsRetry[channel] = nil
 
         case .joined(let room, _, _):

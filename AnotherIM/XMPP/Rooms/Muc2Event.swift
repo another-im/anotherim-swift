@@ -27,16 +27,16 @@ enum Muc2Event: Equatable, Sendable {
     static func from(_ event: TackyEvent) -> Muc2Event? {
         let bare = { (jid: String?) in RoomAddress.room(jid ?? "") }
         switch (event.module, event.name) {
-        case ("muc2", "RoomChanged"):
-            guard let args = event.decode(TackyTypes.Muc2RoomChangedEvent.self) else { return nil }
+        case ("mux", "RoomChanged"):
+            guard let args = event.decode(TackyTypes.MuxRoomChangedEvent.self) else { return nil }
             return .roomChanged(room: bare(args.room), gone: args.gone ?? false)
 
-        case ("muc2", "ChannelsChanged"):
-            guard let args = event.decode(TackyTypes.Muc2ChannelsChangedEvent.self) else { return nil }
+        case ("mux", "ChannelsChanged"):
+            guard let args = event.decode(TackyTypes.MuxChannelsChangedEvent.self) else { return nil }
             return .channelsChanged(room: bare(args.room), changed: (args.changed ?? []).map(bare), removed: (args.removed ?? []).map(bare))
 
-        case ("muc2", "PermissionsChanged"):
-            guard let args = event.decode(TackyTypes.Muc2PermissionsChangedEvent.self) else { return nil }
+        case ("mux", "PermissionsChanged"):
+            guard let args = event.decode(TackyTypes.MuxPermissionsChangedEvent.self) else { return nil }
             let room = bare(args.room)
             let channel = bare(args.channel)
             return .permissionsChanged(
@@ -44,20 +44,20 @@ enum Muc2Event: Equatable, Sendable {
                 allow: args.allow ?? [], version: args.version ?? "", until: args.until ?? 0
             )
 
-        case ("muc2", "Joined"):
-            guard let args = event.decode(TackyTypes.Muc2JoinedEvent.self) else { return nil }
+        case ("mux", "Joined"):
+            guard let args = event.decode(TackyTypes.MuxJoinedEvent.self) else { return nil }
             return .joined(room: bare(args.room), nick: args.nick ?? "", occupantID: args.occupantId ?? "")
 
-        case ("muc2", "Left"):
-            guard let args = event.decode(TackyTypes.Muc2LeftEvent.self) else { return nil }
+        case ("mux", "Left"):
+            guard let args = event.decode(TackyTypes.MuxLeftEvent.self) else { return nil }
             return .left(room: bare(args.room))
 
-        case ("muc2", "JoinRefused"):
-            guard let args = event.decode(TackyTypes.Muc2JoinRefusedEvent.self) else { return nil }
+        case ("mux", "JoinRefused"):
+            guard let args = event.decode(TackyTypes.MuxJoinRefusedEvent.self) else { return nil }
             return .joinRefused(room: bare(args.room), condition: args.condition, app: args.app ?? "", text: args.text ?? "")
 
-        case ("muc2voice", "Moved"):
-            guard let args = event.decode(TackyTypes.Muc2voiceMovedEvent.self) else { return nil }
+        case ("muxvoice", "Moved"):
+            guard let args = event.decode(TackyTypes.MuxvoiceMovedEvent.self) else { return nil }
             return .voiceMoved(channel: bare(args.jid), to: bare(args.to))
 
         default:

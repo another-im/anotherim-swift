@@ -40,7 +40,7 @@ final class ChatListFoldersTests: XCTestCase {
             "unread": .number(Double(unread))
         ]
         if activity > 0 {
-            fields["last_message"] = ["timestamp": .number(Double(activity)), "id": .string("r\(activity)"), "jid": .string(jid), "content": ["body": "hi"]]
+            fields["last_message"] = ["timestamp": .number(Double(activity)), "id": .string("m\(activity)"), "jid": .string(jid), "content": ["body": "hi"]]
         }
         fields.merge(extra) { $1 }
         return .object(fields)
@@ -194,15 +194,15 @@ final class ChatListFoldersTests: XCTestCase {
         await model.markRead(try XCTUnwrap(rows.first { $0.entry.jid == "ann@example.org" }))
         let read = try XCTUnwrap(transport.calls("message", "mark_own_read").last)
         XCTAssertEqual(read.args["chat"].stringValue, "ann@example.org")
-        XCTAssertEqual(read.args["id"], "r300")
-        XCTAssertEqual(transport.calls("message", "mark_displayed").last?.args["id"], "r300")
+        XCTAssertEqual(read.args["id"].stringValue, "m300")
+        XCTAssertEqual(transport.calls("message", "mark_displayed").last?.args["id"].stringValue, "m300")
 
         // A room gets `mark_displayed` too: libtacky sends it no marker,
         // only the XEP-0490 read point other clients read (as web).
         transport.clear()
         await model.markRead(try XCTUnwrap(rows.first { $0.entry.isRoom }))
         XCTAssertEqual(transport.calls("message", "mark_own_read").last?.args["chat"].stringValue, "team@conference.example.org?join")
-        XCTAssertEqual(transport.calls("message", "mark_displayed").last?.args["id"], "r200")
+        XCTAssertEqual(transport.calls("message", "mark_displayed").last?.args["id"].stringValue, "m200")
     }
 
     func testNothingUnreadSendsNoRead() async throws {

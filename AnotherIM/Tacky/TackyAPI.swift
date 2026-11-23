@@ -581,6 +581,17 @@ extension TackyAPI {
         await backend.tell(TackyWire.Chatlist.unpin(acc: acc, jid: jid))
     }
 
+    /// Pin a message for this account, synced to our other devices; answers the chat's pins.
+    @discardableResult
+    func chatPinMessage(_ acc: String, jid: String, id: String) async throws -> [TackyTypes.PinnedMessage] {
+        try await backend.call(TackyWire.Chats.pinMessage(acc: acc, jid: jid, id: id))
+    }
+
+    @discardableResult
+    func chatUnpinMessage(_ acc: String, jid: String, id: String) async throws -> [TackyTypes.PinnedMessage] {
+        try await backend.call(TackyWire.Chats.unpinMessage(acc: acc, jid: jid, id: id))
+    }
+
     /// A chat's pinned messages, in pinning order; `timestamp` 0 for one not stored here.
     func chatPinnedMessages(_ acc: String, jid: String) async throws -> [TackyTypes.PinnedMessage] {
         try await backend.call(TackyWire.Chats.pinnedMessages(acc: acc, jid: jid))

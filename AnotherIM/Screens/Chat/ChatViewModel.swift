@@ -1630,7 +1630,11 @@ final class ChatViewModel: ObservableObject {
         let timestamp = newest.timestamp
         let id = newest.rowID
         guard isVisible, isAppActive, !isBlocked, !holdsReading else { return }
-        guard timestamp > 0, timestamp > markedRead, !id.isEmpty, let api = try? appEnv.api() else { return }
+        guard timestamp > 0, timestamp > markedRead, let api = try? appEnv.api() else { return }
+        // The methods name a row by its id since libtacky 1.3: the newest row
+        // at or under the read stamp, which the window holds (both callers
+        // take the stamp from it).
+        guard let rowID = messages.last(where: { $0.timestamp <= timestamp && !$0.rowID.isEmpty })?.rowID else { return }
         let checksStored = markedRead == 0
         markedRead = timestamp
         unreadMentions.removeAll { $0 <= timestamp }
@@ -1640,8 +1644,8 @@ final class ChatViewModel: ObservableObject {
             if checksStored, let stored = try? await api.messageOwnRead(acc, chat: chat), stored >= timestamp {
                 return
             }
-            await api.messageMarkOwnRead(acc, chat: chat, id: id)
-            await api.messageMarkDisplayed(acc, chat: chat, id: id)
+            await api.messageMarkOwnRead(acc, chat: chat, id: rowID)
+            await api.messageMarkDisplayed(acc, chat: chat, id: rowID)
         }
         guard atTail, timestamp >= newestTimestamp else { return }
         // Notifications name the chat by its bare JID (a room's without `?join`), as the list withdraws them.
@@ -2270,7 +2274,7 @@ final class ChatViewModel: ObservableObject {
         let chat = chatJID
         Task { [weak self] in
             do {
-                try await api.groupcallJoin(acc, chat: chat, id: message.rowID, video: video)
+                try await api.groupcallJoin(acc, chat: chat, messageID: message.rowID, video: video)
             } catch {
                 self?.setError(error, operation: "groupcall.join")
             }

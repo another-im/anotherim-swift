@@ -118,7 +118,7 @@ extension TackyAPI {
         await backend.notify(TackyWire.Muc.invite(acc: acc, jid: jid, to: to, reason: reason.flatMap { $0.isEmpty ? nil : $0 }))
     }
 
-    /// Accept the invite stored at `chat`/`id`: the room is bookmarked with autojoin.
+    /// Accept the invite stored at `chat`/`id` (the row id; `-timestamp` left the methods in libtacky 1.3): the room is bookmarked with autojoin.
     func mucAcceptInvite(_ acc: String, chat: String, id: String) async throws {
         _ = try await backend.request(TackyWire.Muc.acceptInvite(acc: acc, chat: chat, id: id))
     }
@@ -252,8 +252,8 @@ extension TackyAPI {
     }
 
     /// Join the call a stored `call_invite` row points at, which also settles the row.
-    func groupcallJoin(_ acc: String, chat: String, id: String, video: Bool) async throws {
-        _ = try await backend.request(TackyWire.Groupcall.join(acc: acc, chat: chat, messageId: id, video: video))
+    func groupcallJoin(_ acc: String, chat: String, messageID: String, video: Bool) async throws {
+        _ = try await backend.request(TackyWire.Groupcall.join(acc: acc, chat: chat, messageId: messageID, video: video))
     }
 
     func groupcallDecline(_ acc: String, chat: String, id: String) async throws {

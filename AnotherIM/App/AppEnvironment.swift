@@ -64,6 +64,10 @@ final class AppEnvironment: ObservableObject {
     private(set) var calls: CallsModel?
     /// The rooms destroyed or found gone this session, whose chats offer no Join.
     let destroyedRooms = DestroyedRooms()
+    /// MUC2 rooms and their voice channels (libtacky 1.3), one of each for
+    /// the app: the chat list's grouping and the room page read the same.
+    private(set) lazy var muc2 = Muc2Store(runtime: runtime)
+    private(set) lazy var muc2Voice = Muc2VoiceStore(runtime: runtime)
     /// The files queued over each chat's composer, for the session, each
     /// uploaded as it is added (ComposerTray.swift).
     private(set) lazy var composerTrays = ComposerTrays { [weak self] in try? self?.attachmentService() }

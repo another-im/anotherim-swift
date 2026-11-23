@@ -3,10 +3,13 @@ import Foundation
 // The account's own pinned messages (`chats pin_message`, `unpin_message`,
 // `pinned_messages`; HANDBOOK §chats), named by the row's own id as
 // anotherim-js names every row since libtacky 1.2 (protocol/message-key.ts).
+// Since libtacky 1.3 every method takes `-id` alone (`-timestamp` is gone);
+// the stamp case below stays for a key's local identity only.
 
-/// A row of a chat: libtacky's `Message.id`, which never changes while the
-/// row lives, else its stamp for a row the backend gave no id (anotherim-js
-/// `MsgKey`). Since libtacky 1.3 a method names a row by its id alone.
+/// A row of a chat as a method names it: libtacky's `Message.id`, which
+/// never changes while the row lives, else its stamp for a row the backend
+/// gave no id, a local identity only: no method takes `-timestamp` since
+/// libtacky 1.3 (anotherim-js `MsgKey`, `keyArgs`).
 enum TackyMessageKey: Hashable, Sendable {
     case id(String)
     case timestamp(Int64)
@@ -46,13 +49,22 @@ enum TackyMessageKey: Hashable, Sendable {
 extension TackyAPI {
     /// Pin a message for this account, on every device of ours; answers the
     /// chat's pins in the order they were pinned. Nothing is told to the chat.
-    func chatPinMessage(_ acc: String, jid: String, id: String) async throws -> [TackyTypes.PinnedMessage] {
-        try await backend.call(TackyWire.Chats.pinMessage(acc: acc, jid: jid, id: id))
+    func chatPinMessage(_ acc: String, jid: String, key: TackyMessageKey) async throws -> [TackyTypes.PinnedMessage] {
+        try await backend.call(TackyWire.Chats.pinMessage(acc: acc, jid: jid, id: try Self.wireID(key)))
     }
 
     /// Unpin a message; answers the pins left.
-    func chatUnpinMessage(_ acc: String, jid: String, id: String) async throws -> [TackyTypes.PinnedMessage] {
-        try await backend.call(TackyWire.Chats.unpinMessage(acc: acc, jid: jid, id: id))
+    func chatUnpinMessage(_ acc: String, jid: String, key: TackyMessageKey) async throws -> [TackyTypes.PinnedMessage] {
+        try await backend.call(TackyWire.Chats.unpinMessage(acc: acc, jid: jid, id: try Self.wireID(key)))
+    }
+
+    /// The `-id` a method names the row by: libtacky 1.3 took `-timestamp`
+    /// off every method, so a key that is a stamp alone (a row the backend
+    /// gave no id, which 1.3 no longer writes) cannot be named and is refused
+    /// here rather than sent as a frame the backend would refuse.
+    static func wireID(_ key: TackyMessageKey) throws -> String {
+        guard let id = key.id else { throw TackyError.badReply("message without an id") }
+        return id
     }
 
     /// The one stored row at `timestamp`, for a pin whose row the chat's

@@ -84,7 +84,10 @@ enum ForwardTargets {
 struct ChatPendingForward: Equatable {
     /// The chat the messages are in, on the same account.
     let sourceChat: String
-    /// Their row ids, oldest first.
+    /// Their stamps, oldest first.
+    let timestamps: [Int64]
+    /// Their row ids in the same order, what `message forward` names them by
+    /// (`-timestamp` left the methods in libtacky 1.3).
     let ids: [String]
     /// Who wrote them, one name or several joined.
     let author: String
@@ -99,6 +102,7 @@ struct ChatPendingForward: Equatable {
         let kept = messages.filter { !$0.retracted }.sorted { $0.timestamp < $1.timestamp }
         guard let first = kept.first else { return nil }
         self.sourceChat = sourceChat
+        timestamps = kept.map(\.timestamp)
         ids = kept.map(\.rowID)
         var names: [String] = []
         for message in kept {

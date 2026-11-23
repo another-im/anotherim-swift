@@ -36,6 +36,8 @@ struct ChatQuickReactions: View {
             }
         }
         .controlGroupStyle(.palette)
+        // the mac's app-wide switch style greys toggles out in a menu
+        .toggleStyle(.automatic)
     }
 }
 

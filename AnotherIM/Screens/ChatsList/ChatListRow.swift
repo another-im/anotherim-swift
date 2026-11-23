@@ -71,7 +71,7 @@ struct ChatListRow: View {
 
     /// Signal's measure: a large avatar, the name with the time at its
     /// end, two lines of the last message beside a column of marks (the
-    /// unread count, the crossed bell, the pin), no rules between rows. A
+    /// unread count, the crossed bell, the pin), a rule under the text. A
     /// pinned chat stays among the others, marked by its pin and a tint.
     private var row: some View {
         HStack(spacing: SharedStyle.Space.x12) {
@@ -137,6 +137,12 @@ struct ChatListRow: View {
         .padding(.horizontal, SharedStyle.Space.x16)
         .padding(.vertical, SharedStyle.ChatList.rowPadding)
         .background(rowBackground)
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(SharedStyle.Colors.Shape.separator)
+                .frame(height: 1)
+                .padding(.leading, SharedStyle.Space.x16 + SharedListRowIconSize.chatList.size + SharedStyle.Space.x12)
+        }
         .contentShape(Rectangle())
         .onTapGesture(perform: tapped)
         .contextMenu {

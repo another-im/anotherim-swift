@@ -468,6 +468,12 @@ private extension ChatScreen {
                     onAltRoom: { openAltRoom(room) }
                 )
             } else {
+                // An MLS channel (libtacky 1.3.0-beta7): the composer only
+                // while its group is ready, else its gate (TACKY-MIGRATION.md §11).
+                MlsChannelComposerSlot(
+                    store: env.mlsChannels, owner: viewModel.owner, channel: viewModel.peer.rawValue,
+                    enabled: viewModel.isGroupChat
+                ) {
                 VStack(spacing: SharedStyle.Space.x4) {
                     ScheduledMessagesChip(schedule: viewModel.schedule, action: showScheduledMessages)
                     if !viewModel.pendingUploads.isEmpty {
@@ -525,6 +531,7 @@ private extension ChatScreen {
                         onDropFiles: takeDropped
                     )
                     .environment(\.composerLinkPreviews, viewModel.linkPreviews)
+                }
                 }
             }
         }

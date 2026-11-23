@@ -710,3 +710,62 @@ voice channel's call invite opens the voice call screen.
 4. Against a MUC2 service (anotherim-server's muc2 component): create a
    room, see its channels group in the list, join by link from another
    account, join a voice channel, watch a shared screen.
+
+## 11. MLS channels (blind, 2026-11-23, DRAFT on top of §10)
+
+Branch `feat/mls-channels` off `feat/libtacky-1.3-muc2` (PR 85), a WIP for
+the Mac: MLS in MUC2 text channels (https://ns.another.im/mls/1, libtacky
+1.3.0-beta7's `mls channel_*`; the round's MLS-API.md). Nothing here was
+built with Xcode: there is no Mac on this side.
+
+### 11.1 What changed
+
+- **The pin**: the nested backend moves to libtacky `feat/muc2-mls`
+  (af5c53ac, not yet on develop; re-pin to v1.3.0-beta7 once tagged). That
+  branch turns `WITH_MLS=1` on by default and gives `platforms/ios.mk` the
+  tacky-mls cargo rule and `IOS_MLS_A`: the xcframework links OpenMLS
+  (pure Rust over RustCrypto, getrandom on `SecRandomCopyBytes` as the other
+  crates; about 2 MB of code a slice). `Generated/TackyWire.swift`
+  regenerated from that schema.
+- **Rows**: ChatEntry `muc2_mls` and `requires` (`isMlsChannel`).
+- **Events**: `XMPPEventKind.mlsChannel(MlsChannelEvent)` for `mls <ChannelStatus>`.
+- **An MLS channel has no XEP-0045 face**: Muc2Store never joins one through
+  its bookmark (`isRequiring`); opening it runs `mls channel_join` when the
+  device is out of its group; libtacky joins the room's MLS channels by
+  itself on the room's native join. `createChannel(encrypted:)` sends
+  `-requires [https://ns.another.im/mls/1]` (no UI toggle yet).
+
+### 11.2 Files
+
+| file | what |
+|---|---|
+| `Tacky/TackyAPI+Mls.swift` | `mls available`, `channel_join/leave/status/members/enable/remove/set/invite`, `voice_keys`, `muc2 create_channel -requires` |
+| `XMPP/Rooms/MlsChannelEvent.swift` | `<ChannelStatus>`, typed |
+| `XMPP/Rooms/MlsChannelRules.swift` | the gate (plain, waiting, ready, compromised, out), `missing_features`/`no_muc_face` refusals, devices by person |
+| `Screens/Muc2/MlsChannelStore.swift` | one per app (`AppEnvironment.mlsChannels`): status and devices per channel, join (three tries on top of libtacky's), leave, remove a device, enable, history setting |
+| `Screens/Muc2/MlsChannelViews.swift` | the composer slot (the composer while ready, else one line: setting up, sending paused + Review, out + Join again) and the channel's sheet (state, counts, history since joining, devices by person with Not vouched + Remove, Join again / Leave encryption) |
+| `Screens/Chat/ChatScreen.swift` | the composer wrapped in the slot for a group chat |
+| `AnotherIMTests/MlsChannelTests.swift` | 8 tests: the event, the row, the gate, the refusal words, the grouping, the frames, the store |
+
+### 11.3 Verified here, and not
+
+- Type-checked and run on Linux (swift:6.0, `-swift-version 6`) in the same
+  throwaway package as §10.3 with the Tacky layer, the events, the rooms
+  layer, Muc2Store, MlsChannelStore and the tests: `MlsChannelTests` 8/8 and
+  `Muc2Tests` 19/19 pass. The SwiftUI files (MlsChannelViews, ChatScreen,
+  Muc2RoomScreen, ChatsListScreen, AppEnvironment) were only parsed.
+- Nobody is added to an MLS channel by others (the user's ruling): bringing someone in is
+  `channelInvite` (an invitation they accept with the ordinary invite row); there is no add.
+- Not done: a UI for `channelInvite` and for `voice_keys` on the voice call screen; a UI toggle for a new encrypted channel; the lock in the chat
+  header and the chat list; notices `mls_channel` drawn as service rows;
+  "filled in from" for history from members; strings beyond English.
+
+### 11.4 What the Mac must do first
+
+1. `git submodule update --init libtacky` (feat/muc2-mls), `gmake backend`:
+   ios.mk now builds tacky-mls per slice (`aarch64-apple-ios[-sim]`).
+2. `xcodegen generate`, `gmake app-ios`; the composer slot's generic
+   `@ViewBuilder` closure and the sheet are the likeliest errors.
+3. `MlsChannelTests`, then against the MUC2 component with its Delivery
+   Service: create a channel with `encrypted: true` from a debug button, join
+   it from a second account, send both ways, remove a device.

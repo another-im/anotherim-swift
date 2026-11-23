@@ -334,7 +334,7 @@ private extension ChatsListScreen {
             return
         }
         Task {
-            await env.muc2.openChannel(ghost.owner, channel: ghost.jid)
+            await env.muc2.openChannel(ghost.owner, channel: ghost.jid, mls: env.mlsChannels)
             openRoom(owner: ghost.owner, room: peer)
         }
     }

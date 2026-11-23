@@ -281,7 +281,7 @@ private extension Muc2RoomScreen {
     /// A text channel's chat, joined through its bookmark first when it is not.
     func openChannel(_ jid: String) {
         Task {
-            await store.openChannel(owner, channel: jid)
+            await store.openChannel(owner, channel: jid, mls: env.mlsChannels)
             guard let peer = try? BareJID(jid) else { return }
             let entry = store.rowsOf(owner, room).first { $0.bareJID.lowercased() == jid }
             router.showChat(in: chatPane, owner: owner, peer: peer, ChatViewModel(

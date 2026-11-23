@@ -351,7 +351,7 @@ struct RoomState: Equatable, Sendable {
         case .warning(_, let reason):
             notify(.callWarning(reason: reason))
 
-        case .invited, .peerJoined, .peerLeft, .videoPreview:
+        case .invited, .peerJoined, .peerLeft, .videoPreview, .state, .streamWatch, .screenShare:
             break
         }
         return self != before

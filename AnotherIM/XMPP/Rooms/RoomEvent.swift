@@ -198,6 +198,16 @@ enum GroupCallEvent: Equatable, Sendable {
     case peerLeft(room: String, nick: String, peer: String, sid: String, reason: String)
     case warning(room: String, reason: String)
     case videoPreview(room: String, chat: String, id: String, name: String)
+    /// `<State>` (libtacky 1.3): the whole call as one frame, sent on every
+    /// change; a MUC2 voice channel's (`kind` muc2voice) carries who is in
+    /// it and their marks, which the voice screens read (Muc2Voice.swift).
+    case state(TackyTypes.GroupcallStateEvent)
+    /// `<StreamWatch>` (since 1.3.0-beta6): a shared screen we watch in a
+    /// voice channel's call plays, or no longer.
+    case streamWatch(TackyTypes.GroupcallStreamWatchEvent)
+    /// `<ScreenShare>`: someone started or stopped sharing a screen (a
+    /// MatrixRTC call's, or since 1.3.0-beta6 a voice channel's).
+    case screenShare(TackyTypes.GroupcallScreenShareEvent)
 
     static func from(_ event: TackyEvent) -> GroupCallEvent? {
         guard event.module == "groupcall" else { return nil }
@@ -243,6 +253,15 @@ enum GroupCallEvent: Equatable, Sendable {
             guard let args = event.decode(TackyTypes.GroupcallVideoPreviewEvent.self) else { return nil }
             return .videoPreview(room: bare(args.jid), chat: bare(args.chat), id: args.id ?? "", name: args.name ?? "")
 
+        case "State":
+            return event.decode(TackyTypes.GroupcallStateEvent.self).map(GroupCallEvent.state)
+
+        case "StreamWatch":
+            return event.decode(TackyTypes.GroupcallStreamWatchEvent.self).map(GroupCallEvent.streamWatch)
+
+        case "ScreenShare":
+            return event.decode(TackyTypes.GroupcallScreenShareEvent.self).map(GroupCallEvent.screenShare)
+
         default:
             return nil
         }
@@ -261,6 +280,15 @@ enum GroupCallEvent: Equatable, Sendable {
 
         case .peerJoined(let room, _, _, _, _), .peerLeft(let room, _, _, _, _), .warning(let room, _):
             return room == chat
+
+        case .state(let args):
+            return RoomAddress.room(args.jid) == chat || RoomAddress.room(args.chat) == chat
+
+        case .streamWatch(let args):
+            return RoomAddress.room(args.jid) == chat
+
+        case .screenShare(let args):
+            return RoomAddress.room(args.jid) == chat
         }
     }
 }

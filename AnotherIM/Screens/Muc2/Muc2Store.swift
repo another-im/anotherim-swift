@@ -1,0 +1,497 @@
+import Foundation
+
+/// MUC2 rooms for the app (libtacky's `muc2` module, HANDBOOK §muc2): the
+/// services of each account's server, a room's facts, its channels and our
+/// permissions there, and the verbs -- make a room or a channel, join or
+/// leave it, make an invite link, read the card a link opens. Read when
+/// first asked; the module's events keep it current. A channel's chat is
+/// the muc module's, joined through the bookmarks as any room. One per app
+/// (`AppEnvironment.muc2`): the chat list's grouping and the room page read
+/// the same one. anotherim-js `state/muc2.ts`, method for method.
+///
+/// Written blind on 2026-11-23 (TACKY-MIGRATION.md §10).
+@MainActor
+final class Muc2Store: ObservableObject {
+    /// What a join came to: in, filed for a moderator (a knock room), or
+    /// refused with the room's words.
+    enum JoinResult: Equatable {
+        case joined(TackyTypes.Muc2Joined)
+        case knocked
+        case refused(String)
+    }
+
+    private struct Account {
+        var services: [TackyTypes.Muc2Service]?
+        var servicesAsking = false
+        var servicesRetry = Date.distantPast
+        var rooms: [String: TackyTypes.Muc2Room] = [:]
+        var channels: [String: [TackyTypes.Muc2Channel]] = [:]
+        /// Our permissions by room or channel JID (lower case).
+        var perms: [String: TackyTypes.Muc2Permissions] = [:]
+        var asking: Set<String> = []
+        /// Rooms whose join waits for a moderator.
+        var knocked: Set<String> = []
+        /// The last `<JoinRefused>` per room: its conditions.
+        var refusals: [String: (condition: String, app: String)] = [:]
+        /// Rooms joined or left this session: true for in.
+        var membership: [String: Bool] = [:]
+        var permsRetry: [String: Date] = [:]
+    }
+
+    /// Bumped on every change, for the views that read through the methods.
+    @Published private(set) var revision: UInt64 = 0
+
+    private let runtime: XMPPRuntime?
+    private var accounts: [BareJID: Account] = [:]
+    private var eventsTask: Task<Void, Never>?
+    private var collapsedRooms: Set<String>
+    /// The chat rows of the rooms' channels, by account (the chat list hands them over).
+    private var rows: [BareJID: [ChatEntry]] = [:]
+
+    private static let collapsedKey = "aim.muc2.collapsed"
+    private static let permsRetry: TimeInterval = 30
+
+    init(runtime: XMPPRuntime?) {
+        self.runtime = runtime
+        collapsedRooms = Set(UserDefaults.standard.stringArray(forKey: Self.collapsedKey) ?? [])
+    }
+
+    deinit {
+        eventsTask?.cancel()
+    }
+
+    private var api: TackyAPI? { runtime?.api }
+
+    private func changed() {
+        revision &+= 1
+    }
+
+    // MARK: - Services
+
+    /// The account's MUC2 services; nil until read (asked once, again a minute after a failure).
+    func services(_ owner: BareJID) -> [TackyTypes.Muc2Service]? {
+        startEventsIfNeeded()
+        let account = accounts[owner] ?? Account()
+        if account.services == nil, !account.servicesAsking, Date() >= account.servicesRetry {
+            Task { await loadServices(owner) }
+        }
+        return account.services
+    }
+
+    /// The services where this account may make a room.
+    func creatable(_ owner: BareJID) -> [TackyTypes.Muc2Service]? {
+        services(owner)?.filter { $0.mayCreate != false }
+    }
+
+    private func loadServices(_ owner: BareJID) async {
+        guard let api, accounts[owner]?.servicesAsking != true else { return }
+        accounts[owner, default: Account()].servicesAsking = true
+        do {
+            accounts[owner, default: Account()].services = try await api.muc2Services(owner.rawValue)
+        } catch {
+            accounts[owner, default: Account()].servicesRetry = Date().addingTimeInterval(60)
+        }
+        accounts[owner, default: Account()].servicesAsking = false
+        changed()
+    }
+
+    /// Whether `room` is a MUC2 room as far as the account knows: read as
+    /// one already, or on one of its server's MUC2 services.
+    func isKnownRoom(_ owner: BareJID, room: String) async -> Bool {
+        let key = RoomAddress.room(room)
+        if let known = accounts[owner]?.rooms[key], known.isRoom == true || known.tokenInvite == true { return true }
+        if accounts[owner]?.services == nil { await loadServices(owner) }
+        let domain = key.split(separator: "@").last.map(String.init) ?? ""
+        return !domain.isEmpty && (accounts[owner]?.services ?? []).contains { $0.jid.lowercased() == domain }
+    }
+
+    // MARK: - A room
+
+    /// A room's facts and our standing there; nil until read.
+    func room(_ owner: BareJID, _ room: String) -> TackyTypes.Muc2Room? {
+        startEventsIfNeeded()
+        let key = RoomAddress.room(room)
+        let found = accounts[owner]?.rooms[key]
+        if found == nil, accounts[owner]?.asking.contains("r \(key)") != true {
+            Task { await refreshRoom(owner, key) }
+        }
+        return found
+    }
+
+    @discardableResult
+    func refreshRoom(_ owner: BareJID, _ room: String) async -> TackyTypes.Muc2Room? {
+        guard let api else { return nil }
+        let key = RoomAddress.room(room)
+        accounts[owner, default: Account()].asking.insert("r \(key)")
+        defer {
+            accounts[owner, default: Account()].asking.remove("r \(key)")
+            changed()
+        }
+        guard var found = try? await api.muc2Room(owner.rawValue, jid: key) else { return nil }
+        if found.jid.isEmpty { found.jid = key }
+        accounts[owner, default: Account()].rooms[key] = found
+        return found
+    }
+
+    /// A room's channels in the room's order; nil until read.
+    func channels(_ owner: BareJID, _ room: String) -> [TackyTypes.Muc2Channel]? {
+        startEventsIfNeeded()
+        let key = RoomAddress.room(room)
+        let found = accounts[owner]?.channels[key]
+        if found == nil, accounts[owner]?.asking.contains("c \(key)") != true {
+            Task { await refreshChannels(owner, key) }
+        }
+        return found.map(Muc2Rules.channelOrder)
+    }
+
+    func refreshChannels(_ owner: BareJID, _ room: String) async {
+        guard let api else { return }
+        let key = RoomAddress.room(room)
+        accounts[owner, default: Account()].asking.insert("c \(key)")
+        if let list = try? await api.muc2Channels(owner.rawValue, room: key) {
+            accounts[owner, default: Account()].channels[key] = list
+        } else if accounts[owner]?.channels[key] == nil {
+            accounts[owner, default: Account()].channels[key] = []
+        }
+        accounts[owner, default: Account()].asking.remove("c \(key)")
+        changed()
+    }
+
+    /// A channel as its room lists it.
+    func channel(_ owner: BareJID, room: String, jid: String) -> TackyTypes.Muc2Channel? {
+        accounts[owner]?.channels[RoomAddress.room(room)]?.first { RoomAddress.room($0.jid) == RoomAddress.room(jid) }
+    }
+
+    /// Whether we are a member: joined or left this session, else the
+    /// room's own word, else a channel of it bookmarked and joining (`member`).
+    func isMember(_ owner: BareJID, _ room: String) -> Bool {
+        let key = RoomAddress.room(room)
+        if let known = accounts[owner]?.membership[key] { return known }
+        if let told = accounts[owner]?.rooms[key]?.member { return told }
+        return rowsOf(owner, key).contains { $0.autojoin || $0.roomState == "joined" || $0.roomState == "joining" }
+    }
+
+    /// Whether our join waits for a moderator.
+    func isKnocked(_ owner: BareJID, _ room: String) -> Bool {
+        accounts[owner]?.knocked.contains(RoomAddress.room(room)) ?? false
+    }
+
+    /// Our permissions in a room or a channel: from the join, an event, else asked once.
+    func permissions(_ owner: BareJID, _ jid: String) -> TackyTypes.Muc2Permissions? {
+        let key = RoomAddress.room(jid)
+        let account = accounts[owner] ?? Account()
+        if let found = account.perms[key] { return found }
+        if !account.asking.contains("p \(key)"), Date() >= account.permsRetry[key] ?? .distantPast, let api {
+            accounts[owner, default: Account()].asking.insert("p \(key)")
+            Task {
+                if let found = try? await api.muc2Permissions(owner.rawValue, jid: key) {
+                    accounts[owner, default: Account()].perms[key] = found
+                } else {
+                    // Not a verdict on membership: asked again later, or at the next connect.
+                    accounts[owner, default: Account()].permsRetry[key] = Date().addingTimeInterval(Self.permsRetry)
+                }
+                accounts[owner, default: Account()].asking.remove("p \(key)")
+                changed()
+            }
+        }
+        return nil
+    }
+
+    /// Whether we hold `permission` there (or everything); nil while unknown.
+    func can(_ owner: BareJID, _ jid: String, _ permission: String) -> Bool? {
+        guard let held = permissions(owner, jid) else { return nil }
+        return held.allow.contains(permission) || held.allow.contains("administrator")
+    }
+
+    /// Whether we own the room: its word for our affiliation, else whether we hold everything.
+    func isOwner(_ owner: BareJID, _ room: String) -> Bool {
+        let key = RoomAddress.room(room)
+        if let told = accounts[owner]?.rooms[key], told.member != nil { return told.affiliation == "owner" }
+        return can(owner, key, "administrator") == true
+    }
+
+    // MARK: - The verbs
+
+    /// Make a room; its JID, or throws with the service's words.
+    func create(_ owner: BareJID, service: String, name: String, description: String, isPublic: Bool, joinModel: String, template: String) async throws -> String {
+        guard let api else { throw XMPPError.notRunning }
+        let created = try await api.muc2Create(
+            owner.rawValue, service: service, name: name, description: description,
+            isPublic: isPublic, joinModel: joinModel, template: template
+        )
+        let room = RoomAddress.room(created.room)
+        guard !room.isEmpty else { throw TackyError.badReply("no room") }
+        accounts[owner, default: Account()].channels[room] = created.channels
+        accounts[owner, default: Account()].membership[room] = true
+        changed()
+        await refreshRoom(owner, room)
+        await refreshChannels(owner, room)
+        // The creator is its owner and a member: its lobby joins as any room.
+        await api.bookmarksJoin(owner.rawValue, jid: room)
+        return room
+    }
+
+    /// Join a room (a token from a link, or none for an open room or a knock).
+    func join(_ owner: BareJID, room: String, token: String = "", nick: String = "") async -> JoinResult {
+        guard let api else { return .refused(XMPPError.notRunning.message) }
+        let key = RoomAddress.room(room)
+        do {
+            let joined = try await api.muc2Join(owner.rawValue, room: key, token: token, nick: nick)
+            // A knock room may answer with the filed request rather than an error.
+            if joined.raw["knocked"].boolValue {
+                accounts[owner, default: Account()].knocked.insert(key)
+                changed()
+                return .knocked
+            }
+            if let held = joined.permissions { accounts[owner, default: Account()].perms[key] = held }
+            accounts[owner, default: Account()].knocked.remove(key)
+            accounts[owner, default: Account()].membership[key] = true
+            changed()
+            await api.bookmarksJoin(owner.rawValue, jid: key, nick: joined.nick ?? nick)
+            await refreshChannels(owner, key)
+            // A channel the token was scoped to, joined too.
+            for sub in joined.subscriptions ?? [] where RoomAddress.room(sub.channel) != key && sub.level != "none" {
+                await api.bookmarksJoin(owner.rawValue, jid: RoomAddress.room(sub.channel))
+            }
+            return .joined(joined)
+        } catch {
+            let refused = accounts[owner]?.refusals.removeValue(forKey: key)
+            if let refused, Muc2Rules.isKnock(condition: refused.condition, app: refused.app) {
+                accounts[owner, default: Account()].knocked.insert(key)
+                changed()
+                return .knocked
+            }
+            return .refused(XMPPError.from(error).message)
+        }
+    }
+
+    /// Leave the room: the membership ends, and every channel's chat with it. nil when done, else the words.
+    func leave(_ owner: BareJID, room: String) async -> String? {
+        guard let api else { return XMPPError.notRunning.message }
+        let key = RoomAddress.room(room)
+        do {
+            try await api.muc2Leave(owner.rawValue, room: key)
+        } catch {
+            return XMPPError.from(error).message
+        }
+        accounts[owner, default: Account()].perms[key] = nil
+        accounts[owner, default: Account()].membership[key] = false
+        for row in rowsOf(owner, key) {
+            await RoomService(api: api, account: owner.rawValue, room: row.bareJID).leave(unsubscribe: false)
+        }
+        changed()
+        return nil
+    }
+
+    /// Destroy the room and all its channels (owners). nil when done, else the words.
+    func destroy(_ owner: BareJID, room: String) async -> String? {
+        guard let api else { return XMPPError.notRunning.message }
+        let key = RoomAddress.room(room)
+        do {
+            try await api.muc2Destroy(owner.rawValue, room: key)
+        } catch {
+            return XMPPError.from(error).message
+        }
+        accounts[owner, default: Account()].membership[key] = false
+        for row in rowsOf(owner, key) {
+            await RoomService(api: api, account: owner.rawValue, room: row.bareJID).remove(unsubscribe: false, clearHistory: false)
+        }
+        changed()
+        return nil
+    }
+
+    /// Make a channel; its JID, or throws with the room's words. Its address is made from its name.
+    func createChannel(_ owner: BareJID, room: String, name: String, kind: String, category: String = "") async throws -> String {
+        guard let api else { throw XMPPError.notRunning }
+        let slug = Muc2Rules.slug(of: name)
+        let made = try await api.muc2CreateChannel(
+            owner.rawValue, room: RoomAddress.room(room),
+            slug: slug.isEmpty ? "c\(Int(Date().timeIntervalSince1970))" : slug,
+            name: name, kind: kind, category: category
+        )
+        await refreshChannels(owner, room)
+        return RoomAddress.room(made.channels.first?.jid ?? "")
+    }
+
+    /// Delete a channel. nil when done, else the words.
+    func deleteChannel(_ owner: BareJID, room: String, channel: String) async -> String? {
+        guard let api else { return XMPPError.notRunning.message }
+        do {
+            try await api.muc2DeleteChannel(owner.rawValue, jid: RoomAddress.room(channel))
+        } catch {
+            return XMPPError.from(error).message
+        }
+        await refreshChannels(owner, room)
+        return nil
+    }
+
+    /// A text channel's chat: joined through its bookmark first when it is not.
+    func openChannel(_ owner: BareJID, channel: String) async {
+        guard let api else { return }
+        let key = RoomAddress.room(channel)
+        let row = rows[owner]?.first { $0.bareJID.lowercased() == key }
+        if row?.roomState != "joined" {
+            await api.bookmarksJoin(owner.rawValue, jid: key)
+        }
+        await api.chatReopen(owner.rawValue, jid: RoomAddress.chat(key))
+    }
+
+    /// Make an invite link for the room (or one channel of it).
+    func invite(_ owner: BareJID, room: String, channel: String = "") async throws -> TackyTypes.Muc2Invite {
+        guard let api else { throw XMPPError.notRunning }
+        return try await api.muc2Invite(owner.rawValue, room: RoomAddress.room(room), channel: channel)
+    }
+
+    /// The card a link opens; throws with the room's words (an expired link, say).
+    func preview(_ owner: BareJID, room: String, token: String) async throws -> TackyTypes.Muc2Preview {
+        guard let api else { throw XMPPError.notRunning }
+        return try await api.muc2Preview(owner.rawValue, room: RoomAddress.room(room), token: token)
+    }
+}
+
+// MARK: - The chat list
+
+extension Muc2Store {
+    /// The chat list hands over its rows after each read, so a room knows its channels' rows.
+    func setRows(_ entries: [ChatEntry], owner: BareJID) {
+        let channels = entries.filter(\.isMuc2)
+        guard rows[owner] != channels else { return }
+        rows[owner] = channels
+    }
+
+    /// The chat rows of a room's channels the list has.
+    func rowsOf(_ owner: BareJID, _ room: String) -> [ChatEntry] {
+        let key = RoomAddress.room(room)
+        return (rows[owner] ?? []).filter { RoomAddress.room($0.muc2Room) == key }
+    }
+
+    /// A room's name: its facts', else its lobby row's, else its address.
+    func roomName(_ owner: BareJID, _ room: String, rows given: [ChatEntry]? = nil) -> String {
+        let key = RoomAddress.room(room)
+        if let name = accounts[owner]?.rooms[key]?.name, !name.isEmpty { return name }
+        let members = given ?? rowsOf(owner, key)
+        // A channel's disco name is "Room · channel", the lobby's may be the room's alone.
+        let lobby = members.first { $0.bareJID.lowercased() == key }
+        let name = (lobby?.name).flatMap { $0.isEmpty ? nil : $0 } ?? members.first { $0.name.contains(" · ") }?.name ?? ""
+        let head = name.components(separatedBy: " · ").first ?? name
+        return head.isEmpty ? String(key.split(separator: "@").first ?? Substring(key)) : head
+    }
+
+    func isCollapsed(_ owner: BareJID, _ room: String) -> Bool {
+        collapsedRooms.contains("\(owner.rawValue) \(RoomAddress.room(room))")
+    }
+
+    func setCollapsed(_ owner: BareJID, _ room: String, _ collapsed: Bool) {
+        let key = "\(owner.rawValue) \(RoomAddress.room(room))"
+        if collapsed { collapsedRooms.insert(key) } else { collapsedRooms.remove(key) }
+        UserDefaults.standard.set(Array(collapsedRooms).sorted(), forKey: Self.collapsedKey)
+        changed()
+    }
+
+    /// What the list's grouping asks (`Muc2Rules.group`), for one account.
+    func groupingSource(_ owner: BareJID) -> Muc2Rules.GroupingSource {
+        Muc2Rules.GroupingSource(
+            collapsed: { [weak self] room in self?.isCollapsed(owner, room) ?? false },
+            name: { [weak self] room, members in self?.roomName(owner, room, rows: members.map(\.entry)) ?? room },
+            order: { [weak self] room in self?.accounts[owner]?.channels[room].map { Muc2Rules.channelOrder($0).map { RoomAddress.room($0.jid) } } },
+            muted: { $0.entry.isMuted() },
+            total: { [weak self] room in self?.accounts[owner]?.channels[room]?.count },
+            // The channels not in the list, of a room whose list was read (never asked here).
+            channels: { [weak self] room in
+                guard let self, self.isMember(owner, room) else { return nil }
+                return self.accounts[owner]?.channels[room]
+            }
+        )
+    }
+}
+
+// MARK: - Events
+
+extension Muc2Store {
+    nonisolated static func wants(_ event: XMPPEvent) -> Bool {
+        switch event.kind {
+        case .muc2, .connectionState(.ready), .accountRemoved:
+            return true
+
+        default:
+            return false
+        }
+    }
+
+    private func startEventsIfNeeded() {
+        guard eventsTask == nil, let runtime else { return }
+        eventsTask = Task { @MainActor [weak self] in
+            let events = await runtime.events(where: Muc2Store.wants)
+            for await event in events {
+                guard !Task.isCancelled, let self else { return }
+                self.handle(event)
+            }
+        }
+    }
+
+    func handle(_ event: XMPPEvent) {
+        guard let owner = event.account else { return }
+        switch event.kind {
+        case .muc2(let change):
+            apply(change, owner: owner)
+
+        case .connectionState(.ready):
+            // A reconnect: what failed to be read is asked again at once.
+            accounts[owner]?.permsRetry.removeAll()
+            accounts[owner]?.servicesRetry = .distantPast
+            changed()
+
+        case .accountRemoved:
+            accounts[owner] = nil
+            rows[owner] = nil
+            changed()
+
+        default:
+            break
+        }
+    }
+
+    func apply(_ change: Muc2Event, owner: BareJID) {
+        var account = accounts[owner] ?? Account()
+        var reread: (room: Bool, channels: Bool) = (false, false)
+        switch change {
+        case .roomChanged(let room, let gone):
+            if gone {
+                account.rooms[room] = nil
+                account.channels[room] = nil
+                account.membership[room] = false
+            } else {
+                reread.room = account.rooms[room] != nil
+            }
+
+        case .channelsChanged(let room, _, _):
+            reread.channels = account.channels[room] != nil
+
+        case .permissionsChanged(_, let channel, let allow, let version, let until):
+            account.perms[channel] = TackyTypes.Muc2Permissions(allow: allow, until: until, version: version)
+            account.permsRetry[channel] = nil
+
+        case .joined(let room, _, _):
+            account.knocked.remove(room)
+            account.membership[room] = true
+            reread.room = account.rooms[room] != nil
+
+        case .left(let room):
+            let channels = Set((account.channels[room] ?? []).map { RoomAddress.room($0.jid) })
+            account.perms = account.perms.filter { $0.key != room && !channels.contains($0.key) }
+            account.membership[room] = false
+            reread.room = account.rooms[room] != nil
+
+        case .joinRefused(let room, let condition, let app, _):
+            // Told before the join's error frame, so the join's catch finds it.
+            account.refusals[room] = (condition, app)
+
+        case .voiceMoved:
+            break
+        }
+        accounts[owner] = account
+        changed()
+        if reread.room { Task { await refreshRoom(owner, change.room) } }
+        if reread.channels { Task { await refreshChannels(owner, change.room) } }
+    }
+}

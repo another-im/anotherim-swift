@@ -393,7 +393,7 @@ private extension ChatScreen {
                 },
                 onJoinCall: { video in
                     if viewModel.joinCall(from: message, video: video) {
-                        showGroupCall()
+                        if let invite = message.callInvite, invite.voice { showVoiceCall(channel: invite.room) } else { showGroupCall() }
                     }
                 },
                 onDeclineCall: {
@@ -1265,6 +1265,14 @@ private extension ChatScreen {
         guard let room = viewModel.room else { return }
         router.showScreen(.fullScreenCover) { _ in
             GroupCallScreen(room: room)
+        }
+    }
+
+    /// A MUC2 voice channel's call, joined from its invite (libtacky 1.3).
+    func showVoiceCall(channel: String) {
+        let owner = viewModel.owner
+        router.showScreen(.fullScreenCover) { [env] _ in
+            Muc2VoiceCallScreen(env: env, owner: owner, channel: channel, title: env.muc2Voice.info(owner, channel)?.name ?? channel)
         }
     }
 

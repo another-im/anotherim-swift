@@ -1,9 +1,3 @@
-          # The libtacky the backend is built from, as the other hosts say it
-          # (anotherim-js tools/tacky-version.sh): the tree's LibraryVersion, the last
-          # release until the next release commit, and its commit, "1.3.0-beta5 (c54c55c7)".
-          tackyRelease="$(sed -n 's/^namespace eval ::tacky { variable LibraryVersion \([^ }]*\) }.*/\1/p' "${SRCROOT}/libtacky/tacky/xmpp/modules/disco.tcl" 2>/dev/null | head -n 1)"
-          tackyHash="$(git -C "${SRCROOT}/libtacky" rev-parse --short=8 HEAD 2>/dev/null)"
-          tackyVersion="${tackyRelease:-unknown}${tackyHash:+ (${tackyHash})}"
 ---
 name: AnotherIM
 

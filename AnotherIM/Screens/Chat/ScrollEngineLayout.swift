@@ -151,15 +151,13 @@ final class ScrollEngineLayout: UICollectionViewLayout {
     }
 
     /// The viewport is another size (the keyboard, a rotation): the rows
-    /// keep their heights as estimates when the width changed, and the
-    /// coordinator reads them again. The reader's place across it is the
+    /// keep their heights when the width changed, and the coordinator
+    /// reads them again (`remeasureIfWidthChanged`), once for a run of
+    /// changes. The reader's place across it is the
     /// controller's (`ScrollEngineController`): UIKit clamps the offset to
     /// the new size on its own, so an adjustment here would be counted twice.
     override func invalidationContext(forBoundsChange newBounds: CGRect) -> UICollectionViewLayoutInvalidationContext {
         let context = super.invalidationContext(forBoundsChange: newBounds)
-        if newBounds.width != laidOutSize.width {
-            rows.invalidateMeasurements()
-        }
         laidOutSize = newBounds.size
         return context
     }

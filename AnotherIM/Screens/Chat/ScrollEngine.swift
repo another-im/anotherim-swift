@@ -187,6 +187,9 @@ extension EnvironmentValues {
     /// The rows the list shows, and the width their heights are for.
     private var rendered: [Item] = []
     private var renderedWidth: CGFloat = 0
+    // a window being resized changes the width every frame: the rows are measured again once it stops
+    private var widthSettle: DispatchWorkItem?
+    static var widthSettleDelay: TimeInterval { 0.15 }
     /// Every height measured so far, by row id: the row as it was measured
     /// and the width it was measured at. A row that comes back as it was
     /// (paged out and in, a reaction toggled off) is not measured again.
@@ -566,7 +569,7 @@ private extension ScrollEngineCoordinator {
             let kept = Set(rendered.map(\.id))
             heightCache = heightCache.filter { kept.contains($0.key) }
         }
-        heightCache[item.id] = CachedHeight(item: item, width: renderedWidth, height: height)
+        heightCache[item.id] = CachedHeight(item: item, width: controller?.collectionView.bounds.width ?? renderedWidth, height: height)
         let mean = estimates[item.estimateClass] ?? (0, 0)
         estimates[item.estimateClass] = (mean.total + height, mean.count + 1)
     }
@@ -577,7 +580,31 @@ private extension ScrollEngineCoordinator {
     func remeasureIfWidthChanged() {
         guard let controller else { return }
         let width = controller.collectionView.bounds.width
-        guard width != renderedWidth else { return }
+        guard width != renderedWidth else {
+            widthSettle?.cancel()
+            widthSettle = nil
+            return
+        }
+        // the first width, and a rotation (laid out inside its animation), at once
+        guard renderedWidth > 0, !rendered.isEmpty, UIView.inheritedAnimationDuration == 0 else {
+            takeWidth(width, in: controller)
+            return
+        }
+        widthSettle?.cancel()
+        let settle = DispatchWorkItem { [weak self] in
+            guard let self, let controller = self.controller else { return }
+            widthSettle = nil
+            let width = controller.collectionView.bounds.width
+            guard width != renderedWidth else { return }
+            takeWidth(width, in: controller)
+        }
+        widthSettle = settle
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.widthSettleDelay, execute: settle)
+    }
+
+    private func takeWidth(_ width: CGFloat, in controller: ScrollEngineController) {
+        widthSettle?.cancel()
+        widthSettle = nil
         renderedWidth = width
         guard !rendered.isEmpty else { return }
         reloadRows(controller)

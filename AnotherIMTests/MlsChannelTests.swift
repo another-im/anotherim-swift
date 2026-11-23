@@ -105,6 +105,8 @@ final class MlsChannelTests: XCTestCase {
             case "mls channel_members":
                 return [["jid": .string(account), "device": 7, "fingerprint": "ff", "trust": "own", "verified": false,
                          "vouched": true, "leaf": 0]]
+            case "mls channel_invite": return ["token": "TOK", "uri": "xmpp:proj@muc2.example?join;password=TOK"]
+            case "mls voice_keys": return ["jid": "voice.proj@muc2.example", "state": "partial", "index": 0, "missing": ["occ-bob"]]
             case "muc2 create_channel": return ["room": "proj@muc2.example", "channels": [["jid": .string(channel), "kind": "text"]]]
             default: return ""
             }
@@ -124,6 +126,11 @@ final class MlsChannelTests: XCTestCase {
         XCTAssertEqual(transport.last("mls", "channel_set")?.args["history_from_members"], 0, "a bool crosses as 0 or 1")
         try await api.mlsChannelEnable(account, channel: channel, on: true)
         XCTAssertEqual(transport.last("mls", "channel_enable")?.args["on"], 1)
+        _ = try await api.mlsChannelInvite(account, channel: channel, to: "bob@example.org")
+        XCTAssertEqual(transport.last("mls", "channel_invite")?.args["to"], "bob@example.org")
+        let keys = try await api.mlsVoiceKeys(account, channel: "voice.proj@muc2.example")
+        XCTAssertEqual(keys.state, "partial")
+        XCTAssertEqual(keys.missing, ["occ-bob"])
         _ = try await api.muc2CreateChannel(account, room: "proj@muc2.example", slug: "secret", name: "secret", kind: "text",
                                            requires: [MlsChannelRules.namespace])
         XCTAssertEqual(transport.last("muc2", "create_channel")?.args["requires"], [.string(MlsChannelRules.namespace)])

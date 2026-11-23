@@ -55,6 +55,19 @@ extension TackyAPI {
         _ = try await backend.request(TackyWire.Mls.channelSet(acc: acc, historyFromMembers: historyFromMembers, jid: channel))
     }
 
+    /// Invite someone into an MLS channel: the only way in (nobody is added
+    /// by others); they accept the invitation row with `muc accept_invite`.
+    func mlsChannelInvite(_ acc: String, channel: String, to: String, reason: String? = nil) async throws -> TackyTypes.Muc2Invite {
+        try await backend.call(TackyWire.Mls.channelInvite(
+            acc: acc, jid: channel, to: to, reason: reason.flatMap { $0.isEmpty ? nil : $0 }
+        ))
+    }
+
+    /// A voice call's frame keys over its channel's MLS group (mls-1 §12).
+    func mlsVoiceKeys(_ acc: String, channel: String) async throws -> TackyTypes.MlsVoiceKeys {
+        try await backend.call(TackyWire.Mls.voiceKeys(acc: acc, jid: channel))
+    }
+
     /// A text channel with requirements (an MLS channel: `requires` = [MlsChannelRules.namespace]).
     func muc2CreateChannel(
         _ acc: String, room: String, slug: String, name: String, kind: String, category: String? = nil,

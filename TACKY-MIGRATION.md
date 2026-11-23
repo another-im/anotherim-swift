@@ -721,7 +721,7 @@ built with Xcode: there is no Mac on this side.
 ### 11.1 What changed
 
 - **The pin**: the nested backend moves to libtacky `feat/muc2-mls`
-  (b8e00230, not yet on develop; re-pin to v1.3.0-beta7 once tagged). That
+  (af5c53ac, not yet on develop; re-pin to v1.3.0-beta7 once tagged). That
   branch turns `WITH_MLS=1` on by default and gives `platforms/ios.mk` the
   tacky-mls cargo rule and `IOS_MLS_A`: the xcframework links OpenMLS
   (pure Rust over RustCrypto, getrandom on `SecRandomCopyBytes` as the other
@@ -739,7 +739,7 @@ built with Xcode: there is no Mac on this side.
 
 | file | what |
 |---|---|
-| `Tacky/TackyAPI+Mls.swift` | `mls available`, `channel_join/leave/status/members/enable/remove/set`, `muc2 create_channel -requires` |
+| `Tacky/TackyAPI+Mls.swift` | `mls available`, `channel_join/leave/status/members/enable/remove/set/invite`, `voice_keys`, `muc2 create_channel -requires` |
 | `XMPP/Rooms/MlsChannelEvent.swift` | `<ChannelStatus>`, typed |
 | `XMPP/Rooms/MlsChannelRules.swift` | the gate (plain, waiting, ready, compromised, out), `missing_features`/`no_muc_face` refusals, devices by person |
 | `Screens/Muc2/MlsChannelStore.swift` | one per app (`AppEnvironment.mlsChannels`): status and devices per channel, join (three tries on top of libtacky's), leave, remove a device, enable, history setting |
@@ -754,7 +754,9 @@ built with Xcode: there is no Mac on this side.
   layer, Muc2Store, MlsChannelStore and the tests: `MlsChannelTests` 8/8 and
   `Muc2Tests` 19/19 pass. The SwiftUI files (MlsChannelViews, ChatScreen,
   Muc2RoomScreen, ChatsListScreen, AppEnvironment) were only parsed.
-- Not done: a UI toggle for a new encrypted channel; the lock in the chat
+- Nobody is added to an MLS channel by others (the user's ruling): bringing someone in is
+  `channelInvite` (an invitation they accept with the ordinary invite row); there is no add.
+- Not done: a UI for `channelInvite` and for `voice_keys` on the voice call screen; a UI toggle for a new encrypted channel; the lock in the chat
   header and the chat list; notices `mls_channel` drawn as service rows;
   "filled in from" for history from members; strings beyond English.
 

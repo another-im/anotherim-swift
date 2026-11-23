@@ -249,8 +249,11 @@ final class Muc2Store: ObservableObject {
             changed()
             await api.bookmarksJoin(owner.rawValue, jid: key, nick: joined.nick ?? nick)
             await refreshChannels(owner, key)
-            // A channel the token was scoped to, joined too.
+            // A channel the token was scoped to, joined too -- through its
+            // bookmark, unless it has requirements (an MLS channel: no
+            // XEP-0045 face; libtacky joins its group on the room's join).
             for sub in joined.subscriptions ?? [] where RoomAddress.room(sub.channel) != key && sub.level != "none" {
+                if isRequiring(owner, room: key, channel: sub.channel) { continue }
                 await api.bookmarksJoin(owner.rawValue, jid: RoomAddress.room(sub.channel))
             }
             return .joined(joined)
@@ -300,14 +303,20 @@ final class Muc2Store: ObservableObject {
         return nil
     }
 
-    /// Make a channel; its JID, or throws with the room's words. Its address is made from its name.
-    func createChannel(_ owner: BareJID, room: String, name: String, kind: String, category: String = "") async throws -> String {
+    /// Make a channel; its JID, or throws with the room's words. Its address
+    /// is made from its name. `encrypted`: an MLS text channel (its
+    /// requirement https://ns.another.im/mls/1; the service refuses it on a
+    /// public channel).
+    func createChannel(
+        _ owner: BareJID, room: String, name: String, kind: String, category: String = "", encrypted: Bool = false
+    ) async throws -> String {
         guard let api else { throw XMPPError.notRunning }
         let slug = Muc2Rules.slug(of: name)
         let made = try await api.muc2CreateChannel(
             owner.rawValue, room: RoomAddress.room(room),
             slug: slug.isEmpty ? "c\(Int(Date().timeIntervalSince1970))" : slug,
-            name: name, kind: kind, category: category
+            name: name, kind: kind, category: category,
+            requires: encrypted && kind == "text" ? [MlsChannelRules.namespace] : []
         )
         await refreshChannels(owner, room)
         return RoomAddress.room(made.channels.first?.jid ?? "")
@@ -325,15 +334,31 @@ final class Muc2Store: ObservableObject {
         return nil
     }
 
-    /// A text channel's chat: joined through its bookmark first when it is not.
-    func openChannel(_ owner: BareJID, channel: String) async {
+    /// A text channel's chat: joined through its bookmark first when it is
+    /// not; an MLS channel's group joined instead (`mls channel_join`: it has
+    /// no XEP-0045 face, libtacky fills its chat).
+    func openChannel(_ owner: BareJID, channel: String, mls: MlsChannelStore? = nil) async {
         guard let api else { return }
         let key = RoomAddress.room(channel)
         let row = rows[owner]?.first { $0.bareJID.lowercased() == key }
-        if row?.roomState != "joined" {
+        let room = accounts[owner]?.channels.first { $0.value.contains { RoomAddress.room($0.jid) == key } }?.key
+        if isRequiring(owner, room: room ?? "", channel: key) || row?.isMlsChannel == true {
+            if let mls, case .out = mls.gate(owner, key) {
+                await mls.join(owner, channel: key)
+            } else if mls == nil {
+                try? await api.mlsChannelJoin(owner.rawValue, channel: key)
+            }
+        } else if row?.roomState != "joined" {
             await api.bookmarksJoin(owner.rawValue, jid: key)
         }
         await api.chatReopen(owner.rawValue, jid: RoomAddress.chat(key))
+    }
+
+    /// Whether a channel of `room` has requirements (an MLS channel), as
+    /// the room's channel list says.
+    func isRequiring(_ owner: BareJID, room: String, channel: String) -> Bool {
+        guard let found = self.channel(owner, room: room, jid: channel) else { return false }
+        return !(found.requires ?? []).isEmpty || found.mls == true
     }
 
     /// Make an invite link for the room (or one channel of it).

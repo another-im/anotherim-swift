@@ -68,6 +68,8 @@ final class AppEnvironment: ObservableObject {
     /// the app: the chat list's grouping and the room page read the same.
     private(set) lazy var muc2 = Muc2Store(runtime: runtime)
     private(set) lazy var muc2Voice = Muc2VoiceStore(runtime: runtime)
+    /// MLS channels: status, devices, join (libtacky 1.3.0-beta7, TACKY-MIGRATION.md §11).
+    private(set) lazy var mlsChannels = MlsChannelStore(runtime: runtime)
     /// The files queued over each chat's composer, for the session, each
     /// uploaded as it is added (ComposerTray.swift).
     private(set) lazy var composerTrays = ComposerTrays { [weak self] in try? self?.attachmentService() }

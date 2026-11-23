@@ -161,6 +161,8 @@ enum XMPPEventKind: Equatable, Sendable {
     case groupCall(GroupCallEvent)
     /// Every `muc2` event and `muc2voice <Moved>` (libtacky 1.3, MUC2 rooms).
     case muc2(Muc2Event)
+    /// `mls <ChannelStatus>`: a MUC2 channel's MLS state (libtacky 1.3.0-beta7).
+    case mlsChannel(MlsChannelEvent)
     /// `author Changed {chat, from, name}`, or `{chat, authors}` for several at
     /// once (since 1.1.0: an archive page, a catch-up): author JID to name.
     case authorChanged(chat: String, names: [String: String])
@@ -383,6 +385,9 @@ struct XMPPEvent: Equatable, Sendable {
 
         case ("muc2", _), ("muc2voice", _):
             return Muc2Event.from(event).map(XMPPEventKind.muc2) ?? .other
+
+        case ("mls", "ChannelStatus"):
+            return MlsChannelEvent.from(event).map(XMPPEventKind.mlsChannel) ?? .other
 
         case ("author", "Changed"):
             var names = args["authors"].objectValue.mapValues(\.stringValue)

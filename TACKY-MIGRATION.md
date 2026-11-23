@@ -599,3 +599,114 @@ comes back after the first working build, in this shape:
 
 It needs the session crate at its pinned commit, which the workspace this
 was written in could not fetch.
+
+## 10. libtacky 1.3 + MUC2 (blind, 2026-11-23)
+
+Branch `feat/libtacky-1.3-muc2`, written on Linux with no Mac, a WIP for the
+Mac to finish. README.md's rule applies: assume anything unexecuted is broken.
+
+### 10.1 What changed
+
+- **The pin**: the nested backend moves from v1.2.25 (420aac60) to libtacky
+  develop **c54c55c7** (2026-11-22), past v1.3.0-beta5 (fa9484e3): beta5 has
+  `muc2` but not `muc2voice` (voice channels) nor `groupcall watch_stream`
+  (the screen watch), both on develop for 1.3.0-beta6. Re-pin to the beta6
+  (or later) tag when it is out. `.gitmodules` still says `branch = master`:
+  1.3 is on develop until its release.
+- **Namespaces**: `feat/ns-another-im` (urn:tacky:* → https://ns.another.im/*,
+  libtacky 1.3.0-beta4) is merged first; every name left in the tree is in
+  /data/another-im/ns-rename-2026-11-21.tsv's right column.
+- **The wire**: `Generated/TackyWire.swift` regenerated from c54c55c7's
+  schema (`tools/api/api.py gen --swift`, in libtacky's container). No field
+  of an existing type was removed or retyped; what broke is 1.3's one
+  breaking host change: **`-timestamp` is gone from every method** (32 of
+  them), `-id` (the row's `Message.id`) names the row, `-message_id` for
+  `groupcall join` and `message select_action`. Every TackyAPI call that took
+  a stamp takes the row id now (`message.rowID`): edit, caption, revisions,
+  react, retract, resend, retry_upload, forward, mark_own_read,
+  mark_displayed, moderate, raw_xml, thread_id, uploaded, calls hide, muc
+  accept/decline_invite, groupcall join/decline, chats pin/unpin_message.
+  The read point is marked by the newest row's id at or under the stamp the
+  window reads; a pin of a row with no id is refused before it goes out
+  (`TackyAPI.wireID`). Events still carry `timestamp` beside `id`, so the
+  windows keep their stamp keys. `schedule` keeps `-timestamp` (its own key).
+- **The version line**: About says "libtacky version: <LibraryVersion>
+  (<hash>)" as the other hosts do, the build reading LibraryVersion from the
+  pinned tree's `tacky/xmpp/modules/disco.tcl` (project.yml's git-info phase).
+- **New rows' fields**: ChatEntry `muc2_room`/`muc2_kind` (`isMuc2`,
+  `isMuc2Lobby`), a call invite's `voice`.
+- **New events**: `XMPPEventKind.muc2(Muc2Event)` for every `muc2` event and
+  `muc2voice <Moved>`; `GroupCallEvent` gains `state` (`<State>`, the whole
+  call per change), `streamWatch` and `screenShare`.
+
+### 10.2 MUC2 in the app (after anotherim-js `state/muc2*.ts`, `views/muc2*.ts`)
+
+| file | what |
+|---|---|
+| `Tacky/TackyAPI+Muc2.swift` | the `muc2`, `muc2voice` calls, groupcall set_mute / set_screen_share / watch_stream, library version |
+| `XMPP/Rooms/Muc2Event.swift` | the events, typed |
+| `XMPP/Rooms/Muc2Rules.swift` | channel order and headings, the chat list's grouping (heads, channels under them, ghosts for channels not joined), invite link token, slug, knock, voice occupants of a `<State>`, voice warnings |
+| `Screens/Muc2/Muc2Store.swift` | one per app (`AppEnvironment.muc2`): services, rooms, channels, permissions, membership, knocks; join, leave, destroy, create, channels, invites, preview |
+| `Screens/Muc2/Muc2VoiceStore.swift` | one per app (`AppEnvironment.muc2Voice`): #info forms, occupancy (watch/unwatch, counted), our own call, deafen, hand, camera, mute, moderate, the screen watch |
+| `Screens/Muc2/Muc2RoomScreen.swift` | the room page: name, description, counts, Join / Ask to join, channels by heading (text opens its chat, voice shows who is in and joins), new channel, invite link, leave or delete |
+| `Screens/Muc2/Muc2VoiceViews.swift` | a voice channel's row and occupants with marks (mic off, deafened, camera, LIVE, hand), the moderator's menu, the voice call screen (Watch on a sharer, mute, deafen, speaker, camera, hand, leave, "Not end-to-end encrypted") |
+| `Screens/Muc2/Muc2ListRows.swift` | the chat list's room heads and ghost rows |
+| `Screens/Muc2/Muc2JoinSheet.swift` | "Room with channels…": join by invite link (preview card, then the native join with the token) or create one from a template |
+
+Wired in: the chat list groups a room's channels under its head (outside a
+search; folding kept per device in UserDefaults), the new-chat menu has
+"Room with channels…", a MUC2 channel's group info has "Room page", the
+existing Join a group sheet redeems a MUC2 link's token natively, and a
+voice channel's call invite opens the voice call screen.
+
+### 10.3 Unverified, and left for later
+
+- **Nothing here has been compiled for iOS.** On Linux (swift:6.0 image,
+  `-swift-version 6`) the Tacky layer, the events, the rooms layer,
+  `Muc2Rules`, both stores and `Muc2Tests` were type-checked in a throwaway
+  package with stubs for the Apple-only parts (`String(localized:)`, Combine,
+  CF, ImageIO), and the 19 `Muc2Tests` plus the edited
+  `RoomServiceTests.testMucFrames…` ran green there. The SwiftUI files
+  were only parsed (`swiftc -parse`) and linted (no new warnings but TODOs).
+- The voice call's **media**: libtacky runs the LiveKit session
+  (livekit.tcl), and with `-media-backend host` its publisher and subscriber
+  peer connections reach the app through the same `media HostCommand`s a
+  Muji call's legs use (create, descriptions, candidates). Whether
+  `WebRTCWrapper` answers every op the LiveKit engine sends (its SFU
+  options, the held-back screen tracks, unsubscribed transceivers) is not
+  known; the new `calls <Media*>` events (`MediaAddScreen`, the frame
+  cryptor and key ring, HANDBOOK §calls) are the remote (page) backend's,
+  not the host's. The audio session opens on groupcall `Joined` as for a
+  Muji call. This is the first thing to try on a device.
+- **The watched screen is not drawn**: Watch subscribes it and the row says
+  so, but the voice screen has no video tiles (VideoRendererRegistry holds
+  one remote track, a 1:1 call's). TODO HANDBOOK §groupcall watch_stream.
+- No screens yet for: room settings and hats, a channel's presets
+  (overwrites), invite lists and revoking, a moderator's move/disconnect, feed
+  channels (HANDBOOK §muc2, §muc2voice); and for 1.3's other modules and
+  settings, whose types are in TackyWire.swift but which no screen calls:
+  trusted senders for auto-download (§file trust_sender,
+  `<TrustedSenders>`), upload ahead of send (§message upload_file), chat
+  styles (§chats set_style), history transfer and relay (§historytransfer,
+  §historyrelay), Matrix key backup (§matrix backup_*), MLS (§mls, needs
+  WITH_MLS), Delta Chat and OpenPGP (§chatmail, §ox), MIX (§mix), spaces
+  (§spaces), stories and microblog paging (§stories, §microblog), meetings'
+  providers, the settings `room_presence_status`, `mail_enabled`,
+  `matrix_rtc_private_focus`.
+
+### 10.4 What the Mac must do first
+
+1. `git submodule update --init libtacky` (now c54c55c7), then `gmake
+   backend` for the 1.3 xcframework: ios.mk now links tacky-otr,
+   tacky-mtproto and tacky-livekit beside the others (protocols.mk decides
+   which; WITH_LIVEKIT is on by default and voice channels need it).
+2. `xcodegen generate` (new files under Screens/Muc2 and Tacky/), then
+   `gmake app-ios` and read the errors: the SwiftUI views and the call sites
+   of the id change are the likeliest.
+3. Run AnotherIMTests: `Muc2Tests` first, then the suites whose rows now
+   carry ids (ChatForward, ChatSelection, ChatListFolders, MentionJump,
+   NewMessagesLine, ChatScreenLifecycle, ChatPins, RoomService,
+   MessageExtras, TackyAPI).
+4. Against a MUC2 service (anotherim-server's muc2 component): create a
+   room, see its channels group in the list, join by link from another
+   account, join a voice channel, watch a shared screen.

@@ -128,10 +128,10 @@ final class ChatPinsModel: ObservableObject {
         return pinnedKeys.contains(key)
     }
 
-    /// A message can be pinned when it has an id, is not a tombstone and is
+    /// A message can be pinned when it has a key, is not a tombstone and is
     /// not a logged call: there is nothing in either to come back to.
     nonisolated static func canPin(_ message: TackyMessage) -> Bool {
-        !message.retracted && message.call == nil && !message.rowID.isEmpty
+        !message.retracted && message.call == nil && TackyMessageKey(message) != nil
     }
 
     /// The pins worth showing, newest first (anotherim-js pinned-bar.ts).
@@ -252,14 +252,14 @@ final class ChatPinsModel: ObservableObject {
     }
 
     private func change(_ key: TackyMessageKey, pin: Bool) {
-        guard let api, let id = key.id else { return }
+        guard let api else { return }
         let acc = owner.rawValue
         let jid = chatJID
         Task { [weak self] in
             do {
                 let list = pin
-                    ? try await api.chatPinMessage(acc, jid: jid, id: id)
-                    : try await api.chatUnpinMessage(acc, jid: jid, id: id)
+                    ? try await api.chatPinMessage(acc, jid: jid, key: key)
+                    : try await api.chatUnpinMessage(acc, jid: jid, key: key)
                 self?.set(list)
             } catch {
                 self?.onError(pin

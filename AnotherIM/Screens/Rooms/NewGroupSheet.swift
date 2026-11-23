@@ -559,7 +559,14 @@ struct JoinRoomSheet: View {
         guard let owner, let room = parsed.flatMap({ try? BareJID($0.room) }), let api = try? env.api() else { return }
         let chosenNick = nick.trimmingCharacters(in: .whitespacesAndNewlines)
         let chosenPassword = password
+        let muc2 = env.muc2
         Task {
+            // A MUC2 room's link (libtacky 1.3): its password is an invite
+            // token, redeemed by the room's native join, which joins the lobby.
+            if !chosenPassword.isEmpty, await muc2.isKnownRoom(owner, room: room.rawValue) {
+                _ = await muc2.join(owner, room: room.rawValue, token: chosenPassword, nick: chosenNick)
+                return
+            }
             await api.bookmarksJoin(owner.rawValue, jid: room.rawValue, nick: chosenNick, password: chosenPassword)
             await api.chatReopen(owner.rawValue, jid: RoomAddress.chat(room.rawValue))
             await RoomService(api: api, account: owner.rawValue, room: room.rawValue).followAfterJoin(preferredNick: chosenNick)

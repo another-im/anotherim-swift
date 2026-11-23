@@ -474,6 +474,12 @@ private extension RoomInfoScreen {
     /// The room's verbs (muc-details.ts `#roomMenu`), gated by our own role and affiliation.
     @ViewBuilder
     var moreMenu: some View {
+        if let muc2Room = room.entry?.muc2Room, !muc2Room.isEmpty {
+            // A MUC2 channel: its room's page, with the other channels and the voice ones.
+            Button(String(localized: "Muc2.list.openRoom", defaultValue: "Room page"), systemImage: "square.stack.3d.up") {
+                showMuc2Room(muc2Room)
+            }
+        }
         if room.abilities.canChangeSubject {
             Button(String(localized: "Rooms.people.changeTopic", defaultValue: "Change topic…"), systemImage: "pencil", action: editSubject)
         }
@@ -526,6 +532,19 @@ private extension RoomInfoScreen {
     /// wide window's info panel, as Telegram for macOS opens them in its
     /// info column. A Mention there goes back, and the chat's field takes
     /// the nick.
+    func showMuc2Room(_ muc2Room: String) {
+        if modal == nil {
+            router.showScreen(.push) { [env, owner = room.owner] _ in
+                Muc2RoomScreen(env: env, owner: owner, room: muc2Room)
+            }
+            return
+        }
+        router.showModal(in: modal, size: .list) { [env, owner = room.owner] in
+            Muc2RoomScreen(env: env, owner: owner, room: muc2Room)
+                .environmentObject(env)
+        }
+    }
+
     func showMembers() {
         if modal == nil {
             router.showScreen(.push) { [room, env, onMention] _ in

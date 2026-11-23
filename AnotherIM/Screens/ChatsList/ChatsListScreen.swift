@@ -13,6 +13,7 @@ struct ChatsListScreen: View {
     @State private var showsNewGroup = false
     @State private var showsJoinGroup = false
     @State private var showsInvite = false
+    @State private var showsMuc2Join = false
     /// The row whose swipe is open on its buttons, and on which side: one at a time.
     @State private var swipedRow: ChatListSwipe.Open?
     /// The open folder's capsule or the tab tapped again so far: the list sent back to its top.
@@ -43,6 +44,12 @@ struct ChatsListScreen: View {
         .sheet(isPresented: $showsInvite) {
             InviteContactSheet(env: env)
         }
+        .sheet(isPresented: $showsMuc2Join) {
+            Muc2JoinSheet(store: env.muc2, onJoined: openMuc2Room)
+                .environmentObject(env)
+        }
+        .onAppear(perform: handRowsToMuc2)
+        .onChange(of: viewModel.chats) { _, _ in handRowsToMuc2() }
     }
 
     /// The phone's list: the search revealed by pulling it down, the title
@@ -117,7 +124,15 @@ struct ChatsListScreen: View {
                 if viewModel.chats.count > 1 {
                     SharedSectionTitle(text: owner.rawValue)
                 }
-                ForEach(viewModel.chats[owner] ?? []) { item in
+                // A MUC2 room's channels under its head (Muc2ListRows.swift).
+                Muc2GroupedRows(
+                    store: env.muc2,
+                    owner: owner,
+                    items: viewModel.chats[owner] ?? [],
+                    grouping: viewModel.searchString.isEmpty,
+                    onOpenRoom: openMuc2Room,
+                    onOpenGhost: openMuc2Ghost
+                ) { item in
                     ChatListRow(
                         avatars: env.avatars,
                         item: item,
@@ -304,6 +319,33 @@ struct ChatsListScreen: View {
 
 // MARK: - The wide window's list, and what both lists share
 private extension ChatsListScreen {
+    /// A MUC2 room's page, from its head in the list.
+    func openMuc2Room(owner: BareJID, room: String) {
+        router.showScreen(.push) { [env] _ in
+            Muc2RoomScreen(env: env, owner: owner, room: room)
+        }
+    }
+
+    /// A channel the list has no row for: a text one is joined and opened,
+    /// any other kind opens its room's page, where a voice channel joins.
+    func openMuc2Ghost(_ ghost: Muc2Ghost) {
+        guard ghost.kind == "text", let peer = try? BareJID(ghost.jid) else {
+            openMuc2Room(owner: ghost.owner, room: ghost.room)
+            return
+        }
+        Task {
+            await env.muc2.openChannel(ghost.owner, channel: ghost.jid)
+            openRoom(owner: ghost.owner, room: peer)
+        }
+    }
+
+    /// The MUC2 store knows each room's channel rows from the list's.
+    func handRowsToMuc2() {
+        for (owner, items) in viewModel.chats {
+            env.muc2.setRows(items.map(\.entry), owner: owner)
+        }
+    }
+
     /// The wide window's list: the title over the search field, as the
     /// other tabs have them, the folders in the rail (`MainRail`).
     var wideList: some View {
@@ -364,6 +406,9 @@ private extension ChatsListScreen {
             }
             Button(String(localized: "Rooms.join.title", defaultValue: "Join a group"), systemImage: "rectangle.portrait.and.arrow.forward") {
                 showsJoinGroup = true
+            }
+            Button(String(localized: "Muc2.menu", defaultValue: "Room with channels…"), systemImage: "square.stack.3d.up") {
+                showsMuc2Join = true
             }
             Button(String(localized: "Invite.menu", defaultValue: "Invite a contact…"), systemImage: "qrcode") {
                 showsInvite = true

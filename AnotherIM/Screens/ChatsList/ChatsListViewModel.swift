@@ -265,13 +265,14 @@ final class ChatsListViewModel: ObservableObject {
         if item.entry.unread == 0, item.entry.markedUnread {
             return (try? await appEnv.api().chatlistMarkUnread(item.owner.rawValue, jid: item.entry.jid, on: false)) ?? ()
         }
-        // The newest message's row, named by its id. A mark goes with the
+        // A message's row id (as web; the methods take `-id` alone since
+        // libtacky 1.3), never a bare activity stamp. A mark goes with the
         // read (libtacky takes it away on `mark_own_read`).
-        guard item.entry.unread > 0, !isBlocked(item), let last = item.entry.lastMessage, last.timestamp > 0, !last.rowID.isEmpty,
+        guard item.entry.unread > 0, !isBlocked(item), let id = item.entry.lastMessage?.rowID, !id.isEmpty,
               let api = try? appEnv.api() else { return }
-        await api.messageMarkOwnRead(item.owner.rawValue, chat: item.entry.jid, id: last.rowID)
+        await api.messageMarkOwnRead(item.owner.rawValue, chat: item.entry.jid, id: id)
         // The peer's XEP-0333 marker in a 1:1, the XEP-0490 read point in a room.
-        await api.messageMarkDisplayed(item.owner.rawValue, chat: item.entry.jid, id: last.rowID)
+        await api.messageMarkDisplayed(item.owner.rawValue, chat: item.entry.jid, id: id)
         ChatNotificationWithdrawal.withdraw(account: item.owner, chat: item.entry.bareJID)
     }
 

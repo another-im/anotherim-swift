@@ -33,10 +33,10 @@ final class RoomServiceTests: XCTestCase {
         try await api.mucSetAvatar(account, jid: roomJID, data: Data([1, 2]))
         XCTAssertEqual(transport.last("muc", "set_avatar")?.args["data"], "AQI=")
         XCTAssertEqual(transport.last("muc", "set_avatar")?.args["type"], "image/png")
-        try await api.mucAcceptInvite(account, chat: "a@x", id: "r77")
-        XCTAssertEqual(transport.last("muc", "accept_invite")?.args, ["acc": .string(account), "chat": "a@x", "id": "r77"])
-        try await api.mucDeclineInvite(account, chat: "a@x", id: "r77", reason: "")
-        XCTAssertEqual(transport.last("muc", "decline_invite")?.args, ["acc": .string(account), "chat": "a@x", "id": "r77"])
+        try await api.mucAcceptInvite(account, chat: "a@x", id: "m77")
+        XCTAssertEqual(transport.last("muc", "accept_invite")?.args, ["acc": .string(account), "chat": "a@x", "id": "m77"])
+        try await api.mucDeclineInvite(account, chat: "a@x", id: "m77", reason: "")
+        XCTAssertEqual(transport.last("muc", "decline_invite")?.args, ["acc": .string(account), "chat": "a@x", "id": "m77"])
     }
 
     func testNotifiesAreNotifies() async throws {

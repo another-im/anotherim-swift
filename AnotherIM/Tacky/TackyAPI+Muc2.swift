@@ -1,0 +1,184 @@
+import Foundation
+
+// MUC2 rooms (HANDBOOK §muc2, libtacky 1.3.0-beta5) and their voice channels
+// (HANDBOOK §muc2voice, since 1.3.0-beta6), with the groupcall verbs a voice
+// channel adds (set_mute, set_screen_share, watch_stream) and the library's
+// version line. The calls anotherim-js makes from `state/muc2.ts` and
+// `state/muc2-voice.ts`, frame for frame. A room's chat is the muc module's:
+// its channels are joined through the bookmarks as any room.
+//
+// Written blind on 2026-11-23 (TACKY-MIGRATION.md §10): nothing here has
+// been compiled.
+
+extension TackyAPI {
+    // MARK: - Services and rooms
+
+    /// The MUC2 services the account's server lists.
+    func muc2Services(_ acc: String) async throws -> [TackyTypes.Muc2Service] {
+        try await backend.call(TackyWire.Muc2.services(acc: acc))
+    }
+
+    /// A service's public rooms.
+    func muc2Rooms(_ acc: String, service: String) async throws -> [TackyTypes.Muc2RoomItem] {
+        try await backend.call(TackyWire.Muc2.rooms(acc: acc, service: service))
+    }
+
+    /// A room's (or a channel's) facts and our standing there.
+    func muc2Room(_ acc: String, jid: String) async throws -> TackyTypes.Muc2Room {
+        try await backend.call(TackyWire.Muc2.room(acc: acc, jid: jid))
+    }
+
+    /// A room's channels (the space node's items), in no promised order:
+    /// `Muc2Rules.channelOrder` sorts them.
+    func muc2Channels(_ acc: String, room: String) async throws -> [TackyTypes.Muc2Channel] {
+        try await backend.call(TackyWire.Muc2.channels(acc: acc, room: room))
+    }
+
+    /// Our permissions in a room or a channel.
+    func muc2Permissions(_ acc: String, jid: String) async throws -> TackyTypes.Muc2Permissions {
+        try await backend.call(TackyWire.Muc2.permissions(acc: acc, jid: jid))
+    }
+
+    /// Make a room; answers its JID and the channels made with it.
+    func muc2Create(
+        _ acc: String, service: String, name: String, slug: String? = nil, description: String? = nil,
+        isPublic: Bool, joinModel: String, template: String
+    ) async throws -> TackyTypes.Muc2Created {
+        try await backend.call(TackyWire.Muc2.create(
+            acc: acc, name: name, service: service,
+            description: description.flatMap { $0.isEmpty ? nil : $0 },
+            joinModel: joinModel, public: isPublic,
+            slug: slug.flatMap { $0.isEmpty ? nil : $0 }, template: template
+        ))
+    }
+
+    /// The native join (a token from a link, or none for an open room or a
+    /// knock); a knock room may refuse with `<JoinRefused>` naming
+    /// `approval-required` before this throws.
+    func muc2Join(_ acc: String, room: String, token: String? = nil, nick: String? = nil) async throws -> TackyTypes.Muc2Joined {
+        try await backend.call(TackyWire.Muc2.join(
+            acc: acc, room: room,
+            nick: nick.flatMap { $0.isEmpty ? nil : $0 },
+            token: token.flatMap { $0.isEmpty ? nil : $0 }
+        ))
+    }
+
+    /// Leave the room: the membership ends, and every channel's with it.
+    func muc2Leave(_ acc: String, room: String) async throws {
+        _ = try await backend.request(TackyWire.Muc2.leave(acc: acc, room: room))
+    }
+
+    /// Destroy the room and all its channels (owners).
+    func muc2Destroy(_ acc: String, room: String, reason: String? = nil) async throws {
+        _ = try await backend.request(TackyWire.Muc2.destroy(acc: acc, room: room, reason: reason.flatMap { $0.isEmpty ? nil : $0 }))
+    }
+
+    /// Change the room's name, description, listing or join model.
+    func muc2UpdateRoom(
+        _ acc: String, room: String, name: String? = nil, description: String? = nil,
+        isPublic: Bool? = nil, joinModel: String? = nil
+    ) async throws {
+        _ = try await backend.request(TackyWire.Muc2.updateRoom(
+            acc: acc, room: room, description: description, joinModel: joinModel, name: name, public: isPublic
+        ))
+    }
+
+    /// Make a channel (`kind` text, voice or feed); answers the room and the channel made.
+    func muc2CreateChannel(
+        _ acc: String, room: String, slug: String, name: String, kind: String, category: String? = nil
+    ) async throws -> TackyTypes.Muc2Created {
+        try await backend.call(TackyWire.Muc2.createChannel(
+            acc: acc, room: room, slug: slug, category: category.flatMap { $0.isEmpty ? nil : $0 }, kind: kind, name: name
+        ))
+    }
+
+    func muc2DeleteChannel(_ acc: String, jid: String) async throws {
+        _ = try await backend.request(TackyWire.Muc2.deleteChannel(acc: acc, jid: jid))
+    }
+
+    /// Our room-wide nick.
+    func muc2SetNick(_ acc: String, room: String, nick: String) async throws {
+        _ = try await backend.request(TackyWire.Muc2.setNick(acc: acc, nick: nick, room: room))
+    }
+
+    // MARK: - Invites
+
+    /// Make an invite link (`expire` seconds and `uses`, 0 for the service's most).
+    func muc2Invite(_ acc: String, room: String, channel: String? = nil, expire: Int = 0, uses: Int = 0) async throws -> TackyTypes.Muc2Invite {
+        try await backend.call(TackyWire.Muc2.invite(
+            acc: acc, room: room, channel: channel.flatMap { $0.isEmpty ? nil : $0 },
+            expire: expire > 0 ? expire : nil, uses: uses > 0 ? uses : nil
+        ))
+    }
+
+    /// The card a link opens, before joining; throws with the room's words (an expired link, say).
+    func muc2Preview(_ acc: String, room: String, token: String) async throws -> TackyTypes.Muc2Preview {
+        try await backend.call(TackyWire.Muc2.preview(acc: acc, room: room, token: token))
+    }
+
+    // MARK: - Voice channels (muc2voice)
+
+    /// A voice channel's #info form.
+    func muc2VoiceChannel(_ acc: String, jid: String) async throws -> TackyTypes.Muc2VoiceInfo {
+        try await backend.call(TackyWire.Muc2voice.channel(acc: acc, jid: jid))
+    }
+
+    /// Follow a voice channel's occupancy without joining; answers who is in
+    /// it now, groupcall `<State>` rows of kind `muc2voice` after.
+    func muc2VoiceWatch(_ acc: String, jid: String) async throws -> [TackyTypes.GroupcallVoice] {
+        try await backend.call(TackyWire.Muc2voice.watch(acc: acc, jid: jid))
+    }
+
+    func muc2VoiceUnwatch(_ acc: String, jid: String) async throws {
+        _ = try await backend.request(TackyWire.Muc2voice.unwatch(acc: acc, jid: jid))
+    }
+
+    /// Hear nobody, or hear them again.
+    func muc2VoiceSetDeafen(_ acc: String, jid: String, on: Bool) async throws {
+        _ = try await backend.request(TackyWire.Muc2voice.setDeafen(acc: acc, enabled: on, jid: jid))
+    }
+
+    /// Raise or lower our hand on a stage channel.
+    func muc2VoiceSetHand(_ acc: String, jid: String, raised: Bool) async throws {
+        _ = try await backend.request(TackyWire.Muc2voice.setHand(acc: acc, jid: jid, raised: raised))
+    }
+
+    /// A moderator's action on a participant: `server_mute` (with `media`
+    /// camera or screen, else the microphone), `server_deaf`, `disconnect`,
+    /// `move` (`to` another voice channel of the room) or `speaker`.
+    func muc2VoiceModerate(
+        _ acc: String, jid: String, occupantID: String, action: String,
+        value: Bool? = nil, media: String? = nil, to: String? = nil
+    ) async throws {
+        _ = try await backend.request(TackyWire.Muc2voice.moderate(
+            acc: acc, action: action, jid: jid, occupantId: occupantID, media: media, to: to, value: value
+        ))
+    }
+
+    // MARK: - groupcall verbs since 1.3
+
+    /// Our microphone in a MatrixRTC or voice channel call, as others see it.
+    func groupcallSetMute(_ acc: String, room: String, muted: Bool) async throws {
+        _ = try await backend.request(TackyWire.Groupcall.setMute(acc: acc, enabled: muted, jid: room))
+    }
+
+    /// Share our screen, or stop (the host's capture, TODO HANDBOOK §groupcall set_screen_share).
+    func groupcallSetScreenShare(_ acc: String, room: String, on: Bool) async throws {
+        _ = try await backend.request(TackyWire.Groupcall.setScreenShare(acc: acc, enabled: on, jid: room))
+    }
+
+    /// Watch another member's shared screen in a voice channel's call, or
+    /// stop: named by their occupant id (the `<State>` row's), which wins
+    /// over a nick two members may share. `<StreamWatch>` says when it plays.
+    func groupcallWatchStream(_ acc: String, room: String, occupantID: String, on: Bool) async throws {
+        _ = try await backend.request(TackyWire.Groupcall.watchStream(acc: acc, enabled: on, jid: room, occupantId: occupantID))
+    }
+
+    // MARK: - The library
+
+    /// `library version`: the version and the commit the backend was built
+    /// from, for "libtacky version: <version> (<hash>)".
+    func libraryVersion() async throws -> TackyTypes.LibraryVersion {
+        try await backend.call(TackyWire.Library.version())
+    }
+}

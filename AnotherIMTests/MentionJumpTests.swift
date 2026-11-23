@@ -17,7 +17,7 @@ final class MentionJumpTests: XCTestCase {
 
     private func row(_ step: Int64, mentionsMe: Bool = false, outgoing: Bool = false) -> JSONValue {
         [
-            "timestamp": .number(Double(base + step * minute)), "id": .string("r\(step)"), "is_outgoing": .bool(outgoing),
+            "timestamp": .number(Double(base + step * minute)), "is_outgoing": .bool(outgoing), "id": .string("m\(base + step * minute)"),
             "jid": "team@conference.example.org?join",
             "from_jid": outgoing ? "team@conference.example.org/me" : "team@conference.example.org/ann",
             "mentions_me": .bool(mentionsMe), "server_status": "sent", "content": ["type": "text", "body": "hi"]
@@ -91,7 +91,7 @@ final class MentionJumpTests: XCTestCase {
         // counted once the list has landed
         await waitUntil { await MainActor.run { !transport.calls("message", "mark_own_read").isEmpty } }
         XCTAssertEqual(steps(model.unreadMentions), [4])
-        XCTAssertEqual(transport.last("message", "mark_own_read")?.args["id"], "r3")
+        XCTAssertEqual(transport.last("message", "mark_own_read")?.args["id"].stringValue, "m\(base + 3 * minute)")
     }
 
     func testAChatTheListCountsNoMentionInIsNotSearched() async throws {

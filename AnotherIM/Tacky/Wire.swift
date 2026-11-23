@@ -222,6 +222,12 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
     /// The policy as one word (chatlist.tcl): `all` (not muted), `mentions`
     /// (muted, a mention still alerts: a room's default) or `none`.
     let notify: String
+    /// A MUC2 channel's room (libtacky 1.3, `muc2_room`): the room its
+    /// channels group under in the list, the lobby's being its own JID; ""
+    /// for every other row.
+    let muc2Room: String
+    /// Beside `muc2Room`: `text`, `voice` or `feed`.
+    let muc2Kind: String
     let raw: JSONValue
     /// Which reading of the wire this is: a copy of the same one has the
     /// same, and every field is a `let`, so equal revisions are equal rows
@@ -262,6 +268,8 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
         invited = value["invited"].boolValue
         closed = value["closed"].boolValue
         notify = value["notify"].stringValue
+        muc2Room = value["muc2_room"].stringValue
+        muc2Kind = value["muc2_kind"].stringValue
         raw = value
     }
 
@@ -288,6 +296,16 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
 
     static func stripJoin(_ jid: String) -> String {
         jid.hasSuffix("?join") ? String(jid.dropLast(5)) : jid
+    }
+
+    /// A MUC2 channel, the lobby included (anotherim-js `isMuc2`).
+    var isMuc2: Bool {
+        !muc2Room.isEmpty
+    }
+
+    /// The room's lobby: the channel whose JID is the room's (`isLobby`).
+    var isMuc2Lobby: Bool {
+        isMuc2 && bareJID.lowercased() == ChatEntry.stripJoin(muc2Room).lowercased()
     }
 
     /// The row's mute with its expiry applied on the client too: an instant
@@ -629,6 +647,9 @@ struct TackyMessageContent: Equatable, Sendable {
     let active: Bool
     /// `nil` while the call's room has not answered.
     let live: Bool?
+    /// An invite to a MUC2 voice channel (libtacky 1.3, XEP-0482 with
+    /// `<voice channel/>`): `room` is the channel.
+    let voice: Bool
     // `unreadable` only: how many messages of the day this device could not
     // read, how many of them were not encrypted for it, how many were and
     // would not decrypt, and the oldest and newest stamp counted.
@@ -659,6 +680,7 @@ struct TackyMessageContent: Equatable, Sendable {
         active = value["active"].boolValue
         // `.null` reads as false through `bool`: absent means "not asked yet", not "over".
         live = value["live"].isNull ? nil : value["live"].bool
+        voice = value["voice"].boolValue
         notForUs = value["not_for_us"].intValue
         crypto = value["crypto"].intValue
         // `unknown_sender` (since libtacky 1.0.0-alpha12) is the third part of `count`.
@@ -677,7 +699,7 @@ struct TackyMessageContent: Equatable, Sendable {
             && lhs.durationMilliseconds == rhs.durationMilliseconds && lhs.video == rhs.video
             && lhs.sid == rhs.sid && lhs.reason == rhs.reason
             && lhs.room == rhs.room && lhs.inviter == rhs.inviter && lhs.inviteID == rhs.inviteID
-            && lhs.active == rhs.active && lhs.live == rhs.live
+            && lhs.active == rhs.active && lhs.live == rhs.live && lhs.voice == rhs.voice
             && lhs.count == rhs.count && lhs.notForUs == rhs.notForUs && lhs.crypto == rhs.crypto
             && lhs.firstTimestamp == rhs.firstTimestamp && lhs.lastTimestamp == rhs.lastTimestamp
             && lhs.card == rhs.card
@@ -726,6 +748,8 @@ struct TackyCallInvite: Equatable, Sendable {
     let active: Bool
     /// Someone is in the call; `nil` while unknown.
     let live: Bool?
+    /// A MUC2 voice channel's invite: `room` is the channel, joined as any call.
+    let voice: Bool
 
     init(_ content: TackyMessageContent) {
         room = content.room
@@ -734,6 +758,7 @@ struct TackyCallInvite: Equatable, Sendable {
         state = State(rawValue: content.state) ?? .other
         active = content.active
         live = content.live
+        voice = content.voice
     }
 
     /// Whether Join is still worth offering.

@@ -682,9 +682,12 @@ final class PhotoViewerPage: UIViewController, UIScrollViewDelegate {
     }
 
     private func show(_ image: UIImage) {
+        // the thumbnail's zoom is undone first, or the frame is set under its scale
+        scrollView.minimumZoomScale = 1
+        scrollView.maximumZoomScale = 1
+        scrollView.zoomScale = 1
         imageView.image = image
         imageView.frame = CGRect(origin: .zero, size: image.size)
-        scrollView.zoomScale = 1
         scrollView.contentSize = image.size
         fit(reset: true)
     }

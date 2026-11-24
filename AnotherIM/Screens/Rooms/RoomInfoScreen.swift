@@ -574,7 +574,9 @@ enum RoomAvatarEncoding {
         guard let image = AvatarService.sourceImage(data) else { return nil }
         let scale = min(1, edge / max(image.size.width, image.size.height))
         let size = CGSize(width: max(1, image.size.width * scale), height: max(1, image.size.height * scale))
-        let renderer = UIGraphicsImageRenderer(size: size)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let renderer = UIGraphicsImageRenderer(size: size, format: format)
         return renderer.pngData { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
     }
 }

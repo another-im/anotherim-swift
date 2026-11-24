@@ -1,3 +1,4 @@
+import AVFoundation
 import UIKit
 
 struct PhotoViewerItem: Equatable, Sendable {
@@ -93,6 +94,14 @@ final class PhotoViewerSource {
     }
 }
 
+/// the bubble the picture grows from and goes back to
+struct PhotoViewerOrigin {
+    let frame: CGRect
+    let cornerRadius: CGFloat
+    let image: UIImage?
+    let setHidden: @MainActor (Bool) -> Void
+}
+
 @MainActor
 final class PhotoViewerController: UIViewController {
     private let source: PhotoViewerSource
@@ -107,16 +116,21 @@ final class PhotoViewerController: UIViewController {
     )
     private let closeButton = UIButton(type: .system)
     private var controlsHidden = false
+    private let origin: PhotoViewerOrigin?
+    private let openedID: String?
+    private var isClosing = false
+    private var hasAppeared = false
 
-    init(source: PhotoViewerSource, attachments: AttachmentService, owner: BareJID, chat: BareJID, maxPixelSize: Int) {
+    init(source: PhotoViewerSource, origin: PhotoViewerOrigin?, attachments: AttachmentService, owner: BareJID, chat: BareJID, maxPixelSize: Int) {
         self.source = source
+        self.origin = origin
+        openedID = source.items.first?.id
         self.attachments = attachments
         self.owner = owner
         self.chat = chat
         self.maxPixelSize = maxPixelSize
         super.init(nibName: nil, bundle: nil)
         modalPresentationStyle = .overFullScreen
-        modalTransitionStyle = .crossDissolve
         modalPresentationCapturesStatusBarAppearance = true
     }
 
@@ -125,7 +139,7 @@ final class PhotoViewerController: UIViewController {
         fatalError("init(coder:) has not been implemented")
     }
 
-    static func present(_ opened: PhotoViewerItem, chat: String, owner: BareJID, env: AppEnvironment) {
+    static func present(_ opened: PhotoViewerItem, origin: PhotoViewerOrigin? = nil, chat: String, owner: BareJID, env: AppEnvironment) {
         guard let api = try? env.xmppRuntime().api,
               let attachments = try? env.attachmentService(),
               let chatJID = try? BareJID(chat: chat),
@@ -138,8 +152,15 @@ final class PhotoViewerController: UIViewController {
         // twice the screen's longest side keeps a zoomed picture sharp, within
         // what a phone holds for three pages
         let maxPixelSize = min(4096, max(2048, Int(max(screen.width, screen.height)) * 2))
-        let viewer = PhotoViewerController(source: source, attachments: attachments, owner: owner, chat: chatJID, maxPixelSize: maxPixelSize)
-        presenter.present(viewer, animated: true)
+        let viewer = PhotoViewerController(
+            source: source,
+            origin: origin,
+            attachments: attachments,
+            owner: owner,
+            chat: chatJID,
+            maxPixelSize: maxPixelSize
+        )
+        presenter.present(viewer, animated: false)
     }
 
     override var prefersStatusBarHidden: Bool { controlsHidden }
@@ -159,7 +180,7 @@ final class PhotoViewerController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = .black
+        view.backgroundColor = .clear
 
         addChild(pager)
         pager.view.frame = view.bounds
@@ -167,6 +188,7 @@ final class PhotoViewerController: UIViewController {
         view.addSubview(pager.view)
         pager.didMove(toParent: self)
         pager.dataSource = self
+        pager.delegate = self
         if let opened = source.items.first {
             pager.setViewControllers([page(for: opened)], direction: .forward, animated: false)
         }
@@ -186,6 +208,14 @@ final class PhotoViewerController: UIViewController {
             closeButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 44)
         ])
 
+        let pan = UIPanGestureRecognizer(target: self, action: #selector(dragged(_:)))
+        pan.delegate = self
+        view.addGestureRecognizer(pan)
+        pager.view.subviews.compactMap { $0 as? UIScrollView }.first?.panGestureRecognizer.require(toFail: pan)
+
+        pager.view.alpha = 0
+        closeButton.alpha = 0
+
         Task {
             await source.loadAround()
         }
@@ -194,10 +224,110 @@ final class PhotoViewerController: UIViewController {
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         becomeFirstResponder()
+        appear()
+    }
+
+    // MARK: - Coming and going
+
+    private func appear() {
+        guard !hasAppeared else { return }
+        hasAppeared = true
+        view.layoutIfNeeded()
+        let shown = { [self] in
+            view.backgroundColor = .black
+            closeButton.alpha = 1
+        }
+        guard let origin, let image = origin.image ?? current?.picture, !UIAccessibility.isReduceMotionEnabled else {
+            UIView.animate(withDuration: 0.2) {
+                shown()
+                self.pager.view.alpha = 1
+            }
+            return
+        }
+        let flight = flyingPicture(image, frame: view.convert(origin.frame, from: nil), cornerRadius: origin.cornerRadius)
+        origin.setHidden(true)
+        UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.9, initialSpringVelocity: 0) {
+            flight.frame = AVMakeRect(aspectRatio: image.size, insideRect: self.view.bounds)
+            flight.layer.cornerRadius = 0
+            shown()
+        } completion: { _ in
+            self.pager.view.alpha = 1
+            flight.removeFromSuperview()
+        }
     }
 
     @objc private func close() {
-        dismiss(animated: true)
+        guard !isClosing else { return }
+        isClosing = true
+        let backToBubble = current?.item.id == openedID && !UIAccessibility.isReduceMotionEnabled
+        guard let origin, backToBubble, let current, let shown = current.shownPicture(in: view) else {
+            UIView.animate(withDuration: 0.2) {
+                self.view.alpha = 0
+            } completion: { _ in
+                self.finish()
+            }
+            return
+        }
+        let flight = flyingPicture(shown.image, frame: shown.frame, cornerRadius: 0)
+        pager.view.alpha = 0
+        UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.9, initialSpringVelocity: 0) {
+            flight.frame = self.view.convert(origin.frame, from: nil)
+            flight.layer.cornerRadius = origin.cornerRadius
+            self.view.backgroundColor = .clear
+            self.closeButton.alpha = 0
+        } completion: { _ in
+            self.finish()
+        }
+    }
+
+    private func finish() {
+        origin?.setHidden(false)
+        dismiss(animated: false)
+    }
+
+    private func flyingPicture(_ image: UIImage, frame: CGRect, cornerRadius: CGFloat) -> UIImageView {
+        let flight = UIImageView(image: image)
+        flight.contentMode = .scaleAspectFill
+        flight.clipsToBounds = true
+        flight.layer.cornerRadius = cornerRadius
+        flight.frame = frame
+        view.insertSubview(flight, belowSubview: closeButton)
+        return flight
+    }
+
+    // MARK: - Dragged down or up to close
+
+    @objc private func dragged(_ pan: UIPanGestureRecognizer) {
+        guard let page = current?.view else { return }
+        let offset = pan.translation(in: view).y
+        switch pan.state {
+        case .changed:
+            page.transform = CGAffineTransform(translationX: 0, y: offset)
+            view.backgroundColor = .black.withAlphaComponent(1 - min(1, abs(offset) / 80))
+            closeButton.alpha = controlsHidden ? 0 : 1 - min(1, abs(offset) / 50)
+
+        case .ended, .cancelled:
+            let velocity = pan.velocity(in: view).y
+            if pan.state == .ended, abs(offset) > view.bounds.height / 4 || abs(velocity) > 1000 {
+                isClosing = true
+                let away = (velocity == 0 ? offset : velocity) < 0 ? -view.bounds.height : view.bounds.height
+                UIView.animate(withDuration: 0.2, delay: 0, options: .curveLinear) {
+                    page.transform = CGAffineTransform(translationX: 0, y: away)
+                    self.view.backgroundColor = .clear
+                } completion: { _ in
+                    self.finish()
+                }
+            } else {
+                UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.9, initialSpringVelocity: 0) {
+                    page.transform = .identity
+                    self.view.backgroundColor = .black
+                    self.closeButton.alpha = self.controlsHidden ? 0 : 1
+                }
+            }
+
+        default:
+            break
+        }
     }
 
     @objc private func showOlder() {
@@ -237,6 +367,22 @@ final class PhotoViewerController: UIViewController {
             presenter = presented
         }
         return presenter
+    }
+}
+
+extension PhotoViewerController: UIGestureRecognizerDelegate {
+    /// only a vertical drag of a picture that is not zoomed
+    func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+        guard let pan = recognizer as? UIPanGestureRecognizer, let current, !current.isZoomed, !isClosing else { return false }
+        let velocity = pan.velocity(in: view)
+        return abs(velocity.y) > abs(velocity.x)
+    }
+}
+
+extension PhotoViewerController: UIPageViewControllerDelegate {
+    /// the bubble shows again while another picture is in front
+    func pageViewController(_: UIPageViewController, didFinishAnimating _: Bool, previousViewControllers _: [UIViewController], transitionCompleted _: Bool) {
+        origin?.setHidden(current?.item.id == openedID)
     }
 }
 
@@ -347,8 +493,18 @@ final class PhotoViewerPage: UIViewController, UIScrollViewDelegate {
         scrollView.isScrollEnabled = isZoomed
     }
 
-    private var isZoomed: Bool {
+    var isZoomed: Bool {
         scrollView.zoomScale > scrollView.minimumZoomScale + 0.001
+    }
+
+    var picture: UIImage? {
+        imageView.image
+    }
+
+    /// the picture as drawn, in `target`'s space
+    func shownPicture(in target: UIView) -> (image: UIImage, frame: CGRect)? {
+        guard let image = imageView.image else { return nil }
+        return (image, imageView.convert(imageView.bounds, to: target))
     }
 
     @objc private func tapped() {

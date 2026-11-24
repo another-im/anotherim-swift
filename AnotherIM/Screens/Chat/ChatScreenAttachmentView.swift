@@ -28,6 +28,9 @@ struct AttachmentBubbleView: View {
     @State private var savedNotice = false
     @State private var errorMessage: String?
     @State private var stickerPack: StickerPackRequest?
+    /// where the picture is on screen, kept without drawing the bubble again
+    @State private var mediaFrame = MediaFrame()
+    @State private var hiddenForViewer = false
 
     init(attachment: TackyAttachment, message: TackyMessage, owner: BareJID, chat: BareJID) {
         self.attachment = attachment
@@ -272,6 +275,8 @@ private extension AttachmentBubbleView {
             .frame(maxHeight: Self.mediaMaximumHeight)
             .clipShape(RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default))
             .contentShape(RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default))
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { mediaFrame.rect = $0 }
+            .opacity(hiddenForViewer ? 0 : 1)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(attachment.name.isEmpty ? String(localized: .chatMessageReplyAttachment) : attachment.name)
@@ -470,6 +475,12 @@ private extension AttachmentBubbleView {
         let chat = message.raw["chat_jid"].stringValue
         PhotoViewerController.present(
             PhotoViewerItem(message: message, attachment: attachment),
+            origin: PhotoViewerOrigin(
+                frame: mediaFrame.rect,
+                cornerRadius: SharedStyle.CornerRadius.default,
+                image: preview ?? thumbImage,
+                setHidden: { hiddenForViewer = $0 }
+            ),
             chat: chat.isEmpty ? self.chat.rawValue : chat,
             owner: owner,
             env: env
@@ -742,4 +753,8 @@ struct AttachmentFileItem: Identifiable, Equatable, Sendable {
     let url: URL
 
     var id: String { url.absoluteString }
+}
+
+private final class MediaFrame {
+    var rect: CGRect = .zero
 }

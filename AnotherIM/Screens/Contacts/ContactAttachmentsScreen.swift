@@ -10,6 +10,8 @@ import UIKit
 struct ContactAttachmentsScreen: View {
     @EnvironmentObject private var env: AppEnvironment
     @Environment(\.router) private var router
+    @Environment(\.sharedModal) private var modal
+    @Environment(\.chatPane) private var chatPane
     @Environment(\.openURL) private var openURL
     @StateObject private var viewModel: ContactAttachmentsViewModel
     @State private var viewerURL: URL?
@@ -105,7 +107,7 @@ private extension ContactAttachmentsScreen {
                                         }
                                         .buttonStyle(.plain)
                                         .contextMenu {
-                                            attachmentMenu(attachment)
+                                            attachmentMenu(item, attachment)
                                         }
                                     }
                                 }
@@ -208,6 +210,7 @@ private extension ContactAttachmentsScreen {
                                     Button(.chatMessageActionsCopy, systemImage: "doc.on.doc") {
                                         UIPasteboard.general.string = item.link
                                     }
+                                    showInChatButton(item)
                                 }
                                 Divider()
                                     .padding(.leading, SharedStyle.Space.x16)
@@ -325,12 +328,13 @@ private extension ContactAttachmentsScreen {
     }
 
     @ViewBuilder
-    func attachmentMenu(_ attachment: TackyAttachment) -> some View {
+    func attachmentMenu(_ item: ContactAttachmentsItem, _ attachment: TackyAttachment) -> some View {
         switch viewModel.state(of: attachment) {
         case .loaded(let fileURL, _):
             Button(.chatAttachmentsOpen, systemImage: "eye") {
                 view(attachment, fileURL: fileURL)
             }
+            showInChatButton(item)
             Button(role: .destructive) {
                 Task { await viewModel.remove(attachment) }
             } label: {
@@ -343,6 +347,7 @@ private extension ContactAttachmentsScreen {
             } label: {
                 Label(String(localized: "Chat.Attachments.cancelDownload", defaultValue: "Cancel download"), systemImage: "xmark.circle")
             }
+            showInChatButton(item)
 
         case .notLoaded, .failed:
             Button {
@@ -350,6 +355,7 @@ private extension ContactAttachmentsScreen {
             } label: {
                 Label(String(localized: "Chat.Attachments.download", defaultValue: "Download"), systemImage: "arrow.down.circle")
             }
+            showInChatButton(item)
         }
     }
 
@@ -373,10 +379,34 @@ private extension ContactAttachmentsScreen {
         }
         PhotoViewerController.present(
             PhotoViewerItem(message: item.message, attachment: attachment),
+            showInChat: { showInChat(at: $0) },
             chat: viewModel.chatJID,
             owner: viewModel.owner,
             env: env
         )
+    }
+
+    func showInChatButton(_ item: ContactAttachmentsItem) -> some View {
+        Button(String(localized: "Gallery.showInChat", defaultValue: "Show in Chat"), systemImage: "bubble.left") {
+            showInChat(at: item.message.timestamp)
+        }
+    }
+
+    /// the chat, out of the card first: the one it was opened over goes to the message,
+    /// else it is opened landed on it, as a search hit is
+    func showInChat(at timestamp: Int64) {
+        let (owner, peer) = (viewModel.owner, viewModel.peerJID)
+        if let open = modal?.chat ?? chatPane?.chat, open.owner == owner, open.peer == peer {
+            if modal == nil { chatPane?.closeInfo() }
+            router.leaveModal(modal) { _ in open.goto(timestamp: timestamp) }
+            return
+        }
+        let isRoom = viewModel.chatJID.hasSuffix(RoomAddress.joinSuffix)
+        router.leaveModal(modal) { [env, chatPane] router in
+            let chat = ChatViewModel(appEnv: env, owner: owner, peer: peer, isRoom: isRoom)
+            chat.landingTimestamp = timestamp
+            router.showChat(in: chatPane, chat)
+        }
     }
 
     func rowCaption(_ item: ContactAttachmentsItem) -> String {

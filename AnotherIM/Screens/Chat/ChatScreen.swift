@@ -423,6 +423,7 @@ private extension ChatScreen {
             // A cell's hosting configuration starts from an environment of its own.
             .environment(\.chatCardActions, .chat(router: router, chatPane: chatPane, env: env, owner: viewModel.owner))
             .environment(\.attachmentStates, viewModel.attachmentStates)
+            .environment(\.chatForGoto, viewModel)
 
         case .unreadableRun(let run):
             ChatScreenRowViewUnreadableRun(run: run)

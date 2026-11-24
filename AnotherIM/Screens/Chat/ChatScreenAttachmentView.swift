@@ -19,6 +19,7 @@ struct AttachmentBubbleView: View {
     @EnvironmentObject private var env: AppEnvironment
     @Environment(\.attachmentStates) private var hub
     @Environment(\.scrollEngineRowResized) private var rowResized
+    @Environment(\.chatForGoto) private var chatForGoto
     @State private var state: AttachmentState = .notLoaded
     @State private var preview: UIImage?
     /// The preview's decode, which must not outlive the bubble.
@@ -481,6 +482,7 @@ private extension AttachmentBubbleView {
                 image: preview ?? thumbImage,
                 setHidden: { hiddenForViewer = $0 }
             ),
+            showInChat: chatForGoto.map { model in { model.goto(timestamp: $0) } },
             chat: chat.isEmpty ? self.chat.rawValue : chat,
             owner: owner,
             env: env
@@ -753,6 +755,11 @@ struct AttachmentFileItem: Identifiable, Equatable, Sendable {
     let url: URL
 
     var id: String { url.absoluteString }
+}
+
+extension EnvironmentValues {
+    /// the open chat, for a picture's Show in Chat
+    @Entry var chatForGoto: ChatViewModel?
 }
 
 private final class MediaFrame {

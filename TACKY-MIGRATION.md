@@ -769,3 +769,30 @@ built with Xcode: there is no Mac on this side.
 3. `MlsChannelTests`, then against the MUC2 component with its Delivery
    Service: create a channel with `encrypted: true` from a debug button, join
    it from a second account, send both ways, remove a device.
+
+## 12. Room membership notices (blind, 2026-11-24)
+
+libtacky 1.3.0 writes `muc_membership` notices into a members-only room's
+chat ("Anna joined", left, removed, banned, renamed), with no sender. The app
+did not know the type, so it drew each as a bubble from nobody with
+libtacky's English body ("glados@another.im joined"). After anotherim-js
+f78d735ef:
+
+- `muc_membership` is a notice (`TackyMessage.isNotice`), drawn as the
+  centred line `ChatScreenRowViewNotice` already draws. The line is the app's
+  (`Chat.notice.membership.*`) and names the person as libtacky does: its
+  `name` (since libtacky ff808f7e: roster name, else nick, else XEP-0172 or
+  vCard), else the room's nick, else the JID's local part. A kind the app
+  does not know falls back to libtacky's `body`. One row each: the js app's
+  joining of several rows of one kind into one line is not ported.
+- A notice of any type the app does not know (`isUnknownNotice`: content
+  drawn as `.other`, `from_jid` empty, not ours, not `poll` or `service`)
+  is a centred line with libtacky's `body`, never a bubble. Today that
+  covers `mtproto_ttl`, `ephemeral_timer`, `mls_channel` and `mls_stranger`
+  too, which had been bubbles.
+- Checked on Linux only (swift:6.0): Wire.swift, Wire+Content.swift,
+  ChatScreenItem.swift and ChatScreenLayout.swift built with
+  `-swift-version 6` in a throwaway package with stubs for the Apple-only
+  parts; `RoomNoticeTests` 5/5 and the subscription notice test pass there.
+  ChatScreenViewNotice.swift (a comment changed) was only parsed. Nothing was
+  built with Xcode.

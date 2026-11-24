@@ -255,6 +255,7 @@ final class PhotoViewerController: UIViewController {
         ])
         updateChrome()
 
+        closeButton.isHidden = SharedStyle.isMac
         closeButton.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(closeButton)
         NSLayoutConstraint.activate([
@@ -368,7 +369,8 @@ final class PhotoViewerController: UIViewController {
 
     private func page(for item: PhotoViewerItem) -> PhotoViewerPage {
         let page = PhotoViewerPage(item: item, attachments: attachments, owner: owner, chat: chat, maxPixelSize: maxPixelSize)
-        page.onTap = { [weak self] in self?.toggleControls() }
+        // on the mac a click on the picture closes it, as in telegram desktop; no cross
+        page.onTap = { [weak self] in SharedStyle.isMac ? self?.close() : self?.toggleControls() }
         page.onLoaded = { [weak self, weak page] in
             guard let self, page === self.current else { return }
             updateChrome()

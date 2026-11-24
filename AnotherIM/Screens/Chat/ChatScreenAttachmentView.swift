@@ -458,8 +458,22 @@ private extension AttachmentBubbleView {
             Task { await cancel() }
 
         case .loaded(let fileURL, _):
-            viewerURL = fileURL
+            open(fileURL)
         }
+    }
+
+    func open(_ fileURL: URL) {
+        guard PhotoViewerItem.shows(attachment) else {
+            viewerURL = fileURL
+            return
+        }
+        let chat = message.raw["chat_jid"].stringValue
+        PhotoViewerController.present(
+            PhotoViewerItem(message: message, attachment: attachment),
+            chat: chat.isEmpty ? self.chat.rawValue : chat,
+            owner: owner,
+            env: env
+        )
     }
 
     @ViewBuilder
@@ -467,7 +481,7 @@ private extension AttachmentBubbleView {
         switch state {
         case .loaded(let fileURL, _):
             Button(.chatAttachmentsOpen, systemImage: "eye") {
-                viewerURL = fileURL
+                open(fileURL)
             }
             Button(.globalSave, systemImage: canSaveToPhotos ? "square.and.arrow.down" : "folder") {
                 save(fileURL)

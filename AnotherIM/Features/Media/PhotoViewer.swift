@@ -1,0 +1,439 @@
+import UIKit
+
+struct PhotoViewerItem: Equatable, Sendable {
+    let message: TackyMessage
+    let attachment: TackyAttachment
+
+    var id: String { "\(message.timestamp):\(attachment.url)" }
+
+    static func shows(_ attachment: TackyAttachment) -> Bool {
+        attachment.isImage && !attachment.isSticker && !attachment.url.isEmpty && attachment.unreadable.isEmpty
+    }
+}
+
+/// the chat's pictures, oldest first, read around the opened one and further back on demand
+@MainActor
+final class PhotoViewerSource {
+    private static let pageSize = 60
+    private static let maximumPagesToFind = 5
+
+    private(set) var items: [PhotoViewerItem]
+    private let api: TackyAPI
+    private let owner: BareJID
+    private let chat: String
+    private var before: Int64?
+    private var hasOlder = true
+    private var isLoading = true
+
+    init(opened: PhotoViewerItem, api: TackyAPI, owner: BareJID, chat: String) {
+        items = [opened]
+        self.api = api
+        self.owner = owner
+        self.chat = chat
+    }
+
+    func index(of id: String) -> Int? {
+        items.firstIndex { $0.id == id }
+    }
+
+    /// pages from the newest down to the opened picture, so newer ones are there too
+    func loadAround() async {
+        defer { isLoading = false }
+        guard let opened = items.first else { return }
+        var found: [PhotoViewerItem] = []
+        var cursor: Int64?
+        for _ in 0 ..< Self.maximumPagesToFind {
+            guard let page = await page(before: cursor) else { return }
+            found.append(contentsOf: page.items)
+            cursor = page.before
+            if found.contains(where: { $0.id == opened.id }) {
+                items = found.reversed()
+                before = cursor
+                hasOlder = page.hasMore
+                return
+            }
+            guard page.hasMore else { break }
+        }
+        before = opened.message.timestamp
+        await prependOlder()
+    }
+
+    func loadOlder() async {
+        guard hasOlder, !isLoading else { return }
+        isLoading = true
+        defer { isLoading = false }
+        await prependOlder()
+    }
+
+    private func prependOlder() async {
+        guard let page = await page(before: before) else {
+            hasOlder = false
+            return
+        }
+        before = page.before
+        hasOlder = page.hasMore
+        let known = Set(items.map(\.id))
+        items.insert(contentsOf: page.items.filter { !known.contains($0.id) }.reversed(), at: 0)
+    }
+
+    private struct Page {
+        let items: [PhotoViewerItem]
+        let before: Int64?
+        let hasMore: Bool
+    }
+
+    private func page(before: Int64?) async -> Page? {
+        guard let rows = try? await api.messageMedia(owner.rawValue, chat: chat, kind: "media", limit: Self.pageSize, before: before) else {
+            return nil
+        }
+        let pictures = rows.filter { !$0.retracted }.flatMap { message in
+            message.attachments.filter(PhotoViewerItem.shows).map { PhotoViewerItem(message: message, attachment: $0) }
+        }
+        return Page(items: pictures, before: rows.last?.timestamp, hasMore: rows.count >= Self.pageSize)
+    }
+}
+
+@MainActor
+final class PhotoViewerController: UIViewController {
+    private let source: PhotoViewerSource
+    private let attachments: AttachmentService
+    private let owner: BareJID
+    private let chat: BareJID
+    private let maxPixelSize: Int
+    private let pager = UIPageViewController(
+        transitionStyle: .scroll,
+        navigationOrientation: .horizontal,
+        options: [.interPageSpacing: 40]
+    )
+    private let closeButton = UIButton(type: .system)
+    private var controlsHidden = false
+
+    init(source: PhotoViewerSource, attachments: AttachmentService, owner: BareJID, chat: BareJID, maxPixelSize: Int) {
+        self.source = source
+        self.attachments = attachments
+        self.owner = owner
+        self.chat = chat
+        self.maxPixelSize = maxPixelSize
+        super.init(nibName: nil, bundle: nil)
+        modalPresentationStyle = .overFullScreen
+        modalTransitionStyle = .crossDissolve
+        modalPresentationCapturesStatusBarAppearance = true
+    }
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    static func present(_ opened: PhotoViewerItem, chat: String, owner: BareJID, env: AppEnvironment) {
+        guard let api = try? env.xmppRuntime().api,
+              let attachments = try? env.attachmentService(),
+              let chatJID = try? BareJID(chat: chat),
+              let presenter = foregroundPresenter()
+        else {
+            return
+        }
+        let source = PhotoViewerSource(opened: opened, api: api, owner: owner, chat: chat)
+        let screen = presenter.view.window?.windowScene?.screen.nativeBounds.size ?? .zero
+        // twice the screen's longest side keeps a zoomed picture sharp, within
+        // what a phone holds for three pages
+        let maxPixelSize = min(4096, max(2048, Int(max(screen.width, screen.height)) * 2))
+        let viewer = PhotoViewerController(source: source, attachments: attachments, owner: owner, chat: chatJID, maxPixelSize: maxPixelSize)
+        presenter.present(viewer, animated: true)
+    }
+
+    override var prefersStatusBarHidden: Bool { controlsHidden }
+    override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
+    override var canBecomeFirstResponder: Bool { true }
+
+    override var keyCommands: [UIKeyCommand]? {
+        [
+            UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(close)),
+            UIKeyCommand(input: UIKeyCommand.inputLeftArrow, modifierFlags: [], action: #selector(showOlder)),
+            UIKeyCommand(input: UIKeyCommand.inputRightArrow, modifierFlags: [], action: #selector(showNewer))
+        ].map {
+            $0.wantsPriorityOverSystemBehavior = true
+            return $0
+        }
+    }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .black
+
+        addChild(pager)
+        pager.view.frame = view.bounds
+        pager.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(pager.view)
+        pager.didMove(toParent: self)
+        pager.dataSource = self
+        if let opened = source.items.first {
+            pager.setViewControllers([page(for: opened)], direction: .forward, animated: false)
+        }
+
+        var configuration = UIButton.Configuration.plain()
+        configuration.image = UIImage(systemName: "xmark", withConfiguration: UIImage.SymbolConfiguration(textStyle: .title3))
+        configuration.baseForegroundColor = .white
+        closeButton.configuration = configuration
+        closeButton.accessibilityLabel = String(localized: "Main.info.close", defaultValue: "Close")
+        closeButton.addTarget(self, action: #selector(close), for: .primaryActionTriggered)
+        closeButton.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(closeButton)
+        NSLayoutConstraint.activate([
+            closeButton.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: SharedStyle.Space.x8),
+            closeButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: SharedStyle.Space.x8),
+            closeButton.widthAnchor.constraint(greaterThanOrEqualToConstant: 44),
+            closeButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 44)
+        ])
+
+        Task {
+            await source.loadAround()
+        }
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        becomeFirstResponder()
+    }
+
+    @objc private func close() {
+        dismiss(animated: true)
+    }
+
+    @objc private func showOlder() {
+        guard let current, let older = pageViewController(pager, viewControllerBefore: current) else { return }
+        pager.setViewControllers([older], direction: .reverse, animated: true)
+    }
+
+    @objc private func showNewer() {
+        guard let current, let newer = pageViewController(pager, viewControllerAfter: current) else { return }
+        pager.setViewControllers([newer], direction: .forward, animated: true)
+    }
+
+    private var current: PhotoViewerPage? {
+        pager.viewControllers?.first as? PhotoViewerPage
+    }
+
+    private func page(for item: PhotoViewerItem) -> PhotoViewerPage {
+        let page = PhotoViewerPage(item: item, attachments: attachments, owner: owner, chat: chat, maxPixelSize: maxPixelSize)
+        page.onTap = { [weak self] in self?.toggleControls() }
+        return page
+    }
+
+    private func toggleControls() {
+        controlsHidden.toggle()
+        UIView.animate(withDuration: 0.3) {
+            self.closeButton.alpha = self.controlsHidden ? 0 : 1
+            self.setNeedsStatusBarAppearanceUpdate()
+        }
+    }
+
+    private static func foregroundPresenter() -> UIViewController? {
+        let scene = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .first { $0.activationState == .foregroundActive }
+        guard var presenter = scene?.windows.first(where: \.isKeyWindow)?.rootViewController else { return nil }
+        while let presented = presenter.presentedViewController {
+            presenter = presented
+        }
+        return presenter
+    }
+}
+
+extension PhotoViewerController: UIPageViewControllerDataSource {
+    func pageViewController(_: UIPageViewController, viewControllerBefore viewController: UIViewController) -> UIViewController? {
+        guard let shown = viewController as? PhotoViewerPage, let index = source.index(of: shown.item.id) else { return nil }
+        if index < 3 {
+            Task { await source.loadOlder() }
+        }
+        return index > 0 ? page(for: source.items[index - 1]) : nil
+    }
+
+    func pageViewController(_: UIPageViewController, viewControllerAfter viewController: UIViewController) -> UIViewController? {
+        guard let shown = viewController as? PhotoViewerPage, let index = source.index(of: shown.item.id), index + 1 < source.items.count else {
+            return nil
+        }
+        return page(for: source.items[index + 1])
+    }
+}
+
+/// fitted and still until zoomed, up to three times the fit
+@MainActor
+final class PhotoViewerPage: UIViewController, UIScrollViewDelegate {
+    let item: PhotoViewerItem
+    var onTap: (() -> Void)?
+
+    private let attachments: AttachmentService
+    private let owner: BareJID
+    private let chat: BareJID
+    private let maxPixelSize: Int
+    private let scrollView = UIScrollView()
+    private let imageView = UIImageView()
+    private let spinner = UIActivityIndicatorView(style: .large)
+    private let retryButton = UIButton(type: .system)
+    private var loadTask: Task<Void, Never>?
+
+    init(item: PhotoViewerItem, attachments: AttachmentService, owner: BareJID, chat: BareJID, maxPixelSize: Int) {
+        self.item = item
+        self.attachments = attachments
+        self.owner = owner
+        self.chat = chat
+        self.maxPixelSize = maxPixelSize
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    deinit {
+        loadTask?.cancel()
+    }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        scrollView.frame = view.bounds
+        scrollView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        scrollView.delegate = self
+        scrollView.showsHorizontalScrollIndicator = false
+        scrollView.showsVerticalScrollIndicator = false
+        scrollView.contentInsetAdjustmentBehavior = .never
+        scrollView.decelerationRate = .fast
+        view.addSubview(scrollView)
+        scrollView.addSubview(imageView)
+
+        spinner.color = .white
+        spinner.center = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
+        spinner.autoresizingMask = [.flexibleLeftMargin, .flexibleRightMargin, .flexibleTopMargin, .flexibleBottomMargin]
+        view.addSubview(spinner)
+
+        var configuration = UIButton.Configuration.plain()
+        configuration.image = UIImage(systemName: "arrow.clockwise", withConfiguration: UIImage.SymbolConfiguration(textStyle: .title1))
+        configuration.baseForegroundColor = .white
+        retryButton.configuration = configuration
+        retryButton.accessibilityLabel = String(localized: "Chat.Attachments.download", defaultValue: "Download")
+        retryButton.addTarget(self, action: #selector(retry), for: .primaryActionTriggered)
+        retryButton.sizeToFit()
+        retryButton.center = spinner.center
+        retryButton.autoresizingMask = spinner.autoresizingMask
+        retryButton.isHidden = true
+        view.addSubview(retryButton)
+
+        let doubleTap = UITapGestureRecognizer(target: self, action: #selector(doubleTapped(_:)))
+        doubleTap.numberOfTapsRequired = 2
+        scrollView.addGestureRecognizer(doubleTap)
+        let tap = UITapGestureRecognizer(target: self, action: #selector(tapped))
+        tap.require(toFail: doubleTap)
+        scrollView.addGestureRecognizer(tap)
+
+        if let thumb = AttachmentThumbCache.thumb(item.attachment) {
+            show(thumb)
+        }
+        load()
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        fit()
+    }
+
+    func viewForZooming(in _: UIScrollView) -> UIView? {
+        imageView
+    }
+
+    func scrollViewDidZoom(_: UIScrollView) {
+        center()
+        scrollView.isScrollEnabled = isZoomed
+    }
+
+    private var isZoomed: Bool {
+        scrollView.zoomScale > scrollView.minimumZoomScale + 0.001
+    }
+
+    @objc private func tapped() {
+        onTap?()
+    }
+
+    @objc private func doubleTapped(_ recognizer: UITapGestureRecognizer) {
+        if isZoomed {
+            scrollView.setZoomScale(scrollView.minimumZoomScale, animated: true)
+            return
+        }
+        let scale = scrollView.maximumZoomScale
+        let point = recognizer.location(in: imageView)
+        let size = CGSize(width: scrollView.bounds.width / scale, height: scrollView.bounds.height / scale)
+        scrollView.zoom(to: CGRect(x: point.x - size.width / 2, y: point.y - size.height / 2, width: size.width, height: size.height), animated: true)
+    }
+
+    @objc private func retry() {
+        load()
+    }
+
+    private func load() {
+        loadTask?.cancel()
+        retryButton.isHidden = true
+        let attachment = item.attachment
+        let owner = owner
+        let chat = chat
+        let attachments = attachments
+        let maxPixelSize = maxPixelSize
+        loadTask = Task { [weak self] in
+            var state = await attachments.state(of: attachment, account: owner)
+            if !state.isLoaded {
+                self?.spinner.startAnimating()
+                await attachments.fetch(attachment, account: owner, chat: chat, automatic: false)
+                state = await attachments.state(of: attachment, account: owner)
+            }
+            guard !Task.isCancelled, let self else { return }
+            spinner.stopAnimating()
+            guard case .loaded(let fileURL, _) = state,
+                  let image = await PeerImageDecoder.image(at: fileURL, maxPixelSize: maxPixelSize, limit: .picture)
+            else {
+                retryButton.isHidden = false
+                return
+            }
+            guard !Task.isCancelled else { return }
+            show(image)
+        }
+    }
+
+    private func show(_ image: UIImage) {
+        imageView.image = image
+        imageView.frame = CGRect(origin: .zero, size: image.size)
+        scrollView.zoomScale = 1
+        scrollView.contentSize = image.size
+        fit(reset: true)
+    }
+
+    /// a picture not zoomed stays fitted when the window changes
+    private func fit(reset: Bool = false) {
+        guard let image = imageView.image, image.size.width > 0, image.size.height > 0, scrollView.bounds.width > 0 else { return }
+        let wasFitted = reset || !isZoomed
+        let bounds = scrollView.bounds.size
+        let widthScale = bounds.width / image.size.width
+        let heightScale = bounds.height / image.size.height
+        let fitScale = min(widthScale, heightScale)
+        var maximum = max(max(widthScale, heightScale), fitScale * 3)
+        if abs(maximum - fitScale) < 0.01 {
+            maximum = fitScale
+        }
+        scrollView.minimumZoomScale = fitScale
+        scrollView.maximumZoomScale = maximum
+        if wasFitted {
+            scrollView.zoomScale = fitScale
+        } else {
+            scrollView.zoomScale = min(max(scrollView.zoomScale, fitScale), maximum)
+        }
+        scrollView.isScrollEnabled = isZoomed
+        center()
+    }
+
+    private func center() {
+        let bounds = scrollView.bounds.size
+        var frame = imageView.frame
+        frame.origin.x = frame.width < bounds.width ? (bounds.width - frame.width) / 2 : 0
+        frame.origin.y = frame.height < bounds.height ? (bounds.height - frame.height) / 2 : 0
+        imageView.frame = frame
+    }
+}

@@ -545,6 +545,8 @@ enum TackyTypes {
     struct Bookmark: Equatable, Sendable {
         var autojoin: Bool
         var jid: String
+        /// Since 1.3.0-rc2. A MUX room's bookmark (its lobby's): the room's other channels the user shows in the chat list as rows of their own, in the order set with bookmarks set_listed (<channels xmlns='https://ns.another.im/chatlist-channels/0'> in its extensions, docs/protocol/chatlist-channels-0.md); empty for none and for any other room.
+        var listed: [String]?
         var name: String?
         var nick: String?
         /// The room's XEP-0492 notification setting as this client applies it, what `bookmarks get_notification` answers with no category: `always`, `on-mention`, `never` or `unspecified` (since 1.1.3).
@@ -729,6 +731,8 @@ enum TackyTypes {
         /// Since 1.2.0. A kind `mtproto` row: the user marked the key compared with the peer (`mtproto verify`); a new chat is unverified.
         var mtprotoVerified: Bool?
         var mutedUntil: String?
+        /// Since 1.3.0-rc4, beside mux_room: the heading the room's channel list puts the channel under (its space node item's, or its disco#info's, `category`), as last learnt: the room's list read, its notifications, the channel's disco#info; empty for none or not known. A workspace's `room_categories` rules match it.
+        var muxCategory: String?
         /// Since 1.3.0-rc1, beside mux_room: the channel's kind, text, voice or feed.
         var muxKind: String?
         /// Since 1.3.0-rc1, beside mux_room: an MLS text channel (https://ns.another.im/mls/1), whose chat mls fills: no XEP-0045 join, messages encryption mls.
@@ -1066,6 +1070,22 @@ enum TackyTypes {
         func encode(to encoder: Encoder) throws {
             try wireValue.encode(to: encoder)
         }
+    }
+
+    /// Stored profile cover metadata (https://ns.another.im/cover/0). Other fields may arrive, as strings.
+    struct CoverMeta: Equatable, Sendable {
+        /// The image's size in bytes, when the metadata said.
+        var bytes: Int?
+        /// The image's SHA-1 in hex, the key `data` takes.
+        var hash: String
+        /// Height in pixels, when the metadata said.
+        var height: Int?
+        /// The image's MIME type, when the metadata said.
+        var type: String?
+        /// Width in pixels, when the metadata said.
+        var width: Int?
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
     }
 
     /// A XEP-0004 data form as form.tcl encodes it. Other fields may arrive, as strings.
@@ -2295,7 +2315,7 @@ enum TackyTypes {
         var lon: Double?
         /// Only on a search hit.
         var matches: [TackyTypes.TextRange]?
-        /// `contact` only: the name the sender gave the contact, '' for none. Since 1.1.5 `location` too: the place's name (XEP-0080 <description/>, a venue's title), '' for none.
+        /// `contact` only: the name the sender gave the contact, '' for none. Since 1.1.5 `location` too: the place's name (XEP-0080 <description/>, a venue's title), '' for none. Since 1.3.0-rc4 `muc_membership`: what to call the person, as `muc people` names the absent (the roster's name, else the room nick, else their XEP-0172 or vCard name), absent when nothing names them; `body` uses it, but for `renamed` (since 1.3.0-rc4), which reads by the nicks.
         var name: String?
         /// Since 1.3.0. `muc_membership` of kind `renamed` only: the new nick.
         var newNick: String?
@@ -2309,7 +2329,7 @@ enum TackyTypes {
         var poll: TackyTypes.Poll?
         /// Since 1.0.0-beta4. `omemo_session` only: the OMEMO version of the session, `legacy` (OMEMO 0.3, the only one told today).
         var profile: String?
-        /// `call`: the backend's reason text, often empty. `invite`: the inviter's reason, often empty. Since 1.3.0-rc1 `mls_channel` `refused`: what the service did, in words.
+        /// `call`: the backend's reason text, often empty; since 1.3.0-rc2 `other_device` on an incoming `declined` call another device of ours turned away (one it took reads `other_device` as its `state`). `invite`: the inviter's reason, often empty. Since 1.3.0-rc1 `mls_channel` `refused`: what the service did, in words.
         var reason: String?
         /// `invite`: the room invited to (a bare JID; its chat is `room?join`). `call_invite`: the call's room, what `groupcall` methods take as `jid`; `""` (since 1.3.0) for an invite to a direct Jingle session, which carries `sid` instead.
         var room: String?
@@ -2321,7 +2341,7 @@ enum TackyTypes {
         var tel: [String]?
         /// `location` only (XEP-0080, since 1.0.0-beta8): a description of the place, '' for none.
         var text: String?
-        /// `text`; `media`; `call` for a one-to-one call that ended (see {@link messageCall}); `invite` for an invitation to a group chat (XEP-0045 mediated or XEP-0249 direct; `room`, `inviter`, `reason`, `state`, `body`), answered with `muc accept_invite` / `muc decline_invite`; `call_invite` for an invitation to a group call (XEP-0482 with XEP-0272 Muji; `room`, `id`, `inviter`, `video`, `state`, `active`, `live`, `body`), answered with `groupcall join` / `groupcall decline`. A `call_invite` is never a `call`: `call` stays the record of a finished one-to-one call. Since 1.0.0-beta8, `location` for a shared place (XEP-0080 in the message, or a body that is only a geo: URI; lat, lon, accuracy, text, and the geo: URI as `body`), sent by `send_location`. Since 1.1.5: `poll` (https://ns.another.im/poll/0 until 1.2.0, ProcessOne's urn:fluux:poll:0 since, a poll or a poll's close; poll, body), `contact` (https://ns.another.im/contact/0; jid, name, tel, body) and `service` (https://ns.another.im/service/0, a gateway's service message such as a pin; kind, actor, attrs, body: never unread or notified, kept in history); and `location` gains name, address, uri and the live fields. Since 1.0.0-beta2, `unreadable` for a chat's run row of one day (Message.unreadable `run`; `count`, `not_for_us`, `crypto`, `unknown_sender`, `first_ts`, `last_ts`, and a `body` in English for a host that draws no notice of its own). Since 1.0.0-beta4, `omemo_session`, a notice tacky writes into the chat (Message `from_jid` empty, never unread, notified, the chat's preview or backed up; `jid`, `device`, `profile`, `direction`, `body`): a device of the chat's recipients wrote a message to us in an OMEMO 0.3 session started where there was none (by its key exchange, or by our send from its 0.3 bundle), while the chat's mode is `auto` -- a device writing OMEMO 0.3 where OMEMO 2 was possible (one that could speak OMEMO 2 now writing 0.3, or a new 0.3-only device), worth showing so a downgrade is noticed. Once per session start, not per message, and since 1.1.1 once per chat and sender per connection: only a sender's first such device to write a message in the chat after a connect is told, at its first message in the session (which may come on a later connection than the one the session started on) (before 1.1.1 every device a send reached in 0.3 was told at the send, direction `out`); never for a key transport or a call's seal, and a room's private message is told in its room/nick chat; never under the modes `legacy` and `modern`, for an OMEMO 2 session, or for our own devices. Since 1.1.3, in an MTProto secret chat: `mtproto_ttl` (`seconds`, the self-destruct timer set, 0 for off, as a string; `by`, who set it: `me` or `peer`) and `mtproto_screenshot` (`by`: the peer's app took a screenshot of the chat), notices tacky writes into the chat. Since 1.1.9, `ephemeral_timer` (module `ephemeral`): a chat's XEP-0466 timer set or turned off, a notice tacky writes into the chat at the stamp of the message that changed it (`seconds`, as a string, "0" for off; `by`, as `ephemeral <TimerChanged>` names who; `own` true when we did; and an English `body`). Since 1.3.0, `muc_membership` (module `muc`): in a members-only room that is no gateway's (https://ns.another.im/room/1: a broadcast channel, a Telegram group, whose network tells these itself), a change in who belongs, a notice tacky writes into the room's chat as the room tells it, live or through MUC/Sub (`kind`: `joined`, given an affiliation; `left`, the affiliation taken away (status 321, or the room's notice naming none); `removed`, kicked (307); `banned` (301, or outcast); `renamed` (303, `new_nick`); `nick`, `jid`, and an English `body` such as "Anna joined"). Never for the presences of a join or a rejoin, for anyone merely coming or going, or for ourselves; a change told twice (a presence and the room's notice, a MUC/Sub event again after a reconnect) is filed once, across restarts. Never unread, notified, the chat's preview or backed up. Since 1.3.0, `mls_stranger` (module `mls`, a build with WITH_MLS=1): a member's commit added to the room's MLS group a device whose JID has no affiliation in the room, or one whose credential does not check (`jid` that JID, '' for the latter; `device` its OMEMO device id, 0 for the latter; `by` the bare JID of the member who added it, '' when that member's own credential does not check; and an English `body`); the next member to speak removes it. Since 1.2.23, the subscription notices (module `roster`), tacky's rows in a contact's chat with no sender: `subscription_request` (their contact request asked of the host, `status` the line it carried and `nick` their XEP-0172 nick; one row however often the server repeats it), `subscription_approved` (we accepted it with `roster approve`) and `subscription_accepted` (they accepted ours), each with an English `body`; unlike other notices these date and preview the chat (ChatEntry last_message and last_activity), so a request's chat stays in the list once answered; never unread or notified, and never for a gateway's user. A host shows an unknown type as its fallback body. Since 1.3.0-rc1, `mls_channel` (module `mls`): a MUX MLS channel's notice in its chat, `kind` `joined` (this device joined the group: history starts here), `left`, `removed` (the group put this device out), `enabled` and `disabled` (MLS turned on or off, `by` who where the service says), `unvouched` (a device whose credential does not check is in the group; `jid`, `device`, `leaf`), with an English `body`; never unread or notified.
+        /// `text`; `media`; `call` for a one-to-one call that ended (see {@link messageCall}); `invite` for an invitation to a group chat (XEP-0045 mediated or XEP-0249 direct; `room`, `inviter`, `reason`, `state`, `body`), answered with `muc accept_invite` / `muc decline_invite`; `call_invite` for an invitation to a group call (XEP-0482 with XEP-0272 Muji; `room`, `id`, `inviter`, `video`, `state`, `active`, `live`, `body`), answered with `groupcall join` / `groupcall decline`. A `call_invite` is never a `call`: `call` stays the record of a finished one-to-one call. Since 1.0.0-beta8, `location` for a shared place (XEP-0080 in the message, or a body that is only a geo: URI; lat, lon, accuracy, text, and the geo: URI as `body`), sent by `send_location`. Since 1.1.5: `poll` (https://ns.another.im/poll/0 until 1.2.0, ProcessOne's urn:fluux:poll:0 since, a poll or a poll's close; poll, body), `contact` (https://ns.another.im/contact/0; jid, name, tel, body) and `service` (https://ns.another.im/service/0, a gateway's service message such as a pin; kind, actor, attrs, body: never unread or notified, kept in history); and `location` gains name, address, uri and the live fields. Since 1.0.0-beta2, `unreadable` for a chat's run row of one day (Message.unreadable `run`; `count`, `not_for_us`, `crypto`, `unknown_sender`, `first_ts`, `last_ts`, and a `body` in English for a host that draws no notice of its own). Since 1.0.0-beta4, `omemo_session`, a notice tacky writes into the chat (Message `from_jid` empty, never unread, notified, the chat's preview or backed up; `jid`, `device`, `profile`, `direction`, `body`): a device of the chat's recipients wrote a message to us in an OMEMO 0.3 session started where there was none (by its key exchange, or by our send from its 0.3 bundle), while the chat's mode is `auto` -- a device writing OMEMO 0.3 where OMEMO 2 was possible (one that could speak OMEMO 2 now writing 0.3, or a new 0.3-only device), worth showing so a downgrade is noticed. Once per session start, not per message, and since 1.1.1 once per chat and sender per connection: only a sender's first such device to write a message in the chat after a connect is told, at its first message in the session (which may come on a later connection than the one the session started on) (before 1.1.1 every device a send reached in 0.3 was told at the send, direction `out`); never for a key transport or a call's seal, and a room's private message is told in its room/nick chat; never under the modes `legacy` and `modern`, for an OMEMO 2 session, or for our own devices. Since 1.1.3, in an MTProto secret chat: `mtproto_ttl` (`seconds`, the self-destruct timer set, 0 for off, as a string; `by`, who set it: `me` or `peer`) and `mtproto_screenshot` (`by`: the peer's app took a screenshot of the chat), notices tacky writes into the chat. Since 1.1.9, `ephemeral_timer` (module `ephemeral`): a chat's XEP-0466 timer set or turned off, a notice tacky writes into the chat at the stamp of the message that changed it (`seconds`, as a string, "0" for off; `by`, as `ephemeral <TimerChanged>` names who; `own` true when we did; and an English `body`). Since 1.3.0, `muc_membership` (module `muc`): in a members-only room that is no gateway's (https://ns.another.im/room/1: a broadcast channel, a Telegram group, whose network tells these itself), a change in who belongs, a notice tacky writes into the room's chat as the room tells it, live or through MUC/Sub (`kind`: `joined`, given an affiliation; `left`, the affiliation taken away (status 321, or the room's notice naming none); `removed`, kicked (307); `banned` (301, or outcast); `renamed` (303, `new_nick`); `nick`, `jid`, and an English `body` such as "Anna joined"). Never for the presences of a join or a rejoin, for anyone merely coming or going, or for ourselves; a change told twice (a presence and the room's notice, a MUC/Sub event again after a reconnect) is filed once, across restarts. Since 1.3.0-rc4 also in a MUX room (its disco#info advertises https://ns.another.im/mux/0): the service's own membership events, a bodiless groupchat message from the member's occupant JID with `<event xmlns='https://ns.another.im/mux/0' type='joined|left|nick'/>`, live, on MUC/Sub's system node or from the lobby's archive, filed once by its stanza-id (`joined`, `left`, guests' too; `renamed` with `nick` the old nick and `new_nick` the new one, and its body "old is now new"; `jid` where the room vouched for the occupant id, else ''); never ours, never one beside a body or from the room's bare JID, and in a MUX room or channel the XEP-0045 face's presences and affiliation notices are none. Never unread, notified, the chat's preview or backed up. Since 1.3.0, `mls_stranger` (module `mls`, a build with WITH_MLS=1): a member's commit added to the room's MLS group a device whose JID has no affiliation in the room, or one whose credential does not check (`jid` that JID, '' for the latter; `device` its OMEMO device id, 0 for the latter; `by` the bare JID of the member who added it, '' when that member's own credential does not check; and an English `body`); the next member to speak removes it. Since 1.2.23, the subscription notices (module `roster`), tacky's rows in a contact's chat with no sender: `subscription_request` (their contact request asked of the host, `status` the line it carried and `nick` their XEP-0172 nick; one row however often the server repeats it), `subscription_approved` (we accepted it with `roster approve`) and `subscription_accepted` (they accepted ours), each with an English `body`; unlike other notices these date and preview the chat (ChatEntry last_message and last_activity), so a request's chat stays in the list once answered; never unread or notified, and never for a gateway's user. A host shows an unknown type as its fallback body. Since 1.3.0-rc1, `mls_channel` (module `mls`): a MUX MLS channel's notice in its chat, `kind` `joined` (this device joined the group: history starts here), `left`, `removed` (the group put this device out), `enabled` and `disabled` (MLS turned on or off, `by` who where the service says), `unvouched` (a device whose credential does not check is in the group; `jid`, `device`, `leaf`), with an English `body`; never unread or notified.
         var type: String
         /// Since 1.0.0-alpha12. `unreadable` only: how many of `count` came from senders the room did not name (a group chat's or a room private message's, read with no session since the room did not say who wrote it). A run stored by an older tacky reads 0.
         var unknownSender: Int?
@@ -2950,7 +2970,7 @@ enum TackyTypes {
         var list: String
         /// What we may do about the room itself.
         var me: TackyTypes.MucRoomCaps
-        /// Everyone in the room, by group (moderator, participant, visitor, other) and by nick within it, then everyone who is not, by nick (else JID) without case.
+        /// Everyone in the room, by group (moderator, participant, visitor, other) and by nick within it, then everyone who is not, by name (else JID) without case.
         var people: [TackyTypes.MucPerson]
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
@@ -2976,6 +2996,8 @@ enum TackyTypes {
         var keys: TackyTypes.OmemoMemberKeys?
         /// Since 1.3.0, the absent only: when this device last saw them leave the room, Unix seconds; absent when it never did (someone a list or the subscribers name, or a sender).
         var left: Int?
+        /// Since 1.3.0-rc4, the absent only: what to call them -- the roster's name for their real JID, else their nick, else the nick they publish or carried (XEP-0172), else their cached vCard's full name or nickname; "" when none (show the address). The absent are sorted by it.
+        var name: String?
         /// Their nick; for the absent (since 1.3.0) the nick a list, their last stay or their messages give, "" when none does (a member the lists name without one; before 1.3.0 always ""); for an absent sender of `person`, the nick they wrote under.
         var nick: String
         /// room/nick, "" for the absent.
@@ -3166,6 +3188,28 @@ enum TackyTypes {
         var invite: TackyTypes.MuxInvite?
         /// The room's JID.
         var room: String
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// One rule of a MUX room's default subscriptions: the members wearing a hat, in the channels of a category, get a level until they choose their own.
+    struct MuxDefaultRule: Equatable, Sendable {
+        /// The channels' category; empty for every channel.
+        var category: String?
+        /// The hat URI (https://ns.another.im/mux/hat/everyone for every member).
+        var hat: String
+        /// all, mentions or none.
+        var level: String
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// A MUX room's rules of default subscriptions, in their order: the most specific rule wins (a hat and a category, then a hat, then everyone and a category, then everyone), the first of equals; a member's own choice always.
+    struct MuxDefaultSubscriptions: Equatable, Sendable {
+        /// The rules in their order.
+        var rules: [TackyTypes.MuxDefaultRule]
+        /// The list's version (d-N); set_default_subscriptions may pass it back.
+        var version: String
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
     }
@@ -3448,8 +3492,12 @@ enum TackyTypes {
     struct MuxSubscription: Equatable, Sendable {
         /// The channel's JID.
         var channel: String
+        /// For a default set by one of the room's rules, that rule's hat URI (the everyone hat for everyone); empty otherwise. Since 1.3.0-rc4.
+        var hat: String?
         /// all, mentions, none or presence.
         var level: String
+        /// explicit: our own choice; default: the service's (the room's rules, or the join's lobby baseline); empty from a service before default subscriptions. Since 1.3.0-rc4.
+        var origin: String?
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
     }
@@ -4824,7 +4872,19 @@ enum TackyTypes {
         var raw: JSONValue = .null
     }
 
-    /// The display filters a tag is made of, each optional (since 1.3.0-rc1 also the keys a host that draws tags as workspaces keeps: `symbol`, `color`, `notify`, `auto`, and the rules `skip_accounts` (checked first), `types`, `skip_types`, `domains`, `skip_domains` (after `chats`; `types` and `domains` are selectors)). `exclude` (on the accounts `exclude_accounts` gives a chat, when it names it), `accounts`, `unread` and `muted` hold for every chat (a chosen one too); a chat in `chats` is then shown (only on the accounts `chat_accounts` gives it, when it names the chat); any other is shown when the selectors `groups`, `jid`, `kind`, `bot` and `channel` all hold (AND), and, with no selector, only when `chats` is empty (a tag of chosen chats alone is those chats; an empty filter matches everything). A host applies them to its chat rows (ChatEntry) as `tags match` does; a key this version does not know is kept as it came from another device and ignored here, so a newer client's filters survive a round trip. Other fields may arrive, as strings.
+    /// One category rule of a workspace (TagFilter.room_categories, since 1.3.0-rc4): the channels of a MUX room on an account listed under these headings. Other fields may arrive, as strings.
+    struct TagCategoryRule: Equatable, Sendable {
+        /// The account, bare and lowercased.
+        var acc: String
+        /// The headings (MuxChannel.category), at least one, as the room spells them.
+        var categories: [String]
+        /// The MUX room (its JID, the lobby's), bare and lowercased.
+        var room: String
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// The display filters a tag is made of, each optional (since 1.3.0-rc1 also the keys a host that draws tags as workspaces keeps: `symbol`, `color`, `notify`, `auto`, and the rules `skip_accounts` (checked first), `types`, `skip_types`, `domains`, `skip_domains` (after `chats`; `types` and `domains` are selectors); since 1.3.0-rc4 `room_categories`, channels of a MUX room shown by their heading as `chats` are). `exclude` (on the accounts `exclude_accounts` gives a chat, when it names it), `accounts`, `unread` and `muted` hold for every chat (a chosen one too); a chat in `chats` is then shown (only on the accounts `chat_accounts` gives it, when it names the chat); any other is shown when the selectors `groups`, `jid`, `kind`, `bot` and `channel` all hold (AND), and, with no selector, only when `chats` is empty (a tag of chosen chats alone is those chats; an empty filter matches everything). A host applies them to its chat rows (ChatEntry) as `tags match` does; a key this version does not know is kept as it came from another device and ignored here, so a newer client's filters survive a round trip. Other fields may arrive, as strings.
     struct TagFilter: Equatable, Sendable {
         /// Only chats of these accounts (bare JIDs); absent or empty for any account.
         var accounts: [String]?
@@ -4858,6 +4918,8 @@ enum TackyTypes {
         var notify: String?
         /// A workspace's pins, first pinned first: each the account and the chat JID as the chat list keys it (`room@service?join` for a room). Changed by `workspaces pin`, `unpin` and `move` alone (`set` ignores it and keeps the tag's own). Absent for a workspace that never had pins of its own: it shows the pins of the account lists (ChatEntry.pinned) of the chats it shows, and its first change takes those, in place order, as its own; present and empty for one whose pins were all taken off. Synced as one `<pins/>` element, each pin `ACC/CHAT` between spaces (the chat's %, spaces and other blanks percent-encoded); a version before 1.3.0-rc1 keeps it as it came (and drops an empty one). No limit on how many. Since 1.3.0-rc1.
         var pins: [TackyTypes.TagMatch]?
+        /// A workspace's category rules: each a MUX room on an account and headings of its channel list. A channel row of that room (ChatEntry.mux_room) on that account whose `mux_category` is one of the headings is shown as a chat of `chats` is (after `exclude`, `accounts`, `unread` and `muted`, whatever the selectors say), and leaves the workspace when its channel moves to another heading; a workspace of rules and no selector shows those channels alone. One rule per account and room (`set` joins the headings of two). Synced as one `<room_categories/>` element, each heading `ACC/ROOM/HEADING` between spaces (the heading's %, spaces and other blanks percent-encoded); a version before 1.3.0-rc4 keeps it as it came and ignores it (a workspace of rules alone shows every chat there). Since 1.3.0-rc4.
+        var roomCategories: [TackyTypes.TagCategoryRule]?
         /// Never chats of these accounts (bare JIDs), checked first. Synced as one `<skip_accounts/>` element, the JIDs between spaces. Since 1.3.0-rc1; an older version keeps the key and ignores it.
         var skipAccounts: [String]?
         /// Never chats of these domains (as `domains`), whatever else holds but a chat in `chats`. Since 1.3.0-rc1; an older version keeps the key and ignores it.
@@ -5507,7 +5569,7 @@ enum TackyTypes {
         var raw: JSONValue = .null
     }
 
-    /// `calls Ended`: A call ended. Since 1.2.21 also for a call this device never rang (no <Incoming> before it): one the archive shows came within the last ring and was taken or declined by another device of ours (outcome other_device) or taken back by the caller (missed), read when the device was off the stream when it came; a host whose push rang for that sid stops ringing.
+    /// `calls Ended`: A call ended. Since 1.2.21 also for a call this device never rang (no <Incoming> before it): one the archive shows came within the last ring and was taken by another device of ours (outcome other_device; since 1.3.0-rc2 one it declined, live or in the archive, has outcome declined, its history row reason other_device) or taken back by the caller (missed), read when the device was off the stream when it came; a host whose push rang for that sid stops ringing.
     struct CallsEndedEvent: Equatable, Sendable {
         static let event = TackyEventName(module: "calls", name: "Ended")
 
@@ -6206,6 +6268,18 @@ enum TackyTypes {
         var retryIn: Int?
         /// The new state.
         var state: TackyTypes.ConnState
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// `cover Update`: A JID's cover changed: its image is stored under hash, or hash is empty when the cover was removed.
+    struct CoverUpdateEvent: Equatable, Sendable {
+        static let event = TackyEventName(module: "cover", name: "Update")
+
+        /// The account the event is about.
+        var acc: String
+        var hash: String?
+        var jid: String?
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
     }
@@ -8269,6 +8343,20 @@ enum TackyTypes {
         var raw: JSONValue = .null
     }
 
+    /// `mux SubscriptionsChanged`: The room's default rules moved some of our subscriptions in a MUX room (a rule changed, a channel made or moved, a hat given or taken): the rows that moved, a row that went at level none.
+    struct MuxSubscriptionsChangedEvent: Equatable, Sendable {
+        static let event = TackyEventName(module: "mux", name: "SubscriptionsChanged")
+
+        /// The account the event is about.
+        var acc: String
+        /// The room's JID.
+        var room: String
+        /// The subscriptions that moved.
+        var subscriptions: [TackyTypes.MuxSubscription]
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
     /// `muxvoice Moved`: The component moved us out of the voice channel of our call (a moderator's move): groupcall <Left> for it, and, when `to` is a channel of the same room, a join of that channel follows (groupcall <Joined>, or <Warning> and <Left>).
     struct MuxvoiceMovedEvent: Equatable, Sendable {
         static let event = TackyEventName(module: "muxvoice", name: "Moved")
@@ -9106,7 +9194,7 @@ enum TackyTypes {
         var raw: JSONValue = .null
     }
 
-    /// `storage Upgrading`: An account's store, opened at a newer libtacky, is doing one-time work before the account can start: today building the message indexes a release added, one full read of the account's history each (seconds on a store of hundreds of thousands of messages). Told with `done` 0 before the first piece and again after each piece but the last; `<Upgraded>` follows the last. Not told for a new or empty store, nor when there is nothing to do, so a host shows it as an "Updating your messages" progress while it lasts. The account's client is being built meanwhile: its methods answer once it is done.
+    /// `storage Upgrading`: An account's store, opened at a newer libtacky, is doing one-time work before the account can start: today adding the history's columns and building the message indexes a release added, one full read of the account's history each (seconds on a store of hundreds of thousands of messages). Told with `done` 0 before the first piece and again after each piece but the last; `<Upgraded>` follows the last. Not told for a new or empty store, nor when there is nothing to do, so a host shows it as an "Updating your messages" progress while it lasts. The account's client is being built meanwhile: its methods answer once it is done.
     struct StorageUpgradingEvent: Equatable, Sendable {
         static let event = TackyEventName(module: "storage", name: "Upgrading")
 
@@ -9114,7 +9202,7 @@ enum TackyTypes {
         var acc: String
         /// Pieces done so far.
         var done: Int
-        /// `indexes` (the only step so far).
+        /// `columns` (adding the columns a release added to the history, one full read of it each, since 1.3.0-rc2), then `indexes`.
         var step: String
         /// Pieces in all.
         var total: Int
@@ -9717,6 +9805,7 @@ extension TackyTypes.Bookmark: TackyWireValue, Codable {
         self.init(
             autojoin: Bool(fromWire: value["autojoin"]),
             jid: String(fromWire: value["jid"]),
+            listed: value["listed"].isNull ? nil : [String](fromWire: value["listed"]),
             name: value["name"].isNull ? nil : String(fromWire: value["name"]),
             nick: value["nick"].isNull ? nil : String(fromWire: value["nick"]),
             notification: value["notification"].isNull ? nil : String(fromWire: value["notification"]),
@@ -9733,6 +9822,7 @@ extension TackyTypes.Bookmark: TackyWireValue, Codable {
         var out = raw.objectValue
         out["autojoin"] = self.autojoin.wireValue
         out["jid"] = self.jid.wireValue
+        if let value = self.listed { out["listed"] = value.wireValue }
         if let value = self.name { out["name"] = value.wireValue }
         if let value = self.nick { out["nick"] = value.wireValue }
         if let value = self.notification { out["notification"] = value.wireValue }
@@ -10017,6 +10107,7 @@ extension TackyTypes.ChatEntry: TackyWireValue, Codable {
             mtprotoTtl: value["mtproto_ttl"].isNull ? nil : Int(fromWire: value["mtproto_ttl"]),
             mtprotoVerified: value["mtproto_verified"].isNull ? nil : Bool(fromWire: value["mtproto_verified"]),
             mutedUntil: value["muted_until"].isNull ? nil : String(fromWire: value["muted_until"]),
+            muxCategory: value["mux_category"].isNull ? nil : String(fromWire: value["mux_category"]),
             muxKind: value["mux_kind"].isNull ? nil : String(fromWire: value["mux_kind"]),
             muxMls: value["mux_mls"].isNull ? nil : Bool(fromWire: value["mux_mls"]),
             muxRoom: value["mux_room"].isNull ? nil : String(fromWire: value["mux_room"]),
@@ -10084,6 +10175,7 @@ extension TackyTypes.ChatEntry: TackyWireValue, Codable {
         if let value = self.mtprotoTtl { out["mtproto_ttl"] = value.wireValue }
         if let value = self.mtprotoVerified { out["mtproto_verified"] = value.wireValue }
         if let value = self.mutedUntil { out["muted_until"] = value.wireValue }
+        if let value = self.muxCategory { out["mux_category"] = value.wireValue }
         if let value = self.muxKind { out["mux_kind"] = value.wireValue }
         if let value = self.muxMls { out["mux_mls"] = value.wireValue }
         if let value = self.muxRoom { out["mux_room"] = value.wireValue }
@@ -10528,6 +10620,37 @@ extension TackyTypes.ConferenceUser: TackyWireValue, Codable {
         if let value = self.display { out["display"] = value.wireValue }
         out["endpoints"] = self.endpoints.wireValue
         out["entity"] = self.entity.wireValue
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
+extension TackyTypes.CoverMeta: TackyWireValue, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            bytes: value["bytes"].isNull ? nil : Int(fromWire: value["bytes"]),
+            hash: String(fromWire: value["hash"]),
+            height: value["height"].isNull ? nil : Int(fromWire: value["height"]),
+            type: value["type"].isNull ? nil : String(fromWire: value["type"]),
+            width: value["width"].isNull ? nil : Int(fromWire: value["width"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        if let value = self.bytes { out["bytes"] = value.wireValue }
+        out["hash"] = self.hash.wireValue
+        if let value = self.height { out["height"] = value.wireValue }
+        if let value = self.type { out["type"] = value.wireValue }
+        if let value = self.width { out["width"] = value.wireValue }
         return .object(out)
     }
 
@@ -13341,6 +13464,7 @@ extension TackyTypes.MucPerson: TackyWireValue, Codable {
             key: String(fromWire: value["key"]),
             keys: value["keys"].isNull ? nil : TackyTypes.OmemoMemberKeys(fromWire: value["keys"]),
             left: value["left"].isNull ? nil : Int(fromWire: value["left"]),
+            name: value["name"].isNull ? nil : String(fromWire: value["name"]),
             nick: String(fromWire: value["nick"]),
             occupant: String(fromWire: value["occupant"]),
             occupantId: value["occupant_id"].isNull ? nil : String(fromWire: value["occupant_id"]),
@@ -13366,6 +13490,7 @@ extension TackyTypes.MucPerson: TackyWireValue, Codable {
         out["key"] = self.key.wireValue
         if let value = self.keys { out["keys"] = value.wireValue }
         if let value = self.left { out["left"] = value.wireValue }
+        if let value = self.name { out["name"] = value.wireValue }
         out["nick"] = self.nick.wireValue
         out["occupant"] = self.occupant.wireValue
         if let value = self.occupantId { out["occupant_id"] = value.wireValue }
@@ -13681,6 +13806,58 @@ extension TackyTypes.MuxCreated: TackyWireValue, Codable {
         out["channels"] = self.channels.wireValue
         if let value = self.invite { out["invite"] = value.wireValue }
         out["room"] = self.room.wireValue
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
+extension TackyTypes.MuxDefaultRule: TackyWireValue, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            category: value["category"].isNull ? nil : String(fromWire: value["category"]),
+            hat: String(fromWire: value["hat"]),
+            level: String(fromWire: value["level"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        if let value = self.category { out["category"] = value.wireValue }
+        out["hat"] = self.hat.wireValue
+        out["level"] = self.level.wireValue
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
+extension TackyTypes.MuxDefaultSubscriptions: TackyWireValue, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            rules: [TackyTypes.MuxDefaultRule](fromWire: value["rules"]),
+            version: String(fromWire: value["version"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["rules"] = self.rules.wireValue
+        out["version"] = self.version.wireValue
         return .object(out)
     }
 
@@ -14181,7 +14358,9 @@ extension TackyTypes.MuxSubscription: TackyWireValue, Codable {
     init(fromWire value: JSONValue) {
         self.init(
             channel: String(fromWire: value["channel"]),
+            hat: value["hat"].isNull ? nil : String(fromWire: value["hat"]),
             level: String(fromWire: value["level"]),
+            origin: value["origin"].isNull ? nil : String(fromWire: value["origin"]),
             raw: value
         )
     }
@@ -14189,7 +14368,9 @@ extension TackyTypes.MuxSubscription: TackyWireValue, Codable {
     var wireValue: JSONValue {
         var out = raw.objectValue
         out["channel"] = self.channel.wireValue
+        if let value = self.hat { out["hat"] = value.wireValue }
         out["level"] = self.level.wireValue
+        if let value = self.origin { out["origin"] = value.wireValue }
         return .object(out)
     }
 
@@ -16429,6 +16610,33 @@ extension TackyTypes.Tag: TackyWireValue, Codable {
     }
 }
 
+extension TackyTypes.TagCategoryRule: TackyWireValue, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            acc: String(fromWire: value["acc"]),
+            categories: [String](fromWire: value["categories"]),
+            room: String(fromWire: value["room"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["acc"] = self.acc.wireValue
+        out["categories"] = self.categories.wireValue
+        out["room"] = self.room.wireValue
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
 extension TackyTypes.TagFilter: TackyWireValue, Codable {
     init(fromWire value: JSONValue) {
         self.init(
@@ -16448,6 +16656,7 @@ extension TackyTypes.TagFilter: TackyWireValue, Codable {
             muted: value["muted"].isNull ? nil : Bool(fromWire: value["muted"]),
             notify: value["notify"].isNull ? nil : String(fromWire: value["notify"]),
             pins: value["pins"].isNull ? nil : [TackyTypes.TagMatch](fromWire: value["pins"]),
+            roomCategories: value["room_categories"].isNull ? nil : [TackyTypes.TagCategoryRule](fromWire: value["room_categories"]),
             skipAccounts: value["skip_accounts"].isNull ? nil : [String](fromWire: value["skip_accounts"]),
             skipDomains: value["skip_domains"].isNull ? nil : [String](fromWire: value["skip_domains"]),
             skipTypes: value["skip_types"].isNull ? nil : [String](fromWire: value["skip_types"]),
@@ -16476,6 +16685,7 @@ extension TackyTypes.TagFilter: TackyWireValue, Codable {
         if let value = self.muted { out["muted"] = value.wireValue }
         if let value = self.notify { out["notify"] = value.wireValue }
         if let value = self.pins { out["pins"] = value.wireValue }
+        if let value = self.roomCategories { out["room_categories"] = value.wireValue }
         if let value = self.skipAccounts { out["skip_accounts"] = value.wireValue }
         if let value = self.skipDomains { out["skip_domains"] = value.wireValue }
         if let value = self.skipTypes { out["skip_types"] = value.wireValue }
@@ -19054,6 +19264,33 @@ extension TackyTypes.ConnStateEvent: TackyEventArgs, Codable {
         if let value = self.attempt { out["attempt"] = value.wireValue }
         if let value = self.retryIn { out["retry_in"] = value.wireValue }
         out["state"] = self.state.wireValue
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
+extension TackyTypes.CoverUpdateEvent: TackyEventArgs, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            acc: String(fromWire: value["acc"]),
+            hash: value["hash"].isNull ? nil : String(fromWire: value["hash"]),
+            jid: value["jid"].isNull ? nil : String(fromWire: value["jid"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["acc"] = self.acc.wireValue
+        if let value = self.hash { out["hash"] = value.wireValue }
+        if let value = self.jid { out["jid"] = value.wireValue }
         return .object(out)
     }
 
@@ -22768,6 +23005,33 @@ extension TackyTypes.MuxRoomChangedEvent: TackyEventArgs, Codable {
     }
 }
 
+extension TackyTypes.MuxSubscriptionsChangedEvent: TackyEventArgs, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            acc: String(fromWire: value["acc"]),
+            room: String(fromWire: value["room"]),
+            subscriptions: [TackyTypes.MuxSubscription](fromWire: value["subscriptions"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["acc"] = self.acc.wireValue
+        out["room"] = self.room.wireValue
+        out["subscriptions"] = self.subscriptions.wireValue
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
 extension TackyTypes.MuxvoiceMovedEvent: TackyEventArgs, Codable {
     init(fromWire value: JSONValue) {
         self.init(
@@ -25269,6 +25533,15 @@ enum TackyWire {
             return TackyRequestFrame<String>(module: "bookmarks", method: "request", args: args)
         }
 
+        /// Name the channels of a MUX room the chat list shows as rows of their own, in the room's (its lobby's) XEP-0402 bookmark: <channels xmlns='https://ns.another.im/chatlist-channels/0'> with a <channel jid/> each in its extensions, replaced whole (every other extension kept) and republished, so every device of the account lists the same ones; Bookmark.listed carries it. Fails on a room with no bookmark (none is made for it) and on a JID with no local part. A list already as asked sends nothing. The channels are not joined or left by it.
+        static func setListed(acc: String, channels: [String], jid: String) -> TackyRequestFrame<String> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["channels"] = JSONValue.array(channels.map { e0 in JSONValue.string(e0) })
+            args["jid"] = JSONValue.string(jid)
+            return TackyRequestFrame<String>(module: "bookmarks", method: "set_listed", args: args)
+        }
+
         /// Change the nickname on every bookmark, and in the joined rooms.
         static func setNickAll(acc: String, nick: String) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
@@ -25987,6 +26260,67 @@ enum TackyWire {
             var args: TackyArgs = [:]
             if let value = acc { args["acc"] = JSONValue.string(value) }
             return TackyNotifyFrame(module: "conn", method: "suspend", args: args)
+        }
+    }
+
+    /// `cover`: Profile covers: the wide picture behind a person's avatar and name, published over PEP as an avatar is (https://ns.another.im/cover/0, docs/protocol/cover-0.md); our own (publish, disable) and the cache of everyone else's. With none, a host shows the account's colour.
+    enum Cover {
+        /// The cover image bytes stored under a hash; empty when none is.
+        static func data(acc: String, hash: String) -> TackyRequestFrame<Data> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["hash"] = JSONValue.string(hash)
+            return TackyRequestFrame<Data>(module: "cover", method: "data", args: args)
+        }
+
+        /// Remove our cover: publish an empty metadata item and drop our local copy. Answers "" once the server has it.
+        static func disable(acc: String) -> TackyRequestFrame<String> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            return TackyRequestFrame<String>(module: "cover", method: "disable", args: args)
+        }
+
+        /// The host no longer shows this JID's cover.
+        static func invisible(acc: String, jid: String) -> TackyNotifyFrame {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["jid"] = JSONValue.string(jid)
+            return TackyNotifyFrame(module: "cover", method: "invisible", args: args)
+        }
+
+        /// The stored cover metadata for a JID; empty when it has none, or none is known yet.
+        static func metadata(acc: String, jid: String) -> TackyRequestFrame<TackyTypes.CoverMeta> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["jid"] = JSONValue.string(jid)
+            return TackyRequestFrame<TackyTypes.CoverMeta>(module: "cover", method: "metadata", args: args)
+        }
+
+        /// Publish our cover from image bytes, which are sent as given (cropping, scaling and encoding are the host's): the data item, then the metadata. At most 72 KiB (73,728 bytes): a larger image is refused before anything is sent (errorcode {TACKY COVER TOO_LARGE}). Answers "" once the server has both; <Update> follows for our own JID.
+        static func publish(acc: String, data: Data, height: Int? = nil, type: String? = nil, width: Int? = nil) -> TackyRequestFrame<String> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["data"] = JSONValue.string(data.base64EncodedString())
+            if let value = height { args["height"] = JSONValue.number(Double(value)) }
+            if let value = type { args["type"] = JSONValue.string(value) }
+            if let value = width { args["width"] = JSONValue.number(Double(value)) }
+            return TackyRequestFrame<String>(module: "cover", method: "publish", args: args)
+        }
+
+        /// Read a JID's cover metadata node again, past the cache. Answers "" once it is read; the image, when it changed and the JID is shown, follows as <Update>.
+        static func refresh(acc: String, jid: String) -> TackyRequestFrame<String> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["jid"] = JSONValue.string(jid)
+            return TackyRequestFrame<String>(module: "cover", method: "refresh", args: args)
+        }
+
+        /// The host shows this JID's cover (a profile page): fetch it when it changed and emit <Update>; every mark re-emits <Update> for what the cache holds. Our own account's cover is always fetched.
+        static func visible(acc: String, jid: String) -> TackyNotifyFrame {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["jid"] = JSONValue.string(jid)
+            return TackyNotifyFrame(module: "cover", method: "visible", args: args)
         }
     }
 
@@ -27278,10 +27612,11 @@ enum TackyWire {
         }
 
         /// Our read watermark in a chat and what is unread past it.
-        static func ownRead(acc: String, chat: String) -> TackyRequestFrame<TackyTypes.MessageOwnReadReply> {
+        static func ownRead(acc: String, chat: String, count: Bool? = nil) -> TackyRequestFrame<TackyTypes.MessageOwnReadReply> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
             args["chat"] = JSONValue.string(chat)
+            if let value = count { args["count"] = JSONValue.number(value ? 1 : 0) }
             return TackyRequestFrame<TackyTypes.MessageOwnReadReply>(module: "message", method: "own_read", args: args)
         }
 
@@ -28789,6 +29124,14 @@ enum TackyWire {
             return TackyRequestFrame<String>(module: "mux", method: "create_hat", args: args)
         }
 
+        /// A MUX room's rules of default subscriptions (members who see the lobby).
+        static func defaultSubscriptions(acc: String, room: String) -> TackyRequestFrame<TackyTypes.MuxDefaultSubscriptions> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["room"] = JSONValue.string(room)
+            return TackyRequestFrame<TackyTypes.MuxDefaultSubscriptions>(module: "mux", method: "default_subscriptions", args: args)
+        }
+
         /// Remove a channel of a MUX room (<destroy/> to its JID; manage-channels).
         static func deleteChannel(acc: String, jid: String, reason: String? = nil) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
@@ -28936,6 +29279,16 @@ enum TackyWire {
             return TackyRequestFrame<[TackyTypes.MuxService]>(module: "mux", method: "services", args: args)
         }
 
+        /// Replace a MUX room's rules of default subscriptions (manage-channels or manage-room); an empty list removes them. Members' own choices are never touched. Answers the new list with its version. Refusals: forbidden (no manage-channels or manage-room), conflict (stale version), item-not-found (no such hat), not-acceptable (the guest hat), bad-request (a level, or one hat and category twice).
+        static func setDefaultSubscriptions(acc: String, room: String, rules: [TackyTypes.MuxDefaultRule], version: String? = nil) -> TackyRequestFrame<TackyTypes.MuxDefaultSubscriptions> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["room"] = JSONValue.string(room)
+            args["rules"] = JSONValue.array(rules.map { e0 in e0.wireValue })
+            if let value = version { args["version"] = JSONValue.string(value) }
+            return TackyRequestFrame<TackyTypes.MuxDefaultSubscriptions>(module: "mux", method: "set_default_subscriptions", args: args)
+        }
+
         /// Change our nick room-wide (<nick/> to the room JID). forbidden (not a member), not-allowed (no change-nick), not-acceptable (empty, too long), conflict (another member's).
         static func setNick(acc: String, nick: String, room: String) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
@@ -28963,6 +29316,14 @@ enum TackyWire {
             args["level"] = JSONValue.string(level)
             args["room"] = JSONValue.string(room)
             return TackyRequestFrame<[TackyTypes.MuxSubscription]>(module: "mux", method: "set_subscription", args: args)
+        }
+
+        /// Our subscriptions in a MUX room (<subscriptions/> at the room), each with its origin: our own choice or the room's default.
+        static func subscriptions(acc: String, room: String) -> TackyRequestFrame<[TackyTypes.MuxSubscription]> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["room"] = JSONValue.string(room)
+            return TackyRequestFrame<[TackyTypes.MuxSubscription]>(module: "mux", method: "subscriptions", args: args)
         }
 
         /// Each readable text channel's newest archive id, and with since its unread and mention counts (<summary/>): one round trip for a catch-up.
@@ -31134,6 +31495,7 @@ enum TackyWire {
         "bookmarks.pin": .request,
         "bookmarks.remove": .request,
         "bookmarks.request": .request,
+        "bookmarks.set_listed": .request,
         "bookmarks.set_nick_all": .request,
         "bookmarks.set_notification": .request,
         "bookmarks.storage": .request,
@@ -31215,6 +31577,13 @@ enum TackyWire {
         "conn.set_active": .notify,
         "conn.set_online": .notify,
         "conn.suspend": .notify,
+        "cover.data": .request,
+        "cover.disable": .request,
+        "cover.invisible": .notify,
+        "cover.metadata": .request,
+        "cover.publish": .request,
+        "cover.refresh": .request,
+        "cover.visible": .notify,
         "debugtap.off": .notify,
         "debugtap.on": .request,
         "debugtap.write": .notify,
@@ -31510,6 +31879,7 @@ enum TackyWire {
         "mux.create": .request,
         "mux.create_channel": .request,
         "mux.create_hat": .request,
+        "mux.default_subscriptions": .request,
         "mux.delete_channel": .request,
         "mux.destroy": .request,
         "mux.hats": .request,
@@ -31526,9 +31896,11 @@ enum TackyWire {
         "mux.rooms": .request,
         "mux.service": .request,
         "mux.services": .request,
+        "mux.set_default_subscriptions": .request,
         "mux.set_nick": .request,
         "mux.set_overwrites": .request,
         "mux.set_subscription": .request,
+        "mux.subscriptions": .request,
         "mux.summary": .request,
         "mux.update_channel": .request,
         "mux.update_room": .request,

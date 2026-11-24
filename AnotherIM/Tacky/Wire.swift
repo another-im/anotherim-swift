@@ -673,9 +673,10 @@ enum TackyContentType: String, Equatable, Sendable {
 }
 
 /// A members-only room's change in who belongs (`muc_membership`, libtacky
-/// 1.3.0): `kind` is `joined`, `left`, `removed`, `banned` or `renamed`;
-/// `name` is what libtacky calls the person (since libtacky ff808f7e: the
-/// roster's name, else the nick, else their XEP-0172 or vCard name), `nick`
+/// 1.3.0; since 1.3.0-rc4 a MUX room's joins, leaves and nick changes too):
+/// `kind` is `joined`, `left`, `removed`, `banned` or `renamed`; `name` is
+/// what libtacky calls the person (since libtacky 1.3.0-rc4: the roster's
+/// name, else the nick, else their XEP-0172 or vCard name), `nick`
 /// the room's nick (the old one for `renamed`), `jid` the real bare JID
 /// where the room says it, `body` libtacky's English line.
 struct TackyMembership: Equatable, Sendable {
@@ -696,8 +697,11 @@ struct TackyMembership: Equatable, Sendable {
     }
 
     /// The person as the line names them (anotherim-js `membershipName`):
-    /// libtacky's `name`, else the room's nick, else the JID's local part.
+    /// libtacky's `name`, else the room's nick, else the JID's local part. A
+    /// nick change reads by the nicks ("carol is now Caz"), as libtacky's
+    /// body does since 1.3.0-rc4: the old nick before its `name`.
     var person: String {
+        if kind == "renamed", !nick.isEmpty { return nick }
         if !name.isEmpty { return name }
         if !nick.isEmpty { return nick }
         let local = jid.split(separator: "@", maxSplits: 1).first.map(String.init) ?? ""

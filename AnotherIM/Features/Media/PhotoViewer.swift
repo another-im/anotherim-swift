@@ -1,4 +1,5 @@
 import AVFoundation
+import SwiftUI
 import UIKit
 
 struct PhotoViewerItem: Equatable, Sendable {
@@ -6,6 +7,18 @@ struct PhotoViewerItem: Equatable, Sendable {
     let attachment: TackyAttachment
 
     var id: String { "\(message.timestamp):\(attachment.url)" }
+
+    var sender: String {
+        if message.isOutgoing { return String(localized: .chatMessageYou) }
+        return message.nick.isEmpty ? message.fromJID : message.nick
+    }
+
+    /// the message's words, unless they are only the file's address
+    var caption: String? {
+        let words = message.body.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !words.isEmpty, words != attachment.url, words != attachment.httpsURL?.absoluteString else { return nil }
+        return words
+    }
 
     static func shows(_ attachment: TackyAttachment) -> Bool {
         attachment.isImage && !attachment.isSticker && !attachment.url.isEmpty && attachment.unreadable.isEmpty
@@ -120,10 +133,24 @@ final class PhotoViewerController: UIViewController {
     private let openedID: String?
     private var isClosing = false
     private var hasAppeared = false
+    private let titleBar = UIHostingController(rootView: PhotoViewerTitle(item: nil))
+    private let footer = UIHostingController(rootView: PhotoViewerFooter.empty)
+    private let showInChat: ((Int64) -> Void)?
+    private var afterClose: (() -> Void)?
+    private var notice: String?
 
-    init(source: PhotoViewerSource, origin: PhotoViewerOrigin?, attachments: AttachmentService, owner: BareJID, chat: BareJID, maxPixelSize: Int) {
+    init(
+        source: PhotoViewerSource,
+        origin: PhotoViewerOrigin?,
+        showInChat: ((Int64) -> Void)?,
+        attachments: AttachmentService,
+        owner: BareJID,
+        chat: BareJID,
+        maxPixelSize: Int
+    ) {
         self.source = source
         self.origin = origin
+        self.showInChat = showInChat
         openedID = source.items.first?.id
         self.attachments = attachments
         self.owner = owner
@@ -132,6 +159,7 @@ final class PhotoViewerController: UIViewController {
         super.init(nibName: nil, bundle: nil)
         modalPresentationStyle = .overFullScreen
         modalPresentationCapturesStatusBarAppearance = true
+        overrideUserInterfaceStyle = .dark
     }
 
     @available(*, unavailable)
@@ -139,7 +167,14 @@ final class PhotoViewerController: UIViewController {
         fatalError("init(coder:) has not been implemented")
     }
 
-    static func present(_ opened: PhotoViewerItem, origin: PhotoViewerOrigin? = nil, chat: String, owner: BareJID, env: AppEnvironment) {
+    static func present(
+        _ opened: PhotoViewerItem,
+        origin: PhotoViewerOrigin? = nil,
+        showInChat: ((Int64) -> Void)? = nil,
+        chat: String,
+        owner: BareJID,
+        env: AppEnvironment
+    ) {
         guard let api = try? env.xmppRuntime().api,
               let attachments = try? env.attachmentService(),
               let chatJID = try? BareJID(chat: chat),
@@ -155,6 +190,7 @@ final class PhotoViewerController: UIViewController {
         let viewer = PhotoViewerController(
             source: source,
             origin: origin,
+            showInChat: showInChat,
             attachments: attachments,
             owner: owner,
             chat: chatJID,
@@ -199,6 +235,26 @@ final class PhotoViewerController: UIViewController {
         closeButton.configuration = configuration
         closeButton.accessibilityLabel = String(localized: "Main.info.close", defaultValue: "Close")
         closeButton.addTarget(self, action: #selector(close), for: .primaryActionTriggered)
+        for bar in [titleBar, footer] {
+            addChild(bar)
+            bar.view.backgroundColor = .clear
+            bar.view.translatesAutoresizingMaskIntoConstraints = false
+            view.addSubview(bar.view)
+            bar.didMove(toParent: self)
+        }
+        titleBar.sizingOptions = .intrinsicContentSize
+        footer.sizingOptions = .intrinsicContentSize
+        titleBar.view.isUserInteractionEnabled = false
+        NSLayoutConstraint.activate([
+            titleBar.view.topAnchor.constraint(equalTo: view.topAnchor),
+            titleBar.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            titleBar.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            footer.view.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            footer.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            footer.view.trailingAnchor.constraint(equalTo: view.trailingAnchor)
+        ])
+        updateChrome()
+
         closeButton.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(closeButton)
         NSLayoutConstraint.activate([
@@ -214,7 +270,7 @@ final class PhotoViewerController: UIViewController {
         pager.view.subviews.compactMap { $0 as? UIScrollView }.first?.panGestureRecognizer.require(toFail: pan)
 
         pager.view.alpha = 0
-        closeButton.alpha = 0
+        setChromeAlpha(0)
 
         Task {
             await source.loadAround()
@@ -235,7 +291,7 @@ final class PhotoViewerController: UIViewController {
         view.layoutIfNeeded()
         let shown = { [self] in
             view.backgroundColor = .black
-            closeButton.alpha = 1
+            setChromeAlpha(1)
         }
         guard let origin, let image = origin.image ?? current?.picture, !UIAccessibility.isReduceMotionEnabled else {
             UIView.animate(withDuration: 0.2) {
@@ -274,7 +330,7 @@ final class PhotoViewerController: UIViewController {
             flight.frame = self.view.convert(origin.frame, from: nil)
             flight.layer.cornerRadius = origin.cornerRadius
             self.view.backgroundColor = .clear
-            self.closeButton.alpha = 0
+            self.setChromeAlpha(0)
         } completion: { _ in
             self.finish()
         }
@@ -282,7 +338,8 @@ final class PhotoViewerController: UIViewController {
 
     private func finish() {
         origin?.setHidden(false)
-        dismiss(animated: false)
+        let afterClose = afterClose
+        dismiss(animated: false, completion: afterClose)
     }
 
     private func flyingPicture(_ image: UIImage, frame: CGRect, cornerRadius: CGFloat) -> UIImageView {
@@ -291,43 +348,8 @@ final class PhotoViewerController: UIViewController {
         flight.clipsToBounds = true
         flight.layer.cornerRadius = cornerRadius
         flight.frame = frame
-        view.insertSubview(flight, belowSubview: closeButton)
+        view.insertSubview(flight, belowSubview: titleBar.view)
         return flight
-    }
-
-    // MARK: - Dragged down or up to close
-
-    @objc private func dragged(_ pan: UIPanGestureRecognizer) {
-        guard let page = current?.view else { return }
-        let offset = pan.translation(in: view).y
-        switch pan.state {
-        case .changed:
-            page.transform = CGAffineTransform(translationX: 0, y: offset)
-            view.backgroundColor = .black.withAlphaComponent(1 - min(1, abs(offset) / 80))
-            closeButton.alpha = controlsHidden ? 0 : 1 - min(1, abs(offset) / 50)
-
-        case .ended, .cancelled:
-            let velocity = pan.velocity(in: view).y
-            if pan.state == .ended, abs(offset) > view.bounds.height / 4 || abs(velocity) > 1000 {
-                isClosing = true
-                let away = (velocity == 0 ? offset : velocity) < 0 ? -view.bounds.height : view.bounds.height
-                UIView.animate(withDuration: 0.2, delay: 0, options: .curveLinear) {
-                    page.transform = CGAffineTransform(translationX: 0, y: away)
-                    self.view.backgroundColor = .clear
-                } completion: { _ in
-                    self.finish()
-                }
-            } else {
-                UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.9, initialSpringVelocity: 0) {
-                    page.transform = .identity
-                    self.view.backgroundColor = .black
-                    self.closeButton.alpha = self.controlsHidden ? 0 : 1
-                }
-            }
-
-        default:
-            break
-        }
     }
 
     @objc private func showOlder() {
@@ -347,13 +369,17 @@ final class PhotoViewerController: UIViewController {
     private func page(for item: PhotoViewerItem) -> PhotoViewerPage {
         let page = PhotoViewerPage(item: item, attachments: attachments, owner: owner, chat: chat, maxPixelSize: maxPixelSize)
         page.onTap = { [weak self] in self?.toggleControls() }
+        page.onLoaded = { [weak self, weak page] in
+            guard let self, page === self.current else { return }
+            updateChrome()
+        }
         return page
     }
 
     private func toggleControls() {
         controlsHidden.toggle()
         UIView.animate(withDuration: 0.3) {
-            self.closeButton.alpha = self.controlsHidden ? 0 : 1
+            self.setChromeAlpha(self.controlsHidden ? 0 : 1)
             self.setNeedsStatusBarAppearanceUpdate()
         }
     }
@@ -370,6 +396,102 @@ final class PhotoViewerController: UIViewController {
     }
 }
 
+extension PhotoViewerController {
+    // MARK: - Dragged down or up to close
+
+    @objc private func dragged(_ pan: UIPanGestureRecognizer) {
+        guard let page = current?.view else { return }
+        let offset = pan.translation(in: view).y
+        switch pan.state {
+        case .changed:
+            page.transform = CGAffineTransform(translationX: 0, y: offset)
+            view.backgroundColor = .black.withAlphaComponent(1 - min(1, abs(offset) / 80))
+            setChromeAlpha(controlsHidden ? 0 : 1 - min(1, abs(offset) / 50))
+
+        case .ended, .cancelled:
+            let velocity = pan.velocity(in: view).y
+            if pan.state == .ended, abs(offset) > view.bounds.height / 4 || abs(velocity) > 1000 {
+                isClosing = true
+                let away = (velocity == 0 ? offset : velocity) < 0 ? -view.bounds.height : view.bounds.height
+                UIView.animate(withDuration: 0.2, delay: 0, options: .curveLinear) {
+                    page.transform = CGAffineTransform(translationX: 0, y: away)
+                    self.view.backgroundColor = .clear
+                } completion: { _ in
+                    self.finish()
+                }
+            } else {
+                UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.9, initialSpringVelocity: 0) {
+                    page.transform = .identity
+                    self.view.backgroundColor = .black
+                    self.setChromeAlpha(self.controlsHidden ? 0 : 1)
+                }
+            }
+
+        default:
+            break
+        }
+    }
+
+    // MARK: - Over and under the picture
+
+    private func setChromeAlpha(_ alpha: CGFloat) {
+        for chrome in [closeButton, titleBar.view, footer.view] {
+            chrome?.alpha = alpha
+        }
+    }
+
+    private func updateChrome() {
+        let item = current?.item ?? source.items.first
+        titleBar.rootView = PhotoViewerTitle(item: item)
+        footer.rootView = PhotoViewerFooter(
+            caption: item?.caption,
+            notice: notice,
+            canAct: current?.fileURL != nil,
+            canShowInChat: showInChat != nil,
+            onShare: { [weak self] in self?.share() },
+            onSave: { [weak self] in self?.save() },
+            onShowInChat: { [weak self] in self?.goToMessage() }
+        )
+    }
+
+    private func share() {
+        guard let fileURL = current?.fileURL else { return }
+        let sheet = UIActivityViewController(activityItems: [fileURL], applicationActivities: nil)
+        sheet.popoverPresentationController?.sourceView = footer.view
+        sheet.popoverPresentationController?.sourceRect = CGRect(x: 0, y: 0, width: 88, height: footer.view.bounds.height / 2)
+        present(sheet, animated: true)
+    }
+
+    private func save() {
+        guard let fileURL = current?.fileURL else { return }
+        Task {
+            do {
+                try await AttachmentPhotoSaver.save(fileURL, isVideo: false)
+                show(notice: String(localized: "Chat.Attachments.savedToPhotos", defaultValue: "Saved to Photos"))
+            } catch {
+                show(notice: XMPPError.from(error).message)
+            }
+        }
+    }
+
+    private func show(notice: String) {
+        self.notice = notice
+        updateChrome()
+        Task {
+            try? await Task.sleep(for: .seconds(2))
+            guard self.notice == notice else { return }
+            self.notice = nil
+            updateChrome()
+        }
+    }
+
+    private func goToMessage() {
+        guard let timestamp = current?.item.message.timestamp, let showInChat else { return }
+        afterClose = { showInChat(timestamp) }
+        close()
+    }
+}
+
 extension PhotoViewerController: UIGestureRecognizerDelegate {
     /// only a vertical drag of a picture that is not zoomed
     func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
@@ -383,6 +505,7 @@ extension PhotoViewerController: UIPageViewControllerDelegate {
     /// the bubble shows again while another picture is in front
     func pageViewController(_: UIPageViewController, didFinishAnimating _: Bool, previousViewControllers _: [UIViewController], transitionCompleted _: Bool) {
         origin?.setHidden(current?.item.id == openedID)
+        updateChrome()
     }
 }
 
@@ -408,6 +531,8 @@ extension PhotoViewerController: UIPageViewControllerDataSource {
 final class PhotoViewerPage: UIViewController, UIScrollViewDelegate {
     let item: PhotoViewerItem
     var onTap: (() -> Void)?
+    var onLoaded: (() -> Void)?
+    private(set) var fileURL: URL?
 
     private let attachments: AttachmentService
     private let owner: BareJID
@@ -550,7 +675,9 @@ final class PhotoViewerPage: UIViewController, UIScrollViewDelegate {
                 return
             }
             guard !Task.isCancelled else { return }
+            self.fileURL = fileURL
             show(image)
+            onLoaded?()
         }
     }
 

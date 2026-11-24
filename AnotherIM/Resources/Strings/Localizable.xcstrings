@@ -19491,6 +19491,17 @@
           }
         }
       }
+    },
+    "Gallery.showInChat" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show in Chat"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

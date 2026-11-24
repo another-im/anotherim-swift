@@ -465,6 +465,7 @@ private extension ChatScreen {
             .environment(\.chatCardActions, .chat(router: router, chatPane: chatPane, env: env, owner: viewModel.owner))
             .environment(\.attachmentStates, viewModel.attachmentStates)
             .environment(\.chatAudio, viewModel.audio)
+            .environment(\.chatForGoto, viewModel)
 
         case .unreadableRun(let run):
             ChatScreenRowViewUnreadableRun(run: run)

@@ -52,6 +52,8 @@ struct ContactAttachmentsScreen: View {
         .onDisappear {
             viewModel.stop()
         }
+        // a grid scrolled down past its top took the whole card down with it
+        .interactiveDismissDisabled()
         // Presented by QuickLook itself, with its Done button and swipe to
         // close (BUG_86: embedded in a sheet it had neither).
         .quickLookPreview($viewerURL)

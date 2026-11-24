@@ -712,11 +712,11 @@ enum AttachmentPhotoSaver {
             throw XMPPError(.unsupported, String(localized: "Chat.Attachments.photosDenied", defaultValue: "Allow access to Photos in Settings to save"))
         }
         try await PHPhotoLibrary.shared().performChanges {
-            if isVideo {
-                PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: fileURL)
-            } else {
-                PHAssetChangeRequest.creationRequestForAssetFromImage(atFileURL: fileURL)
-            }
+            let request = isVideo
+                ? PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: fileURL)
+                : PHAssetChangeRequest.creationRequestForAssetFromImage(atFileURL: fileURL)
+            // dated when saved, so it is at the end of the library, not where it was taken
+            request?.creationDate = .now
         }
     }
 }

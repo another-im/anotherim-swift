@@ -423,6 +423,7 @@ private extension ChatScreen {
             // A cell's hosting configuration starts from an environment of its own.
             .environment(\.chatCardActions, .chat(router: router, chatPane: chatPane, env: env, owner: viewModel.owner))
             .environment(\.attachmentStates, viewModel.attachmentStates)
+            .environment(\.chatForGoto, viewModel)
 
         case .unreadableRun(let run):
             ChatScreenRowViewUnreadableRun(run: run)
@@ -1147,7 +1148,7 @@ private extension ChatScreen {
             return
         }
         if viewModel.isSelfChat, !env.accounts.contains(where: { $0.bareJID == viewModel.owner }) { return }
-        router.showModal { [viewModel, env] in
+        router.showModal(chat: viewModel) { [viewModel, env] in
             ChatInfoPage(chat: viewModel, env: env, onMention: mention)
         }
     }

@@ -8,6 +8,7 @@ import UIKit
 /// a page, with the counts from `message media_counts` on the tabs. What a
 /// cell shows comes from `AttachmentService`, as in a bubble.
 struct ContactAttachmentsScreen: View {
+    @EnvironmentObject private var env: AppEnvironment
     @Environment(\.router) private var router
     @Environment(\.openURL) private var openURL
     @StateObject private var viewModel: ContactAttachmentsViewModel
@@ -326,7 +327,7 @@ private extension ContactAttachmentsScreen {
         switch viewModel.state(of: attachment) {
         case .loaded(let fileURL, _):
             Button(.chatAttachmentsOpen, systemImage: "eye") {
-                viewerURL = fileURL
+                view(attachment, fileURL: fileURL)
             }
             Button(role: .destructive) {
                 Task { await viewModel.remove(attachment) }
@@ -353,7 +354,7 @@ private extension ContactAttachmentsScreen {
     func open(_ attachment: TackyAttachment) {
         switch viewModel.state(of: attachment) {
         case .loaded(let fileURL, _):
-            viewerURL = fileURL
+            view(attachment, fileURL: fileURL)
 
         case .loading:
             Task { await viewModel.cancel(attachment) }
@@ -361,6 +362,19 @@ private extension ContactAttachmentsScreen {
         case .notLoaded, .failed:
             Task { await viewModel.fetch(attachment) }
         }
+    }
+
+    func view(_ attachment: TackyAttachment, fileURL: URL) {
+        guard PhotoViewerItem.shows(attachment), let item = viewModel.items.first(where: { $0.attachment == attachment }) else {
+            viewerURL = fileURL
+            return
+        }
+        PhotoViewerController.present(
+            PhotoViewerItem(message: item.message, attachment: attachment),
+            chat: viewModel.chatJID,
+            owner: viewModel.owner,
+            env: env
+        )
     }
 
     func rowCaption(_ item: ContactAttachmentsItem) -> String {

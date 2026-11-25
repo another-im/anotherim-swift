@@ -42,6 +42,13 @@ final class GatewayTests: XCTestCase {
         XCTAssertFalse(gateway.registers)
     }
 
+    func testAMatrixIdIsWrittenAsTheGatewayWritesItsUsers() throws {
+        let gateway = try XCTUnwrap(GatewayEntry(account: account, service: service("matrix.example.org", category: "gateway", type: "matrix")))
+        XCTAssertEqual(GatewayCandidate.matrix("@alice:matrix.org", gateway: gateway)?.jid.rawValue, "alice%matrix.org@matrix.example.org")
+        XCTAssertNil(GatewayCandidate.matrix("alice", gateway: gateway))
+        XCTAssertNil(GatewayCandidate.matrix("@alice", gateway: gateway))
+    }
+
     func testAFilledFormGoesBackOneValueOrAList() {
         let form = DataForm(.object(["fields": [
             ["var": "FORM_TYPE", "type": "hidden", "value": ["jabber:iq:register"]],

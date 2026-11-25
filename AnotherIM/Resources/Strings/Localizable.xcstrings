@@ -20419,6 +20419,39 @@
           }
         }
       }
+    },
+    "Contacts.Add.addressOrNetwork" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Address, @username or phone number"
+          }
+        }
+      }
+    },
+    "Contacts.Add.found" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On other networks"
+          }
+        }
+      }
+    },
+    "Contacts.Add.linkTelegram.note" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Link Telegram to add people by their @username"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

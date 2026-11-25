@@ -24,9 +24,18 @@ final class AddContactViewModel: ObservableObject {
     /// offered under the Name field and never filled in unasked (web's
     /// state/contact-name.ts); "" for none.
     @Published var suggestedName = ""
+    /// What the account's linked gateways make of a text that is no
+    /// address (a Telegram @username, a phone number, a Matrix ID).
+    @Published private(set) var candidates: [GatewayCandidate] = []
+    @Published var chosenCandidate: GatewayCandidate?
+    @Published private(set) var isTranslating = false
 
     private let appEnv: AppEnvironment
     private var saveTask: Task<Void, Never>?
+    private var translateTask: Task<Void, Never>?
+
+    /// The pause before the gateways are asked: each asks its network.
+    private static let translatePause: Duration = .milliseconds(500)
 
     /// How long the outcome is waited for before the write is taken as sent.
     private static let outcomeTimeout: Duration = .seconds(10)
@@ -37,10 +46,23 @@ final class AddContactViewModel: ObservableObject {
 
     deinit {
         saveTask?.cancel()
+        translateTask?.cancel()
     }
 
     var inputValid: Bool {
-        ownerCredentials != nil && Self.makeContactJID(contactJID) != nil
+        ownerCredentials != nil && target != nil
+    }
+
+    /// Whom Add adds: the address typed, else the gateway's user chosen.
+    private var target: BareJID? {
+        Self.makeContactJID(contactJID) ?? chosenCandidate?.jid
+    }
+
+    /// The account reaches people on other networks by what they go by there.
+    var reachesOtherNetworks: Bool {
+        guard let ownerCredentials else { return false }
+        return !GatewayList.shared.translators(of: ownerCredentials).isEmpty
+            || GatewayList.shared.gateways(of: ownerCredentials).contains { $0.network == .matrix }
     }
 
     func start() async {
@@ -50,6 +72,10 @@ final class AddContactViewModel: ObservableObject {
                 .map(\.bareJID)
                 .sorted()
             ownerCredentials = ownerCredentials ?? activeAccounts.first
+            if let ownerCredentials, let runtime = try? appEnv.xmppRuntime(),
+               !GatewayList.shared.isLoaded(ownerCredentials) {
+                await GatewayList.shared.load(ownerCredentials, api: runtime.api)
+            }
         } catch {
             addPhase = .failed(String(localized: .contactsAddErrorNoAccount))
         }
@@ -58,6 +84,54 @@ final class AddContactViewModel: ObservableObject {
     func stop() {
         saveTask?.cancel()
         saveTask = nil
+        translateTask?.cancel()
+        translateTask = nil
+    }
+
+    /// A Telegram gateway the account could link to find the @username typed.
+    var unlinkedTelegram: GatewayEntry? {
+        let text = contactJID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let ownerCredentials, text.hasPrefix("@"), !text.contains(":") else { return nil }
+        let gateways = GatewayList.shared.gateways(of: ownerCredentials)
+        guard !gateways.contains(where: { $0.network == .telegram && $0.isLinked }) else { return nil }
+        return gateways.first { $0.network == .telegram && $0.registers && $0.registered == false }
+    }
+
+    /// Ask the account's gateways what the text names, after a pause; an
+    /// address needs no gateway.
+    func translate() {
+        translateTask?.cancel()
+        candidates = []
+        chosenCandidate = nil
+        isTranslating = false
+        let text = contactJID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let owner = ownerCredentials, !text.isEmpty, Self.makeContactJID(text) == nil,
+              let api = try? appEnv.xmppRuntime().api else { return }
+        let local = GatewayList.shared.gateways(of: owner).compactMap { GatewayCandidate.matrix(text, gateway: $0) }
+        let translators = GatewayList.shared.translators(of: owner)
+        candidates = local
+        chosenCandidate = local.first
+        guard !translators.isEmpty else { return }
+        isTranslating = true
+        translateTask = Task { [weak self] in
+            try? await Task.sleep(for: Self.translatePause)
+            guard !Task.isCancelled else { return }
+            var found: [GatewayCandidate] = []
+            await withTaskGroup(of: GatewayCandidate?.self) { group in
+                for gateway in translators {
+                    group.addTask { await GatewayCandidate.translate(text, gateway: gateway, api: api) }
+                }
+                for await candidate in group {
+                    if let candidate { found.append(candidate) }
+                }
+            }
+            guard !Task.isCancelled, let self else { return }
+            let order = translators.map(\.jid)
+            found.sort { (order.firstIndex(of: $0.gateway.jid) ?? 0) < (order.firstIndex(of: $1.gateway.jid) ?? 0) }
+            candidates = local + found
+            chosenCandidate = chosenCandidate ?? candidates.first
+            isTranslating = false
+        }
     }
 
     func save() {
@@ -66,7 +140,7 @@ final class AddContactViewModel: ObservableObject {
             addPhase = .failed(String(localized: .contactsAddErrorNoAccount))
             return
         }
-        guard let contactJID = Self.makeContactJID(contactJID) else {
+        guard let contactJID = target else {
             addPhase = .failed(String(localized: .contactsAddErrorInvalidJid))
             return
         }
@@ -167,5 +241,32 @@ extension BareJID: UniversalInputSelectionElement {
 
     var text: String? {
         rawValue
+    }
+}
+
+/// A gateway's user that what was typed names.
+struct GatewayCandidate: Identifiable, Equatable, Sendable {
+    let gateway: GatewayEntry
+    let jid: BareJID
+
+    var id: String { jid.rawValue }
+
+    /// A Matrix ID at a Matrix gateway that names no one itself, as
+    /// mod_matrix_gw writes its users: `@user:server` is `user%server@gateway`.
+    static func matrix(_ text: String, gateway: GatewayEntry) -> GatewayCandidate? {
+        guard gateway.network == .matrix, !gateway.translates, text.hasPrefix("@") else { return nil }
+        let parts = text.dropFirst().split(separator: ":", maxSplits: 1).map(String.init)
+        guard parts.count == 2, !parts[0].isEmpty, parts[1].contains("."),
+              let jid = try? BareJID("\(parts[0])%\(parts[1])@\(gateway.jid)") else { return nil }
+        return GatewayCandidate(gateway: gateway, jid: jid)
+    }
+
+    /// The gateway's own translation (jabber:iq:gateway); Telegram's takes a username without its @.
+    static func translate(_ text: String, gateway: GatewayEntry, api: TackyAPI) async -> GatewayCandidate? {
+        let address = gateway.network == .telegram && text.hasPrefix("@") ? String(text.dropFirst()) : text
+        guard !address.isEmpty,
+              let answer = try? await api.gatewayTranslate(gateway.account.rawValue, jid: gateway.jid, address: address),
+              let jid = try? BareJID(answer), jid.localpart != nil else { return nil }
+        return GatewayCandidate(gateway: gateway, jid: jid)
     }
 }

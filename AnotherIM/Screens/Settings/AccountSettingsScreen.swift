@@ -367,6 +367,18 @@ private extension AccountSettingsScreen {
                 }
             )
 
+            SharedListAttributedRow(
+                iconName: "arrow.left.arrow.right",
+                title: String(localized: "Networks.title", defaultValue: "Networks"),
+                actionIconType: .app,
+                action: {
+                    router.showScreen(.push) { _ in
+                        NetworksScreen(account: account.bareJID)
+                            .environmentObject(env)
+                    }
+                }
+            )
+
             // What the server supports is on Settings' Debug page now.
         }
     }

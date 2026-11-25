@@ -167,6 +167,9 @@ struct MainScreen: View {
                 appEnv.showUnread(byThread)
             }
         }
+        .onChange(of: chatsListViewModel.hasMenuBarUnread) { _, value in
+            appEnv.menuBar.setUnread(value)
+        }
         .task(id: selectedTab) {
             if selectedTab == .contacts {
                 await contactsViewModel.activate()

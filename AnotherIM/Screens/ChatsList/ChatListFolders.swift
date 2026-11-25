@@ -1,5 +1,11 @@
 import SwiftUI
 
+/// a workspace to make or change, asked from outside the list (the wide window's rail)
+enum ChatWorkspaceEditRequest: Equatable {
+    case new
+    case edit(ChatWorkspace)
+}
+
 /// one workspace (libtacky `workspaces`): a named set of rules with a symbol and a colour, synced across devices.
 /// everything is the built-in `all`; the other two built-ins are tabs inside a workspace
 struct ChatWorkspace: Identifiable, Equatable, Sendable {
@@ -26,6 +32,19 @@ struct ChatWorkspace: Identifiable, Equatable, Sendable {
     }
 
     var isEverything: Bool { id == Self.everythingID }
+
+    /// whether the row is in this workspace (libtacky's rule, `ChatWorkspaceMatch`)
+    func holds(_ entry: ChatEntry, account: String, at now: Date = Date()) -> Bool {
+        isEverything || ChatWorkspaceMatch.matches(filter, row: entry, account: account, at: now)
+    }
+
+    /// a contact with no conversation yet that the workspace still shows: one of a contact group it picks.
+    /// kinds alone would bring the whole roster in
+    func picksWithoutConversation(_ entry: ChatEntry) -> Bool {
+        guard !entry.jid.isEmpty, !entry.closed, !entry.isRoom else { return false }
+        let groups = filter["groups"].stringArray
+        return !groups.isEmpty && !Set(groups).isDisjoint(with: entry.raw["groups"].stringArray)
+    }
 
     var title: String {
         isEverything ? String(localized: .chatsListTitle) : name

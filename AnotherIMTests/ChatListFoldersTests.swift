@@ -7,7 +7,6 @@ private final class FolderServer: @unchecked Sendable {
     private let lock = NSLock()
     private var rowsValue: [JSONValue] = []
     private var tagsValue: JSONValue = .null
-    private var matchValue: JSONValue = []
     private var searchValue: JSONValue = ["messages": []]
 
     var rows: [JSONValue] {
@@ -20,11 +19,6 @@ private final class FolderServer: @unchecked Sendable {
         set { lock.withLock { tagsValue = newValue } }
     }
 
-    var match: JSONValue {
-        get { lock.withLock { matchValue } }
-        set { lock.withLock { matchValue = newValue } }
-    }
-
     var search: JSONValue {
         get { lock.withLock { searchValue } }
         set { lock.withLock { searchValue = newValue } }
@@ -32,7 +26,7 @@ private final class FolderServer: @unchecked Sendable {
 }
 
 // The chat list's workspaces and the tabs inside them, the swipe's Mark as read, and the
-// message search under the chats: a workspace holds what libtacky matches (`workspaces match`), the tabs
+// message search under the chats: a workspace holds what its rules take (libtacky's, matched here), the tabs
 // (all, unread, groups, each contact group) are judged from the rows; a read moves the read point to the
 // newest message; a search finds messages a pause after the typing.
 @MainActor
@@ -72,7 +66,6 @@ final class ChatListFoldersTests: XCTestCase {
             case "nick get": return ""
             case "workspaces list": return server.tags
             case "workspaces active": return "all"
-            case "workspaces match": return server.match
             case "message search": return server.search
             default: return .null
             }
@@ -149,22 +142,21 @@ final class ChatListFoldersTests: XCTestCase {
         XCTAssertEqual(jids(model), ["bob@example.org"])
     }
 
-    // A workspace made on another device: what it holds is libtacky's answer to `workspaces match`, asked
-    // again once a burst of rows lands; the tabs inside it follow its chats' contact groups.
-    func testAWorkspaceHoldsWhatLibtackyMatchesWithContactGroupTabsOnlyInChats() async throws {
+    // A workspace made on another device: it holds what its rules take, a new row too; contact-group tabs
+    // only in everything.
+    func testAWorkspaceHoldsWhatItsRulesTakeWithContactGroupTabsOnlyInChats() async throws {
         let server = FolderServer()
         server.tags = .array(builtInTags)
         server.rows = [
             row("ann@example.org", activity: 300),
             row("bob@example.org", activity: 200, fields: ["groups": ["Colleagues"]])
         ]
-        server.match = [["acc": .string(account), "jid": "bob@example.org"]]
         let (model, transport) = try await model(server)
         XCTAssertEqual(model.folders.map(\.id), ["all", "unread", "groupchats", "group:Colleagues"])
 
         transport.emit("tags", "Changed", [
             "active": "work",
-            "tags": .array(builtInTags + [tag("work", "Work", builtin: false, filter: ["symbol": "💼", "color": "teal"])])
+            "tags": .array(builtInTags + [tag("work", "Work", builtin: false, filter: ["symbol": "💼", "color": "teal", "groups": ["Colleagues"]])])
         ])
         await eventually { model.workspaces.map(\.id) == ["all", "work"] }
         XCTAssertEqual(model.activeWorkspaceID, "work")
@@ -173,11 +165,12 @@ final class ChatListFoldersTests: XCTestCase {
         await eventually { jids(model) == ["bob@example.org"] }
         XCTAssertEqual(model.folders.map(\.id), ["all", "unread", "groupchats"])
 
-        // A new chat the workspace takes: asked again once the burst lands.
-        server.match = [["acc": .string(account), "jid": "bob@example.org"], ["acc": .string(account), "jid": "carol@example.org"]]
-        transport.emit("chatlist", "Item", ["acc": .string(account), "jid": "carol@example.org", "item": row("carol@example.org", activity: 400, unread: 1)])
+        // A new chat the workspace takes.
+        let carol = row("carol@example.org", activity: 400, unread: 1, fields: ["groups": ["Colleagues"]])
+        transport.emit("chatlist", "Item", ["acc": .string(account), "jid": "carol@example.org", "item": carol])
         await eventually { jids(model) == ["carol@example.org", "bob@example.org"] }
         XCTAssertEqual(model.folderUnreadCounts["unread"], 1)
+        await eventually { model.workspaceUnreadCounts == ["all": 1, "work": 1] }
 
         // Back to everything from the title's menu: this device's choice, said to libtacky.
         model.selectWorkspace("all")
@@ -189,6 +182,30 @@ final class ChatListFoldersTests: XCTestCase {
         transport.emit("tags", "Changed", ["active": "work", "tags": .array(builtInTags)])
         await eventually { model.workspaces.map(\.id) == ["all"] }
         XCTAssertEqual(model.activeWorkspaceID, "all")
+    }
+
+    func testAWorkspaceOfAContactGroupShowsItsContactsWithNoConversationYet() async throws {
+        let server = FolderServer()
+        server.tags = .array(builtInTags + [
+            tag("bucket", "Bucket", builtin: false, filter: ["groups": ["bucket"]]),
+            tag("people", "People", builtin: false, filter: ["types": ["people"]])
+        ])
+        server.rows = [
+            row("ann@example.org", activity: 300, fields: ["groups": ["bucket"]]),
+            row("bob@example.org", fields: ["groups": ["bucket"]]),
+            row("carol@example.org"),
+            row("dan@example.org", fields: ["groups": ["bucket"], "closed": true])
+        ]
+        let (model, _) = try await model(server)
+        XCTAssertEqual(jids(model), ["ann@example.org"], "everything lists conversations only")
+
+        // The contact group picked: its contacts come in, written to or not; one closed by hand stays out.
+        model.selectWorkspace("bucket")
+        await eventually { jids(model) == ["ann@example.org", "bob@example.org"] }
+
+        // Kinds alone would bring the whole roster: conversations only.
+        model.selectWorkspace("people")
+        await eventually { jids(model) == ["ann@example.org"] }
     }
 
     func testABackendWithoutTagsKeepsTheBuiltInFolders() async throws {

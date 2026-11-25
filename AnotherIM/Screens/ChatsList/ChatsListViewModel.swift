@@ -67,6 +67,8 @@ final class ChatsListViewModel: ObservableObject {
     }
     /// the workspaces (`workspaces list`): everything, then the user's own, synced across devices
     @Published private(set) var workspaces: [ChatWorkspace] = [.everything]
+    /// a workspace to make or change, asked from outside the list (the wide window's rail); the list opens the editor
+    @Published var workspaceEditRequest: ChatWorkspaceEditRequest?
     /// the workspace drawn, this device's (`workspaces active`)
     @Published private(set) var activeWorkspaceID = ChatWorkspace.everythingID
     /// the tabs inside the workspace: all, unread, groups, then each contact group its chats are in
@@ -75,6 +77,8 @@ final class ChatsListViewModel: ObservableObject {
     @Published private(set) var activeFolderID = ChatListFolder.allID
     /// Per folder, how many of its chats have something unread that alerts.
     @Published private(set) var folderUnreadCounts: [String: Int] = [:]
+    /// the same per workspace, for the wide window's rail
+    @Published private(set) var workspaceUnreadCounts: [String: Int] = [:]
     /// Messages the search found (`message search`, local), newest first.
     @Published private(set) var messageHits: [ChatListMessageHit] = []
 
@@ -129,10 +133,6 @@ final class ChatsListViewModel: ObservableObject {
     /// a full read does not ask again. Forgotten when a read fails or comes
     /// back empty, so the next `connected` reseeds.
     private var landedRead: [BareJID: (read: Int, at: ContinuousClock.Instant)] = [:]
-    /// the chats of the workspace drawn as libtacky matches them (`workspaces match`), "acc|jid" lowercased;
-    /// nil for everything
-    private var workspaceMembers: Set<String>?
-    private var membersTask: Task<Void, Never>?
     /// The chats whose read point moved since the last burst landed, as their
     /// notification threads: withdrawn together when it lands (`flushChanges`).
     private var pendingReadThreads: Set<String> = []
@@ -673,9 +673,6 @@ private extension ChatsListViewModel {
     func flushChanges() {
         flushTask?.cancel()
         flushTask = nil
-        if activeWorkspaceID != ChatWorkspace.everythingID {
-            refreshWorkspaceMembers()
-        }
         if !pendingReadThreads.isEmpty {
             let threads = pendingReadThreads
             pendingReadThreads = []
@@ -810,7 +807,7 @@ private extension ChatsListViewModel {
 
         // A search looks through every chat; otherwise the workspace and its tab decide.
         let folder = query.isEmpty ? activeFolderID : ChatListFolder.allID
-        let members = query.isEmpty ? workspaceMembers : nil
+        let workspace = query.isEmpty ? workspaces.first { $0.id == activeWorkspaceID && !$0.isEverything } : nil
         let now = Date()
         var counts: [String: Int] = [:]
         var result: [BareJID: [ChatListItem]] = [:]
@@ -818,9 +815,10 @@ private extension ChatsListViewModel {
         var inWorkspace: [(BareJID, [ChatListItem])] = []
         for (owner, rows) in allChats {
             let items = rows.values.filter { item in
-                ChatsListViewModel.isShown(item.entry, searching: !query.isEmpty)
-                    && !isBlocked(item.entry.bareJID, owner: owner)
-                    && members.map { $0.contains(ChatsListViewModel.memberKey(owner.rawValue, item.entry.jid)) } ?? true
+                guard !isBlocked(item.entry.bareJID, owner: owner) else { return false }
+                guard let workspace else { return ChatsListViewModel.isShown(item.entry, searching: !query.isEmpty) }
+                guard workspace.holds(item.entry, account: owner.rawValue, at: now) else { return false }
+                return ChatsListViewModel.isShown(item.entry, searching: false) || workspace.picksWithoutConversation(item.entry)
             }
             if activeWorkspaceID == ChatWorkspace.everythingID {
                 for item in items {
@@ -858,9 +856,30 @@ private extension ChatsListViewModel {
         if folderUnreadCounts != counts {
             folderUnreadCounts = counts
         }
+        let perWorkspace = workspaceCounts(at: now)
+        if workspaceUnreadCounts != perWorkspace {
+            workspaceUnreadCounts = perWorkspace
+        }
         if chats != result {
             chats = result
         }
+    }
+
+    /// per workspace, how many of its chats have something unread that alerts
+    private func workspaceCounts(at now: Date) -> [String: Int] {
+        let own = workspaces.filter { !$0.isEverything }
+        var counts: [String: Int] = [:]
+        for (owner, rows) in allChats {
+            for item in rows.values where ChatsListViewModel.isShown(item.entry, searching: false)
+                && !isBlocked(item.entry.bareJID, owner: owner)
+                && ChatsListViewModel.alertsUnread(item.entry, at: now) {
+                counts[ChatWorkspace.everythingID, default: 0] += 1
+                for workspace in own where workspace.holds(item.entry, account: owner.rawValue, at: now) {
+                    counts[workspace.id, default: 0] += 1
+                }
+            }
+        }
+        return counts
     }
 
     /// Whether the account's list landed from a full read within `reseedFreshness`.
@@ -889,8 +908,6 @@ extension ChatsListViewModel {
         guard id != activeWorkspaceID, workspaces.contains(where: { $0.id == id }) else { return }
         activeWorkspaceID = id
         activeFolderID = ChatListFolder.allID
-        workspaceMembers = nil
-        refreshWorkspaceMembers(after: .zero)
         applyFilter()
         guard let api = try? appEnv.api() else { return }
         Task { try? await api.workspacesSelect(id) }
@@ -900,35 +917,6 @@ extension ChatsListViewModel {
     var allRosterGroups: [String] {
         let names = allChats.values.flatMap(\.values).flatMap { $0.entry.raw["groups"].stringArray }
         return Set(names).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
-    }
-
-    nonisolated static func memberKey(_ account: String, _ jid: String) -> String {
-        "\(account.lowercased())|\(jid.lowercased())"
-    }
-
-    /// what the workspace drawn holds, asked of libtacky once the list has been quiet a moment
-    func refreshWorkspaceMembers(after delay: Duration = .milliseconds(400)) {
-        membersTask?.cancel()
-        let id = activeWorkspaceID
-        guard id != ChatWorkspace.everythingID else {
-            membersTask = nil
-            if workspaceMembers != nil {
-                workspaceMembers = nil
-                applyFilter()
-            }
-            return
-        }
-        membersTask = Task { [weak self] in
-            try? await Task.sleep(for: delay)
-            guard !Task.isCancelled, let self, let api = try? appEnv.api(),
-                  let matches = try? await api.workspacesMatch(id),
-                  !Task.isCancelled, activeWorkspaceID == id
-            else { return }
-            let members = Set(matches.map { ChatsListViewModel.memberKey($0.acc, $0.jid) })
-            guard workspaceMembers != members else { return }
-            workspaceMembers = members
-            applyFilter()
-        }
     }
 
     /// The name and address of the chat a found message sits in, as its row would draw them.
@@ -964,9 +952,7 @@ private extension ChatsListViewModel {
         if activeWorkspaceID != id {
             activeWorkspaceID = id
             activeFolderID = ChatListFolder.allID
-            workspaceMembers = nil
         }
-        refreshWorkspaceMembers(after: .zero)
         applyFilter()
     }
 }

@@ -32,6 +32,8 @@ struct ChatListRow: View {
     /// The side this row's swipe is open on, and whether any row's is.
     var swipeOpenEdge: ChatListSwipe.Edge?
     var isAnySwipeOpen = false
+    /// the tabs swipe across the list: the row moves only from the edges
+    var swipesFromEdges = false
     var onSwipeOpenChange: (ChatListSwipe.Edge?) -> Void = { _ in }
     var onAcceptInvite: (() -> Void)?
     var onDeclineInvite: (() -> Void)?
@@ -52,6 +54,7 @@ struct ChatListRow: View {
             leading: leadingActions,
             trailing: trailingActions,
             openEdge: swipeOpenEdge,
+            edgesOnly: swipesFromEdges,
             onOpenChange: onSwipeOpenChange,
             content: { row }
         )

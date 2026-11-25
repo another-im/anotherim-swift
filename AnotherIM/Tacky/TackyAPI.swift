@@ -630,6 +630,34 @@ extension TackyAPI {
         try await backend.call(TackyWire.Tags.match(id: id, acc: acc))
     }
 
+    // The workspaces (since 1.3.0-rc1): the same synced list as the tags, with a symbol, a colour and own pins.
+
+    func workspacesList() async throws -> [TackyTypes.Tag] {
+        try await backend.call(TackyWire.Workspaces.list())
+    }
+
+    func workspacesActive() async throws -> String {
+        try await backend.request(TackyWire.Workspaces.active()).stringValue
+    }
+
+    func workspacesSelect(_ id: String) async throws {
+        _ = try await backend.request(TackyWire.Workspaces.select(id: id))
+    }
+
+    /// make a workspace (no id) or replace one's name and rules, whole; answers it as kept
+    func workspacesSet(id: String?, name: String, filter: [String: JSONValue]) async throws -> TackyTypes.Tag {
+        try await backend.call(TackyWire.Workspaces.set(filter: filter, name: name, id: id))
+    }
+
+    func workspacesRemove(_ id: String) async throws {
+        _ = try await backend.request(TackyWire.Workspaces.remove(id: id, gone: nil))
+    }
+
+    /// The chats a workspace shows, as libtacky judges them: the reference a host's own matching would have to equal.
+    func workspacesMatch(_ id: String) async throws -> [TackyTypes.TagMatch] {
+        try await backend.call(TackyWire.Workspaces.match(id: id, acc: nil))
+    }
+
     /// One window of a chat's history, oldest first. `tag` names the request
     /// for `messageCancel`; the chat screen uses `<chat>/<dir>`.
     func messageHistory(

@@ -1,9 +1,53 @@
-import Foundation
+import SwiftUI
 
-/// One folder over the chat list: a backend tag (`tags list`, tags.tcl).
-/// The built-in three (`all`, `unread`, `groupchats`) are judged here from
-/// the rows as web draws them; a custom one by its filter, applied here too
-/// (`ChatListTagFilter`, as `tags match` applies it).
+/// one workspace (libtacky `workspaces`): a named set of rules with a symbol and a colour, synced across devices.
+/// everything is the built-in `all`; the other two built-ins are tabs inside a workspace
+struct ChatWorkspace: Identifiable, Equatable, Sendable {
+    static let everythingID = ChatListFolder.allID
+    static let everything = ChatWorkspace(id: everythingID, name: "", symbol: nil, color: nil)
+
+    let id: String
+    let name: String
+    let symbol: String?
+    let color: String?
+    /// its rules as they came, every key, for the editor to keep what it does not show
+    let filter: JSONValue
+
+    init(id: String, name: String, symbol: String?, color: String?, filter: JSONValue = .null) {
+        self.id = id
+        self.name = name
+        self.symbol = symbol
+        self.color = color
+        self.filter = filter
+    }
+
+    init(_ tag: TackyTypes.Tag) {
+        self.init(id: tag.id, name: tag.name, symbol: tag.filter.symbol, color: tag.filter.color, filter: tag.filter.raw)
+    }
+
+    var isEverything: Bool { id == Self.everythingID }
+
+    var title: String {
+        isEverything ? String(localized: .chatsListTitle) : name
+    }
+
+    /// libtacky's palette names; the shade is the host's
+    var tint: Color {
+        switch color {
+        case "blue": .blue
+        case "green": .green
+        case "teal": .teal
+        case "purple": .purple
+        case "pink": .pink
+        case "red": .red
+        case "orange": .orange
+        default: .gray
+        }
+    }
+}
+
+/// one tab over the chat list, inside the workspace: all, unread, groups (libtacky's built-in three, judged here
+/// from the rows) and each contact group the workspace's chats are in
 struct ChatListFolder: Identifiable, Equatable, Sendable {
     static let allID = "all"
     static let unreadID = "unread"
@@ -29,6 +73,13 @@ struct ChatListFolder: Identifiable, Equatable, Sendable {
         self.init(id: tag.id, name: tag.name, builtin: tag.builtin)
     }
 
+    static let rosterGroupPrefix = "group:"
+
+    /// a tab of a contact group (roster group) inside the workspace
+    static func rosterGroup(_ name: String) -> ChatListFolder {
+        ChatListFolder(id: rosterGroupPrefix + name, name: name, builtin: false)
+    }
+
     /// A built-in's name comes in English and is the host's to translate, by its id.
     var title: String {
         guard builtin else { return name }
@@ -42,17 +93,18 @@ struct ChatListFolder: Identifiable, Equatable, Sendable {
 }
 
 extension ChatsListViewModel {
-    /// Whether a folder draws a row: a custom one by its filter (the tag's
-    /// `filter` as it came); an id with no filter, all.
-    nonisolated static func folder(_ id: String, shows item: ChatListItem, filter: JSONValue?, at now: Date = Date()) -> Bool {
+    /// whether a tab inside the workspace draws a row
+    nonisolated static func folder(_ id: String, shows item: ChatListItem) -> Bool {
         switch id {
         case ChatListFolder.allID: return true
         case ChatListFolder.unreadID: return item.entry.unread > 0 || item.entry.markedUnread
         case ChatListFolder.groupsID: return item.entry.isRoom
 
+        case let id where id.hasPrefix(ChatListFolder.rosterGroupPrefix):
+            return item.entry.raw["groups"].stringArray.contains(String(id.dropFirst(ChatListFolder.rosterGroupPrefix.count)))
+
         default:
-            guard let filter else { return true }
-            return ChatListTagFilter.matches(filter, row: item.entry, account: item.owner.rawValue, at: now)
+            return true
         }
     }
 

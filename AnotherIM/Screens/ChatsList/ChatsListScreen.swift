@@ -74,8 +74,10 @@ struct ChatsListScreen: View {
             await viewModel.refresh()
         }
         .sharedTopBar(
-            title: String(localized: .chatsListTitle),
-            subtitle: topBarSubtitle,
+            leads: false,
+            identity: {
+                workspaceTitle
+            },
             trailing: {
                 newChatMenu
             },
@@ -355,8 +357,9 @@ private extension ChatsListScreen {
         .scrollsToTopOnReselect()
         .onScrollPhaseChange(closeSwipeOnScroll)
         .sharedTopBar(
-            title: wideTitle,
-            subtitle: topBarSubtitle,
+            identity: {
+                workspaceTitle
+            },
             trailing: {
                 newChatMenu
             },
@@ -366,11 +369,33 @@ private extension ChatsListScreen {
         )
     }
 
-    var wideTitle: String {
-        guard viewModel.activeFolderID != ChatListFolder.allID,
-              let folder = viewModel.folders.first(where: { $0.id == viewModel.activeFolderID })
-        else { return String(localized: .chatsListTitle) }
-        return folder.title
+    var workspaceTitle: some View {
+        ChatListWorkspaceTitle(
+            workspaces: viewModel.workspaces,
+            activeID: viewModel.activeWorkspaceID,
+            subtitle: topBarSubtitle,
+            onSelect: { id in
+                swipedRow = nil
+                viewModel.selectWorkspace(id)
+            },
+            onNew: { editWorkspace(nil) },
+            onEdit: { editWorkspace($0) }
+        )
+    }
+
+    /// the workspace editor over the window; a workspace made is put in front
+    func editWorkspace(_ workspace: ChatWorkspace?) {
+        let model = ChatWorkspaceEditorModel(
+            workspace: workspace,
+            rosterGroups: viewModel.allRosterGroups,
+            accounts: env.accounts.map(\.bareJID.rawValue),
+            api: { [env] in try env.api() }
+        )
+        router.showModal { [viewModel] in
+            ChatWorkspaceEditor(model: model) { id in
+                if workspace == nil { viewModel.selectWorkspace(id) }
+            }
+        }
     }
 
     @ViewBuilder var listContent: some View {

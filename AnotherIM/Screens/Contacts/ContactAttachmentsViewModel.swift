@@ -4,12 +4,39 @@ import SwiftUI
 final class ContactAttachmentsViewModel: ObservableObject {
     static let pageSize = 60
 
-    @Published var tab: ContactAttachmentsTab = .media
-    /// each tab's rows, kept while the page is open, so a swipe shows the next tab's at once
-    @Published private(set) var pages: [ContactAttachmentsTab: ContactAttachmentsPage] = [:]
+    @Published var tab: ContactAttachmentsTab = .media {
+        willSet { holdsStrip = newValue != tab && isAtStrip }
+    }
+    /// each tab's rows, kept while the card is open, so a swipe shows the next tab's at once
+    @Published private(set) var pages: [ContactAttachmentsTab: ContactAttachmentsPage] = [:] {
+        didSet { rowCache = [:] }
+    }
     @Published private(set) var counts: [String: Int] = [:]
     @Published private(set) var loading: Set<ContactAttachmentsTab> = []
     @Published var errorMessage: String?
+    /// a file QuickLook shows over the card
+    @Published var viewerURL: URL?
+    /// the tabs have scrolled under the card's bar: a copy of them stays there
+    @Published private(set) var isStripPinned = false
+    /// the tabs' place across the card and their size, for the pinned copy
+    @Published private(set) var stripFrame: CGRect = .zero
+    /// what a short tab is padded with under its rows, so the tabs can still reach the bar, as telegram's panes do
+    @Published private(set) var filler: CGFloat = 0
+
+    /// the rows' sideways travel under a finger, kept apart so a drag redraws the rows alone
+    let swipe = ContactAttachmentsSwipe()
+    private var rowCache: [ContactAttachmentsTab: [ContactAttachmentsRow]] = [:]
+    private var isActive = false
+    /// the tabs' place in the scrolled content, kept once they leave the screen
+    private var stripContentY: CGFloat?
+    /// a view inside the tabs' row: the list tells a row's place only through UIKit once it is laid out
+    weak var probe: UIView? {
+        didSet { measure() }
+    }
+    private weak var scrollView: UIScrollView?
+    /// another tab was picked with the tabs at the bar: they stay there under the new rows
+    private var holdsStrip = false
+    private var settleTask: Task<Void, Never>?
 
     let owner: BareJID
     let peerJID: BareJID
@@ -67,16 +94,108 @@ final class ContactAttachmentsViewModel: ObservableObject {
         return out
     }
 
-    func activate() async {
-        startAttachmentEvents()
+    /// whether the chat has anything to show: a card of a chat with none has no tabs at all
+    var hasAny: Bool {
+        counts.values.contains { $0 > 0 }
+    }
+
+    /// the counts, as the card opens: they say whether to draw the tabs
+    func prepare() async {
         await loadCounts()
+    }
+
+    /// the tabs came on screen: the first pages, and the downloads' progress from here on
+    func activate() async {
+        guard !isActive else { return }
+        isActive = true
+        startAttachmentEvents()
         await loadFirstPageIfNeeded()
     }
 
-    func stop() {
-        eventsTask?.cancel()
-        eventsTask = nil
+    /// the rows a tab draws in the card's list: months, the pictures three to a row, a row a file or a link
+    func rows(of tab: ContactAttachmentsTab) -> [ContactAttachmentsRow] {
+        if let cached = rowCache[tab] { return cached }
+        var out: [ContactAttachmentsRow] = []
+        for section in sections(of: tab) {
+            out.append(.month(section.month))
+            if tab == .media {
+                for start in stride(from: 0, to: section.items.count, by: ContactAttachmentsRow.columns) {
+                    out.append(.media(Array(section.items[start ..< min(start + ContactAttachmentsRow.columns, section.items.count)])))
+                }
+            } else {
+                out.append(contentsOf: section.items.map(ContactAttachmentsRow.item))
+            }
+        }
+        rowCache[tab] = out
+        return out
     }
+
+    // MARK: - The tabs' place
+
+    /// the room over and under the tabs in their row and in the pinned copy
+    static let stripPadding = SharedStyle.Space.x8
+
+    /// where the tabs are now, read from the list itself: whether they have reached the bar, and how much
+    /// to pad a short tab with so the scroll stops with them there, as telegram's panes do.
+    /// asked on every scroll and whenever the tabs' row is laid out
+    func measure() {
+        measureNow()
+        // the list moves its rows after it has told of a change: once more when it has settled
+        settleTask?.cancel()
+        settleTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(150))
+            guard !Task.isCancelled else { return }
+            self?.measureNow()
+        }
+    }
+
+    private func measureNow() {
+        if let probe, probe.window != nil {
+            if scrollView == nil {
+                scrollView = sequence(first: probe.superview, next: { $0?.superview }).compactMap { $0 as? UIScrollView }.first
+            }
+            if let scrollView {
+                let frame = probe.convert(probe.bounds, to: scrollView)
+                stripContentY = frame.minY - Self.stripPadding
+                let place = CGRect(x: frame.minX, y: 0, width: frame.width, height: frame.height)
+                if stripFrame != place {
+                    stripFrame = place
+                }
+            }
+        }
+        guard let scrollView, let stripContentY else { return }
+        let top = scrollView.contentOffset.y + scrollView.adjustedContentInset.top
+        let pinned = top >= stripContentY
+        if pinned != isStripPinned {
+            isStripPinned = pinned
+        }
+        let end = scrollView.contentSize.height - scrollView.bounds.height + scrollView.adjustedContentInset.bottom
+        let target = stripContentY - scrollView.adjustedContentInset.top
+        let wanted = max(0, filler + target - end)
+        if abs(wanted - filler) > 0.5 {
+            filler = wanted
+        } else if holdsStrip, end >= target - 1 {
+            holdsStrip = false
+            if abs(scrollView.contentOffset.y - target) > 0.5 {
+                scrollView.setContentOffset(CGPoint(x: scrollView.contentOffset.x, y: target), animated: false)
+            }
+        }
+    }
+
+    /// the tabs are at the bar, or within the gap over their card of it
+    private var isAtStrip: Bool {
+        guard let scrollView, let stripContentY else { return false }
+        return scrollView.contentOffset.y + scrollView.adjustedContentInset.top >= stripContentY - SharedStyle.Space.x16
+    }
+
+    /// the window's y under which the media are: the bar's foot once the tabs are pinned, else their own top
+    var paneTop: CGFloat {
+        guard let scrollView, let stripContentY else { return .greatestFiniteMagnitude }
+        let top = scrollView.contentOffset.y + scrollView.adjustedContentInset.top
+        return scrollView.convert(CGPoint(x: 0, y: max(top, stripContentY)), to: nil).y
+    }
+
+    // MARK: - Pages
 
     /// The first page of the current tab and of its neighbours, the ones a swipe shows next.
     func loadFirstPageIfNeeded() async {
@@ -260,4 +379,10 @@ private extension ContactAttachmentsViewModel {
         }
         objectWillChange.send()
     }
+}
+
+/// the media rows' sideways travel while a finger swipes to the next tab
+@MainActor
+final class ContactAttachmentsSwipe: ObservableObject {
+    @Published var offset: CGFloat = 0
 }

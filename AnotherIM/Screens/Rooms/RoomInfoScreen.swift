@@ -7,8 +7,9 @@ import UIKit
 /// is and after anotherim-js muc-details.ts: the picture, the name and the
 /// head count; the tiles -- Members, Call, Invite, Encryption and More; the
 /// facts (the topic, the description, the address with copy and QR, Join
-/// automatically); where you stand in it; the first members; encryption,
-/// media and notifications; the owner's and admins' pages; leave, delete.
+/// automatically); where you stand in it; the first members; encryption
+/// and notifications; the owner's and admins' pages; leave, delete; and the
+/// chat's media, files and links under their tabs to the card's end.
 struct RoomInfoScreen: View {
     @Environment(\.router) private var router
     @Environment(\.sharedModal) private var modal
@@ -32,6 +33,8 @@ struct RoomInfoScreen: View {
     @State private var showsLeave = false
     @State private var avatarItem: PhotosPickerItem?
     @State private var inviteFailures: [String: String] = [:]
+    /// the chat's media at the card's foot, made once the page has its environment
+    @State private var media: ContactAttachmentsViewModel?
 
     init(room: RoomViewModel, onMention: ((String) -> Void)? = nil) {
         self.room = room
@@ -51,10 +54,14 @@ struct RoomInfoScreen: View {
                 managementSection
             }
             dangerSection
+            if let media {
+                ContactAttachmentsPane(model: media)
+            }
         }
         .listSectionSpacing(.compact)
         .contentMargins(.top, SharedStyle.Space.x8, for: .scrollContent)
         .background(SharedStyle.Colors.Background.light)
+        .contactAttachments(media)
         .sharedPageBar(
             title: String(localized: "Rooms.info.title", defaultValue: "Group info"),
             peer: SharedPagePeer(
@@ -65,6 +72,12 @@ struct RoomInfoScreen: View {
         )
         .task {
             await room.start()
+        }
+        .task {
+            guard media == nil else { return }
+            let model = ContactAttachmentsViewModel(appEnv: env, owner: room.owner, peerJID: room.room, chatJID: room.chatJID)
+            media = model
+            await model.prepare()
         }
         .onDisappear {
             room.stop()
@@ -380,7 +393,7 @@ private extension RoomInfoScreen {
         }
     }
 
-    /// Encryption information (muc-details.ts `#encryptionRow`) and the chat's media.
+    /// Encryption information (muc-details.ts `#encryptionRow`).
     var chatSection: some View {
         SharedSection {
             let line = RoomPeople.encryptionLine(room.state.omemo)
@@ -391,11 +404,6 @@ private extension RoomInfoScreen {
                 subtitle: line.text,
                 action: showEncryption
             )
-            InfoLinkRow(systemImage: "photo.on.rectangle.angled", title: String(localized: .contactInfoAttachmentsTitle)) {
-                router.showPage(in: modal) {
-                    ContactAttachmentsScreen(viewModel: .init(appEnv: env, owner: room.owner, peerJID: room.room, chatJID: room.chatJID))
-                }
-            }
         }
     }
 

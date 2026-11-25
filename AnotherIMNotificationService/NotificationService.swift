@@ -99,6 +99,12 @@ final class NotificationService: UNNotificationServiceExtension {
                 "quiet": summary.isQuiet ? "1" : "0"
             ])
         }
+        var unread = AppUnreadMirror.load()
+        if !summary.isContactRequest, !mirror.isMuted(account: account, jid: chat) {
+            unread.set(content.threadIdentifier, summary.count)
+            try? unread.save()
+        }
+        content.badge = NSNumber(value: unread.total)
         contentHandler(content)
     }
 

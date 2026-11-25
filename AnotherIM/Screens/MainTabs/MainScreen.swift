@@ -157,6 +157,11 @@ struct MainScreen: View {
         .task {
             await callsListViewModel.activate()
         }
+        .onChange(of: chatsListViewModel.hasLoaded ? chatsListViewModel.unreadByThread : nil) { _, byThread in
+            if let byThread {
+                appEnv.showUnread(byThread)
+            }
+        }
         .task(id: selectedTab) {
             if selectedTab == .contacts {
                 await contactsViewModel.activate()

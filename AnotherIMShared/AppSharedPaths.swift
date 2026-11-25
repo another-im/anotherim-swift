@@ -32,6 +32,7 @@ enum AppSharedPaths {
     private static let storageGeneration = "tacky-v1"
     private static let storageGenerationFileName = "storage-generation"
     private static let muteMirrorFileName = "mutes.json"
+    private static let unreadMirrorFileName = "unread.json"
     private static let attachmentsDirectoryName = "attachments"
 
     static func containerURL() throws -> URL {
@@ -126,6 +127,10 @@ enum AppSharedPaths {
     /// muted chat's push is shown silent. `until` is `never` or RFC 3339.
     static func muteMirrorURL() throws -> URL {
         try applicationSupportURL().appendingPathComponent(muteMirrorFileName)
+    }
+
+    static func unreadMirrorURL() throws -> URL {
+        try applicationSupportURL().appendingPathComponent(unreadMirrorFileName)
     }
 
     /// Wipe what an older storage generation left, once. Returns whether it
@@ -321,5 +326,38 @@ struct AppMuteMirror: Codable, Equatable, Sendable {
         if mentions?.isEmpty == true {
             mentions = nil
         }
+    }
+}
+
+// MARK: - The unread mirror
+
+/// the app icon's count by chat thread (`AppPushThread`): the app writes it from the chat list,
+/// the push extension sets its chat's count, so the icon counts while the app is not running
+struct AppUnreadMirror: Codable, Equatable, Sendable {
+    var chats: [String: Int] = [:]
+
+    var total: Int { chats.values.reduce(0, +) }
+
+    mutating func set(_ thread: String, _ count: Int) {
+        chats[thread] = count > 0 ? count : nil
+    }
+
+    static func load() -> AppUnreadMirror {
+        guard let url = try? AppSharedPaths.unreadMirrorURL(),
+              let data = try? Data(contentsOf: url),
+              let mirror = try? JSONDecoder().decode(AppUnreadMirror.self, from: data)
+        else {
+            return AppUnreadMirror()
+        }
+        return mirror
+    }
+
+    func save() throws {
+        let url = try AppSharedPaths.unreadMirrorURL()
+        try JSONEncoder().encode(self).write(to: url, options: [.atomic])
+        try? FileManager.default.setAttributes(
+            [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
+            ofItemAtPath: url.path
+        )
     }
 }

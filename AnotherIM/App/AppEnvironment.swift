@@ -968,6 +968,7 @@ extension AppEnvironment {
             avatars.removeAll()
             muteMirror = AppMuteMirror()
             try? muteMirror.save()
+            showUnread([:])
             clientScopeRevision &+= 1
             accountsRevision &+= 1
             await refreshAppState()
@@ -1243,6 +1244,16 @@ extension AppEnvironment {
         }
         UIApplication.shared.registerForRemoteNotifications()
         logger.log("[push]", .trace, "APNs registration requested")
+    }
+
+    func showUnread(_ byThread: [String: Int]) {
+        let mirror = AppUnreadMirror(chats: byThread)
+        do {
+            try mirror.save()
+        } catch {
+            logger.log("[notify]", .error, "unread mirror save failed", ["error": error.localizedDescription])
+        }
+        UNUserNotificationCenter.current().setBadgeCount(mirror.total)
     }
 
     func registerPushToken(_ token: Data) async {

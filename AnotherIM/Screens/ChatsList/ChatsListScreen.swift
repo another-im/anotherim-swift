@@ -75,6 +75,12 @@ struct ChatsListScreen: View {
                 listContent
             }
         )
+        .chatListTabSwipe(
+            tabs: viewModel.folders.map(\.id),
+            activeID: viewModel.activeFolderID,
+            isEnabled: viewModel.hasAnyChats && viewModel.searchString.isEmpty && swipedRow == nil,
+            onSelect: selectSwipedTab
+        )
         .scrollsToTop(on: topRequests)
         .onChange(of: listTopRequests) { topRequests &+= 1 }
         .onScrollPhaseChange(closeSwipeOnScroll)
@@ -161,6 +167,8 @@ struct ChatsListScreen: View {
                         } : nil,
                         swipeOpenEdge: swipedRow?.rowID == item.id ? swipedRow?.edge : nil,
                         isAnySwipeOpen: swipedRow != nil,
+                        // the mac's tabs go by the trackpad, so a mouse drag moves the row from anywhere
+                        swipesFromEdges: viewModel.searchString.isEmpty && !ProcessInfo.processInfo.isMacCatalystApp,
                         onSwipeOpenChange: { edge in
                             swipedRow = edge.map { ChatListSwipe.Open(rowID: item.id, edge: $0) }
                         },
@@ -350,6 +358,12 @@ private extension ChatsListScreen {
         ScrollView {
             listContent
         }
+        .chatListTabSwipe(
+            tabs: viewModel.folders.map(\.id),
+            activeID: viewModel.activeFolderID,
+            isEnabled: viewModel.hasAnyChats && viewModel.searchString.isEmpty && swipedRow == nil,
+            onSelect: selectSwipedTab
+        )
         .scrollsToTop(on: topRequests)
         .onChange(of: listTopRequests) { topRequests &+= 1 }
         .onScrollPhaseChange(closeSwipeOnScroll)
@@ -369,6 +383,11 @@ private extension ChatsListScreen {
                 }
             }
         )
+    }
+
+    func selectSwipedTab(_ id: String) {
+        swipedRow = nil
+        viewModel.selectFolder(id)
     }
 
     var folderBar: some View {

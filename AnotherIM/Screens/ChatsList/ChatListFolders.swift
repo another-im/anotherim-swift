@@ -38,6 +38,14 @@ struct ChatWorkspace: Identifiable, Equatable, Sendable {
         isEverything || ChatWorkspaceMatch.matches(filter, row: entry, account: account, at: now)
     }
 
+    /// a contact with no conversation yet that the workspace still shows: one of a contact group it picks.
+    /// kinds alone would bring the whole roster in
+    func picksWithoutConversation(_ entry: ChatEntry) -> Bool {
+        guard !entry.jid.isEmpty, !entry.closed, !entry.isRoom else { return false }
+        let groups = filter["groups"].stringArray
+        return !groups.isEmpty && !Set(groups).isDisjoint(with: entry.raw["groups"].stringArray)
+    }
+
     var title: String {
         isEverything ? String(localized: .chatsListTitle) : name
     }

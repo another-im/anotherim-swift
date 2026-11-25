@@ -184,6 +184,30 @@ final class ChatListFoldersTests: XCTestCase {
         XCTAssertEqual(model.activeWorkspaceID, "all")
     }
 
+    func testAWorkspaceOfAContactGroupShowsItsContactsWithNoConversationYet() async throws {
+        let server = FolderServer()
+        server.tags = .array(builtInTags + [
+            tag("bucket", "Bucket", builtin: false, filter: ["groups": ["bucket"]]),
+            tag("people", "People", builtin: false, filter: ["types": ["people"]])
+        ])
+        server.rows = [
+            row("ann@example.org", activity: 300, fields: ["groups": ["bucket"]]),
+            row("bob@example.org", fields: ["groups": ["bucket"]]),
+            row("carol@example.org"),
+            row("dan@example.org", fields: ["groups": ["bucket"], "closed": true])
+        ]
+        let (model, _) = try await model(server)
+        XCTAssertEqual(jids(model), ["ann@example.org"], "everything lists conversations only")
+
+        // The contact group picked: its contacts come in, written to or not; one closed by hand stays out.
+        model.selectWorkspace("bucket")
+        await eventually { jids(model) == ["ann@example.org", "bob@example.org"] }
+
+        // Kinds alone would bring the whole roster: conversations only.
+        model.selectWorkspace("people")
+        await eventually { jids(model) == ["ann@example.org"] }
+    }
+
     func testABackendWithoutTagsKeepsTheBuiltInFolders() async throws {
         let server = FolderServer()
         server.rows = [row("ann@example.org", activity: 300)]

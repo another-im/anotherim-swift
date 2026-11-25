@@ -818,7 +818,7 @@ private extension ChatsListViewModel {
                 guard !isBlocked(item.entry.bareJID, owner: owner) else { return false }
                 guard let workspace else { return ChatsListViewModel.isShown(item.entry, searching: !query.isEmpty) }
                 guard workspace.holds(item.entry, account: owner.rawValue, at: now) else { return false }
-                return ChatsListViewModel.isShown(item.entry, searching: false)
+                return ChatsListViewModel.isShown(item.entry, searching: false) || workspace.picksWithoutConversation(item.entry)
             }
             if activeWorkspaceID == ChatWorkspace.everythingID {
                 for item in items {

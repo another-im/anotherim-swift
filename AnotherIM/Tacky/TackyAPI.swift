@@ -653,11 +653,6 @@ extension TackyAPI {
         _ = try await backend.request(TackyWire.Workspaces.remove(id: id, gone: nil))
     }
 
-    /// The chats a workspace shows, as libtacky judges them: the reference a host's own matching would have to equal.
-    func workspacesMatch(_ id: String) async throws -> [TackyTypes.TagMatch] {
-        try await backend.call(TackyWire.Workspaces.match(id: id, acc: nil))
-    }
-
     /// One window of a chat's history, oldest first. `tag` names the request
     /// for `messageCancel`; the chat screen uses `<chat>/<dir>`.
     func messageHistory(

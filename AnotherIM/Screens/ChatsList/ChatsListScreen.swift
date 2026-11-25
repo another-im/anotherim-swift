@@ -49,6 +49,14 @@ struct ChatsListScreen: View {
                 .environmentObject(env)
         }
         .onAppear(perform: handRowsToMuc2)
+        .onChange(of: viewModel.workspaceEditRequest, initial: true) { _, request in
+            guard let request else { return }
+            viewModel.workspaceEditRequest = nil
+            switch request {
+            case .new: editWorkspace(nil)
+            case let .edit(workspace): editWorkspace(workspace)
+            }
+        }
         .onChange(of: viewModel.chats) { _, _ in handRowsToMuc2() }
     }
 
@@ -84,19 +92,7 @@ struct ChatsListScreen: View {
             expandable: { _ in
                 // The folders while there is a list to sort and no search over it.
                 if viewModel.hasAnyChats, viewModel.searchString.isEmpty {
-                    ChatListFolderBar(
-                        folders: viewModel.folders,
-                        activeID: viewModel.activeFolderID,
-                        unreadCounts: viewModel.folderUnreadCounts,
-                        onSelect: { id in
-                            swipedRow = nil
-                            if id == viewModel.activeFolderID {
-                                topRequests &+= 1
-                            } else {
-                                viewModel.selectFolder(id)
-                            }
-                        }
-                    )
+                    folderBar
                 }
             }
         )
@@ -349,12 +345,13 @@ private extension ChatsListScreen {
     }
 
     /// The wide window's list: the title over the search field, as the
-    /// other tabs have them, the folders in the rail (`MainRail`).
+    /// other tabs have them, the tabs under it; the workspaces are in the rail (`MainRail`).
     var wideList: some View {
         ScrollView {
             listContent
         }
-        .scrollsToTopOnReselect()
+        .scrollsToTop(on: topRequests)
+        .onChange(of: listTopRequests) { topRequests &+= 1 }
         .onScrollPhaseChange(closeSwipeOnScroll)
         .sharedTopBar(
             identity: {
@@ -364,7 +361,28 @@ private extension ChatsListScreen {
                 newChatMenu
             },
             expandable: { _ in
-                SharedSearchBar(text: $viewModel.searchString, focusRequest: searchRequests)
+                VStack(spacing: SharedStyle.Space.x8) {
+                    SharedSearchBar(text: $viewModel.searchString, focusRequest: searchRequests)
+                    if viewModel.hasAnyChats, viewModel.searchString.isEmpty {
+                        folderBar
+                    }
+                }
+            }
+        )
+    }
+
+    var folderBar: some View {
+        ChatListFolderBar(
+            folders: viewModel.folders,
+            activeID: viewModel.activeFolderID,
+            unreadCounts: viewModel.folderUnreadCounts,
+            onSelect: { id in
+                swipedRow = nil
+                if id == viewModel.activeFolderID {
+                    topRequests &+= 1
+                } else {
+                    viewModel.selectFolder(id)
+                }
             }
         )
     }

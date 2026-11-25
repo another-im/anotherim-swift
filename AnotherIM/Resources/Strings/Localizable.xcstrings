@@ -20013,6 +20013,17 @@
         }
       }
     },
+    "Workspace.newRail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New"
+          }
+        }
+      }
+    },
     "Workspace.new" : {
       "extractionState" : "manual",
       "localizations" : {

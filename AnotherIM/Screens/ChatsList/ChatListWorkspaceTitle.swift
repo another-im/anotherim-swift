@@ -72,9 +72,9 @@ struct ChatListWorkspaceTitle: View {
 /// a workspace's symbol on its colour, else its name's first letter
 struct ChatWorkspaceSquare: View {
     let workspace: ChatWorkspace
+    var side = SharedStyle.Fonts.element(24)
 
     var body: some View {
-        let side = SharedStyle.Fonts.element(24)
         Text(workspace.symbol ?? String(workspace.name.prefix(1)).uppercased())
             .font(SharedStyle.Fonts.footnote.weight(.semibold))
             .foregroundStyle(workspace.tint)

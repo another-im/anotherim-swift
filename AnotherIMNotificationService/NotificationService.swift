@@ -90,6 +90,12 @@ final class NotificationService: UNNotificationServiceExtension {
             content.interruptionLevel = .passive
             logger.log("[nse]", .trace, "muted chat: silent notice", ["chat": chat, "all": mirror.isAllMuted() ? "1" : "0"])
         }
+        var unread = AppUnreadMirror.load()
+        if !summary.isContactRequest, !mirror.isMuted(account: account, jid: chat) {
+            unread.set(content.threadIdentifier, summary.count)
+            try? unread.save()
+        }
+        content.badge = NSNumber(value: unread.total)
         contentHandler(content)
     }
 

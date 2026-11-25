@@ -8,8 +8,9 @@ import UIKit
 /// Call, Encryption and More; "Only devices with modern encryption" while
 /// the chat is encrypted; the facts (the address with copy and QR, what
 /// their vCard says, the time it is there, the devices they are online
-/// on); what each of you sees of the other's status, as switches; the
-/// chat's media; and Remove contact, Block and Report…, last. The Encryption tile
+/// on); what each of you sees of the other's status, as switches; Remove
+/// contact, Block and Report…; and the chat's media, files and links under
+/// their tabs to the card's end (`ContactAttachmentsPane`). The Encryption tile
 /// opens their OMEMO keys in a modal of their own (`showEncryption`); the
 /// less used actions (rename, video call, share, mute, refresh the
 /// picture, clear history) are under More.
@@ -32,6 +33,8 @@ struct ContactInfoScreen: View {
     @State private var showsQRCode = false
     @State private var reportRequest: ReportRequest?
     @State private var nameDraft = ""
+    /// the chat's media at the card's foot, made once the page has its environment
+    @State private var media: ContactAttachmentsViewModel?
 
     /// The model is made once, with the page: a parent drawn again passes
     /// the expression, not a new model each time (`ChatInfoPage`).
@@ -45,13 +48,22 @@ struct ContactInfoScreen: View {
             modernOnlySection
             fieldsSection
             sharingSection
-            mediaSection
             lastSection
+            if let media {
+                ContactAttachmentsPane(model: media)
+            }
         }
         .listSectionSpacing(.compact)
         .contentMargins(.top, SharedStyle.Space.x8, for: .scrollContent)
         .background(SharedStyle.Colors.Background.light)
+        .contactAttachments(media)
         .sharedPageBar(title: String(localized: .contactInfoTitle), peer: barPeer)
+        .task {
+            guard media == nil else { return }
+            let model = ContactAttachmentsViewModel(appEnv: env, owner: viewModel.owner, peerJID: viewModel.peerJID)
+            media = model
+            await model.prepare()
+        }
         .task {
             await viewModel.activate()
             await avatars.watch(viewModel.peerJID, account: viewModel.owner)
@@ -404,14 +416,7 @@ private extension ContactInfoScreen {
         .disabled(!viewModel.canWrite)
     }
 
-    /// The chat's media.
-    var mediaSection: some View {
-        SharedSection {
-            InfoLinkRow(systemImage: "photo.on.rectangle.angled", title: String(localized: .contactInfoAttachmentsTitle), action: showAttachments)
-        }
-    }
-
-    /// Remove contact, Block or Unblock and Report…, last, as Telegram ends its page (contact-info.ts `#lastCard`).
+    /// Remove contact, Block or Unblock and Report…, the last card over the media (contact-info.ts `#lastCard`).
     @ViewBuilder
     var lastSection: some View {
         let blocks = viewModel.blockingSupported && !viewModel.isSelf
@@ -532,16 +537,6 @@ private extension ContactInfoScreen {
     /// Their OMEMO keys: over the window beside the panel, or in place of this page's sheet on a phone.
     func showEncryption() {
         router.showEncryption(.contact(owner: viewModel.owner, peer: viewModel.peerJID), env: env, from: modal, isWideWindow: isWideWindow)
-    }
-
-    func showAttachments() {
-        router.showPage(in: modal) {
-            ContactAttachmentsScreen(viewModel: .init(
-                appEnv: env,
-                owner: viewModel.owner,
-                peerJID: viewModel.peerJID
-            ))
-        }
     }
 
     func startCall(video: Bool) {

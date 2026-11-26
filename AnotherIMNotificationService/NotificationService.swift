@@ -8,7 +8,8 @@ import UserNotifications
 /// app writes into the app-group container (NOTIFY.md §2, `AppMuteMirror`):
 /// a muted chat's notice is delivered **silent** -- no sound, passive
 /// interruption -- never dropped, since the push promised a visible notice
-/// and a swallowed one becomes the system's generic banner.
+/// and a swallowed one becomes the system's generic banner. A push the
+/// server flags `mention` rings in a room on Mentions only (AppPushSound).
 ///
 /// Each notice's thread identifier is its chat's (`AppPushThread`,
 /// `<account>|<chat>`), so the app can withdraw a chat's notices when its
@@ -83,12 +84,20 @@ final class NotificationService: UNNotificationServiceExtension {
         let chat = AppPushThread.bareJID(summary.chat)
         let account = summary.account.lowercased()
         content.threadIdentifier = AppPushThread.identifier(account: account, chat: chat)
-        // Settings' Mute all silences every chat as a chat's own mute does.
-        // A room's mention is silent too: the push does not say it is one.
-        if mirror.isMuted(account: account, jid: chat) || mirror.isAllMuted() {
+        // AppPushSound: a mention rings, in a room on Mentions only or a
+        // chat on Quiet too; Off, Settings' Mute all and a message sent
+        // quietly are silent. An encrypted room's mention is not one here:
+        // the push carries no text, and the server cannot see it.
+        if !AppPushSound.rings(summary, mirror: mirror, account: account, chat: chat) {
             content.sound = nil
             content.interruptionLevel = .passive
-            logger.log("[nse]", .trace, "muted chat: silent notice", ["chat": chat, "all": mirror.isAllMuted() ? "1" : "0"])
+            logger.log("[nse]", .trace, "silent notice", [
+                "chat": chat,
+                "all": mirror.isAllMuted() ? "1" : "0",
+                "mention": summary.isMention ? "1" : "0",
+                "silent": summary.isSilent ? "1" : "0",
+                "quiet": summary.isQuiet ? "1" : "0"
+            ])
         }
         contentHandler(content)
     }

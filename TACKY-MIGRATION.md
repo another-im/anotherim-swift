@@ -463,7 +463,12 @@ Settings → Security says so, and says when the key is a software one.
   app-group container, and the Notification Service Extension -- which
   never runs the backend (D6) -- reads it and delivers a muted chat's push
   **silent** (no sound, no banner interruption), never dropped, as the JS
-  client's worker does with its `mutes` store.
+  client's worker does with its `mutes` store. The mirror also lists the
+  rooms on Mentions only (`notify` `mentions`), and the extension reads
+  mod_apush's `mention`, `silent` and `quiet` flags (`AppPushSound`): a
+  mention rings there and in a chat on Quiet; Off, Mute all, Quiet and a
+  message sent quietly are silent. A mention inside an encrypted room is
+  not seen: the push has no text, and the extension never decrypts one (D6).
 - **Drafts**: `DraftSync` (`AnotherIM/Screens/Chat/DraftSync.swift`) is the
   JS `state/draft-sync.ts` rule for rule: publish after `DRAFT_SYNC_MS` (3 s)
   without a keystroke, at once when the chat is left, the app resigns

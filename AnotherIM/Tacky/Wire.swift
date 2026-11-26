@@ -327,6 +327,12 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
         return !ChatEntry.muteExpired(mutedUntil, at: now)
     }
 
+    /// A room muted with its mentions let through (`notify` `mentions`:
+    /// Mentions only), so the push of a mention there rings.
+    var letsMentionsThrough: Bool {
+        isRoom && notify == "mentions"
+    }
+
     static func muteExpired(_ until: String, at now: Date) -> Bool {
         guard !until.isEmpty, until != "never" else { return false }
         guard let date = dateFromWireStamp(.string(until)) else { return false }

@@ -70,7 +70,8 @@ extension RoomPresentation {
     /// a refused join and why, a join on its way, a room cut off. States
     /// nobody can do anything about say nothing.
     static func rowStatusLine(_ entry: ChatEntry) -> String? {
-        guard entry.isRoom else { return nil }
+        // An MLS channel is joined by its group, not by XEP-0045: no room state of its bookmark is its status.
+        guard entry.isRoom, !entry.isMlsChannel else { return nil }
         switch entry.roomState {
         case "error":
             let failure = entry.roomError.isEmpty && entry.roomReason.isEmpty ? nil : RoomJoinError(condition: entry.roomError, text: entry.roomReason)

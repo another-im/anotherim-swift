@@ -460,7 +460,7 @@ private extension ChatScreen {
                     },
                     onReport: gateReport
                 )
-            } else if let room = viewModel.room, let gate = room.gate {
+            } else if let room = viewModel.room, let gate = room.gate, !isMlsChannel(room) {
                 RoomComposerGate(
                     gate: gate,
                     onPrimary: { openGate(gate, room: room) },
@@ -1165,6 +1165,15 @@ private extension ChatScreen {
         }
         isInputFocused = false
         router.showEncryption(subject, env: env, from: nil, isWideWindow: isWideWindow)
+    }
+
+    /// An MLS channel has no XEP-0045 join (its group is the way in, the
+    /// MLS composer slot): its bookmark's room state, an old refusal read
+    /// as a nick, is never its gate (anotherim-js chat-view.ts, lane MC).
+    func isMlsChannel(_ room: RoomViewModel) -> Bool {
+        if room.entry?.isMlsChannel == true { return true }
+        guard let status = env.mlsChannels.status(viewModel.owner, viewModel.peer.rawValue) else { return false }
+        return MlsChannelRules.gate(status) != .plain
     }
 
     /// The gate's main button: Join, Try again, Verify… or Ask to write.

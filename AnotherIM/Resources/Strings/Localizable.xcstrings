@@ -6539,6 +6539,17 @@
         }
       }
     },
+    "Chat.message.failed.notInRoom" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Not sent: you are not in this room"
+          }
+        }
+      }
+    },
     "Chat.message.failed.notSent" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -13265,6 +13276,17 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "The group is not taking anyone right now"
+          }
+        }
+      }
+    },
+    "Rooms.join.error.unsupported" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "This app cannot join this group yet"
           }
         }
       }

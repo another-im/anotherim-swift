@@ -1363,14 +1363,36 @@ enum TackyTypes {
         var raw: JSONValue = .null
     }
 
+    /// Since 1.3.0-rc7. One participant's call key as their OMEMO identity vouches for it, on GroupcallKeys.omemo: the X25519 key their frame keys are sealed under, signed by an OMEMO device of theirs together with the channel and their occupant id, the signature sealed with their key to us (docs/protocol/mux-voice-omemo-0.md).
+    struct GroupcallKeyBinding: Equatable, Sendable {
+        /// The OMEMO device id that signed, 0 for none.
+        var device: Int
+        /// The bare JID the binding names, "" for none.
+        var jid: String
+        /// The participant (their occupant id in the call).
+        var occupantId: String
+        /// The device's trust as `omemo trust_list` gives it (trusted, undecided, untrusted, compromised), "" with no key held.
+        var trust: String
+        /// `verify` ok and the device trusted by the user's own check (not by blind trust).
+        var verified: Bool
+        /// `none` (no binding came: a guest, an older client, or no key from them yet; or the room's channels never paired their occupant id with a real JID), `ok` (the signature verifies under the identity key we hold for that device), `bad` (it names another JID than the one the channel pairs with their occupant id, or it does not verify: a key swapped on the way, or a device whose identity changed since we pinned it), `unknown` (we hold no key for that device yet: its bundles are asked and <State> tells again).
+        var verify: String
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
     /// Since 1.3.0-rc7. An encrypted MUX voice call's frame keys, on its <State> (`keys`).
     struct GroupcallKeys: Equatable, Sendable {
+        /// Since 1.3.0-rc7, with `omemo`: every other participant's call key is signed by an OMEMO device of theirs this account trusts (`verify` ok, `trust` trusted): the call is authenticated without comparing the code. False while anyone's is not (a guest's, a device without the binding, an untrusted or unknown one): compare the code with them.
+        var authenticated: Bool?
         /// Our current key index (0..255), -1 before the first.
         var index: Int
         /// The occupant ids of the participants whose key has not come.
         var missing: [String]
         /// `mls` or `pairwise`, as the call's `e2ee`.
         var mode: String
+        /// Since 1.3.0-rc7, pairwise in a MUX channel whose members see each other's JIDs (not a room's lobby, not a guest's own call): each other participant's call key as their OMEMO identity vouches for it (libtacky's docs/protocol/mux-voice-omemo-0.md). Absent elsewhere: the code (`sas`) alone vouches there.
+        var omemo: [TackyTypes.GroupcallKeyBinding]?
         /// Pairwise: the call's code, seven indices into the SAS emoji (calls <Security>'s table) over every participant's public key, ours included: everyone in the call sees the same seven unless a key was swapped on the way, which reading them aloud finds. It changes when someone joins or leaves.
         var sas: [Int]?
         /// Pairwise: the code as emoji.
@@ -3726,7 +3748,7 @@ enum TackyTypes {
         var peerSupports: String
         /// Since 1.0.0-beta2. The OMEMO versions a message to the chat would be written in now, best first: `v2` (OMEMO 2), `legacy` (OMEMO 0.3), both (a chat whose recipients' devices are mixed gets the double envelope), or none while no device of theirs can be written to (lists still to come, none trusted, a chat without OMEMO). From the recipients' devices alone -- the peer's, or every member's of a room; our own other devices are not counted -- each usable for a send (trusted, or undecided under blind trust) under the best version its lists name that the chat's `mode` allows. Whether the chat is encrypted at all is `enabled`.
         var profiles: [String]
-        /// Why, as one word: `explicit` (on, switched on by the user), `default` (on by default: the peer has OMEMO, or its lists are still to come and a send waits for them), `off_by_user`, `peer_unsupported` (off by default: the peer announces no OMEMO device), `room_not_eligible` (a room that is not members-only and non-anonymous, or that a gateway serves), `unavailable` (this build has no OMEMO).
+        /// Why, as one word: `explicit` (on, switched on by the user), `default` (on by default: the peer has OMEMO, or its lists are still to come and a send waits for them), `off_by_user`, `peer_unsupported` (off by default: the peer announces no OMEMO device), `room_not_eligible` (a room that is not members-only and non-anonymous, or that a gateway serves), `unavailable` (this build has no OMEMO), `channel` (since 1.3.0-rc7: on, always: a MUX channel, OmemoRoomStatus.channel).
         var reason: String
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
@@ -3738,6 +3760,8 @@ enum TackyTypes {
         var attention: Bool
         /// How many of the keys are compromised.
         var compromised: Int
+        /// Since 1.3.0-rc7: a MUX room marked them a guest (an anonymous account, its item's <guest xmlns='https://ns.another.im/mux/0'/>): their always new devices are encrypted to without the user's say, never asked about as a member's new device (no <NewDevice>), whatever blind trust says.
+        var guest: Bool
         /// The member's bare JID.
         var jid: String
         /// How many keys: devices on their list whose key is known.
@@ -3812,6 +3836,8 @@ enum TackyTypes {
     struct OmemoRoomStatus: Equatable, Sendable {
         /// How many of `members` need attention (OmemoMemberKeys.attention).
         var attention: Int
+        /// Since 1.3.0-rc7: a MUX channel (not a room's lobby): always encrypted, whatever was chosen or what it says of itself, with no switch (`offered` false; set_enabled off is refused); a send that cannot be encrypted fails or waits, never goes in the clear (one written before the channel said what it is waits for that).
+        var channel: Bool
         /// Whether the room can use OMEMO: `reasons` is empty.
         var eligible: Bool
         /// Whether messages to the room are encrypted: eligible, and not switched off (is_enabled with the room's JID answers the same). On by default, as a 1:1 chat is.
@@ -3822,7 +3848,7 @@ enum TackyTypes {
         var memberList: String
         /// Each member a message is encrypted to besides our own devices -- every owner, admin and member -- with their keys counted: those needing attention first, then by JID. Only the room's word makes someone a member; an occupant with no affiliation is never one. Until 1.0.0-beta2 this was the members' bare JIDs (list<jid>); each JID is now the entry's `jid`.
         var members: [TackyTypes.OmemoMemberKeys]
-        /// Whether there is a switch to show: the room can use OMEMO, or it is on and can be switched off.
+        /// Whether there is a switch to show: the room can use OMEMO, or it is on and can be switched off; never for a MUX channel (`channel`).
         var offered: Bool
         /// The OMEMO version the last message went out under, `v2` or `legacy`; empty before one has.
         var profile: String
@@ -11437,12 +11463,47 @@ extension TackyTypes.GroupcallFocus: TackyWireValue, Codable {
     }
 }
 
+extension TackyTypes.GroupcallKeyBinding: TackyWireValue, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            device: Int(fromWire: value["device"]),
+            jid: String(fromWire: value["jid"]),
+            occupantId: String(fromWire: value["occupant_id"]),
+            trust: String(fromWire: value["trust"]),
+            verified: Bool(fromWire: value["verified"]),
+            verify: String(fromWire: value["verify"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["device"] = self.device.wireValue
+        out["jid"] = self.jid.wireValue
+        out["occupant_id"] = self.occupantId.wireValue
+        out["trust"] = self.trust.wireValue
+        out["verified"] = self.verified.wireValue
+        out["verify"] = self.verify.wireValue
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
 extension TackyTypes.GroupcallKeys: TackyWireValue, Codable {
     init(fromWire value: JSONValue) {
         self.init(
+            authenticated: value["authenticated"].isNull ? nil : Bool(fromWire: value["authenticated"]),
             index: Int(fromWire: value["index"]),
             missing: [String](fromWire: value["missing"]),
             mode: String(fromWire: value["mode"]),
+            omemo: value["omemo"].isNull ? nil : [TackyTypes.GroupcallKeyBinding](fromWire: value["omemo"]),
             sas: value["sas"].isNull ? nil : [Int](fromWire: value["sas"]),
             sasEmoji: value["sas_emoji"].isNull ? nil : [String](fromWire: value["sas_emoji"]),
             sasNames: value["sas_names"].isNull ? nil : [String](fromWire: value["sas_names"]),
@@ -11454,9 +11515,11 @@ extension TackyTypes.GroupcallKeys: TackyWireValue, Codable {
 
     var wireValue: JSONValue {
         var out = raw.objectValue
+        if let value = self.authenticated { out["authenticated"] = value.wireValue }
         out["index"] = self.index.wireValue
         out["missing"] = self.missing.wireValue
         out["mode"] = self.mode.wireValue
+        if let value = self.omemo { out["omemo"] = value.wireValue }
         if let value = self.sas { out["sas"] = value.wireValue }
         if let value = self.sasEmoji { out["sas_emoji"] = value.wireValue }
         if let value = self.sasNames { out["sas_names"] = value.wireValue }
@@ -14972,6 +15035,7 @@ extension TackyTypes.OmemoMemberKeys: TackyWireValue, Codable {
         self.init(
             attention: Bool(fromWire: value["attention"]),
             compromised: Int(fromWire: value["compromised"]),
+            guest: Bool(fromWire: value["guest"]),
             jid: String(fromWire: value["jid"]),
             keys: Int(fromWire: value["keys"]),
             reason: String(fromWire: value["reason"]),
@@ -14986,6 +15050,7 @@ extension TackyTypes.OmemoMemberKeys: TackyWireValue, Codable {
         var out = raw.objectValue
         out["attention"] = self.attention.wireValue
         out["compromised"] = self.compromised.wireValue
+        out["guest"] = self.guest.wireValue
         out["jid"] = self.jid.wireValue
         out["keys"] = self.keys.wireValue
         out["reason"] = self.reason.wireValue
@@ -15049,6 +15114,7 @@ extension TackyTypes.OmemoRoomStatus: TackyWireValue, Codable {
     init(fromWire value: JSONValue) {
         self.init(
             attention: Int(fromWire: value["attention"]),
+            channel: Bool(fromWire: value["channel"]),
             eligible: Bool(fromWire: value["eligible"]),
             enabled: Bool(fromWire: value["enabled"]),
             jid: String(fromWire: value["jid"]),
@@ -15066,6 +15132,7 @@ extension TackyTypes.OmemoRoomStatus: TackyWireValue, Codable {
     var wireValue: JSONValue {
         var out = raw.objectValue
         out["attention"] = self.attention.wireValue
+        out["channel"] = self.channel.wireValue
         out["eligible"] = self.eligible.wireValue
         out["enabled"] = self.enabled.wireValue
         out["jid"] = self.jid.wireValue
@@ -30223,7 +30290,7 @@ enum TackyWire {
             return TackyRequestFrame<String>(module: "omemo", method: "set_device_label", args: args)
         }
 
-        /// Turn OMEMO on or off for a chat, or for a room by its bare JID: the user's choice, kept, and always above the default. Switched on for a peer with no device, a send fails closed rather than going out in the clear. Turning it on for a room that is not eligible is an error naming the reasons (OmemoRoomStatus.reasons), and changes nothing; turning it off is always taken. Since 1.0.0-beta4 the choice goes to the account's other devices (pte_seal), and one made there arrives as <Enabled> and <ChatState>.
+        /// Turn OMEMO on or off for a chat, or for a room by its bare JID: the user's choice, kept, and always above the default. Switched on for a peer with no device, a send fails closed rather than going out in the clear. Turning it on for a room that is not eligible is an error naming the reasons (OmemoRoomStatus.reasons), and changes nothing; turning it off is always taken. Since 1.0.0-beta4 the choice goes to the account's other devices (pte_seal), and one made there arrives as <Enabled> and <ChatState>. Since 1.3.0-rc7 a MUX channel (OmemoRoomStatus.channel) is always encrypted: switching it off is refused (errorcode OMEMO CHANNEL_ENCRYPTED), switching it on answers true and changes nothing.
         static func setEnabled(acc: String, jid: String, value: Bool) -> TackyRequestFrame<Bool> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)

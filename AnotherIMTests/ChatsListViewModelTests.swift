@@ -296,6 +296,11 @@ final class ChatsListViewModelTests: XCTestCase {
         ]
         let (model, transport) = try await model(server)
         XCTAssertEqual(model.totalUnreadCount, 5)
+        let owner = try BareJID(account)
+        XCTAssertEqual(model.unreadByThread, [
+            ChatNotificationWithdrawal.thread(account: owner, chat: "ann@example.org"): 2,
+            ChatNotificationWithdrawal.thread(account: owner, chat: "dan@example.org"): 3
+        ])
 
         // A mute running out a moment from now puts the count back then.
         let soon = ISO8601DateFormatter().string(from: Date().addingTimeInterval(1.5))

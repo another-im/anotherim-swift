@@ -125,6 +125,9 @@ final class AppEnvironment: ObservableObject {
     private var macPowerEvents: MacPowerEvents?
     private var macLifecycleQueue: Task<Void, Never>?
     private var macPower = MacPowerState()
+    private(set) lazy var menuBar = MacMenuBar { [weak self] status in
+        Task { await self?.setMenuBarStatus(status) }
+    }
 
     private init(
         rootState: RootState,
@@ -392,6 +395,7 @@ extension AppEnvironment {
         let task = Task { @MainActor in
             // A backup staged when the app was last killed (BackupExportSheet).
             BackupExportModel.sweepStaged()
+            menuBar.show(showsMenuBarIcon)
             do {
                 guard let runtime else {
                     throw runtimeCreationError ?? XMPPError.notRunning
@@ -974,6 +978,8 @@ extension AppEnvironment {
             avatars.removeAll()
             muteMirror = AppMuteMirror()
             try? muteMirror.save()
+            showUnread([:])
+            menuBar.setUnread(false)
             clientScopeRevision &+= 1
             accountsRevision &+= 1
             await refreshAppState()
@@ -1249,6 +1255,16 @@ extension AppEnvironment {
         }
         UIApplication.shared.registerForRemoteNotifications()
         logger.log("[push]", .trace, "APNs registration requested")
+    }
+
+    func showUnread(_ byThread: [String: Int]) {
+        let mirror = AppUnreadMirror(chats: byThread)
+        do {
+            try mirror.save()
+        } catch {
+            logger.log("[notify]", .error, "unread mirror save failed", ["error": error.localizedDescription])
+        }
+        UNUserNotificationCenter.current().setBadgeCount(mirror.total)
     }
 
     func registerPushToken(_ token: Data) async {

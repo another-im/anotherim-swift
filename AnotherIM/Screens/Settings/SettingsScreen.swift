@@ -177,6 +177,18 @@ private extension SettingsScreen {
 
                 muteAllRow
 
+                #if targetEnvironment(macCatalyst)
+                SharedListAttributedRow(
+                    leadingItem: { SharedSettingsItemSystemIcon(iconName: "menubar.rectangle") },
+                    title: String(localized: "Settings.General.menuBarIcon", defaultValue: "Show icon in the menu bar"),
+                    trailingItem: {
+                        Toggle("", isOn: Binding(get: { env.showsMenuBarIcon }, set: { env.setMenuBarIconShown($0) }))
+                            .labelsHidden()
+                            .tint(SharedStyle.Colors.Elements.active)
+                    }
+                )
+                #endif
+
                 SharedListAttributedRow(
                     iconName: "apple.logo",
                     title: String(localized: .settingsGeneralIos),

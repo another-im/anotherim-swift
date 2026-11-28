@@ -54,6 +54,10 @@ final class ChatsListViewModel: ObservableObject {
     /// The rows on screen, per account, filtered and sorted.
     @Published private(set) var chats: [BareJID: [ChatListItem]] = [:]
     @Published private(set) var totalUnreadCount: UInt64 = 0
+    /// the same by chat thread (`AppPushThread`), for the app icon
+    @Published private(set) var unreadByThread: [String: Int] = [:]
+    /// the mac's menu bar dot, anotherim-js's tray rule: a muted chat counts by its mentions
+    @Published private(set) var hasMenuBarUnread = false
     @Published private(set) var hasLoaded = false
     @Published private(set) var isRefreshing = false
     @Published private(set) var isSynchronizing = false
@@ -742,6 +746,8 @@ private extension ChatsListViewModel {
     func updateUnreadCount() {
         let now = Date()
         var total: UInt64 = 0
+        var byThread: [String: Int] = [:]
+        var menuBarUnread = false
         var soonest: Date?
         for (owner, rows) in allChats {
             for entry in rows.values.lazy.map(\.entry) where entry.muted {
@@ -750,13 +756,25 @@ private extension ChatsListViewModel {
                 }
             }
             for entry in rows.values.lazy.map(\.entry)
-            where entry.unread > 0 && !entry.isMuted(at: now) && ChatsListViewModel.isListed(entry) && !isBlocked(entry.bareJID, owner: owner) {
+            where entry.unread > 0 && ChatsListViewModel.isListed(entry) && !isBlocked(entry.bareJID, owner: owner) {
+                if entry.isMuted(at: now) {
+                    menuBarUnread = menuBarUnread || entry.unreadMentions > 0
+                    continue
+                }
+                menuBarUnread = true
                 let (value, overflow) = total.addingReportingOverflow(UInt64(entry.unread))
                 total = overflow ? UInt64.max : value
+                byThread[ChatNotificationWithdrawal.thread(account: owner, chat: entry.bareJID), default: 0] += entry.unread
             }
         }
         if totalUnreadCount != total {
             totalUnreadCount = total
+        }
+        if unreadByThread != byThread {
+            unreadByThread = byThread
+        }
+        if hasMenuBarUnread != menuBarUnread {
+            hasMenuBarUnread = menuBarUnread
         }
         scheduleMuteExpiry(soonest)
     }

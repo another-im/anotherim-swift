@@ -48,6 +48,22 @@ final class RoomGateTests: XCTestCase {
         XCTAssertFalse(RoomJoinError(condition: "forbidden", text: "").offersNickChange)
     }
 
+    /// libtacky 1.3.0-rc6: an MLS channel this app cannot use fails
+    /// feature-not-implemented, which no nickname gets past (lane MC).
+    func testAMissingFeatureIsNoNickProblem() {
+        let error = RoomJoinError(condition: "feature-not-implemented", text: "")
+        XCTAssertEqual(error, .unsupported)
+        XCTAssertFalse(error.offersNickChange)
+        XCTAssertFalse(error.isRetryable)
+        XCTAssertEqual(error.message, "This app cannot join this group yet")
+        XCTAssertEqual(RoomJoinError("feature-not-implemented"), .unsupported, "the condition as the words")
+    }
+
+    func testAnMlsChannelsRowSaysNoJoinFailure() {
+        let refused = ChatEntry(["jid": "chan@mux.example", "groupchat": true, "room_state": "error", "room_error": "not-acceptable", "mux_mls": true])
+        XCTAssertNil(RoomPresentation.rowStatusLine(refused), "its group is the way in, not a XEP-0045 join")
+    }
+
     func testTheRowsConditionReachesTheState() {
         var state = RoomState(room: roomJID, account: "me@x")
         XCTAssertTrue(state.apply(entry: ChatEntry(["jid": "room@conf.example?join", "room_state": "error", "room_reason": "Conflict", "room_error": "conflict"])))

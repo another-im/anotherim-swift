@@ -669,6 +669,11 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
             contentType = "application/octet-stream"
             uploadByteCount = picked.size + Int64(AttachmentShareSecret.tagByteCount)
         }
+        // The type the slot was asked with (libtacky 1.3.0-rc6): an encrypted
+        // file read under OMEMO 0.3 keeps its kind there; the PUT must match it.
+        if !slot.contentType.isEmpty {
+            contentType = slot.contentType
+        }
         if slot.maxFileSize > 0, uploadByteCount > slot.maxFileSize {
             throw AttachmentHTTPError.tooLarge
         }

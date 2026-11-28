@@ -774,3 +774,53 @@ built with Xcode: there is no Mac on this side.
 3. `MlsChannelTests`, then against the MUC2 component with its Delivery
    Service: create a channel with `encrypted: true` from a debug button, join
    it from a second account, send both ways, remove a device.
+
+## 12. Room membership notices (blind, 2026-11-24)
+
+libtacky 1.3.0 writes `muc_membership` notices into a members-only room's
+chat ("Anna joined", left, removed, banned, renamed), with no sender. The app
+did not know the type, so it drew each as a bubble from nobody with
+libtacky's English body ("glados@another.im joined"). After anotherim-js
+f78d735ef:
+
+- `muc_membership` is a notice (`TackyMessage.isNotice`), drawn as the
+  centred line `ChatScreenRowViewNotice` already draws. The line is the app's
+  (`Chat.notice.membership.*`) and names the person as libtacky does: its
+  `name` (since libtacky 1.3.0-rc4: roster name, else nick, else XEP-0172 or
+  vCard), else the room's nick, else the JID's local part; a `renamed` line
+  reads by the nicks ("carol is now Caz"), as libtacky's body does. A kind the app
+  does not know falls back to libtacky's `body`. One row each: the js app's
+  joining of several rows of one kind into one line is not ported.
+- A notice of any type the app does not know (`isUnknownNotice`: content
+  drawn as `.other`, `from_jid` empty, not ours, not `poll` or `service`)
+  is a centred line with libtacky's `body`, never a bubble. Today that
+  covers `mtproto_ttl`, `ephemeral_timer`, `mls_channel` and `mls_stranger`
+  too, which had been bubbles.
+- Checked on Linux only (swift:6.0): Wire.swift, Wire+Content.swift,
+  ChatScreenItem.swift and ChatScreenLayout.swift built with
+  `-swift-version 6` in a throwaway package with stubs for the Apple-only
+  parts; `RoomNoticeTests` 5/5 and the subscription notice test pass there.
+  ChatScreenViewNotice.swift (a comment changed) was only parsed. Nothing was
+  built with Xcode.
+
+### 12.1 The pin moves to libtacky v1.3.0-rc4 (blind, 2026-11-24)
+
+- **The pin**: v1.3.0-rc1 (2f0c62ef) → **v1.3.0-rc4 (3bcae7cc)**, so
+  membership rows carry `name`, and a MUX room's joins, leaves and nick
+  changes arrive as `muc_membership` notices too (drawn by the same line).
+- **The wire**: `Generated/TackyWire.swift` regenerated from rc4's schema
+  (`tools/api/api.py gen --swift`, in libtacky's container). Additive only,
+  nothing removed or retyped: module `cover` (rc2: `CoverMeta`,
+  `<Update>`), `bookmarks set_listed` and Bookmark `listed` (rc2), `mux
+  default_subscriptions` / `set_default_subscriptions` / `subscriptions`,
+  `MuxDefaultRule`/`MuxDefaultSubscriptions`, MuxSubscription `origin` and
+  `hat`, `mux <SubscriptionsChanged>`, TagFilter `room_categories`
+  (`TagCategoryRule`), ChatEntry `mux_category`, MucPerson `name`, `message
+  own_read -count`. No screen uses the new methods yet.
+- **Behaviour the app inherits**: a call another device declined is a call
+  record `declined` (was `other_device`); calls made or taken on the
+  account's other devices become rows here (rc2).
+- Checked on Linux only (swift:6.0, the same throwaway package):
+  `-swift-version 6` build clean; RoomNoticeTests 5/5 (one nick-change assert more), the copied notice
+  tests, JSONValueTests, JSONValueRangeTests and RoomAddressTests pass (41
+  tests). Nothing was built with Xcode.

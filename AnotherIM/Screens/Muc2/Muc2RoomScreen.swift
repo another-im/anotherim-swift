@@ -391,7 +391,7 @@ struct Muc2InviteLink: Identifiable {
 
     init(_ invite: TackyTypes.MuxInvite) {
         uri = invite.uri ?? ""
-        link = (invite.landingUrl ?? "").isEmpty ? uri : invite.landingUrl ?? ""
+        link = uri
         expire = invite.expire ?? 0
     }
 }

@@ -367,7 +367,7 @@ enum TackyTypes {
         var muxRoom: String
         /// The deciding identity's name, empty when it has none.
         var name: String
-        /// A room, or a service that holds rooms: muc, mux or mix; otherwise empty.
+        /// A room, or a service that holds rooms: muc, mux or mix; otherwise empty. `mix` names a XEP-0369 channel or service only so a host does not try a MUC join there: 1.3 has no MIX client (parked for 1.4).
         var `protocol`: String
         /// Why, in a word: syntax or jid-malformed (invalid), the stanza condition (unreachable: remote-server-not-found or remote-server-timeout; a room that does not exist: its condition), offline (unknown); otherwise empty.
         var reason: String
@@ -637,6 +637,59 @@ enum TackyTypes {
         var raw: JSONValue = .null
     }
 
+    /// A call's media statistics now (calls stats). Counters are totals since the call's media started; a field the backend does not measure is absent.
+    struct CallStats: Equatable, Sendable {
+        /// The loudest audio the peer sends us now, as received: 0 (silence) to 1 (full scale), linear (WebRTC's audioLevel; 20*log10 of it is dBov).
+        var audioLevelReceived: Double?
+        /// Our capture's level now, as the call sends it, likewise.
+        var audioLevelSent: Double?
+        /// The media backend the call runs on: webrtc, datachannel, host or remote.
+        var backend: String
+        /// RTP payload bytes received, every stream (audio and video).
+        var bytesReceived: Int?
+        /// RTP payload bytes sent, every stream.
+        var bytesSent: Int?
+        /// The peer connection's state: new, connecting, connected, disconnected, failed or closed.
+        var connection: String?
+        /// The incoming audio's interarrival jitter, milliseconds.
+        var jitterMs: Double?
+        /// Our end of the selected candidate pair, host:port.
+        var localAddress: String?
+        /// Our candidate in the selected pair: host, srflx, prflx or relay (a TURN relay).
+        var localCandidateType: String?
+        /// The peer's RTP packets that never arrived, every stream.
+        var packetsLost: Int?
+        /// RTP packets received, every stream.
+        var packetsReceived: Int?
+        /// RTP packets sent, every stream.
+        var packetsSent: Int?
+        /// The peer's end of the selected pair, host:port.
+        var remoteAddress: String?
+        /// The peer's candidate in the selected pair: host, srflx, prflx or relay.
+        var remoteCandidateType: String?
+        /// Our packets the peer reports lost (its RTCP receiver reports).
+        var remotePacketsLost: Int?
+        /// The round trip to the peer, milliseconds: the selected pair's STUN checks, else RTCP's.
+        var rttMs: Double?
+        var sid: String
+        /// The call's state, as calls list has it.
+        var state: String
+        /// The selected pair's transport: udp or tcp.
+        var transport: String?
+        /// The peer's video as decoded now, frames per second; with video_width and video_height, only while its video flows.
+        var videoFps: Double?
+        /// Video frames decoded.
+        var videoFramesReceived: Int?
+        /// Video frames encoded.
+        var videoFramesSent: Int?
+        /// The peer's video as decoded now, pixels.
+        var videoHeight: Int?
+        /// The peer's video as decoded now, pixels.
+        var videoWidth: Int?
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
     /// What calls run on (calls status).
     struct CallsStatus: Equatable, Sendable {
         /// media backends: name -> open, available or loadable.
@@ -725,19 +778,16 @@ enum TackyTypes {
         var channel: Bool?
         /// Whether the user closed the chat (`chatlist close`): the row stays -- a contact is still a contact, a room's bookmark still there -- but a front end leaves it out of its conversations until a new message or `chatlist reopen` clears it.
         var closed: Bool?
-        /// NOTIFY.md §3: the draft other devices published, and its stamp.
-        var draft: String?
-        var draftTs: String?
         var encryptedPossible: Bool?
         var groupchat: Bool
-        /// A contact's roster groups; since 1.3.0-rc5 a room's groups too, from its bookmark (Bookmark.groups, docs/protocol/folders-0.md); since 1.3.0-rc7 a room with no bookmark's (an MLS channel's) from the account's private list (bookmarks set_groups, folders-0 section 3). Empty for none.
+        /// A contact's roster groups; since 1.3.0-rc5 a room's groups too, from its bookmark (Bookmark.groups, docs/protocol/folders-0.md); since 1.3.0-rc7 a room with no bookmark's from the account's private list (bookmarks set_groups, folders-0 section 3). Empty for none.
         var groups: [String]
         /// A 1:1 contact's XEP-0319 idle time across their resources (`presence idle`), 0 for none and always for a room; tacky re-emits the row when it moves.
         var idleSince: Int64?
         /// A group chat we are not in (no `autojoin`) that holds an invite still `pending`: usually why an unjoined room is listed at all.
         var invited: Bool?
         var jid: String
-        /// What kind of conversation the row is: `muc` for a XEP-0045 room, `mix` (since 1.3.0) for a XEP-0369 channel's chat (module `mix`; jid `channel?join`, groupchat true, its rows as a room's), `secret` (since 1.1.0) for an OTR v3 secret chat (module `otr`), `mtproto` (since 1.1.3) for an MTProto secret chat (module `mtproto`, jid <peer>@<gateway>/e2e-<id>, the same shape otherwise: peer, its own history, mute and pin, this device's alone; `mtproto_state`, `mtproto_owner`, `mtproto_ttl`), and `chat` for anyone else. A secret chat is a row of its own beside the contact's `chat` row, which it never changes: its `jid` is the peer's full JID, its `peer` the contact's bare JID (whose name, avatar and presence it shows), its own last message, unread count, mute, pin and closed state; it exists on this device only (never synced, its pin and mute stay here) and goes away (<Remove>) with `otr forget` or `otr decline`.
+        /// What kind of conversation the row is: `muc` for a XEP-0045 room, `secret` (since 1.1.0) for an OTR v3 secret chat (module `otr`), `mtproto` (since 1.1.3) for an MTProto secret chat (module `mtproto`, jid <peer>+e2e-<id>@<gateway>, a bare JID of its own since 1.3.0-rc8, the same shape otherwise: peer, its own history, mute and pin, this device's alone; `mtproto_state`, `mtproto_owner`, `mtproto_ttl`), and `chat` for anyone else. A secret chat is a row of its own beside the contact's `chat` row, which it never changes: its `jid` is an OTR chat's the peer's full JID, an MTProto chat's its own bare JID at the gateway (since 1.3.0-rc8; the peer's full JID <peer>@<gateway>/e2e-<id> before), its `peer` the contact's bare JID (whose name, avatar and presence it shows), its own last message, unread count, mute, pin and closed state; it exists on this device only (never synced, its pin and mute stay here); an OTR chat goes away (<Remove>) with `otr forget` or `otr decline`.
         var kind: String?
         /// The stamp of `last_message`; for a chat whose every message this device cannot read (Message.unreadable), the newest of those, so the chat is listed with no preview; 0 for a chat with no history.
         var lastActivity: Int64
@@ -747,14 +797,8 @@ enum TackyTypes {
         var markedUnread: Bool?
         /// Since 1.2.0. On a Matrix chat (a 1:1 or a room on a gateway with https://ns.another.im/matrix-e2e/0): whether it is encrypted and its trust in a word; absent on any other row.
         var matrix: TackyTypes.MatrixChatEntry?
-        /// Since 1.1.3. A 1:1 contact who is a gateway's user and whose caps or gateway carry https://ns.another.im/mtproto-e2e/0: a front end offers "Start secret chat" (`mtproto start`).
+        /// Since 1.1.3. A 1:1 contact who is a gateway's user and whose caps or gateway carry https://ns.another.im/mtproto/1 (/0 before 1.3.0): a front end offers "Start secret chat" (`mtproto start`).
         var mtprotoCapable: Bool?
-        /// Since 1.2.0. A kind `mtproto` row of a direct chat: the resource of the peer's device the chat lives on; empty for a gateway's chat.
-        var mtprotoDevice: String?
-        /// Since 1.2.0. A kind `mtproto` row: a direct chat between two XMPP devices (https://ns.another.im/mtproto-direct/0, experimental: a "Telegram-style secret chat"), not one relayed by a gateway.
-        var mtprotoDirect: Bool?
-        /// Since 1.2.0. A 1:1 contact who is no gateway's user, in the roster with a subscription, with a device online whose caps carry https://ns.another.im/mtproto-direct/0: a front end offers "Start Telegram-style secret chat (experimental)" (`mtproto start`, `mtproto devices` when there are several).
-        var mtprotoDirectCapable: Bool?
         /// Since 1.1.3. A kind `mtproto` row: the resource of the device that owns the chat (this one).
         var mtprotoOwner: String?
         /// Since 1.1.3. A kind `mtproto` row: where the chat stands.
@@ -766,14 +810,8 @@ enum TackyTypes {
         var mutedUntil: String?
         /// Since 1.3.0-rc4, beside mux_room: the heading the room's channel list puts the channel under (its space node item's, or its disco#info's, `category`), as last learnt: the room's list read, its notifications, the channel's disco#info; empty for none or not known. A workspace's `room_categories` rules match it.
         var muxCategory: String?
-        /// Since 1.3.0-rc7, on the row of a MUX Megolm channel's Matrix room (matrix_jid?join, beside mux_room and mux_megolm): the channel's JID, for the channel's verbs (mux megolm_invite, megolm_members, update_channel).
-        var muxChannel: String?
         /// Since 1.3.0-rc1, beside mux_room: the channel's kind, text, voice or feed.
         var muxKind: String?
-        /// Since 1.3.0-rc7: the row is a MUX Megolm channel's Matrix room (https://ns.another.im/mux-megolm/0): its chat is the matrix module's, under mux_room, the channel being mux_channel; mux_kind is text and mux_category the channel's heading.
-        var muxMegolm: Bool?
-        /// Since 1.3.0-rc1, beside mux_room: an MLS text channel (https://ns.another.im/mls/1), whose chat mls fills: no XEP-0045 join, messages encryption mls.
-        var muxMls: Bool?
         /// Since 1.3.0-rc1. A room row that is a MUX channel (its disco#info carries the https://ns.another.im/mux/0#channel form): the MUX room it belongs to, so a host groups a room's channels under it (the lobby's is its own JID). Learnt from the channel's disco#info and kept in the account's store; absent for every other row.
         var muxRoom: String?
         /// The room's bookmark name, else (since 1.2.1) the name the room's disco#info identity gives, kept across restarts (a bookmark `accept_invite` or `bookmarks join` wrote names none); for a MUC PM the nick when nothing else names it; for a person the roster name, else the nick they publish (XEP-0172 over PEP), else the nick their own latest 1:1 message or subscribe carried (XEP-0172 §4.2/§4.3; never a room's, a PM's or a relayed one, never for a JID the roster names). "" when none says.
@@ -803,7 +841,7 @@ enum TackyTypes {
         var presence: String?
         /// Since 1.3.0-rc5. The chat is on every message (`notify` `all`) but quiet: its alerts make no sound unless they mention us (`notify set -quiet`).
         var quiet: Bool?
-        /// Since 1.3.0-rc1, beside mux_room: the feature vars a client needs to use the MUX channel (mux-0 7.1), as learnt from its disco#info or the room's channel list; https://ns.another.im/mls/1 for an MLS channel (mux_mls), https://ns.another.im/mux-megolm/0 for a Megolm channel. Empty or absent for none.
+        /// Since 1.3.0-rc1, beside mux_room: the feature vars a client needs to use the MUX channel (mux-0 7.1), as learnt from its disco#info or the room's channel list; a channel requiring anything this client lacks (an MLS or Megolm channel of a 1.3 beta) is listed but cannot be joined. Empty or absent for none.
         var requires: [String]?
         /// A `kind secret` row's device: the resource of the peer's full JID the chat is bound to; absent on other rows. Since 1.1.0-beta1.
         var resource: String?
@@ -817,7 +855,7 @@ enum TackyTypes {
         var roomReason: String?
         /// Rooms only: `joined`, `joining`, `idle`, `disconnected` or `error`, and when it is `error`, room_reason and room_error say why. A refusal in a room we are in (a nick change the room turned down) leaves it `joined`.
         var roomState: String?
-        /// Which list the chat is in: `roster` (a contact), `bookmarks` (a room), `mix` (since 1.3.0: a XEP-0369 channel the account is in, `mix list`; leave it with `mix leave`), or `free` -- history with someone in neither, who has no roster item to rename or remove and is offered "Add to contacts" instead (`ChatRowMenu.qml`).
+        /// Which list the chat is in: `roster` (a contact), `bookmarks` (a room), or `free` -- history with someone in neither, who has no roster item to rename or remove and is offered "Add to contacts" instead (`ChatRowMenu.qml`).
         var source: String?
         /// The JID of the XEP-0503 space the room belongs to (SERVICE/NODE, as spaces list names it), from the room's disco#info (a urn:xmpp:spaces:0 form's parent, or muc#roomconfig_pubsub in a room that advertises urn:xmpp:spaces:0) once it has answered, kept across restarts; the room's claim, checked against the space's items since 1.3.0 (space_verified); absent for a room in none and for a 1:1 chat. Since 1.2.0 (reserved at 0.9.9-alpha6).
         var space: String?
@@ -825,8 +863,6 @@ enum TackyTypes {
         var spaceVerified: Bool?
         /// Since 1.1.7. A 1:1 contact's one status (module `status`: their XEP-0107 mood's text, else the presence <status/> of the device they used last that has one), the emoji and the text as one line; "" for none and always for a room. tacky re-emits the row when it moves (status <Changed>).
         var status: String?
-        /// Since 1.3.0. The chat's own style (`chats set_style`): wallpaper, accent, dim, blur and picture, synced across the account's devices (https://ns.another.im/chatstyle/0); absent when the chat has none, the account's default (`chats style` with no jid) then applying. The row is said again when it changes, here or from another device, and when its picture is fetched.
-        var style: TackyTypes.ChatStyle?
         /// The roster item's, carried whole: `none`, `to`, `from`, `both`.
         var subscription: String?
         var unread: Int
@@ -835,7 +871,7 @@ enum TackyTypes {
         var raw: JSONValue = .null
     }
 
-    /// Since 1.3.0. A chat's style (`chats style`, `chats styles`, ChatEntry.style), the account's own and synced across its devices (docs/protocol/chatstyle-0.md). Each field only when chosen; the host draws the rest from the account's default, then its own. Other fields may arrive, as strings.
+    /// Since 1.3.0-rc8 the JSON shape of the sync store's well-known `shared` keys `chatstyle/<chat>` and `chatstyle` (docs/protocol/sync-0.md section 7.2), as the one-time move writes them; the hosts keep it, libtacky reads none of it. Before 1.3.0 (`chats style`): Since 1.3.0-rc8. A chat's style (`chats style`, `chats styles`, ChatEntry.style), the account's own and synced across its devices (docs/protocol/chatstyle-0.md). Each field only when chosen; the host draws the rest from the account's default, then its own. Other fields may arrive, as strings.
     struct ChatStyle: Equatable, Sendable {
         /// `#rgb` or `#rrggbb` (lower-case), or `auto`: the host takes the accent from the picture.
         var accent: String?
@@ -879,66 +915,6 @@ enum TackyTypes {
         var url: String
         /// Its width in pixels, 0 when unknown.
         var width: Int
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
-    /// Since 1.3.0. A Delta Chat contact's key (`chatmail contact`).
-    struct ChatmailContact: Equatable, Sendable {
-        /// The mail address.
-        var addr: String
-        /// The key mail to them is encrypted to, "" for none.
-        var fpr: String
-        /// The contact's Autocrypt prefer-encrypt: mutual or nopreference.
-        var prefer: String
-        /// Autocrypt Level 1's: disable, discourage, available or encrypt.
-        var recommendation: String
-        /// Where the key came from: verified, autocrypt, gossip, or "".
-        var source: String
-        /// Verified by SecureJoin.
-        var verified: Bool
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
-    /// Since 1.3.0. A SecureJoin invite (`chatmail invite`).
-    struct ChatmailInvite: Equatable, Sendable {
-        /// OPENPGP4FPR:<fingerprint>#a=…&i=…&s=…
-        var code: String
-        /// Unix seconds.
-        var expires: Int
-        /// The account's fingerprint.
-        var fpr: String
-        /// The same as https://i.delta.chat/#…
-        var link: String
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
-    /// Since 1.3.0. The gateway's settings for the account (`chatmail prefs`).
-    struct ChatmailPrefs: Equatable, Sendable {
-        /// none, contacts or all.
-        var classic: String
-        /// The gateway sends receipts for cleartext mail.
-        var mdn: Bool
-        /// Strangers' contact requests come in.
-        var strangers: Bool
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
-    /// Since 1.3.0. Delta Chat on this account (`chatmail status`).
-    struct ChatmailStatus: Equatable, Sendable {
-        /// OpenPGP is in this build.
-        var built: Bool
-        /// mail_enabled is not 0.
-        var enabled: Bool
-        /// The account's key, "" for none.
-        var fpr: String
-        /// The gateway's domain, "" while none is known.
-        var gateway: String
-        /// As `ox status` says.
-        var keyState: TackyTypes.OxKeyState
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
     }
@@ -1117,22 +1093,6 @@ enum TackyTypes {
         func encode(to encoder: Encoder) throws {
             try wireValue.encode(to: encoder)
         }
-    }
-
-    /// Stored profile cover metadata (https://ns.another.im/cover/0). Other fields may arrive, as strings.
-    struct CoverMeta: Equatable, Sendable {
-        /// The image's size in bytes, when the metadata said.
-        var bytes: Int?
-        /// The image's SHA-1 in hex, the key `data` takes.
-        var hash: String
-        /// Height in pixels, when the metadata said.
-        var height: Int?
-        /// The image's MIME type, when the metadata said.
-        var type: String?
-        /// Width in pixels, when the metadata said.
-        var width: Int?
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
     }
 
     /// A XEP-0004 data form as form.tcl encodes it. Other fields may arrive, as strings.
@@ -1389,7 +1349,7 @@ enum TackyTypes {
         var index: Int
         /// The occupant ids of the participants whose key has not come.
         var missing: [String]
-        /// `mls` or `pairwise`, as the call's `e2ee`.
+        /// `pairwise`, as the call's `e2ee` (`mls` in 1.3 betas only).
         var mode: String
         /// Since 1.3.0-rc7, pairwise in a MUX channel whose members see each other's JIDs (not a room's lobby, not a guest's own call): each other participant's call key as their OMEMO identity vouches for it (libtacky's docs/protocol/mux-voice-omemo-0.md). Absent elsewhere: the code (`sas`) alone vouches there.
         var omemo: [TackyTypes.GroupcallKeyBinding]?
@@ -1399,7 +1359,7 @@ enum TackyTypes {
         var sasEmoji: [String]?
         /// Pairwise: the code's emoji names.
         var sasNames: [String]?
-        /// As MlsVoiceKeys.state: `waiting` (our key not out yet), `partial` (some participants' keys have not come: nothing of theirs plays), `ready` (every participant's key here: the call is end-to-end encrypted).
+        /// `waiting` (our key not out yet), `partial` (some participants' keys have not come: nothing of theirs plays), `ready` (every participant's key here: the call is end-to-end encrypted).
         var state: String
         /// Pairwise: the occupant ids of the participants whose public key has not come (their occupancy item has none yet); they get our key once it does.
         var unknown: [String]?
@@ -1459,7 +1419,7 @@ enum TackyTypes {
         var count: Int
         /// Since 1.3.0, a MatrixRTC call in a room that we started: the members who declined our ring (MSC4310), their JIDs at the gateway; the call goes on. Absent for a Muji call.
         var declined: [String]?
-        /// Since 1.3.0-beta6, a MUX voice channel's call: its media's end-to-end encryption, `none` (show that the SFU operator hears everything), `mls` (frame keys over the channel's MLS group, since 1.3.0-rc1) or `pairwise` (frame keys sealed to each participant, since 1.3.0-rc7); `keys` says how far they came.
+        /// Since 1.3.0-beta6, a MUX voice channel's call: its media's end-to-end encryption, `none` (show that the SFU operator hears everything) or `pairwise` (frame keys sealed to each participant, since 1.3.0-rc7); `keys` says how far they came.
         var e2ee: String?
         /// Since 1.3.0, a MatrixRTC call's: the server the call runs on, once chosen.
         var focus: TackyTypes.GroupcallFocus?
@@ -1467,7 +1427,7 @@ enum TackyTypes {
         var hosted: Bool
         /// The call's room: the id every groupcall method and event uses.
         var jid: String
-        /// Since 1.3.0-rc7, a MUX voice channel's encrypted call (`e2ee` mls or pairwise) once we are in it: whose frame keys came and, pairwise, the call's code. Absent otherwise.
+        /// Since 1.3.0-rc7, a MUX voice channel's encrypted call (`e2ee` pairwise) once we are in it: whose frame keys came and, pairwise, the call's code. Absent otherwise.
         var keys: TackyTypes.GroupcallKeys?
         /// Since 1.3.0-rc7. `matrixrtc` for a Matrix chat's call (MatrixRTC), `muxvoice` for a MUX voice channel's (muxvoice); absent for a Muji call.
         var kind: String?
@@ -1693,30 +1653,6 @@ enum TackyTypes {
         var raw: JSONValue = .null
     }
 
-    /// A XEP-0518 invoice held for the account (payment invoices, get_invoice). Since 1.2.0 (reserved at 0.9.9-alpha6). Other fields may arrive, as strings.
-    struct Invoice: Equatable, Sendable {
-        /// Since 1.3.0, for kind captcha: the XEP-0158 challenge's id (captcha <Challenge> -id) whose form offers the payment; '' otherwise.
-        var challenge: String?
-        /// The invoice's longer description, '' when none.
-        var description: String?
-        /// When it lapses, 0 when it names no expiry.
-        var expires: Int64
-        /// The entity that issued it.
-        var from: String
-        /// The refused stanza's kind (message, presence or iq), since 1.3.0 captcha for a CAPTCHA form's payment field (XEP-0518 section 7), '' for a get_invoice answer.
-        var kind: String
-        /// The ways to pay, in the invoice's order.
-        var options: [TackyTypes.PaymentOption]
-        /// What it is for, as the service words it; '' when none.
-        var purpose: String
-        /// The service's session id, what pay and dismiss take.
-        var session: String
-        /// The JID the refused stanza went to, or get_invoice's target.
-        var target: String
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
     /// A XEP-0012 Last Activity answer (roster last_activity, since 1.1.5).
     struct LastActivity: Equatable, Sendable {
         /// How many seconds ago the entity was last online (a bare JID), has been idle (a full JID) or up (a server); 0 when one of a contact's resources is online now.
@@ -1731,7 +1667,7 @@ enum TackyTypes {
     struct LibraryVersion: Equatable, Sendable {
         /// Every protocol this version of the library may carry; the ones not in `protocols` were left out of this build.
         var known: [String]
-        /// The end-to-end encryption protocols this build carries, in the order of `known`: omemo (OMEMO 0.3 and 2), olm (Matrix's Olm and Megolm through a gateway), otr (OTR version 3 secret chats), mtproto (MTProto 2.0 secret chats), livekit (since 1.3.0-beta6, the LiveKit client calls on a LiveKit SFU run on: MatrixRTC's and MUX voice channels'), matrixrtc (MatrixRTC calls, over livekit; not built before tacky-livekit is in the tree), openpgp (OpenPGP for Delta Chat's chatmail and XEP-0373, tacky::crypto::openpgp). A later library may name more.
+        /// The end-to-end encryption protocols this build carries, in the order of `known`: omemo (OMEMO 0.3 and 2), olm (Matrix's Olm and Megolm through a gateway), otr (OTR version 3 secret chats), mtproto (MTProto 2.0 secret chats), livekit (since 1.3.0-beta6, the LiveKit client calls on a LiveKit SFU run on: MatrixRTC's and MUX voice channels'), matrixrtc (MatrixRTC calls, over livekit; not built before tacky-livekit is in the tree). openpgp, OpenPGP for XEP-0373 and XEP-0374, was named by the 1.3.0 betas and removed in 1.3.0. A later library may name more.
         var protocols: [String]
         /// The release, as XEP-0092 answers it (::tacky::version when the host set one).
         var version: String
@@ -2236,13 +2172,13 @@ enum TackyTypes {
         var content: TackyTypes.MessageContent?
         var edited: Bool
         var editedTs: Int64
-        /// How the row is protected: `omemo` (OMEMO, either version: `omemo_profiles` says which), `otr` (since 1.1.0: a row of an OTR v3 secret chat, ChatEntry kind `secret`, kept on this device only: never archived, synced, backed up, searched or previewed in a notification), `mtproto` (since 1.1.3: a row of an MTProto secret chat, ChatEntry kind `mtproto`, kept the same way; its origin_id is the MTProto random_id), empty for cleartext, or `unreadable:<namespace>` for a message encrypted with a method tacky cannot read (XEP-0380; e.g. `unreadable:urn:xmpp:openpgp:0`), whose body is then tacky's notice naming the method, not the sender's fallback text. Since 1.2.0 also `matrix`: a Megolm row of a Matrix chat (sender_fp the sending device's Ed25519 key). Since 1.3.0 also `openpgp`: a Delta Chat mail (module `chatmail`), sender_fp `pgp:<fingerprint>` of a verified signer, untrusted_sender while that key is not one SecureJoin verified (a mail that does not open is `unreadable:urn:xmpp:openpgp:0`); and `mls`: a row of a room's MLS group (https://ns.another.im/mls/0) or, since 1.3.0-rc1, of a MUX channel's (https://ns.another.im/mls/1), sender_fp the sending device's OMEMO fingerprint and untrusted_sender as OMEMO's; a host that does not know the value shows the generic encrypted mark.
+        /// How the row is protected: `omemo` (OMEMO, either version: `omemo_profiles` says which), `otr` (since 1.1.0: a row of an OTR v3 secret chat, ChatEntry kind `secret`, kept on this device only: never archived, synced, backed up, searched or previewed in a notification), `mtproto` (since 1.1.3: a row of an MTProto secret chat, ChatEntry kind `mtproto`, kept the same way; its origin_id is the MTProto random_id), empty for cleartext, or `unreadable:<namespace>` for a message encrypted with a method tacky cannot read (XEP-0380; e.g. `unreadable:urn:xmpp:openpgp:0`), whose body is then tacky's notice naming the method, not the sender's fallback text. Since 1.2.0 also `matrix`: a Megolm row of a Matrix chat (sender_fp the sending device's Ed25519 key). `openpgp` only on a row a 1.3 beta stored (XEP-0374 and Delta Chat, removed in 1.3.0): readable as it was, never written now, sender_fp `pgp:<fingerprint>` of its signer, always untrusted_sender; an OpenPGP message now is `unreadable:urn:xmpp:openpgp:0`. `mls` only on a row a 1.3 beta stored (MLS, removed in 1.3.0): a room's or MUX channel's MLS row, readable as it was, never written now; a host that does not know a value shows the generic encrypted mark.
         var encryption: String?
         /// What tacky said about a failed send, in words: the upload's reason ("file exceeds server limit (N > M)", an HTTP status), the server's error text, the encryption's; on a failed row only, absent when nothing said. Kept on the row since 1.1 (before, never set).
         var error: String?
         /// When the row's time ends and it is deleted. Since 1.1.3, on a row of an MTProto secret chat (encryption `mtproto`) whose self-destruct timer (`ttl`) runs: it starts when the message is read (ours by the peer, the peer's when we display it); at its end the row is retracted (`message <Retracted>`), what it said kept as its history (`has_history`, `message revisions`), and the peer's app deletes its copy. Since 1.1.9, on a row sent or received under a XEP-0466 timer (module `ephemeral`): ours from when it was sent, a received one from when it was displayed (absent until then; the row comes again as `<Edited>` when its countdown starts). At its end, while the installation setting `preserve_history` is on (the default), the row is retracted (`message <Retracted>`), what it said kept as its history (`has_history`, `message revisions`), and it keeps `ttl` and this field, by which a host words it as disappeared rather than retracted; while the setting is off it is deleted (`message <Expired>`). Under a timer another party set below 60 seconds our own rows' end is 60 seconds after the send (`ttl` the timer they went with). Absent otherwise.
         var expiresAt: Int64?
-        /// On a `failed` row, why: `encrypt` (it could not be encrypted), `delivery` (the server or the peer's side bounced it, or it predates the archive's floor), `blocked` (we block the addressee), since 1.0.0-beta8 `upload` (its upload failed, or a restart cut it off; `retry_upload` runs it again and clears it), since 1.0.0-rc5 `too-large` (over the stanza size the server takes in one element, XEP-0478's max-bytes or 256 KiB; nothing was written and no retry sends it: shorten it and send again), since 1.1.0 `otr` (a secret chat's message its session could not carry: not encrypted, or secret chats turned off) and `otr_fingerprint_changed` (the secret chat's peer fingerprint changed and the user has not seen it yet, otr <State> `fingerprint_changed`), since 1.1.3 `mtproto` (an MTProto secret chat's message that could not go: the chat not ready, or the gateway refused it; a retry sends the same message again), since 1.2.0 `payment-required` (a service refused it until paid, XEP-0518: a payment <InvoiceRequired> came with it and `payment pay` sends it again), since 1.2.0 a stream error's condition (`invalid-from`, `policy-violation`, ...: the server ended the stream over it, so it is not sent again; sm <Refused>), a direct transfer's own reasons (`cancelled`, `expired`, ...: `declined` when the contact declined our direct file, which `retry_upload` offers to them again since 1.2.14, never uploads), and since 1.3.0-rc5 `not-in-room` (a room's private message, room@service/nick, that this client could not send from inside the room: a room takes one from its occupants only, so a client not in the room joins it first -- under the bookmark's nick, else its MUC/Sub subscription's -- and this says the join was refused, with the room's words as `error`, or the room refused the message as from outside it; Retry sends it again); '' otherwise.
+        /// On a `failed` row, why: `encrypt` (it could not be encrypted), `delivery` (the server or the peer's side bounced it, or it predates the archive's floor), `blocked` (we block the addressee), since 1.0.0-beta8 `upload` (its upload failed, or a restart cut it off; `retry_upload` runs it again and clears it), since 1.0.0-rc5 `too-large` (over the stanza size the server takes in one element, XEP-0478's max-bytes or 256 KiB; nothing was written and no retry sends it: shorten it and send again), since 1.1.0 `otr` (a secret chat's message its session could not carry: not encrypted, or secret chats turned off) and `otr_fingerprint_changed` (the secret chat's peer fingerprint changed and the user has not seen it yet, otr <State> `fingerprint_changed`), since 1.1.3 `mtproto` (an MTProto secret chat's message that could not go: the chat not ready, or the gateway refused it; a retry sends the same message again), since 1.2.0 `payment-required` (a service refused it until paid, XEP-0518; since 1.3.0-rc8 never set, the module parked for 1.4: a row a 1.3 beta failed so keeps it, and `retry` sends it again unpaid), since 1.2.0 a stream error's condition (`invalid-from`, `policy-violation`, ...: the server ended the stream over it, so it is not sent again; sm <Refused>), a direct transfer's own reasons (`cancelled`, `expired`, ...: `declined` when the contact declined our direct file, which `retry_upload` offers to them again since 1.2.14, never uploads), and since 1.3.0-rc5 `not-in-room` (a room's private message, room@service/nick, that this client could not send from inside the room: a room takes one from its occupants only, so a client not in the room joins it first -- under the bookmark's nick, else its MUC/Sub subscription's -- and this says the join was refused, with the room's words as `error`, or the room refused the message as from outside it; Retry sends it again); '' otherwise.
         var failReason: String?
         /// Since 1.2.14. `read` on a row tacky could not read in full: a bug in tacky, logged, the row kept as stored, so the version that fixes it reads it in full. `filed` on the row an archived message (a catch-up's) left in its place when tacky could not file it: a bug in tacky, logged, the archive's copy kept in the row; it has no text of its own. Either gives only plain fields (its ids, chat, sender, stamps, state, `is_outgoing`, `edited`, `retracted`); nothing derived from them (the reply's quote, reactions, the thread's root, `styled`, mentions). Its `content` is `text`: the body as stored when the row is a plain text message, else tacky's English line "This message could not be displayed." (never a file's URL, which may hold its key); a tombstone stays one, with no content. Draw it in its place in the chat, marked as not shown in full; a host that words its own UI keys on this field and draws its own words for the English line, which is only the fallback for a host that knows no `fault`. A storage error (a locked, full or failing file) is never a fault: the call that met it fails, and a catch-up page that met it is read again at the next connect. Absent otherwise.
         var fault: String?
@@ -2368,7 +2304,7 @@ enum TackyTypes {
         var attrs: [String: JSONValue]?
         /// `text`, which since 1.0.0-rc5 may be '' (a message sent with an empty <body/>, or edited to one, is kept: hosts render it as an empty message); since 1.0.0-beta8 `location` (its geo: URI); on `unreadable` an English line saying how many messages cannot be read; since 1.0.0-beta4 on `omemo_session` an English line saying which device the OMEMO 0.3 session is with; and on `invite` and `call_invite` the text that reads as the invitation for anything not drawing it (for `call_invite` the sender's body, or one tacky wrote for a bodyless invite; for `invite` since 1.2.6 always tacky's own words, "<inviter> invites you to the room <room>" or "Invitation to the room <room>", never the body it came with: a server writes the room's password into the body of an invite it relays, and the password stays out of the body, previews and notifications). Since 1.1.5 also `contact` and `poll` (the fallback text a client without them shows) and `service` (an English line tacky words from kind and attrs, else the sender's body).
         var body: String?
-        /// Since 1.3.0. `mls_stranger` only: the bare JID of the member whose commit added the device, '' when that member's own MLS credential does not check (the JID it claims is not taken). Since 1.3.0-rc1 `mls_channel` `enabled`/`disabled`: who turned MLS on or off, as the service names them; "" when it does not.
+        /// Since 1.3.0-rc8. On the `mls_stranger` and `mls_channel` rows a 1.3 beta stored: who added the device, or turned MLS on or off.
         var by: String?
         /// `media` only.
         var caption: String?
@@ -2376,7 +2312,7 @@ enum TackyTypes {
         var count: Int?
         /// Since 1.0.0-beta2. `unreadable` only: how many of `count` were keyed for this device and would not decrypt.
         var crypto: Int?
-        /// Since 1.0.0-beta4. `omemo_session` only: the device id. Since 1.3.0 `mls_stranger` too: the OMEMO device id of the device added, 0 for one whose credential does not check. Since 1.3.0-rc1 `mls_channel` `unvouched`: the OMEMO device id its credential claims, 0 for none.
+        /// Since 1.0.0-beta4. `omemo_session` only: the device id. On the `mls_stranger` and `mls_channel` rows a 1.3 beta stored: the OMEMO device id the row named.
         var device: Int?
         /// `call`: `in` or `out`. Since 1.0.0-beta4 `omemo_session`: always `in` since 1.1.1 (told at the device's first message to us in the session), kept for compatibility; before 1.1.1 also `out` when this device started the session from the device's OMEMO 0.3 bundle for a message to the chat, told at that send.
         var direction: String?
@@ -2390,15 +2326,15 @@ enum TackyTypes {
         var id: String?
         /// `invite` and `call_invite`: who invites, as a bare JID; `""` when unknown (a relayed invite that does not say, a room occupant whose real JID the room hides; since 1.2.0 also a relayed invite naming its inviter by occupant JID, which before read as the room's own bare JID). For a relayed (XEP-0045) invite it is only the room's word.
         var inviter: String?
-        /// Since 1.3.0 `mls_stranger`: the bare JID of the device added, which has no affiliation in the room; '' for a device whose credential does not check (no JID is vouched for). Since 1.3.0 `muc_membership`: the person's real bare JID where the room says it, '' where it does not. `contact` only (since 1.1.5): the shared contact's bare JID, '' when the card names only phones. Since 1.0.0-beta4 `omemo_session`: the bare JID the device belongs to (the peer, or in a room the member). Since 1.3.0-rc1 `mls_channel` `unvouched`: the JID the device's credential claims, "" when it names none.
+        /// Since 1.3.0 `muc_membership`: the person's real bare JID where the room says it, '' where it does not. `contact` only (since 1.1.5): the shared contact's bare JID, '' when the card names only phones. Since 1.0.0-beta4 `omemo_session`: the bare JID the device belongs to (the peer, or in a room the member). On the `mls_stranger` and `mls_channel` rows a 1.3 beta stored: the JID the row named.
         var jid: String?
-        /// Since 1.3.0 `muc_membership`: `joined`, `left`, `removed`, `banned` or `renamed`. `service` only (since 1.1.5, https://ns.another.im/service/0, docs/protocol/service-0.md): what happened: `pin` (the row's reply_to_ts is the pinned message), `ttl`, `screenshot`, `joined`, `theme`, `gift`, `photo-suggested`, `custom`, or another a newer gateway sends, which a host shows as `body`. Since 1.3.0-rc1 `mls_channel`: joined, left, removed, enabled, disabled, unvouched, locked (the channel's encryption turned off or its group replaced; `reason` off or regroup), or refused (the service took a commit mls/1 forbids: one that adds a member, or one given to another sender; `reason` says which).
+        /// Since 1.3.0-rc8 `muc_membership`: `joined`, `left`, `removed`, `banned` or `renamed`. `service` only (since 1.1.5, https://ns.another.im/service/0, docs/protocol/service-0.md): what happened: `pin` (the row's reply_to_ts is the pinned message), `ttl`, `screenshot`, `joined`, `theme`, `gift`, `photo-suggested`, `custom`, or another a newer gateway sends, which a host shows as `body`. On an `mls_channel` row a 1.3 beta stored: what happened to the MLS channel (joined, left, removed, enabled, disabled, unvouched, locked, refused).
         var kind: String?
         /// Since 1.0.0-beta2. `unreadable` only: the stamp of the newest message counted.
         var lastTs: Int64?
         /// `location` only (XEP-0080, since 1.0.0-beta8): latitude in decimal degrees, WGS84.
         var lat: Double?
-        /// Since 1.3.0-rc1. `mls_channel` `unvouched` only: the device's leaf index in the channel's group (mls channel_remove).
+        /// Since 1.3.0-rc1. On an `mls_channel` row a 1.3 beta stored: the device's leaf index the row named.
         var leaf: Int?
         /// `call_invite`: whether anyone is in the call, as its room last said (a hosted call's room is gone once empty). Only the chat's newest call invite is asked about, older ones read `false`; absent while the room has not answered, and the row comes again as `message <Edited>` once it has.
         var live: Bool?
@@ -2414,17 +2350,17 @@ enum TackyTypes {
         var name: String?
         /// Since 1.3.0. `muc_membership` of kind `renamed` only: the new nick.
         var newNick: String?
-        /// Since 1.3.0-rc7. `muc_membership`: the person's nick in the room (the old one for `renamed`), '' when the room named only a JID. Since 1.3.0-rc7 `mls_channel` `enabled`/`disabled`: the nick of the occupant `by` names, as the channel's participant list says, '' when nothing names it (a host never shows the occupant id instead).
+        /// Since 1.3.0-rc7. `muc_membership`: the person's nick in the room (the old one for `renamed`), '' when the room named only a JID.
         var nick: String?
         /// Since 1.0.0-beta2. `unreadable` only: how many of `count` were not encrypted for this device.
         var notForUs: Int?
-        /// `ephemeral_timer` (since 1.1.9): true when the timer was changed by us, from this device or another of ours. Since 1.3.0-rc7 `mls_channel` `enabled`/`disabled`: true when we turned MLS on or off (the occupant `by` names is ours).
+        /// `ephemeral_timer` (since 1.1.9): true when the timer was changed by us, from this device or another of ours.
         var own: Bool?
         /// `poll` only (since 1.1.5; since 1.2.0 the Fluux protocol, urn:fluux:poll:0): the poll as it stands, its reactions tallied and the creator's results folded in; on a <poll-closed/> message (`closes`) the closed poll it reports.
         var poll: TackyTypes.Poll?
         /// Since 1.0.0-beta4. `omemo_session` only: the OMEMO version of the session, `legacy` (OMEMO 0.3, the only one told today).
         var profile: String?
-        /// `call`: the backend's reason text, often empty; since 1.3.0-rc2 `other_device` on an incoming `declined` call another device of ours turned away (one it took reads `other_device` as its `state`). `invite`: the inviter's reason, often empty. Since 1.3.0-rc1 `mls_channel` `refused`: what the service did, in words. Since 1.3.0-rc5 `schedule_cancelled`: `mls`.
+        /// `call`: the backend's reason text, often empty; since 1.3.0-rc2 `other_device` on an incoming `declined` call another device of ours turned away (one it took reads `other_device` as its `state`). `invite`: the inviter's reason, often empty. On the `mls_channel` and `schedule_cancelled` rows a 1.3 beta stored: what the row said (`mls`).
         var reason: String?
         /// `invite`: the room invited to (a bare JID; its chat is `room?join`). `call_invite`: the call's room, what `groupcall` methods take as `jid`; `""` (since 1.3.0) for an invite to a direct Jingle session, which carries `sid` instead.
         var room: String?
@@ -2436,7 +2372,7 @@ enum TackyTypes {
         var tel: [String]?
         /// `location` only (XEP-0080, since 1.0.0-beta8): a description of the place, '' for none.
         var text: String?
-        /// `text`; `media`; `call` for a one-to-one call that ended (see {@link messageCall}); `invite` for an invitation to a group chat (XEP-0045 mediated or XEP-0249 direct; `room`, `inviter`, `reason`, `state`, `body`), answered with `muc accept_invite` / `muc decline_invite`; `call_invite` for an invitation to a group call (XEP-0482 with XEP-0272 Muji; `room`, `id`, `inviter`, `video`, `state`, `active`, `live`, `body`), answered with `groupcall join` / `groupcall decline`. A `call_invite` is never a `call`: `call` stays the record of a finished one-to-one call. Since 1.0.0-beta8, `location` for a shared place (XEP-0080 in the message, or a body that is only a geo: URI; lat, lon, accuracy, text, and the geo: URI as `body`), sent by `send_location`. Since 1.1.5: `poll` (https://ns.another.im/poll/0 until 1.2.0, ProcessOne's urn:fluux:poll:0 since, a poll or a poll's close; poll, body), `contact` (https://ns.another.im/contact/0; jid, name, tel, body) and `service` (https://ns.another.im/service/0, a gateway's service message such as a pin; kind, actor, attrs, body: never unread or notified, kept in history); and `location` gains name, address, uri and the live fields. Since 1.0.0-beta2, `unreadable` for a chat's run row of one day (Message.unreadable `run`; `count`, `not_for_us`, `crypto`, `unknown_sender`, `first_ts`, `last_ts`, and a `body` in English for a host that draws no notice of its own). Since 1.0.0-beta4, `omemo_session`, a notice tacky writes into the chat (Message `from_jid` empty, never unread, notified, the chat's preview or backed up; `jid`, `device`, `profile`, `direction`, `body`): a device of the chat's recipients wrote a message to us in an OMEMO 0.3 session started where there was none (by its key exchange, or by our send from its 0.3 bundle), while the chat's mode is `auto` -- a device writing OMEMO 0.3 where OMEMO 2 was possible (one that could speak OMEMO 2 now writing 0.3, or a new 0.3-only device), worth showing so a downgrade is noticed. Once per session start, not per message, and since 1.1.1 once per chat and sender per connection: only a sender's first such device to write a message in the chat after a connect is told, at its first message in the session (which may come on a later connection than the one the session started on) (before 1.1.1 every device a send reached in 0.3 was told at the send, direction `out`); never for a key transport or a call's seal, and a room's private message is told in its room/nick chat; never under the modes `legacy` and `modern`, for an OMEMO 2 session, or for our own devices. Since 1.1.3, in an MTProto secret chat: `mtproto_ttl` (`seconds`, the self-destruct timer set, 0 for off, as a string; `by`, who set it: `me` or `peer`) and `mtproto_screenshot` (`by`: the peer's app took a screenshot of the chat), notices tacky writes into the chat. Since 1.1.9, `ephemeral_timer` (module `ephemeral`): a chat's XEP-0466 timer set or turned off, a notice tacky writes into the chat at the stamp of the message that changed it (`seconds`, as a string, "0" for off; `by`, as `ephemeral <TimerChanged>` names who; `own` true when we did; and an English `body`). Since 1.3.0, `muc_membership` (module `muc`): in a members-only room that is no gateway's (https://ns.another.im/room/1: a broadcast channel, a Telegram group, whose network tells these itself), a change in who belongs, a notice tacky writes into the room's chat as the room tells it, live or through MUC/Sub (`kind`: `joined`, given an affiliation; `left`, the affiliation taken away (status 321, or the room's notice naming none); `removed`, kicked (307); `banned` (301, or outcast); `renamed` (303, `new_nick`); `nick`, `jid`, and an English `body` such as "Anna joined"). Never for the presences of a join or a rejoin, for anyone merely coming or going, or for ourselves; a change told twice (a presence and the room's notice, a MUC/Sub event again after a reconnect) is filed once, across restarts. Since 1.3.0-rc4 also in a MUX room (its disco#info advertises https://ns.another.im/mux/0): the service's own membership events, a bodiless groupchat message from the member's occupant JID with `<event xmlns='https://ns.another.im/mux/0' type='joined|left|nick'/>`, live, on MUC/Sub's system node or from the lobby's archive, filed once by its stanza-id (`joined`, `left`, guests' too; `renamed` with `nick` the old nick and `new_nick` the new one, and its body "old is now new"; `jid` where the room vouched for the occupant id, else ''); never ours, never one beside a body or from the room's bare JID, and in a MUX room or channel the XEP-0045 face's presences and affiliation notices are none. Never unread, notified, the chat's preview or backed up. Since 1.3.0, `mls_stranger` (module `mls`, a build with WITH_MLS=1): a member's commit added to the room's MLS group a device whose JID has no affiliation in the room, or one whose credential does not check (`jid` that JID, '' for the latter; `device` its OMEMO device id, 0 for the latter; `by` the bare JID of the member who added it, '' when that member's own credential does not check; and an English `body`); the next member to speak removes it. Since 1.2.23, the subscription notices (module `roster`), tacky's rows in a contact's chat with no sender: `subscription_request` (their contact request asked of the host, `status` the line it carried and `nick` their XEP-0172 nick; one row however often the server repeats it), `subscription_approved` (we accepted it with `roster approve`) and `subscription_accepted` (they accepted ours), each with an English `body`; unlike other notices these date and preview the chat (ChatEntry last_message and last_activity), so a request's chat stays in the list once answered; never unread or notified, and never for a gateway's user. A host shows an unknown type as its fallback body. Since 1.3.0-rc1, `mls_channel` (module `mls`): a MUX MLS channel's notice in its chat, `kind` `joined` (this device joined the group: history starts here), `left`, `removed` (the group put this device out), `enabled` and `disabled` (MLS turned on or off, `by` who where the service says), `unvouched` (a device whose credential does not check is in the group; `jid`, `device`, `leaf`), with an English `body`; never unread or notified. Since 1.3.0-rc5, `schedule_cancelled` (module `schedule`): MLS came on in a room or MUX channel (or was found on at a sign-in, or before a submit), and the scheduled messages waiting there were cancelled at their scheduler, or dropped before they reached one, since it would have sent them unencrypted (mls-0 §5); `count` how many, `reason` `mls`, and an English `body`; never unread or notified.
+        /// `text`; `media`; `call` for a one-to-one call that ended (see {@link messageCall}); `invite` for an invitation to a group chat (XEP-0045 mediated or XEP-0249 direct; `room`, `inviter`, `reason`, `state`, `body`), answered with `muc accept_invite` / `muc decline_invite`; `call_invite` for an invitation to a group call (XEP-0482 with XEP-0272 Muji; `room`, `id`, `inviter`, `video`, `state`, `active`, `live`, `body`), answered with `groupcall join` / `groupcall decline`. A `call_invite` is never a `call`: `call` stays the record of a finished one-to-one call. Since 1.0.0-beta8, `location` for a shared place (XEP-0080 in the message, or a body that is only a geo: URI; lat, lon, accuracy, text, and the geo: URI as `body`), sent by `send_location`. Since 1.1.5: `poll` (https://ns.another.im/poll/0 until 1.2.0, ProcessOne's urn:fluux:poll:0 since, a poll or a poll's close; poll, body), `contact` (https://ns.another.im/contact/0; jid, name, tel, body) and `service` (https://ns.another.im/service/0, a gateway's service message such as a pin; kind, actor, attrs, body: never unread or notified, kept in history); and `location` gains name, address, uri and the live fields. Since 1.0.0-beta2, `unreadable` for a chat's run row of one day (Message.unreadable `run`; `count`, `not_for_us`, `crypto`, `unknown_sender`, `first_ts`, `last_ts`, and a `body` in English for a host that draws no notice of its own). Since 1.0.0-beta4, `omemo_session`, a notice tacky writes into the chat (Message `from_jid` empty, never unread, notified, the chat's preview or backed up; `jid`, `device`, `profile`, `direction`, `body`): a device of the chat's recipients wrote a message to us in an OMEMO 0.3 session started where there was none (by its key exchange, or by our send from its 0.3 bundle), while the chat's mode is `auto` -- a device writing OMEMO 0.3 where OMEMO 2 was possible (one that could speak OMEMO 2 now writing 0.3, or a new 0.3-only device), worth showing so a downgrade is noticed. Once per session start, not per message, and since 1.1.1 once per chat and sender per connection: only a sender's first such device to write a message in the chat after a connect is told, at its first message in the session (which may come on a later connection than the one the session started on) (before 1.1.1 every device a send reached in 0.3 was told at the send, direction `out`); never for a key transport or a call's seal, and a room's private message is told in its room/nick chat; never under the modes `legacy` and `modern`, for an OMEMO 2 session, or for our own devices. Since 1.1.3, in an MTProto secret chat: `mtproto_ttl` (`seconds`, the self-destruct timer set, 0 for off, as a string; `by`, who set it: `me` or `peer`) and `mtproto_screenshot` (`by`: the peer's app took a screenshot of the chat), notices tacky writes into the chat. Since 1.1.9, `ephemeral_timer` (module `ephemeral`): a chat's XEP-0466 timer set or turned off, a notice tacky writes into the chat at the stamp of the message that changed it (`seconds`, as a string, "0" for off; `by`, as `ephemeral <TimerChanged>` names who; `own` true when we did; and an English `body`). Since 1.3.0, `muc_membership` (module `muc`): in a members-only room that is no gateway's (https://ns.another.im/room/1: a broadcast channel, a Telegram group, whose network tells these itself), a change in who belongs, a notice tacky writes into the room's chat as the room tells it, live or through MUC/Sub (`kind`: `joined`, given an affiliation; `left`, the affiliation taken away (status 321, or the room's notice naming none); `removed`, kicked (307); `banned` (301, or outcast); `renamed` (303, `new_nick`); `nick`, `jid`, and an English `body` such as "Anna joined"). Never for the presences of a join or a rejoin, for anyone merely coming or going, or for ourselves; a change told twice (a presence and the room's notice, a MUC/Sub event again after a reconnect) is filed once, across restarts. Since 1.3.0-rc4 also in a MUX room (its disco#info advertises https://ns.another.im/mux/0): the service's own membership events, a bodiless groupchat message from the member's occupant JID with `<event xmlns='https://ns.another.im/mux/0' type='joined|left|nick'/>`, live, on MUC/Sub's system node or from the lobby's archive, filed once by its stanza-id (`joined`, `left`, guests' too; `renamed` with `nick` the old nick and `new_nick` the new one, and its body "old is now new"; `jid` where the room vouched for the occupant id, else ''); never ours, never one beside a body or from the room's bare JID, and in a MUX room or channel the XEP-0045 face's presences and affiliation notices are none. Never unread, notified, the chat's preview or backed up. Since 1.2.23, the subscription notices (module `roster`), tacky's rows in a contact's chat with no sender: `subscription_request` (their contact request asked of the host, `status` the line it carried and `nick` their XEP-0172 nick; one row however often the server repeats it), `subscription_approved` (we accepted it with `roster approve`) and `subscription_accepted` (they accepted ours), each with an English `body`; unlike other notices these date and preview the chat (ChatEntry last_message and last_activity), so a request's chat stays in the list once answered; never unread or notified, and never for a gateway's user. A host shows an unknown type as its fallback body. `mls_stranger`, `mls_channel` and `schedule_cancelled` (MLS's notices) are on rows a 1.3 beta stored only: MLS is not in 1.3.0, and nothing writes them now; they keep their English `body`, never unread or notified.
         var type: String
         /// Since 1.0.0-alpha12. `unreadable` only: how many of `count` came from senders the room did not name (a group chat's or a room private message's, read with no session since the room did not say who wrote it). A run stored by an older tacky reads 0.
         var unknownSender: Int?
@@ -2612,146 +2548,6 @@ enum TackyTypes {
         var raw: JSONValue = .null
     }
 
-    /// A XEP-0369 MIX channel: its information node and, for one the account is in, our place in it. Other fields may arrive, as strings.
-    struct MixChannel: Equatable, Sendable {
-        /// The JIDs its information node names as contacts.
-        var contact: [String]?
-        /// Its description, '' when none.
-        var description: String?
-        /// The channel's bare JID.
-        var jid: String
-        /// Its name, '' when none.
-        var name: String?
-        /// Our nick in it, '' when none.
-        var nick: String?
-        /// The nodes we are subscribed to (urn:xmpp:mix:nodes:*).
-        var nodes: [String]?
-        /// Our stable participant id in it (the roster's annotation, the join's answer), '' for a channel we are not in.
-        var participantId: String?
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
-    /// One participant of a XEP-0369 MIX channel (an item of its participants node). Other fields may arrive, as strings.
-    struct MixParticipant: Equatable, Sendable {
-        /// Whether a client of theirs is online in the channel (XEP-0403), where the channel shares presence.
-        var available: Bool?
-        /// The stable participant id (the item's id).
-        var id: String
-        /// Their real bare JID, absent in a channel that hides it (XEP-0404).
-        var jid: String?
-        /// Their nick, '' when none.
-        var nick: String?
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
-    /// Since 1.3.0-rc1. A device (leaf) of a MUX channel's MLS group (`mls channel_members`).
-    struct MlsChannelDevice: Equatable, Sendable {
-        /// Its OMEMO device id; 0 for one whose credential does not check.
-        var device: Int
-        /// Its OMEMO fingerprint (hex); "" when not known.
-        var fingerprint: String
-        /// The bare JID its credential states; "" for one whose credential does not check.
-        var jid: String
-        /// Its leaf index in the group, for channel_remove.
-        var leaf: Int
-        /// OMEMO's trust in it (`trusted`, `undecided`, `untrusted`, `verified`, ...), `own` for this device, `unknown` for one whose credential does not check.
-        var trust: String
-        /// OMEMO-verified by the user.
-        var verified: Bool
-        /// Its MLS credential checks under its OMEMO identity, it is on its JID's device list and its JID is in the channel's participant list (mls-1 §8). A device this device's own trust policy declines is still vouched (its `trust` says so; the channel is `untrusted`, never asked to remove it); one that is not vouched makes the channel compromised.
-        var vouched: Bool
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
-    /// Since 1.3.0-rc1. Where a MUX channel stands with MLS (`mls channel_status`, <ChannelStatus>).
-    struct MlsChannelStatus: Equatable, Sendable {
-        /// The epoch authenticator (RFC 9420 §8.7), hex: two members comparing it (with `epoch`) out of band see a fork the service could make; "" when not in the group.
-        var authenticator: String?
-        /// The devices in the group, this one included.
-        var devices: Int?
-        /// The group's epoch; 0 until joined.
-        var epoch: Int?
-        /// Why it failed or is compromised, in words; "" otherwise.
-        var error: String?
-        /// The channel's history rule; `since-join` for an MLS channel.
-        var history: String?
-        /// Whether members' verified devices may hand each other the channel's history.
-        var historyFromMembers: Bool?
-        /// The channel.
-        var jid: String
-        /// When this device last joined the group (history since-join: what came before it opens only from members' devices, history_from_members); 0 when never.
-        var joinedAt: Int64?
-        /// The epoch this device joined at (history since-join: nothing before it opens here); -1 when not in the group.
-        var joinedEpoch: Int?
-        /// A `locked` channel's cause: `off` (encryption turned off by the owner) or `regroup` (its group replaced); "" otherwise.
-        var lock: String?
-        /// The channel's cap on devices (mls#max-devices).
-        var maxDevices: Int?
-        /// The distinct JIDs among the vouched devices.
-        var people: Int?
-        /// `off` (not an MLS channel, or not known as one yet), `none` (MLS, this device not in its group), `joining`, `verifying` (in the group, a device's OMEMO key still being fetched or its JID being looked up in the channel's participant list: sends wait), `ready`, `untrusted` (since 1.3.0-rc1's A7 fixes: every device checks, but this device's own trust policy declines one, e.g. a contact's unverified new device under blind trust: our sends wait, its rows are marked untrusted_sender, nobody is asked to remove it; trusting or removing it ends this), `compromised` (nothing is sent: a device whose credential does not verify, that is gone from its JID's device list or whose JID is not in the participant list is in the group, and the service is asked to remove it; or the group names another external sender; or the service took a commit mls/1 forbids, `error` says which, which stays until channel_leave and channel_join), `locked` (a channel this device was in had its encryption turned off by the owner or its group replaced: the group kept, nothing sent, `lock` says which, until channel_unlock), `left` (channel_leave), `removed` (the group put this device out; it stays out until channel_join), `failed` (`error` says why).
-        var state: String
-        /// Devices whose credential checks but which this device's own trust policy declines (state `untrusted`).
-        var untrusted: Int?
-        /// Devices whose credential does not check (or whose key is still fetched).
-        var unvouched: Int?
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
-    /// Since 1.3.0. A device in a room's MLS group (`mls members`).
-    struct MlsMember: Equatable, Sendable {
-        /// Its OMEMO device id, which its MLS credential states and its OMEMO identity signed.
-        var device: Int
-        /// Its OMEMO fingerprint (hex), as omemo shows the device.
-        var fingerprint: String
-        /// The bare JID the device belongs to.
-        var jid: String
-        /// OMEMO's trust in the device (`trusted`, `undecided`, ...), or `own` for this device.
-        var trust: String
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
-    /// Since 1.3.0. Where a room stands with MLS (`mls status`).
-    struct MlsStatus: Equatable, Sendable {
-        /// The group's epoch, 0 until this device is in it. For a diagnostics view.
-        var epoch: Int
-        /// The group reached its cap of 128 devices: further devices are not added.
-        var full: Bool
-        /// The devices in the group, this one included; 0 until it is ready.
-        var members: Int
-        /// Whether this device seals what it sends to the room (being in the room's group, or having asked to be; `disable` turns it off).
-        var on: Bool
-        /// The distinct JIDs among the group's devices ("5 people, 9 devices").
-        var people: Int
-        /// Whether this device is in the room's group.
-        var ready: Bool
-        /// Devices in the group whose JID has no affiliation in the room (a member added them); the next device to speak removes them. Show a warning while it is above 0.
-        var strangers: Int
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
-    /// Since 1.3.0-rc1. A voice call's frame keys (`mls voice_keys`).
-    struct MlsVoiceKeys: Equatable, Sendable {
-        /// Why there is no answer, "" otherwise.
-        var error: String?
-        /// Our current key index (0..255), -1 before the first.
-        var index: Int
-        /// The voice channel.
-        var jid: String
-        /// The occupant ids of the participants whose key has not come.
-        var missing: [String]
-        /// `none` (no frame encryption: a plain channel, or no call), `waiting` (an MLS call before our key is out: joining the group, the SFU), `partial` (our key is out, some participants' keys have not come: nothing of theirs plays), `ready` (every participant's key here).
-        var state: String
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
     /// The last XEP-0107 mood a JID published, ours included (mood get, list, <Changed>); a mood past its expiry is none.
     struct Mood: Equatable, Sendable {
         /// Since 1.1.0-beta1: when the mood ends by itself (https://ns.another.im/pep-expiry/0, libtacky's own extension), 0 for no end. A mood past it reads as none.
@@ -2885,8 +2681,6 @@ enum TackyTypes {
     struct MtprotoChatInfo: Equatable, Sendable {
         /// The chat's JID.
         var chat: String
-        /// Since 1.2.0. A direct chat between two XMPP devices.
-        var direct: Bool
         /// Whether this device holds it.
         var mine: Bool
         /// The owning device's resource.
@@ -2929,20 +2723,6 @@ enum TackyTypes {
         }
     }
 
-    /// A contact's online device that speaks the direct mode (`mtproto devices`), best first.
-    struct MtprotoDevice: Equatable, Sendable {
-        /// The software's name from its caps, empty when unknown.
-        var client: String
-        /// The device's full JID, for `mtproto start -jid`.
-        var jid: String
-        /// Its resource.
-        var resource: String
-        /// Its presence show: chat, available, away, xa or dnd.
-        var show: String
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
     /// A secret chat's key as Telegram's apps show it for comparison (`mtproto fingerprint`): all from the original key's 36-byte hash, which re-keying never changes.
     struct MtprotoKey: Equatable, Sendable {
         /// Five emoji from Telegram for Android's emojiSecret table.
@@ -2957,14 +2737,10 @@ enum TackyTypes {
         var raw: JSONValue = .null
     }
 
-    /// An MTProto secret chat's state (`mtproto state`). mtproto <State> carries part of it: chat, state, reason, owner, key_hash, emoji, ttl, layer, verified and direct.
+    /// An MTProto secret chat's state (`mtproto state`). mtproto <State> carries part of it: chat, state, reason, owner, key_hash, emoji, ttl, layer and verified.
     struct MtprotoState: Equatable, Sendable {
         /// When this device started or took the chat; 0 for one owned elsewhere.
         var created: Int64
-        /// Since 1.2.0. A direct chat's peer device, its full JID; empty for a gateway's chat.
-        var device: String
-        /// Since 1.2.0. A direct chat between two XMPP devices (https://ns.another.im/mtproto-direct/0), not a gateway's.
-        var direct: Bool
         /// The original key's five emoji (Telegram's emojiSecret table); empty before the key.
         var emoji: [String]
         /// The original key's hash, its first 32 bytes as hex in four lines of eight, two groups of four, as Telegram's apps show it; empty before the key.
@@ -3225,16 +3001,6 @@ enum TackyTypes {
         var jid: String
         /// text, voice or feed.
         var kind: String
-        /// Since 1.3.0-rc7, beside megolm: the Matrix room's alias (#alias:server) as the room's node names it; empty for none or a value of another shape.
-        var matrixAlias: String?
-        /// Since 1.3.0-rc7, beside megolm: the Matrix room's JID at the gateway (#alias%server@gateway), which this device joins as a room for the channel's live traffic and whose chat (matrix_jid?join) is the channel's; empty when the item names none or one of another shape (the channel is then unsupported: `requires` names https://ns.another.im/mux-megolm/0 among the missing).
-        var matrixJid: String?
-        /// Since 1.3.0-rc7, beside megolm: the Matrix room's id (!id:server); empty for none.
-        var matrixRoom: String?
-        /// Since 1.3.0-rc7. A Megolm channel: its requirements name https://ns.another.im/mux-megolm/0 (the MUX component's mux-megolm-0.md), a Matrix room on the account's own gateway, end-to-end encrypted by the matrix module.
-        var megolm: Bool?
-        /// Whether it is an MLS text channel: its requirements name https://ns.another.im/mls/1.
-        var mls: Bool?
         /// Its name.
         var name: String?
         /// A feed channel's pubsub node; empty for others.
@@ -3253,16 +3019,6 @@ enum TackyTypes {
         var category: String?
         /// text, voice or feed.
         var kind: String
-        /// Since 1.3.0-rc7, beside megolm: the form's megolm#alias.
-        var matrixAlias: String?
-        /// Since 1.3.0-rc7, beside megolm: the form's megolm#jid, the Matrix room's JID at the gateway (see MuxChannel.matrix_jid).
-        var matrixJid: String?
-        /// Since 1.3.0-rc7, beside megolm: the form's megolm#room.
-        var matrixRoom: String?
-        /// Since 1.3.0-rc7. A Megolm channel (its requirements name https://ns.another.im/mux-megolm/0).
-        var megolm: Bool?
-        /// Whether it is an MLS text channel: its requirements name https://ns.another.im/mls/1.
-        var mls: Bool?
         /// Its place in the room's channel list.
         var position: Int?
         /// inherit, hats or explicit.
@@ -3385,18 +3141,6 @@ enum TackyTypes {
         var room: String
         /// Our subscription levels.
         var subscriptions: [TackyTypes.MuxSubscription]?
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
-    /// Since 1.3.0-rc7. A member of a MUX Megolm channel's Matrix room, as the channel's <members/> (https://ns.another.im/mux-megolm/0) lists them.
-    struct MuxMegolmMember: Equatable, Sendable {
-        /// A user of the MUX room's own domain (a MUX member, kept by the room's mirror); false for a Matrix guest, invited through megolm_invite and removed through megolm_remove.
-        var local: Bool?
-        /// join or invite.
-        var membership: String
-        /// The Matrix user id (@user:server).
-        var user: String
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
     }
@@ -3621,7 +3365,7 @@ enum TackyTypes {
 
     /// Since 1.3.0-rc1 (in 1.3.0-beta6 under the module's old name). A MUX voice channel's disco#info form https://ns.another.im/mux/voice/0#info. Other fields may arrive, as strings.
     struct MuxVoiceInfo: Equatable, Sendable {
-        /// The media's end-to-end encryption: `none` (the SFU operator hears everything; show it), `mls` (frame keys over the channel's MLS group, since 1.3.0-rc1), `pairwise` (frame keys sealed to each participant, since 1.3.0-rc7); another is refused at a join with code no-e2ee.
+        /// The media's end-to-end encryption: `none` (the SFU operator hears everything; show it), `pairwise` (frame keys sealed to each participant, since 1.3.0-rc7); another is refused at a join with code no-e2ee.
         var e2ee: String
         /// How many it takes, 0 when not said.
         var max: Int
@@ -3852,7 +3596,7 @@ enum TackyTypes {
         var offered: Bool
         /// The OMEMO version the last message went out under, `v2` or `legacy`; empty before one has.
         var profile: String
-        /// Why the room cannot use OMEMO, empty when it can: `unknown` (the room has not said what it is: never joined, or its disco#info unanswered), `not_members_only` (anyone may join, so the readers are not known), `anonymous` (the room does not give its occupants' real JIDs), `gateway` (a gateway serves it, its service's disco naming a gateway identity: the gateway could not read an encrypted message, so OMEMO is impossible there and cannot be switched on), `mix` (since 1.3.0: a XEP-0369 channel, where OMEMO is not offered). From the room's disco#info this connection, else from what it said last time, so a message written to a private room before the join is encrypted and waits for the join.
+        /// Why the room cannot use OMEMO, empty when it can: `unknown` (the room has not said what it is: never joined, or its disco#info unanswered), `not_members_only` (anyone may join, so the readers are not known), `anonymous` (the room does not give its occupants' real JIDs), `gateway` (a gateway serves it, its service's disco naming a gateway identity: the gateway could not read an encrypted message, so OMEMO is impossible there and cannot be switched on). From the room's disco#info this connection, else from what it said last time, so a message written to a private room before the join is encrypted and waits for the join.
         var reasons: [String]
         /// The members the last send left out, or who stopped it when it reached no other member (as <MembersUnreachable> told); empty once a message has gone out to every member.
         var unreachable: [TackyTypes.OmemoUnreachableMember]
@@ -4124,73 +3868,6 @@ enum TackyTypes {
         var raw: JSONValue = .null
     }
 
-    /// Since 1.3.0. A key backup (`ox backup`).
-    struct OxBackup: Equatable, Sendable {
-        /// The backup code, shown once.
-        var code: String
-        /// The key's fingerprint.
-        var fpr: String
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
-    /// Since 1.3.0. The account's OpenPGP key as a device sees it.
-    enum OxKeyState: String, CaseIterable, Equatable, Hashable, Sendable, TackyWireValue, Codable {
-        case none
-        case ready
-        case unpublished
-        case elsewhere
-
-        /// A word the schema does not list reads as `.none`, the first it lists.
-        init(wire: String) {
-            self = OxKeyState(rawValue: wire) ?? .none
-        }
-
-        var wire: String { rawValue }
-
-        init(fromWire value: JSONValue) {
-            self.init(wire: value.stringValue)
-        }
-
-        var wireValue: JSONValue { .string(wire) }
-
-        init(from decoder: Decoder) throws {
-            self.init(fromWire: try JSONValue(from: decoder))
-        }
-
-        func encode(to encoder: Encoder) throws {
-            try wireValue.encode(to: encoder)
-        }
-    }
-
-    /// Since 1.3.0. The account's OpenPGP key (`ox status`).
-    struct OxStatus: Equatable, Sendable {
-        /// A backup was made from this device.
-        var backup: Bool
-        /// OpenPGP is in this build.
-        var built: Bool
-        /// The fingerprint, "" for none.
-        var fpr: String
-        /// none: no key anywhere; ready: here and published; unpublished: here, PEP not yet in step; elsewhere: PEP lists a key this device has no secret for.
-        var state: TackyTypes.OxKeyState
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
-    /// One way to pay a XEP-0518 invoice (its <option/>). Since 1.2.0 (reserved at 0.9.9-alpha6). Other fields may arrive, as strings.
-    struct PaymentOption: Equatable, Sendable {
-        /// Its display name, '' when none.
-        var label: String
-        /// The proof type the service expects back, what pay's proof_type takes; '' when none.
-        var proof: String
-        /// A QR payload to show in place of the URI, '' when the URI is it.
-        var qr: String
-        /// The payment URI (the option's text), opened by the host.
-        var uri: String
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
     /// A row of ours whose file has not reached the server (message pending_uploads): the local file it is, or will be, uploaded from.
     struct PendingUpload: Equatable, Sendable {
         /// The chat's JID.
@@ -4200,20 +3877,6 @@ enum TackyTypes {
         /// `uploading` (the upload is in flight) or `failed` (waiting for retry_upload).
         var serverStatus: String
         /// The row's stamp, its key within the chat.
-        var timestamp: Int64
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
-    /// One pinned message of a chat (chats pin_message / pinned_messages): pinned for this account on every device of ours, synced through the private PEP node https://ns.another.im/pins/0 as a XEP-0477 item sealed to our own devices (in clear from a device without an OMEMO identity). Reserved at 0.9.9-alpha6; nothing returns it yet. Other fields may arrive, as strings.
-    struct PinnedMessage: Equatable, Sendable {
-        /// When it was pinned.
-        var at: Int64
-        /// The message's id as pinned: its server stanza-id, else its origin-id, else our send id.
-        var id: String
-        /// Since 1.2.0. The stored message's own id (Message.id) on this device, '' while the message is not stored here.
-        var messageId: String?
-        /// The stored message's timestamp on this device, 0 while the message is not stored here.
         var timestamp: Int64
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
@@ -4304,20 +3967,6 @@ enum TackyTypes {
         var priority: Int?
         /// The status our presence carries: the mood's text while it follows the mood, else the explicit one.
         var status: String?
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
-    /// A profile's style (https://ns.another.im/profile-style/0): an accent and a wallpaper, published for contacts or for our own devices. Other fields may arrive, as strings.
-    struct ProfileStyle: Equatable, Sendable {
-        /// The accent: #rgb or #rrggbb, or auto (from the wallpaper); absent for the reader's own.
-        var accent: String?
-        /// Our own style only: public (everyone reads it) or private (only our devices; deprecated since 1.3.0-rc7, a host withdraws it).
-        var access: String?
-        /// Since 1.3.0-rc7. What the profile is drawn over: `pattern`, `plain`, `image` (the wallpaper) or `none`; `image` whenever a wallpaper comes without a word (an older publisher's), absent when neither is said.
-        var background: String?
-        /// The wallpaper, when there is one: its bytes come from `wallpaper` by hash.
-        var wallpaper: TackyTypes.ProfileWallpaper?
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
     }
@@ -4468,18 +4117,6 @@ enum TackyTypes {
         var raw: JSONValue = .null
     }
 
-    /// A XEP-0518 payment receipt (payment <Receipt>). Since 1.2.0 (reserved at 0.9.9-alpha6).
-    struct Receipt: Equatable, Sendable {
-        /// The payment network's reference, '' when none.
-        var reference: String
-        /// The invoice's session.
-        var session: String
-        /// When it settled, 0 when none is named.
-        var settled: Int64
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
     /// Why a JID is reported (XEP-0377 Spam Reporting; reserved at 0.9.9-alpha6).
     enum ReportReason: String, CaseIterable, Equatable, Hashable, Sendable, TackyWireValue, Codable {
         case spam
@@ -4535,7 +4172,7 @@ enum TackyTypes {
     struct ScheduleSupport: Equatable, Sendable {
         /// The latest time the scheduler takes, microseconds since the epoch; 0 when not supported.
         var maxAt: Int64
-        /// "" when supported; else `secret`, `pm`, `not_subscribed`, `unsupported`, `offline`, or since 1.2.12 `matrix` (an encrypted Matrix chat: its Megolm events are made at the send), or since 1.3.0-rc5 `mls` (a room or MUX channel MLS seals: a scheduler would send the message unencrypted; mls-0 §5).
+        /// "" when supported; else `secret`, `pm`, `not_subscribed`, `unsupported`, `offline`, or since 1.2.12 `matrix` (an encrypted Matrix chat: its Megolm events are made at the send).
         var reason: String
         /// Whether `at` may be given for the chat.
         var supported: Bool
@@ -4697,6 +4334,54 @@ enum TackyTypes {
         var raw: JSONValue = .null
     }
 
+    /// Since 1.3.0-rc8. Who reads an audience's shared items (`shared audience`). Other fields may arrive, as strings.
+    struct SharedAudience: Equatable, Sendable {
+        /// `open`, `presence`, `roster` or `whitelist`.
+        var audience: String
+        /// For `roster`: the roster groups allowed.
+        var groups: [String]?
+        /// For `whitelist`: the JIDs allowed.
+        var members: [String]?
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// Since 1.3.0-rc8. Bytes a shared item names (module `shared`), kept in its audience's data node under their SHA-256. Other fields may arrive, as strings.
+    struct SharedBlob: Equatable, Sendable {
+        /// Their size.
+        var bytes: Int?
+        /// The bytes are held here (`shared blob` returns them).
+        var cached: Bool?
+        /// Lower-case hex SHA-256 of the bytes.
+        var hash: String
+        /// `image/png`, `image/jpeg`, `image/webp`, `image/gif` or `application/octet-stream`.
+        var type: String?
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// Since 1.3.0-rc8. One item a JID shares (module `shared`, docs/protocol/sync-0.md section 5): a host's value under a key, readable by the audience it was published to. Other fields may arrive, as strings.
+    struct SharedItem: Equatable, Sendable {
+        /// `open`, `presence`, `roster` or `whitelist`.
+        var audience: String?
+        /// The bytes it names.
+        var blobs: [TackyTypes.SharedBlob]?
+        /// False when the JID shares nothing under the key (or nothing is known yet).
+        var exists: Bool
+        /// Whose item it is: a contact, or our own account.
+        var jid: String
+        /// The key.
+        var key: String
+        /// When it was published, by its publisher's clock.
+        var ts: Int64?
+        /// The value's media type, `application/json` by default.
+        var type: String?
+        /// The value as its publisher wrote it.
+        var value: String?
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
     /// Since 1.2.3. One message pinned for everyone in a chat (chats pin_shared / shared_pins), not the account's own pins (PinnedMessage): set by a message to the chat carrying https://ns.another.im/pin/0 (docs/protocol/pin-0.md), which everyone in it with a client that reads it sees. In a 1:1 chat either party pins while their subscription is mutual, in a room a moderator, admin or owner. Other fields may arrive, as strings.
     struct SharedPin: Equatable, Sendable {
         /// When it was pinned (the marker's stamp).
@@ -4711,46 +4396,6 @@ enum TackyTypes {
         var own: Bool
         /// The stored message's timestamp on this device, 0 while the message is not stored here.
         var timestamp: Int64
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
-    /// One Signal device of a peer (signal devices). Reserved at 1.2.0; nothing returns it yet. Other fields may arrive, as strings.
-    struct SignalDevice: Equatable, Sendable {
-        /// Its Signal device id (1 the primary).
-        var deviceId: Int
-        /// Its registration id, 0 while unknown.
-        var registrationId: Int?
-        /// True when this device has a session with it.
-        var session: Bool
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
-    /// A peer's safety number (signal fingerprint). Reserved at 1.2.0; nothing returns it yet. Other fields may arrive, as strings.
-    struct SignalSafetyNumber: Equatable, Sendable {
-        /// The peer's identity key, 33 bytes in hex (05 first).
-        var identity: String
-        /// 60 digits, shown as twelve groups of five; the same on both ends.
-        var safetyNumber: String
-        /// The user compared it (signal verify).
-        var verified: Bool
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
-    /// A Signal link's state (signal status). Reserved at 1.2.0; nothing returns it yet. Other fields may arrive, as strings.
-    struct SignalStatus: Equatable, Sendable {
-        /// The account's Signal service id (ACI, a UUID), '' when not linked.
-        var aci: String?
-        /// This device's Signal device id (2 and up for a linked device), 0 when not linked.
-        var deviceId: Int?
-        /// The gateway's JID, '' when none.
-        var gateway: String?
-        /// True once the phone provisioned this device and the gateway registered it.
-        var linked: Bool
-        /// `unlinked`, `linking`, `linked` or `lost`, as signal <State> says.
-        var state: String
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
     }
@@ -4973,28 +4618,6 @@ enum TackyTypes {
         }
     }
 
-    /// A XEP-0501 story: an Atom entry (XEP-0472) on a stories PEP node, with one media enclosure. Returned by stories list and carried by <Published> since 1.2.0. Other fields may arrive, as strings.
-    struct Story: Equatable, Sendable {
-        /// The caption, empty when none.
-        var caption: String?
-        /// When it expires: for the account's own, when publish's -expires said; else its publication plus the publisher's node's pubsub#item_expire as the node's disco#info meta-data says (since 1.3.0, asked once a session per person, at most a week), a day when it says none.
-        var expires: Int64
-        /// The pubsub item id, what delete and mark_viewed take.
-        var id: String
-        /// Whose story it is (the bare JID of the node's owner).
-        var jid: String
-        /// The media's type.
-        var mime: String
-        /// When it was published.
-        var published: Int64
-        /// The media's URL (the enclosure's href).
-        var url: String
-        /// Whether it was marked viewed (mark_viewed): since 1.3.0 on any device of the account whose viewed list reached this one (no event tells that; list answers it), before on this device.
-        var viewed: Bool
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
     /// A block of styled text (XEP-0393). Other fields may arrive, as strings.
     struct StyledBlock: Equatable, Sendable {
         var blocks: [TackyTypes.StyledBlock]?
@@ -5017,16 +4640,54 @@ enum TackyTypes {
         var raw: JSONValue = .null
     }
 
-    /// One tag of the chat list (`tags list`): a named set of display filters a host narrows its list of conversations by, like folders. The three built-in ones (`all`, `unread`, `groupchats`) are fixed and never editable; custom ones are the user's, kept for the installation and synced to the account's other devices through every account's private PEP node https://ns.another.im/tags/0, sealed and signed as drafts are (pte_seal). Other fields may arrive, as strings.
-    struct Tag: Equatable, Sendable {
-        /// A fixed tag: `tags set` and `tags remove` refuse it.
-        var builtin: Bool
-        /// What a chat must satisfy to be shown under the tag; every key present must hold, an empty filter matches everything.
-        var filter: TackyTypes.TagFilter
-        /// Stable: a built-in's fixed word, or the token `tags set` made for a custom one.
-        var id: String
-        /// What the host draws on the tab; a built-in's is English and the host translates it by id.
-        var name: String
+    /// Since 1.3.0-rc8. One entry of the account's sync store (module `sync`, docs/protocol/sync-0.md): a host's value, sealed to the account's own devices, merged per key by the newest (ts, dev). Other fields may arrive, as strings.
+    struct SyncEntry: Equatable, Sendable {
+        /// The key was deleted (a tombstone, kept 90 days so the delete reaches every device).
+        var deleted: Bool?
+        /// The OMEMO device id of the device that wrote it; 0 for an absent key or one written before this device had an identity.
+        var dev: Int?
+        /// False when the key was never written or is deleted.
+        var exists: Bool
+        /// The key.
+        var key: String
+        /// The entry's namespace.
+        var ns: String
+        /// When it was written, on the store's hybrid clock (microseconds); 0 for an absent key.
+        var ts: Int64?
+        /// The value as the host wrote it; empty for a deleted or absent key.
+        var value: String?
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// Since 1.3.0-rc8. A page of `sync list`, in key order. Other fields may arrive, as strings.
+    struct SyncPage: Equatable, Sendable {
+        /// The page's entries.
+        var entries: [TackyTypes.SyncEntry]
+        /// The last key of this page, for the next `-after`; empty for an empty page.
+        var last: String?
+        /// More entries follow: ask again with `-after` the last key.
+        var more: Bool
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// Since 1.3.0-rc8. The state of an account's sync store (`sync status`). Other fields may arrive, as strings.
+    struct SyncStatus: Equatable, Sendable {
+        /// Bytes of keys and values held.
+        var bytes: Int
+        /// Entries held, tombstones included.
+        var entries: Int
+        /// The account's limit of bytes (1 MiB).
+        var maxBytes: Int?
+        /// The account's limit of entries (4096).
+        var maxEntries: Int?
+        /// This device's one-time move of the older data is complete (docs/protocol/sync-0.md section 7): its own copies (drafts, pins, chat styles, the tags list) are in the store, and the account's old nodes were moved (by any device; nodes still left to delete do not count) or the store never reaches the server (`state` `local`: no OMEMO identity, no private PEP). False while offline before the account's move or during it: a host holds its writes to the moved keys until it is true (`<Migrated>` tells when). Always true for an anonymous session. Since 1.3.0-rc8.
+        var migrated: Bool?
+        /// Buckets changed here and not yet on the server.
+        var pending: Int?
+        /// `local`: no OMEMO identity or no private PEP, entries stay on this device; `offline`: not connected; `reading`: the first read of this session is under way; `ready`: in step with the server.
+        var state: String
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
     }
@@ -5043,7 +4704,7 @@ enum TackyTypes {
         var raw: JSONValue = .null
     }
 
-    /// The display filters a tag is made of, each optional (since 1.3.0-rc1 also the keys a host that draws tags as workspaces keeps: `symbol`, `color`, `notify`, `auto`, and the rules `skip_accounts` (checked first), `types`, `skip_types`, `domains`, `skip_domains` (after `chats`; `types` and `domains` are selectors); since 1.3.0-rc4 `room_categories`, channels of a MUX room shown by their heading as `chats` are). `exclude` (on the accounts `exclude_accounts` gives a chat, when it names it), `accounts`, `unread` and `muted` hold for every chat (a chosen one too); a chat in `chats` is then shown (only on the accounts `chat_accounts` gives it, when it names the chat); any other is shown when the selectors `groups`, `jid`, `kind`, `bot` and `channel` all hold (AND), and, with no selector, only when `chats` is empty (a tag of chosen chats alone is those chats; an empty filter matches everything). A host applies them to its chat rows (ChatEntry) as `tags match` does; a key this version does not know is kept as it came from another device and ignored here, so a newer client's filters survive a round trip. Other fields may arrive, as strings.
+    /// Since 1.3.0-rc8 the JSON shape of a workspace's `filter` in the sync store's well-known `shared` key `workspaces` (docs/protocol/sync-0.md section 7.2), as the one-time move writes it from the tags lists of 1.3 betas; the hosts keep and match it, libtacky reads none of it. Before 1.3.0: The display filters a tag is made of, each optional (since 1.3.0-rc1 also the keys a host that draws tags as workspaces keeps: `symbol`, `color`, `notify`, `auto`, and the rules `skip_accounts` (checked first), `types`, `skip_types`, `domains`, `skip_domains` (after `chats`; `types` and `domains` are selectors); since 1.3.0-rc4 `room_categories`, channels of a MUX room shown by their heading as `chats` are). `exclude` (on the accounts `exclude_accounts` gives a chat, when it names it), `accounts`, `unread` and `muted` hold for every chat (a chosen one too); a chat in `chats` is then shown (only on the accounts `chat_accounts` gives it, when it names the chat); any other is shown when the selectors `groups`, `jid`, `kind`, `bot` and `channel` all hold (AND), and, with no selector, only when `chats` is empty (a tag of chosen chats alone is those chats; an empty filter matches everything). A host applies them to its chat rows (ChatEntry) as `tags match` does; a key this version does not know is kept as it came from another device and ignored here, so a newer client's filters survive a round trip. Other fields may arrive, as strings.
     struct TagFilter: Equatable, Sendable {
         /// A workspace's accent while it is in front, `#rrggbb` (lower-case): the host's accent then, its bubbles' too. Since 1.3.0-rc5; an older version keeps the key and ignores it.
         var accent: String?
@@ -5095,7 +4756,7 @@ enum TackyTypes {
         var symbol: String?
         /// A workspace's light or dark while it is in front: `auto` (the system's), `light` or `dark`; absent, the app's. Since 1.3.0-rc5; an older version keeps the key and ignores it.
         var theme: String?
-        /// A selector: only these kinds of chat, any of them: `people`, `bots`, `groups`, `channels` (rooms and MIX channels by the row's `channel`), `rooms` (a MUX room's channels: the row's `mux_room`), `secret` (OTR and MTProto secret chats). Synced as one `<types/>` element, the words between spaces. Since 1.3.0-rc1; an older version keeps the key and ignores it.
+        /// A selector: only these kinds of chat, any of them: `people`, `bots`, `groups`, `channels` (rooms by the row's `channel`), `rooms` (a MUX room's channels: the row's `mux_room`), `secret` (OTR and MTProto secret chats). Synced as one `<types/>` element, the words between spaces. Since 1.3.0-rc1; an older version keeps the key and ignores it.
         var types: [String]?
         /// Only chats with unread messages or marked unread (`ChatEntry.marked_unread`, since 1.2.14) (true), or only chats with neither (false); absent for both.
         var unread: Bool?
@@ -5176,7 +4837,7 @@ enum TackyTypes {
 
     /// An HTTP upload slot and whether to encrypt into it. Other fields may arrive, as strings.
     struct UploadSlot: Equatable, Sendable {
-        /// Since 1.3.0-rc6. The type the slot was asked for, the Content-Type the PUT states: application/octet-stream for a file encrypted (`encrypt` 1) for a chat OMEMO 2 alone or MLS seals, whose slot names a random name with no extension too, so the server learns neither its name nor its type, the real ones going only inside the envelope (`send_file`'s `name` and `mime`); the file's own type otherwise (an OMEMO chat a device reads under 0.3 gets a random name with the file's extension).
+        /// Since 1.3.0-rc6. The type the slot was asked for, the Content-Type the PUT states: application/octet-stream for a file encrypted (`encrypt` 1) for a chat of OMEMO 2 alone, whose slot names a random name with no extension too, so the server learns neither its name nor its type, the real ones going only inside the envelope (`send_file`'s `name` and `mime`); the file's own type otherwise (an OMEMO chat a device reads under 0.3 gets a random name with the file's extension).
         var contentType: String?
         var encrypt: Bool
         var getUrl: String
@@ -5766,7 +5427,12 @@ enum TackyTypes {
 
         /// The account the event is about.
         var acc: String
+        /// `in` or `out`.
+        var direction: String?
         var durationMs: Int?
+        /// How the call ended: `ended` (connected, then hung up), `missed` (incoming, nobody here answered), `unanswered` (outgoing, the peer never answered), `declined` (turned down: by us, another device of ours, or the peer), `busy` (since 1.3.0-rc8, outgoing: the peer was in another call, its <reject/> or session-terminate named <busy/>; `declined` with reason `busy` before), `failed`, `other_device` (another device of ours took or ended it).
+        var outcome: String?
+        var sid: String?
         var video: Bool?
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
@@ -5778,8 +5444,13 @@ enum TackyTypes {
 
         /// The account the event is about.
         var acc: String
+        /// `in` or `out`.
+        var direction: String?
         var durationMs: Int?
+        /// `failed`.
+        var outcome: String?
         var reason: String?
+        var sid: String?
         var video: Bool?
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
@@ -6261,89 +5932,6 @@ enum TackyTypes {
         var raw: JSONValue = .null
     }
 
-    /// `chatmail NoKey`: A message went in the clear to a contact who prefers encryption and whose key is not known yet.
-    struct ChatmailNoKeyEvent: Equatable, Sendable {
-        static let event = TackyEventName(module: "chatmail", name: "NoKey")
-
-        /// The account the event is about.
-        var acc: String
-        /// The contact.
-        var jid: String
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
-    /// `chatmail SecureJoin`: A SecureJoin step happened (one line each for the host): request, auth-required, request-with-auth, done, failed.
-    struct ChatmailSecureJoinEvent: Equatable, Sendable {
-        static let event = TackyEventName(module: "chatmail", name: "SecureJoin")
-
-        /// The account the event is about.
-        var acc: String
-        /// The group id, "" for a contact.
-        var group: String
-        /// The contact.
-        var jid: String
-        /// inviter or joiner.
-        var role: String
-        /// The step.
-        var step: String
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
-    /// `chatmail Verified`: A contact's key is verified (SecureJoin).
-    struct ChatmailVerifiedEvent: Equatable, Sendable {
-        static let event = TackyEventName(module: "chatmail", name: "Verified")
-
-        /// The account the event is about.
-        var acc: String
-        /// The verified fingerprint.
-        var fpr: String
-        /// The contact.
-        var jid: String
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
-    /// `chats ChatStyles`: The chat styles changed from elsewhere: a newer list from another of our devices was applied, the publish flag moved by another device's newer flag (since 1.3.0-rc7), or a picture a style names was fetched (its `image` now has `path`). Every style, as `chats styles` answers; each changed chat's row is said again too.
-    struct ChatsChatStylesEvent: Equatable, Sendable {
-        static let event = TackyEventName(module: "chats", name: "ChatStyles")
-
-        /// The account the event is about.
-        var acc: String
-        /// Every style, the account's default (`jid` empty) first.
-        var styles: [TackyTypes.ChatStyle]?
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
-    /// `chats Draft`: A chat's draft arrived from another of our devices, sealed to this one and signed by that one.
-    struct ChatsDraftEvent: Equatable, Sendable {
-        static let event = TackyEventName(module: "chats", name: "Draft")
-
-        /// The account the event is about.
-        var acc: String
-        var jid: String?
-        var text: String?
-        var ts: String?
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
-    /// `chats PinnedMessages`: The chat's pinned messages changed, here or on another of our devices, or a message a pin names was stored here after the pin (live, a catch-up, a history page, the archive asked for it by id since 1.3.0): its pin's timestamp is no longer 0.
-    struct ChatsPinnedMessagesEvent: Equatable, Sendable {
-        static let event = TackyEventName(module: "chats", name: "PinnedMessages")
-
-        /// The account the event is about.
-        var acc: String
-        /// The chat's bare JID.
-        var jid: String?
-        /// Every pin of the chat, in the order pinned.
-        var pins: [TackyTypes.PinnedMessage]?
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
     /// `chats SharedPins`: The chat's shared pins changed: our pin_shared or unpin_shared, or a marker from someone allowed to set it, live or from history (the newest marker per message decides; one from someone not allowed is dropped).
     struct ChatsSharedPinsEvent: Equatable, Sendable {
         static let event = TackyEventName(module: "chats", name: "SharedPins")
@@ -6461,18 +6049,6 @@ enum TackyTypes {
         var retryIn: Int?
         /// The new state.
         var state: TackyTypes.ConnState
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
-    /// `cover Update`: A JID's cover changed: its image is stored under hash, or hash is empty when the cover was removed.
-    struct CoverUpdateEvent: Equatable, Sendable {
-        static let event = TackyEventName(module: "cover", name: "Update")
-
-        /// The account the event is about.
-        var acc: String
-        var hash: String?
-        var jid: String?
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
     }
@@ -6903,7 +6479,7 @@ enum TackyTypes {
         var count: Int
         /// Since 1.3.0, a MatrixRTC call in a room that we started: the members who declined our ring (MSC4310), their JIDs at the gateway; the call goes on. Absent for a Muji call.
         var declined: [String]?
-        /// Since 1.3.0-beta6, a MUX voice channel's call: its media's end-to-end encryption, `none` (show that the SFU operator hears everything), `mls` (frame keys over the channel's MLS group, since 1.3.0-rc1) or `pairwise` (frame keys sealed to each participant, since 1.3.0-rc7); `keys` says how far they came.
+        /// Since 1.3.0-beta6, a MUX voice channel's call: its media's end-to-end encryption, `none` (show that the SFU operator hears everything) or `pairwise` (frame keys sealed to each participant, since 1.3.0-rc7); `keys` says how far they came.
         var e2ee: String?
         /// Since 1.3.0, a MatrixRTC call's: the server the call runs on, once chosen.
         var focus: TackyTypes.GroupcallFocus?
@@ -6911,7 +6487,7 @@ enum TackyTypes {
         var hosted: Bool
         /// The call's room: the id every groupcall method and event uses.
         var jid: String
-        /// Since 1.3.0-rc7, a MUX voice channel's encrypted call (`e2ee` mls or pairwise) once we are in it: whose frame keys came and, pairwise, the call's code. Absent otherwise.
+        /// Since 1.3.0-rc7, a MUX voice channel's encrypted call (`e2ee` pairwise) once we are in it: whose frame keys came and, pairwise, the call's code. Absent otherwise.
         var keys: TackyTypes.GroupcallKeys?
         /// Since 1.3.0. `matrixrtc` for a Matrix chat's call (MatrixRTC), `muxvoice` for a MUX voice channel's (muxvoice); absent for a Muji call.
         var kind: String?
@@ -6987,13 +6563,13 @@ enum TackyTypes {
 
         /// The account the event is about.
         var acc: String
-        /// Since 1.3.0, a MatrixRTC call's warning in one word: `no-focus` (nobody is in the call and the gateway names no server to hold one), `no-e2ee` (this device's media cannot encrypt the call's frames), `focus-untrusted` (the call's server is not one this device dials: not https or wss, credentials in its URL, or a private address while matrix_rtc_private_focus is not 1), `call-crossed` (a legacy Matrix call and a MatrixRTC call met in one DM: the second was turned away, or our unanswered legacy call gave way to the peer's MatrixRTC call, which is joined). Since 1.3.0-beta6, a MUX voice channel's (kind muxvoice): `not-member`, `banned`, `channel-full`, `sfu-down` (the service has no media server or it did not answer), `resource-constraint` (too many joins), `no-e2ee` (the channel encrypts in a way this device cannot yet), `focus-untrusted` (the SFU named is no address this device dials), else the stanza error's condition. Since 1.3.0-rc7: `e2ee-downgrade` (kind muxvoice; the channel now says a weaker voice#e2ee than the strongest it was seen with, kept per channel in the account's store: mls > pairwise > none; nothing was sent to it, `pinned` names the mode it had; join it anyway only on the user's explicit choice, with join's `allow_downgrade`), `e2ee-track` (kind matrixrtc or muxvoice; a track added in a call under way, the camera, a shared screen or its sound, could not be encrypted: that track alone was never sent, `track` names it, and the call goes on encrypted). Since 1.3.0-rc7: `e2ee-refused` (kind muxvoice; the service refused our join of the voice channel's MLS group, e.g. for its rate: `reason` is the service's own words, the error's text, else the condition; nothing was joined).
+        /// Since 1.3.0, a MatrixRTC call's warning in one word: `no-focus` (nobody is in the call and the gateway names no server to hold one), `no-e2ee` (this device's media cannot encrypt the call's frames), `focus-untrusted` (the call's server is not one this device dials: not https or wss, credentials in its URL, or a private address while matrix_rtc_private_focus is not 1), `call-crossed` (a legacy Matrix call and a MatrixRTC call met in one DM: the second was turned away, or our unanswered legacy call gave way to the peer's MatrixRTC call, which is joined). Since 1.3.0-beta6, a MUX voice channel's (kind muxvoice): `not-member`, `banned`, `channel-full`, `sfu-down` (the service has no media server or it did not answer), `resource-constraint` (too many joins), `no-e2ee` (the channel encrypts in a way this device cannot yet), `focus-untrusted` (the SFU named is no address this device dials), else the stanza error's condition. Since 1.3.0-rc7: `e2ee-downgrade` (kind muxvoice; the channel now says a weaker voice#e2ee than the strongest it was seen with, kept per channel in the account's store: pairwise > none (a 1.3 beta's `mls` pin reads as pairwise); nothing was sent to it, `pinned` names the mode it had; join it anyway only on the user's explicit choice, with join's `allow_downgrade`), `e2ee-track` (kind matrixrtc or muxvoice; a track added in a call under way, the camera, a shared screen or its sound, could not be encrypted: that track alone was never sent, `track` names it, and the call goes on encrypted).
         var code: String?
         /// The call's room.
         var jid: String
         /// Since 1.3.0. `matrixrtc` for a Matrix chat's call (MatrixRTC), `muxvoice` for a MUX voice channel's (muxvoice); absent for a Muji call.
         var kind: String?
-        /// Since 1.3.0-rc7, with code `e2ee-downgrade`: the channel's pinned frame encryption, `mls` or `pairwise`.
+        /// Since 1.3.0-rc7, with code `e2ee-downgrade`: the channel's pinned frame encryption, `pairwise`.
         var pinned: String?
         /// In words for the user: a participant whose JID the room hides (no session can be made with them), a camera that did not open, since 1.2.1 an answer to the call's chat withheld because nothing there can read it encrypted (`the contact's client cannot receive an encrypted call invite, ...`), ...
         var reason: String
@@ -7839,138 +7415,6 @@ enum TackyTypes {
         var raw: JSONValue = .null
     }
 
-    /// `mix Changed`: The account's channels changed (joined, left, one's information or our nick in it, the roster's marks); mix list has the new state.
-    struct MixChangedEvent: Equatable, Sendable {
-        static let event = TackyEventName(module: "mix", name: "Changed")
-
-        /// The account the event is about.
-        var acc: String
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
-    /// `mix Invited`: A contact sent the account an invitation to a channel (XEP-0407 <invitation/>).
-    struct MixInvitedEvent: Equatable, Sendable {
-        static let event = TackyEventName(module: "mix", name: "Invited")
-
-        /// The account the event is about.
-        var acc: String
-        /// The channel's bare JID.
-        var channel: String
-        /// Who invited us, as the invitation names them.
-        var inviter: String
-        /// The message's body, '' when none.
-        var text: String?
-        /// The invitation's token, which a join presents.
-        var token: String
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
-    /// `mix ParticipantsChanged`: A channel's participants node changed; mix participants has the new list.
-    struct MixParticipantsChangedEvent: Equatable, Sendable {
-        static let event = TackyEventName(module: "mix", name: "ParticipantsChanged")
-
-        /// The account the event is about.
-        var acc: String
-        /// The channel's bare JID.
-        var channel: String
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
-    /// `mix PresenceChanged`: A participant's presence in a channel changed (XEP-0403).
-    struct MixPresenceChangedEvent: Equatable, Sendable {
-        static let event = TackyEventName(module: "mix", name: "PresenceChanged")
-
-        /// The account the event is about.
-        var acc: String
-        /// Whether that client is online.
-        var available: Bool
-        /// The channel's bare JID.
-        var channel: String
-        /// The participant's real full JID, '' in a channel that hides it.
-        var jid: String?
-        /// The participant's nick, '' when none.
-        var nick: String?
-        /// The participant's stable id.
-        var participant: String
-        /// The client's resource behind the participant's proxy JID.
-        var resource: String?
-        /// Its <show/>, '' for plain available.
-        var show: String?
-        /// Its <status/> text, '' when none.
-        var status: String?
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
-    /// `mls ChannelStatus`: A MUX channel's MLS state changed: joining, joined, a device added or removed, an unvouched device seen, left, removed, failed, turned off. The fields are MlsChannelStatus's.
-    struct MlsChannelStatusEvent: Equatable, Sendable {
-        static let event = TackyEventName(module: "mls", name: "ChannelStatus")
-
-        /// The account the event is about.
-        var acc: String
-        /// The epoch authenticator (RFC 9420 §8.7), hex: two members comparing it (with `epoch`) out of band see a fork the service could make; "" when not in the group.
-        var authenticator: String?
-        /// The devices in the group, this one included.
-        var devices: Int?
-        /// The group's epoch; 0 until joined.
-        var epoch: Int?
-        /// Why it failed or is compromised, in words; "" otherwise.
-        var error: String?
-        /// The channel's history rule; `since-join` for an MLS channel.
-        var history: String?
-        /// Whether members' verified devices may hand each other the channel's history.
-        var historyFromMembers: Bool?
-        /// The channel.
-        var jid: String
-        /// When this device last joined the group (history since-join: what came before it opens only from members' devices, history_from_members); 0 when never.
-        var joinedAt: Int64?
-        /// The epoch this device joined at (history since-join: nothing before it opens here); -1 when not in the group.
-        var joinedEpoch: Int?
-        /// A `locked` channel's cause: `off` (encryption turned off by the owner) or `regroup` (its group replaced); "" otherwise.
-        var lock: String?
-        /// The channel's cap on devices (mls#max-devices).
-        var maxDevices: Int?
-        /// The distinct JIDs among the vouched devices.
-        var people: Int?
-        /// `off` (not an MLS channel, or not known as one yet), `none` (MLS, this device not in its group), `joining`, `verifying` (in the group, a device's OMEMO key still being fetched or its JID being looked up in the channel's participant list: sends wait), `ready`, `untrusted` (since 1.3.0-rc1's A7 fixes: every device checks, but this device's own trust policy declines one, e.g. a contact's unverified new device under blind trust: our sends wait, its rows are marked untrusted_sender, nobody is asked to remove it; trusting or removing it ends this), `compromised` (nothing is sent: a device whose credential does not verify, that is gone from its JID's device list or whose JID is not in the participant list is in the group, and the service is asked to remove it; or the group names another external sender; or the service took a commit mls/1 forbids, `error` says which, which stays until channel_leave and channel_join), `locked` (a channel this device was in had its encryption turned off by the owner or its group replaced: the group kept, nothing sent, `lock` says which, until channel_unlock), `left` (channel_leave), `removed` (the group put this device out; it stays out until channel_join), `failed` (`error` says why).
-        var state: String
-        /// Devices whose credential checks but which this device's own trust policy declines (state `untrusted`).
-        var untrusted: Int?
-        /// Devices whose credential does not check (or whose key is still fetched).
-        var unvouched: Int?
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
-    /// `mls Status`: A room's MLS state changed: turned on or off, the group made or joined, a member added or removed, a stranger seen. The fields are MlsStatus's.
-    struct MlsStatusEvent: Equatable, Sendable {
-        static let event = TackyEventName(module: "mls", name: "Status")
-
-        /// The account the event is about.
-        var acc: String
-        /// The group's epoch; it grows with every change of membership.
-        var epoch: Int?
-        /// The group reached its cap of 128 devices.
-        var full: Bool?
-        /// The room.
-        var jid: String
-        /// The devices in the group, this one included; 0 until it is ready.
-        var members: Int?
-        /// Whether this device seals what it sends to the room.
-        var on: Bool?
-        /// The distinct JIDs among the group's devices.
-        var people: Int?
-        /// Whether this device is in the room's group.
-        var ready: Bool?
-        /// Devices in the group whose JID has no affiliation in the room.
-        var strangers: Int?
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
     /// `mood Changed`: A JID's mood changed: a contact's, ours from this device or from another of our devices, or one reached its expiry (mood ""). Said once per change (our publish and the server's echo of it are one).
     struct MoodChangedEvent: Equatable, Sendable {
         static let event = TackyEventName(module: "mood", name: "Changed")
@@ -8017,11 +7461,13 @@ enum TackyTypes {
         var acc: String
         /// The secret chat's JID.
         var chat: String
+        /// Since 1.3.0-rc8. The chat's contact (the gateway's user), for a chat this device has no row of (an offer, a chat another device owns).
+        var peer: String?
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
     }
 
-    /// `mtproto Request`: The contact's Telegram app asked for a secret chat: a row of kind `mtproto`, state `offered`, is in the chat list until `mtproto accept` or `decline`. Offers are bounded: three per contact and 32 in all, the oldest dropped here. Since 1.2.0 also a contact's device asking for a direct chat (`-direct` 1, `-device` its full JID).
+    /// `mtproto Request`: The contact's Telegram app asked for a secret chat: a row of kind `mtproto`, state `offered`, is in the chat list until `mtproto accept` or `decline`. Offers are bounded: three per contact and 32 in all, the oldest dropped here.
     struct MtprotoRequestEvent: Equatable, Sendable {
         static let event = TackyEventName(module: "mtproto", name: "Request")
 
@@ -8031,10 +7477,6 @@ enum TackyTypes {
         var chat: String
         /// When the peer asked, Telegram's clock.
         var date: Int64
-        /// Since 1.2.0. The asking device's full JID for a direct chat; empty for a gateway's offer.
-        var device: String
-        /// Since 1.2.0. A direct chat's request from a contact's device.
-        var direct: Bool
         /// The contact's name as the chat list gives it, empty when none.
         var name: String
         /// The contact's bare JID.
@@ -8065,8 +7507,6 @@ enum TackyTypes {
         var acc: String
         /// The secret chat's JID.
         var chat: String
-        /// Since 1.2.0. A direct chat between two XMPP devices.
-        var direct: Bool
         /// The key's five emoji; empty before the key.
         var emoji: [String]
         /// The original key's 36-byte hash; empty before the key.
@@ -8075,7 +7515,7 @@ enum TackyTypes {
         var layer: Int
         /// The resource of the device that owns the chat.
         var owner: String
-        /// On `ended`: `peer` (the peer's app discarded it), `owner` (we did), `gateway` (the gateway no longer has it), `queue` (the gateway's limit for a device away too long), `key` (the key exchange failed), `lost` (a direct chat's peer device no longer has it, since 1.2.0), or an abort's `seq`, `gap`, `resend`, `dh`, `fingerprint`; empty otherwise.
+        /// On `ended`: `peer` (the peer's app discarded it), `owner` (we did), `gateway` (the gateway no longer has it), `queue` (the gateway's limit for a device away too long), `key` (the key exchange failed), `parked` (a direct chat between two XMPP devices of 1.2.0 to 1.3.0-rc7, the mode parked to 1.4; since 1.3.0-rc8), or an abort's `seq`, `gap`, `resend`, `dh`, `fingerprint`; empty otherwise.
         var reason: String
         /// Where the chat stands.
         var state: TackyTypes.MtprotoChatState
@@ -8197,7 +7637,7 @@ enum TackyTypes {
         var raw: JSONValue = .null
     }
 
-    /// `muc Invite`: An invitation to a room: mediated (XEP-0045, relayed by a room we know or one the stranger rule admits) or direct (XEP-0249, from a contact). Since 1.0.0-beta2 the invite is also stored as a message (content type `invite`): in the inviter's chat for a direct one, in `room?join` for a relayed one, where it counts as a mention. Answer the stored message with `muc accept_invite` / `muc decline_invite`; this event stays for hosts that act on it directly (`muc join` / `muc decline`).
+    /// `muc Invite`: An invitation to a room: mediated (XEP-0045, relayed by a room we know or one the stranger rule admits) or direct (XEP-0249). One from a stranger (no subscription either way, as a 1:1 message is judged) follows the installation setting `messages_from_strangers`, as that stranger's message would: on, it comes as any invitation (a mediated one from a room we do not know with `request` 0); off or unset, it is dropped, not stored, and told as message `<Blocked>` -reason stranger. A contact's, and one relayed by a room we know, come whatever the setting. Since 1.0.0-beta2 the invite is also stored as a message (content type `invite`): in the inviter's chat for a direct one, in `room?join` for a relayed one, where it counts as a mention. Answer the stored message with `muc accept_invite` / `muc decline_invite`; this event stays for hosts that act on it directly (`muc join` / `muc decline`).
     struct MucInviteEvent: Equatable, Sendable {
         static let event = TackyEventName(module: "muc", name: "Invite")
 
@@ -8976,78 +8416,6 @@ enum TackyTypes {
         var raw: JSONValue = .null
     }
 
-    /// `ox State`: The account's key changed here: made, published, restored, taken from a verified device, or PEP seen to list another device's key.
-    struct OxStateEvent: Equatable, Sendable {
-        static let event = TackyEventName(module: "ox", name: "State")
-
-        /// The account the event is about.
-        var acc: String
-        /// The fingerprint (40 hex digits), "" for none.
-        var fpr: String
-        /// As `status` says.
-        var state: TackyTypes.OxKeyState
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
-    /// `payment InvoiceRequired`: A service refused one of the account's stanzas with <payment-required/> and an invoice (or refused a paid retry again, with the reason); it is held under the session for `pay` or `dismiss`. Show its options: each URI as a link or a QR code (its qr when it has one) and as text.
-    struct PaymentInvoiceRequiredEvent: Equatable, Sendable {
-        static let event = TackyEventName(module: "payment", name: "InvoiceRequired")
-
-        /// The account the event is about.
-        var acc: String
-        /// Since 1.3.0, for kind captcha: the XEP-0158 challenge's id (captcha <Challenge> -id) whose form offers this payment in its urn:xmpp:payment:0 field; '' otherwise.
-        var challenge: String?
-        /// When the invoice lapses, 0 when it names no expiry.
-        var expires: Int64?
-        /// The refused stanza's kind: message, presence or iq; since 1.3.0 captcha for a CAPTCHA form offering a payment instead of an answer (XEP-0518 section 7), whose other fields stay the host's to answer (captcha answer).
-        var kind: String
-        /// The ways to pay, in the invoice's order.
-        var options: [TackyTypes.PaymentOption]
-        /// What the payment is for, as the service words it; '' when none.
-        var purpose: String?
-        /// The <payment-required/> reason: payment-required, invalid-session, payment-expired, verification-failed or payment-insufficient.
-        var reason: String?
-        /// Seconds the service asks us to wait before retrying, 0 when it names none.
-        var retryAfter: Int?
-        /// The invoice's session, as the service named it.
-        var session: String
-        /// The JID the refused stanza went to.
-        var target: String
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
-    /// `payment PaymentPending`: A paid stanza was answered payment-pending (an error of type wait): the payment is still settling, and the stanza goes again by itself after retry_after seconds (5 at least).
-    struct PaymentPaymentPendingEvent: Equatable, Sendable {
-        static let event = TackyEventName(module: "payment", name: "PaymentPending")
-
-        /// The account the event is about.
-        var acc: String
-        /// Seconds until the retry, 0 when the service names none.
-        var retryAfter: Int?
-        /// The invoice's session, as the service named it.
-        var session: String
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
-    /// `payment Receipt`: The service that issued a paid invoice sent its <receipt/>: the payment settled and the invoice is no longer held. Since 1.3.0 also a paid IQ retry or CAPTCHA answer the service took (a result) with no caller waiting for it: reference '' and settled 0.
-    struct PaymentReceiptEvent: Equatable, Sendable {
-        static let event = TackyEventName(module: "payment", name: "Receipt")
-
-        /// The account the event is about.
-        var acc: String
-        /// The payment network's reference for it, '' when none.
-        var reference: String?
-        /// The invoice's session, as the service named it.
-        var session: String
-        /// When it settled, 0 when the receipt names no time.
-        var settled: Int64?
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
     /// `polls Updated`: A poll changed (since 1.2.0 the Fluux protocol): a reaction that changes its tally, its close, the creator's answer, or a <poll-closed/> message's check.
     struct PollsUpdatedEvent: Equatable, Sendable {
         static let event = TackyEventName(module: "polls", name: "Updated")
@@ -9096,35 +8464,6 @@ enum TackyTypes {
         var show: String?
         /// The status our presence carries (the mood's text while it follows the mood).
         var status: String?
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
-    /// `profilestyle Failed`: Since 1.3.0-rc7: a `publish` or `withdraw` of ours was refused by the server, or cut off (no answer, the stream gone); its -onerror hears the same words. Nothing is sent again by libtacky: what is on the server is what the last answered call left, and `refresh` with our own JID reads it back (`get` for our own JID is then {} when no style is there).
-    struct ProfilestyleFailedEvent: Equatable, Sendable {
-        static let event = TackyEventName(module: "profilestyle", name: "Failed")
-
-        /// The account the event is about.
-        var acc: String
-        /// The RFC 6120 condition (remote-server-timeout for no answer).
-        var condition: String
-        /// The refusal in words.
-        var error: String
-        /// Our own bare JID.
-        var jid: String?
-        /// publish or withdraw.
-        var op: String
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
-    /// `profilestyle Update`: A JID's style changed, or its wallpaper came in: `get` says what it is now.
-    struct ProfilestyleUpdateEvent: Equatable, Sendable {
-        static let event = TackyEventName(module: "profilestyle", name: "Update")
-
-        /// The account the event is about.
-        var acc: String
-        var jid: String?
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
     }
@@ -9204,7 +8543,7 @@ enum TackyTypes {
         var raw: JSONValue = .null
     }
 
-    /// `setting CertificateUntrusted`: A request of no account (`http request`: the SSO broker; the directory lookup) refused the server's certificate; the request failed as before, and `setting trust_certificate` or `setting ignore_certificate_errors` is the user's answer.
+    /// `setting CertificateUntrusted`: A request of no account (`http request`: the SSO broker) refused the server's certificate; the request failed as before, and `setting trust_certificate` or `setting ignore_certificate_errors` is the user's answer.
     struct SettingCertificateUntrustedEvent: Equatable, Sendable {
         static let event = TackyEventName(module: "setting", name: "CertificateUntrusted")
 
@@ -9246,26 +8585,50 @@ enum TackyTypes {
         var raw: JSONValue = .null
     }
 
-    /// `signal IdentityChanged`: A peer's identity key changed (a reinstall, or someone else): sends to them wait until the user has seen the new safety number (signal verify). No Tacky module emits it today.
-    struct SignalIdentityChangedEvent: Equatable, Sendable {
-        static let event = TackyEventName(module: "signal", name: "IdentityChanged")
+    /// `shared Blob`: Bytes a shared item names are now held (`shared blob`).
+    struct SharedBlobEvent: Equatable, Sendable {
+        static let event = TackyEventName(module: "shared", name: "Blob")
 
         /// The account the event is about.
         var acc: String
-        /// The peer, <service id>@G.
+        /// Their SHA-256.
+        var hash: String
+        /// Whose item names them.
         var jid: String
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
     }
 
-    /// `signal State`: The account's Signal link changed: `unlinked`, `linking` (the URI shown, the phone not yet answered), `linked`, or `lost` (the gateway or Signal's service removed the device). No Tacky module emits it today.
-    struct SignalStateEvent: Equatable, Sendable {
-        static let event = TackyEventName(module: "signal", name: "State")
+    /// `shared Failed`: A publish or retraction of ours the server refused after it answered (the retraction from the old audience, the stale bytes).
+    struct SharedFailedEvent: Equatable, Sendable {
+        static let event = TackyEventName(module: "shared", name: "Failed")
 
         /// The account the event is about.
         var acc: String
-        /// `unlinked`, `linking`, `linked` or `lost`.
-        var state: String
+        /// The error condition.
+        var condition: String?
+        /// The item's key.
+        var key: String?
+        /// What was refused.
+        var op: String
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// `shared Update`: A JID's shared item came, changed or went (deleted true).
+    struct SharedUpdateEvent: Equatable, Sendable {
+        static let event = TackyEventName(module: "shared", name: "Update")
+
+        /// The account the event is about.
+        var acc: String
+        /// It was taken away.
+        var deleted: Bool?
+        /// The item as now held.
+        var item: TackyTypes.SharedItem?
+        /// Whose.
+        var jid: String
+        /// The key.
+        var key: String
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
     }
@@ -9422,42 +8785,64 @@ enum TackyTypes {
         var raw: JSONValue = .null
     }
 
-    /// `stories Published`: A story was published, by a contact (through +notify) or a person followed, or by the account on another device; kept until it expires. Since 1.3.0 one of the account's own from another device is kept as this device's own are: retracted when it expires (its published time and the node's item_expire) by whichever device is online then.
-    struct StoriesPublishedEvent: Equatable, Sendable {
-        static let event = TackyEventName(module: "stories", name: "Published")
+    /// `sync Changed`: A key changed: written or deleted here (remote false), or by another device of the account (remote true). Not told for a write that changes nothing.
+    struct SyncChangedEvent: Equatable, Sendable {
+        static let event = TackyEventName(module: "sync", name: "Changed")
 
         /// The account the event is about.
         var acc: String
-        /// Whose story it is.
-        var jid: String
-        /// The story.
-        var story: TackyTypes.Story
+        /// The key was deleted.
+        var deleted: Bool?
+        /// The key.
+        var key: String
+        /// The namespace.
+        var ns: String
+        /// Another device wrote it.
+        var remote: Bool?
+        /// Its stamp.
+        var ts: Int64?
+        /// The new value; empty when deleted.
+        var value: String?
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
     }
 
-    /// `stories Retracted`: A story was retracted by its publisher, or (since 1.3.0) one kept here expired: at its Story.expires, or at the first <Ready> after it when the account was away (before 1.3.0 an expiry went untold). A host drops it. The account's own expire by their retraction, told by its notification.
-    struct StoriesRetractedEvent: Equatable, Sendable {
-        static let event = TackyEventName(module: "stories", name: "Retracted")
+    /// `sync Failed`: The store could not be published: `reason` is `no_pep` (the server keeps nothing private), `full` (a merge from another device would pass a limit: the newest entries kept) or the error condition of a refused publish. The entries stay here and go up again at the next change or connect.
+    struct SyncFailedEvent: Equatable, Sendable {
+        static let event = TackyEventName(module: "sync", name: "Failed")
 
         /// The account the event is about.
         var acc: String
-        /// The story's id (Story.id).
-        var id: String
-        /// Whose story it was.
-        var jid: String
+        /// Why.
+        var reason: String
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
     }
 
-    /// `tags Changed`: Deprecated since 1.3.0-rc1, use workspaces (module `workspaces`, the same list and verbs); kept working for older hosts. The tags or the active one changed, here or on another device: the whole list and the active id, so a host redraws its tabs from the event alone.
-    struct TagsChangedEvent: Equatable, Sendable {
-        static let event = TackyEventName(module: "tags", name: "Changed")
+    /// `sync Migrated`: The one-time move of the older data into the store and shared items is done (docs/protocol/sync-0.md section 7): on the device that moved the account's old nodes (the entries written and read back, the old nodes deleted but those `left`), and on every other device once it moved its own copies (`sync status` `migrated` true from then on). Told again only when a later session's retry of the left nodes moved or deleted something.
+    struct SyncMigratedEvent: Equatable, Sendable {
+        static let event = TackyEventName(module: "sync", name: "Migrated")
 
-        /// The active tag's id.
-        var active: String
-        /// Every tag, as `tags list` answers.
-        var tags: [TackyTypes.Tag]
+        /// The account the event is about.
+        var acc: String
+        /// The old nodes deleted.
+        var deleted: [String]?
+        /// Old nodes not deleted: an item another device of ours may open, an entry not moved, a shared item not there yet, a failed read or delete (tried again in later sessions), or an item nobody can open or parse (kept as it is).
+        var left: [String]?
+        /// Entries and shared items written.
+        var moved: Int?
+        /// The well-known keys (docs/protocol/sync-0.md section 7.2) whose old data was not moved: an entry the store refused, a shared item not published (`profile-style`, `cover`: refused, or an image whose bytes are not here or are over a shared item's 72 KiB, for the host to publish one that fits). The nodes it came from are left. Since 1.3.0-rc8.
+        var unmoved: [String]?
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// `sync Synced`: This session's first read of the store is done (or the stream resumed): what `get` and `list` answer is in step with the server.
+    struct SyncSyncedEvent: Equatable, Sendable {
+        static let event = TackyEventName(module: "sync", name: "Synced")
+
+        /// The account the event is about.
+        var acc: String
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
     }
@@ -9553,28 +8938,6 @@ enum TackyTypes {
         var jid: String
         /// The new update's serial.
         var serial: Int
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
-    /// `workspaces Changed`: The tags or the active one changed, here or on another device: the whole list and the active id, so a host redraws its tabs from the event alone.
-    struct WorkspacesChangedEvent: Equatable, Sendable {
-        static let event = TackyEventName(module: "workspaces", name: "Changed")
-
-        /// The active tag's id.
-        var active: String
-        /// Every tag, as `tags list` answers.
-        var tags: [TackyTypes.Tag]
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
-    /// `workspaces Swept`: Empty workspaces were removed by this device's sweep (`sweep`, or one libtacky ran by itself after a chat or an account went), told on this device alone: another device sees the removal as `<Changed>`. A host may say so once, naming them.
-    struct WorkspacesSweptEvent: Equatable, Sendable {
-        static let event = TackyEventName(module: "workspaces", name: "Swept")
-
-        /// The workspaces removed, in the list's order.
-        var removed: [TackyTypes.WorkspaceGone]
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
     }
@@ -10173,6 +9536,75 @@ extension TackyTypes.CallRow: TackyWireValue, Codable {
     }
 }
 
+extension TackyTypes.CallStats: TackyWireValue, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            audioLevelReceived: value["audio_level_received"].isNull ? nil : Double(fromWire: value["audio_level_received"]),
+            audioLevelSent: value["audio_level_sent"].isNull ? nil : Double(fromWire: value["audio_level_sent"]),
+            backend: String(fromWire: value["backend"]),
+            bytesReceived: value["bytes_received"].isNull ? nil : Int(fromWire: value["bytes_received"]),
+            bytesSent: value["bytes_sent"].isNull ? nil : Int(fromWire: value["bytes_sent"]),
+            connection: value["connection"].isNull ? nil : String(fromWire: value["connection"]),
+            jitterMs: value["jitter_ms"].isNull ? nil : Double(fromWire: value["jitter_ms"]),
+            localAddress: value["local_address"].isNull ? nil : String(fromWire: value["local_address"]),
+            localCandidateType: value["local_candidate_type"].isNull ? nil : String(fromWire: value["local_candidate_type"]),
+            packetsLost: value["packets_lost"].isNull ? nil : Int(fromWire: value["packets_lost"]),
+            packetsReceived: value["packets_received"].isNull ? nil : Int(fromWire: value["packets_received"]),
+            packetsSent: value["packets_sent"].isNull ? nil : Int(fromWire: value["packets_sent"]),
+            remoteAddress: value["remote_address"].isNull ? nil : String(fromWire: value["remote_address"]),
+            remoteCandidateType: value["remote_candidate_type"].isNull ? nil : String(fromWire: value["remote_candidate_type"]),
+            remotePacketsLost: value["remote_packets_lost"].isNull ? nil : Int(fromWire: value["remote_packets_lost"]),
+            rttMs: value["rtt_ms"].isNull ? nil : Double(fromWire: value["rtt_ms"]),
+            sid: String(fromWire: value["sid"]),
+            state: String(fromWire: value["state"]),
+            transport: value["transport"].isNull ? nil : String(fromWire: value["transport"]),
+            videoFps: value["video_fps"].isNull ? nil : Double(fromWire: value["video_fps"]),
+            videoFramesReceived: value["video_frames_received"].isNull ? nil : Int(fromWire: value["video_frames_received"]),
+            videoFramesSent: value["video_frames_sent"].isNull ? nil : Int(fromWire: value["video_frames_sent"]),
+            videoHeight: value["video_height"].isNull ? nil : Int(fromWire: value["video_height"]),
+            videoWidth: value["video_width"].isNull ? nil : Int(fromWire: value["video_width"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        if let value = self.audioLevelReceived { out["audio_level_received"] = value.wireValue }
+        if let value = self.audioLevelSent { out["audio_level_sent"] = value.wireValue }
+        out["backend"] = self.backend.wireValue
+        if let value = self.bytesReceived { out["bytes_received"] = value.wireValue }
+        if let value = self.bytesSent { out["bytes_sent"] = value.wireValue }
+        if let value = self.connection { out["connection"] = value.wireValue }
+        if let value = self.jitterMs { out["jitter_ms"] = value.wireValue }
+        if let value = self.localAddress { out["local_address"] = value.wireValue }
+        if let value = self.localCandidateType { out["local_candidate_type"] = value.wireValue }
+        if let value = self.packetsLost { out["packets_lost"] = value.wireValue }
+        if let value = self.packetsReceived { out["packets_received"] = value.wireValue }
+        if let value = self.packetsSent { out["packets_sent"] = value.wireValue }
+        if let value = self.remoteAddress { out["remote_address"] = value.wireValue }
+        if let value = self.remoteCandidateType { out["remote_candidate_type"] = value.wireValue }
+        if let value = self.remotePacketsLost { out["remote_packets_lost"] = value.wireValue }
+        if let value = self.rttMs { out["rtt_ms"] = value.wireValue }
+        out["sid"] = self.sid.wireValue
+        out["state"] = self.state.wireValue
+        if let value = self.transport { out["transport"] = value.wireValue }
+        if let value = self.videoFps { out["video_fps"] = value.wireValue }
+        if let value = self.videoFramesReceived { out["video_frames_received"] = value.wireValue }
+        if let value = self.videoFramesSent { out["video_frames_sent"] = value.wireValue }
+        if let value = self.videoHeight { out["video_height"] = value.wireValue }
+        if let value = self.videoWidth { out["video_width"] = value.wireValue }
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
 extension TackyTypes.CallsStatus: TackyWireValue, Codable {
     init(fromWire value: JSONValue) {
         self.init(
@@ -10354,8 +9786,6 @@ extension TackyTypes.ChatEntry: TackyWireValue, Codable {
             callable: value["callable"].isNull ? nil : Bool(fromWire: value["callable"]),
             channel: value["channel"].isNull ? nil : Bool(fromWire: value["channel"]),
             closed: value["closed"].isNull ? nil : Bool(fromWire: value["closed"]),
-            draft: value["draft"].isNull ? nil : String(fromWire: value["draft"]),
-            draftTs: value["draft_ts"].isNull ? nil : String(fromWire: value["draft_ts"]),
             encryptedPossible: value["encrypted_possible"].isNull ? nil : Bool(fromWire: value["encrypted_possible"]),
             groupchat: Bool(fromWire: value["groupchat"]),
             groups: [String](fromWire: value["groups"]),
@@ -10368,19 +9798,13 @@ extension TackyTypes.ChatEntry: TackyWireValue, Codable {
             markedUnread: value["marked_unread"].isNull ? nil : Bool(fromWire: value["marked_unread"]),
             matrix: value["matrix"].isNull ? nil : TackyTypes.MatrixChatEntry(fromWire: value["matrix"]),
             mtprotoCapable: value["mtproto_capable"].isNull ? nil : Bool(fromWire: value["mtproto_capable"]),
-            mtprotoDevice: value["mtproto_device"].isNull ? nil : String(fromWire: value["mtproto_device"]),
-            mtprotoDirect: value["mtproto_direct"].isNull ? nil : Bool(fromWire: value["mtproto_direct"]),
-            mtprotoDirectCapable: value["mtproto_direct_capable"].isNull ? nil : Bool(fromWire: value["mtproto_direct_capable"]),
             mtprotoOwner: value["mtproto_owner"].isNull ? nil : String(fromWire: value["mtproto_owner"]),
             mtprotoState: value["mtproto_state"].isNull ? nil : TackyTypes.MtprotoChatState(fromWire: value["mtproto_state"]),
             mtprotoTtl: value["mtproto_ttl"].isNull ? nil : Int(fromWire: value["mtproto_ttl"]),
             mtprotoVerified: value["mtproto_verified"].isNull ? nil : Bool(fromWire: value["mtproto_verified"]),
             mutedUntil: value["muted_until"].isNull ? nil : String(fromWire: value["muted_until"]),
             muxCategory: value["mux_category"].isNull ? nil : String(fromWire: value["mux_category"]),
-            muxChannel: value["mux_channel"].isNull ? nil : String(fromWire: value["mux_channel"]),
             muxKind: value["mux_kind"].isNull ? nil : String(fromWire: value["mux_kind"]),
-            muxMegolm: value["mux_megolm"].isNull ? nil : Bool(fromWire: value["mux_megolm"]),
-            muxMls: value["mux_mls"].isNull ? nil : Bool(fromWire: value["mux_mls"]),
             muxRoom: value["mux_room"].isNull ? nil : String(fromWire: value["mux_room"]),
             name: value["name"].isNull ? nil : String(fromWire: value["name"]),
             nameSource: value["name_source"].isNull ? nil : String(fromWire: value["name_source"]),
@@ -10407,7 +9831,6 @@ extension TackyTypes.ChatEntry: TackyWireValue, Codable {
             space: value["space"].isNull ? nil : String(fromWire: value["space"]),
             spaceVerified: value["space_verified"].isNull ? nil : Bool(fromWire: value["space_verified"]),
             status: value["status"].isNull ? nil : String(fromWire: value["status"]),
-            style: value["style"].isNull ? nil : TackyTypes.ChatStyle(fromWire: value["style"]),
             subscription: value["subscription"].isNull ? nil : String(fromWire: value["subscription"]),
             unread: Int(fromWire: value["unread"]),
             unreadMentions: Int(fromWire: value["unread_mentions"]),
@@ -10425,8 +9848,6 @@ extension TackyTypes.ChatEntry: TackyWireValue, Codable {
         if let value = self.callable { out["callable"] = value.wireValue }
         if let value = self.channel { out["channel"] = value.wireValue }
         if let value = self.closed { out["closed"] = value.wireValue }
-        if let value = self.draft { out["draft"] = value.wireValue }
-        if let value = self.draftTs { out["draft_ts"] = value.wireValue }
         if let value = self.encryptedPossible { out["encrypted_possible"] = value.wireValue }
         out["groupchat"] = self.groupchat.wireValue
         out["groups"] = self.groups.wireValue
@@ -10439,19 +9860,13 @@ extension TackyTypes.ChatEntry: TackyWireValue, Codable {
         if let value = self.markedUnread { out["marked_unread"] = value.wireValue }
         if let value = self.matrix { out["matrix"] = value.wireValue }
         if let value = self.mtprotoCapable { out["mtproto_capable"] = value.wireValue }
-        if let value = self.mtprotoDevice { out["mtproto_device"] = value.wireValue }
-        if let value = self.mtprotoDirect { out["mtproto_direct"] = value.wireValue }
-        if let value = self.mtprotoDirectCapable { out["mtproto_direct_capable"] = value.wireValue }
         if let value = self.mtprotoOwner { out["mtproto_owner"] = value.wireValue }
         if let value = self.mtprotoState { out["mtproto_state"] = value.wireValue }
         if let value = self.mtprotoTtl { out["mtproto_ttl"] = value.wireValue }
         if let value = self.mtprotoVerified { out["mtproto_verified"] = value.wireValue }
         if let value = self.mutedUntil { out["muted_until"] = value.wireValue }
         if let value = self.muxCategory { out["mux_category"] = value.wireValue }
-        if let value = self.muxChannel { out["mux_channel"] = value.wireValue }
         if let value = self.muxKind { out["mux_kind"] = value.wireValue }
-        if let value = self.muxMegolm { out["mux_megolm"] = value.wireValue }
-        if let value = self.muxMls { out["mux_mls"] = value.wireValue }
         if let value = self.muxRoom { out["mux_room"] = value.wireValue }
         if let value = self.name { out["name"] = value.wireValue }
         if let value = self.nameSource { out["name_source"] = value.wireValue }
@@ -10478,7 +9893,6 @@ extension TackyTypes.ChatEntry: TackyWireValue, Codable {
         if let value = self.space { out["space"] = value.wireValue }
         if let value = self.spaceVerified { out["space_verified"] = value.wireValue }
         if let value = self.status { out["status"] = value.wireValue }
-        if let value = self.style { out["style"] = value.wireValue }
         if let value = self.subscription { out["subscription"] = value.wireValue }
         out["unread"] = self.unread.wireValue
         out["unread_mentions"] = self.unreadMentions.wireValue
@@ -10560,126 +9974,6 @@ extension TackyTypes.ChatStyleImage: TackyWireValue, Codable {
         out["type"] = self.type.wireValue
         out["url"] = self.url.wireValue
         out["width"] = self.width.wireValue
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
-extension TackyTypes.ChatmailContact: TackyWireValue, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            addr: String(fromWire: value["addr"]),
-            fpr: String(fromWire: value["fpr"]),
-            prefer: String(fromWire: value["prefer"]),
-            recommendation: String(fromWire: value["recommendation"]),
-            source: String(fromWire: value["source"]),
-            verified: Bool(fromWire: value["verified"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        out["addr"] = self.addr.wireValue
-        out["fpr"] = self.fpr.wireValue
-        out["prefer"] = self.prefer.wireValue
-        out["recommendation"] = self.recommendation.wireValue
-        out["source"] = self.source.wireValue
-        out["verified"] = self.verified.wireValue
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
-extension TackyTypes.ChatmailInvite: TackyWireValue, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            code: String(fromWire: value["code"]),
-            expires: Int(fromWire: value["expires"]),
-            fpr: String(fromWire: value["fpr"]),
-            link: String(fromWire: value["link"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        out["code"] = self.code.wireValue
-        out["expires"] = self.expires.wireValue
-        out["fpr"] = self.fpr.wireValue
-        out["link"] = self.link.wireValue
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
-extension TackyTypes.ChatmailPrefs: TackyWireValue, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            classic: String(fromWire: value["classic"]),
-            mdn: Bool(fromWire: value["mdn"]),
-            strangers: Bool(fromWire: value["strangers"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        out["classic"] = self.classic.wireValue
-        out["mdn"] = self.mdn.wireValue
-        out["strangers"] = self.strangers.wireValue
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
-extension TackyTypes.ChatmailStatus: TackyWireValue, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            built: Bool(fromWire: value["built"]),
-            enabled: Bool(fromWire: value["enabled"]),
-            fpr: String(fromWire: value["fpr"]),
-            gateway: String(fromWire: value["gateway"]),
-            keyState: TackyTypes.OxKeyState(fromWire: value["key_state"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        out["built"] = self.built.wireValue
-        out["enabled"] = self.enabled.wireValue
-        out["fpr"] = self.fpr.wireValue
-        out["gateway"] = self.gateway.wireValue
-        out["key_state"] = self.keyState.wireValue
         return .object(out)
     }
 
@@ -10903,37 +10197,6 @@ extension TackyTypes.ConferenceUser: TackyWireValue, Codable {
         if let value = self.display { out["display"] = value.wireValue }
         out["endpoints"] = self.endpoints.wireValue
         out["entity"] = self.entity.wireValue
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
-extension TackyTypes.CoverMeta: TackyWireValue, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            bytes: value["bytes"].isNull ? nil : Int(fromWire: value["bytes"]),
-            hash: String(fromWire: value["hash"]),
-            height: value["height"].isNull ? nil : Int(fromWire: value["height"]),
-            type: value["type"].isNull ? nil : String(fromWire: value["type"]),
-            width: value["width"].isNull ? nil : Int(fromWire: value["width"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        if let value = self.bytes { out["bytes"] = value.wireValue }
-        out["hash"] = self.hash.wireValue
-        if let value = self.height { out["height"] = value.wireValue }
-        if let value = self.type { out["type"] = value.wireValue }
-        if let value = self.width { out["width"] = value.wireValue }
         return .object(out)
     }
 
@@ -12025,45 +11288,6 @@ extension TackyTypes.Invite: TackyWireValue, Codable {
         out["expires"] = self.expires.wireValue
         out["reusable"] = self.reusable.wireValue
         out["token"] = self.token.wireValue
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
-extension TackyTypes.Invoice: TackyWireValue, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            challenge: value["challenge"].isNull ? nil : String(fromWire: value["challenge"]),
-            description: value["description"].isNull ? nil : String(fromWire: value["description"]),
-            expires: Int64(fromWire: value["expires"]),
-            from: String(fromWire: value["from"]),
-            kind: String(fromWire: value["kind"]),
-            options: [TackyTypes.PaymentOption](fromWire: value["options"]),
-            purpose: String(fromWire: value["purpose"]),
-            session: String(fromWire: value["session"]),
-            target: String(fromWire: value["target"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        if let value = self.challenge { out["challenge"] = value.wireValue }
-        if let value = self.description { out["description"] = value.wireValue }
-        out["expires"] = self.expires.wireValue
-        out["from"] = self.from.wireValue
-        out["kind"] = self.kind.wireValue
-        out["options"] = self.options.wireValue
-        out["purpose"] = self.purpose.wireValue
-        out["session"] = self.session.wireValue
-        out["target"] = self.target.wireValue
         return .object(out)
     }
 
@@ -13223,251 +12447,6 @@ extension TackyTypes.MicroblogPost: TackyWireValue, Codable {
     }
 }
 
-extension TackyTypes.MixChannel: TackyWireValue, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            contact: value["contact"].isNull ? nil : [String](fromWire: value["contact"]),
-            description: value["description"].isNull ? nil : String(fromWire: value["description"]),
-            jid: String(fromWire: value["jid"]),
-            name: value["name"].isNull ? nil : String(fromWire: value["name"]),
-            nick: value["nick"].isNull ? nil : String(fromWire: value["nick"]),
-            nodes: value["nodes"].isNull ? nil : [String](fromWire: value["nodes"]),
-            participantId: value["participant_id"].isNull ? nil : String(fromWire: value["participant_id"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        if let value = self.contact { out["contact"] = value.wireValue }
-        if let value = self.description { out["description"] = value.wireValue }
-        out["jid"] = self.jid.wireValue
-        if let value = self.name { out["name"] = value.wireValue }
-        if let value = self.nick { out["nick"] = value.wireValue }
-        if let value = self.nodes { out["nodes"] = value.wireValue }
-        if let value = self.participantId { out["participant_id"] = value.wireValue }
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
-extension TackyTypes.MixParticipant: TackyWireValue, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            available: value["available"].isNull ? nil : Bool(fromWire: value["available"]),
-            id: String(fromWire: value["id"]),
-            jid: value["jid"].isNull ? nil : String(fromWire: value["jid"]),
-            nick: value["nick"].isNull ? nil : String(fromWire: value["nick"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        if let value = self.available { out["available"] = value.wireValue }
-        out["id"] = self.id.wireValue
-        if let value = self.jid { out["jid"] = value.wireValue }
-        if let value = self.nick { out["nick"] = value.wireValue }
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
-extension TackyTypes.MlsChannelDevice: TackyWireValue, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            device: Int(fromWire: value["device"]),
-            fingerprint: String(fromWire: value["fingerprint"]),
-            jid: String(fromWire: value["jid"]),
-            leaf: Int(fromWire: value["leaf"]),
-            trust: String(fromWire: value["trust"]),
-            verified: Bool(fromWire: value["verified"]),
-            vouched: Bool(fromWire: value["vouched"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        out["device"] = self.device.wireValue
-        out["fingerprint"] = self.fingerprint.wireValue
-        out["jid"] = self.jid.wireValue
-        out["leaf"] = self.leaf.wireValue
-        out["trust"] = self.trust.wireValue
-        out["verified"] = self.verified.wireValue
-        out["vouched"] = self.vouched.wireValue
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
-extension TackyTypes.MlsChannelStatus: TackyWireValue, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            authenticator: value["authenticator"].isNull ? nil : String(fromWire: value["authenticator"]),
-            devices: value["devices"].isNull ? nil : Int(fromWire: value["devices"]),
-            epoch: value["epoch"].isNull ? nil : Int(fromWire: value["epoch"]),
-            error: value["error"].isNull ? nil : String(fromWire: value["error"]),
-            history: value["history"].isNull ? nil : String(fromWire: value["history"]),
-            historyFromMembers: value["history_from_members"].isNull ? nil : Bool(fromWire: value["history_from_members"]),
-            jid: String(fromWire: value["jid"]),
-            joinedAt: value["joined_at"].isNull ? nil : Int64(fromWire: value["joined_at"]),
-            joinedEpoch: value["joined_epoch"].isNull ? nil : Int(fromWire: value["joined_epoch"]),
-            lock: value["lock"].isNull ? nil : String(fromWire: value["lock"]),
-            maxDevices: value["max_devices"].isNull ? nil : Int(fromWire: value["max_devices"]),
-            people: value["people"].isNull ? nil : Int(fromWire: value["people"]),
-            state: String(fromWire: value["state"]),
-            untrusted: value["untrusted"].isNull ? nil : Int(fromWire: value["untrusted"]),
-            unvouched: value["unvouched"].isNull ? nil : Int(fromWire: value["unvouched"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        if let value = self.authenticator { out["authenticator"] = value.wireValue }
-        if let value = self.devices { out["devices"] = value.wireValue }
-        if let value = self.epoch { out["epoch"] = value.wireValue }
-        if let value = self.error { out["error"] = value.wireValue }
-        if let value = self.history { out["history"] = value.wireValue }
-        if let value = self.historyFromMembers { out["history_from_members"] = value.wireValue }
-        out["jid"] = self.jid.wireValue
-        if let value = self.joinedAt { out["joined_at"] = value.wireValue }
-        if let value = self.joinedEpoch { out["joined_epoch"] = value.wireValue }
-        if let value = self.lock { out["lock"] = value.wireValue }
-        if let value = self.maxDevices { out["max_devices"] = value.wireValue }
-        if let value = self.people { out["people"] = value.wireValue }
-        out["state"] = self.state.wireValue
-        if let value = self.untrusted { out["untrusted"] = value.wireValue }
-        if let value = self.unvouched { out["unvouched"] = value.wireValue }
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
-extension TackyTypes.MlsMember: TackyWireValue, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            device: Int(fromWire: value["device"]),
-            fingerprint: String(fromWire: value["fingerprint"]),
-            jid: String(fromWire: value["jid"]),
-            trust: String(fromWire: value["trust"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        out["device"] = self.device.wireValue
-        out["fingerprint"] = self.fingerprint.wireValue
-        out["jid"] = self.jid.wireValue
-        out["trust"] = self.trust.wireValue
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
-extension TackyTypes.MlsStatus: TackyWireValue, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            epoch: Int(fromWire: value["epoch"]),
-            full: Bool(fromWire: value["full"]),
-            members: Int(fromWire: value["members"]),
-            on: Bool(fromWire: value["on"]),
-            people: Int(fromWire: value["people"]),
-            ready: Bool(fromWire: value["ready"]),
-            strangers: Int(fromWire: value["strangers"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        out["epoch"] = self.epoch.wireValue
-        out["full"] = self.full.wireValue
-        out["members"] = self.members.wireValue
-        out["on"] = self.on.wireValue
-        out["people"] = self.people.wireValue
-        out["ready"] = self.ready.wireValue
-        out["strangers"] = self.strangers.wireValue
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
-extension TackyTypes.MlsVoiceKeys: TackyWireValue, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            error: value["error"].isNull ? nil : String(fromWire: value["error"]),
-            index: Int(fromWire: value["index"]),
-            jid: String(fromWire: value["jid"]),
-            missing: [String](fromWire: value["missing"]),
-            state: String(fromWire: value["state"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        if let value = self.error { out["error"] = value.wireValue }
-        out["index"] = self.index.wireValue
-        out["jid"] = self.jid.wireValue
-        out["missing"] = self.missing.wireValue
-        out["state"] = self.state.wireValue
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
 extension TackyTypes.Mood: TackyWireValue, Codable {
     init(fromWire value: JSONValue) {
         self.init(
@@ -13507,7 +12486,6 @@ extension TackyTypes.MtprotoChatInfo: TackyWireValue, Codable {
     init(fromWire value: JSONValue) {
         self.init(
             chat: String(fromWire: value["chat"]),
-            direct: Bool(fromWire: value["direct"]),
             mine: Bool(fromWire: value["mine"]),
             owner: String(fromWire: value["owner"]),
             peer: String(fromWire: value["peer"]),
@@ -13519,40 +12497,10 @@ extension TackyTypes.MtprotoChatInfo: TackyWireValue, Codable {
     var wireValue: JSONValue {
         var out = raw.objectValue
         out["chat"] = self.chat.wireValue
-        out["direct"] = self.direct.wireValue
         out["mine"] = self.mine.wireValue
         out["owner"] = self.owner.wireValue
         out["peer"] = self.peer.wireValue
         out["state"] = self.state.wireValue
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
-extension TackyTypes.MtprotoDevice: TackyWireValue, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            client: String(fromWire: value["client"]),
-            jid: String(fromWire: value["jid"]),
-            resource: String(fromWire: value["resource"]),
-            show: String(fromWire: value["show"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        out["client"] = self.client.wireValue
-        out["jid"] = self.jid.wireValue
-        out["resource"] = self.resource.wireValue
-        out["show"] = self.show.wireValue
         return .object(out)
     }
 
@@ -13598,8 +12546,6 @@ extension TackyTypes.MtprotoState: TackyWireValue, Codable {
     init(fromWire value: JSONValue) {
         self.init(
             created: Int64(fromWire: value["created"]),
-            device: String(fromWire: value["device"]),
-            direct: Bool(fromWire: value["direct"]),
             emoji: [String](fromWire: value["emoji"]),
             hex: String(fromWire: value["hex"]),
             keyHash: Data(fromWire: value["key_hash"]),
@@ -13619,8 +12565,6 @@ extension TackyTypes.MtprotoState: TackyWireValue, Codable {
     var wireValue: JSONValue {
         var out = raw.objectValue
         out["created"] = self.created.wireValue
-        out["device"] = self.device.wireValue
-        out["direct"] = self.direct.wireValue
         out["emoji"] = self.emoji.wireValue
         out["hex"] = self.hex.wireValue
         out["key_hash"] = self.keyHash.wireValue
@@ -14054,11 +12998,6 @@ extension TackyTypes.MuxChannel: TackyWireValue, Codable {
             category: value["category"].isNull ? nil : String(fromWire: value["category"]),
             jid: String(fromWire: value["jid"]),
             kind: String(fromWire: value["kind"]),
-            matrixAlias: value["matrix_alias"].isNull ? nil : String(fromWire: value["matrix_alias"]),
-            matrixJid: value["matrix_jid"].isNull ? nil : String(fromWire: value["matrix_jid"]),
-            matrixRoom: value["matrix_room"].isNull ? nil : String(fromWire: value["matrix_room"]),
-            megolm: value["megolm"].isNull ? nil : Bool(fromWire: value["megolm"]),
-            mls: value["mls"].isNull ? nil : Bool(fromWire: value["mls"]),
             name: value["name"].isNull ? nil : String(fromWire: value["name"]),
             node: value["node"].isNull ? nil : String(fromWire: value["node"]),
             position: value["position"].isNull ? nil : Int(fromWire: value["position"]),
@@ -14073,11 +13012,6 @@ extension TackyTypes.MuxChannel: TackyWireValue, Codable {
         if let value = self.category { out["category"] = value.wireValue }
         out["jid"] = self.jid.wireValue
         out["kind"] = self.kind.wireValue
-        if let value = self.matrixAlias { out["matrix_alias"] = value.wireValue }
-        if let value = self.matrixJid { out["matrix_jid"] = value.wireValue }
-        if let value = self.matrixRoom { out["matrix_room"] = value.wireValue }
-        if let value = self.megolm { out["megolm"] = value.wireValue }
-        if let value = self.mls { out["mls"] = value.wireValue }
         if let value = self.name { out["name"] = value.wireValue }
         if let value = self.node { out["node"] = value.wireValue }
         if let value = self.position { out["position"] = value.wireValue }
@@ -14099,11 +13033,6 @@ extension TackyTypes.MuxChannelInfo: TackyWireValue, Codable {
         self.init(
             category: value["category"].isNull ? nil : String(fromWire: value["category"]),
             kind: String(fromWire: value["kind"]),
-            matrixAlias: value["matrix_alias"].isNull ? nil : String(fromWire: value["matrix_alias"]),
-            matrixJid: value["matrix_jid"].isNull ? nil : String(fromWire: value["matrix_jid"]),
-            matrixRoom: value["matrix_room"].isNull ? nil : String(fromWire: value["matrix_room"]),
-            megolm: value["megolm"].isNull ? nil : Bool(fromWire: value["megolm"]),
-            mls: value["mls"].isNull ? nil : Bool(fromWire: value["mls"]),
             position: value["position"].isNull ? nil : Int(fromWire: value["position"]),
             privacy: value["privacy"].isNull ? nil : String(fromWire: value["privacy"]),
             requires: value["requires"].isNull ? nil : [String](fromWire: value["requires"]),
@@ -14116,11 +13045,6 @@ extension TackyTypes.MuxChannelInfo: TackyWireValue, Codable {
         var out = raw.objectValue
         if let value = self.category { out["category"] = value.wireValue }
         out["kind"] = self.kind.wireValue
-        if let value = self.matrixAlias { out["matrix_alias"] = value.wireValue }
-        if let value = self.matrixJid { out["matrix_jid"] = value.wireValue }
-        if let value = self.matrixRoom { out["matrix_room"] = value.wireValue }
-        if let value = self.megolm { out["megolm"] = value.wireValue }
-        if let value = self.mls { out["mls"] = value.wireValue }
         if let value = self.position { out["position"] = value.wireValue }
         if let value = self.privacy { out["privacy"] = value.wireValue }
         if let value = self.requires { out["requires"] = value.wireValue }
@@ -14344,33 +13268,6 @@ extension TackyTypes.MuxJoined: TackyWireValue, Codable {
         if let value = self.permissions { out["permissions"] = value.wireValue }
         out["room"] = self.room.wireValue
         if let value = self.subscriptions { out["subscriptions"] = value.wireValue }
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
-extension TackyTypes.MuxMegolmMember: TackyWireValue, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            local: value["local"].isNull ? nil : Bool(fromWire: value["local"]),
-            membership: String(fromWire: value["membership"]),
-            user: String(fromWire: value["user"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        if let value = self.local { out["local"] = value.wireValue }
-        out["membership"] = self.membership.wireValue
-        out["user"] = self.user.wireValue
         return .object(out)
     }
 
@@ -15406,89 +14303,6 @@ extension TackyTypes.OwnCaps: TackyWireValue, Codable {
     }
 }
 
-extension TackyTypes.OxBackup: TackyWireValue, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            code: String(fromWire: value["code"]),
-            fpr: String(fromWire: value["fpr"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        out["code"] = self.code.wireValue
-        out["fpr"] = self.fpr.wireValue
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
-extension TackyTypes.OxStatus: TackyWireValue, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            backup: Bool(fromWire: value["backup"]),
-            built: Bool(fromWire: value["built"]),
-            fpr: String(fromWire: value["fpr"]),
-            state: TackyTypes.OxKeyState(fromWire: value["state"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        out["backup"] = self.backup.wireValue
-        out["built"] = self.built.wireValue
-        out["fpr"] = self.fpr.wireValue
-        out["state"] = self.state.wireValue
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
-extension TackyTypes.PaymentOption: TackyWireValue, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            label: String(fromWire: value["label"]),
-            proof: String(fromWire: value["proof"]),
-            qr: String(fromWire: value["qr"]),
-            uri: String(fromWire: value["uri"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        out["label"] = self.label.wireValue
-        out["proof"] = self.proof.wireValue
-        out["qr"] = self.qr.wireValue
-        out["uri"] = self.uri.wireValue
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
 extension TackyTypes.PendingUpload: TackyWireValue, Codable {
     init(fromWire value: JSONValue) {
         self.init(
@@ -15505,35 +14319,6 @@ extension TackyTypes.PendingUpload: TackyWireValue, Codable {
         out["chat"] = self.chat.wireValue
         out["path"] = self.path.wireValue
         out["server_status"] = self.serverStatus.wireValue
-        out["timestamp"] = self.timestamp.wireValue
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
-extension TackyTypes.PinnedMessage: TackyWireValue, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            at: Int64(fromWire: value["at"]),
-            id: String(fromWire: value["id"]),
-            messageId: value["message_id"].isNull ? nil : String(fromWire: value["message_id"]),
-            timestamp: Int64(fromWire: value["timestamp"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        out["at"] = self.at.wireValue
-        out["id"] = self.id.wireValue
-        if let value = self.messageId { out["message_id"] = value.wireValue }
         out["timestamp"] = self.timestamp.wireValue
         return .object(out)
     }
@@ -15706,35 +14491,6 @@ extension TackyTypes.PresenceOwnReply: TackyWireValue, Codable {
         if let value = self.idleSince { out["idle_since"] = value.wireValue }
         if let value = self.priority { out["priority"] = value.wireValue }
         if let value = self.status { out["status"] = value.wireValue }
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
-extension TackyTypes.ProfileStyle: TackyWireValue, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            accent: value["accent"].isNull ? nil : String(fromWire: value["accent"]),
-            access: value["access"].isNull ? nil : String(fromWire: value["access"]),
-            background: value["background"].isNull ? nil : String(fromWire: value["background"]),
-            wallpaper: value["wallpaper"].isNull ? nil : TackyTypes.ProfileWallpaper(fromWire: value["wallpaper"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        if let value = self.accent { out["accent"] = value.wireValue }
-        if let value = self.access { out["access"] = value.wireValue }
-        if let value = self.background { out["background"] = value.wireValue }
-        if let value = self.wallpaper { out["wallpaper"] = value.wireValue }
         return .object(out)
     }
 
@@ -16048,33 +14804,6 @@ extension TackyTypes.Reaction: TackyWireValue, Codable {
         var out = raw.objectValue
         if let value = self.mine { out["mine"] = value.wireValue }
         if let value = self.reactors { out["reactors"] = value.wireValue }
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
-extension TackyTypes.Receipt: TackyWireValue, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            reference: String(fromWire: value["reference"]),
-            session: String(fromWire: value["session"]),
-            settled: Int64(fromWire: value["settled"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        out["reference"] = self.reference.wireValue
-        out["session"] = self.session.wireValue
-        out["settled"] = self.settled.wireValue
         return .object(out)
     }
 
@@ -16501,6 +15230,99 @@ extension TackyTypes.Service: TackyWireValue, Codable {
     }
 }
 
+extension TackyTypes.SharedAudience: TackyWireValue, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            audience: String(fromWire: value["audience"]),
+            groups: value["groups"].isNull ? nil : [String](fromWire: value["groups"]),
+            members: value["members"].isNull ? nil : [String](fromWire: value["members"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["audience"] = self.audience.wireValue
+        if let value = self.groups { out["groups"] = value.wireValue }
+        if let value = self.members { out["members"] = value.wireValue }
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
+extension TackyTypes.SharedBlob: TackyWireValue, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            bytes: value["bytes"].isNull ? nil : Int(fromWire: value["bytes"]),
+            cached: value["cached"].isNull ? nil : Bool(fromWire: value["cached"]),
+            hash: String(fromWire: value["hash"]),
+            type: value["type"].isNull ? nil : String(fromWire: value["type"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        if let value = self.bytes { out["bytes"] = value.wireValue }
+        if let value = self.cached { out["cached"] = value.wireValue }
+        out["hash"] = self.hash.wireValue
+        if let value = self.type { out["type"] = value.wireValue }
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
+extension TackyTypes.SharedItem: TackyWireValue, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            audience: value["audience"].isNull ? nil : String(fromWire: value["audience"]),
+            blobs: value["blobs"].isNull ? nil : [TackyTypes.SharedBlob](fromWire: value["blobs"]),
+            exists: Bool(fromWire: value["exists"]),
+            jid: String(fromWire: value["jid"]),
+            key: String(fromWire: value["key"]),
+            ts: value["ts"].isNull ? nil : Int64(fromWire: value["ts"]),
+            type: value["type"].isNull ? nil : String(fromWire: value["type"]),
+            value: value["value"].isNull ? nil : String(fromWire: value["value"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        if let value = self.audience { out["audience"] = value.wireValue }
+        if let value = self.blobs { out["blobs"] = value.wireValue }
+        out["exists"] = self.exists.wireValue
+        out["jid"] = self.jid.wireValue
+        out["key"] = self.key.wireValue
+        if let value = self.ts { out["ts"] = value.wireValue }
+        if let value = self.type { out["type"] = value.wireValue }
+        if let value = self.value { out["value"] = value.wireValue }
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
 extension TackyTypes.SharedPin: TackyWireValue, Codable {
     init(fromWire value: JSONValue) {
         self.init(
@@ -16522,91 +15344,6 @@ extension TackyTypes.SharedPin: TackyWireValue, Codable {
         out["message_id"] = self.messageId.wireValue
         out["own"] = self.own.wireValue
         out["timestamp"] = self.timestamp.wireValue
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
-extension TackyTypes.SignalDevice: TackyWireValue, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            deviceId: Int(fromWire: value["device_id"]),
-            registrationId: value["registration_id"].isNull ? nil : Int(fromWire: value["registration_id"]),
-            session: Bool(fromWire: value["session"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        out["device_id"] = self.deviceId.wireValue
-        if let value = self.registrationId { out["registration_id"] = value.wireValue }
-        out["session"] = self.session.wireValue
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
-extension TackyTypes.SignalSafetyNumber: TackyWireValue, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            identity: String(fromWire: value["identity"]),
-            safetyNumber: String(fromWire: value["safety_number"]),
-            verified: Bool(fromWire: value["verified"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        out["identity"] = self.identity.wireValue
-        out["safety_number"] = self.safetyNumber.wireValue
-        out["verified"] = self.verified.wireValue
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
-extension TackyTypes.SignalStatus: TackyWireValue, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            aci: value["aci"].isNull ? nil : String(fromWire: value["aci"]),
-            deviceId: value["device_id"].isNull ? nil : Int(fromWire: value["device_id"]),
-            gateway: value["gateway"].isNull ? nil : String(fromWire: value["gateway"]),
-            linked: Bool(fromWire: value["linked"]),
-            state: String(fromWire: value["state"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        if let value = self.aci { out["aci"] = value.wireValue }
-        if let value = self.deviceId { out["device_id"] = value.wireValue }
-        if let value = self.gateway { out["gateway"] = value.wireValue }
-        out["linked"] = self.linked.wireValue
-        out["state"] = self.state.wireValue
         return .object(out)
     }
 
@@ -16952,43 +15689,6 @@ extension TackyTypes.StorageInfoReply: TackyWireValue, Codable {
     }
 }
 
-extension TackyTypes.Story: TackyWireValue, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            caption: value["caption"].isNull ? nil : String(fromWire: value["caption"]),
-            expires: Int64(fromWire: value["expires"]),
-            id: String(fromWire: value["id"]),
-            jid: String(fromWire: value["jid"]),
-            mime: String(fromWire: value["mime"]),
-            published: Int64(fromWire: value["published"]),
-            url: String(fromWire: value["url"]),
-            viewed: Bool(fromWire: value["viewed"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        if let value = self.caption { out["caption"] = value.wireValue }
-        out["expires"] = self.expires.wireValue
-        out["id"] = self.id.wireValue
-        out["jid"] = self.jid.wireValue
-        out["mime"] = self.mime.wireValue
-        out["published"] = self.published.wireValue
-        out["url"] = self.url.wireValue
-        out["viewed"] = self.viewed.wireValue
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
 extension TackyTypes.StyledBlock: TackyWireValue, Codable {
     init(fromWire value: JSONValue) {
         self.init(
@@ -17051,23 +15751,91 @@ extension TackyTypes.StyledRun: TackyWireValue, Codable {
     }
 }
 
-extension TackyTypes.Tag: TackyWireValue, Codable {
+extension TackyTypes.SyncEntry: TackyWireValue, Codable {
     init(fromWire value: JSONValue) {
         self.init(
-            builtin: Bool(fromWire: value["builtin"]),
-            filter: TackyTypes.TagFilter(fromWire: value["filter"]),
-            id: String(fromWire: value["id"]),
-            name: String(fromWire: value["name"]),
+            deleted: value["deleted"].isNull ? nil : Bool(fromWire: value["deleted"]),
+            dev: value["dev"].isNull ? nil : Int(fromWire: value["dev"]),
+            exists: Bool(fromWire: value["exists"]),
+            key: String(fromWire: value["key"]),
+            ns: String(fromWire: value["ns"]),
+            ts: value["ts"].isNull ? nil : Int64(fromWire: value["ts"]),
+            value: value["value"].isNull ? nil : String(fromWire: value["value"]),
             raw: value
         )
     }
 
     var wireValue: JSONValue {
         var out = raw.objectValue
-        out["builtin"] = self.builtin.wireValue
-        out["filter"] = self.filter.wireValue
-        out["id"] = self.id.wireValue
-        out["name"] = self.name.wireValue
+        if let value = self.deleted { out["deleted"] = value.wireValue }
+        if let value = self.dev { out["dev"] = value.wireValue }
+        out["exists"] = self.exists.wireValue
+        out["key"] = self.key.wireValue
+        out["ns"] = self.ns.wireValue
+        if let value = self.ts { out["ts"] = value.wireValue }
+        if let value = self.value { out["value"] = value.wireValue }
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
+extension TackyTypes.SyncPage: TackyWireValue, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            entries: [TackyTypes.SyncEntry](fromWire: value["entries"]),
+            last: value["last"].isNull ? nil : String(fromWire: value["last"]),
+            more: Bool(fromWire: value["more"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["entries"] = self.entries.wireValue
+        if let value = self.last { out["last"] = value.wireValue }
+        out["more"] = self.more.wireValue
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
+extension TackyTypes.SyncStatus: TackyWireValue, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            bytes: Int(fromWire: value["bytes"]),
+            entries: Int(fromWire: value["entries"]),
+            maxBytes: value["max_bytes"].isNull ? nil : Int(fromWire: value["max_bytes"]),
+            maxEntries: value["max_entries"].isNull ? nil : Int(fromWire: value["max_entries"]),
+            migrated: value["migrated"].isNull ? nil : Bool(fromWire: value["migrated"]),
+            pending: value["pending"].isNull ? nil : Int(fromWire: value["pending"]),
+            state: String(fromWire: value["state"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["bytes"] = self.bytes.wireValue
+        out["entries"] = self.entries.wireValue
+        if let value = self.maxBytes { out["max_bytes"] = value.wireValue }
+        if let value = self.maxEntries { out["max_entries"] = value.wireValue }
+        if let value = self.migrated { out["migrated"] = value.wireValue }
+        if let value = self.pending { out["pending"] = value.wireValue }
+        out["state"] = self.state.wireValue
         return .object(out)
     }
 
@@ -18438,7 +17206,10 @@ extension TackyTypes.CallsEndedEvent: TackyEventArgs, Codable {
     init(fromWire value: JSONValue) {
         self.init(
             acc: String(fromWire: value["acc"]),
+            direction: value["direction"].isNull ? nil : String(fromWire: value["direction"]),
             durationMs: value["duration_ms"].isNull ? nil : Int(fromWire: value["duration_ms"]),
+            outcome: value["outcome"].isNull ? nil : String(fromWire: value["outcome"]),
+            sid: value["sid"].isNull ? nil : String(fromWire: value["sid"]),
             video: value["video"].isNull ? nil : Bool(fromWire: value["video"]),
             raw: value
         )
@@ -18447,7 +17218,10 @@ extension TackyTypes.CallsEndedEvent: TackyEventArgs, Codable {
     var wireValue: JSONValue {
         var out = raw.objectValue
         out["acc"] = self.acc.wireValue
+        if let value = self.direction { out["direction"] = value.wireValue }
         if let value = self.durationMs { out["duration_ms"] = value.wireValue }
+        if let value = self.outcome { out["outcome"] = value.wireValue }
+        if let value = self.sid { out["sid"] = value.wireValue }
         if let value = self.video { out["video"] = value.wireValue }
         return .object(out)
     }
@@ -18465,8 +17239,11 @@ extension TackyTypes.CallsFailedEvent: TackyEventArgs, Codable {
     init(fromWire value: JSONValue) {
         self.init(
             acc: String(fromWire: value["acc"]),
+            direction: value["direction"].isNull ? nil : String(fromWire: value["direction"]),
             durationMs: value["duration_ms"].isNull ? nil : Int(fromWire: value["duration_ms"]),
+            outcome: value["outcome"].isNull ? nil : String(fromWire: value["outcome"]),
             reason: value["reason"].isNull ? nil : String(fromWire: value["reason"]),
+            sid: value["sid"].isNull ? nil : String(fromWire: value["sid"]),
             video: value["video"].isNull ? nil : Bool(fromWire: value["video"]),
             raw: value
         )
@@ -18475,8 +17252,11 @@ extension TackyTypes.CallsFailedEvent: TackyEventArgs, Codable {
     var wireValue: JSONValue {
         var out = raw.objectValue
         out["acc"] = self.acc.wireValue
+        if let value = self.direction { out["direction"] = value.wireValue }
         if let value = self.durationMs { out["duration_ms"] = value.wireValue }
+        if let value = self.outcome { out["outcome"] = value.wireValue }
         if let value = self.reason { out["reason"] = value.wireValue }
+        if let value = self.sid { out["sid"] = value.wireValue }
         if let value = self.video { out["video"] = value.wireValue }
         return .object(out)
     }
@@ -19403,170 +18183,6 @@ extension TackyTypes.ChatlistRemoveEvent: TackyEventArgs, Codable {
     }
 }
 
-extension TackyTypes.ChatmailNoKeyEvent: TackyEventArgs, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            acc: String(fromWire: value["acc"]),
-            jid: String(fromWire: value["jid"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        out["acc"] = self.acc.wireValue
-        out["jid"] = self.jid.wireValue
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
-extension TackyTypes.ChatmailSecureJoinEvent: TackyEventArgs, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            acc: String(fromWire: value["acc"]),
-            group: String(fromWire: value["group"]),
-            jid: String(fromWire: value["jid"]),
-            role: String(fromWire: value["role"]),
-            step: String(fromWire: value["step"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        out["acc"] = self.acc.wireValue
-        out["group"] = self.group.wireValue
-        out["jid"] = self.jid.wireValue
-        out["role"] = self.role.wireValue
-        out["step"] = self.step.wireValue
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
-extension TackyTypes.ChatmailVerifiedEvent: TackyEventArgs, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            acc: String(fromWire: value["acc"]),
-            fpr: String(fromWire: value["fpr"]),
-            jid: String(fromWire: value["jid"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        out["acc"] = self.acc.wireValue
-        out["fpr"] = self.fpr.wireValue
-        out["jid"] = self.jid.wireValue
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
-extension TackyTypes.ChatsChatStylesEvent: TackyEventArgs, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            acc: String(fromWire: value["acc"]),
-            styles: value["styles"].isNull ? nil : [TackyTypes.ChatStyle](fromWire: value["styles"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        out["acc"] = self.acc.wireValue
-        if let value = self.styles { out["styles"] = value.wireValue }
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
-extension TackyTypes.ChatsDraftEvent: TackyEventArgs, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            acc: String(fromWire: value["acc"]),
-            jid: value["jid"].isNull ? nil : String(fromWire: value["jid"]),
-            text: value["text"].isNull ? nil : String(fromWire: value["text"]),
-            ts: value["ts"].isNull ? nil : String(fromWire: value["ts"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        out["acc"] = self.acc.wireValue
-        if let value = self.jid { out["jid"] = value.wireValue }
-        if let value = self.text { out["text"] = value.wireValue }
-        if let value = self.ts { out["ts"] = value.wireValue }
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
-extension TackyTypes.ChatsPinnedMessagesEvent: TackyEventArgs, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            acc: String(fromWire: value["acc"]),
-            jid: value["jid"].isNull ? nil : String(fromWire: value["jid"]),
-            pins: value["pins"].isNull ? nil : [TackyTypes.PinnedMessage](fromWire: value["pins"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        out["acc"] = self.acc.wireValue
-        if let value = self.jid { out["jid"] = value.wireValue }
-        if let value = self.pins { out["pins"] = value.wireValue }
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
 extension TackyTypes.ChatsSharedPinsEvent: TackyEventArgs, Codable {
     init(fromWire value: JSONValue) {
         self.init(
@@ -19798,33 +18414,6 @@ extension TackyTypes.ConnStateEvent: TackyEventArgs, Codable {
         if let value = self.attempt { out["attempt"] = value.wireValue }
         if let value = self.retryIn { out["retry_in"] = value.wireValue }
         out["state"] = self.state.wireValue
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
-extension TackyTypes.CoverUpdateEvent: TackyEventArgs, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            acc: String(fromWire: value["acc"]),
-            hash: value["hash"].isNull ? nil : String(fromWire: value["hash"]),
-            jid: value["jid"].isNull ? nil : String(fromWire: value["jid"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        out["acc"] = self.acc.wireValue
-        if let value = self.hash { out["hash"] = value.wireValue }
-        if let value = self.jid { out["jid"] = value.wireValue }
         return .object(out)
     }
 
@@ -22223,216 +20812,6 @@ extension TackyTypes.MicroblogRetractedEvent: TackyEventArgs, Codable {
     }
 }
 
-extension TackyTypes.MixChangedEvent: TackyEventArgs, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            acc: String(fromWire: value["acc"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        out["acc"] = self.acc.wireValue
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
-extension TackyTypes.MixInvitedEvent: TackyEventArgs, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            acc: String(fromWire: value["acc"]),
-            channel: String(fromWire: value["channel"]),
-            inviter: String(fromWire: value["inviter"]),
-            text: value["text"].isNull ? nil : String(fromWire: value["text"]),
-            token: String(fromWire: value["token"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        out["acc"] = self.acc.wireValue
-        out["channel"] = self.channel.wireValue
-        out["inviter"] = self.inviter.wireValue
-        if let value = self.text { out["text"] = value.wireValue }
-        out["token"] = self.token.wireValue
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
-extension TackyTypes.MixParticipantsChangedEvent: TackyEventArgs, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            acc: String(fromWire: value["acc"]),
-            channel: String(fromWire: value["channel"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        out["acc"] = self.acc.wireValue
-        out["channel"] = self.channel.wireValue
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
-extension TackyTypes.MixPresenceChangedEvent: TackyEventArgs, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            acc: String(fromWire: value["acc"]),
-            available: Bool(fromWire: value["available"]),
-            channel: String(fromWire: value["channel"]),
-            jid: value["jid"].isNull ? nil : String(fromWire: value["jid"]),
-            nick: value["nick"].isNull ? nil : String(fromWire: value["nick"]),
-            participant: String(fromWire: value["participant"]),
-            resource: value["resource"].isNull ? nil : String(fromWire: value["resource"]),
-            show: value["show"].isNull ? nil : String(fromWire: value["show"]),
-            status: value["status"].isNull ? nil : String(fromWire: value["status"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        out["acc"] = self.acc.wireValue
-        out["available"] = self.available.wireValue
-        out["channel"] = self.channel.wireValue
-        if let value = self.jid { out["jid"] = value.wireValue }
-        if let value = self.nick { out["nick"] = value.wireValue }
-        out["participant"] = self.participant.wireValue
-        if let value = self.resource { out["resource"] = value.wireValue }
-        if let value = self.show { out["show"] = value.wireValue }
-        if let value = self.status { out["status"] = value.wireValue }
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
-extension TackyTypes.MlsChannelStatusEvent: TackyEventArgs, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            acc: String(fromWire: value["acc"]),
-            authenticator: value["authenticator"].isNull ? nil : String(fromWire: value["authenticator"]),
-            devices: value["devices"].isNull ? nil : Int(fromWire: value["devices"]),
-            epoch: value["epoch"].isNull ? nil : Int(fromWire: value["epoch"]),
-            error: value["error"].isNull ? nil : String(fromWire: value["error"]),
-            history: value["history"].isNull ? nil : String(fromWire: value["history"]),
-            historyFromMembers: value["history_from_members"].isNull ? nil : Bool(fromWire: value["history_from_members"]),
-            jid: String(fromWire: value["jid"]),
-            joinedAt: value["joined_at"].isNull ? nil : Int64(fromWire: value["joined_at"]),
-            joinedEpoch: value["joined_epoch"].isNull ? nil : Int(fromWire: value["joined_epoch"]),
-            lock: value["lock"].isNull ? nil : String(fromWire: value["lock"]),
-            maxDevices: value["max_devices"].isNull ? nil : Int(fromWire: value["max_devices"]),
-            people: value["people"].isNull ? nil : Int(fromWire: value["people"]),
-            state: String(fromWire: value["state"]),
-            untrusted: value["untrusted"].isNull ? nil : Int(fromWire: value["untrusted"]),
-            unvouched: value["unvouched"].isNull ? nil : Int(fromWire: value["unvouched"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        out["acc"] = self.acc.wireValue
-        if let value = self.authenticator { out["authenticator"] = value.wireValue }
-        if let value = self.devices { out["devices"] = value.wireValue }
-        if let value = self.epoch { out["epoch"] = value.wireValue }
-        if let value = self.error { out["error"] = value.wireValue }
-        if let value = self.history { out["history"] = value.wireValue }
-        if let value = self.historyFromMembers { out["history_from_members"] = value.wireValue }
-        out["jid"] = self.jid.wireValue
-        if let value = self.joinedAt { out["joined_at"] = value.wireValue }
-        if let value = self.joinedEpoch { out["joined_epoch"] = value.wireValue }
-        if let value = self.lock { out["lock"] = value.wireValue }
-        if let value = self.maxDevices { out["max_devices"] = value.wireValue }
-        if let value = self.people { out["people"] = value.wireValue }
-        out["state"] = self.state.wireValue
-        if let value = self.untrusted { out["untrusted"] = value.wireValue }
-        if let value = self.unvouched { out["unvouched"] = value.wireValue }
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
-extension TackyTypes.MlsStatusEvent: TackyEventArgs, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            acc: String(fromWire: value["acc"]),
-            epoch: value["epoch"].isNull ? nil : Int(fromWire: value["epoch"]),
-            full: value["full"].isNull ? nil : Bool(fromWire: value["full"]),
-            jid: String(fromWire: value["jid"]),
-            members: value["members"].isNull ? nil : Int(fromWire: value["members"]),
-            on: value["on"].isNull ? nil : Bool(fromWire: value["on"]),
-            people: value["people"].isNull ? nil : Int(fromWire: value["people"]),
-            ready: value["ready"].isNull ? nil : Bool(fromWire: value["ready"]),
-            strangers: value["strangers"].isNull ? nil : Int(fromWire: value["strangers"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        out["acc"] = self.acc.wireValue
-        if let value = self.epoch { out["epoch"] = value.wireValue }
-        if let value = self.full { out["full"] = value.wireValue }
-        out["jid"] = self.jid.wireValue
-        if let value = self.members { out["members"] = value.wireValue }
-        if let value = self.on { out["on"] = value.wireValue }
-        if let value = self.people { out["people"] = value.wireValue }
-        if let value = self.ready { out["ready"] = value.wireValue }
-        if let value = self.strangers { out["strangers"] = value.wireValue }
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
 extension TackyTypes.MoodChangedEvent: TackyEventArgs, Codable {
     init(fromWire value: JSONValue) {
         self.init(
@@ -22502,6 +20881,7 @@ extension TackyTypes.MtprotoNudgeEvent: TackyEventArgs, Codable {
         self.init(
             acc: String(fromWire: value["acc"]),
             chat: String(fromWire: value["chat"]),
+            peer: value["peer"].isNull ? nil : String(fromWire: value["peer"]),
             raw: value
         )
     }
@@ -22510,6 +20890,7 @@ extension TackyTypes.MtprotoNudgeEvent: TackyEventArgs, Codable {
         var out = raw.objectValue
         out["acc"] = self.acc.wireValue
         out["chat"] = self.chat.wireValue
+        if let value = self.peer { out["peer"] = value.wireValue }
         return .object(out)
     }
 
@@ -22528,8 +20909,6 @@ extension TackyTypes.MtprotoRequestEvent: TackyEventArgs, Codable {
             acc: String(fromWire: value["acc"]),
             chat: String(fromWire: value["chat"]),
             date: Int64(fromWire: value["date"]),
-            device: String(fromWire: value["device"]),
-            direct: Bool(fromWire: value["direct"]),
             name: String(fromWire: value["name"]),
             peer: String(fromWire: value["peer"]),
             raw: value
@@ -22541,8 +20920,6 @@ extension TackyTypes.MtprotoRequestEvent: TackyEventArgs, Codable {
         out["acc"] = self.acc.wireValue
         out["chat"] = self.chat.wireValue
         out["date"] = self.date.wireValue
-        out["device"] = self.device.wireValue
-        out["direct"] = self.direct.wireValue
         out["name"] = self.name.wireValue
         out["peer"] = self.peer.wireValue
         return .object(out)
@@ -22589,7 +20966,6 @@ extension TackyTypes.MtprotoStateEvent: TackyEventArgs, Codable {
         self.init(
             acc: String(fromWire: value["acc"]),
             chat: String(fromWire: value["chat"]),
-            direct: Bool(fromWire: value["direct"]),
             emoji: [String](fromWire: value["emoji"]),
             keyHash: Data(fromWire: value["key_hash"]),
             layer: Int(fromWire: value["layer"]),
@@ -22606,7 +20982,6 @@ extension TackyTypes.MtprotoStateEvent: TackyEventArgs, Codable {
         var out = raw.objectValue
         out["acc"] = self.acc.wireValue
         out["chat"] = self.chat.wireValue
-        out["direct"] = self.direct.wireValue
         out["emoji"] = self.emoji.wireValue
         out["key_hash"] = self.keyHash.wireValue
         out["layer"] = self.layer.wireValue
@@ -24337,130 +22712,6 @@ extension TackyTypes.OtrStateEvent: TackyEventArgs, Codable {
     }
 }
 
-extension TackyTypes.OxStateEvent: TackyEventArgs, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            acc: String(fromWire: value["acc"]),
-            fpr: String(fromWire: value["fpr"]),
-            state: TackyTypes.OxKeyState(fromWire: value["state"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        out["acc"] = self.acc.wireValue
-        out["fpr"] = self.fpr.wireValue
-        out["state"] = self.state.wireValue
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
-extension TackyTypes.PaymentInvoiceRequiredEvent: TackyEventArgs, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            acc: String(fromWire: value["acc"]),
-            challenge: value["challenge"].isNull ? nil : String(fromWire: value["challenge"]),
-            expires: value["expires"].isNull ? nil : Int64(fromWire: value["expires"]),
-            kind: String(fromWire: value["kind"]),
-            options: [TackyTypes.PaymentOption](fromWire: value["options"]),
-            purpose: value["purpose"].isNull ? nil : String(fromWire: value["purpose"]),
-            reason: value["reason"].isNull ? nil : String(fromWire: value["reason"]),
-            retryAfter: value["retry_after"].isNull ? nil : Int(fromWire: value["retry_after"]),
-            session: String(fromWire: value["session"]),
-            target: String(fromWire: value["target"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        out["acc"] = self.acc.wireValue
-        if let value = self.challenge { out["challenge"] = value.wireValue }
-        if let value = self.expires { out["expires"] = value.wireValue }
-        out["kind"] = self.kind.wireValue
-        out["options"] = self.options.wireValue
-        if let value = self.purpose { out["purpose"] = value.wireValue }
-        if let value = self.reason { out["reason"] = value.wireValue }
-        if let value = self.retryAfter { out["retry_after"] = value.wireValue }
-        out["session"] = self.session.wireValue
-        out["target"] = self.target.wireValue
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
-extension TackyTypes.PaymentPaymentPendingEvent: TackyEventArgs, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            acc: String(fromWire: value["acc"]),
-            retryAfter: value["retry_after"].isNull ? nil : Int(fromWire: value["retry_after"]),
-            session: String(fromWire: value["session"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        out["acc"] = self.acc.wireValue
-        if let value = self.retryAfter { out["retry_after"] = value.wireValue }
-        out["session"] = self.session.wireValue
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
-extension TackyTypes.PaymentReceiptEvent: TackyEventArgs, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            acc: String(fromWire: value["acc"]),
-            reference: value["reference"].isNull ? nil : String(fromWire: value["reference"]),
-            session: String(fromWire: value["session"]),
-            settled: value["settled"].isNull ? nil : Int64(fromWire: value["settled"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        out["acc"] = self.acc.wireValue
-        if let value = self.reference { out["reference"] = value.wireValue }
-        out["session"] = self.session.wireValue
-        if let value = self.settled { out["settled"] = value.wireValue }
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
 extension TackyTypes.PollsUpdatedEvent: TackyEventArgs, Codable {
     init(fromWire value: JSONValue) {
         self.init(
@@ -24546,62 +22797,6 @@ extension TackyTypes.PresenceOwnEvent: TackyEventArgs, Codable {
         if let value = self.priority { out["priority"] = value.wireValue }
         if let value = self.show { out["show"] = value.wireValue }
         if let value = self.status { out["status"] = value.wireValue }
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
-extension TackyTypes.ProfilestyleFailedEvent: TackyEventArgs, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            acc: String(fromWire: value["acc"]),
-            condition: String(fromWire: value["condition"]),
-            error: String(fromWire: value["error"]),
-            jid: value["jid"].isNull ? nil : String(fromWire: value["jid"]),
-            op: String(fromWire: value["op"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        out["acc"] = self.acc.wireValue
-        out["condition"] = self.condition.wireValue
-        out["error"] = self.error.wireValue
-        if let value = self.jid { out["jid"] = value.wireValue }
-        out["op"] = self.op.wireValue
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
-extension TackyTypes.ProfilestyleUpdateEvent: TackyEventArgs, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            acc: String(fromWire: value["acc"]),
-            jid: value["jid"].isNull ? nil : String(fromWire: value["jid"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        out["acc"] = self.acc.wireValue
-        if let value = self.jid { out["jid"] = value.wireValue }
         return .object(out)
     }
 
@@ -24831,10 +23026,11 @@ extension TackyTypes.SettingChangedEvent: TackyEventArgs, Codable {
     }
 }
 
-extension TackyTypes.SignalIdentityChangedEvent: TackyEventArgs, Codable {
+extension TackyTypes.SharedBlobEvent: TackyEventArgs, Codable {
     init(fromWire value: JSONValue) {
         self.init(
             acc: String(fromWire: value["acc"]),
+            hash: String(fromWire: value["hash"]),
             jid: String(fromWire: value["jid"]),
             raw: value
         )
@@ -24843,6 +23039,7 @@ extension TackyTypes.SignalIdentityChangedEvent: TackyEventArgs, Codable {
     var wireValue: JSONValue {
         var out = raw.objectValue
         out["acc"] = self.acc.wireValue
+        out["hash"] = self.hash.wireValue
         out["jid"] = self.jid.wireValue
         return .object(out)
     }
@@ -24856,11 +23053,13 @@ extension TackyTypes.SignalIdentityChangedEvent: TackyEventArgs, Codable {
     }
 }
 
-extension TackyTypes.SignalStateEvent: TackyEventArgs, Codable {
+extension TackyTypes.SharedFailedEvent: TackyEventArgs, Codable {
     init(fromWire value: JSONValue) {
         self.init(
             acc: String(fromWire: value["acc"]),
-            state: String(fromWire: value["state"]),
+            condition: value["condition"].isNull ? nil : String(fromWire: value["condition"]),
+            key: value["key"].isNull ? nil : String(fromWire: value["key"]),
+            op: String(fromWire: value["op"]),
             raw: value
         )
     }
@@ -24868,7 +23067,40 @@ extension TackyTypes.SignalStateEvent: TackyEventArgs, Codable {
     var wireValue: JSONValue {
         var out = raw.objectValue
         out["acc"] = self.acc.wireValue
-        out["state"] = self.state.wireValue
+        if let value = self.condition { out["condition"] = value.wireValue }
+        if let value = self.key { out["key"] = value.wireValue }
+        out["op"] = self.op.wireValue
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
+extension TackyTypes.SharedUpdateEvent: TackyEventArgs, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            acc: String(fromWire: value["acc"]),
+            deleted: value["deleted"].isNull ? nil : Bool(fromWire: value["deleted"]),
+            item: value["item"].isNull ? nil : TackyTypes.SharedItem(fromWire: value["item"]),
+            jid: String(fromWire: value["jid"]),
+            key: String(fromWire: value["key"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["acc"] = self.acc.wireValue
+        if let value = self.deleted { out["deleted"] = value.wireValue }
+        if let value = self.item { out["item"] = value.wireValue }
+        out["jid"] = self.jid.wireValue
+        out["key"] = self.key.wireValue
         return .object(out)
     }
 
@@ -25204,12 +23436,16 @@ extension TackyTypes.StorageUpgradingEvent: TackyEventArgs, Codable {
     }
 }
 
-extension TackyTypes.StoriesPublishedEvent: TackyEventArgs, Codable {
+extension TackyTypes.SyncChangedEvent: TackyEventArgs, Codable {
     init(fromWire value: JSONValue) {
         self.init(
             acc: String(fromWire: value["acc"]),
-            jid: String(fromWire: value["jid"]),
-            story: TackyTypes.Story(fromWire: value["story"]),
+            deleted: value["deleted"].isNull ? nil : Bool(fromWire: value["deleted"]),
+            key: String(fromWire: value["key"]),
+            ns: String(fromWire: value["ns"]),
+            remote: value["remote"].isNull ? nil : Bool(fromWire: value["remote"]),
+            ts: value["ts"].isNull ? nil : Int64(fromWire: value["ts"]),
+            value: value["value"].isNull ? nil : String(fromWire: value["value"]),
             raw: value
         )
     }
@@ -25217,8 +23453,12 @@ extension TackyTypes.StoriesPublishedEvent: TackyEventArgs, Codable {
     var wireValue: JSONValue {
         var out = raw.objectValue
         out["acc"] = self.acc.wireValue
-        out["jid"] = self.jid.wireValue
-        out["story"] = self.story.wireValue
+        if let value = self.deleted { out["deleted"] = value.wireValue }
+        out["key"] = self.key.wireValue
+        out["ns"] = self.ns.wireValue
+        if let value = self.remote { out["remote"] = value.wireValue }
+        if let value = self.ts { out["ts"] = value.wireValue }
+        if let value = self.value { out["value"] = value.wireValue }
         return .object(out)
     }
 
@@ -25231,12 +23471,11 @@ extension TackyTypes.StoriesPublishedEvent: TackyEventArgs, Codable {
     }
 }
 
-extension TackyTypes.StoriesRetractedEvent: TackyEventArgs, Codable {
+extension TackyTypes.SyncFailedEvent: TackyEventArgs, Codable {
     init(fromWire value: JSONValue) {
         self.init(
             acc: String(fromWire: value["acc"]),
-            id: String(fromWire: value["id"]),
-            jid: String(fromWire: value["jid"]),
+            reason: String(fromWire: value["reason"]),
             raw: value
         )
     }
@@ -25244,8 +23483,7 @@ extension TackyTypes.StoriesRetractedEvent: TackyEventArgs, Codable {
     var wireValue: JSONValue {
         var out = raw.objectValue
         out["acc"] = self.acc.wireValue
-        out["id"] = self.id.wireValue
-        out["jid"] = self.jid.wireValue
+        out["reason"] = self.reason.wireValue
         return .object(out)
     }
 
@@ -25258,19 +23496,48 @@ extension TackyTypes.StoriesRetractedEvent: TackyEventArgs, Codable {
     }
 }
 
-extension TackyTypes.TagsChangedEvent: TackyEventArgs, Codable {
+extension TackyTypes.SyncMigratedEvent: TackyEventArgs, Codable {
     init(fromWire value: JSONValue) {
         self.init(
-            active: String(fromWire: value["active"]),
-            tags: [TackyTypes.Tag](fromWire: value["tags"]),
+            acc: String(fromWire: value["acc"]),
+            deleted: value["deleted"].isNull ? nil : [String](fromWire: value["deleted"]),
+            left: value["left"].isNull ? nil : [String](fromWire: value["left"]),
+            moved: value["moved"].isNull ? nil : Int(fromWire: value["moved"]),
+            unmoved: value["unmoved"].isNull ? nil : [String](fromWire: value["unmoved"]),
             raw: value
         )
     }
 
     var wireValue: JSONValue {
         var out = raw.objectValue
-        out["active"] = self.active.wireValue
-        out["tags"] = self.tags.wireValue
+        out["acc"] = self.acc.wireValue
+        if let value = self.deleted { out["deleted"] = value.wireValue }
+        if let value = self.left { out["left"] = value.wireValue }
+        if let value = self.moved { out["moved"] = value.wireValue }
+        if let value = self.unmoved { out["unmoved"] = value.wireValue }
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
+extension TackyTypes.SyncSyncedEvent: TackyEventArgs, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            acc: String(fromWire: value["acc"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["acc"] = self.acc.wireValue
         return .object(out)
     }
 
@@ -25445,54 +23712,6 @@ extension TackyTypes.WebxdcUpdateEvent: TackyEventArgs, Codable {
         out["app_id"] = self.appId.wireValue
         out["jid"] = self.jid.wireValue
         out["serial"] = self.serial.wireValue
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
-extension TackyTypes.WorkspacesChangedEvent: TackyEventArgs, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            active: String(fromWire: value["active"]),
-            tags: [TackyTypes.Tag](fromWire: value["tags"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        out["active"] = self.active.wireValue
-        out["tags"] = self.tags.wireValue
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
-extension TackyTypes.WorkspacesSweptEvent: TackyEventArgs, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            removed: [TackyTypes.WorkspaceGone](fromWire: value["removed"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        out["removed"] = self.removed.wireValue
         return .object(out)
     }
 
@@ -25944,7 +24163,7 @@ enum TackyWire {
             return TackyRequestFrame<String>(module: "avatar", method: "refresh", args: args)
         }
 
-        /// The host shows this JID; keep its avatar fresh and emit <Update> when it changes.
+        /// The host shows this JID; keep its avatar fresh and emit <Update> when it changes. A contact with nothing cached is asked once per session (its XEP-0084 metadata node, then its vCard PHOTO), three asks at a time, the JIDs marked last first: a contact offline at sign-in gets no PEP push.
         static func visible(acc: String, jid: String) -> TackyNotifyFrame {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
@@ -26110,7 +24329,7 @@ enum TackyWire {
             return TackyRequestFrame<String>(module: "bookmarks", method: "request", args: args)
         }
 
-        /// Put a room in groups, as a contact is with roster item -groups: <folders xmlns='https://ns.another.im/folders/0'> with a <folder/> each in its XEP-0402 bookmark's extensions, replaced whole (every other extension kept) and republished, so every device of the account has them; Bookmark.groups and the room's ChatEntry.groups carry them, and a workspace's `groups` rule takes the room. A gateway's room is told to its gateway too when the gateway announces the namespace (docs/protocol/folders-0.md), so the folders on the other network follow. A room listed in the chat list with no bookmark (an MLS channel of a MUX room; since 1.3.0-rc7) keeps its groups in the account's private list instead: sealed on our own node https://ns.another.im/folders/0, every device of the account reading it (folders-0 section 3); its ChatEntry.groups carries them. Fails on a room neither bookmarked nor listed (none is made for it). Groups already as asked send nothing.
+        /// Put a room in groups, as a contact is with roster item -groups: <folders xmlns='https://ns.another.im/folders/0'> with a <folder/> each in its XEP-0402 bookmark's extensions, replaced whole (every other extension kept) and republished, so every device of the account has them; Bookmark.groups and the room's ChatEntry.groups carry them, and a workspace's `groups` rule takes the room. A gateway's room is told to its gateway too when the gateway announces the namespace (docs/protocol/folders-0.md), so the folders on the other network follow. A room listed in the chat list with no bookmark (since 1.3.0-rc7) keeps its groups in the account's private list instead: sealed on our own node https://ns.another.im/folders/0, every device of the account reading it (folders-0 section 3); its ChatEntry.groups carries them. Fails on a room neither bookmarked nor listed (none is made for it). Groups already as asked send nothing.
         static func setGroups(acc: String, groups: [String], jid: String) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
@@ -26370,6 +24589,14 @@ enum TackyWire {
             return TackyRequestFrame<String>(module: "calls", method: "start", args: args)
         }
 
+        /// A one-to-one call's media statistics now, as the media engine measures them: audio levels, RTP packets and bytes, loss, jitter, the round trip and the selected candidate pair (and the video frames, while video flows). A local reading, nothing goes on the wire; ask it as often as a display needs (once a second is plenty). A field the backend does not measure is left out, never guessed: the in-process webrtc backend (Linux, Android, Windows, macOS, iOS) fills them all; the datachannel backend the state and the candidate pair only; the host app's and the page's backends only the audio levels they report with audio_level. A call with no media yet (ringing, proposed) answers its sid, backend and state alone. An error for a sid this account holds no call for.
+        static func stats(acc: String, sid: String) -> TackyRequestFrame<TackyTypes.CallStats> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["sid"] = JSONValue.string(sid)
+            return TackyRequestFrame<TackyTypes.CallStats>(module: "calls", method: "stats", args: args)
+        }
+
         /// What calls run on: the media status and every media backend in the build.
         static func status(acc: String) -> TackyRequestFrame<TackyTypes.CallsStatus> {
             var args: TackyArgs = [:]
@@ -26491,121 +24718,8 @@ enum TackyWire {
         }
     }
 
-    /// `chatmail`: Since 1.3.0. Delta Chat (chatmail) through the mail gateway of the account's domain (https://ns.another.im/mail/0, docs/protocol/mail-0.md). The account's bare JID is its mail address; a Delta Chat contact bob@example.org is the JID bob\40example.org@<gateway> (XEP-0106), a group the room <group id>@<gateway>; their chats are ordinary chats and rooms whose `message send`, `send_file`, `edit`, `retract`, `react`, `retry` and `mark_displayed` go through this module: the chatmail MIME (chatmail spec 0.37, RFC 9788 header protection), encrypted with OpenPGP to every recipient's Autocrypt key and our own and signed with the account's key (`ox`), or in the clear to a contact whose key is not known yet (never in a group). The account's profile picture goes inside the next encrypted mail to each contact after it changes (Chat-User-Avatar, at most 64 KiB). A mail whose ciphertext is over 64 KiB goes up to the account's upload service and travels by url both ways. Received mail is decrypted and stored as any message (Message.encryption `openpgp`): replies, files, stickers, voice, places, reactions, edits, retractions (kept, never deleted), receipts and timers with their XEPs' semantics; a row's lock is verified only for a contact verified by SecureJoin. The gateway is a courier and reads no encrypted mail. With the installation setting `mail_enabled` 0 https://ns.another.im/mail/0 is not advertised and mail is stored as the gateway's notice.
-    enum Chatmail {
-        /// A member added to a group: the Chat-Group-Member-Added mail to every member.
-        static func addMember(acc: String, jid: String, room: String) -> TackyRequestFrame<String> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["jid"] = JSONValue.string(jid)
-            args["room"] = JSONValue.string(room)
-            return TackyRequestFrame<String>(module: "chatmail", method: "add_member", args: args)
-        }
-
-        /// What this device knows of a Delta Chat contact's key (Autocrypt).
-        static func contact(acc: String, jid: String) -> TackyRequestFrame<TackyTypes.ChatmailContact> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["jid"] = JSONValue.string(jid)
-            return TackyRequestFrame<TackyTypes.ChatmailContact>(module: "chatmail", method: "contact", args: args)
-        }
-
-        /// A new Delta Chat group: a room of the gateway with a new group id, its name and members told to the gateway, the first mail adding every member. Answers the room's JID.
-        static func createGroup(acc: String, name: String, members: [String]? = nil) -> TackyRequestFrame<String> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["name"] = JSONValue.string(name)
-            if let value = members { args["members"] = JSONValue.array(value.map { e0 in JSONValue.string(e0) }) }
-            return TackyRequestFrame<String>(module: "chatmail", method: "create_group", args: args)
-        }
-
-        /// A SecureJoin invite (securejoin.delta.chat) for the account, or for a group's room: the OPENPGP4FPR: code and its https://i.delta.chat/ link, both for a QR code. The INVITENUMBER is announced to the gateway; the invite lives seven days. A Delta Chat app or another libtacky client that scans it gets verified with this account both ways (chatmail <SecureJoin>). Errorcode {CHATMAIL NO_KEY} before `ox ensure`.
-        static func invite(acc: String, room: String? = nil) -> TackyRequestFrame<TackyTypes.ChatmailInvite> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            if let value = room { args["room"] = JSONValue.string(value) }
-            return TackyRequestFrame<TackyTypes.ChatmailInvite>(module: "chatmail", method: "invite", args: args)
-        }
-
-        /// Join with a scanned or pasted SecureJoin code (either scheme): the handshake starts with the inviter (or the group's inviter) and goes on by itself; answers the contact's or room's JID. Errorcode {CHATMAIL SECUREJOIN BAD_CODE} for what is no invite, {CHATMAIL REFUSED v3} for an invite with no INVITENUMBER, {CHATMAIL NO_GATEWAY}, {CHATMAIL NO_KEY}.
-        static func join(acc: String, code: String) -> TackyRequestFrame<String> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["code"] = JSONValue.string(code)
-            return TackyRequestFrame<String>(module: "chatmail", method: "join", args: args)
-        }
-
-        /// The gateway's settings for the account, set when given, then read back.
-        static func prefs(acc: String, classic: String? = nil, mdn: Bool? = nil, strangers: Bool? = nil) -> TackyRequestFrame<TackyTypes.ChatmailPrefs> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            if let value = classic { args["classic"] = JSONValue.string(value) }
-            if let value = mdn { args["mdn"] = JSONValue.number(value ? 1 : 0) }
-            if let value = strangers { args["strangers"] = JSONValue.number(value ? 1 : 0) }
-            return TackyRequestFrame<TackyTypes.ChatmailPrefs>(module: "chatmail", method: "prefs", args: args)
-        }
-
-        /// A member removed from a group: the Chat-Group-Member-Removed mail to every member, the removed one included.
-        static func removeMember(acc: String, jid: String, room: String) -> TackyRequestFrame<String> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["jid"] = JSONValue.string(jid)
-            args["room"] = JSONValue.string(room)
-            return TackyRequestFrame<String>(module: "chatmail", method: "remove_member", args: args)
-        }
-
-        /// A group's new name: the Chat-Group-Name-Changed mail to every member, the room's name told to the gateway.
-        static func renameGroup(acc: String, name: String, room: String) -> TackyRequestFrame<String> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["name"] = JSONValue.string(name)
-            args["room"] = JSONValue.string(room)
-            return TackyRequestFrame<String>(module: "chatmail", method: "rename_group", args: args)
-        }
-
-        /// A group's picture: the Chat-Group-Avatar mail with the image to every member, the room's avatar told to the gateway; without -path the picture is removed (Chat-Group-Avatar: 0).
-        static func setGroupAvatar(acc: String, room: String, path: String? = nil) -> TackyRequestFrame<String> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["room"] = JSONValue.string(room)
-            if let value = path { args["path"] = JSONValue.string(value) }
-            return TackyRequestFrame<String>(module: "chatmail", method: "set_group_avatar", args: args)
-        }
-
-        /// Whether Delta Chat is on and built, the gateway found, the account's key.
-        static func status(acc: String) -> TackyRequestFrame<TackyTypes.ChatmailStatus> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            return TackyRequestFrame<TackyTypes.ChatmailStatus>(module: "chatmail", method: "status", args: args)
-        }
-    }
-
     /// `chats`: Per-chat mute policy, pinned messages, drafts and (since 1.3.0) styles, synced to our other devices (NOTIFY.md §2-§3) through private PEP nodes whose items are XEP-0477 (Pubsub Targeted Encryption) items sealed to our own devices under https://ns.another.im/sealed/1. Without an OMEMO identity drafts stay on this device and the mute list and pins go out in clear. Also which chats the host has on screen and how far down (show, hide, view, looking): memory-only, so the host hides its chats when the app goes to the background or the screen locks.
     enum Chats {
-        /// Take a chat's style away, or the account's default with no `jid` (the publish flag stays: it is its own item); the chat's row is said again without `style`. Synced as `set_style` is. A picture on the storage stays there. Clearing a chat with no style changes nothing.
-        static func clearStyle(acc: String, jid: String? = nil) -> TackyRequestFrame<String> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            if let value = jid { args["jid"] = JSONValue.string(value) }
-            return TackyRequestFrame<String>(module: "chats", method: "clear_style", args: args)
-        }
-
-        /// Save a chat's draft and publish it sealed to our own devices whose OMEMO identity we trust (never in clear) and signed by this device's OMEMO identity; a draft from another device is applied only when its signature verifies under an own device we trust, so the server cannot plant one, and a plaintext item of an older client is ignored. Without an OMEMO identity it stays on this device. An empty text retracts it.
-        static func draft(acc: String, jid: String, text: String) -> TackyRequestFrame<String> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["jid"] = JSONValue.string(jid)
-            args["text"] = JSONValue.string(text)
-            return TackyRequestFrame<String>(module: "chats", method: "draft", args: args)
-        }
-
-        /// Every chat's synced draft, as jid to {text ts}.
-        static func drafts(acc: String) -> TackyRequestFrame<[String: TackyTypes.Draft]> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            return TackyRequestFrame<[String: TackyTypes.Draft]>(module: "chats", method: "drafts", args: args)
-        }
-
         /// The chat is off screen: its messages alert again and a view it held while the app was inactive is dropped.
         static func hide(acc: String, jid: String) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
@@ -26639,15 +24753,6 @@ enum TackyWire {
             return TackyRequestFrame<String>(module: "chats", method: "mute", args: args)
         }
 
-        /// Pin a message of the chat for this account, on every device of ours, and answer the chat's pins in the order they were pinned.
-        static func pinMessage(acc: String, jid: String, id: String? = nil) -> TackyRequestFrame<[TackyTypes.PinnedMessage]> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["jid"] = JSONValue.string(jid)
-            if let value = id { args["id"] = JSONValue.string(value) }
-            return TackyRequestFrame<[TackyTypes.PinnedMessage]>(module: "chats", method: "pin_message", args: args)
-        }
-
         /// Pin a message for everyone in the chat: a message to the chat carrying <pin xmlns='https://ns.another.im/pin/0' action='pin'/> and no body (since 1.3.0; 1.2.x sent the fallback body "pinned a message", which other clients showed), and answer the chat's shared pins, oldest first. `chats <SharedPins>` follows. Refused (error, nothing sent) where we may not pin for everyone: in a 1:1 chat without a mutual subscription (`both`), in a room without the role moderator or the affiliation admin or owner, in a room's private chat, an OTR, MTProto or encrypted Matrix chat; for a message the chat has no id for yet (our own room message before its echo); an error while the stream is down, and under OMEMO while the chat's keys are being fetched (try again). An error bounce of the marker puts the pin state back. In an OMEMO chat the marker goes inside the OMEMO 2 envelope, nothing beside the ciphertext; where the chat reaches a device on OMEMO 0.3 alone it goes in the clear (the message id and the action, which 1.2.x's 0.3 form showed beside its ciphertext too).
         static func pinShared(acc: String, id: String, jid: String) -> TackyRequestFrame<[TackyTypes.SharedPin]> {
             var args: TackyArgs = [:]
@@ -26655,31 +24760,6 @@ enum TackyWire {
             args["id"] = JSONValue.string(id)
             args["jid"] = JSONValue.string(jid)
             return TackyRequestFrame<[TackyTypes.SharedPin]>(module: "chats", method: "pin_shared", args: args)
-        }
-
-        /// The chat's pinned messages, in the order they were pinned.
-        static func pinnedMessages(acc: String, jid: String) -> TackyRequestFrame<[TackyTypes.PinnedMessage]> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["jid"] = JSONValue.string(jid)
-            return TackyRequestFrame<[TackyTypes.PinnedMessage]>(module: "chats", method: "pinned_messages", args: args)
-        }
-
-        /// Set a chat's style, or the account's default with no `jid`: its wallpaper, accent colour, dim and blur, and a picture. The options given change and the others stay. The styles are the account's own, never sent to the chat's peer, and synced to its other devices through the private PEP node https://ns.another.im/chatstyle/0 (docs/protocol/chatstyle-0.md), one item sealed to the account's own devices and signed (pte_seal); a newer list from another device replaces them whole (chats <ChatStyles>), and without an OMEMO identity they stay on this device. A secret chat's style stays on this device. `image` goes up encrypted with a fresh AES-256-GCM key to the account's personal storage (https://ns.another.im/storage/0; when its slot is refused, through the upload service and `file keep`), the key only inside the sealed item; the call answers once it is up, and the picture's reference goes on the style then (the wallpaper is what it was until then). Without a personal storage the call fails `no personal storage` and the rest of the style is applied and synced all the same. A wallpaper change made while a picture is going up takes over: that call fails `replaced by a later change`. Nothing is ever deleted on the storage; `wallpaper` other than `image` drops the reference only. Refused in words, nothing changed: a value out of its set or range, `image` with another wallpaper, `wallpaper` `image` with no picture given or kept, a picture that is no JPEG, PNG or WebP by its own bytes or is over 4 MiB, a 501st chat with a style of its own, and a list whose item would pass 131072 bytes. Answers the chat's style (ChatStyle), with `image` once the picture is on the storage; fails with the reason when it is not, the rest of the style applied.
-        static func setStyle(acc: String, accent: String? = nil, blur: JSONValue? = nil, color: String? = nil, dim: JSONValue? = nil, image: String? = nil, jid: String? = nil, label: String? = nil, look: String? = nil, publish: JSONValue? = nil, wallpaper: String? = nil) -> TackyRequestFrame<TackyTypes.ChatStyle> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            if let value = accent { args["accent"] = JSONValue.string(value) }
-            if let value = blur { args["blur"] = value }
-            if let value = color { args["color"] = JSONValue.string(value) }
-            if let value = dim { args["dim"] = value }
-            if let value = image { args["image"] = JSONValue.string(value) }
-            if let value = jid { args["jid"] = JSONValue.string(value) }
-            if let value = label { args["label"] = JSONValue.string(value) }
-            if let value = look { args["look"] = JSONValue.string(value) }
-            if let value = publish { args["publish"] = value }
-            if let value = wallpaper { args["wallpaper"] = JSONValue.string(value) }
-            return TackyRequestFrame<TackyTypes.ChatStyle>(module: "chats", method: "set_style", args: args)
         }
 
         /// The chat's messages pinned for everyone, oldest pin first.
@@ -26698,36 +24778,12 @@ enum TackyWire {
             return TackyRequestFrame<String>(module: "chats", method: "show", args: args)
         }
 
-        /// A chat's own style, or the account's default with no `jid`; an empty object when there is none (a host then draws the account's default, then its own).
-        static func style(acc: String, jid: String? = nil) -> TackyRequestFrame<TackyTypes.ChatStyle> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            if let value = jid { args["jid"] = JSONValue.string(value) }
-            return TackyRequestFrame<TackyTypes.ChatStyle>(module: "chats", method: "style", args: args)
-        }
-
-        /// Every style: the account's default (`jid` empty) first when there is one, then each chat's by JID.
-        static func styles(acc: String) -> TackyRequestFrame<[TackyTypes.ChatStyle]> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            return TackyRequestFrame<[TackyTypes.ChatStyle]>(module: "chats", method: "styles", args: args)
-        }
-
         /// Unmute a chat: a 1:1 chat alerts on every message again, a room goes back to its default, muted with mentions through, whatever it was before the mute (a room that should alert on all of its traffic is set with `notify set -muted 0`; a timed mute that lapses by itself goes back to the room's level before it, since 1.0.5).
         static func unmute(acc: String, jid: String) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
             args["jid"] = JSONValue.string(jid)
             return TackyRequestFrame<String>(module: "chats", method: "unmute", args: args)
-        }
-
-        /// Unpin a message of the chat and answer the pins left.
-        static func unpinMessage(acc: String, jid: String, id: String? = nil) -> TackyRequestFrame<[TackyTypes.PinnedMessage]> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["jid"] = JSONValue.string(jid)
-            if let value = id { args["id"] = JSONValue.string(value) }
-            return TackyRequestFrame<[TackyTypes.PinnedMessage]>(module: "chats", method: "unpin_message", args: args)
         }
 
         /// Unpin a message pinned for everyone (whoever pinned it), as pin_shared pins it (action='unpin'), and answer the shared pins left. The message itself is untouched. Refused as pin_shared is.
@@ -26850,67 +24906,6 @@ enum TackyWire {
             var args: TackyArgs = [:]
             if let value = acc { args["acc"] = JSONValue.string(value) }
             return TackyNotifyFrame(module: "conn", method: "suspend", args: args)
-        }
-    }
-
-    /// `cover`: Profile covers: the wide picture behind a person's avatar and name, published over PEP as an avatar is (https://ns.another.im/cover/0, docs/protocol/cover-0.md); our own (publish, disable) and the cache of everyone else's. With none, a host shows the account's colour.
-    enum Cover {
-        /// The cover image bytes stored under a hash; empty when none is.
-        static func data(acc: String, hash: String) -> TackyRequestFrame<Data> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["hash"] = JSONValue.string(hash)
-            return TackyRequestFrame<Data>(module: "cover", method: "data", args: args)
-        }
-
-        /// Remove our cover: publish an empty metadata item and drop our local copy. Answers "" once the server has it.
-        static func disable(acc: String) -> TackyRequestFrame<String> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            return TackyRequestFrame<String>(module: "cover", method: "disable", args: args)
-        }
-
-        /// The host no longer shows this JID's cover.
-        static func invisible(acc: String, jid: String) -> TackyNotifyFrame {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["jid"] = JSONValue.string(jid)
-            return TackyNotifyFrame(module: "cover", method: "invisible", args: args)
-        }
-
-        /// The stored cover metadata for a JID; empty when it has none, or none is known yet.
-        static func metadata(acc: String, jid: String) -> TackyRequestFrame<TackyTypes.CoverMeta> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["jid"] = JSONValue.string(jid)
-            return TackyRequestFrame<TackyTypes.CoverMeta>(module: "cover", method: "metadata", args: args)
-        }
-
-        /// Publish our cover from image bytes, which are sent as given (cropping, scaling and encoding are the host's): the data item, then the metadata. At most 72 KiB (73,728 bytes): a larger image is refused before anything is sent (errorcode {TACKY COVER TOO_LARGE}). Answers "" once the server has both; <Update> follows for our own JID.
-        static func publish(acc: String, data: Data, height: Int? = nil, type: String? = nil, width: Int? = nil) -> TackyRequestFrame<String> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["data"] = JSONValue.string(data.base64EncodedString())
-            if let value = height { args["height"] = JSONValue.number(Double(value)) }
-            if let value = type { args["type"] = JSONValue.string(value) }
-            if let value = width { args["width"] = JSONValue.number(Double(value)) }
-            return TackyRequestFrame<String>(module: "cover", method: "publish", args: args)
-        }
-
-        /// Read a JID's cover metadata node again, past the cache. Answers "" once it is read; the image, when it changed and the JID is shown, follows as <Update>.
-        static func refresh(acc: String, jid: String) -> TackyRequestFrame<String> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["jid"] = JSONValue.string(jid)
-            return TackyRequestFrame<String>(module: "cover", method: "refresh", args: args)
-        }
-
-        /// The host shows this JID's cover (a profile page): fetch it when it changed and emit <Update>; every mark re-emits <Update> for what the cache holds. Our own account's cover is always fetched.
-        static func visible(acc: String, jid: String) -> TackyNotifyFrame {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["jid"] = JSONValue.string(jid)
-            return TackyNotifyFrame(module: "cover", method: "visible", args: args)
         }
     }
 
@@ -27449,7 +25444,7 @@ enum TackyWire {
         }
     }
 
-    /// `historyrelay`: Since 1.3.0. Messages this device cannot read, asked of another device of the account and handed over without a question (https://ns.another.im/history-relay/0, docs/protocol/history-relay-0.md). Where `historytransfer` hands over everything at once on the word of two people at two screens, this answers a device the user already verified (OMEMO's own verification of an own device, needed on both): it asks for the messages its runs of unreadable messages count, by their ids, 50 at a time, 10 s after the last catch-up that stored something, when such a device comes online or is verified, once after a history transfer here ends (never during one) or on `ask`, and the other device answers by itself (at most 2000 messages an hour per device), sealed to a one-time key of the request. A device nobody verified is told nothing and asks nothing; a device that refuses or answers nothing usable is asked again after 10 minutes, one whose answer did not come in time (30 s) after a minute. Only OMEMO and MLS messages (`encryption` omemo or mls) are handed over, never a secret chat's; a message of the holder's own that has no stanza-id yet is found by its origin-id; a message kept is marked `Message.transferred_from` with the device that handed it over. The setting `history_relay` "0" turns both the answering and the asking off for the account; unset, they are on. Since 1.3.0-rc1 also between members of a MUX MLS channel whose `history-from-members` is on (https://ns.another.im/mls/1 §10): a device asks another account's device that is a vouched member of the channel's group and that the user verified (OMEMO), online and speaking this, for that channel's messages alone, and answers such a member's device in turn only for that channel and only when it verified that device too; the request is sealed to a one-time key the asked device's <info/> answer hands out.
+    /// `historyrelay`: Since 1.3.0. Messages this device cannot read, asked of another device of the account and handed over without a question (https://ns.another.im/history-relay/0, docs/protocol/history-relay-0.md). Where `historytransfer` hands over everything at once on the word of two people at two screens, this answers a device the user already verified (OMEMO's own verification of an own device, needed on both): it asks for the messages its runs of unreadable messages count, by their ids, 50 at a time, 10 s after the last catch-up that stored something, when such a device comes online or is verified, once after a history transfer here ends (never during one) or on `ask`, and the other device answers by itself (at most 2000 messages an hour per device), sealed to a one-time key of the request. A device nobody verified is told nothing and asks nothing; a device that refuses or answers nothing usable is asked again after 10 minutes, one whose answer did not come in time (30 s) after a minute. Only OMEMO messages (`encryption` omemo, and `mls` rows a 1.3 beta stored) are handed over, never a secret chat's; a message of the holder's own that has no stanza-id yet is found by its origin-id; a message kept is marked `Message.transferred_from` with the device that handed it over. The setting `history_relay` "0" turns both the answering and the asking off for the account; unset, they are on. A request naming a channel (the members' relay of an MLS channel, 1.3 betas only) is refused.
     enum Historyrelay {
         /// Ask now, where it would otherwise wait for a catch-up to store something: the account's verified devices online that speak this are asked, one at a time, for the messages this device cannot read. Answers how many messages there are to ask for (at most one request's worth, 50); <Relayed> follows for each answer that brought any.
         static func ask(acc: String) -> TackyRequestFrame<Int> {
@@ -27459,7 +25454,7 @@ enum TackyWire {
         }
     }
 
-    /// `historytransfer`: Since 1.3.0. The account's end-to-end encrypted history handed from one of its devices to another (https://ns.another.im/history-transfer/0, docs/protocol/history-transfer-0.md). A device that signed in later cannot read what was encrypted before it had a key; a device of ours that read it can hand it over. The device that wants the history calls `request` for another device of the account (`devices` lists the ones online that speak this); that device says <Requested>, this one <Accepted>, both with the same seven emoji when nothing sits between the two devices and each holds the other's real OMEMO key (the code comes from a key exchange of this transfer alone, so it is new each time). The user compares them and each host calls `confirm`, or `cancel`. A confirmation is the transfer's own check and nothing more: it leaves OMEMO trust as it was (the other device is not marked verified, and the account's other devices keep their blind trust). The asked device then writes the OMEMO and MLS messages it read (an allow-list, `encryption` omemo or mls: never cleartext, a secret chat's (OTR, MTProto), Matrix's or any other kind) into gzipped parts sealed with AES-256-GCM under a key of the transfer, uploads them (XEP-0363) and sends the key and the URLs in a ticket sealed to the asking device's seal key alone and signed by its own OMEMO identity (https://ns.another.im/sealed/1). The asking device fetches the parts and keeps every message it does not have, in place of the runs of unreadable messages that counted them, marked as handed over (Message.transferred_from, its sender_fp cleared); what was handed over counts as read. One request at a time is answered; a request nobody confirms ends after five minutes. A host should ask for the store's own unlock (PIN, passphrase, the platform's prompt) before it calls `confirm` on the device that was asked: whoever holds that device unlocked could otherwise hand the history to a device of their own.
+    /// `historytransfer`: Since 1.3.0. The account's end-to-end encrypted history handed from one of its devices to another (https://ns.another.im/history-transfer/0, docs/protocol/history-transfer-0.md). A device that signed in later cannot read what was encrypted before it had a key; a device of ours that read it can hand it over. The device that wants the history calls `request` for another device of the account (`devices` lists the ones online that speak this); that device says <Requested>, this one <Accepted>, both with the same seven emoji when nothing sits between the two devices and each holds the other's real OMEMO key (the code comes from a key exchange of this transfer alone, so it is new each time). The user compares them and each host calls `confirm`, or `cancel`. A confirmation is the transfer's own check and nothing more: it leaves OMEMO trust as it was (the other device is not marked verified, and the account's other devices keep their blind trust). The asked device then writes the OMEMO messages it read (an allow-list, `encryption` omemo, and `mls` rows a 1.3 beta stored: never cleartext, a secret chat's (OTR, MTProto), Matrix's or any other kind) into gzipped parts sealed with AES-256-GCM under a key of the transfer, uploads them (XEP-0363) and sends the key and the URLs in a ticket sealed to the asking device's seal key alone and signed by its own OMEMO identity (https://ns.another.im/sealed/1). The asking device fetches the parts and keeps every message it does not have, in place of the runs of unreadable messages that counted them, marked as handed over (Message.transferred_from, its sender_fp cleared); what was handed over counts as read. One request at a time is answered; a request nobody confirms ends after five minutes. A host should ask for the store's own unlock (PIN, passphrase, the platform's prompt) before it calls `confirm` on the device that was asked: whoever holds that device unlocked could otherwise hand the history to a device of their own.
     enum Historytransfer {
         /// End a transfer on either device, at any stage; the other device is told. <Failed> with reason `cancelled` follows on both. ""; an id that names no transfer is ignored.
         static func cancel(acc: String, id: String) -> TackyRequestFrame<String> {
@@ -27618,7 +25613,7 @@ enum TackyWire {
         }
     }
 
-    /// `library`: Since 1.3.0. What this library is: its version and the end-to-end encryption protocols the build carries. Each protocol is a build option (libtacky's protocols.mk: WITH_OMEMO, WITH_OLM, WITH_OTR, WITH_MTPROTO, WITH_LIVEKIT, WITH_MATRIXRTC, WITH_OPENPGP, all on by default); one left out is not in the library at all. Its module stays in the schema, and every method of it (omemo, otr, mtproto, and matrix for olm; for openpgp the verbs of ox and chatmail that need a key: ox ensure, backup, restore, chatmail invite, join and the group verbs, while their status says built false) answers an error with errorcode {TACKY NOT_BUILT <protocol>} and a message naming it; nothing of it is advertised, published or subscribed to, its settings are ignored, and what arrives of it is handled as by a client without it (a foreign-encryption notice, an OTR message as text). The C ABI's tacky_protocols() (embed/tacky.h) answers the same set as bits. Pure, needs no account.
+    /// `library`: Since 1.3.0. What this library is: its version and the end-to-end encryption protocols the build carries. Each protocol is a build option (libtacky's protocols.mk: WITH_OMEMO, WITH_OLM, WITH_OTR, WITH_MTPROTO, WITH_LIVEKIT, WITH_MATRIXRTC, all on by default); one left out is not in the library at all. Its module stays in the schema, and every method of it (omemo, otr, mtproto, and matrix for olm) answers an error with errorcode {TACKY NOT_BUILT <protocol>} and a message naming it; nothing of it is advertised, published or subscribed to, its settings are ignored, and what arrives of it is handled as by a client without it (a foreign-encryption notice, an OTR message as text). The C ABI's tacky_protocols() (embed/tacky.h) answers the same set as bits. Pure, needs no account.
     enum Library {
         /// The library's version and the end-to-end encryption protocols built in.
         static func version() -> TackyRequestFrame<TackyTypes.LibraryVersion> {
@@ -28106,6 +26101,15 @@ enum TackyWire {
             return TackyRequestFrame<String>(module: "message", method: "edit", args: args)
         }
 
+        /// Look a message up in a chat's archive by its id (XEP-0313 `ids`, or paging around it where the archive takes no ids field) and store it as a fetched island: what a host resolving a pinned message not stored here asks (the pins are the host's since 1.3.0-rc8, the sync store). In a room only the room's stanza-id finds it; a room we are neither in nor have bookmarked, and a secret chat, are not asked. Answers true once a message under that id is stored, false when the archive has none.
+        static func fetch(acc: String, id: String, jid: String) -> TackyRequestFrame<Bool> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["id"] = JSONValue.string(id)
+            args["jid"] = JSONValue.string(jid)
+            return TackyRequestFrame<Bool>(module: "message", method: "fetch", args: args)
+        }
+
         /// Forward a message to another chat. Answers the forwarded row's timestamp in the target chat (the key its <New> carries), as send does; since 1.2.1, before which the answer meant nothing. Since 1.3.0 a file's attached caption (XEP-0367, Message.caption_ts) goes with it as the original's words, and a row of several files (an album) goes as one forward per file in their order, the caption with the last; the answer is then the last one's stamp.
         static func forward(acc: String, chat: String, to: String, files: [Int]? = nil, id: String? = nil) -> TackyRequestFrame<Int64> {
             var args: TackyArgs = [:]
@@ -28338,7 +26342,7 @@ enum TackyWire {
         }
 
         /// Send a message: stored first, then sent, confirmed on the echo or ack. Answers the stored row's timestamp, the key its <New> carries, so a host can match the bubble it drew while waiting (it was a notify, answering nothing). Since 1.1.0-beta1 a secret chat's jid (ChatEntry kind `secret`) sends through its OTR session (module `otr`): refused with errorcode {OTR NOT_ENCRYPTED} and the row stored failed (fail_reason `otr`) unless it is encrypted; `edit` and `retract` go the same way, and what OTR cannot carry is refused with {OTR REFUSED secret}. Since 1.1.3 an MTProto secret chat's jid (ChatEntry kind `mtproto`) sends through the module `mtproto`: the row is stored first and failed (fail_reason `mtproto`, errorcode {MTPROTO NOT_READY}) unless the chat is ready and this device's; an edit and what MTProto secret chats do not carry are refused {MTPROTO REFUSED <what>}.
-        static func send(acc: String, body: String, chat: String, actions: [TackyTypes.QuickAction]? = nil, at: Int64? = nil, linkPreview: Bool? = nil, mentions: [TackyTypes.Mention]? = nil, replyToId: String? = nil, replyToTs: Int64? = nil, responses: [String]? = nil, silent: Bool? = nil, thread: String? = nil, threadParent: String? = nil) -> TackyRequestFrame<Int64> {
+        static func send(acc: String, body: String, chat: String, actions: [TackyTypes.QuickAction]? = nil, at: Int64? = nil, linkPreview: Bool? = nil, mentions: [TackyTypes.Mention]? = nil, replyToId: String? = nil, responses: [String]? = nil, silent: Bool? = nil, thread: String? = nil, threadParent: String? = nil) -> TackyRequestFrame<Int64> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
             args["body"] = JSONValue.string(body)
@@ -28348,7 +26352,6 @@ enum TackyWire {
             if let value = linkPreview { args["link_preview"] = JSONValue.number(value ? 1 : 0) }
             if let value = mentions { args["mentions"] = JSONValue.array(value.map { e0 in e0.wireValue }) }
             if let value = replyToId { args["reply_to_id"] = JSONValue.string(value) }
-            if let value = replyToTs { args["reply_to_ts"] = JSONValue.number(Double(value)) }
             if let value = responses { args["responses"] = JSONValue.array(value.map { e0 in JSONValue.string(e0) }) }
             if let value = silent { args["silent"] = JSONValue.number(value ? 1 : 0) }
             if let value = thread { args["thread"] = JSONValue.string(value) }
@@ -28357,7 +26360,7 @@ enum TackyWire {
         }
 
         /// Send several files as one album. Since 1.1.5, in the clear, anotherim-desktop's form (XEP-0447 with XEP-0367): every file is uploaded first (progress under the row's id), then one announcement carries a <file-sharing/> per file with its metadata and a SHA-256 and no source, then one message per file attaches its source (body url and OOB, so a client without XEP-0447 shows N files; recorded as aliases of the row, so retracting the album retracts them too), then the caption as its own message attached to the announcement (Message.caption_ts); in a room the sources and caption wait for the announcement's reflection and name its stanza-id. One row holds every attachment. A room that does not advertise urn:xmpp:sid:0 and urn:xmpp:mam:2, or a url file with no hash, sends the files one by one instead. Into an encrypted chat each file goes as a send_file of its own and the caption as one encrypted message attached to the last, sent once every file's message is out (or has failed), so it comes after all of them although each file uploads on its own (since 1.2.10; before, it followed the last file's message only, and an earlier file whose upload ended later went after it). A failed upload fails the row, and `retry_upload` goes on from the first file still without a url. The one-message form sent before 1.1.5 (the caption and urls as the body) is still read. The reply is the row's timestamp_us since 1.1.5 (a string before).
-        static func sendAlbum(acc: String, chat: String, files: [TackyTypes.AlbumFile], at: Int64? = nil, caption: String? = nil, mentions: [TackyTypes.Mention]? = nil, replyToId: String? = nil, replyToTs: Int64? = nil, silent: Bool? = nil, thread: String? = nil, threadParent: String? = nil) -> TackyRequestFrame<Int64> {
+        static func sendAlbum(acc: String, chat: String, files: [TackyTypes.AlbumFile], at: Int64? = nil, caption: String? = nil, mentions: [TackyTypes.Mention]? = nil, replyToId: String? = nil, silent: Bool? = nil, thread: String? = nil, threadParent: String? = nil) -> TackyRequestFrame<Int64> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
             args["chat"] = JSONValue.string(chat)
@@ -28366,7 +26369,6 @@ enum TackyWire {
             if let value = caption { args["caption"] = JSONValue.string(value) }
             if let value = mentions { args["mentions"] = JSONValue.array(value.map { e0 in e0.wireValue }) }
             if let value = replyToId { args["reply_to_id"] = JSONValue.string(value) }
-            if let value = replyToTs { args["reply_to_ts"] = JSONValue.number(Double(value)) }
             if let value = silent { args["silent"] = JSONValue.number(value ? 1 : 0) }
             if let value = thread { args["thread"] = JSONValue.string(value) }
             if let value = threadParent { args["thread_parent"] = JSONValue.string(value) }
@@ -28395,7 +26397,7 @@ enum TackyWire {
         }
 
         /// Send a file: upload it, then send the message that carries it, and since 1.1.5 the caption after it. Answers the stored row's timestamp, the key its <New> carries (it used to answer "").
-        static func sendFile(acc: String, chat: String, animation: Bool? = nil, at: Int64? = nil, caption: String? = nil, desc: String? = nil, duration: Int? = nil, hash: String? = nil, height: Int? = nil, kind: String? = nil, mentions: [TackyTypes.Mention]? = nil, mime: String? = nil, name: String? = nil, path: String? = nil, replyToId: String? = nil, replyToTs: Int64? = nil, silent: Bool? = nil, size: JSONValue? = nil, thread: String? = nil, threadParent: String? = nil, thumb: String? = nil, thumbHeight: Int? = nil, thumbPng: String? = nil, thumbWidth: Int? = nil, url: String? = nil, width: Int? = nil) -> TackyRequestFrame<Int64> {
+        static func sendFile(acc: String, chat: String, animation: Bool? = nil, at: Int64? = nil, caption: String? = nil, desc: String? = nil, duration: Int? = nil, hash: String? = nil, height: Int? = nil, kind: String? = nil, mentions: [TackyTypes.Mention]? = nil, mime: String? = nil, name: String? = nil, path: String? = nil, replyToId: String? = nil, silent: Bool? = nil, size: JSONValue? = nil, thread: String? = nil, threadParent: String? = nil, thumb: String? = nil, thumbHeight: Int? = nil, thumbPng: String? = nil, thumbWidth: Int? = nil, url: String? = nil, width: Int? = nil) -> TackyRequestFrame<Int64> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
             args["chat"] = JSONValue.string(chat)
@@ -28412,7 +26414,6 @@ enum TackyWire {
             if let value = name { args["name"] = JSONValue.string(value) }
             if let value = path { args["path"] = JSONValue.string(value) }
             if let value = replyToId { args["reply_to_id"] = JSONValue.string(value) }
-            if let value = replyToTs { args["reply_to_ts"] = JSONValue.number(Double(value)) }
             if let value = silent { args["silent"] = JSONValue.number(value ? 1 : 0) }
             if let value = size { args["size"] = value }
             if let value = thread { args["thread"] = JSONValue.string(value) }
@@ -28469,7 +26470,7 @@ enum TackyWire {
             return TackyRequestFrame<[TackyTypes.ThreadRow]>(module: "message", method: "threads", args: args)
         }
 
-        /// Since 1.3.0-beta5. Whether a file for the chat goes up encrypted now: under OMEMO, in a room or MUX channel MLS seals (since 1.3.0-rc5, whatever file_never_plain says), and with file_never_plain on in any chat (`upload_slot`'s `encrypt`). A host holding a file `upload_file` put up earlier sends its url only while this still matches the upload's `encrypt`: a file put up in the clear for a chat whose encryption was turned on since (or the other way) is uploaded again.
+        /// Since 1.3.0-beta5. Whether a file for the chat goes up encrypted now: under OMEMO, and with file_never_plain on in any chat (`upload_slot`'s `encrypt`). A host holding a file `upload_file` put up earlier sends its url only while this still matches the upload's `encrypt`: a file put up in the clear for a chat whose encryption was turned on since (or the other way) is uploaded again.
         static func uploadEncrypt(acc: String, chat: String) -> TackyRequestFrame<Bool> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
@@ -28488,7 +26489,7 @@ enum TackyWire {
             return TackyRequestFrame<TackyTypes.UploadedFile>(module: "message", method: "upload_file", args: args)
         }
 
-        /// An upload slot, and whether to encrypt into it, for a host that PUTs the bytes itself. Since 1.2.11 a chat with no encryption of its own (no OMEMO) whose JID is behind a gateway the account is registered with gets a slot of that JID when it lists XEP-0363 (as `file upload`'s `peer` says), with `encrypt` 0 whatever `file_never_plain` says; a gateway that gives no slot leaves it to the account's own service, unless it refused the file as too large (the error leg, `file exceeds gateway limit`). A scheduled file's (`at`) never goes to the gateway. Since 1.3.0-rc6 the slot of a file to be encrypted (`encrypt` 1) for a chat OMEMO or MLS seals names a random name of 16 hex digits: with no extension and the type application/octet-stream under OMEMO 2 alone or MLS, with the file's extension and type when a device reads the message under OMEMO 0.3 (`content_type` says which type the PUT states). Since 1.2.14 a gateway's slot whose PUT host is neither the gateway's (its domain, below it, or the domain above it) nor the account's server's is not handed over: the account's own service instead. That is a check of names only, the gateway's DNS saying where they lead; the host's PUT into a gateway's slot should be held to the public internet unless its host is the account's server's.
+        /// An upload slot, and whether to encrypt into it, for a host that PUTs the bytes itself. Since 1.2.11 a chat with no encryption of its own (no OMEMO) whose JID is behind a gateway the account is registered with gets a slot of that JID when it lists XEP-0363 (as `file upload`'s `peer` says), with `encrypt` 0 whatever `file_never_plain` says; a gateway that gives no slot leaves it to the account's own service, unless it refused the file as too large (the error leg, `file exceeds gateway limit`). A scheduled file's (`at`) never goes to the gateway. Since 1.3.0-rc6 the slot of a file to be encrypted (`encrypt` 1) for a chat OMEMO seals names a random name of 16 hex digits: with no extension and the type application/octet-stream under OMEMO 2 alone, with the file's extension and type when a device reads the message under OMEMO 0.3 (`content_type` says which type the PUT states). Since 1.2.14 a gateway's slot whose PUT host is neither the gateway's (its domain, below it, or the domain above it) nor the account's server's is not handed over: the account's own service instead. That is a check of names only, the gateway's DNS saying where they lead; the host's PUT into a gateway's slot should be held to the public internet unless its host is the account's server's.
         static func uploadSlot(acc: String, chat: String, name: String, size: Int, at: Int64? = nil, mime: String? = nil, own: Bool? = nil) -> TackyRequestFrame<TackyTypes.UploadSlot> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
@@ -28676,278 +26677,6 @@ enum TackyWire {
         }
     }
 
-    /// `mix`: The MIX family of channels (XEP-0369 MIX-CORE, XEP-0403 MIX-PRESENCE, XEP-0405 MIX-PAM, XEP-0406 MIX-ADMIN, XEP-0407 MIX-MISC; XEP-0404 MIX-ANON and XEP-0408 MIX-MUC interop as far as a service offers them): group chats as channels of pubsub nodes, joined through the account's own server and kept in its roster. Reserved since 1.1.6, implemented since 1.3.0. A channel's chat is `channel?join`, the shape of a room's: its rows come from the channel's messages (sender `channel/nick`, the participant id as `occupant_id`, the channel's message id as `server_id`), `message send` to it writes to the channel, its history is the channel's MAM archive, and the chat list names its kind `mix`. The roster's channels (marked by the server when the roster get carries <annotate/>, which it does once the account's server names urn:xmpp:mix:pam:2) are no contacts: `roster get` leaves them out. OMEMO is not offered in a channel. urn:xmpp:mix:core:1 and urn:xmpp:mix:pam:2 are advertised.
-    enum Mix {
-        /// The JIDs (users or whole domains) on a channel's allowed or banned node. XEP-0406's allowed or banned node read with a pubsub items get; a service that keeps neither (ejabberd 26.09) refuses it, and the refusal is the error.
-        static func access(acc: String, channel: String, list: String) -> TackyRequestFrame<[String]> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["channel"] = JSONValue.string(channel)
-            args["list"] = JSONValue.string(list)
-            return TackyRequestFrame<[String]>(module: "mix", method: "access", args: args)
-        }
-
-        /// A channel's configuration form (XEP-0406 config node), for its owners and administrators. A service that keeps no config node (ejabberd 26.09) refuses it, and the refusal is the error.
-        static func config(acc: String, channel: String) -> TackyRequestFrame<TackyTypes.DataForm> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["channel"] = JSONValue.string(channel)
-            return TackyRequestFrame<TackyTypes.DataForm>(module: "mix", method: "config", args: args)
-        }
-
-        /// Create a channel on a MIX service, the account its owner (XEP-0369 <create/>). Answers the new channel's bare JID; without -channel the service names an ad-hoc one. The service's refusal (not allowed, a name taken) is the error, in its words.
-        static func create(acc: String, service: String, channel: String? = nil) -> TackyRequestFrame<String> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["service"] = JSONValue.string(service)
-            if let value = channel { args["channel"] = JSONValue.string(value) }
-            return TackyRequestFrame<String>(module: "mix", method: "create", args: args)
-        }
-
-        /// Destroy a channel the account owns (XEP-0369 <destroy/> to its service). Sent to the channel's service; only its owner may (the service's refusal is the error).
-        static func destroy(acc: String, channel: String) -> TackyRequestFrame<String> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["channel"] = JSONValue.string(channel)
-            return TackyRequestFrame<String>(module: "mix", method: "destroy", args: args)
-        }
-
-        /// A channel's information node (name, description, contacts) and, for a channel of ours, our nick and participant id. A channel of ours whose service keeps no information node (ejabberd 26.09: service-unavailable) is answered with what the account knows of it (our nick, participant id and nodes; name and description ''). What the node says is kept and names the channel's chat-list row.
-        static func info(acc: String, channel: String) -> TackyRequestFrame<TackyTypes.MixChannel> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["channel"] = JSONValue.string(channel)
-            return TackyRequestFrame<TackyTypes.MixChannel>(module: "mix", method: "info", args: args)
-        }
-
-        /// Invite a user to a channel: the channel is asked for an invitation (XEP-0407 <invite/>) and it is sent to the invitee in a message. The channel is asked with an iq get of <invite/>; the invitation it gives goes to the invitee as a message of ours in their chat (stored as any send, body xmpp:<channel>?join), the <invitation/> inside any encryption. ejabberd 26.09 offers no XEP-0407 and refuses it.
-        static func invite(acc: String, channel: String, invitee: String) -> TackyRequestFrame<String> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["channel"] = JSONValue.string(channel)
-            args["invitee"] = JSONValue.string(invitee)
-            return TackyRequestFrame<String>(module: "mix", method: "invite", args: args)
-        }
-
-        /// Join a channel through the account's own server (XEP-0405 <client-join/>), subscribing to its messages, participants and information nodes and, with -presence, its presence node (XEP-0403); the server adds it to the roster. Answers the channel as joined, with our participant id. Needs a server that offers XEP-0405: with an account disco#info that names no urn:xmpp:mix:pam:2 the call fails at once. Answers the channel with the nodes the channel took (ejabberd 26.09 takes messages and participants only). The join then reads the channel's archive (its chat's catch-up), its information and participants, and, where it took the presence node, sends our presence to it and every change of ours after.
-        static func join(acc: String, channel: String, nick: String? = nil, presence: Bool? = nil) -> TackyRequestFrame<TackyTypes.MixChannel> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["channel"] = JSONValue.string(channel)
-            if let value = nick { args["nick"] = JSONValue.string(value) }
-            if let value = presence { args["presence"] = JSONValue.number(value ? 1 : 0) }
-            return TackyRequestFrame<TackyTypes.MixChannel>(module: "mix", method: "join", args: args)
-        }
-
-        /// Leave a channel through the account's own server (XEP-0405 <client-leave/>), which takes it off the roster. The channel goes from `mix list` and the chat list; its chat's history stays.
-        static func leave(acc: String, channel: String) -> TackyRequestFrame<String> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["channel"] = JSONValue.string(channel)
-            return TackyRequestFrame<String>(module: "mix", method: "leave", args: args)
-        }
-
-        /// The MIX channels the account is a participant of, as its server's roster marks them (XEP-0405 roster annotation, each with our participant id). Kept in the account's store, so a versioned roster get that changes nothing keeps them.
-        static func list(acc: String) -> TackyRequestFrame<[TackyTypes.MixChannel]> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            return TackyRequestFrame<[TackyTypes.MixChannel]>(module: "mix", method: "list", args: args)
-        }
-
-        /// A channel's history from its MAM archive, a page back from -before (the newest when left out). A MAM query to the channel (XEP-0369 §6.2), -max at most 250; the page's messages are stored as rows of `channel?join` and answered as that chat's rows, oldest first. The channel's refusal is the error.
-        static func messages(acc: String, channel: String, before: String? = nil, max: Int? = nil) -> TackyRequestFrame<[TackyTypes.Message]> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["channel"] = JSONValue.string(channel)
-            if let value = before { args["before"] = JSONValue.string(value) }
-            if let value = max { args["max"] = JSONValue.number(Double(value)) }
-            return TackyRequestFrame<[TackyTypes.Message]>(module: "mix", method: "messages", args: args)
-        }
-
-        /// A channel's participants node: each participant's stable id, nick and real JID (absent in a channel that hides JIDs, XEP-0404), with presence where the channel shares it (XEP-0403). A pubsub items get of the participants node; `available` is 1 for a participant a relayed presence (XEP-0403) says is online. A participants event from the channel is told as <ParticipantsChanged>.
-        static func participants(acc: String, channel: String) -> TackyRequestFrame<[TackyTypes.MixParticipant]> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["channel"] = JSONValue.string(channel)
-            return TackyRequestFrame<[TackyTypes.MixParticipant]>(module: "mix", method: "participants", args: args)
-        }
-
-        /// Register a nick with a MIX service for every channel on it (XEP-0407 <register/>, where the service advertises urn:xmpp:mix:misc:0#nick-register); a nick taken is refused. The service's refusal (a nick taken: conflict) is the error. ejabberd 26.09 offers no XEP-0407.
-        static func registerNick(acc: String, nick: String, service: String) -> TackyRequestFrame<String> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["nick"] = JSONValue.string(nick)
-            args["service"] = JSONValue.string(service)
-            return TackyRequestFrame<String>(module: "mix", method: "register_nick", args: args)
-        }
-
-        /// Retract one of our messages in a channel (XEP-0407 <retract/>). A groupchat message to the channel carrying <retract id xmlns=urn:xmpp:mix:misc:0/>. The channel's copy of a retraction, from the participant who wrote the message, turns the row into a retracted one ("Message retracted": the row and its history are kept); one from anyone else changes nothing. An archived <retracted/> tombstone does the same. A channel that does not do XEP-0407 relays the retraction as it is (ejabberd 26.09), and the rule above still holds.
-        static func retract(acc: String, channel: String, id: String) -> TackyRequestFrame<String> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["channel"] = JSONValue.string(channel)
-            args["id"] = JSONValue.string(id)
-            return TackyRequestFrame<String>(module: "mix", method: "retract", args: args)
-        }
-
-        /// Put a JID on, or take it off, a channel's allowed or banned node. XEP-0406: a pubsub publish (or retract) of an item whose id is the JID; the service's refusal is the error.
-        static func setAccess(acc: String, channel: String, jid: String, list: String, add: Bool? = nil) -> TackyRequestFrame<String> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["channel"] = JSONValue.string(channel)
-            args["jid"] = JSONValue.string(jid)
-            args["list"] = JSONValue.string(list)
-            if let value = add { args["add"] = JSONValue.number(value ? 1 : 0) }
-            return TackyRequestFrame<String>(module: "mix", method: "set_access", args: args)
-        }
-
-        /// Submit a channel's configuration form (published to its config node). XEP-0406: the form published, type submit, to the config node; the service's refusal is the error.
-        static func setConfig(acc: String, channel: String, form: TackyArgs) -> TackyRequestFrame<String> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["channel"] = JSONValue.string(channel)
-            args["form"] = JSONValue.object(form)
-            return TackyRequestFrame<String>(module: "mix", method: "set_config", args: args)
-        }
-
-        /// Set our nick in a channel (XEP-0369 <setnick/>); "" asks the channel to assign one. Answers the nick the channel took. The channel's answer names the nick it took; our sends then carry it.
-        static func setNick(acc: String, channel: String, nick: String) -> TackyRequestFrame<String> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["channel"] = JSONValue.string(channel)
-            args["nick"] = JSONValue.string(nick)
-            return TackyRequestFrame<String>(module: "mix", method: "set_nick", args: args)
-        }
-    }
-
-    /// `mls`: Since 1.3.0. Messaging Layer Security (RFC 9420) for a group chat's messages (https://ns.another.im/mls/0, docs/protocol/mls-0.md): one group secret every member derives, so a message costs nothing per member, where OMEMO wraps a key for every device. The room stays an ordinary XEP-0045 room; a client that does not speak this sees a line saying so in place of each message. `enable` turns it on for a room: this device makes the group and adds the members' devices that published key packages, or waits for the welcome of a device that did. From then on a message, a correction, a reaction and a retraction to that room go out sealed, and what comes is opened before it is stored. A member is known by their OMEMO identity, which signs their MLS key. Only where the build carries it (`available`): since 1.3.0-rc1 every build unless made with WITH_MLS=0. Only members-only, non-anonymous rooms. A device is added to a room's group only when OMEMO would encrypt to it (trusted, or undecided under blind trust), and removed by the next member who speaks once OMEMO would not, once its JID loses its affiliation, or once it turned MLS off for the room (`disable`). Rows it opens are Message `encryption` `mls`, with the sender's OMEMO fingerprint as `sender_fp` and `untrusted_sender` as OMEMO's; a sealed message this device cannot read is `unreadable:https://ns.another.im/mls/0` when it is in no group for the room, or counted in the chat's run of unreadable messages (not_for_us) when it is of an epoch before this device joined. Since 1.3.0-rc1 also a MUX text channel whose requirements name https://ns.another.im/mls/1 (docs/protocol/mls-1.md, the `-ds service` profile): the channel's service is the Delivery Service, ordering commits by IQ with one verdict per epoch, serving the group's GroupInfo and tree, fanning handshake and application messages out as bodyless groupchat from the channel into its archive, and proposing removals only. Such a channel has no XEP-0045 face: no muc join, no MUC/Sub; its chat is channel?join, filled by this module (ChatEntry mux_mls). A device joins by an external commit after checking the whole tree: every leaf's credential bound to its OMEMO identity and allowed as OMEMO would encrypt to it, the group's external sender exactly the channel's; an unvouched leaf holds every send and is reported to the service. The `channel_*` verbs and <ChannelStatus> are a channel's; the room verbs (`enable`, `status`, ...) stay mls/0's. Built in every build since 1.3.0-rc1 (WITH_MLS=1 the default, the browser and iOS included). Live rows come as the MUC/Sub `messages` item the service sends a subscribed member's bare JID (the room's join subscribes the channel at level all); a commit that adds anyone, or whose committer is not the JID the service stamped, is not applied (the channel is compromised, the service's fault said); a member's message from a device not judged yet (its OMEMO key fetched, its JID read in the channel's participant list) is held up to 30 s, then shown or dropped. A leaf's JID must be in the channel's participant list. Since the A7 review (1.3.0-rc1): a commit is applied only when its proposals are mls/1's (the held ones by reference, a SelfRemove, an Update keeping its JID, an ExternalInit, an inline Remove of the committer's own devices) and its path keeps the committer's JID; a handshake row without the service's stamp is refused as a wrong one; a device is reported to the service only on cryptographic facts, never for this device's own trust policy; a downgrade (encryption turned off, the group replaced) of a channel this device was in locks it until `channel_unlock`; a row's nick comes from its sender's vouched JID; a catch-up that cannot reach the channel's epoch joins again; a removed device stays out until channel_join.
-    enum Mls {
-        /// Whether this build carries MLS. Not whether the account is ready for it this moment: `enable` refuses while the account has no OMEMO identity yet.
-        static func available(acc: String) -> TackyRequestFrame<Bool> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            return TackyRequestFrame<Bool>(module: "mls", method: "available", args: args)
-        }
-
-        /// An owner turns MLS on (or off) for an existing channel: https://ns.another.im/mls/1 added to (taken out of) the channel's requirements by mux update_channel -requires. On, the service puts the channel's XEP-0045 occupants out and this device joins the group once the channel says MLS is on; off, the group is forgotten and the channel is a plaintext one from then on (earlier rows stay MLS rows). Warn the user in one line: clients without MLS leave the channel and cannot join it again. ""; refusals in mux update_channel's words.
-        static func channelEnable(acc: String, jid: String, on: Bool? = nil) -> TackyRequestFrame<String> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["jid"] = JSONValue.string(jid)
-            if let value = on { args["on"] = JSONValue.number(value ? 1 : 0) }
-            return TackyRequestFrame<String>(module: "mls", method: "channel_enable", args: args)
-        }
-
-        /// Invite someone into an MLS channel, the only way anyone gets in (mls-1 §4, the user's ruling: nobody is added without knowing it): a single-use token of the channel's room scoped to the channel (mux invite), sent as a XEP-0249 invitation naming the channel, which their server keeps and pushes while they are away. They accept it with muc accept_invite: their own device then joins the room with the token, the channel subscribed, and the channel's group by its own external commit. Answers the token's MuxInvite. Refused `not_mls` for a channel that is not an MLS channel, else in mux invite's words.
-        static func channelInvite(acc: String, jid: String, to: String, reason: String? = nil) -> TackyRequestFrame<TackyTypes.MuxInvite> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["jid"] = JSONValue.string(jid)
-            args["to"] = JSONValue.string(to)
-            if let value = reason { args["reason"] = JSONValue.string(value) }
-            return TackyRequestFrame<TackyTypes.MuxInvite>(module: "mls", method: "channel_invite", args: args)
-        }
-
-        /// This device into a MUX channel's MLS group: the channel's disco#info read, the GroupInfo the service serves checked (every leaf vouched by its OMEMO identity, the group's external sender the channel's), then an external commit; the service's conflict (another commit came first) is tried again, up to five times. A channel whose service holds no group yet gets this device's. Nobody is ever added by others: no Add, no Welcome (mls-1 §4); a device of one's own account joins the same way. <ChannelStatus> says how it went (state joining, then ready, verifying, compromised or failed). A channel of a room joined natively (mux join) is joined by itself; this is for a host that opens one first, or after a failure, a leave or a removal. Refused `not_available` without MLS or an OMEMO identity. ""; the outcome comes as <ChannelStatus>.
-        static func channelJoin(acc: String, jid: String) -> TackyRequestFrame<String> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["jid"] = JSONValue.string(jid)
-            return TackyRequestFrame<String>(module: "mls", method: "channel_join", args: args)
-        }
-
-        /// This device out of the channel's group (a SelfRemove proposal); the group is forgotten here and what is sent to the channel fails until channel_join. Leaving the MUX room (mux leave) leaves its channels' groups too. "".
-        static func channelLeave(acc: String, jid: String) -> TackyRequestFrame<String> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["jid"] = JSONValue.string(jid)
-            return TackyRequestFrame<String>(module: "mls", method: "channel_leave", args: args)
-        }
-
-        /// Every device (leaf) of the channel's group, ours included, with whether its credential is vouched by its OMEMO identity; empty while this device is in no group for the channel.
-        static func channelMembers(acc: String, jid: String) -> TackyRequestFrame<[TackyTypes.MlsChannelDevice]> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["jid"] = JSONValue.string(jid)
-            return TackyRequestFrame<[TackyTypes.MlsChannelDevice]>(module: "mls", method: "channel_members", args: args)
-        }
-
-        /// Ask the channel's service to remove a device from the group (<remove/> of mls-1 §5.4): one of our own JID's always; another's with mute-members, or as `unvouched` (a device whose credential does not check: the service removes it and records who asked). The device goes with the next commit. ""; a refusal in the service's words.
-        static func channelRemove(acc: String, jid: String, leaf: Int, reason: String? = nil) -> TackyRequestFrame<String> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["jid"] = JSONValue.string(jid)
-            args["leaf"] = JSONValue.number(Double(leaf))
-            if let value = reason { args["reason"] = JSONValue.string(value) }
-            return TackyRequestFrame<String>(module: "mls", method: "channel_remove", args: args)
-        }
-
-        /// An owner's setting of the channel's MLS: whether members' verified devices may hand each other the channel's history (`history-from-members`, mls-1 §10; on by default for a closed channel). ""; refusals in mux update_channel's words.
-        static func channelSet(acc: String, historyFromMembers: Bool, jid: String) -> TackyRequestFrame<String> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["history_from_members"] = JSONValue.number(historyFromMembers ? 1 : 0)
-            args["jid"] = JSONValue.string(jid)
-            return TackyRequestFrame<String>(module: "mls", method: "channel_set", args: args)
-        }
-
-        /// Where a MUX channel stands with MLS.
-        static func channelStatus(acc: String, jid: String) -> TackyRequestFrame<TackyTypes.MlsChannelStatus> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["jid"] = JSONValue.string(jid)
-            return TackyRequestFrame<TackyTypes.MlsChannelStatus>(module: "mls", method: "channel_status", args: args)
-        }
-
-        /// The user's confirmation of a `locked` channel (mls-1 §9): its encryption was turned off by the owner (a disabled row, or the channel's info without the requirement), or its group was replaced (another mls#group-id), on a channel this device had joined; until then the local group is kept and nothing is sent. Turned off: the channel is used in clear from now on. Replaced: the old group goes and the new one is joined (an external commit). Ask the user first, in one line: their messages there would no longer be end-to-end encrypted, or they would join a new encrypted group. ""; refused `not_locked` for a channel that is not locked.
-        static func channelUnlock(acc: String, jid: String) -> TackyRequestFrame<String> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["jid"] = JSONValue.string(jid)
-            return TackyRequestFrame<String>(module: "mls", method: "channel_unlock", args: args)
-        }
-
-        /// This device stops sealing what it sends to the room and tells the room so (https://ns.another.im/mls/0 `leave`): from then on its messages go in the clear, and the next member who speaks removes it from the group; until then what others send sealed is still opened. Warn the user in one line: their messages go in the clear, the others' stay sealed. "".
-        static func disable(acc: String, jid: String) -> TackyRequestFrame<String> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["jid"] = JSONValue.string(jid)
-            return TackyRequestFrame<String>(module: "mls", method: "disable", args: args)
-        }
-
-        /// Turn MLS on for a room. The members and their devices' key packages are looked up first; refused, with the reason's word as the error's first line and the JIDs it names one per line after it, as `not_available` (no MLS in the build, or no OMEMO identity yet), `not_private` (the room is not members-only and non-anonymous), `members_without_mls` (members none of whose devices published a key package), `members_untrusted` (members none of whose devices OMEMO would encrypt to) or `too_many_devices` (more than 128), so a room is never split between MLS and the clear. Then this device makes the group and adds the devices by commits; <Status> says when the group is ready. What is sent meanwhile waits for it. Messages sealed this way are unreadable to a member whose client does not speak this, and a device added later reads from then on only: warn the user in one line. "".
-        static func enable(acc: String, jid: String) -> TackyRequestFrame<String> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["jid"] = JSONValue.string(jid)
-            return TackyRequestFrame<String>(module: "mls", method: "enable", args: args)
-        }
-
-        /// The devices in the room's MLS group, for the room's details: each one's JID, OMEMO device id, fingerprint and trust. Empty while this device is in no group for the room.
-        static func members(acc: String, jid: String) -> TackyRequestFrame<[TackyTypes.MlsMember]> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["jid"] = JSONValue.string(jid)
-            return TackyRequestFrame<[TackyTypes.MlsMember]>(module: "mls", method: "members", args: args)
-        }
-
-        /// Where a room stands.
-        static func status(acc: String, jid: String) -> TackyRequestFrame<TackyTypes.MlsStatus> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["jid"] = JSONValue.string(jid)
-            return TackyRequestFrame<TackyTypes.MlsStatus>(module: "mls", method: "status", args: args)
-        }
-
-        /// A MUX voice call's frame keys over its channel's own MLS group (mls-1 §12; a voice channel whose voice#e2ee is mls): whether our key is out and whose keys we hold. For the call screen's "Waiting for keys…" and "End-to-end encrypted".
-        static func voiceKeys(acc: String, jid: String) -> TackyRequestFrame<TackyTypes.MlsVoiceKeys> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["jid"] = JSONValue.string(jid)
-            return TackyRequestFrame<TackyTypes.MlsVoiceKeys>(module: "mls", method: "voice_keys", args: args)
-        }
-    }
-
     /// `mood`: XEP-0107 User Mood over PEP: ours, account-wide, and our contacts'. Our presence status follows our mood unless an explicit status is set (presence set -follow_mood).
     enum Mood {
         /// Take our mood back: publish an empty <mood/> (XEP-0107). A status following the mood empties too. Answers "" once the server has it.
@@ -28985,9 +26714,9 @@ enum TackyWire {
         }
     }
 
-    /// `mtproto`: MTProto secret chats (MTProto 2.0 end-to-end, Telegram's own protocol) with a contact who is a gateway's user, relayed by that gateway over https://ns.another.im/mtproto-e2e/0 (docs/protocol/mtproto-e2e-0.md). The key is agreed and kept on this device only (the account's encrypted store): the gateway and both servers carry the Diffie-Hellman halves and ciphertext, never a key or a text. One device owns a chat, as on Telegram: the one that started it or whose accept won; another device of the account learns of it as `elsewhere` (`mtproto chats`) and may end it, nothing more. A chat is a chat of its own in the chat list (ChatEntry kind `mtproto`) beside the contact's ordinary chat: its jid is <peer>@<gateway>/e2e-<chat id>, a resource of the contact, `peer` the contact. Text, replies, files (photos, videos, voice notes, documents), stickers and GIFs go through `message send`, `send_file` and `stickers send` with that jid; `message retract` deletes a message at the peer (Telegram's DeleteMessages) and retracts it here, its content kept as its history, as everywhere: nothing of a chat is deleted on this device (a timer's end and the peer's deletions retract the rows too; a clearing of the history by either side archives them as `message clear_history` does), `mark_displayed` tells the peer it was read and starts the self-destruct timers, `chat_state` composing is typing; an edit, a reaction, a forward, an album and a location are refused with errorcode {MTPROTO REFUSED <what>}, never sent in clear. Incoming files are fetched only when opened (`file download` of the row's `mtproto:` url: the gateway is asked for the ciphertext, the device decrypts it). Its rows (Message.encryption `mtproto`) are never archived, synced, backed up, searched or shown in a notification's text (`Secret message`). The comparison of keys is the user's: `mtproto fingerprint` gives Telegram's picture (a 12x12 grid of key_hash), hex and five emoji, which the peer's Telegram app shows too. With the installation setting `mtproto_enabled` at 0 the feature is not advertised and `start` and `accept` are refused {MTPROTO REFUSED disabled}. Since 1.2.0, experimental, the same chats run directly between two XMPP devices with no gateway (https://ns.another.im/mtproto-direct/0, docs/protocol/mtproto-direct-0.md: a "Telegram-style secret chat"): `start` on an ordinary contact, the chat jid <contact>/mtproto-<n> (local, never on the wire), ChatEntry `mtproto_direct`; every stanza an iq between the two devices' full JIDs (nothing archived, carbon-copied, stored offline or pushed), the DH group fixed (Telegram's prime, g 3), messages waiting on the sender while the peer's device is offline; files, stickers and GIFs as the ciphertext on the sender's own upload service, its url beside the seal, fetched by the peer when opened. `verify` records the user's comparison of the key, in both modes. The browser build has no module.
+    /// `mtproto`: MTProto secret chats (MTProto 2.0 end-to-end, Telegram's own protocol) with a contact who is a gateway's user, relayed by that gateway over https://ns.another.im/mtproto/1 (docs/protocol/mtproto-1.md). The key is agreed and kept on this device only (the account's encrypted store): the gateway and both servers carry the Diffie-Hellman halves and ciphertext, never a key or a text. One device owns a chat, as on Telegram: the one that started it or whose accept won; another device of the account learns of it as `elsewhere` (`mtproto chats`) and may end it, nothing more. A chat is a chat of its own in the chat list (ChatEntry kind `mtproto`) beside the contact's ordinary chat: its jid is <peer>+e2e-<chat id>@<gateway>, a bare JID of its own at the gateway (since 1.3.0-rc8; before, <peer>@<gateway>/e2e-<chat id>, renamed when the store opens), `peer` the contact. Text, replies, files (photos, videos, voice notes, documents), stickers and GIFs go through `message send`, `send_file` and `stickers send` with that jid; `message retract` deletes a message at the peer (Telegram's DeleteMessages) and retracts it here, its content kept as its history, as everywhere: nothing of a chat is deleted on this device (a timer's end and the peer's deletions retract the rows too; a clearing of the history by either side archives them as `message clear_history` does), `mark_displayed` tells the peer it was read and starts the self-destruct timers, `chat_state` composing is typing; an edit, a reaction, a forward, an album and a location are refused with errorcode {MTPROTO REFUSED <what>}, never sent in clear. Incoming files are fetched only when opened (`file download` of the row's `mtproto:` url: the gateway is asked for the ciphertext, the device decrypts it). Its rows (Message.encryption `mtproto`) are never archived, synced, backed up, searched or shown in a notification's text (`Secret message`). The comparison of keys is the user's: `mtproto fingerprint` gives Telegram's picture (a 12x12 grid of key_hash), hex and five emoji, which the peer's Telegram app shows too. With the installation setting `mtproto_enabled` at 0 the feature is not advertised and `start` and `accept` are refused {MTPROTO REFUSED disabled}. `verify` records the user's comparison of the key. The direct mode between two XMPP devices with no gateway (since 1.2.0, experimental, https://ns.another.im/mtproto-direct/0) is parked to 1.4 since 1.3.0-rc8: a chat of it in a store is `ended`, reason `parked`, its history kept. The browser build has no module.
     enum Mtproto {
-        /// Accept a pending offer (mtproto <Request>, state `offered`): the gateway's DH parameters fetched and checked, the creator's g_a checked, our half sent. Answers the chat's jid once the gateway took it; the chat goes `ready` (mtproto <State>). A direct chat's offer (since 1.2.0) is answered to the creator's device, which must be online. Errorcode {MTPROTO NO_REQUEST} when no offer is pending; {MTPROTO BUSY} while an accept of the same offer is in flight (since 1.1.3); {MTPROTO REFUSED disabled}. A refusal of the gateway answers its text: another device of the account accepted first (the chat becomes `elsewhere`), or the offer is gone.
+        /// Accept a pending offer (mtproto <Request>, state `offered`): the gateway's DH parameters fetched and checked, the creator's g_a checked, our half sent. Answers the chat's jid once the gateway took it; the chat goes `ready` (mtproto <State>). Errorcode {MTPROTO NO_REQUEST} when no offer is pending; {MTPROTO BUSY} while an accept of the same offer is in flight (since 1.1.3); {MTPROTO REFUSED disabled}. A refusal of the gateway answers its text: another device of the account accepted first (the chat becomes `elsewhere`), or the offer is gone.
         static func accept(acc: String, chat: String) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
@@ -29016,14 +26745,6 @@ enum TackyWire {
             args["acc"] = JSONValue.string(acc)
             args["chat"] = JSONValue.string(chat)
             return TackyRequestFrame<String>(module: "mtproto", method: "decline", args: args)
-        }
-
-        /// The contact's online devices whose caps carry the direct mode (https://ns.another.im/mtproto-direct/0), best first: the choice `start` needs when there are several.
-        static func devices(acc: String, jid: String) -> TackyRequestFrame<[TackyTypes.MtprotoDevice]> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["jid"] = JSONValue.string(jid)
-            return TackyRequestFrame<[TackyTypes.MtprotoDevice]>(module: "mtproto", method: "devices", args: args)
         }
 
         /// End the chat (Telegram's discard without deleting history): the peer is told, the key is forgotten here and the row stays, state `ended`, with its history. A chat another device owns (`elsewhere`) may be ended from any device of the account. Replies `ended`.
@@ -29068,7 +26789,7 @@ enum TackyWire {
             return TackyRequestFrame<Int>(module: "mtproto", method: "set_ttl", args: args)
         }
 
-        /// Start a secret chat. With a contact who is a gateway's user (ChatEntry.mtproto_capable): the gateway's DH parameters fetched and checked, our half sent as a request. With an ordinary contact (since 1.2.0, experimental; ChatEntry.mtproto_direct_capable): a direct chat with one of its devices (https://ns.another.im/mtproto-direct/0), our half sent to that device. Answers the chat's jid once the gateway or the device took the request; the chat is `requested` until the peer accepts it, then `ready` (mtproto <State>). Errorcode {MTPROTO REFUSED unsupported} when the contact can have none (no gateway's user, no contact, or no device with the direct mode), {MTPROTO REFUSED disabled} under mtproto_enabled 0; for a direct chat {MTPROTO REFUSED choose_device} when a bare JID has several capable devices online and {MTPROTO REFUSED offline} when none is online. A gateway that does not relay secret chats, refuses the request or sends parameters that fail the checks, or a device that refuses or does not answer, answers its text.
+        /// Start a secret chat. With a contact who is a gateway's user (ChatEntry.mtproto_capable): the gateway's DH parameters fetched and checked, our half sent as a request. Answers the chat's jid once the gateway took the request; the chat is `requested` until the peer accepts it, then `ready` (mtproto <State>). Errorcode {MTPROTO REFUSED unsupported} when the contact can have none (no gateway's user), {MTPROTO REFUSED disabled} under mtproto_enabled 0. A gateway that does not relay secret chats, refuses the request or sends parameters that fail the checks answers its text.
         static func start(acc: String, jid: String) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
@@ -29651,7 +27372,7 @@ enum TackyWire {
         }
     }
 
-    /// `mux`: MUX (https://ns.another.im/mux/0, the MUX design), since 1.3.0-rc1: multi-channel rooms on a MUX service, a component whose rooms are worlds with members, hats and channels. This module is the native side: services, rooms and channels discovered, created and changed, the room joined as a member, subscriptions, members, the per-channel summary, permissions, overwrites, hats and invites. A text channel is a XEP-0045 room and its chat is module muc's (its row carries mux_room and mux_kind); the room's channel list is its XEP-0503 space node on the room JID. A refusal is the service's text, else words by condition. Nothing is advertised. Since 1.3.0-rc7 a Megolm channel (requires https://ns.another.im/mux-megolm/0, the MUX component's mux-megolm-0.md; MuxChannel.megolm) is a Matrix room on the account's own gateway: a device whose matrix module has a device and a gateway advertises that feature; the room (MuxChannel.matrix_jid, named by the MUX room's own channel list, never by the room itself, and only one at our own gateway, of our own Matrix server) is joined as a XEP-0045 room through the gateway as soon as a MUX room we are a member of lists it, the gateway's invite to it is taken up with no request, and leaving the MUX room or the channel's removal leaves it; after each join the channel's archive is read from where it was left and each event in it filed through the archive path of the room's chat, where the matrix module opens it as any archived event (one from anyone but an occupant of that room is dropped, one already shown is the same row). Its chat is matrix_jid?join (ChatEntry mux_megolm, mux_channel). A channel whose room is on another gateway, or with no matrix device here, has the feature among its missing ones (ChatEntry.requires).
+    /// `mux`: MUX (https://ns.another.im/mux/0, the MUX design), since 1.3.0-rc1: multi-channel rooms on a MUX service, a component whose rooms are worlds with members, hats and channels. This module is the native side: services, rooms and channels discovered, created and changed, the room joined as a member, subscriptions, members, the per-channel summary, permissions, overwrites, hats and invites. A text channel is a XEP-0045 room and its chat is module muc's (its row carries mux_room and mux_kind); the room's channel list is its XEP-0503 space node on the room JID. A refusal is the service's text, else words by condition. Nothing is advertised. The 1.3 betas' Megolm channels (mux-megolm/0) are not in 1.3.0: such a channel is listed with its requirements and cannot be joined (megolm/0 replaces it).
     enum Mux {
         /// The permissions a MUX room knows, with their labels (<catalogue/>).
         static func catalogue(acc: String, room: String) -> TackyRequestFrame<[TackyTypes.MuxPermission]> {
@@ -29773,7 +27494,7 @@ enum TackyWire {
             return TackyRequestFrame<[TackyTypes.MuxInvite]>(module: "mux", method: "invites", args: args)
         }
 
-        /// Join a MUX room as a member (the native <join/> IQ to the room JID): membership, not a session; a text channel's chat is then muc join's (one with requirements, an MLS channel's, mls channel_join's). Errors in words by condition: registration-required (a knock filed, waiting for approval), not-authorized (an invite needed, or the token expired, used up or revoked), forbidden (banned), conflict (the nick is another member's), item-not-found, gone, redirect. Each refusal is also <JoinRefused> with the condition and the application condition (approval-required for a knock filed), for a host to tell them apart without reading the words. On success the room's space node notifications are taken (<ChannelsChanged>) and <Joined> and <PermissionsChanged> follow. A member's join again is no new membership: the token is not used. Since 1.3.0-rc1 the join carries our XEP-0115 caps, a channel whose requirements (MuxChannel.requires) this client lacks is left out of the subscriptions, and a refusal for missing features (not-acceptable with <requires/>) is the word missing_features and each feature a line after it.
+        /// Join a MUX room as a member (the native <join/> IQ to the room JID): membership, not a session; a text channel's chat is then muc join's (one with requirements has none and is not joined). Errors in words by condition: registration-required (a knock filed, waiting for approval), not-authorized (an invite needed, or the token expired, used up or revoked), forbidden (banned), conflict (the nick is another member's), item-not-found, gone, redirect. Each refusal is also <JoinRefused> with the condition and the application condition (approval-required for a knock filed), for a host to tell them apart without reading the words. On success the room's space node notifications are taken (<ChannelsChanged>) and <Joined> and <PermissionsChanged> follow. A member's join again is no new membership: the token is not used. Since 1.3.0-rc1 the join carries our XEP-0115 caps, a channel whose requirements (MuxChannel.requires) this client lacks is left out of the subscriptions, and a refusal for missing features (not-acceptable with <requires/>) is the word missing_features and each feature a line after it.
         static func join(acc: String, room: String, nick: String? = nil, subscriptions: [String: String]? = nil, token: String? = nil) -> TackyRequestFrame<TackyTypes.MuxJoined> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
@@ -29790,33 +27511,6 @@ enum TackyWire {
             args["acc"] = JSONValue.string(acc)
             args["room"] = JSONValue.string(room)
             return TackyRequestFrame<String>(module: "mux", method: "leave", args: args)
-        }
-
-        /// Invite a Matrix user into a Megolm channel (<invite/> under https://ns.another.im/mux-megolm/0 to the channel; MUX permission invite): a Matrix guest of that channel alone, no MUX member.
-        static func megolmInvite(acc: String, channel: String, user: String) -> TackyRequestFrame<String> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["channel"] = JSONValue.string(channel)
-            args["user"] = JSONValue.string(user)
-            return TackyRequestFrame<String>(module: "mux", method: "megolm_invite", args: args)
-        }
-
-        /// The members of a Megolm channel's Matrix room (<members/> under https://ns.another.im/mux-megolm/0 to the channel): the MUX members the room's mirror keeps there and the Matrix guests.
-        static func megolmMembers(acc: String, channel: String) -> TackyRequestFrame<[TackyTypes.MuxMegolmMember]> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["channel"] = JSONValue.string(channel)
-            return TackyRequestFrame<[TackyTypes.MuxMegolmMember]>(module: "mux", method: "megolm_members", args: args)
-        }
-
-        /// Remove a Matrix guest from a Megolm channel (<remove/> under https://ns.another.im/mux-megolm/0 to the channel; MUX permission kick).
-        static func megolmRemove(acc: String, channel: String, user: String, reason: String? = nil) -> TackyRequestFrame<String> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["channel"] = JSONValue.string(channel)
-            args["user"] = JSONValue.string(user)
-            if let value = reason { args["reason"] = JSONValue.string(value) }
-            return TackyRequestFrame<String>(module: "mux", method: "megolm_remove", args: args)
         }
 
         /// A MUX channel's overwrites (manage-channels or manage-hats).
@@ -29956,13 +27650,12 @@ enum TackyWire {
         }
 
         /// Change a MUX channel's settings (<update/> to its JID; manage-channels). The room JID names its lobby. Only the arguments given are sent; none is an error. Answers "".
-        static func updateChannel(acc: String, jid: String, category: String? = nil, hats: [String]? = nil, historyFromMembers: Bool? = nil, name: String? = nil, position: Int? = nil, privacy: String? = nil, requires: [String]? = nil, slug: String? = nil) -> TackyRequestFrame<String> {
+        static func updateChannel(acc: String, jid: String, category: String? = nil, hats: [String]? = nil, name: String? = nil, position: Int? = nil, privacy: String? = nil, requires: [String]? = nil, slug: String? = nil) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
             args["jid"] = JSONValue.string(jid)
             if let value = category { args["category"] = JSONValue.string(value) }
             if let value = hats { args["hats"] = JSONValue.array(value.map { e0 in JSONValue.string(e0) }) }
-            if let value = historyFromMembers { args["history_from_members"] = JSONValue.number(value ? 1 : 0) }
             if let value = name { args["name"] = JSONValue.string(value) }
             if let value = position { args["position"] = JSONValue.number(Double(value)) }
             if let value = privacy { args["privacy"] = JSONValue.string(value) }
@@ -29986,7 +27679,7 @@ enum TackyWire {
         }
     }
 
-    /// `muxvoice`: MUX voice channels (https://ns.another.im/mux/voice/0, the MUX service's docs/protocol/mux-voice-0.md), since 1.3.0-rc1: the verbs a voice channel has beyond groupcall's (which join, leave, mute, camera and screen share on the channel's JID): following a channel's occupancy without joining (the sidebar), its #info form, deafen, the raised hand, and a moderator's actions. Work in progress: frame E2EE (MLS) is not built, so a channel that encrypts its media is refused. Since 1.3.0-rc1 a voice channel whose voice#e2ee is `mls` (its requires names https://ns.another.im/mls/1) is joined with frame encryption: the voice channel's own MLS group first (our external commit), then <join/>, our key at index 0 set and sent in the group before anything is published (mls-1 §12); a commit that adds a leaf sends our current key again, one that removes a leaf a new key (index + 1), and every hour a new one; members' keys come as the group's application messages, taken only from the JID the participant list gives their occupant id; a participant without a key plays nothing; leaving ends with a SelfRemove. A device that cannot (no MLS, no frame hook) is refused no-e2ee and never joins in clear. `mls voice_keys` says where the keys stand.
+    /// `muxvoice`: MUX voice channels (https://ns.another.im/mux/voice/0, the MUX service's docs/protocol/mux-voice-0.md), since 1.3.0-rc1: the verbs a voice channel has beyond groupcall's (which join, leave, mute, camera and screen share on the channel's JID): following a channel's occupancy without joining (the sidebar), its #info form, deafen, the raised hand, and a moderator's actions. A voice channel whose voice#e2ee is `pairwise` (since 1.3.0-rc7) is joined with frame encryption, its keys sealed to each participant; one whose voice#e2ee is `mls` (a 1.3 beta's: MLS is not in 1.3) or anything else, or a device without a frame hook, is refused no-e2ee and never joins in clear. GroupcallKeys on <State> says where the keys stand.
     enum Muxvoice {
         /// A voice channel's disco#info form: transport, size, what is allowed, encryption.
         static func channel(acc: String, jid: String) -> TackyRequestFrame<TackyTypes.MuxVoiceInfo> {
@@ -30467,76 +28160,6 @@ enum TackyWire {
         }
     }
 
-    /// `ox`: Since 1.3.0. The account's OpenPGP key (XEP-0373 OpenPGP for XMPP, sections 4 and 5): made on this device at first need (tacky::crypto::openpgp: Ed25519 with a Cv25519 subkey, as Delta Chat makes them), its public half in PEP for anyone to read (urn:xmpp:openpgp:0:public-keys and the per-fingerprint node, access model open), the secret half in the account's store, carried to the user's verified devices on the sealed synced list https://ns.another.im/openpgp-secret/0 and backed up under a 24-character code on the XEP-0373 secret-key node. One key per account: a device never makes a second while PEP lists one it has no secret for. The Delta Chat gateway (chatmail, docs/protocol/mail-0.md) reads the public key from PEP for every mail's Autocrypt header. Without OpenPGP in the build (WITH_OPENPGP) the module is inert. XEP-0374 messages with the same key (since 1.3.0): a received 1:1 <openpgp/> is opened (the signer checked against the sender's key from PEP, <to/> naming us, <time/> within a day) and stored as an openpgp row; disco urn:xmpp:openpgp:0 where OpenPGP is built. There is no host verb to send one.
-    enum Ox {
-        /// A new backup code (24 characters in six groups of four, XEP-0373 5.4) and the secret key under it on the whitelist node urn:xmpp:openpgp:0:secret-key. The code is answered once and kept nowhere: the host shows it to the user. Errorcode {OX NO_KEY} when this device has no key.
-        static func backup(acc: String) -> TackyRequestFrame<TackyTypes.OxBackup> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            return TackyRequestFrame<TackyTypes.OxBackup>(module: "ox", method: "backup", args: args)
-        }
-
-        /// The key made and published when the account has none: answers its fingerprint once PEP holds it. Refused when PEP lists a key this device has no secret for (restore it with the backup code or verify a device that has it), when the publish fails, or without OpenPGP in the build.
-        static func ensure(acc: String) -> TackyRequestFrame<String> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            return TackyRequestFrame<String>(module: "ox", method: "ensure", args: args)
-        }
-
-        /// The backup node read and opened with the code, the key checked against the fingerprint PEP lists and taken: answers the fingerprint. Refused when there is no backup, the code does not open it, or it is not the key PEP lists.
-        static func restore(acc: String, code: String) -> TackyRequestFrame<String> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["code"] = JSONValue.string(code)
-            return TackyRequestFrame<String>(module: "ox", method: "restore", args: args)
-        }
-
-        /// The account's key as this device sees it.
-        static func status(acc: String) -> TackyRequestFrame<TackyTypes.OxStatus> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            return TackyRequestFrame<TackyTypes.OxStatus>(module: "ox", method: "status", args: args)
-        }
-    }
-
-    /// `payment`: XEP-0518 Payment Required (Experimental, urn:xmpp:payment:0), as the payer, since 1.2.0 (reserved at 0.9.9-alpha6): a service that charges for something -- a room's entry fee, a bot's per-message charge, a server's anti-spam deposit or registration cost -- refuses a message, presence or IQ of ours with an invoice; it is held under its session and told as <InvoiceRequired> (a refused message's row fails with fail_reason `payment-required`); the user pays out of band through one of its options (Tacky never opens or parses a payment URI), and `pay` retries the refused stanza carrying the proof. Nothing is paid or retried unasked. We advertise urn:xmpp:payment:0. Since 1.3.0 the held invoices are kept in the account's store (at most 64; lapsed ones dropped), so a restart lists them and `pay` takes them; a refused IQ's caller waits for the paid retry's answer; and a XEP-0158 CAPTCHA form with the payment field is an invoice of kind captcha that `pay` answers.
-    enum Payment {
-        /// Drop a held invoice unpaid (or a paid one still waiting); the stanza it refused is not retried.
-        static func dismiss(acc: String, session: String) -> TackyRequestFrame<String> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["session"] = JSONValue.string(session)
-            return TackyRequestFrame<String>(module: "payment", method: "dismiss", args: args)
-        }
-
-        /// Ask an entity for an invoice before anything is refused (<get-invoice service target/>, an IQ get to an entity advertising urn:xmpp:payment:0#invoice-request); the answer is held as the others are, and `pay` on it puts the payment on the next stanza sent to the target. Since 1.2.1 the entity's disco#info is asked first, and one that does not advertise the feature is an error ('the entity takes no invoice requests') with nothing sent; an entity that refuses the request answers an error, passed on with its text.
-        static func getInvoice(acc: String, jid: String, service: String, target: String? = nil) -> TackyRequestFrame<TackyTypes.Invoice> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["jid"] = JSONValue.string(jid)
-            args["service"] = JSONValue.string(service)
-            if let value = target { args["target"] = JSONValue.string(value) }
-            return TackyRequestFrame<TackyTypes.Invoice>(module: "payment", method: "get_invoice", args: args)
-        }
-
-        /// The invoices held for the account, unpaid and not expired: each refused stanza waiting for `pay` or `dismiss`, each `get_invoice` answer and, since 1.3.0, each CAPTCHA challenge offering a payment. Since 1.3.0 kept in the account's store (at most 64, the oldest going first; a lapsed one dropped): a restart lists them again, and a refused message's invoice goes once its row is no longer failed payment-required (sent again by hand, deleted). A CAPTCHA's lives with its challenge, on its stream alone.
-        static func invoices(acc: String) -> TackyRequestFrame<[TackyTypes.Invoice]> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            return TackyRequestFrame<[TackyTypes.Invoice]>(module: "payment", method: "invoices", args: args)
-        }
-
-        /// Retry the stanza the invoice refused, carrying <payment session><proof type>...</proof></payment>, once the user has paid through one of its options: a message row of ours goes again under its id (back to pending, as `message resend`), a room join is made again, since 1.3.0 an IQ is asked again under its id and its answer (result or error) goes to the request's caller, which waited since the refusal (after a restart, with nobody waiting, a result is <Receipt>), and a CAPTCHA (kind captcha) is answered with the session in the form's payment field and the <payment/> beside the form (an error when the challenge is gone); anything else is written again as it went; for an invoice `get_invoice` answered, the next stanza to its target carries the payment. A `dismiss`, or an invoice lapsing, answers a waiting IQ caller with the refusal. A retry answered payment-pending is <PaymentPending> and goes again by itself after its retry-after; one refused again is <InvoiceRequired> again with the reason; a <Receipt> ends it. An unknown session, or one past its expiry, is an error.
-        static func pay(acc: String, session: String, proof: String? = nil, proofType: String? = nil) -> TackyRequestFrame<String> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["session"] = JSONValue.string(session)
-            if let value = proof { args["proof"] = JSONValue.string(value) }
-            if let value = proofType { args["proof_type"] = JSONValue.string(value) }
-            return TackyRequestFrame<String>(module: "payment", method: "pay", args: args)
-        }
-    }
-
     /// `polls`: Polls in a chat, since 1.2.0 the Fluux protocol (urn:fluux:poll:0, ProcessOne's, docs/protocol/poll-fluux-0.md), which replaced libtacky's https://ns.another.im/poll/0 of 1.1.5 (reserved at 0.9.9-alpha6). A poll is a message with content type `poll` (MessageContent.poll) and a fallback body listing its options with their emojis; a vote is the voter's XEP-0444 reactions on it, tallied per voter (a room's by occupant id, refused without one); its creator closes it with a <poll-closed/> message carrying the tally, which is a row of its own and closes the poll once checked against it; the creator's client answers <poll-results/> queries. Rooms are the protocol's scope; a 1:1 chat carries the same elements (an extension: Fluux Messenger shows polls in rooms only). Each change is announced as <Updated> and the row's `message <Edited>`. The disco feature urn:fluux:poll:0 is advertised.
     enum Polls {
         /// Close a poll of ours (since 1.2.0 the Fluux protocol): a <poll-closed/> message naming it, with the tally as it stands and a fallback body; it takes no more votes.
@@ -30642,77 +28265,6 @@ enum TackyWire {
             args["acc"] = JSONValue.string(acc)
             args["since"] = JSONValue.number(Double(since))
             return TackyRequestFrame<String>(module: "presence", method: "set_idle", args: args)
-        }
-    }
-
-    /// `profilestyle`: Profile styles: the look a person gives their profile beside the avatar and the cover -- a background, a wallpaper and an accent -- published over PEP for everyone (https://ns.another.im/profile-style/0, docs/protocol/profile-style-0.md); our own (publish, clear, withdraw) and the cache of everyone else's. Since 1.3.0-rc7 this is only the optional public copy of the account's accent and background, which live sealed in chatstyle-0's account default; a host publishes it while that default's `publish` flag is on and withdraws it when the flag goes off. libtacky never publishes one by itself. The private access is deprecated (still read).
-    enum Profilestyle {
-        /// Remove our style: publish an empty one (the defaults) and drop our local copy. Answers "" once the server has it.
-        static func clear(acc: String) -> TackyRequestFrame<String> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            return TackyRequestFrame<String>(module: "profilestyle", method: "clear", args: args)
-        }
-
-        /// The stored style of a JID; empty when it has none, or none is known yet.
-        static func get(acc: String, jid: String) -> TackyRequestFrame<TackyTypes.ProfileStyle> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["jid"] = JSONValue.string(jid)
-            return TackyRequestFrame<TackyTypes.ProfileStyle>(module: "profilestyle", method: "get", args: args)
-        }
-
-        /// The host no longer shows this JID's profile.
-        static func invisible(acc: String, jid: String) -> TackyNotifyFrame {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["jid"] = JSONValue.string(jid)
-            return TackyNotifyFrame(module: "profilestyle", method: "invisible", args: args)
-        }
-
-        /// Publish our style; what is not given stays as it was. A new wallpaper is sent as given (cropping, scaling and encoding are the host's), at most 128 KiB (131,072 bytes), else refused before anything is sent (errorcode {TACKY PROFILESTYLE TOO_LARGE}). private keeps the style and wallpaper to the account's own devices (access model whitelist; a server without publish-options refuses it); going private from public first publishes an empty style so contacts drop theirs. Answers "" once the server has it all; <Update> follows for our own JID. Since 1.3.0-rc7 a wallpaper taken away (`wallpaper` empty) takes its bytes off the server too: after the style, an owner delete of the data node (https://ns.another.im/profile-style/0#wallpaper; item-not-found counts as done). A refusal is told as <Failed> as well.
-        static func publish(acc: String, accent: String? = nil, access: String? = nil, background: String? = nil, height: Int? = nil, type: String? = nil, wallpaper: Data? = nil, width: Int? = nil) -> TackyRequestFrame<String> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            if let value = accent { args["accent"] = JSONValue.string(value) }
-            if let value = access { args["access"] = JSONValue.string(value) }
-            if let value = background { args["background"] = JSONValue.string(value) }
-            if let value = height { args["height"] = JSONValue.number(Double(value)) }
-            if let value = type { args["type"] = JSONValue.string(value) }
-            if let value = wallpaper { args["wallpaper"] = JSONValue.string(value.base64EncodedString()) }
-            if let value = width { args["width"] = JSONValue.number(Double(value)) }
-            return TackyRequestFrame<String>(module: "profilestyle", method: "publish", args: args)
-        }
-
-        /// Read a JID's style node again, past the cache (a node we may not read -- item-not-found, forbidden, not-authorized, not-allowed -- is no style). Answers "" once it is read. With our own JID it says whether our style is still on the server, and at which access (`get`; {} when none is there).
-        static func refresh(acc: String, jid: String) -> TackyRequestFrame<String> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["jid"] = JSONValue.string(jid)
-            return TackyRequestFrame<String>(module: "profilestyle", method: "refresh", args: args)
-        }
-
-        /// The host shows this JID's profile: fetch its wallpaper when it changed and emit <Update>. Our own account's is always fetched.
-        static func visible(acc: String, jid: String) -> TackyNotifyFrame {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["jid"] = JSONValue.string(jid)
-            return TackyNotifyFrame(module: "profilestyle", method: "visible", args: args)
-        }
-
-        /// The wallpaper bytes stored under a hash; empty when none is.
-        static func wallpaper(acc: String, hash: String) -> TackyRequestFrame<Data> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["hash"] = JSONValue.string(hash)
-            return TackyRequestFrame<Data>(module: "profilestyle", method: "wallpaper", args: args)
-        }
-
-        /// Take our public style off the server (the host's "Publish appearance" switch turned off): empty a public style (or one not known) with a publish without publish-options, so contacts told of the old one drop it while the node keeps its access model (a private style is not emptied, and its node is never opened for this), then delete the wallpaper's data node (https://ns.another.im/profile-style/0#wallpaper) and the style node with XEP-0060 owner deletes on our own PEP service (item-not-found counts as done). Our local copy is forgotten. Answers "" once both are gone; <Update> follows for our own JID. A refusal is told as <Failed> as well.
-        static func withdraw(acc: String) -> TackyRequestFrame<String> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            return TackyRequestFrame<String>(module: "profilestyle", method: "withdraw", args: args)
         }
     }
 
@@ -31039,7 +28591,7 @@ enum TackyWire {
             return TackyNotifyFrame(module: "roster", method: "deny", args: args)
         }
 
-        /// The roster from the store. Since 1.3.0 a XEP-0369 channel the server keeps in the roster (XEP-0405) is left out: `mix list` has it.
+        /// The roster from the store.
         static func get(acc: String) -> TackyRequestFrame<[TackyTypes.RosterItem]> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
@@ -31187,7 +28739,7 @@ enum TackyWire {
             return TackyRequestFrame<String>(module: "schedule", method: "send_now", args: args)
         }
 
-        /// Whether messages to the chat can be scheduled, asking the chat's domain and the account's server (XEP-0030) what this session has not asked yet. `reason` when not: `secret` (an OTR or MTProto secret chat), `pm` (a room's private message), `not_subscribed` (a room we are not a MUC/Sub subscriber of: offer it greyed, saying so), `unsupported` (no scheduler), `offline` (signed out, and the chat's scheduler not known yet: ask again once online), since 1.3.0-rc5 `mls` (a room or MUX channel MLS seals, including one whose group is on its way: a scheduler would send it unencrypted, so a send with `at` is refused SCHEDULE MLS; offer no scheduling there, and ask again after `mls <Status>` or `<ChannelStatus>`). `max_at` is the latest time the scheduler takes (now plus its max-horizon); a time picker stops there.
+        /// Whether messages to the chat can be scheduled, asking the chat's domain and the account's server (XEP-0030) what this session has not asked yet. `reason` when not: `secret` (an OTR or MTProto secret chat), `pm` (a room's private message), `not_subscribed` (a room we are not a MUC/Sub subscriber of: offer it greyed, saying so), `unsupported` (no scheduler), `offline` (signed out, and the chat's scheduler not known yet: ask again once online). `max_at` is the latest time the scheduler takes (now plus its max-horizon); a time picker stops there.
         static func supported(acc: String, chat: String) -> TackyRequestFrame<TackyTypes.ScheduleSupport> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
@@ -31244,9 +28796,9 @@ enum TackyWire {
         }
     }
 
-    /// `setting`: Installation-wide settings, a key/value store the host reads and writes, and the installation's answers about certificates that do not verify for the requests of no account (CERTPIN). Keys are free-form. `attachment_autofetch` and `attachment_autofetch_stickers` (since 1.2.2 each `contacts`, `never` or `anyone`; unset is `contacts`): whether a file or picture a sender shares (`file download -auto`, `http download -auto`), and for the second a sticker (`http download -auto 1 -sticker 1`), is downloaded without a tap. `contacts`, the default of both (the stickers' was `everyone` before 1.2.2): only from mutual contacts since 1.2.5, a contact with a subscription both ways (`both`; to or from was enough before), or the account itself; a room's occupant counts as the contact the room shows behind the nick since 1.3.0-beta6 (the real JID it showed with the message's occupant id, or the occupant now under the nick; never the nick's own words), a room's private message alike, and an occupant whose JID the room hides does not (from 1.2.2 to 1.3.0-beta5 no occupant counted). A sender the user trusts for auto-download (`file trust_sender`, since 1.3.0-beta6) counts as a contact under both policies. A service of the account's own server counts as a contact since 1.2.2: a JID with no localpart and no resource whose domain is the account's or a subdomain of it (pubsub.example.org for example.org: the sticker catalogue's service, and a pack sheet served from there); another server's service does not, nor a user of the account's server who is not a contact. `never`: none. `anyone`: from any sender. WARNING: `anyone` lets any sender, strangers included, make this device fetch a URL of their choosing by itself, which tells that host the user's IP address and that they are online, and fetches content nobody vetted; a host should not offer it to its users. The older value `everyone` is `contacts`, not `anyone`: a store holding it is rewritten as `contacts` when it opens (the installation's settings and an account's copy, logged once at inform), and any other unknown value reads as `contacts` too. `attachment_autofetch_foreign` (the host) and `attachment_autofetch_max` (the size) apply on top of `attachment_autofetch`. `happy_eyeballs` (`0` off, unset or anything else on; since 1.2.0, on by default since 1.3.0, before which only `1` was on): XEP-0495 Happy Eyeballs, each account's SRV dial racing the targets of one SRV priority together (IPv6 first, the families alternating, 250 ms apart) before it tries the next priority, the losing attempts closed once one wins; read at each connect. An account with a proxy never races: it dials the proxy once and the proxy resolves the domain. `iap` (`1` on, unset or anything else off, since 1.2.0): XEP-0509 Initial Authentication Pipelining, a redial's SASL2 authentication sent with the stream open, before the features, where the server advertised a config version on an earlier stream (no server known to the rigs does yet). Since 1.3.0 the version and the server's pre-authentication offer are kept in the account's store, never a credential, so the first dial after a restart pipelines too; dropped when the server reports a changed configuration or the account's server changes. `preserve_history` (`0` or `1`, unset is `1`, since 1.0.0-rc1; on by default since 1.1.3): the master switch of kept history. On, no message is ever deleted: every account keeps the earlier forms of a message a correction or retraction replaces (`message revisions`), a retracted message's downloaded files stay, and `message clear_history` archives rows instead of deleting them. `0`: a correction overwrites and keeps nothing, a retraction leaves only its tombstone and deletes the message's downloaded files, `clear_history` deletes; turning it off PURGES at once, with no undo, everything kept so far: every message's kept revisions (what corrections and retractions replaced), every archived row and the downloaded files only those named, from every account's store (an account not loaded as its client starts), so a host should ask the user to confirm before it writes `0`; set to `1` again, keeping starts from then and nothing purged comes back. A build before 1.1.3 reads an unset key as off and purges the same way when it starts. `xml_console_backlog` (a count; unset or 0 is none, at most 100000): each account's session keeps the last that many elements of its stream in memory, rendered and redacted as the XML console's and 2 MiB of text at most, whether the console is on or not, for `account xml_console` to answer as its `backlog`; applied to every account at once when set, never stored beyond the setting itself and never logged; 0 drops what was kept. `otr_enabled` (`0` or `1`, unset is `1`, since 1.1.0): OTR v3 secret chats (module `otr`); at 0 nothing of them is offered and an OTR message is the foreign-encryption notice. `mtproto_enabled` (`0` or `1`, unset is `1`, since 1.1.3): MTProto secret chats over a gateway (module `mtproto`); at 0 the feature is not advertised, nothing is started or accepted and the gateway's relaying is refused. `software_info_public` (`0` or `1`, unset is `0`, since 1.2.0): at 1 every account's disco#info carries a XEP-0232 software information form (XEP-0128; FORM_TYPE urn:xmpp:dataforms:softwareinfo) naming the software and the library's version as XEP-0092 would, never the OS; public, unlike `software_version_private`'s answer, since anyone may ask a client's disco#info, and hashed into the caps ver, which peers learn from the next presence. `mail_enabled` (`0` or `1`, unset is `1`, since 1.3.0): Delta Chat through the domain's mail gateway (module `chatmail`, https://ns.another.im/mail/0); at 0 the feature is not advertised and mail from the gateway is stored as its notice. `matrix_e2e_enabled` (`0` or `1`, since 1.2.0; unset is `1` since 1.3.0, `0` in 1.2): Matrix end-to-end encryption through a gateway (module `matrix`); at 0 nothing is advertised or registered and the gateway's iqs are refused; on, an account whose server has no Matrix gateway registers nothing and advertises nothing of Matrix until one is found. `matrix_encrypt_dms` (`0` or `1`, unset is `1`, since 1.2.0): a new Matrix DM we start is created encrypted. `matrix_rtc_private_focus` (`0` or `1`, unset is `0`, since 1.3.0): at `1` a MatrixRTC call's server and its JWT service may be on a private or loopback address (a test rig); at `0` they must be on public addresses. They are dialled over https and wss, except that at `1` (since 1.3.0-beta6) a MUX voice channel's SFU on a private or loopback address may also be dialled over plain ws; a public address is never dialled over http or ws. The setting applies to a MUX voice channel's SFU the same way. `muc_legacy_mentions` (`0` or `1`, unset is `0`, since 1.3.0-rc7; the user's ruling of 2026-11-28, libtacky#55): at `0` a room's message mentions us only when its sender marked it so (a XEP-0372 reference, a XEP-0513 mention) or it replies to a message of ours (Message.mentions_me, unread_mentions, notifications, and what mod_apush pushes for a room on mentions only); at `1` our nick written anywhere in its text counts too, as a whole word and caseless, never inside a link or a code span, and every apush target is enabled again with apushNickMentions `1` so the server reads a body it can read the same way. Read at each message. An account's own setting (`setting set -acc A`, the account's scope, not the installation's): `retract_hint` (`0` or `1`, unset is `1`, since 1.2.4): in a chat on OMEMO 2 a retraction rides inside the encryption, and on, a bare `<retract id/>` stands beside the ciphertext, which the server's archive (ejabberd's mod_mam) deletes the original message by; the server learns which message was retracted. At `0` nothing of the retraction is outside the envelope and the archive keeps the original's ciphertext; a retraction that cannot be sealed (a device on OMEMO 0.3 alone aside, which gets it in the clear as always) is then not sent at all, where on it goes as the bare `<retract/>`. Read at each retraction; not synced between devices. `legacy_file_metadata` (`0` or `1`, since 1.2.1; unset is `0` since 1.2.8, `1` before): at `1` an uploaded file sent under OMEMO 0.3, which has no envelope, carries its XEP-0385 SIMS beside the ciphertext so a 0.3 reader shows it by name and a voice note as one: the file's name, size and media type and a note's length go in the clear, to the peer's server and into both sides' archives (never the thumbnail, the hash or the source, which is the encrypted aesgcm:// body); at `0` or unset nothing of the file stands beside the ciphertext, the body alone, and a 0.3 reader shows a file with no name. OMEMO 2 seals the metadata either way, and the account's own server sees the size and the type but not the name in the upload slot request since 1.3.0-rc6 (a random name keeping the file's extension; before, the file's name too). `file_never_plain` (`0` or `1`, unset is `1`, since 1.2.9): at `1` every file sent through an upload (`message send_file`, `send_album`, a forward of an encrypted file, `retry_upload`, a scheduled file, `upload_slot`'s `encrypt` for a host that uploads itself) goes up encrypted (XEP-0454, AES-256-GCM), its aesgcm:// url carrying the key, in a chat without OMEMO too: one-to-one, a room, a channel, a gateway's user (a gateway that cannot open aesgcm:// refuses the message, and the row fails with its words; tackygram from 0.4.3). Without OMEMO the url and its key go in the clear in the message, so this keeps the file off the server's disk in the clear, not from anyone who reads the message, the server's operator included; such a share carries no hash and of thumbnails only a tiny one (the host's `thumb-png` when it is at most 32 pixels a side and 2 KiB, in a sourceless XEP-0385 SIMS with the picture's width and height, since 1.3.0-rc7), its name, size and type only as `legacy_file_metadata` allows, and an album goes as one message per file. A client without XEP-0454 shows a link it cannot open. At `0` a chat without OMEMO uploads in the clear as before 1.2.9. OMEMO chats are encrypted either way, and so, since 1.3.0-rc5, are rooms and MUX channels MLS seals (`mls`), whose file's key, share and thumbnail ride only inside the MLS envelope as inside an OMEMO 2 one; stickers already on a server (a pack's) are sent by their url and uploaded by nobody. Since 1.2.11 a file for a user or a room behind a gateway the account is registered with, in a chat without OMEMO, goes to the gateway's own upload service when the peer's bare JID lists urn:xmpp:http:upload:0 in its disco#info (a gateway serving its users' uploads advertises it on their and its rooms' JIDs, never on its domain), in the clear over TLS whatever this says: the gateway is the recipient's side and hands the bytes on to its network, so nothing of the file is stored on the account's server (`file upload` `peer`); a gateway with no such service, or that gives no slot, gets the file through the account's own service as above (so too a file whose PUT to the gateway failed, tried once more there). An album to such a chat keeps its one-row form, each file asked of the gateway first. A scheduled file still goes through the account's own service. `file_direct_fallback` (`0` or `1`, unset is `1`, since 1.2.9): at `1` a file whose upload failed for any reason but the user's cancel (the server's limit, its quota, a refused slot, the network) goes straight to the contact's device where a one-to-one chat allows (JINGLE-FT.md: a contact, not a gateway's user, with a device online that takes XEP-0234, in an OMEMO chat XEP-0391 too); at `0` the row fails and its `<Status>` says with `direct` whether `message send_direct` can still send it, for the host to ask. A file over the server's known limit, or for a server known to have no upload service, is not tried: it fails or goes direct at once. Before 1.2.9 only that case went direct, whatever was set. `messages_from_strangers` (`0` or `1`, unset is `0`): at 0 a one-to-one stanza (message, sealed or not, file offer, captcha, mediated invite, and a call propose where `calls_from_strangers` is unset) from a stranger is dropped unread and told as message `<Blocked>` with reason `stranger`. Not a stranger, as ejabberd's mod_block_strangers allows: a roster item at subscription to, from or both; a user of a transport (XEP-0100), that is a sender whose domain part is a bare domain JID in the roster at subscription to or both (the account registered with and subscribed to that gateway; a gateway at from or none vouches for nobody), whether or not the user is a roster item; a server or component (a JID with no localpart); a room joined or subscribed to; the account's own copies; someone this account has written to in a one-to-one chat (a message of ours in the chat of that bare JID, sent here or by another device of ours and stored from a carbon or the archive), so a stranger's answer to us is kept; someone this account has asked to subscribe to while the request waits (a roster item at subscription none with ask subscribe). The archive catch-up applies the same rule, a page of the archive judged as a whole: a message of ours on the page to the sender counts as one stored, and what the rule dropped earlier in the same catch-up run (500 at most) is stored once a later page of the run brings our message to its sender (since 1.2.0). Only messages of ours in the store count: one `message clear_history` moved away, or one older than anything this device read from the archive, does not, so a device may keep a stranger's answer another device drops. `calls_from_strangers` (`0` or `1`; unset follows `messages_from_strangers`; since 1.2.0): the same rule for a call propose (XEP-0353) alone and, since 1.3.0, an XEP-0482 invite to a direct Jingle session (which rings only when its <jingle jid/> is one of the inviter's own resources, so the session's peer is the account the rule judged), so a host can let strangers write but not ring, or the other way round. At 0 a stranger's propose, a stranger as `messages_from_strangers` has it, is dropped before anything is answered: no `<ringing/>` (which would tell the caller the device is online and its full JID), no `<reject/>`, no calls `<Incoming>`, no call record; it is told as message `<Blocked>` with reason `stranger`. A server or component (a JID with no localpart) is no stranger here either, as mod_block_strangers has it for messages, so whoever runs a domain can ring from its bare domain. Read at each propose. A client in the call tier (storage `call`) applies neither rule: the roster is in the shut store. `offer_timeout` (seconds, 10 to 600; unset or anything else is 60; since 1.2.21): how long an offer waits for the other side to accept, one timeout for both kinds (the user's ruling of 2026-11-18, libtacky #41): a call's ring (XEP-0353 propose; then missed, or unanswered for ours, and a propose older than it in offline storage never rings) and a direct file's offer (XEP-0234; then the sender ends the session `timeout` and sends the file through the server on the same row, and the receiver's offer row ends with `fail_reason` and `p2p_state` `expired`, its transfer failed with error `expired`; the receiver itself gives the offer up half a minute later, should no word come). The transport's own minute after an accept is apart from it. Read at each offer. `room_presence_status` (`0` or `1`, unset is `1`, since 1.3.0): at 1 every room we are in gets our presence's status text and XEP-0319 idle time beside our show (XEP-0045 §7.7), as our contacts do; at 0 a room gets our show alone, no status text and no idle time, which strangers in an open room would otherwise see; a room's own text set with `muc status` still goes to it. The rooms hear the change at once. `ice_relay_only` (`0` or `1`, unset is `0`, since 1.2.13): at `1` no peer learns this device's address. Calls (one-to-one, group-call legs) open their peer connection with the ICE transport policy relay on every media backend (tacky_media_peer_config.relay_only, the host's createPeer relayOnly, the page's <MediaOpen> relay_only), with only the TURN services the account's server lists (XEP-0215; since 1.3.0-rc1 the domain's MUX service's where the server lists none, `extdisco fetch`), and no host or server-reflexive candidate is ever sent (any the backend still reports is dropped); a call where the server lists no TURN service, or none answers with credentials, fails with reason `relay-unavailable` (calls <Failed>) and the peer gets <failed-transport/>, rather than go direct. Direct file transfers (XEP-0234) use only relayed transports: the data channel over TURN with the same policy, SOCKS5 with no listener or address of ours offered and only our own server's XEP-0065 proxy dialled or offered (a candidate of the peer's own proxy on another server is not tried), and IBB; with no TURN service a data channel is skipped for the next transport (as the sender) or replaced with IBB (as the receiver), and a file that cannot go so goes by upload. Read at each call and transfer; a host should say the setting needs a TURN service of the account's server (`extdisco fetch` answers its URLs). `room_markers_public` (`0` or `1`, unset is `0`, since 1.2.22; the user's ruling of 2026-11-18): at 1 a room that is not private gets our XEP-0333 read markers too (`message mark_displayed`); at 0 only a private room does, one whose disco#info lists muc_membersonly and muc_nonanonymous, as Conversations does, and a room at a gateway the account is registered with unless its disco#info says muc_public or muc_semianonymous. `send_chat_markers` `0` sends no marker anywhere whatever this says. Read at each read. `offline` (since 1.1.5) was removed in 1.2.0: the installation-wide offline mode is gone, a written key is kept and does nothing; an account is taken off the network on its own with `account disable` (its push targets disabled on the server first) and brought back with `account enable`. `link_previews` (`never`, `sender` or `always`; unset, or any other word, is `sender`; since 1.1.6, module `linkmeta`): XEP-0511 link previews. `never`: none is attached to what we send and none shown (Message.link_metadata absent, a received one not even kept); `sender`: the previews others attached are shown, none is made of ours; `always`: as `sender`, and `message send` attaches a preview of the body's first https link, which this device fetches (the site sees our address, as opening the link would), and `linkmeta preview` answers. A receiver never fetches anything for a preview.
+    /// `setting`: Installation-wide settings, a key/value store the host reads and writes, and the installation's answers about certificates that do not verify for the requests of no account (CERTPIN). Keys are free-form. `attachment_autofetch` and `attachment_autofetch_stickers` (since 1.2.2 each `contacts`, `never` or `anyone`; unset is `contacts`): whether a file or picture a sender shares (`file download -auto`, `http download -auto`), and for the second a sticker (`http download -auto 1 -sticker 1`), is downloaded without a tap. `contacts`, the default of both (the stickers' was `everyone` before 1.2.2): only from mutual contacts since 1.2.5, a contact with a subscription both ways (`both`; to or from was enough before), or the account itself; a room's occupant counts as the contact the room shows behind the nick since 1.3.0-beta6 (the real JID it showed with the message's occupant id, or the occupant now under the nick; never the nick's own words), a room's private message alike, and an occupant whose JID the room hides does not (from 1.2.2 to 1.3.0-beta5 no occupant counted). A sender the user trusts for auto-download (`file trust_sender`, since 1.3.0-beta6) counts as a contact under both policies. A service of the account's own server counts as a contact since 1.2.2: a JID with no localpart and no resource whose domain is the account's or a subdomain of it (pubsub.example.org for example.org: the sticker catalogue's service, and a pack sheet served from there); another server's service does not, nor a user of the account's server who is not a contact. `never`: none. `anyone`: from any sender. WARNING: `anyone` lets any sender, strangers included, make this device fetch a URL of their choosing by itself, which tells that host the user's IP address and that they are online, and fetches content nobody vetted; a host should not offer it to its users. The older value `everyone` is `contacts`, not `anyone`: a store holding it is rewritten as `contacts` when it opens (the installation's settings and an account's copy, logged once at inform), and any other unknown value reads as `contacts` too. `attachment_autofetch_foreign` (the host) and `attachment_autofetch_max` (the size) apply on top of `attachment_autofetch`. `happy_eyeballs` (`0` off, unset or anything else on; since 1.2.0, on by default since 1.3.0, before which only `1` was on): XEP-0495 Happy Eyeballs, each account's SRV dial racing the targets of one SRV priority together (IPv6 first, the families alternating, 250 ms apart) before it tries the next priority, the losing attempts closed once one wins; read at each connect. An account with a proxy never races: it dials the proxy once and the proxy resolves the domain. `iap` (`1` on, unset or anything else off, since 1.2.0): XEP-0509 Initial Authentication Pipelining, a redial's SASL2 authentication sent with the stream open, before the features, where the server advertised a config version on an earlier stream (no server known to the rigs does yet). Since 1.3.0 the version and the server's pre-authentication offer are kept in the account's store, never a credential, so the first dial after a restart pipelines too; dropped when the server reports a changed configuration or the account's server changes. `preserve_history` (`0` or `1`, unset is `1`, since 1.0.0-rc1; on by default since 1.1.3): the master switch of kept history. On, no message is ever deleted: every account keeps the earlier forms of a message a correction or retraction replaces (`message revisions`), a retracted message's downloaded files stay, and `message clear_history` archives rows instead of deleting them. `0`: a correction overwrites and keeps nothing, a retraction leaves only its tombstone and deletes the message's downloaded files, `clear_history` deletes; turning it off PURGES at once, with no undo, everything kept so far: every message's kept revisions (what corrections and retractions replaced), every archived row and the downloaded files only those named, from every account's store (an account not loaded as its client starts), so a host should ask the user to confirm before it writes `0`; set to `1` again, keeping starts from then and nothing purged comes back. A build before 1.1.3 reads an unset key as off and purges the same way when it starts. `xml_console_backlog` (a count; unset or 0 is none, at most 100000): each account's session keeps the last that many elements of its stream in memory, rendered and redacted as the XML console's and 2 MiB of text at most, whether the console is on or not, for `account xml_console` to answer as its `backlog`; applied to every account at once when set, never stored beyond the setting itself and never logged; 0 drops what was kept. `otr_enabled` (`0` or `1`, unset is `1`, since 1.1.0): OTR v3 secret chats (module `otr`); at 0 nothing of them is offered and an OTR message is the foreign-encryption notice. `mtproto_enabled` (`0` or `1`, unset is `1`, since 1.1.3): MTProto secret chats over a gateway (module `mtproto`); at 0 the feature is not advertised, nothing is started or accepted and the gateway's relaying is refused. `software_info_public` (`0` or `1`, unset is `0`, since 1.2.0): at 1 every account's disco#info carries a XEP-0232 software information form (XEP-0128; FORM_TYPE urn:xmpp:dataforms:softwareinfo) naming the software and the library's version as XEP-0092 would, never the OS; public, unlike `software_version_private`'s answer, since anyone may ask a client's disco#info, and hashed into the caps ver, which peers learn from the next presence. `matrix_e2e_enabled` (`0` or `1`, since 1.2.0; unset is `1` since 1.3.0, `0` in 1.2): Matrix end-to-end encryption through a gateway (module `matrix`); at 0 nothing is advertised or registered and the gateway's iqs are refused; on, an account whose server has no Matrix gateway registers nothing and advertises nothing of Matrix until one is found. `matrix_encrypt_dms` (`0` or `1`, unset is `1`, since 1.2.0): a new Matrix DM we start is created encrypted. `matrix_rtc_private_focus` (`0` or `1`, unset is `0`, since 1.3.0): at `1` a MatrixRTC call's server and its JWT service may be on a private or loopback address (a test rig); at `0` they must be on public addresses. They are dialled over https and wss, except that at `1` (since 1.3.0-beta6) a MUX voice channel's SFU on a private or loopback address may also be dialled over plain ws; a public address is never dialled over http or ws. The setting applies to a MUX voice channel's SFU the same way. `muc_legacy_mentions` (`0` or `1`, unset is `0`, since 1.3.0-rc7; the user's ruling of 2026-11-28, libtacky#55): at `0` a room's message mentions us only when its sender marked it so (a XEP-0372 reference, a XEP-0513 mention) or it replies to a message of ours (Message.mentions_me, unread_mentions, notifications, and what mod_apush pushes for a room on mentions only); at `1` our nick written anywhere in its text counts too, as a whole word and caseless, never inside a link or a code span, and every apush target is enabled again with apushNickMentions `1` so the server reads a body it can read the same way. Read at each message. An account's own setting (`setting set -acc A`, the account's scope, not the installation's): `retract_hint` (`0` or `1`, unset is `1`, since 1.2.4): in a chat on OMEMO 2 a retraction rides inside the encryption, and on, a bare `<retract id/>` stands beside the ciphertext, which the server's archive (ejabberd's mod_mam) deletes the original message by; the server learns which message was retracted. At `0` nothing of the retraction is outside the envelope and the archive keeps the original's ciphertext; a retraction that cannot be sealed (a device on OMEMO 0.3 alone aside, which gets it in the clear as always) is then not sent at all, where on it goes as the bare `<retract/>`. Read at each retraction; not synced between devices. `legacy_file_metadata` (`0` or `1`, since 1.2.1; unset is `0` since 1.2.8, `1` before): at `1` an uploaded file sent under OMEMO 0.3, which has no envelope, carries its XEP-0385 SIMS beside the ciphertext so a 0.3 reader shows it by name and a voice note as one: the file's name, size and media type and a note's length go in the clear, to the peer's server and into both sides' archives (never the thumbnail, the hash or the source, which is the encrypted aesgcm:// body); at `0` or unset nothing of the file stands beside the ciphertext, the body alone, and a 0.3 reader shows a file with no name. OMEMO 2 seals the metadata either way, and the account's own server sees the size and the type but not the name in the upload slot request since 1.3.0-rc6 (a random name keeping the file's extension; before, the file's name too). `file_never_plain` (`0` or `1`, unset is `1`, since 1.2.9): at `1` every file sent through an upload (`message send_file`, `send_album`, a forward of an encrypted file, `retry_upload`, a scheduled file, `upload_slot`'s `encrypt` for a host that uploads itself) goes up encrypted (XEP-0454, AES-256-GCM), its aesgcm:// url carrying the key, in a chat without OMEMO too: one-to-one, a room, a channel, a gateway's user (a gateway that cannot open aesgcm:// refuses the message, and the row fails with its words; tackygram from 0.4.3). Without OMEMO the url and its key go in the clear in the message, so this keeps the file off the server's disk in the clear, not from anyone who reads the message, the server's operator included; such a share carries no hash and of thumbnails only a tiny one (the host's `thumb-png` when it is at most 32 pixels a side and 2 KiB, in a sourceless XEP-0385 SIMS with the picture's width and height, since 1.3.0-rc7), its name, size and type only as `legacy_file_metadata` allows, and an album goes as one message per file. A client without XEP-0454 shows a link it cannot open. At `0` a chat without OMEMO uploads in the clear as before 1.2.9. OMEMO chats are encrypted either way; stickers already on a server (a pack's) are sent by their url and uploaded by nobody. Since 1.2.11 a file for a user or a room behind a gateway the account is registered with, in a chat without OMEMO, goes to the gateway's own upload service when the peer's bare JID lists urn:xmpp:http:upload:0 in its disco#info (a gateway serving its users' uploads advertises it on their and its rooms' JIDs, never on its domain), in the clear over TLS whatever this says: the gateway is the recipient's side and hands the bytes on to its network, so nothing of the file is stored on the account's server (`file upload` `peer`); a gateway with no such service, or that gives no slot, gets the file through the account's own service as above (so too a file whose PUT to the gateway failed, tried once more there). An album to such a chat keeps its one-row form, each file asked of the gateway first. A scheduled file still goes through the account's own service. `file_direct_fallback` (`0` or `1`, unset is `1`, since 1.2.9): at `1` a file whose upload failed for any reason but the user's cancel (the server's limit, its quota, a refused slot, the network) goes straight to the contact's device where a one-to-one chat allows (JINGLE-FT.md: a contact, not a gateway's user, with a device online that takes XEP-0234, in an OMEMO chat XEP-0391 too); at `0` the row fails and its `<Status>` says with `direct` whether `message send_direct` can still send it, for the host to ask. A file over the server's known limit, or for a server known to have no upload service, is not tried: it fails or goes direct at once. Before 1.2.9 only that case went direct, whatever was set. `messages_from_strangers` (`0` or `1`, unset is `0`): at 0 a one-to-one stanza (message, sealed or not, file offer, captcha, mediated invite, and a call propose where `calls_from_strangers` is unset) from a stranger is dropped unread and told as message `<Blocked>` with reason `stranger`. Not a stranger, as ejabberd's mod_block_strangers allows: a roster item at subscription to, from or both; a user of a transport (XEP-0100), that is a sender whose domain part is a bare domain JID in the roster at subscription to or both (the account registered with and subscribed to that gateway; a gateway at from or none vouches for nobody), whether or not the user is a roster item; a server or component (a JID with no localpart); a room joined or subscribed to; the account's own copies; someone this account has written to in a one-to-one chat (a message of ours in the chat of that bare JID, sent here or by another device of ours and stored from a carbon or the archive), so a stranger's answer to us is kept; someone this account has asked to subscribe to while the request waits (a roster item at subscription none with ask subscribe). The archive catch-up applies the same rule, a page of the archive judged as a whole: a message of ours on the page to the sender counts as one stored, and what the rule dropped earlier in the same catch-up run (500 at most) is stored once a later page of the run brings our message to its sender (since 1.2.0). Only messages of ours in the store count: one `message clear_history` moved away, or one older than anything this device read from the archive, does not, so a device may keep a stranger's answer another device drops. `calls_from_strangers` (`0` or `1`; unset follows `messages_from_strangers`; since 1.2.0): the same rule for a call propose (XEP-0353) alone and, since 1.3.0, an XEP-0482 invite to a direct Jingle session (which rings only when its <jingle jid/> is one of the inviter's own resources, so the session's peer is the account the rule judged), so a host can let strangers write but not ring, or the other way round. At 0 a stranger's propose, a stranger as `messages_from_strangers` has it, is dropped before anything is answered: no `<ringing/>` (which would tell the caller the device is online and its full JID), no `<reject/>`, no calls `<Incoming>`, no call record; it is told as message `<Blocked>` with reason `stranger`. A server or component (a JID with no localpart) is no stranger here either, as mod_block_strangers has it for messages, so whoever runs a domain can ring from its bare domain. Read at each propose. A client in the call tier (storage `call`) applies neither rule: the roster is in the shut store. `offer_timeout` (seconds, 10 to 600; unset or anything else is 60; since 1.2.21): how long an offer waits for the other side to accept, one timeout for both kinds (the user's ruling of 2026-11-18, libtacky #41): a call's ring (XEP-0353 propose; then missed, or unanswered for ours, and a propose older than it in offline storage never rings) and a direct file's offer (XEP-0234; then the sender ends the session `timeout` and sends the file through the server on the same row, and the receiver's offer row ends with `fail_reason` and `p2p_state` `expired`, its transfer failed with error `expired`; the receiver itself gives the offer up half a minute later, should no word come). The transport's own minute after an accept is apart from it. Read at each offer. `room_presence_status` (`0` or `1`, unset is `1`, since 1.3.0): at 1 every room we are in gets our presence's status text and XEP-0319 idle time beside our show (XEP-0045 §7.7), as our contacts do; at 0 a room gets our show alone, no status text and no idle time, which strangers in an open room would otherwise see; a room's own text set with `muc status` still goes to it. The rooms hear the change at once. `ice_relay_only` (`0` or `1`, unset is `0`, since 1.2.13): at `1` no peer learns this device's address. Calls (one-to-one, group-call legs) open their peer connection with the ICE transport policy relay on every media backend (tacky_media_peer_config.relay_only, the host's createPeer relayOnly, the page's <MediaOpen> relay_only), with only the TURN services the account's server lists (XEP-0215; since 1.3.0-rc1 the domain's MUX service's where the server lists none, `extdisco fetch`), and no host or server-reflexive candidate is ever sent (any the backend still reports is dropped); a call where the server lists no TURN service, or none answers with credentials, fails with reason `relay-unavailable` (calls <Failed>) and the peer gets <failed-transport/>, rather than go direct. Direct file transfers (XEP-0234) use only relayed transports: the data channel over TURN with the same policy, SOCKS5 with no listener or address of ours offered and only our own server's XEP-0065 proxy dialled or offered (a candidate of the peer's own proxy on another server is not tried), and IBB; with no TURN service a data channel is skipped for the next transport (as the sender) or replaced with IBB (as the receiver), and a file that cannot go so goes by upload. Read at each call and transfer; a host should say the setting needs a TURN service of the account's server (`extdisco fetch` answers its URLs). `room_markers_public` (`0` or `1`, unset is `0`, since 1.2.22; the user's ruling of 2026-11-18): at 1 a room that is not private gets our XEP-0333 read markers too (`message mark_displayed`); at 0 only a private room does, one whose disco#info lists muc_membersonly and muc_nonanonymous, as Conversations does, and a room at a gateway the account is registered with unless its disco#info says muc_public or muc_semianonymous. `send_chat_markers` `0` sends no marker anywhere whatever this says. Read at each read. `offline` (since 1.1.5) was removed in 1.2.0: the installation-wide offline mode is gone, a written key is kept and does nothing; an account is taken off the network on its own with `account disable` (its push targets disabled on the server first) and brought back with `account enable`. `link_previews` (`never`, `sender` or `always`; unset, or any other word, is `sender`; since 1.1.6, module `linkmeta`): XEP-0511 link previews. `never`: none is attached to what we send and none shown (Message.link_metadata absent, a received one not even kept); `sender`: the previews others attached are shown, none is made of ours; `always`: as `sender`, and `message send` attaches a preview of the body's first https link, which this device fetches (the site sees our address, as opening the link would), and `linkmeta preview` answers. A receiver never fetches anything for a preview.
     enum Setting {
-        /// The certificates the user accepted although they do not verify for the requests of no account (`http request`: the SSO broker; the directory lookup): one entry per host, its pin and/or its exception. The installation's list, kept beside tls_ca_file and not a setting (`setting list` does not show it). An account's connection and transfers use the account's list instead (`account certificates`).
+        /// The certificates the user accepted although they do not verify for the requests of no account (`http request`: the SSO broker): one entry per host, its pin and/or its exception. The installation's list, kept beside tls_ca_file and not a setting (`setting list` does not show it). An account's connection and transfers use the account's list instead (`account certificates`).
         static func certificates() -> TackyRequestFrame<[TackyTypes.CertificateTrust]> {
             TackyRequestFrame<[TackyTypes.CertificateTrust]>(module: "setting", method: "certificates", args: [:])
         }
@@ -31313,53 +28865,103 @@ enum TackyWire {
         }
     }
 
-    /// `signal`: Signal chats through a gateway, end to end on the device (https://ns.another.im/signal-e2e/0, docs/protocol/signal-e2e-0.md): the gateway is a key-less courier that holds a linked device's Signal service credentials and relays envelopes; the device holds the account's identity keys, its pre-keys and every session and will run the Signal Protocol itself (X3DH and the Double Ratchet). WIP since 1.2.0: the design and these API stubs exist, the session layer is to come; every method is not implemented and every method answers "not implemented: signal <method> (https://ns.another.im/signal-e2e/0; reserved in the API at 1.2.0)", nothing is sent and https://ns.another.im/signal-e2e/0 is not advertised.
-    enum Signal {
-        /// The Signal devices of a peer this device knows, each with whether a session exists. Reserved in the API at 1.2.0 and not implemented: every call answers the error "not implemented: signal devices (https://ns.another.im/signal-e2e/0; reserved in the API at 1.2.0)" and sends nothing.
-        static func devices(acc: String, jid: String) -> TackyRequestFrame<[TackyTypes.SignalDevice]> {
+    /// `shared`: Items shared with contacts (https://ns.another.im/shared/0, docs/protocol/sync-0.md section 5): a host's value under a key -- a profile style, a cover -- in a PEP node per audience (open, presence, roster groups, whitelist), the bytes it names beside it under their SHA-256, as XEP-0084 keeps an avatar. libtacky never reads a value.
+    enum Shared {
+        /// Who an audience of ours is: the roster groups or the whitelist members, as set here.
+        static func audience(acc: String, audience: String) -> TackyRequestFrame<TackyTypes.SharedAudience> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["audience"] = JSONValue.string(audience)
+            return TackyRequestFrame<TackyTypes.SharedAudience>(module: "shared", method: "audience", args: args)
+        }
+
+        /// The bytes held under a hash; empty when none are (a contact's are fetched while `visible`, then <Blob>).
+        static func blob(acc: String, hash: String) -> TackyRequestFrame<Data> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["hash"] = JSONValue.string(hash)
+            return TackyRequestFrame<Data>(module: "shared", method: "blob", args: args)
+        }
+
+        /// A JID's shared item as held here (`exists` false when none is known).
+        static func get(acc: String, jid: String, key: String) -> TackyRequestFrame<TackyTypes.SharedItem> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
             args["jid"] = JSONValue.string(jid)
-            return TackyRequestFrame<[TackyTypes.SignalDevice]>(module: "signal", method: "devices", args: args)
+            args["key"] = JSONValue.string(key)
+            return TackyRequestFrame<TackyTypes.SharedItem>(module: "shared", method: "get", args: args)
         }
 
-        /// The safety number of a peer: the 60 digits both sides compare (libsignal's displayable fingerprint over both identity keys and service ids), and the peer's identity key. Reserved in the API at 1.2.0 and not implemented: every call answers the error "not implemented: signal fingerprint (https://ns.another.im/signal-e2e/0; reserved in the API at 1.2.0)" and sends nothing.
-        static func fingerprint(acc: String, jid: String) -> TackyRequestFrame<TackyTypes.SignalSafetyNumber> {
+        /// The host no longer shows the JID.
+        static func invisible(acc: String, jid: String) -> TackyNotifyFrame {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
             args["jid"] = JSONValue.string(jid)
-            return TackyRequestFrame<TackyTypes.SignalSafetyNumber>(module: "signal", method: "fingerprint", args: args)
+            return TackyNotifyFrame(module: "shared", method: "invisible", args: args)
         }
 
-        /// Link this device to the user's Signal account as a new linked device through the gateway G: answers the sgnl://linkdevice URI (the provisioning address and our ephemeral key) for the user's phone to scan as a QR code; signal <State> follows as the phone provisions us. Reserved in the API at 1.2.0 and not implemented: every call answers the error "not implemented: signal link (https://ns.another.im/signal-e2e/0; reserved in the API at 1.2.0)" and sends nothing.
-        static func link(acc: String, gateway: String) -> TackyRequestFrame<String> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["gateway"] = JSONValue.string(gateway)
-            return TackyRequestFrame<String>(module: "signal", method: "link", args: args)
-        }
-
-        /// Where the account's Signal link stands: linked or not, through which gateway, as which Signal account and device. Reserved in the API at 1.2.0 and not implemented: every call answers the error "not implemented: signal status (https://ns.another.im/signal-e2e/0; reserved in the API at 1.2.0)" and sends nothing.
-        static func status(acc: String) -> TackyRequestFrame<TackyTypes.SignalStatus> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            return TackyRequestFrame<TackyTypes.SignalStatus>(module: "signal", method: "status", args: args)
-        }
-
-        /// Unlink this device: the gateway removes the linked device from the Signal account; the keys and sessions here are wiped, the rows kept. Reserved in the API at 1.2.0 and not implemented: every call answers the error "not implemented: signal unlink (https://ns.another.im/signal-e2e/0; reserved in the API at 1.2.0)" and sends nothing.
-        static func unlink(acc: String) -> TackyRequestFrame<String> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            return TackyRequestFrame<String>(module: "signal", method: "unlink", args: args)
-        }
-
-        /// Record the user's comparison of a peer's safety number (verified, or not any more). Reserved in the API at 1.2.0 and not implemented: every call answers the error "not implemented: signal verify (https://ns.another.im/signal-e2e/0; reserved in the API at 1.2.0)" and sends nothing.
-        static func verify(acc: String, jid: String, verified: Bool) -> TackyRequestFrame<String> {
+        /// Every shared item of a JID held here.
+        static func list(acc: String, jid: String) -> TackyRequestFrame<[TackyTypes.SharedItem]> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
             args["jid"] = JSONValue.string(jid)
-            args["verified"] = JSONValue.number(verified ? 1 : 0)
-            return TackyRequestFrame<String>(module: "signal", method: "verify", args: args)
+            return TackyRequestFrame<[TackyTypes.SharedItem]>(module: "shared", method: "list", args: args)
+        }
+
+        /// Publish (or replace) a shared item of ours: the value under the key in the audience's node, with its access model in publish-options. A key published to another audience than before is retracted from the old one after. Answers once the server has it; <Update> follows for our own JID. A server whose PEP lacks the audience's access model answers {TACKY SHARED UNSUPPORTED}.
+        static func publish(acc: String, key: String, value: String, audience: String? = nil, blobs: [String]? = nil, type: String? = nil) -> TackyRequestFrame<TackyTypes.SharedItem> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["key"] = JSONValue.string(key)
+            args["value"] = JSONValue.string(value)
+            if let value = audience { args["audience"] = JSONValue.string(value) }
+            if let value = blobs { args["blobs"] = JSONValue.array(value.map { e0 in JSONValue.string(e0) }) }
+            if let value = type { args["type"] = JSONValue.string(value) }
+            return TackyRequestFrame<TackyTypes.SharedItem>(module: "shared", method: "publish", args: args)
+        }
+
+        /// Publish bytes for a shared item to name, in an audience's data node under their SHA-256. At most 73728 bytes ({TACKY SHARED TOO_LARGE}). Answers once the server has them; publish the item naming the hash with `-blobs` afterwards (bytes no item names are retracted after its next publish).
+        static func putBlob(acc: String, data: Data, audience: String? = nil, type: String? = nil) -> TackyRequestFrame<TackyTypes.SharedBlob> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["data"] = JSONValue.string(data.base64EncodedString())
+            if let value = audience { args["audience"] = JSONValue.string(value) }
+            if let value = type { args["type"] = JSONValue.string(value) }
+            return TackyRequestFrame<TackyTypes.SharedBlob>(module: "shared", method: "put_blob", args: args)
+        }
+
+        /// Read a JID's shared nodes again (the ones the server lets us read); <Update> for what changed. Answers once read.
+        static func refresh(acc: String, jid: String) -> TackyRequestFrame<[TackyTypes.SharedItem]> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["jid"] = JSONValue.string(jid)
+            return TackyRequestFrame<[TackyTypes.SharedItem]>(module: "shared", method: "refresh", args: args)
+        }
+
+        /// Take a shared item of ours away, with the bytes only it named. Answers once the server did.
+        static func retract(acc: String, key: String) -> TackyRequestFrame<String> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["key"] = JSONValue.string(key)
+            return TackyRequestFrame<String>(module: "shared", method: "retract", args: args)
+        }
+
+        /// Choose who reads the `roster` or `whitelist` audience: the node's roster groups (pubsub#roster_groups_allowed) or its member affiliations (XEP-0060 section 8.9). Answers once the server took it; {TACKY SHARED UNSUPPORTED} where its PEP lacks it. The choice is this device's: besides this call, it is set only on a node a `publish` or `put_blob` makes, never by a later publish, so another device's newer choice stands.
+        static func setAudience(acc: String, audience: String, groups: [String]? = nil, members: [String]? = nil) -> TackyRequestFrame<TackyTypes.SharedAudience> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["audience"] = JSONValue.string(audience)
+            if let value = groups { args["groups"] = JSONValue.array(value.map { e0 in JSONValue.string(e0) }) }
+            if let value = members { args["members"] = JSONValue.array(value.map { e0 in JSONValue.string(e0) }) }
+            return TackyRequestFrame<TackyTypes.SharedAudience>(module: "shared", method: "set_audience", args: args)
+        }
+
+        /// The host shows this JID's shared items (a profile page): bytes its items name are fetched and <Blob> told. Our own are always fetched.
+        static func visible(acc: String, jid: String) -> TackyNotifyFrame {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["jid"] = JSONValue.string(jid)
+            return TackyNotifyFrame(module: "shared", method: "visible", args: args)
         }
     }
 
@@ -31545,7 +29147,7 @@ enum TackyWire {
         }
 
         /// Send a sticker to a chat or room: a message with <sticker xmlns='urn:xmpp:stickers:0' pack='PACK_ID'/> (in a room with jid='<our bare JID>' too, since 1.0.8: the room's occupants cannot tell whose node the pack is on) and a XEP-0447 <file-sharing/> built from the pack's item (XEP-0446 media type, desc, size, dimensions and hashes; its https source as <url-data/>). It goes the way `message send` does: stored first as a row with `sticker` 1 and the sticker as its attachment, sent, retried and confirmed as any message; in an OMEMO chat the <sticker/> and the share ride inside the OMEMO 2 envelope with the body (a device reading OMEMO 0.3 alone gets the body). Since 1.1.3 the body is the fallback a client without stickers draws as a picture, marked as one by XEP-0428 (<fallback xmlns='urn:xmpp:fallback:0' for='urn:xmpp:sfs:0'/> and for='urn:xmpp:stickers:0', whole body): in the clear the sticker's https URL with a XEP-0066 <x xmlns='jabber:x:oob'> naming it (its <desc/> the sticker's name), as Conversations, Monal, Gajim and Dino draw an image; in an OMEMO chat the aesgcm:// URL of a copy encrypted and uploaded (XEP-0454) for this send, the way those clients send their own pictures, with no OOB (the row is sent once that upload answers; the body is the sticker's name when no copy could be fetched or uploaded). Before, the body was the sticker's name, which such clients showed as text. The stored row's body stays the sticker's name, and a received sticker whose body is such a fallback is stored with its share's <desc/> as its body. Answers the stored row's timestamp, as `message send` does. A pack or sticker the account does not hold, or a sticker with no source, is the error. Reserved at 0.9.9-alpha6 (answering "not implemented", and documented to answer the message's id); implemented since 1.0.6, answering the row's timestamp as message send does.
-        static func send(acc: String, jid: String, packId: String, stickerId: String, at: Int64? = nil, replyToId: String? = nil, replyToTs: Int64? = nil, silent: Bool? = nil) -> TackyRequestFrame<Int64> {
+        static func send(acc: String, jid: String, packId: String, stickerId: String, at: Int64? = nil, replyToId: String? = nil, silent: Bool? = nil) -> TackyRequestFrame<Int64> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
             args["jid"] = JSONValue.string(jid)
@@ -31553,7 +29155,6 @@ enum TackyWire {
             args["sticker_id"] = JSONValue.string(stickerId)
             if let value = at { args["at"] = JSONValue.number(Double(value)) }
             if let value = replyToId { args["reply_to_id"] = JSONValue.string(value) }
-            if let value = replyToTs { args["reply_to_ts"] = JSONValue.number(Double(value)) }
             if let value = silent { args["silent"] = JSONValue.number(value ? 1 : 0) }
             return TackyRequestFrame<Int64>(module: "stickers", method: "send", args: args)
         }
@@ -31709,93 +29310,53 @@ enum TackyWire {
         }
     }
 
-    /// `stories`: XEP-0501 Pubsub Stories (0.2.0) over XEP-0472 Pubsub Social Feed: short-lived media posts on the account's own PEP node urn:xmpp:pubsub-social-feed:stories:0, each an Atom entry with one enclosure uploaded with XEP-0363, received from contacts through the node's +notify (advertised) and kept until they expire. Reserved at 0.9.9-alpha6; implemented since 1.2.0. The account's own stories are retracted by libtacky when they expire (their expiry kept, so a restart retracts what expired meanwhile); viewed state is the account's since 1.3.0 (this device's before): a sealed list of ours, https://ns.another.im/stories-viewed/0 (docs/protocol/stories-viewed-0.md), kept in step with its other devices.
-    enum Stories {
-        /// Retract one of the account's own stories before it expires (notify, so contacts drop it).
-        static func delete(acc: String, id: String) -> TackyRequestFrame<String> {
+    /// `sync`: The account's sync store (https://ns.another.im/sync/0, docs/protocol/sync-0.md): a host's key/value entries for the account's own devices -- drafts, pinned messages, workspaces, preferences -- sealed to them and signed by the writing device (sealed-1), merged per key (last writer wins on a hybrid clock, tombstones), read by pages. libtacky never reads a value. Without an OMEMO identity the store stays on this device.
+    enum Sync {
+        /// Delete a key: a tombstone stamped as a write, which every device of the account takes and keeps 90 days. Deleting an absent key does nothing. <Changed> follows with deleted true.
+        static func delete(acc: String, key: String, ns: String) -> TackyRequestFrame<TackyTypes.SyncEntry> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
-            args["id"] = JSONValue.string(id)
-            return TackyRequestFrame<String>(module: "stories", method: "delete", args: args)
+            args["key"] = JSONValue.string(key)
+            args["ns"] = JSONValue.string(ns)
+            return TackyRequestFrame<TackyTypes.SyncEntry>(module: "sync", method: "delete", args: args)
         }
 
-        /// The stories not yet expired, newest first: one person's, read from their node, or, when -jid is left out, every contact's kept here (from notifications and earlier reads) and the account's own, read from its node.
-        static func list(acc: String, jid: String? = nil) -> TackyRequestFrame<[TackyTypes.Story]> {
+        /// One key of the account's sync store, as held here; `exists` false when absent or deleted.
+        static func get(acc: String, key: String, ns: String) -> TackyRequestFrame<TackyTypes.SyncEntry> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
-            if let value = jid { args["jid"] = JSONValue.string(value) }
-            return TackyRequestFrame<[TackyTypes.Story]>(module: "stories", method: "list", args: args)
+            args["key"] = JSONValue.string(key)
+            args["ns"] = JSONValue.string(ns)
+            return TackyRequestFrame<TackyTypes.SyncEntry>(module: "sync", method: "get", args: args)
         }
 
-        /// Mark a story viewed (Story.viewed). Since 1.3.0 for the account: the view is kept until the story expires and published, sealed, to the account's other devices (https://ns.another.im/stories-viewed/0, joined by union there; a device without an OMEMO identity keeps it to itself); before, this device's only.
-        static func markViewed(acc: String, id: String, jid: String) -> TackyRequestFrame<String> {
+        /// A page of a namespace's entries, in key order (bytewise).
+        static func list(acc: String, ns: String, after: String? = nil, deleted: Bool? = nil, max: Int? = nil, prefix: String? = nil) -> TackyRequestFrame<TackyTypes.SyncPage> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
-            args["id"] = JSONValue.string(id)
-            args["jid"] = JSONValue.string(jid)
-            return TackyRequestFrame<String>(module: "stories", method: "mark_viewed", args: args)
+            args["ns"] = JSONValue.string(ns)
+            if let value = after { args["after"] = JSONValue.string(value) }
+            if let value = deleted { args["deleted"] = JSONValue.number(value ? 1 : 0) }
+            if let value = max { args["max"] = JSONValue.number(Double(value)) }
+            if let value = prefix { args["prefix"] = JSONValue.string(value) }
+            return TackyRequestFrame<TackyTypes.SyncPage>(module: "sync", method: "list", args: args)
         }
 
-        /// Upload a file (XEP-0363) and publish it as a story on the account's stories node (publish-options: access model presence, persist_items, max_items max, and since 1.3.0 XEP-0501 §4.1.1's pubsub#type urn:xmpp:pubsub-social-feed:stories:0 and pubsub#item_expire from expires; a service refusing those two is asked again without them). It is retracted when it expires. The node's item_expire is the latest publish's. Answers the story's id.
-        static func publish(acc: String, path: String, caption: String? = nil, expires: Int? = nil) -> TackyRequestFrame<String> {
+        /// Write a key of the account's sync store: kept here at once, stamped on the store's hybrid clock, and published sealed to the account's own devices half a second later (writes to one bucket in that time go as one). Refused with errorcode {TACKY SYNC BAD_NS|BAD_KEY|BAD_VALUE|FULL} without changing anything. <Changed> follows with remote false.
+        static func set(acc: String, key: String, ns: String, value: String) -> TackyRequestFrame<TackyTypes.SyncEntry> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
-            args["path"] = JSONValue.string(path)
-            if let value = caption { args["caption"] = JSONValue.string(value) }
-            if let value = expires { args["expires"] = JSONValue.number(Double(value)) }
-            return TackyRequestFrame<String>(module: "stories", method: "publish", args: args)
-        }
-    }
-
-    /// `tags`: Deprecated since 1.3.0-rc1, use workspaces (module `workspaces`, the same list and verbs); kept working for older hosts. The chat list's tags (like folders): named sets of display filters a host shows its conversations under, one for every account at once. Three built-in tags are fixed (`all`: no filter; `unread`: unread chats; `groupchats`: rooms); custom tags are made, edited and removed here, and the active tag is the one in front on this device. The custom list belongs to the installation and is synced to the user's other devices through every account's private PEP node https://ns.another.im/tags/0, sealed to the account's own devices and signed as drafts are (pte_seal), so the server can neither read nor plant one; a newer list from any account wins. Without an OMEMO identity the list stays on this device.
-    enum Tags {
-        /// Deprecated since 1.3.0-rc1, use workspaces (module `workspaces`, the same list and verbs); kept working for older hosts. The active tag's id (`all` until one is chosen). This device's choice, kept in the installation's settings, not synced.
-        static func active() -> TackyRequestFrame<String> {
-            TackyRequestFrame<String>(module: "tags", method: "active", args: [:])
+            args["key"] = JSONValue.string(key)
+            args["ns"] = JSONValue.string(ns)
+            args["value"] = JSONValue.string(value)
+            return TackyRequestFrame<TackyTypes.SyncEntry>(module: "sync", method: "set", args: args)
         }
 
-        /// Deprecated since 1.3.0-rc1, use workspaces (module `workspaces`, the same list and verbs); kept working for older hosts. Every tag in the order a host draws them: the three built-in ones first, then the custom ones as made or as `order` put them.
-        static func list() -> TackyRequestFrame<[TackyTypes.Tag]> {
-            TackyRequestFrame<[TackyTypes.Tag]>(module: "tags", method: "list", args: [:])
-        }
-
-        /// Deprecated since 1.3.0-rc1, use workspaces (module `workspaces`, the same list and verbs); kept working for older hosts. The chats one tag shows, over every account's chat list (`chatlist get`) or one account's: the rows whose fields satisfy every filter the tag has. A host that holds the rows applies the same rule itself; this is the reference and what a host without the rows asks. Fails on an id that is no tag.
-        static func match(id: String, acc: String? = nil) -> TackyRequestFrame<[TackyTypes.TagMatch]> {
+        /// The account's sync store: its state, size and limits.
+        static func status(acc: String) -> TackyRequestFrame<TackyTypes.SyncStatus> {
             var args: TackyArgs = [:]
-            args["id"] = JSONValue.string(id)
-            if let value = acc { args["acc"] = JSONValue.string(value) }
-            return TackyRequestFrame<[TackyTypes.TagMatch]>(module: "tags", method: "match", args: args)
-        }
-
-        /// Deprecated since 1.3.0-rc1, use workspaces (module `workspaces`, the same list and verbs); kept working for older hosts. Put the custom tags in a new order: the ids given first, in that order, every custom tag left out after them as it was; the built-ins stay first. Synced as any change and told as `<Changed>` when the order moved. Refused for a built-in or an id that is no custom tag.
-        static func order(ids: [String]) -> TackyRequestFrame<[TackyTypes.Tag]> {
-            var args: TackyArgs = [:]
-            args["ids"] = JSONValue.array(ids.map { e0 in JSONValue.string(e0) })
-            return TackyRequestFrame<[TackyTypes.Tag]>(module: "tags", method: "order", args: args)
-        }
-
-        /// Deprecated since 1.3.0-rc1, use workspaces (module `workspaces`, the same list and verbs); kept working for older hosts. Remove a custom tag; the active tag falls back to `all` when it was this one. Refused for a built-in. A workspace an older version made by itself (TagFilter.auto `account` or `room`) removed is remembered as deleted (synced as `<gone/>` beside the tags), `gone` false too since 1.3.0-rc7, so an older device does not make it again.
-        static func remove(id: String, gone: Bool? = nil) -> TackyRequestFrame<String> {
-            var args: TackyArgs = [:]
-            args["id"] = JSONValue.string(id)
-            if let value = gone { args["gone"] = JSONValue.number(value ? 1 : 0) }
-            return TackyRequestFrame<String>(module: "tags", method: "remove", args: args)
-        }
-
-        /// Deprecated since 1.3.0-rc1, use workspaces (module `workspaces`, the same list and verbs); kept working for older hosts. Make a tag the active one on this device; `<Changed>` says so. Fails on an id that is no tag.
-        static func select(id: String) -> TackyRequestFrame<String> {
-            var args: TackyArgs = [:]
-            args["id"] = JSONValue.string(id)
-            return TackyRequestFrame<String>(module: "tags", method: "select", args: args)
-        }
-
-        /// Deprecated since 1.3.0-rc1, use workspaces (module `workspaces`, the same list and verbs); kept working for older hosts. Make a custom tag (no id) or change one (its id): its name and its filters, whole. A built-in id is refused, as is an empty name, a `kind` other than `chat` or `muc`, a non-boolean `unread` or `muted`, and a filter key this version does not know.
-        static func set(filter: TackyArgs, name: String, id: String? = nil) -> TackyRequestFrame<TackyTypes.Tag> {
-            var args: TackyArgs = [:]
-            args["filter"] = JSONValue.object(filter)
-            args["name"] = JSONValue.string(name)
-            if let value = id { args["id"] = JSONValue.string(value) }
-            return TackyRequestFrame<TackyTypes.Tag>(module: "tags", method: "set", args: args)
+            args["acc"] = JSONValue.string(acc)
+            return TackyRequestFrame<TackyTypes.SyncStatus>(module: "sync", method: "status", args: args)
         }
     }
 
@@ -32024,106 +29585,6 @@ enum TackyWire {
         }
     }
 
-    /// `workspaces`: The workspaces (since 1.3.0-rc1; the successor of the deprecated `tags`, the same synced list behind both): the views a host draws as a rail, each a named set of rules with a symbol, a colour and a notification setting (TagFilter), one per account and per MUX room made by `ensure`, the user's own made by `set`. The three built-ins (`all`, `unread`, `groupchats`) are listed for older hosts. The list belongs to the installation and is synced to the user's other devices through every account's private PEP node https://ns.another.im/tags/0, sealed and signed (pte_seal), newest list winning; the active one is this device's. Each workspace has its own pinned chats in its own order (`pin`, `unpin`, `move`, TagFilter.pins; this module's alone). Every other verb answers as `tags`' of the same name; `<Changed>` is told with every `tags <Changed>`.
-    enum Workspaces {
-        /// The active tag's id (`all` until one is chosen). This device's choice, kept in the installation's settings, not synced.
-        static func active() -> TackyRequestFrame<String> {
-            TackyRequestFrame<String>(module: "workspaces", method: "active", args: [:])
-        }
-
-        /// The Workspaces switch, the user's one choice whether workspaces are used at all: off, a host shows one list with every chat and no workspace UI (no rail, no workspace in its menus, no editor); the workspaces stay in the list and come back when it is turned on. With `on`, set for every device: synced beside the tags as `<switch/>` (newest choice wins), told as `<Changed>`. Until a device sets it, it reads on while the list has a workspace the user made with a colour or a symbol (not Default, not one an older version made by itself, whether `migrate` kept it or not; a 1.3 host's editor gives every workspace a colour, a tag of a version before 1.3.0-rc1, 0.8's, has neither), off otherwise (a new installation and an upgrade from 0.8: off); the user's removal of the last such workspace while it reads on sets it on. Answers the switch as it reads.
-        static func enabled(on: Bool? = nil) -> TackyRequestFrame<Bool> {
-            var args: TackyArgs = [:]
-            if let value = on { args["on"] = JSONValue.number(value ? 1 : 0) }
-            return TackyRequestFrame<Bool>(module: "workspaces", method: "enabled", args: args)
-        }
-
-        /// Every tag in the order a host draws them: the three built-in ones first, then the custom ones as made or as `order` put them.
-        static func list() -> TackyRequestFrame<[TackyTypes.Tag]> {
-            TackyRequestFrame<[TackyTypes.Tag]>(module: "workspaces", method: "list", args: [:])
-        }
-
-        /// The chats one tag shows, over every account's chat list (`chatlist get`) or one account's: the rows whose fields satisfy every filter the tag has. A host that holds the rows applies the same rule itself; this is the reference and what a host without the rows asks. Fails on an id that is no tag.
-        static func match(id: String, acc: String? = nil) -> TackyRequestFrame<[TackyTypes.TagMatch]> {
-            var args: TackyArgs = [:]
-            args["id"] = JSONValue.string(id)
-            if let value = acc { args["acc"] = JSONValue.string(value) }
-            return TackyRequestFrame<[TackyTypes.TagMatch]>(module: "workspaces", method: "match", args: args)
-        }
-
-        /// The workspaces a version before 1.3.0-rc7 made by itself (TagFilter.auto `account <acc>` or `room <acc> <room>`; this version makes none), as the host judged them: those in `remove`, which the user never changed, go; those in `keep` become ordinary workspaces (`auto` dropped, the account and a room's own chat written out, so each shows what it showed). One in `remove` that carries anything beyond its auto key, its one account and a room's chats is kept instead. Both are remembered as deleted (synced as `<gone/>`), so an older device does not make them again; an older device's stale copy of a kept one does not take it away. Ids that are no such workspace are passed over; one named in neither stays as it is. The one in front, removed, gives way to Default. Idempotent: a host calls it whenever the list has such workspaces it can judge.
-        static func migrate(keep: [String]? = nil, remove: [String]? = nil) -> TackyRequestFrame<TackyTypes.WorkspacesMigrated> {
-            var args: TackyArgs = [:]
-            if let value = keep { args["keep"] = JSONValue.array(value.map { e0 in JSONValue.string(e0) }) }
-            if let value = remove { args["remove"] = JSONValue.array(value.map { e0 in JSONValue.string(e0) }) }
-            return TackyRequestFrame<TackyTypes.WorkspacesMigrated>(module: "workspaces", method: "migrate", args: args)
-        }
-
-        /// Move a chat pinned in one workspace to another place among its pins, the others shifting (the list's drag). Refused for a chat not pinned there. Answers the workspace's pins after the change.
-        static func move(acc: String, id: String, jid: String, place: Int) -> TackyRequestFrame<[TackyTypes.TagMatch]> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["id"] = JSONValue.string(id)
-            args["jid"] = JSONValue.string(jid)
-            args["place"] = JSONValue.number(Double(place))
-            return TackyRequestFrame<[TackyTypes.TagMatch]>(module: "workspaces", method: "move", args: args)
-        }
-
-        /// Put the custom tags in a new order: the ids given first, in that order, every custom tag left out after them as it was; the built-ins stay first. Synced as any change and told as `<Changed>` when the order moved. Refused for a built-in or an id that is no custom tag.
-        static func order(ids: [String]) -> TackyRequestFrame<[TackyTypes.Tag]> {
-            var args: TackyArgs = [:]
-            args["ids"] = JSONValue.array(ids.map { e0 in JSONValue.string(e0) })
-            return TackyRequestFrame<[TackyTypes.Tag]>(module: "workspaces", method: "order", args: args)
-        }
-
-        /// Pin a chat in one workspace, at the foot of its pins; a chat pinned there already stays where it is. The workspace's pins are its own (TagFilter.pins): a workspace that has none yet takes the account lists' pins of the chats it shows first, so the pins of before stay. The account lists (`chatlist pin`) are not touched. Synced with the list and told as `<Changed>`; a pin that changes nothing writes nothing. Refused for a built-in or an id that is no tag, and for a JID that is no chat JID. Answers the workspace's pins after the change.
-        static func pin(acc: String, id: String, jid: String) -> TackyRequestFrame<[TackyTypes.TagMatch]> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["id"] = JSONValue.string(id)
-            args["jid"] = JSONValue.string(jid)
-            return TackyRequestFrame<[TackyTypes.TagMatch]>(module: "workspaces", method: "pin", args: args)
-        }
-
-        /// Remove a custom tag; the active tag falls back to `all` when it was this one. Refused for a built-in. A workspace an older version made by itself (TagFilter.auto `account` or `room`) removed is remembered as deleted (synced as `<gone/>` beside the tags), `gone` false too since 1.3.0-rc7, so an older device does not make it again.
-        static func remove(id: String, gone: Bool? = nil) -> TackyRequestFrame<String> {
-            var args: TackyArgs = [:]
-            args["id"] = JSONValue.string(id)
-            if let value = gone { args["gone"] = JSONValue.number(value ? 1 : 0) }
-            return TackyRequestFrame<String>(module: "workspaces", method: "remove", args: args)
-        }
-
-        /// Make a tag the active one on this device; `<Changed>` says so. Fails on an id that is no tag.
-        static func select(id: String) -> TackyRequestFrame<String> {
-            var args: TackyArgs = [:]
-            args["id"] = JSONValue.string(id)
-            return TackyRequestFrame<String>(module: "workspaces", method: "select", args: args)
-        }
-
-        /// Make a custom tag (no id) or change one (its id): its name and its filters, whole. A built-in id is refused, as is an empty name, a `kind` other than `chat` or `muc`, a non-boolean `unread` or `muted`, and a filter key this version does not know.
-        static func set(filter: TackyArgs, name: String, id: String? = nil) -> TackyRequestFrame<TackyTypes.Tag> {
-            var args: TackyArgs = [:]
-            args["filter"] = JSONValue.object(filter)
-            args["name"] = JSONValue.string(name)
-            if let value = id { args["id"] = JSONValue.string(value) }
-            return TackyRequestFrame<TackyTypes.Tag>(module: "workspaces", method: "set", args: args)
-        }
-
-        /// Remove every workspace that shows no chat, as libtacky does by itself soon after a chat stops being one of the list's (its row gone, the chat closed, a room left, destroyed or a ban, its every channel for a MUX room) and after an account is removed here; a host calls it once at its start, after the first chat list. A room counts while we are in it, on our way in, set to join, invited, a member or subscribed; any other row unless closed. Kept: Default; a workspace that may show a chat of an account this device cannot read now, or names by hand a chat this device has no row for (another device's account) unless this session saw it go; one whose rules may take a chat yet (a selector, a roster group one of its accounts still has, a MUX room's headings while the room is one of the list's, every chat of accounts still here); one changed in the last 24 hours that never had a chat as far as this device knows. Removed as any removal and synced (a workspace an older version made by itself as deleted, as `remove` does); the one in front gives way to Default. Tells `<Swept>` when it removed one. Answers the workspaces removed, [] for none.
-        static func sweep() -> TackyRequestFrame<[TackyTypes.WorkspaceGone]> {
-            TackyRequestFrame<[TackyTypes.WorkspaceGone]>(module: "workspaces", method: "sweep", args: [:])
-        }
-
-        /// Take a chat's pin off in one workspace, as `pin` puts it there; a chat not pinned there is no change. Answers the workspace's pins after the change.
-        static func unpin(acc: String, id: String, jid: String) -> TackyRequestFrame<[TackyTypes.TagMatch]> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["id"] = JSONValue.string(id)
-            args["jid"] = JSONValue.string(jid)
-            return TackyRequestFrame<[TackyTypes.TagMatch]>(module: "workspaces", method: "unpin", args: args)
-        }
-    }
-
     /// Every method a host may call, `module.method` to its kind.
     static let methodKinds: [String: TackyMethodKind] = [
         "account.add": .notify,
@@ -32221,6 +29682,7 @@ enum TackyWire {
         "calls.set_screen_share": .request,
         "calls.set_video": .request,
         "calls.start": .request,
+        "calls.stats": .request,
         "calls.status": .request,
         "caps.server_features": .request,
         "caps.server_identities": .request,
@@ -32235,33 +29697,14 @@ enum TackyWire {
         "chatlist.pin": .request,
         "chatlist.reopen": .request,
         "chatlist.unpin": .request,
-        "chatmail.add_member": .request,
-        "chatmail.contact": .request,
-        "chatmail.create_group": .request,
-        "chatmail.invite": .request,
-        "chatmail.join": .request,
-        "chatmail.prefs": .request,
-        "chatmail.remove_member": .request,
-        "chatmail.rename_group": .request,
-        "chatmail.set_group_avatar": .request,
-        "chatmail.status": .request,
-        "chats.clear_style": .request,
-        "chats.draft": .request,
-        "chats.drafts": .request,
         "chats.hide": .request,
         "chats.latest": .request,
         "chats.looking": .request,
         "chats.mute": .request,
-        "chats.pin_message": .request,
         "chats.pin_shared": .request,
-        "chats.pinned_messages": .request,
-        "chats.set_style": .request,
         "chats.shared_pins": .request,
         "chats.show": .request,
-        "chats.style": .request,
-        "chats.styles": .request,
         "chats.unmute": .request,
-        "chats.unpin_message": .request,
         "chats.unpin_shared": .request,
         "chats.view": .request,
         "clients.list": .request,
@@ -32276,13 +29719,6 @@ enum TackyWire {
         "conn.set_active": .notify,
         "conn.set_online": .notify,
         "conn.suspend": .notify,
-        "cover.data": .request,
-        "cover.disable": .request,
-        "cover.invisible": .notify,
-        "cover.metadata": .request,
-        "cover.publish": .request,
-        "cover.refresh": .request,
-        "cover.visible": .notify,
         "debugtap.off": .notify,
         "debugtap.on": .request,
         "debugtap.write": .notify,
@@ -32414,6 +29850,7 @@ enum TackyWire {
         "message.delete": .request,
         "message.delete_files": .request,
         "message.edit": .request,
+        "message.fetch": .request,
         "message.forward": .request,
         "message.goto": .request,
         "message.goto_reply": .request,
@@ -32464,37 +29901,6 @@ enum TackyWire {
         "microblog.retract_comment": .request,
         "microblog.subscribe": .request,
         "microblog.unsubscribe": .request,
-        "mix.access": .request,
-        "mix.config": .request,
-        "mix.create": .request,
-        "mix.destroy": .request,
-        "mix.info": .request,
-        "mix.invite": .request,
-        "mix.join": .request,
-        "mix.leave": .request,
-        "mix.list": .request,
-        "mix.messages": .request,
-        "mix.participants": .request,
-        "mix.register_nick": .request,
-        "mix.retract": .request,
-        "mix.set_access": .request,
-        "mix.set_config": .request,
-        "mix.set_nick": .request,
-        "mls.available": .request,
-        "mls.channel_enable": .request,
-        "mls.channel_invite": .request,
-        "mls.channel_join": .request,
-        "mls.channel_leave": .request,
-        "mls.channel_members": .request,
-        "mls.channel_remove": .request,
-        "mls.channel_set": .request,
-        "mls.channel_status": .request,
-        "mls.channel_unlock": .request,
-        "mls.disable": .request,
-        "mls.enable": .request,
-        "mls.members": .request,
-        "mls.status": .request,
-        "mls.voice_keys": .request,
         "mood.clear": .request,
         "mood.get": .request,
         "mood.list": .request,
@@ -32503,7 +29909,6 @@ enum TackyWire {
         "mtproto.chats": .request,
         "mtproto.clear_history": .request,
         "mtproto.decline": .request,
-        "mtproto.devices": .request,
         "mtproto.end": .request,
         "mtproto.fingerprint": .request,
         "mtproto.forget": .request,
@@ -32586,9 +29991,6 @@ enum TackyWire {
         "mux.invites": .request,
         "mux.join": .request,
         "mux.leave": .request,
-        "mux.megolm_invite": .request,
-        "mux.megolm_members": .request,
-        "mux.megolm_remove": .request,
         "mux.overwrites": .request,
         "mux.participants": .request,
         "mux.permissions": .request,
@@ -32661,14 +30063,6 @@ enum TackyWire {
         "otr.start": .request,
         "otr.state": .request,
         "otr.verify": .request,
-        "ox.backup": .request,
-        "ox.ensure": .request,
-        "ox.restore": .request,
-        "ox.status": .request,
-        "payment.dismiss": .request,
-        "payment.get_invoice": .request,
-        "payment.invoices": .request,
-        "payment.pay": .request,
         "polls.close": .request,
         "polls.results": .request,
         "polls.send": .request,
@@ -32680,14 +30074,6 @@ enum TackyWire {
         "presence.resources": .request,
         "presence.set": .request,
         "presence.set_idle": .request,
-        "profilestyle.clear": .request,
-        "profilestyle.get": .request,
-        "profilestyle.invisible": .notify,
-        "profilestyle.publish": .request,
-        "profilestyle.refresh": .request,
-        "profilestyle.visible": .notify,
-        "profilestyle.wallpaper": .request,
-        "profilestyle.withdraw": .request,
         "pubsub.affiliations": .request,
         "pubsub.configuration": .request,
         "pubsub.create": .request,
@@ -32753,12 +30139,17 @@ enum TackyWire {
         "setting.set": .notify,
         "setting.trust_certificate": .request,
         "setting.untrust_certificate": .request,
-        "signal.devices": .request,
-        "signal.fingerprint": .request,
-        "signal.link": .request,
-        "signal.status": .request,
-        "signal.unlink": .request,
-        "signal.verify": .request,
+        "shared.audience": .request,
+        "shared.blob": .request,
+        "shared.get": .request,
+        "shared.invisible": .notify,
+        "shared.list": .request,
+        "shared.publish": .request,
+        "shared.put_blob": .request,
+        "shared.refresh": .request,
+        "shared.retract": .request,
+        "shared.set_audience": .request,
+        "shared.visible": .notify,
         "spaces.add_room": .request,
         "spaces.browse": .request,
         "spaces.create": .request,
@@ -32801,17 +30192,11 @@ enum TackyWire {
         "storage.split": .request,
         "storage.status": .request,
         "storage.unlock": .request,
-        "stories.delete": .request,
-        "stories.list": .request,
-        "stories.mark_viewed": .request,
-        "stories.publish": .request,
-        "tags.active": .request,
-        "tags.list": .request,
-        "tags.match": .request,
-        "tags.order": .request,
-        "tags.remove": .request,
-        "tags.select": .request,
-        "tags.set": .request,
+        "sync.delete": .request,
+        "sync.get": .request,
+        "sync.list": .request,
+        "sync.set": .request,
+        "sync.status": .request,
         "tune.clear": .request,
         "tune.get": .request,
         "tune.list": .request,
@@ -32833,19 +30218,6 @@ enum TackyWire {
         "webxdc.send_app": .request,
         "webxdc.send_realtime": .request,
         "webxdc.send_update": .request,
-        "webxdc.updates": .request,
-        "workspaces.active": .request,
-        "workspaces.enabled": .request,
-        "workspaces.list": .request,
-        "workspaces.match": .request,
-        "workspaces.migrate": .request,
-        "workspaces.move": .request,
-        "workspaces.order": .request,
-        "workspaces.pin": .request,
-        "workspaces.remove": .request,
-        "workspaces.select": .request,
-        "workspaces.set": .request,
-        "workspaces.sweep": .request,
-        "workspaces.unpin": .request
+        "webxdc.updates": .request
     ]
 }

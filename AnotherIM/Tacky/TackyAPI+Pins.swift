@@ -1,8 +1,8 @@
 import Foundation
 
-// The account's own pinned messages (`chats pin_message`, `unpin_message`,
-// `pinned_messages`; HANDBOOK §chats), named by the row's own id as
-// anotherim-js names every row since libtacky 1.2 (protocol/message-key.ts).
+// A row of a chat as the methods name it, by the row's own id as
+// anotherim-js names every row since libtacky 1.2 (protocol/message-key.ts),
+// and the reads the account's own pinned messages need (`ChatPinStore`).
 // Since libtacky 1.3 every method takes `-id` alone (`-timestamp` is gone);
 // the stamp case below stays for a key's local identity only.
 
@@ -21,7 +21,7 @@ enum TackyMessageKey: Hashable, Sendable {
 
     /// The row a pin names on this device: `message_id`, else its stamp;
     /// `nil` while the message is not stored here (anotherim-js `pinKey`).
-    init?(_ pin: TackyTypes.PinnedMessage) {
+    init?(_ pin: ChatPin) {
         self.init(id: pin.messageId ?? "", timestamp: pin.timestamp)
     }
 
@@ -47,15 +47,14 @@ enum TackyMessageKey: Hashable, Sendable {
 }
 
 extension TackyAPI {
-    /// Pin a message for this account, on every device of ours; answers the
-    /// chat's pins in the order they were pinned. Nothing is told to the chat.
-    func chatPinMessage(_ acc: String, jid: String, key: TackyMessageKey) async throws -> [TackyTypes.PinnedMessage] {
-        try await backend.call(TackyWire.Chats.pinMessage(acc: acc, jid: jid, id: try Self.wireID(key)))
-    }
-
-    /// Unpin a message; answers the pins left.
-    func chatUnpinMessage(_ acc: String, jid: String, key: TackyMessageKey) async throws -> [TackyTypes.PinnedMessage] {
-        try await backend.call(TackyWire.Chats.unpinMessage(acc: acc, jid: jid, id: try Self.wireID(key)))
+    /// The stored row an id names (a stanza-id, an origin-id, our own send
+    /// id): `message goto_reply` by the id, one row; nil while the message is
+    /// not stored here (anotherim-js state/pins.ts `#lookUp`).
+    func messageStoredRow(_ acc: String, chat: String, id: String) async -> (timestamp: Int64, rowID: String)? {
+        guard let reply = try? await backend.request(TackyWire.Message.gotoReply(acc: acc, chat: chat, replyId: id, limit: 1)) else { return nil }
+        let found = GotoResult(reply)
+        guard found.anchor > 0 else { return nil }
+        return (found.anchor, found.messages.first { $0.timestamp == found.anchor }?.rowID ?? "")
     }
 
     /// The `-id` a method names the row by: libtacky 1.3 took `-timestamp`

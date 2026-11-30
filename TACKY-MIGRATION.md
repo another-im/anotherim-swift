@@ -769,3 +769,111 @@ built with Xcode: there is no Mac on this side.
 3. `MlsChannelTests`, then against the MUC2 component with its Delivery
    Service: create a channel with `encrypted: true` from a debug button, join
    it from a second account, send both ways, remove a device.
+
+## 13. libtacky develop past 1.3.0-rc8: the rc9 line (blind, 2026-11-30)
+
+Branch `wip/libtacky-1.3-rc9` off `chore/libtacky-1.3.0-rc6` (PR 90, the
+rc8 pin), a WIP for the Mac. The nested backend is pinned to libtacky
+develop b8883f2d (v1.3.0-rc8 plus history/0, Muji `allow_clear`, MUX voice
+fixes and the voice channel's chat, simulcast, megolm/0), and
+`Generated/TackyWire.swift` is generated again from its schema. Nothing
+here was built with Xcode: there is no Mac on this side. PR 90's list
+(comment 3831: the modules rc8 removed, the sync store, mtproto/1) still
+stands; this section is only what came after rc8.
+
+### 13.1 Adapted
+
+- **A Muji call never goes unencrypted without a yes** (the owner's ruling
+  of 2026-11-30). `groupcall start` and `join` refuse a call that could not
+  be encrypted ({TACKY GROUPCALL ENCRYPTED}, "the contact's client cannot
+  encrypt a call"); `GroupCallClear.isRefusal` tells that refusal, and the
+  app asks "Call without encryption?" / "Call anyway" (anotherim-js's
+  words) before it calls again with `allow_clear`: the room's header phone
+  and banner (`ChatScreen.callInRoom`), the info page's call button, and a
+  `call_invite` row's Join (`ChatViewModel.joinCall` now awaits the join
+  and answers `.joined`, `.notEncrypted` or `.failed`; the call screen
+  opens after the join went out, no longer before).
+- Mid-call, a `<Warning>` code `unsealed` (a participant's leg failed
+  closed) asks the same on the group call screen in a call of three or
+  more (`RoomViewModel.clearLegAsk`); a yes is `join -jid <call>
+  -allow_clear 1` (`TackyAPI.groupcallAllowClear`). In a call of two the
+  warning's toast says it, as in anotherim-js.
+- `<State>`'s `unencrypted` folds into `RoomCallState.unencrypted`; the
+  group call screen says "Not end-to-end encrypted" under its status line
+  for the rest of the call.
+- `<StartFailed>` on a refused Muji join needs nothing: RoomState already
+  turns it into the "The call could not start" notice.
+- **A voice channel's chat** (mux-voice-0 §12): a voice channel whose
+  `muxvoice channel` says `chat` gets a "Chat" line under its row on the
+  room page, which opens its JID as a room (`Muc2Store.openChannel`, the
+  text channels' way in). Nothing joins it by itself.
+- A raised hand was already offered on a stage channel only
+  (`MuxVoiceInfo.stage`), which is what libtacky now enforces.
+- New strings, English only: `Rooms.call.clear.title/message/confirm`,
+  `Rooms.call.notEncrypted`, `Muc2.voice.chat`, `Muc2.voice.chat.hint`.
+- `AnotherIMTests/GroupCallClearTests.swift` (4 tests).
+
+### 13.2 Not adapted (TODO)
+
+- **history/0** (module `history`, in place of historytransfer and
+  historyrelay, which the app never called). The asking side needs no app
+  code: libtacky asks the account's verified devices by itself. The
+  answering side does: on `history <Asked>` the app should ask "Allow this
+  device to fetch encrypted history?" after the device's own unlock
+  (`AppEnvironment.askForThePerson`), then `history allow` or `deny`; until
+  then this phone answers nobody unless the setting `history_sync` is
+  `auto`. Also missing: the account page's switch (`history_sync`), its
+  status line (`history status`, `devices`, `<Progress>`, `<Pulled>`), and
+  the handed-over mark on rows with `transferred_from`.
+- **megolm/0** (module `matrix`): the app has no Matrix or Megolm screen
+  at all, so nothing to follow and nothing built: `matrix set_encrypted`
+  and `state` (`can_encrypt`, `reason`) for a chat's switch, `own_keys`'
+  `cross_signing` (`ready`, `waiting`, `unavailable`) with `<CrossSigning>`,
+  and the "Reset cross-signing" row (`matrix reset_cross_signing`, offered
+  only on `unavailable`, never run unasked), `<DeviceTrust>`, Megolm rows'
+  `megolm+https://` files, a Megolm MUX channel and its voice calls.
+- **Voice channel options** on `mux create_channel` and `update_channel`
+  (`-voice_max`, `-voice_video`, `-voice_screen`, `-voice_stage`,
+  `-voice_e2ee`, `-voice_chat`): the new channel sheet sends none, so a
+  voice channel takes the service's defaults and the app cannot make a
+  stage channel yet.
+- `groupcall decline -allow_clear` and `invite -allow_clear`: the app
+  sends no group-call invite of its own, and a decline that cannot be
+  sealed is withheld with a toast.
+- The Muji calls' screen share, `call-large` and "the call is full"
+  (`<Left>` reason) need nothing new: the warning and the reason come as
+  text. Simulcast (media ABI 1.8) is the native webrtc backend's; the
+  app's `host` backend sends one layer.
+
+### 13.3 Verified here, and not
+
+- The wire parses with swift:6.0 (`swiftc -parse`); every changed file
+  parses.
+- In a throwaway SwiftPM package (swift:6.0, `-swift-version 6`) with the
+  Tacky layer, the events and the rooms layer (stubs for CF, ImageIO,
+  CTacky, `String(localized:)`): `TackyAPI+Rooms`, `GroupCallClear`,
+  `RoomEvent` and `RoomState` type-check, and `GroupCallClearTests` 4/4
+  and `RoomStateTests` 27/27 pass there. Two things of PR 90's rc7/rc8
+  pins were patched in the copy only: `TackyAPI.swift` does not compile on
+  this pin (the rc8 list), and `RoomStateTests`'s `status(...)` helper
+  lacks the `channel:` argument `OmemoRoomStatus` has had since rc7.
+- Only parsed: RoomViewModel, ChatViewModel, ChatScreen, RoomInfoScreen,
+  GroupCallScreen, Muc2RoomScreen, Muc2VoiceViews.
+
+### 13.4 What the Mac must do first
+
+1. Finish PR 90's rc8 list (the removed modules), or the app does not build.
+2. `git submodule update --init libtacky`, `gmake backend`, `xcodegen
+   generate`, `gmake app-ios`; then `GroupCallClearTests`, `RoomStateTests`,
+   `RoomEventTests`.
+3. On a device: call a contact whose client has no OMEMO (Movim, or Dino
+   before any OMEMO session) from a room or an invite: "Call without
+   encryption?" comes first, Call anyway joins, and the call screen says
+   "Not end-to-end encrypted". In a call of three with such a participant,
+   the question comes up mid-call.
+4. A MUX voice channel with a chat (a service from source with
+   MUX_VOICE_CHAT): "Chat" under it opens the channel's chat, in the call
+   or not, and messages go both ways under OMEMO.
+5. History sync: verify the phone and the desktop with each other (QR link
+   or fingerprints), allow the phone on the desktop: the phone fills in
+   what it cannot read. The other way round waits for the TODO above.

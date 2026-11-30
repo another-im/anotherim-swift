@@ -132,6 +132,7 @@ final class ChatViewModel: ObservableObject {
 
     private let appEnv: AppEnvironment
     private let draftSync: DraftSync
+    private var draftListener: UUID?
     private var runtime: XMPPRuntime?
     private var eventsTask: Task<Void, Never>?
     /// Files on their way out of this chat, oldest first: the upload runs
@@ -275,12 +276,17 @@ final class ChatViewModel: ObservableObject {
         initialDisplayName = displayName
         peerDisplayName = displayName
         let api = try? appEnv.api()
-        draftSync = DraftSync(publish: { acc, jid, text in
-            await api?.chatDraft(acc, jid: jid, text: text)
+        let openedKind = entry?.kind
+        draftSync = DraftSync(publish: { _, jid, text in
+            let secret = SecretChat.isSecret(jid: jid, kind: appEnv.heldChatRow?(owner, jid)?.kind ?? openedKind)
+            return await ChatDrafts.write(text, owner: owner, jid: jid, secret: secret, sync: appEnv.sync, api: api)
         })
-        if let entry, !entry.draft.isEmpty {
-            draftText = entry.draft
-            _ = draftSync.incoming(acc: owner.rawValue, jid: chatJID, text: entry.draft, stamp: entry.draftStamp)
+        if !SecretChat.isSecret(jid: chatJID, kind: openedKind), let stored = appEnv.sync.value(owner, ChatDrafts.key(chatJID)) {
+            let words = ChatDrafts.words(stored)
+            if !words.isEmpty {
+                draftText = words
+                _ = draftSync.incoming(acc: owner.rawValue, jid: chatJID, text: words, stamp: String(stored.stamp))
+            }
         }
         // The header, the banners and the composer read the room: a change to
         // what they draw of it (`RoomChatFace`) redraws them, never the rows
@@ -576,6 +582,10 @@ final class ChatViewModel: ObservableObject {
             room?.stop()
         }
         pins.stop()
+        if let draftListener {
+            appEnv.sync.forget(draftListener)
+            self.draftListener = nil
+        }
         readers.stop()
         selection.clear()
         schedule.stop()
@@ -2462,15 +2472,51 @@ final class ChatViewModel: ObservableObject {
         await api.chatReopen(owner.rawValue, jid: entry.jid)
     }
 
-    /// A row that carries no `draft` says nothing of it -- not that it was
-    /// taken back (a retraction is an empty draft, or `chats <Draft>`):
-    /// read as "" it blanked the composer. Web applies a row's draft only
-    /// when the key is there (draft-sync.ts, `item.draft !== undefined`).
     private func applyEntry(_ row: ChatEntry) {
         entry = row
         updateCanSend()
-        guard row.carriesDraft else { return }
-        if let applied = draftSync.incoming(acc: owner.rawValue, jid: chatJID, text: row.draft, stamp: row.draftStamp) {
+    }
+
+    // MARK: - The draft
+
+    private var isSecretChat: Bool {
+        SecretChat.isSecret(jid: chatJID, kind: entry?.kind)
+    }
+
+    /// The chat's draft as the store tells it from here on: another device's words, or what a read
+    /// of the store found. A secret chat's is this device's own, read once.
+    private func observeDraft() {
+        guard draftListener == nil else { return }
+        let key = ChatDrafts.key(chatJID)
+        draftListener = appEnv.sync.listen(prefix: key) { [weak self] change in
+            guard let self, change.account == owner, change.key == key, change.remote else { return }
+            heardDraft(change.value)
+        }
+        if isSecretChat {
+            Task { [weak self] in await self?.readSecretDraft() }
+        } else if appEnv.sync.isLoaded(owner) {
+            heardDraft(appEnv.sync.value(owner, key))
+        }
+    }
+
+    private func heardDraft(_ stored: SyncValue?) {
+        guard !isSecretChat else {
+            if stored != nil {
+                Task { [appEnv, owner, chatJID] in await ChatDrafts.dropStored(owner: owner, jid: chatJID, sync: appEnv.sync) }
+            }
+            return
+        }
+        let stamp = stored.map { String($0.stamp) } ?? ""
+        if let applied = draftSync.incoming(acc: owner.rawValue, jid: chatJID, text: ChatDrafts.words(stored), stamp: stamp) {
+            draftText = applied
+        }
+    }
+
+    private func readSecretDraft() async {
+        guard let api = try? appEnv.api() else { return }
+        let words = await ChatDrafts.secretWords(api: api, owner: owner, jid: chatJID)
+        guard !words.isEmpty else { return }
+        if let applied = draftSync.incoming(acc: owner.rawValue, jid: chatJID, text: words, stamp: "") {
             draftText = applied
         }
     }
@@ -2536,7 +2582,7 @@ final class ChatViewModel: ObservableObject {
         case .messageStatus(let jid, _, _, _, _, _, _), .messageReactions(let jid, _, _), .messageConfirmed(let jid, _, _, _), .messageRetracted(let jid, _, _, _):
             return ours(jid)
 
-        case .messageChatState(let jid, _, _), .messageOwnRead(let jid, _), .chatListRemove(let jid), .draft(let jid, _, _):
+        case .messageChatState(let jid, _, _), .messageOwnRead(let jid, _), .chatListRemove(let jid):
             return ours(jid)
 
         case .omemoEnabled(let jid, _), .omemoTrustList(let jid, _), .omemoTrustChanged(let jid, _), .omemoFingerprintChanged(let jid, _, _):
@@ -2703,12 +2749,6 @@ final class ChatViewModel: ObservableObject {
             guard isThisChat(jid) else { return }
             entry = nil
             updateCanSend()
-
-        case .draft(let jid, let text, let stamp):
-            guard isThisChat(jid) else { return }
-            if let applied = draftSync.incoming(acc: owner.rawValue, jid: chatJID, text: text, stamp: stamp) {
-                draftText = applied
-            }
 
         case .blockingChanged(let list):
             appEnv.noteBlocked(account: owner, list: list)

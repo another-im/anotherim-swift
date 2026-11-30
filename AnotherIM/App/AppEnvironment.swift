@@ -70,6 +70,8 @@ final class AppEnvironment: ObservableObject {
     private(set) lazy var muc2Voice = Muc2VoiceStore(runtime: runtime)
     /// MLS channels: status, devices, join (libtacky 1.3.0-beta7, TACKY-MIGRATION.md §11).
     private(set) lazy var mlsChannels = MlsChannelStore(runtime: runtime)
+    /// The accounts' sync stores: drafts and pinned messages, shared with the user's other clients.
+    private(set) lazy var sync = SyncStore(runtime: runtime)
     /// The files queued over each chat's composer, for the session, each
     /// uploaded as it is added (ComposerTray.swift).
     private(set) lazy var composerTrays = ComposerTrays { [weak self] in try? self?.attachmentService() }

@@ -2,16 +2,22 @@ import Foundation
 import XCTest
 @testable import AnotherIM
 
+/// every write of a draft that went out, a delete among them, oldest first
+private func draftWrites(_ transport: FakeTransport) -> [FakeTransport.SentFrame] {
+    transport.sent.filter { $0.module == "sync" && ["set", "delete"].contains($0.method) }
+}
+
 /// The draft rule (NOTIFY.md §3), the twin of the drafts tests in
 /// anotherim-web's `test/quiet.test.ts` and of `state/draft-sync.ts`.
 ///
 /// The class under test is `AnotherIM/Screens/Chat/DraftSync.swift`; the
 /// tests drive it through `DraftSyncHarness` below, a thin facade that
 /// speaks in `BareJID`s, reports an applied draft through `onApply`, and
-/// hands the fake clock in as a `DraftSyncScheduling`. `chats draft` goes
-/// out through the backend actor, so every publish is awaited with
-/// `waitUntil` rather than read synchronously after the call; the timer and
-/// the clock are faked (`FakeDraftClock`), so no test waits three seconds.
+/// hands the fake clock in as a `DraftSyncScheduling`. A draft is written
+/// to the account's sync store (`ChatDrafts`) through the backend actor, so
+/// every write is awaited with `waitUntil` rather than read synchronously
+/// after the call; the timer and the clock are faked (`FakeDraftClock`), so
+/// no test waits three seconds.
 @MainActor
 final class DraftSyncTests: XCTestCase {
     private let acc = try! BareJID("ann@example.org") // swiftlint:disable:this force_try
@@ -26,6 +32,9 @@ final class DraftSyncTests: XCTestCase {
     // swiftlint:disable:next large_tuple
     private func makeSync() async throws -> (sync: DraftSyncHarness, clock: FakeDraftClock, transport: FakeTransport, applied: AppliedDrafts) {
         let (backend, transport) = try await makeBackend()
+        transport.answerRequests { frame in
+            frame.module == "sync" && frame.method != "list" ? ["exists": .bool(frame.method == "set"), "key": frame.args["key"], "ns": "shared", "ts": 9] : .null
+        }
         let api = TackyAPI(backend: backend)
         let clock = FakeDraftClock()
         let applied = AppliedDrafts()
@@ -34,8 +43,11 @@ final class DraftSyncTests: XCTestCase {
         return (sync, clock, transport, applied)
     }
 
+    /// what a write of the chat's draft sends: `sync set` of `{"text"}`, or `sync delete` for an emptied one
     private func draftArgs(_ chat: BareJID, _ text: String) -> JSONValue {
-        ["acc": .string(acc.rawValue), "jid": .string(chat.rawValue), "text": .string(text)]
+        var args: TackyArgs = ["acc": .string(acc.rawValue), "ns": "shared", "key": .string("draft/\(chat.rawValue)")]
+        if !text.isEmpty { args["value"] = .string(JSONValue.object(["text": .string(text)]).serialized()) }
+        return .object(args)
     }
 
     // MARK: - Publishing
@@ -47,19 +59,19 @@ final class DraftSyncTests: XCTestCase {
 
         clock.advance(by: delay - 0.05)
         await settle()
-        XCTAssertTrue(transport.calls("chats", "draft").isEmpty)
+        XCTAssertTrue(draftWrites(transport).isEmpty)
 
         clock.advance(by: 0.1)
-        await waitUntil { transport.calls("chats", "draft").count == 1 }
-        let frame = try XCTUnwrap(transport.last("chats", "draft"))
-        XCTAssertNil(frame.token)
+        await waitUntil { draftWrites(transport).count == 1 }
+        let frame = try XCTUnwrap(draftWrites(transport).last)
+        XCTAssertEqual(frame.method, "set")
         XCTAssertEqual(frame.args, draftArgs(reed, "hello"))
         XCTAssertEqual(sync.published(account: acc, chat: reed), "hello")
 
         // Nothing more without another keystroke.
         clock.advance(by: delay * 2)
         await settle()
-        XCTAssertEqual(transport.calls("chats", "draft").count, 1)
+        XCTAssertEqual(draftWrites(transport).count, 1)
     }
 
     func testASecondEditInsideTheDelayReArmsTheTimer() async throws {
@@ -71,41 +83,42 @@ final class DraftSyncTests: XCTestCase {
         // Past the first edit's deadline, not yet the second's.
         clock.advance(by: 1.5)
         await settle()
-        XCTAssertTrue(transport.calls("chats", "draft").isEmpty)
+        XCTAssertTrue(draftWrites(transport).isEmpty)
 
         clock.advance(by: delay - 1.5 + 0.05)
-        await waitUntil { transport.calls("chats", "draft").count == 1 }
-        XCTAssertEqual(transport.last("chats", "draft")?.args, draftArgs(reed, "one two"))
+        await waitUntil { draftWrites(transport).count == 1 }
+        XCTAssertEqual(draftWrites(transport).last?.args, draftArgs(reed, "one two"))
     }
 
     func testTheSameTextIsNotPublishedTwice() async throws {
         let (sync, clock, transport, _) = try await makeSync()
         sync.localEdit(account: acc, chat: reed, text: "hello")
         clock.advance(by: delay + 0.05)
-        await waitUntil { transport.calls("chats", "draft").count == 1 }
+        await waitUntil { draftWrites(transport).count == 1 }
 
         sync.localEdit(account: acc, chat: reed, text: "hello ")
         sync.localEdit(account: acc, chat: reed, text: "hello")
         clock.advance(by: delay + 0.05)
         await settle()
-        XCTAssertEqual(transport.calls("chats", "draft").count, 1)
+        XCTAssertEqual(draftWrites(transport).count, 1)
 
         // Nor does a flush of unchanged words.
         sync.flush(account: acc, chat: reed)
         await settle()
-        XCTAssertEqual(transport.calls("chats", "draft").count, 1)
+        XCTAssertEqual(draftWrites(transport).count, 1)
     }
 
     func testAnEmptiedFieldPublishesTheRetraction() async throws {
         let (sync, clock, transport, _) = try await makeSync()
         sync.localEdit(account: acc, chat: reed, text: "hello")
         clock.advance(by: delay + 0.05)
-        await waitUntil { transport.calls("chats", "draft").count == 1 }
+        await waitUntil { draftWrites(transport).count == 1 }
 
         sync.localEdit(account: acc, chat: reed, text: "")
         clock.advance(by: delay + 0.05)
-        await waitUntil { transport.calls("chats", "draft").count == 2 }
-        XCTAssertEqual(transport.last("chats", "draft")?.args, draftArgs(reed, ""))
+        await waitUntil { draftWrites(transport).count == 2 }
+        XCTAssertEqual(draftWrites(transport).last?.method, "delete")
+        XCTAssertEqual(draftWrites(transport).last?.args, draftArgs(reed, ""))
         XCTAssertEqual(sync.published(account: acc, chat: reed), "")
     }
 
@@ -115,7 +128,7 @@ final class DraftSyncTests: XCTestCase {
         sync.localEdit(account: acc, chat: reed, text: "")
         clock.advance(by: delay + 0.05)
         await settle()
-        XCTAssertTrue(transport.calls("chats", "draft").isEmpty)
+        XCTAssertTrue(draftWrites(transport).isEmpty)
     }
 
     func testChatsAreArmedIndependently() async throws {
@@ -125,12 +138,12 @@ final class DraftSyncTests: XCTestCase {
         sync.localEdit(account: acc, chat: mole, text: "to mole")
 
         clock.advance(by: delay - 1 + 0.05)
-        await waitUntil { transport.calls("chats", "draft").count == 1 }
-        XCTAssertEqual(transport.last("chats", "draft")?.args, draftArgs(reed, "to reed"))
+        await waitUntil { draftWrites(transport).count == 1 }
+        XCTAssertEqual(draftWrites(transport).last?.args, draftArgs(reed, "to reed"))
 
         clock.advance(by: 1)
-        await waitUntil { transport.calls("chats", "draft").count == 2 }
-        XCTAssertEqual(transport.last("chats", "draft")?.args, draftArgs(mole, "to mole"))
+        await waitUntil { draftWrites(transport).count == 2 }
+        XCTAssertEqual(draftWrites(transport).last?.args, draftArgs(mole, "to mole"))
     }
 
     // MARK: - Sending and flushing
@@ -139,20 +152,45 @@ final class DraftSyncTests: XCTestCase {
         let (sync, clock, transport, _) = try await makeSync()
         sync.localEdit(account: acc, chat: reed, text: "hello")
         clock.advance(by: delay + 0.05)
-        await waitUntil { transport.calls("chats", "draft").count == 1 }
+        await waitUntil { draftWrites(transport).count == 1 }
 
-        // A send: Tacky retracts the draft itself; only the memory resets, no publish.
+        // A send: the sent words are no draft any more, and libtacky no longer deletes it itself.
         sync.sent(account: acc, chat: reed)
         XCTAssertEqual(sync.published(account: acc, chat: reed), "")
+        await waitUntil { draftWrites(transport).count == 2 }
+        XCTAssertEqual(draftWrites(transport).last?.method, "delete")
+        XCTAssertEqual(draftWrites(transport).last?.args, draftArgs(reed, ""))
         clock.advance(by: delay + 0.05)
         await settle()
-        XCTAssertEqual(transport.calls("chats", "draft").count, 1)
+        XCTAssertEqual(draftWrites(transport).count, 2)
 
         // The same words typed again are new to the other devices.
         sync.localEdit(account: acc, chat: reed, text: "hello")
         clock.advance(by: delay + 0.05)
-        await waitUntil { transport.calls("chats", "draft").count == 2 }
-        XCTAssertEqual(transport.last("chats", "draft")?.args, draftArgs(reed, "hello"))
+        await waitUntil { draftWrites(transport).count == 3 }
+        XCTAssertEqual(draftWrites(transport).last?.args, draftArgs(reed, "hello"))
+    }
+
+    func testAWriteTheStoreRefusesGoesOutAgainAtTheNextFlush() async throws {
+        let (sync, _, transport, _) = try await makeSync()
+        transport.onSend = { [weak transport] frame in
+            guard let token = frame.token else { return }
+            if frame.method == "set" {
+                transport?.fail(token, "TACKY SYNC FULL")
+            } else {
+                transport?.answer(token, .null)
+            }
+        }
+        sync.localEdit(account: acc, chat: reed, text: "too much")
+        sync.flush(account: acc, chat: reed)
+        await waitUntil { draftWrites(transport).count == 1 }
+        // the refusal comes back: what was remembered as written is forgotten
+        for _ in 0 ..< 400 where !sync.published(account: acc, chat: reed).isEmpty {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        XCTAssertEqual(sync.published(account: acc, chat: reed), "")
+        sync.flush(account: acc, chat: reed)
+        await waitUntil { draftWrites(transport).count == 2 }
     }
 
     func testSentCancelsAPendingPublish() async throws {
@@ -161,7 +199,7 @@ final class DraftSyncTests: XCTestCase {
         sync.sent(account: acc, chat: reed)
         clock.advance(by: delay + 0.05)
         await settle()
-        XCTAssertTrue(transport.calls("chats", "draft").isEmpty)
+        XCTAssertTrue(draftWrites(transport).isEmpty)
         XCTAssertEqual(sync.published(account: acc, chat: reed), "")
     }
 
@@ -169,13 +207,13 @@ final class DraftSyncTests: XCTestCase {
         let (sync, clock, transport, _) = try await makeSync()
         sync.localEdit(account: acc, chat: reed, text: "soon")
         sync.flush(account: acc, chat: reed)
-        await waitUntil { transport.calls("chats", "draft").count == 1 }
-        XCTAssertEqual(transport.last("chats", "draft")?.args, draftArgs(reed, "soon"))
+        await waitUntil { draftWrites(transport).count == 1 }
+        XCTAssertEqual(draftWrites(transport).last?.args, draftArgs(reed, "soon"))
         XCTAssertEqual(sync.published(account: acc, chat: reed), "soon")
 
         clock.advance(by: delay + 0.05)
         await settle()
-        XCTAssertEqual(transport.calls("chats", "draft").count, 1)
+        XCTAssertEqual(draftWrites(transport).count, 1)
     }
 
     func testFlushAllPublishesEveryArmedChatAtOnce() async throws {
@@ -183,9 +221,9 @@ final class DraftSyncTests: XCTestCase {
         sync.localEdit(account: acc, chat: reed, text: "to reed")
         sync.localEdit(account: acc, chat: mole, text: "to mole")
         sync.flushAll()
-        await waitUntil { transport.calls("chats", "draft").count == 2 }
-        let texts = transport.calls("chats", "draft").map { $0.args["jid"].stringValue + ":" + $0.args["text"].stringValue }
-        XCTAssertEqual(Set(texts), ["reed@example.org:to reed", "mole@example.org:to mole"])
+        await waitUntil { draftWrites(transport).count == 2 }
+        let texts = draftWrites(transport).map { $0.args["key"].stringValue + ":" + $0.args["value"].stringValue }
+        XCTAssertEqual(Set(texts), [#"draft/reed@example.org:{"text":"to reed"}"#, #"draft/mole@example.org:{"text":"to mole"}"#])
         XCTAssertEqual(sync.published(account: acc, chat: reed), "to reed")
         XCTAssertEqual(sync.published(account: acc, chat: mole), "to mole")
 
@@ -194,7 +232,7 @@ final class DraftSyncTests: XCTestCase {
         await settle()
         sync.flushAll()
         await settle()
-        XCTAssertEqual(transport.calls("chats", "draft").count, 2)
+        XCTAssertEqual(draftWrites(transport).count, 2)
     }
 
     // MARK: - Incoming drafts
@@ -210,7 +248,7 @@ final class DraftSyncTests: XCTestCase {
         // What another device published is not published back.
         clock.advance(by: delay + 0.05)
         await settle()
-        XCTAssertTrue(transport.calls("chats", "draft").isEmpty)
+        XCTAssertTrue(draftWrites(transport).isEmpty)
     }
 
     func testAnIncomingDraftAppliesToAnOpenChatThatIsQuiet() async throws {
@@ -218,7 +256,7 @@ final class DraftSyncTests: XCTestCase {
         let edited = clock.date
         sync.localEdit(account: acc, chat: reed, text: "mine")
         clock.advance(by: delay + 1)
-        await waitUntil { transport.calls("chats", "draft").count == 1 }
+        await waitUntil { draftWrites(transport).count == 1 }
 
         let wasApplied = sync.incoming(account: acc, chat: reed, text: "theirs", stamp: rfc3339(edited.addingTimeInterval(5)), isChatOpen: true)
         XCTAssertTrue(wasApplied)
@@ -238,8 +276,8 @@ final class DraftSyncTests: XCTestCase {
 
         // The local words win and go out on the next quiet moment.
         clock.advance(by: delay)
-        await waitUntil { transport.calls("chats", "draft").count == 1 }
-        XCTAssertEqual(transport.last("chats", "draft")?.args, draftArgs(reed, "typing here"))
+        await waitUntil { draftWrites(transport).count == 1 }
+        XCTAssertEqual(draftWrites(transport).last?.args, draftArgs(reed, "typing here"))
         XCTAssertEqual(sync.published(account: acc, chat: reed), "typing here")
     }
 
@@ -249,7 +287,7 @@ final class DraftSyncTests: XCTestCase {
         let edited = clock.date
         sync.localEdit(account: acc, chat: reed, text: "mine")
         clock.advance(by: delay + 1)
-        await waitUntil { transport.calls("chats", "draft").count == 1 }
+        await waitUntil { draftWrites(transport).count == 1 }
 
         XCTAssertFalse(sync.incoming(account: acc, chat: reed, text: "same instant", stamp: rfc3339(edited), isChatOpen: false))
         XCTAssertFalse(sync.incoming(account: acc, chat: reed, text: "earlier", stamp: rfc3339(edited.addingTimeInterval(-5)), isChatOpen: false))
@@ -298,7 +336,7 @@ final class DraftSyncTests: XCTestCase {
         let edited = clock.date
         sync.localEdit(account: acc, chat: reed, text: "mine")
         clock.advance(by: delay + 0.5)
-        await waitUntil { transport.calls("chats", "draft").count == 1 }
+        await waitUntil { draftWrites(transport).count == 1 }
 
         // Typed, then the chat is left; before the timer fires, another
         // device's later words arrive: they replace ours, and ours never go out.
@@ -307,7 +345,7 @@ final class DraftSyncTests: XCTestCase {
         XCTAssertEqual(applied.texts, ["theirs"])
         clock.advance(by: delay + 0.5)
         await settle()
-        XCTAssertEqual(transport.calls("chats", "draft").count, 1)
+        XCTAssertEqual(draftWrites(transport).count, 1)
         XCTAssertEqual(sync.published(account: acc, chat: reed), "theirs")
     }
 
@@ -323,6 +361,22 @@ final class DraftSyncTests: XCTestCase {
         XCTAssertFalse(ChatListRow.showsDraft("words", at: typed, lastMessage: micros - 1, unread: 1), "an unread message is the news")
         XCTAssertFalse(ChatListRow.showsDraft("words", at: nil, lastMessage: micros, unread: 0), "a draft with no stamp is the older")
         XCTAssertFalse(ChatListRow.showsDraft("  \n", at: typed, lastMessage: 0, unread: 0))
+    }
+
+    /// the row orders a draft against the last message by its stamp, which comes with the write's answer
+    func testAWriteIsToldAgainWhenItsStampComes() async throws {
+        let (backend, transport) = try await makeBackend()
+        transport.answerRequests { frame in
+            frame.module == "sync" && frame.method == "set" ? ["exists": true, "key": frame.args["key"], "ns": "shared", "ts": 9] : .null
+        }
+        let store = SyncStore(runtime: nil, api: TackyAPI(backend: backend))
+        var stamps: [Int64] = []
+        _ = store.listen(prefix: ChatDrafts.prefix) { change in
+            stamps.append(change.value?.stamp ?? -1)
+        }
+        try await store.set(acc, ChatDrafts.key(reed.rawValue), #"{"text":"words"}"#)
+        XCTAssertEqual(stamps, [0, 9])
+        XCTAssertEqual(store.value(acc, ChatDrafts.key(reed.rawValue))?.stamp, 9)
     }
 }
 
@@ -350,8 +404,12 @@ private final class DraftSyncHarness {
                 return DraftSyncTimerHandle(cancel: { token.cancel() })
             }
         )
+        let store = SyncStore(runtime: nil, api: api)
         sync = DraftSync(
-            publish: { acc, jid, text in await api.chatDraft(acc, jid: jid, text: text) },
+            publish: { acc, jid, text in
+                guard let owner = try? BareJID(acc) else { return false }
+                return await ChatDrafts.write(text, owner: owner, jid: jid, secret: false, sync: store, api: api)
+            },
             scheduling: scheduling
         )
     }

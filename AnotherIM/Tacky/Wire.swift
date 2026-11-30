@@ -208,9 +208,6 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
     let muted: Bool
     /// `""`, `never`, or an RFC 3339 stamp.
     let mutedUntil: String
-    /// NOTIFY.md §3: the draft other devices published, and its stamp.
-    let draft: String
-    let draftStamp: String
     let selfChat: Bool
     let pinned: Int
     let callable: Bool
@@ -264,8 +261,6 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
         lastMessage = value["last_message"].object == nil ? nil : TackyMessage(value["last_message"])
         muted = value["muted"].boolValue
         mutedUntil = value["muted_until"].stringValue
-        draft = value["draft"].stringValue
-        draftStamp = value["draft_ts"].stringValue
         selfChat = value["self"].boolValue
         pinned = value["pinned"].intValue
         callable = value["callable"].boolValue
@@ -337,10 +332,6 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
         guard !until.isEmpty, until != "never" else { return false }
         guard let date = dateFromWireStamp(.string(until)) else { return false }
         return date <= now
-    }
-
-    var draftDate: Date? {
-        dateFromWireStamp(.string(draftStamp))
     }
 
     var lastActivityDate: Date? {

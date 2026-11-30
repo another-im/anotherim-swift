@@ -47,10 +47,10 @@ enum XMPPEventKind: Equatable, Sendable {
     case chatListChanged
     /// `chats Updated {jid}`: a genuinely new message arrived in the chat.
     case chatUpdated(jid: String)
-    /// `chats Draft {jid, text, ts}` (NOTIFY.md §3); `text` empty when the draft went.
-    case draft(jid: String, text: String, stamp: String)
-    /// `chats PinnedMessages {jid, pins}`: the chat's own pins changed, here or on another of our devices.
-    case pinnedMessages(TackyTypes.ChatsPinnedMessagesEvent)
+    /// `sync Changed`: a key of the account's sync store written or deleted, here or on another of our devices.
+    case syncChanged(TackyTypes.SyncChangedEvent)
+    /// `sync Synced`: this session's first read of the account's sync store is done.
+    case syncSynced
     /// `notify Settings {jid, muted, mentions, until}` (NOTIFY.md §2).
     case notifySettings(jid: String, muted: Bool, mentions: Bool, until: String)
     /// `notify Notify {jid, timestamp, nick, body, unread, mention}`: a message worth an alert.
@@ -252,10 +252,8 @@ struct XMPPEvent: Equatable, Sendable {
         case ("chatlist", "Changed"): return .chatListChanged
         case ("chats", "Updated"): return .chatUpdated(jid: jid)
 
-        case ("chats", "Draft"):
-            return .draft(jid: jid, text: args["text"].stringValue, stamp: args["ts"].stringValue)
-
-        case ("chats", "PinnedMessages"): return event.decode(TackyTypes.ChatsPinnedMessagesEvent.self).map(XMPPEventKind.pinnedMessages) ?? .other
+        case ("sync", "Changed"): return event.decode(TackyTypes.SyncChangedEvent.self).map(XMPPEventKind.syncChanged) ?? .other
+        case ("sync", "Synced"): return .syncSynced
 
         case ("notify", "Settings"):
             return .notifySettings(jid: jid, muted: args["muted"].boolValue, mentions: args["mentions"].boolValue, until: args["until"].stringValue)

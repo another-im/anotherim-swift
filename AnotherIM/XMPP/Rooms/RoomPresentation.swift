@@ -333,11 +333,12 @@ enum RoomPresentation {
     /// conversation -- history either way, a draft, Saved messages, and for a
     /// room a join (or one on the way), autojoin or an invite waiting. A
     /// roster contact never written to, or a bookmark with none of those, is
-    /// the address book's (the Contacts tab), not a conversation.
-    static func isListed(_ entry: ChatEntry) -> Bool {
+    /// the address book's (the Contacts tab), not a conversation. `draft`:
+    /// the chat's draft as the account's sync store holds it.
+    static func isListed(_ entry: ChatEntry, draft: String = "") -> Bool {
         guard !entry.jid.isEmpty, !entry.closed else { return false }
         if entry.lastActivity > 0 || entry.lastMessage != nil || entry.selfChat { return true }
-        if !entry.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return true }
+        if !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return true }
         guard entry.isRoom else { return false }
         return entry.autojoin || entry.invited || ["joined", "joining"].contains(entry.roomState)
     }

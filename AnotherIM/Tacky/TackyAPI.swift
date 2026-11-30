@@ -487,20 +487,6 @@ extension TackyAPI {
         await backend.tell(TackyWire.Notify.set(acc: acc, chat: chat, muted: muted ? "1" : "0"))
     }
 
-    /// Publish the chat's draft for the other devices; an empty text retracts it.
-    func chatDraft(_ acc: String, jid: String, text: String) async {
-        await backend.tell(TackyWire.Chats.draft(acc: acc, jid: jid, text: text))
-    }
-
-    /// `{jid: {text, ts}}`.
-    func chatDrafts(_ acc: String) async throws -> [String: (text: String, stamp: String)] {
-        var out: [String: (String, String)] = [:]
-        for (jid, entry) in try await backend.request(TackyWire.Chats.drafts(acc: acc)).objectValue {
-            out[jid] = (entry["text"].stringValue, entry["ts"].stringValue)
-        }
-        return out
-    }
-
     func blockingSupported(_ acc: String) async throws -> Bool {
         try await backend.request(TackyWire.Blocking.supported(acc: acc)).boolValue
     }

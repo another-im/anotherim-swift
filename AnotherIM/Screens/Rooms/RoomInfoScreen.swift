@@ -579,9 +579,23 @@ private extension RoomInfoScreen {
                 ? await room.joinCall(video: false)
                 : await room.startCall(video: false)
             if started {
-                router.showScreen(.fullScreenCover) { _ in GroupCallScreen(room: room) }
+                showCall()
+            } else if room.clearCallAsk != nil {
+                // libtacky 1.3.0-rc9: a call that could not be encrypted waits for the user's yes.
+                router.askCallWithoutEncryption(
+                    onYes: {
+                        Task {
+                            if await room.callWithoutEncryption() { showCall() }
+                        }
+                    },
+                    onNo: { room.clearCallAsk = nil }
+                )
             }
         }
+    }
+
+    func showCall() {
+        router.showScreen(.fullScreenCover) { _ in GroupCallScreen(room: room) }
     }
 
     func copyAddress() {

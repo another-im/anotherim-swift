@@ -89,6 +89,9 @@ struct RoomCallState: Equatable, Sendable {
     var active = false
     var count = 0
     var joined = false
+    /// A Muji call of ours that went partly unencrypted on the user's yes
+    /// (`<State>`'s `unencrypted`, libtacky 1.3.0-rc9): said for the rest of the call.
+    var unencrypted = false
 }
 
 /// Everything a group chat screen draws about its room, folded from the
@@ -331,7 +334,8 @@ struct RoomState: Equatable, Sendable {
         let before = self
         switch event {
         case .changed(let callRoom, _, let active, let count, let joined):
-            call = RoomCallState(room: callRoom, active: active, count: count, joined: joined)
+            let unencrypted = joined && callRoom == call.room && call.unencrypted
+            call = RoomCallState(room: callRoom, active: active, count: count, joined: joined, unencrypted: unencrypted)
 
         case .started(let callRoom, _):
             call.room = callRoom
@@ -344,12 +348,17 @@ struct RoomState: Equatable, Sendable {
 
         case .left:
             call.joined = false
+            call.unencrypted = false
 
         case .startFailed(_, let reason):
             notify(.callFailed(reason: reason))
 
         case .warning(_, let reason):
             notify(.callWarning(reason: reason))
+
+        case .state(let args) where (args.kind ?? "").isEmpty:
+            // A Muji call's whole frame: only its `unencrypted` is folded here.
+            call.unencrypted = args.phase != "ended" && (args.unencrypted ?? false)
 
         case .invited, .peerJoined, .peerLeft, .videoPreview, .state, .streamWatch, .screenShare:
             break

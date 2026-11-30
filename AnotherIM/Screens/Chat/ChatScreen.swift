@@ -392,9 +392,7 @@ private extension ChatScreen {
                     viewModel.declineInvite(message)
                 },
                 onJoinCall: { video in
-                    if viewModel.joinCall(from: message, video: video) {
-                        if let invite = message.callInvite, invite.voice { showVoiceCall(channel: invite.room) } else { showGroupCall() }
-                    }
+                    joinCall(from: message, video: video)
                 },
                 onDeclineCall: {
                     viewModel.declineCall(message)
@@ -636,12 +634,7 @@ private extension ChatScreen {
             }
             if let room = viewModel.room, room.isOnline, room.state.me.isPresent, !room.state.call.joined {
                 SharedTopBarButton(image: Image(systemName: "phone")) {
-                    Task {
-                        let started = room.state.call.active
-                            ? await room.joinCall(video: false)
-                            : await room.startCall(video: false)
-                        if started { showGroupCall() }
-                    }
+                    callInRoom(room, join: room.state.call.active)
                 }
                 .accessibilityLabel(String(localized: "Rooms.call.start", defaultValue: "Group call"))
             }
@@ -895,9 +888,7 @@ private extension ChatScreen {
                         nameOfJID: room.displayName(ofJID:),
                         onRejoin: { rejoin(room) },
                         onJoinCall: {
-                            Task {
-                                if await room.joinCall(video: false) { showGroupCall() }
-                            }
+                            callInRoom(room, join: true)
                         },
                         onShowEncryption: showEncryptionDetails,
                         onShowInfo: showConversationInfo
@@ -1276,6 +1267,45 @@ private extension ChatScreen {
     func mention(_ nick: String) {
         viewModel.mention(nick)
         isInputFocused = true
+    }
+
+    /// The room's call, started or joined (the header's phone, the banner's
+    /// Join). A call libtacky can tell would not be encrypted is refused
+    /// until the user says yes (1.3.0-rc9), asked here.
+    func callInRoom(_ room: RoomViewModel, join: Bool) {
+        Task {
+            let started = join ? await room.joinCall(video: false) : await room.startCall(video: false)
+            if started {
+                showGroupCall()
+                return
+            }
+            guard room.clearCallAsk != nil else { return }
+            router.askCallWithoutEncryption(
+                onYes: {
+                    Task {
+                        if await room.callWithoutEncryption() { showGroupCall() }
+                    }
+                },
+                onNo: { room.clearCallAsk = nil }
+            )
+        }
+    }
+
+    /// Join the call a `call_invite` row points at, then its screen; the
+    /// question first when libtacky refuses it as unencrypted (1.3.0-rc9).
+    func joinCall(from message: TackyMessage, video: Bool, allowClear: Bool = false) {
+        Task {
+            switch await viewModel.joinCall(from: message, video: video, allowClear: allowClear) {
+            case .joined:
+                if let invite = message.callInvite, invite.voice { showVoiceCall(channel: invite.room) } else { showGroupCall() }
+
+            case .notEncrypted:
+                router.askCallWithoutEncryption(onYes: { joinCall(from: message, video: video, allowClear: true) })
+
+            case .failed:
+                break
+            }
+        }
     }
 
     func showGroupCall() {

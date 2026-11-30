@@ -125,13 +125,13 @@ final class TackyAPITests: XCTestCase {
         let frame = try XCTUnwrap(transport.last("message", "send"))
         XCTAssertNotNil(frame.token)
         XCTAssertEqual(frame.args, ["acc": "ann@example.org", "chat": "reed@example.org", "body": "hello"])
-        XCTAssertNil(frame.args.objectValue["reply_to_ts"])
+        XCTAssertNil(frame.args.objectValue["reply_to_id"])
         XCTAssertNil(frame.args.objectValue["jid"])
 
-        try await api.messageSend("ann@example.org", chat: "reed@example.org", body: "again", replyToTimestamp: 1_695_600_000_123_456)
+        try await api.messageSend("ann@example.org", chat: "reed@example.org", body: "again", replyToID: "row-1")
         let reply = try XCTUnwrap(transport.last("message", "send"))
-        XCTAssertEqual(reply.args["reply_to_ts"], 1_695_600_000_123_456)
-        XCTAssertEqual(reply.args["reply_to_ts"].int64, 1_695_600_000_123_456)
+        XCTAssertEqual(reply.args["reply_to_id"], "row-1")
+        XCTAssertNil(reply.args.objectValue["reply_to_ts"])
     }
 
     func testMessageSendFileSendsTheDashedThumbKeys() async throws {
@@ -158,7 +158,7 @@ final class TackyAPITests: XCTestCase {
         XCTAssertNil(frame.args.objectValue["thumb_width"])
         XCTAssertNil(frame.args.objectValue["kind"])
         XCTAssertNil(frame.args.objectValue["duration"])
-        XCTAssertNil(frame.args.objectValue["reply_to_ts"])
+        XCTAssertNil(frame.args.objectValue["reply_to_id"])
 
         await api.messageSendFile("ann@example.org", chat: "reed@example.org", url: "https://x/v.ogg", kind: "voice", durationMilliseconds: 1500)
         let voice = try XCTUnwrap(transport.last("message", "send_file"))
@@ -170,14 +170,14 @@ final class TackyAPITests: XCTestCase {
 
     func testAFileAndAnAlbumGoAsAReply() async throws {
         let (api, transport) = try await makeAPI()
-        await api.messageSendFile("ann@example.org", chat: "reed@example.org", url: "https://x/a.pdf", caption: "this one", replyToTimestamp: 1_695_600_000_123_456)
+        await api.messageSendFile("ann@example.org", chat: "reed@example.org", url: "https://x/a.pdf", caption: "this one", replyToID: "row-1")
         let file = try XCTUnwrap(transport.last("message", "send_file"))
-        XCTAssertEqual(file.args["reply_to_ts"].int64, 1_695_600_000_123_456)
+        XCTAssertEqual(file.args["reply_to_id"], "row-1")
         XCTAssertEqual(file.args["caption"], "this one")
 
-        await api.messageSendAlbum("ann@example.org", chat: "reed@example.org", files: [], caption: "these", replyToTimestamp: 1_695_600_000_123_457)
+        await api.messageSendAlbum("ann@example.org", chat: "reed@example.org", files: [], caption: "these", replyToID: "row-2")
         let album = try XCTUnwrap(transport.last("message", "send_album"))
-        XCTAssertEqual(album.args["reply_to_ts"].int64, 1_695_600_000_123_457)
+        XCTAssertEqual(album.args["reply_to_id"], "row-2")
     }
 
     /// a correction the backend refuses is an error, not a quiet nothing (2026-11-20: on the mac an edit went at the second try)

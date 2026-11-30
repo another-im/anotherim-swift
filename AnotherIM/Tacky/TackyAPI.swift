@@ -699,8 +699,8 @@ extension TackyAPI {
     /// `mentions`: XEP-0372 references into `body`, code-point offsets (`RoomMentions`); left out when empty.
     @discardableResult
     /// `silent`: the recipient's client announces it with no sound (https://ns.another.im/silent/0, libtacky 1.1.4).
-    func messageSend(_ acc: String, chat: String, body: String, replyToTimestamp: Int64? = nil, mentions: [TackyTypes.Mention] = [], silent: Bool = false) async throws -> Int64 {
-        try await backend.call(TackyWire.Message.send(acc: acc, body: body, chat: chat, mentions: mentions.isEmpty ? nil : mentions, replyToTs: replyToTimestamp, silent: silent ? true : nil))
+    func messageSend(_ acc: String, chat: String, body: String, replyToID: String? = nil, mentions: [TackyTypes.Mention] = [], silent: Bool = false) async throws -> Int64 {
+        try await backend.call(TackyWire.Message.send(acc: acc, body: body, chat: chat, mentions: mentions.isEmpty ? nil : mentions, replyToId: replyToID, silent: silent ? true : nil))
     }
 
     /// a request: since 1.2.9 a correction that cannot go is an error, thrown in the backend's words
@@ -756,8 +756,8 @@ extension TackyAPI {
     /// uploads or a url already uploaded, the caption with them. Into an
     /// encrypted chat the backend sends them one by one and the caption
     /// after; either way every row comes back as `message New`.
-    func messageSendAlbum(_ acc: String, chat: String, files: [TackyTypes.AlbumFile], caption: String = "", replyToTimestamp: Int64? = nil) async {
-        await backend.tell(TackyWire.Message.sendAlbum(acc: acc, chat: chat, files: files, caption: caption, replyToTs: replyToTimestamp))
+    func messageSendAlbum(_ acc: String, chat: String, files: [TackyTypes.AlbumFile], caption: String = "", replyToID: String? = nil) async {
+        await backend.tell(TackyWire.Message.sendAlbum(acc: acc, chat: chat, files: files, caption: caption, replyToId: replyToID))
     }
 
     /// Delete rows from this device only, by their row ids (since 1.2.0):
@@ -830,7 +830,7 @@ extension TackyAPI {
         durationMilliseconds: Int64 = 0,
         hash: String? = nil,
         caption: String = "",
-        replyToTimestamp: Int64? = nil
+        replyToID: String? = nil
     ) async {
         await backend.tell(TackyWire.Message.sendFile(
             acc: acc,
@@ -841,7 +841,7 @@ extension TackyAPI {
             kind: kind,
             mime: mime,
             name: name,
-            replyToTs: replyToTimestamp,
+            replyToId: replyToID,
             size: size.map { JSONValue.number(Double($0)) } ?? JSONValue.string(""),
             thumb: thumb,
             thumbHeight: thumbHeight,

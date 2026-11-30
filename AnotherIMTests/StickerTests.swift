@@ -53,10 +53,10 @@ final class StickerTests: XCTestCase {
         let (api, transport) = try await makeAPI()
         transport.answerRequests { _ in 1_700_000_000_000_001 }
 
-        _ = try await api.stickerSend("ann@example.org", jid: "room@muc.example.org", packID: "P1", stickerID: "s1", replyToTimestamp: 1_700_000_000_000_000)
+        _ = try await api.stickerSend("ann@example.org", jid: "room@muc.example.org", packID: "P1", stickerID: "s1", replyToID: "row-1")
         XCTAssertEqual(
             transport.last("stickers", "send")?.args,
-            ["acc": "ann@example.org", "jid": "room@muc.example.org", "pack_id": "P1", "sticker_id": "s1", "reply_to_ts": 1_700_000_000_000_000]
+            ["acc": "ann@example.org", "jid": "room@muc.example.org", "pack_id": "P1", "sticker_id": "s1", "reply_to_id": "row-1"]
         )
     }
 
@@ -264,10 +264,10 @@ final class StickerTests: XCTestCase {
             ["acc": "ann@example.org", "jid": "bob@example.org", "pack_id": "P1", "sticker_id": "s1"]
         )
         XCTAssertEqual(library.recentIDs, ["s1", "s2"])
-        try await library.send(item, to: "bob@example.org", replyToTimestamp: 42)
+        try await library.send(item, to: "bob@example.org", replyToID: "row-1")
         XCTAssertEqual(
             transport.last("stickers", "send")?.args,
-            ["acc": "ann@example.org", "jid": "bob@example.org", "pack_id": "P1", "sticker_id": "s1", "reply_to_ts": 42]
+            ["acc": "ann@example.org", "jid": "bob@example.org", "pack_id": "P1", "sticker_id": "s1", "reply_to_id": "row-1"]
         )
         await waitUntil { transport.last("setting", "set") != nil }
         XCTAssertEqual(

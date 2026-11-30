@@ -1743,13 +1743,13 @@ final class ChatViewModel: ObservableObject {
         // (bundles fetched), and the row's <New> draws the bubble before it.
         // A refusal (before anything is stored, a mention out of the body)
         // is shown as the error.
-        let sendAcc = owner.rawValue, sendChat = chatJID, replyTimestamp = replyTo.map(\.timestamp)
+        let sendAcc = owner.rawValue, sendChat = chatJID, replyID = replyTo.flatMap { TackyMessageKey($0)?.id }
         Task { [weak self] in
             do {
                 if let at {
-                    _ = try await api.messageSchedule(sendAcc, chat: sendChat, body: body, at: at, replyToTimestamp: replyTimestamp, mentions: mentions, silent: silent, linkPreview: linkPreview)
+                    _ = try await api.messageSchedule(sendAcc, chat: sendChat, body: body, at: at, replyToID: replyID, mentions: mentions, silent: silent, linkPreview: linkPreview)
                 } else {
-                    try await api.messageSend(sendAcc, chat: sendChat, body: body, replyToTimestamp: replyTimestamp, mentions: mentions, silent: silent, linkPreview: linkPreview)
+                    try await api.messageSend(sendAcc, chat: sendChat, body: body, replyToID: replyID, mentions: mentions, silent: silent, linkPreview: linkPreview)
                 }
             } catch where at != nil {
                 // A scheduling refused at once: the reason, and the words back in the field.
@@ -1828,9 +1828,9 @@ final class ChatViewModel: ObservableObject {
         let outgoing = ComposerTray.outgoing(words: text, items: tray.take())
         draftText = ""
         draftSync.onSent(acc: owner.rawValue, jid: chatJID)
-        let replyTimestamp = replyTo?.timestamp
+        let replyID = replyTo.flatMap { TackyMessageKey($0)?.id }
         Task { [weak self] in
-            await self?.sendAttachments(outgoing.files, albumCaption: outgoing.caption, replyTo: replyTimestamp)
+            await self?.sendAttachments(outgoing.files, albumCaption: outgoing.caption, replyTo: replyID)
         }
         return true
     }
@@ -1841,7 +1841,7 @@ final class ChatViewModel: ObservableObject {
     /// `albumCaption` under them, as anotherim-js sends a tray of two or
     /// more; one with its own caption. To `chatJID`, as text goes: a room's
     /// bare JID would be a 1:1 chat with the room (BUG_86).
-    func sendAttachments(_ picked: [PickedAttachment], albumCaption: String? = nil, replyTo: Int64? = nil) async {
+    func sendAttachments(_ picked: [PickedAttachment], albumCaption: String? = nil, replyTo: String? = nil) async {
         guard !picked.isEmpty else { return }
         guard let service = try? appEnv.attachmentService() else {
             lastError = XMPPError.notRunning.message
@@ -1946,7 +1946,7 @@ final class ChatViewModel: ObservableObject {
             return false
         }
         do {
-            try await stickerLibrary.send(item, to: chatJID, replyToTimestamp: replyTo.map(\.timestamp))
+            try await stickerLibrary.send(item, to: chatJID, replyToID: replyTo.flatMap { TackyMessageKey($0)?.id })
             return true
         } catch is CancellationError {
             return false

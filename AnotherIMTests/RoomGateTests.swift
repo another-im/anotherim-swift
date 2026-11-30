@@ -59,11 +59,6 @@ final class RoomGateTests: XCTestCase {
         XCTAssertEqual(RoomJoinError("feature-not-implemented"), .unsupported, "the condition as the words")
     }
 
-    func testAnMlsChannelsRowSaysNoJoinFailure() {
-        let refused = ChatEntry(["jid": "chan@mux.example", "groupchat": true, "room_state": "error", "room_error": "not-acceptable", "mux_mls": true])
-        XCTAssertNil(RoomPresentation.rowStatusLine(refused), "its group is the way in, not a XEP-0045 join")
-    }
-
     func testTheRowsConditionReachesTheState() {
         var state = RoomState(room: roomJID, account: "me@x")
         XCTAssertTrue(state.apply(entry: ChatEntry(["jid": "room@conf.example?join", "room_state": "error", "room_reason": "Conflict", "room_error": "conflict"])))

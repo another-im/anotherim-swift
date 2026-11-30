@@ -225,9 +225,6 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
     let muc2Room: String
     /// Beside `muc2Room`: `text`, `voice` or `feed`.
     let muc2Kind: String
-    /// Beside `muc2Room` (libtacky 1.3.0-beta7): an MLS text channel
-    /// (`mux_mls`), whose chat libtacky's mls fills: no XEP-0045 join.
-    let muc2Mls: Bool
     /// What a client needs to use the channel (`requires`, feature vars).
     let requires: [String]
     let raw: JSONValue
@@ -270,7 +267,6 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
         notify = value["notify"].stringValue
         muc2Room = value["mux_room"].stringValue
         muc2Kind = value["mux_kind"].stringValue
-        muc2Mls = value["mux_mls"].boolValue
         requires = value["requires"].arrayValue.map(\.stringValue)
         raw = value
     }
@@ -306,11 +302,6 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
     }
 
     /// The room's lobby: the channel whose JID is the room's (`isLobby`).
-    /// An MLS channel's chat (MlsChannelRules): its flag, else its requirements.
-    var isMlsChannel: Bool {
-        MlsChannelRules.isMls(muc2Mls: muc2Mls, requires: requires)
-    }
-
     var isMuc2Lobby: Bool {
         isMuc2 && bareJID.lowercased() == ChatEntry.stripJoin(muc2Room).lowercased()
     }

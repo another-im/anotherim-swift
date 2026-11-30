@@ -468,7 +468,7 @@ enum TackyTypes {
         /// The XEP-0447 <file-sharing/> id: what a later <sources/> for the file names ('' for a share that had none).
         var sfsId: String?
         var size: Int
-        /// A `data:` URI for the XEP-0264 thumbnail the message carried, or `''`: a XEP-0231 `cid:` one resolved, or (since 1.1.5) an inline `data:image/png|jpeg|webp;base64` one of at most 16 KiB, as anotherim-desktop sends.
+        /// A `data:` URI for the XEP-0264 thumbnail the message carried, or `''`: a XEP-0231 `cid:` one resolved, or (since 1.1.5) an inline `data:image/png|jpeg|webp;base64` one of at most 16 KiB, as anotherim-desktop sends. Since 1.3.0 also a received Megolm or Matrix media event's thumbnail (thumbnail_file, or a gateway's plain thumbnail_url): fetched by the library itself under exactly the chat's automatic-download rule (`attachment_autofetch` and its host rule; the size that counts is the thumbnail's own, 256 KiB at most), checked against its hash, decrypted and taken only as a PNG, JPEG or WebP picture by its own bytes; it lands after the row, told by `<Edited>`, with `thumb_width` and `thumb_height` from the event.
         var thumb: String
         var thumbHeight: Int
         /// The thumbnail's size, as XEP-0264 defines those attributes.
@@ -1341,15 +1341,35 @@ enum TackyTypes {
         var raw: JSONValue = .null
     }
 
+    /// Since 1.3.0-rc8. One participant of a megolm call, on GroupcallKeys.megolm: the device its occupancy item names (its full JID, mapped to its user's published Megolm device, docs/protocol/megolm-0.md §1.2) and that device's trust. Our frame key goes only to a device in state `ok` that is not blocked, and theirs is taken only from it.
+    struct GroupcallKeyDevice: Equatable, Sendable {
+        /// Its Matrix device id, "" unless `state` is ok.
+        var deviceId: String
+        /// The full JID the occupancy names for it, "" for none.
+        var jid: String
+        /// The participant (their occupant id in the call).
+        var occupantId: String
+        /// `ok` (a published device of its user), `asking` (its user's devices being read), `none` (no JID named, or that JID is no published device of its user: no key goes to it, none is taken from it).
+        var state: String
+        /// `verified`, `unverified` or `blocked` (megolm-0 §8), "" unless `state` is ok.
+        var trust: String
+        /// Its Matrix user id, "" unless `state` is ok.
+        var userId: String
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
     /// Since 1.3.0-rc7. An encrypted MUX voice call's frame keys, on its <State> (`keys`).
     struct GroupcallKeys: Equatable, Sendable {
-        /// Since 1.3.0-rc7, with `omemo`: every other participant's call key is signed by an OMEMO device of theirs this account trusts (`verify` ok, `trust` trusted): the call is authenticated without comparing the code. False while anyone's is not (a guest's, a device without the binding, an untrusted or unknown one): compare the code with them.
+        /// Since 1.3.0-rc7, with `omemo`: every other participant's call key is signed by an OMEMO device of theirs this account trusts (`verify` ok, `trust` trusted): the call is authenticated without comparing the code. Since 1.3.0-rc8, with `megolm`: every other participant's device is verified (Olm authenticates each frame key to its device; there is no code). False while anyone's is not (a guest's, a device without the binding, an untrusted or unknown one): compare the code with them.
         var authenticated: Bool?
         /// Our current key index (0..255), -1 before the first.
         var index: Int
+        /// Since 1.3.0-rc8, a megolm call (a MUX Megolm channel's, docs/protocol/megolm-0.md §9): each other participant's device as the occupancy names it, with its trust. Absent in the other modes.
+        var megolm: [TackyTypes.GroupcallKeyDevice]?
         /// The occupant ids of the participants whose key has not come.
         var missing: [String]
-        /// `pairwise`, as the call's `e2ee` (`mls` in 1.3 betas only).
+        /// `pairwise` or `megolm`, as the call's `e2ee` (`mls` in 1.3 betas only).
         var mode: String
         /// Since 1.3.0-rc7, pairwise in a MUX channel whose members see each other's JIDs (not a room's lobby, not a guest's own call): each other participant's call key as their OMEMO identity vouches for it (libtacky's docs/protocol/mux-voice-omemo-0.md). Absent elsewhere: the code (`sas`) alone vouches there.
         var omemo: [TackyTypes.GroupcallKeyBinding]?
@@ -1419,7 +1439,7 @@ enum TackyTypes {
         var count: Int
         /// Since 1.3.0, a MatrixRTC call in a room that we started: the members who declined our ring (MSC4310), their JIDs at the gateway; the call goes on. Absent for a Muji call.
         var declined: [String]?
-        /// Since 1.3.0-beta6, a MUX voice channel's call: its media's end-to-end encryption, `none` (show that the SFU operator hears everything) or `pairwise` (frame keys sealed to each participant, since 1.3.0-rc7); `keys` says how far they came.
+        /// Since 1.3.0-beta6, a MUX voice channel's call: its media's end-to-end encryption, `none` (show that the SFU operator hears everything), `pairwise` (frame keys sealed to each participant, since 1.3.0-rc7) or `megolm` (a MatrixRTC session, frame keys over Olm); `keys` says how far they came.
         var e2ee: String?
         /// Since 1.3.0, a MatrixRTC call's: the server the call runs on, once chosen.
         var focus: TackyTypes.GroupcallFocus?
@@ -1427,7 +1447,7 @@ enum TackyTypes {
         var hosted: Bool
         /// The call's room: the id every groupcall method and event uses.
         var jid: String
-        /// Since 1.3.0-rc7, a MUX voice channel's encrypted call (`e2ee` pairwise) once we are in it: whose frame keys came and, pairwise, the call's code. Absent otherwise.
+        /// Since 1.3.0-rc7, a MUX voice channel's encrypted call (`e2ee` pairwise or megolm) once we are in it: whose frame keys came and, pairwise, the call's code. Absent otherwise.
         var keys: TackyTypes.GroupcallKeys?
         /// Since 1.3.0-rc7. `matrixrtc` for a Matrix chat's call (MatrixRTC), `muxvoice` for a MUX voice channel's (muxvoice); absent for a Muji call.
         var kind: String?
@@ -1443,10 +1463,12 @@ enum TackyTypes {
         var preview: TackyTypes.GroupcallPreview
         /// With `ended`, why, as <Left> says it; `""` for our own leave.
         var reason: String
-        /// Since 1.3.0, a MatrixRTC call's: we share our screen (set_screen_share).
+        /// Since 1.3.0, a MatrixRTC call's: we share our screen (set_screen_share). Since 1.3.0-rc9 a Muji call's too, while we are in it: every leg's video sends or is marked the screen, a leg that comes up later included.
         var screen: Bool?
         /// When we announced ourselves, 0 before.
         var since: Int64
+        /// Since 1.3.0-rc9, a Muji call's: something of it went unencrypted because the user allowed it (start, invite or join with allow_clear): an invite or answer sent in the clear where it could not be sealed, or a leg whose participant sent its DTLS fingerprint without OMEMO (that participant's encryption `clear`). Show it for the whole call; a <Warning> code `unencrypted` says each time. False otherwise, and never set without the user's allow_clear.
+        var unencrypted: Bool?
         /// We joined with video.
         var video: Bool
         /// Since 1.3.0-beta6, a MUX voice channel's call: our own voice state, the occupancy item's with our own self_mute, self_deaf and hand as we set them (set_mute, muxvoice set_deafen, set_hand).
@@ -1465,7 +1487,7 @@ enum TackyTypes {
         var device: Int?
         /// Since 1.3.0, a MatrixRTC call's: a frame key of theirs came over Olm, so their media can be decrypted.
         var encrypted: Bool?
-        /// Since 1.0.7. The leg's verdict, as its calls <Encryption> and <Security> say it: `omemo` once their DTLS fingerprint came sealed with OMEMO and was opened (both of us announced a device in the call's presence), `failed` when the leg failed closed on its seal (a sealed fingerprint that would not open, or one sealed or plain against what was announced; with `leg` failed, and not dialled again; since 1.2.0 not for a seal only our own broken OMEMO session could not read, which heals: that leg is dialled again), else `none`. Absent until the leg's <Security> (or <Encryption>) came, and with no leg.
+        /// Since 1.0.7. The leg's verdict, as its calls <Encryption> and <Security> say it: `omemo` once their DTLS fingerprint came sealed with OMEMO and was opened (both of us announced a device in the call's presence), since 1.3.0-rc9 `clear` when the fingerprint came unsealed (they announced an OMEMO device but sent it in the clear, or one of us announced none) and the user allowed it (allow_clear; the leg is unencrypted, show it; without it the leg fails closed, a Muji leg is never plaintext on its own), `failed` when the leg failed closed on its seal (a sealed fingerprint that would not open, or one sealed or plain against what was announced; with `leg` failed, and not dialled again; since 1.2.0 not for a seal only our own broken OMEMO session could not read, which heals: that leg is dialled again), else `none`. Absent until the leg's <Security> (or <Encryption>) came, and with no leg.
         var encryption: String?
         /// Since 1.0.7. With `omemo`, that device's identity fingerprint, for the badge (calls <Security> fingerprint); `""` with `none`.
         var fingerprint: String?
@@ -1575,19 +1597,44 @@ enum TackyTypes {
         var raw: JSONValue = .null
     }
 
-    /// Since 1.3.0. Another device of the account that can hand its history over (`historytransfer devices`).
-    struct HistoryTransferDevice: Equatable, Sendable {
-        /// Its OMEMO device id, as it answered; 0 when it did not answer.
+    /// Since 1.3.0. Another device of the account that the user verified, as `history devices` lists it.
+    struct HistoryDevice: Equatable, Sendable {
+        /// Whether it may fetch from this device: yes, no, or ask (nobody decided).
+        var allowed: String
+        /// It asked in this session and waits for `allow` or `deny`.
+        var asked: Bool
+        /// Its OMEMO device id.
         var device: Int
-        /// Its client identity's type from its caps (pc, phone, web, ...), "" when not known.
-        var form: String
-        /// Its full JID.
+        /// Its identity key's fingerprint.
+        var fingerprint: String
+        /// Its full JID when it is online and said which device it is, else "".
         var jid: String
-        /// The name that device gave itself (its OMEMO 2 label, as `omemo device_label`), "" when it has none or did not answer.
+        /// Messages kept from the pull of its history.
+        var kept: Int
+        /// The name that device gave itself, "" for none.
         var label: String
-        /// Its client's name from its caps, "" when not known.
-        var name: String
-        var resource: String
+        /// The pull of its whole history here: none (not begun), list (its chats are being listed), chats (being walked) or done.
+        var pull: String
+        /// This device asked it and it has not been allowed to answer yet.
+        var waiting: Bool
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// Since 1.3.0. Where the asking of the account's other devices stands (`history status`).
+    struct HistoryStatus: Equatable, Sendable {
+        /// off (the setting `history_sync` is "0"), ask (each device needs `allow`) or auto.
+        var mode: String
+        /// The account's other devices online that speak this, verified or not.
+        var online: Int
+        /// A pull of a device's whole history is not finished.
+        var pulling: Bool
+        /// Messages this device holds and cannot read, that another device may have (at most 1000 counted).
+        var unreadable: Int
+        /// The account's other devices the user verified. 0: nothing is asked of anyone; offer the user to verify a device.
+        var verified: Int
+        /// Devices asked that wait for their user's yes.
+        var waiting: [Int]
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
     }
@@ -1842,6 +1889,8 @@ enum TackyTypes {
     struct MatrixChatEntry: Equatable, Sendable {
         /// Whether the room has m.room.encryption.
         var encrypted: Bool
+        /// Since 1.3.0 (megolm/0). True for a chat through a Matrix gateway, false for a Megolm chat between XMPP accounts.
+        var gateway: Bool?
         /// The members' devices in one word.
         var trust: TackyTypes.MatrixChatTrust
         /// The object as it came, with the fields the schema does not name.
@@ -1854,10 +1903,14 @@ enum TackyTypes {
         var algorithm: String
         /// Devices waiting for the user: a changed key, a new device of a verified user.
         var attention: Int
+        /// Since 1.3.0 (megolm/0). For a chat between XMPP accounts that is not Megolm yet: `set_encrypted` would turn it on now.
+        var canEncrypt: Bool?
         /// A DM.
         var direct: Bool
         /// Whether the room has m.room.encryption.
         var encrypted: Bool
+        /// Since 1.3.0 (megolm/0). The chat is one through a Matrix gateway.
+        var gateway: Bool?
         /// The chat.
         var jid: String
         /// The members and their devices.
@@ -1866,6 +1919,8 @@ enum TackyTypes {
         var ownDevice: String
         /// This device is cross-signed by the account's self-signing key.
         var ownVerified: Bool
+        /// Since 1.3.0 (megolm/0). Why `can_encrypt` is false, "" when it is true: `no_devices` (a member has no Megolm device), `anonymous_room`, `open_room`, `unknown_room` (the room has not said what it is), `no_members` (its member lists are not here yet), `no_user` (a JID with no user id).
+        var reason: String?
         /// The Matrix room id, "" before the room exists (a DM not yet created).
         var roomId: String
         /// The object as it came, with the fields the schema does not name.
@@ -1903,6 +1958,8 @@ enum TackyTypes {
 
     /// One Matrix device (`matrix devices`).
     struct MatrixDevice: Equatable, Sendable {
+        /// Since 1.3.0 (megolm/0). The device's item binds it to the OMEMO device `omemo_device` and both signatures verify: the two are one device, with one trust decision.
+        var bound: Bool?
         /// Its Curve25519 key, unpadded base64.
         var curve25519: String
         /// The Matrix device id.
@@ -1911,12 +1968,16 @@ enum TackyTypes {
         var ed25519: String
         /// When this device first saw it.
         var firstSeen: Int64
+        /// Since 1.3.0 (megolm/0). The device is no longer in its user's node.
+        var gone: Bool?
         /// When a message last came from or went to it, 0 for never.
         var lastUsed: Int64
         /// The owner.
         var mxid: String
         /// Its display name, "" for none.
         var name: String
+        /// Since 1.3.0 (megolm/0). The OMEMO device id its item names, 0 for none.
+        var omemoDevice: Int?
         /// Its keys carry its owner's self-signing signature (cross-signed).
         var signedBySsk: Bool
         /// How it is trusted.
@@ -1929,6 +1990,8 @@ enum TackyTypes {
     struct MatrixMember: Equatable, Sendable {
         /// Their devices.
         var devices: [TackyTypes.MatrixDevice]
+        /// Since 1.3.0 (megolm/0). The bare JID the member is reached at, "" when this device never met it.
+        var jid: String?
         /// The member's Matrix id.
         var mxid: String
         /// Their display name, "" for none.
@@ -1941,6 +2004,8 @@ enum TackyTypes {
 
     /// This device's Matrix identity (`matrix own_keys`).
     struct MatrixOwnKeys: Equatable, Sendable {
+        /// Since 1.3.0. `ready` (as cross_signing_ready), `waiting` (not yet, or the seeds are awaited from another device of the account), `unavailable` (the account has cross-signing keys and no device of it gave this one the seeds in time: they may still come; `matrix reset_cross_signing` makes new ones, only on the user's word).
+        var crossSigning: String
         /// The account's cross-signing keys are here and this device is signed.
         var crossSigningReady: Bool
         /// Its Curve25519 key.
@@ -2276,7 +2341,7 @@ enum TackyTypes {
         var threadRootTs: Int64?
         /// Microseconds: when it was said, and the chat's order. Not the row's identity (`id` is): the stamp may move while the row lives (a confirmed send of ours takes the server's, the store bumps a row a microsecond off a stamp taken). Until 1.2.0-rc4 also the row's key, and until 1.3.0 what the methods' deprecated `-timestamp` named a row by, removed then (use `-id`).
         var timestamp: Int64
-        /// Since 1.3.0. On a row another device of the account handed over (historytransfer, docs/protocol/history-transfer-0.md), that device's OMEMO device id. This device did not decrypt it: its `sender_fp` is empty and it never says `untrusted_sender`, so show it as handed over, not with the per-message trust mark of a row read here. Absent on every other row (and on a row a backup restored).
+        /// Since 1.3.0. On a row another device of the account handed over (history, docs/protocol/history-0.md), that device's OMEMO device id. This device did not decrypt it: its `sender_fp` is empty and it never says `untrusted_sender`, so show it as handed over, not with the per-message trust mark of a row read here. Absent on every other row (and on a row a backup restored).
         var transferredFrom: Int?
         /// Since 1.1.3, on a row of an MTProto secret chat: the message's self-destruct timer in seconds, absent when it has none; `expires_at` says when it ends once it runs. Since 1.1.9 also on a row sent or received under a XEP-0466 timer (module `ephemeral`): the timer in seconds it came or went with.
         var ttl: Int?
@@ -3009,6 +3074,10 @@ enum TackyTypes {
         var position: Int?
         /// Since 1.3.0-rc1. The feature vars a client needs to use the channel (mux-0 7.1); empty for a plain channel any XEP-0045 client may join.
         var requires: [String]?
+        /// Since 1.3.0-rc8, a channel in Megolm mode (its requirements name https://ns.another.im/megolm/0, docs/protocol/megolm-0.md 5.2): its room key's rotation period in milliseconds (the item's <megolm/>, 604800000 when it says none). Absent for other channels.
+        var rotationPeriodMs: Int?
+        /// Since 1.3.0-rc8, a channel in Megolm mode: its room key's rotation period in messages (100 when the item says none). Absent for other channels.
+        var rotationPeriodMsgs: Int?
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
     }
@@ -3365,7 +3434,9 @@ enum TackyTypes {
 
     /// Since 1.3.0-rc1 (in 1.3.0-beta6 under the module's old name). A MUX voice channel's disco#info form https://ns.another.im/mux/voice/0#info. Other fields may arrive, as strings.
     struct MuxVoiceInfo: Equatable, Sendable {
-        /// The media's end-to-end encryption: `none` (the SFU operator hears everything; show it), `pairwise` (frame keys sealed to each participant, since 1.3.0-rc7); another is refused at a join with code no-e2ee.
+        /// Since 1.3.0-rc9. The channel has a chat (voice#chat, mux-voice-0 §12): its own JID is a room too, joined with muc join whether or not one is in the call, an OMEMO channel as the room's text channels; 0 for a service that says nothing of it.
+        var chat: Bool
+        /// The media's end-to-end encryption: `none` (the SFU operator hears everything; show it), `pairwise` (frame keys sealed to each participant, since 1.3.0-rc7), `megolm` (a MatrixRTC session, frame keys over Olm); another is refused at a join with code no-e2ee.
         var e2ee: String
         /// How many it takes, 0 when not said.
         var max: Int
@@ -3624,6 +3695,8 @@ enum TackyTypes {
         var label: String?
         /// When the device was last heard from: the time of its latest message that decrypted on this device (the server's or the archive's stamp when there is one we can vouch for, else when it arrived), to within an hour; 0 when none has. What a host shows as "last used". Our own other devices that go 30 days with none, and were seen no later than that, are taken off our device lists.
         var lastActive: Int64?
+        /// Since 1.3.0 (megolm/0). The Megolm device id bound to this OMEMO device (its item's binding verifies both ways), "" for none: the two are one device with one trust decision.
+        var megolmDevice: String?
         /// The fingerprint of the key the device now claims when its identity key changed: a `compromised` device, or a `trusted` or `untrusted` one, which keeps its trust while the change waits for the user (what accept_identity would accept); empty otherwise.
         var newFingerprint: String?
         /// Since 1.0.0-rc7: `untrusted` when the user refused the device before its key was in (trust), kept for it and made its trust when its key first arrives, by a bundle or a message; `trust` still reads `undecided` meanwhile. Empty otherwise.
@@ -5413,6 +5486,7 @@ enum TackyTypes {
         /// The account the event is about.
         var acc: String
         var device: Int?
+        /// `omemo` once the peer's DTLS fingerprint came sealed and opened; since 1.3.0-rc9 `clear` for a group call's leg whose peer announced an OMEMO device but sent its fingerprint unsealed, taken only because the user allowed it (groupcall allow_clear).
         var encryption: String?
         var fingerprint: String?
         var sid: String?
@@ -6153,7 +6227,7 @@ enum TackyTypes {
         var raw: JSONValue = .null
     }
 
-    /// `file Transfer`: The host backend: move these bytes. Under -transfer memory (the browser worker, since 1.0.1) only exchanges answered in memory come: path is empty and the host answers the response's text as transfer_done's body.
+    /// `file Transfer`: The host backend: move these bytes. Under -transfer memory (the browser worker, since 1.0.1) only exchanges answered in memory come: path is empty and the host answers the response's text as transfer_done's body. Since 1.3.0 a backend made with -transfer-sealed 1 under -transfer memory also hands over a sealed file: the ciphertext of a Megolm or Matrix file (megolm/0, a gateway's encrypted mxc) that Tacky encrypted or will decrypt itself, never its key. path then names the file in Tacky's own file system: a PUT sends its bytes, a GET writes the response's body there (nothing in body), with progress as transfer_progress and the URL that answered as transfer_done's url (a PUT that answered from another origin fails). Every other transfer of a file still fails at once there.
     struct FileTransferEvent: Equatable, Sendable {
         static let event = TackyEventName(module: "file", name: "Transfer")
 
@@ -6169,7 +6243,7 @@ enum TackyTypes {
         var maxBytes: Int?
         /// GET, PUT or POST (since 1.0.1).
         var method: String?
-        /// The file a GET writes to or a PUT or POST sends; '' when the answer is kept in memory (since 1.0.1).
+        /// The file a GET writes to or a PUT or POST sends, in the file system of the process Tacky runs in (under -transfer memory: a sealed file, since 1.3.0); '' when the answer is kept in memory (since 1.0.1).
         var path: String?
         var timeoutMs: Int?
         /// The request's Content-Type, '' for none (since 1.0.1).
@@ -6357,7 +6431,7 @@ enum TackyTypes {
         var jid: String
         /// Since 1.3.0. `matrixrtc` for a Matrix chat's call (MatrixRTC), `muxvoice` for a MUX voice channel's (muxvoice); absent for a Muji call.
         var kind: String?
-        /// `left`, `left the room`, `disconnected`, or why the join failed: `not connected`, `you are not on this call's guest list`, `the call has ended`, `you are not allowed into this call`, `the room never showed our call presence`, `media backend failed: ...`, ...; since 1.3.0 `declined` when the peer of a MatrixRTC call we started in a Matrix DM declined our ring (MSC4310; the chat's call row reads declined).
+        /// `left`, `left the room`, `disconnected`, or why the join failed: `not connected`, `you are not on this call's guest list`, `the call has ended`, `you are not allowed into this call`, `the room never showed our call presence`, `media backend failed: ...`, since 1.3.0-rc9 `the call is full` (a Muji call of eight already, see <Warning> `call-large`), ...; since 1.3.0 `declined` when the peer of a MatrixRTC call we started in a Matrix DM declined our ring (MSC4310; the chat's call row reads declined).
         var reason: String
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
@@ -6407,7 +6481,7 @@ enum TackyTypes {
         var raw: JSONValue = .null
     }
 
-    /// `groupcall ScreenShare`: Someone in a MatrixRTC call started or stopped sharing a screen (since 1.3.0): ours after set_screen_share, a participant's as the call's server says their screen-share track came, went or was muted. Their screen's stream is GroupcallStateParticipant.screen once it plays. In a MUX voice channel's call (since 1.3.0-beta6) it fires as well, watched or not, and the screen plays only once watched (watch_stream, <StreamWatch>).
+    /// `groupcall ScreenShare`: Someone in a MatrixRTC call started or stopped sharing a screen (since 1.3.0): ours after set_screen_share, a participant's as the call's server says their screen-share track came, went or was muted. Their screen's stream is GroupcallStateParticipant.screen once it plays. In a MUX voice channel's call (since 1.3.0-beta6) it fires as well, watched or not, and the screen plays only once watched (watch_stream, <StreamWatch>). In a Muji call (since 1.3.0-rc9) it fires for our own set_screen_share (and for our screen ending by itself), `sid` empty, and for a participant's leg whose video they mark a screen (XEP-0507), `nick` their nick in the call's room, `peer` their bare JID, `sid` the leg; their screen is then that leg's `stream`.
     struct GroupcallScreenShareEvent: Equatable, Sendable {
         static let event = TackyEventName(module: "groupcall", name: "ScreenShare")
 
@@ -6431,7 +6505,7 @@ enum TackyTypes {
         var raw: JSONValue = .null
     }
 
-    /// `groupcall StartFailed`: `start` could not make a room for the call; nothing was joined.
+    /// `groupcall StartFailed`: `start` could not make a room for the call; nothing was joined. Since 1.3.0-rc9 also a Muji `join` whose room refused the MUC join (its error, such as a MUX voice channel's feature-not-implemented), beside its <Left>: `chat` is the call's chat, else the room.
     struct GroupcallStartFailedEvent: Equatable, Sendable {
         static let event = TackyEventName(module: "groupcall", name: "StartFailed")
 
@@ -6479,7 +6553,7 @@ enum TackyTypes {
         var count: Int
         /// Since 1.3.0, a MatrixRTC call in a room that we started: the members who declined our ring (MSC4310), their JIDs at the gateway; the call goes on. Absent for a Muji call.
         var declined: [String]?
-        /// Since 1.3.0-beta6, a MUX voice channel's call: its media's end-to-end encryption, `none` (show that the SFU operator hears everything) or `pairwise` (frame keys sealed to each participant, since 1.3.0-rc7); `keys` says how far they came.
+        /// Since 1.3.0-beta6, a MUX voice channel's call: its media's end-to-end encryption, `none` (show that the SFU operator hears everything), `pairwise` (frame keys sealed to each participant, since 1.3.0-rc7) or `megolm` (a MatrixRTC session, frame keys over Olm); `keys` says how far they came.
         var e2ee: String?
         /// Since 1.3.0, a MatrixRTC call's: the server the call runs on, once chosen.
         var focus: TackyTypes.GroupcallFocus?
@@ -6487,7 +6561,7 @@ enum TackyTypes {
         var hosted: Bool
         /// The call's room: the id every groupcall method and event uses.
         var jid: String
-        /// Since 1.3.0-rc7, a MUX voice channel's encrypted call (`e2ee` pairwise) once we are in it: whose frame keys came and, pairwise, the call's code. Absent otherwise.
+        /// Since 1.3.0-rc7, a MUX voice channel's encrypted call (`e2ee` pairwise or megolm) once we are in it: whose frame keys came and, pairwise, the call's code. Absent otherwise.
         var keys: TackyTypes.GroupcallKeys?
         /// Since 1.3.0. `matrixrtc` for a Matrix chat's call (MatrixRTC), `muxvoice` for a MUX voice channel's (muxvoice); absent for a Muji call.
         var kind: String?
@@ -6503,10 +6577,12 @@ enum TackyTypes {
         var preview: TackyTypes.GroupcallPreview
         /// With `ended`, why, as <Left> says it; `""` for our own leave.
         var reason: String
-        /// Since 1.3.0, a MatrixRTC call's: we share our screen (set_screen_share).
+        /// Since 1.3.0, a MatrixRTC call's: we share our screen (set_screen_share). Since 1.3.0-rc9 a Muji call's too, while we are in it: every leg's video sends or is marked the screen, a leg that comes up later included.
         var screen: Bool?
         /// When we announced ourselves, 0 before.
         var since: Int64
+        /// Since 1.3.0-rc9, a Muji call's: something of it went unencrypted because the user allowed it (allow_clear), as GroupcallState.unencrypted says.
+        var unencrypted: Bool?
         /// We joined with video.
         var video: Bool
         /// Since 1.3.0-beta6, a MUX voice channel's call: our own voice state, the occupancy item's with our own self_mute, self_deaf and hand as we set them (set_mute, muxvoice set_deafen, set_hand).
@@ -6563,12 +6639,14 @@ enum TackyTypes {
 
         /// The account the event is about.
         var acc: String
-        /// Since 1.3.0, a MatrixRTC call's warning in one word: `no-focus` (nobody is in the call and the gateway names no server to hold one), `no-e2ee` (this device's media cannot encrypt the call's frames), `focus-untrusted` (the call's server is not one this device dials: not https or wss, credentials in its URL, or a private address while matrix_rtc_private_focus is not 1), `call-crossed` (a legacy Matrix call and a MatrixRTC call met in one DM: the second was turned away, or our unanswered legacy call gave way to the peer's MatrixRTC call, which is joined). Since 1.3.0-beta6, a MUX voice channel's (kind muxvoice): `not-member`, `banned`, `channel-full`, `sfu-down` (the service has no media server or it did not answer), `resource-constraint` (too many joins), `no-e2ee` (the channel encrypts in a way this device cannot yet), `focus-untrusted` (the SFU named is no address this device dials), else the stanza error's condition. Since 1.3.0-rc7: `e2ee-downgrade` (kind muxvoice; the channel now says a weaker voice#e2ee than the strongest it was seen with, kept per channel in the account's store: pairwise > none (a 1.3 beta's `mls` pin reads as pairwise); nothing was sent to it, `pinned` names the mode it had; join it anyway only on the user's explicit choice, with join's `allow_downgrade`), `e2ee-track` (kind matrixrtc or muxvoice; a track added in a call under way, the camera, a shared screen or its sound, could not be encrypted: that track alone was never sent, `track` names it, and the call goes on encrypted).
+        /// Since 1.3.0-rc9, a Muji call's `unencrypted`: something of the call went unencrypted because the user allowed it (allow_clear on start, invite, join or decline), `reason` says what (an invite or answer sent in the clear, a leg whose participant sent its fingerprint without OMEMO); the state's `unencrypted` stays set. Since 1.3.0-rc9, a Muji call's `unsealed`: the leg with `nick` failed closed because it could not be encrypted (their client announced an OMEMO device but sent its DTLS fingerprint unsealed, as Dino 0.5 before any OMEMO session with us, or one of us announced no OMEMO device, as Movim); ask the user, and `join` with `jid` (the call we are in) and `allow_clear` dials it again unencrypted -- of use in a call of three or more, since the other side of a two-person call may have left. Since 1.3.0-rc9, a Muji call's `call-large`: the mesh has grown to six people (four in a call we joined with video), each of whom sends a stream to every other, so sound and video may suffer; said once per join, the call going on (at eight it is full: a join gives up with <Left> `the call is full`, a newcomer's leg is refused). Since 1.3.0, a MatrixRTC call's warning in one word: `no-focus` (nobody is in the call and the gateway names no server to hold one), `no-e2ee` (this device's media cannot encrypt the call's frames), `focus-untrusted` (the call's server is not one this device dials: not https or wss, credentials in its URL, or a private address while matrix_rtc_private_focus is not 1), `call-crossed` (a legacy Matrix call and a MatrixRTC call met in one DM: the second was turned away, or our unanswered legacy call gave way to the peer's MatrixRTC call, which is joined). Since 1.3.0-beta6, a MUX voice channel's (kind muxvoice): `not-member`, `banned`, `channel-full`, `sfu-down` (the service has no media server or it did not answer), `resource-constraint` (too many joins), `no-e2ee` (the channel encrypts in a way this device cannot yet), `focus-untrusted` (the SFU named is no address this device dials), else the stanza error's condition. Since 1.3.0-rc7: `e2ee-downgrade` (kind muxvoice; the channel now says a weaker voice#e2ee than the strongest it was seen with, kept per channel in the account's store: pairwise > none (a 1.3 beta's `mls` pin reads as pairwise); nothing was sent to it, `pinned` names the mode it had; join it anyway only on the user's explicit choice, with join's `allow_downgrade`), `e2ee-track` (kind matrixrtc or muxvoice; a track added in a call under way, the camera, a shared screen or its sound, could not be encrypted: that track alone was never sent, `track` names it, and the call goes on encrypted).
         var code: String?
         /// The call's room.
         var jid: String
         /// Since 1.3.0. `matrixrtc` for a Matrix chat's call (MatrixRTC), `muxvoice` for a MUX voice channel's (muxvoice); absent for a Muji call.
         var kind: String?
+        /// Since 1.3.0-rc9, with code `unsealed`: the participant whose leg it is.
+        var nick: String?
         /// Since 1.3.0-rc7, with code `e2ee-downgrade`: the channel's pinned frame encryption, `pairwise`.
         var pinned: String?
         /// In words for the user: a participant whose JID the room hides (no session can be made with them), a camera that did not open, since 1.2.1 an answer to the call's chat withheld because nothing there can read it encrypted (`the contact's client cannot receive an encrypted call invite, ...`), ...
@@ -6579,9 +6657,57 @@ enum TackyTypes {
         var raw: JSONValue = .null
     }
 
-    /// `historyrelay Relayed`: Another device of the account handed over messages this one could not read; they are stored in place of the runs that counted them, and each chat has been told as a history transfer tells it (chats and chatlist events, and message <CatchupDone> with the count kept there, on which a host reads an open chat again). One per answer that brought any.
-    struct HistoryrelayRelayedEvent: Equatable, Sendable {
-        static let event = TackyEventName(module: "historyrelay", name: "Relayed")
+    /// `history Asked`: On the device that is asked: a verified device of the account asks for history and nobody decided about it yet. Ask the user and call `allow` or `deny`; until then it is told to wait. Once per device in a session (`devices` says `asked` for one that waits).
+    struct HistoryAskedEvent: Equatable, Sendable {
+        static let event = TackyEventName(module: "history", name: "Asked")
+
+        /// The account the event is about.
+        var acc: String
+        /// Its OMEMO device id.
+        var device: Int?
+        /// Its identity key's fingerprint.
+        var fingerprint: String?
+        /// The name that device gave itself, "" for none.
+        var label: String?
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// `history Progress`: A pull of one device's whole history moved on: after the chats were listed, and after each chat that is in.
+    struct HistoryProgressEvent: Equatable, Sendable {
+        static let event = TackyEventName(module: "history", name: "Progress")
+
+        /// The account the event is about.
+        var acc: String
+        /// The device pulled from.
+        var device: Int?
+        /// Chats that are in.
+        var done: Int?
+        /// Messages kept so far.
+        var kept: Int?
+        /// Chats to walk.
+        var total: Int?
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// `history Pulled`: A pull of one device's whole history ended.
+    struct HistoryPulledEvent: Equatable, Sendable {
+        static let event = TackyEventName(module: "history", name: "Pulled")
+
+        /// The account the event is about.
+        var acc: String
+        /// The device pulled from.
+        var device: Int?
+        /// Messages kept.
+        var kept: Int?
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// `history Received`: Another device of the account handed over messages; they are stored, in place of the runs of unreadable messages that counted them, and each chat has been told as a catch-up tells it (chats and chatlist events, and message <CatchupDone> with the count kept there, on which a host reads an open chat again). One per page that brought any. A kept message never alerts.
+    struct HistoryReceivedEvent: Equatable, Sendable {
+        static let event = TackyEventName(module: "history", name: "Received")
 
         /// The account the event is about.
         var acc: String
@@ -6589,163 +6715,22 @@ enum TackyTypes {
         var chats: [String]?
         /// The messages kept.
         var count: Int?
-        /// Since 1.3.0. The OMEMO device id of our device that handed them over (each kept row's `transferred_from`). Since 1.3.0-rc1 a channel member's device too (`jid` says whose).
+        /// The OMEMO device id of our device that handed them over (each kept row's `transferred_from`).
         var device: Int?
-        /// Since 1.3.0-rc1. The bare JID of the device that handed them over: ours, or a channel member's.
+        /// The account's bare JID.
         var jid: String?
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
     }
 
-    /// `historytransfer Accepted`: On the device that asked: the other device took the request and is asking its user (the key exchange is done: the other device has <Requested>). Show the code, ask the user whether the other screen shows the same, then `confirm` or `cancel`.
-    struct HistorytransferAcceptedEvent: Equatable, Sendable {
-        static let event = TackyEventName(module: "historytransfer", name: "Accepted")
+    /// `history Waiting`: On the device that asks: a verified device of the account has not been allowed to answer yet; its user is being asked there. Once per device in a session; <Received> or <Progress> follows the yes.
+    struct HistoryWaitingEvent: Equatable, Sendable {
+        static let event = TackyEventName(module: "history", name: "Waiting")
 
         /// The account the event is about.
         var acc: String
-        /// The other device's OMEMO device id.
+        /// The device that waits for its user's yes.
         var device: Int?
-        /// The fingerprint of the identity key OMEMO pinned for it (lowercase hex, as OmemoTrust's).
-        var fingerprint: String?
-        /// The transfer's id.
-        var id: String?
-        /// The other device's full JID.
-        var jid: String?
-        /// The name that device gave itself (its OMEMO 2 label, as `omemo device_label`), "" when it has none.
-        var label: String?
-        /// This device's own identity key's fingerprint, for a host that shows both keys beside the code: the other screen's `fingerprint` is this one when nothing is in between.
-        var ownFingerprint: String?
-        /// The code to compare: seven indices into the SAS emoji (the call SAS's table, calls <Security> `sas`), drawn from this transfer's own key exchange (docs/protocol/history-transfer-0.md 3.2: fresh keys, the receiver committed to its key first, both device ids and both identity fingerprints in the derivation). The other device shows the same seven only when nothing sits between the two and each holds the other's real identity key; every transfer shows a new code.
-        var sas: [Int]?
-        /// The seven as emoji, in order.
-        var sasEmoji: [String]?
-        /// The emoji's English names, in the same order.
-        var sasNames: [String]?
-        /// Whether the user verified that device before (OmemoTrust's `verified`); the code is the same either way.
-        var verified: Bool?
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
-    /// `historytransfer Done`: The transfer ended well. On the device that asked, after the last message is stored: reload the chat list and the open chat. On the device that was asked, once the other device said it kept the rows (its <done/>), not when the ticket merely arrived.
-    struct HistorytransferDoneEvent: Equatable, Sendable {
-        static let event = TackyEventName(module: "historytransfer", name: "Done")
-
-        /// The account the event is about.
-        var acc: String
-        /// Receiver: the chats that gained messages. Sender: empty.
-        var chats: [String]?
-        /// Receiver: the messages kept. Sender: the messages handed over.
-        var count: Int?
-        /// The transfer's id.
-        var id: String?
-        /// `receiver` (this device asked) or `sender` (this device was asked).
-        var role: String?
-        /// Receiver: the messages it had already, or would not keep (deleted here, not encrypted). Sender: 0.
-        var skipped: Int?
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
-    /// `historytransfer Download`: Only where the backend moves no files (the browser worker, `-transfer memory` or `none`): fetch this part with the host's own HTTP and answer `part_fetched` with its bytes, or `part_failed`.
-    struct HistorytransferDownloadEvent: Equatable, Sendable {
-        static let event = TackyEventName(module: "historytransfer", name: "Download")
-
-        /// The account the event is about.
-        var acc: String
-        /// The transfer's id.
-        var id: String?
-        /// The part's index.
-        var index: Int?
-        /// The most the part may be.
-        var maxBytes: Int?
-        /// Where it is, an https URL.
-        var url: String?
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
-    /// `historytransfer Failed`: The transfer ended without one.
-    struct HistorytransferFailedEvent: Equatable, Sendable {
-        static let event = TackyEventName(module: "historytransfer", name: "Failed")
-
-        /// The account the event is about.
-        var acc: String
-        /// The transfer's id.
-        var id: String?
-        /// One word: `cancelled` (here or there), `expired` (nobody confirmed in five minutes, or the transfer took over an hour), `busy` (the other device is answering another request, was asked too soon after one that ended unconfirmed: 30 s after any, and from the same device a gap that doubles each time, up to an hour, or answered 5 requests in the last 10 minutes), `unsupported` (it has no OMEMO identity or does not speak this), `offline`, `refused`, `unknown_device` (no key pinned for the other device yet; its bundle is asked for, try again), `key_changed`, `bad_commit` (sender: the key the asking device revealed is not the one it committed to; the asking device hears `refused`), `no_seal_key` (the asking device has published no seal key yet), `export`, `upload`, `download`, `bad_ticket`, `bad_part`, `import`.
-        var reason: String?
-        /// `receiver` or `sender`, as in <Done>.
-        var role: String?
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
-    /// `historytransfer Progress`: How far a confirmed transfer is.
-    struct HistorytransferProgressEvent: Equatable, Sendable {
-        static let event = TackyEventName(module: "historytransfer", name: "Progress")
-
-        /// The account the event is about.
-        var acc: String
-        var done: Int?
-        /// The transfer's id.
-        var id: String?
-        /// Sender: `export` (messages written), `upload` (parts uploaded), `wait` (since 1.3.0: the ticket is with the other device, which has yet to confirm, fetch and keep; <Done> follows only when it says it did). Receiver: `download` (parts fetched), `import` (messages stored).
-        var phase: String?
-        /// `receiver` or `sender`.
-        var role: String?
-        /// 0 while not known.
-        var total: Int?
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
-    /// `historytransfer Requested`: On the device that was asked: another device of the account wants the encrypted history. Show which device, the code, and ask the user whether the other screen shows the same; ask for the store's unlock; then `confirm` or `cancel`.
-    struct HistorytransferRequestedEvent: Equatable, Sendable {
-        static let event = TackyEventName(module: "historytransfer", name: "Requested")
-
-        /// The account the event is about.
-        var acc: String
-        /// The other device's OMEMO device id.
-        var device: Int?
-        /// The fingerprint of the identity key OMEMO pinned for it (lowercase hex, as OmemoTrust's).
-        var fingerprint: String?
-        /// The transfer's id.
-        var id: String?
-        /// The other device's full JID.
-        var jid: String?
-        /// The name that device gave itself (its OMEMO 2 label, as `omemo device_label`), "" when it has none.
-        var label: String?
-        /// This device's own identity key's fingerprint, for a host that shows both keys beside the code: the other screen's `fingerprint` is this one when nothing is in between.
-        var ownFingerprint: String?
-        /// The code to compare: seven indices into the SAS emoji (the call SAS's table, calls <Security> `sas`), drawn from this transfer's own key exchange (docs/protocol/history-transfer-0.md 3.2: fresh keys, the receiver committed to its key first, both device ids and both identity fingerprints in the derivation). The other device shows the same seven only when nothing sits between the two and each holds the other's real identity key; every transfer shows a new code.
-        var sas: [Int]?
-        /// The seven as emoji, in order.
-        var sasEmoji: [String]?
-        /// The emoji's English names, in the same order.
-        var sasNames: [String]?
-        /// Whether the user verified that device before (OmemoTrust's `verified`); the code is the same either way.
-        var verified: Bool?
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
-    /// `historytransfer Upload`: Only where the backend moves no files (the browser worker): PUT these bytes to the XEP-0363 slot named, with its headers and the content type application/octet-stream, and answer `part_uploaded`, or `part_failed`.
-    struct HistorytransferUploadEvent: Equatable, Sendable {
-        static let event = TackyEventName(module: "historytransfer", name: "Upload")
-
-        /// The account the event is about.
-        var acc: String
-        /// The part: ciphertext.
-        var data: Data?
-        /// The slot's headers, name to value.
-        var headers: [String: String]?
-        /// The transfer's id.
-        var id: String?
-        /// The part's index.
-        var index: Int?
-        /// The slot's PUT URL.
-        var url: String?
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
     }
@@ -6801,6 +6786,18 @@ enum TackyTypes {
         var raw: JSONValue = .null
     }
 
+    /// `matrix CrossSigning`: The account's cross-signing on this device changed (own_keys' cross_signing).
+    struct MatrixCrossSigningEvent: Equatable, Sendable {
+        static let event = TackyEventName(module: "matrix", name: "CrossSigning")
+
+        /// The account the event is about.
+        var acc: String
+        /// `ready`, `waiting` or `unavailable`, as MatrixOwnKeys.cross_signing.
+        var state: String
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
     /// `matrix DecryptFailed`: A Matrix message could not be read.
     struct MatrixDecryptFailedEvent: Equatable, Sendable {
         static let event = TackyEventName(module: "matrix", name: "DecryptFailed")
@@ -6813,6 +6810,22 @@ enum TackyTypes {
         var reason: String
         /// Why, for the user.
         var text: String
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// `matrix DeviceTrust`: A device's trust changed: by the user's word, a finished verification, a cross-signing chain, a changed key, or the OMEMO device it is bound to.
+    struct MatrixDeviceTrustEvent: Equatable, Sendable {
+        static let event = TackyEventName(module: "matrix", name: "DeviceTrust")
+
+        /// The account the event is about.
+        var acc: String
+        /// The device id.
+        var device: String
+        /// A Matrix user id, @user:server.
+        var mxid: String
+        /// Its trust now.
+        var trust: TackyTypes.MatrixTrust
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
     }
@@ -10759,11 +10772,45 @@ extension TackyTypes.GroupcallKeyBinding: TackyWireValue, Codable {
     }
 }
 
+extension TackyTypes.GroupcallKeyDevice: TackyWireValue, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            deviceId: String(fromWire: value["device_id"]),
+            jid: String(fromWire: value["jid"]),
+            occupantId: String(fromWire: value["occupant_id"]),
+            state: String(fromWire: value["state"]),
+            trust: String(fromWire: value["trust"]),
+            userId: String(fromWire: value["user_id"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["device_id"] = self.deviceId.wireValue
+        out["jid"] = self.jid.wireValue
+        out["occupant_id"] = self.occupantId.wireValue
+        out["state"] = self.state.wireValue
+        out["trust"] = self.trust.wireValue
+        out["user_id"] = self.userId.wireValue
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
 extension TackyTypes.GroupcallKeys: TackyWireValue, Codable {
     init(fromWire value: JSONValue) {
         self.init(
             authenticated: value["authenticated"].isNull ? nil : Bool(fromWire: value["authenticated"]),
             index: Int(fromWire: value["index"]),
+            megolm: value["megolm"].isNull ? nil : [TackyTypes.GroupcallKeyDevice](fromWire: value["megolm"]),
             missing: [String](fromWire: value["missing"]),
             mode: String(fromWire: value["mode"]),
             omemo: value["omemo"].isNull ? nil : [TackyTypes.GroupcallKeyBinding](fromWire: value["omemo"]),
@@ -10780,6 +10827,7 @@ extension TackyTypes.GroupcallKeys: TackyWireValue, Codable {
         var out = raw.objectValue
         if let value = self.authenticated { out["authenticated"] = value.wireValue }
         out["index"] = self.index.wireValue
+        if let value = self.megolm { out["megolm"] = value.wireValue }
         out["missing"] = self.missing.wireValue
         out["mode"] = self.mode.wireValue
         if let value = self.omemo { out["omemo"] = value.wireValue }
@@ -10908,6 +10956,7 @@ extension TackyTypes.GroupcallState: TackyWireValue, Codable {
             reason: String(fromWire: value["reason"]),
             screen: value["screen"].isNull ? nil : Bool(fromWire: value["screen"]),
             since: Int64(fromWire: value["since"]),
+            unencrypted: value["unencrypted"].isNull ? nil : Bool(fromWire: value["unencrypted"]),
             video: Bool(fromWire: value["video"]),
             voice: value["voice"].isNull ? nil : TackyTypes.GroupcallVoice(fromWire: value["voice"]),
             warning: String(fromWire: value["warning"]),
@@ -10935,6 +10984,7 @@ extension TackyTypes.GroupcallState: TackyWireValue, Codable {
         out["reason"] = self.reason.wireValue
         if let value = self.screen { out["screen"] = value.wireValue }
         out["since"] = self.since.wireValue
+        if let value = self.unencrypted { out["unencrypted"] = value.wireValue }
         out["video"] = self.video.wireValue
         if let value = self.voice { out["voice"] = value.wireValue }
         out["warning"] = self.warning.wireValue
@@ -11128,27 +11178,66 @@ extension TackyTypes.Hat: TackyWireValue, Codable {
     }
 }
 
-extension TackyTypes.HistoryTransferDevice: TackyWireValue, Codable {
+extension TackyTypes.HistoryDevice: TackyWireValue, Codable {
     init(fromWire value: JSONValue) {
         self.init(
+            allowed: String(fromWire: value["allowed"]),
+            asked: Bool(fromWire: value["asked"]),
             device: Int(fromWire: value["device"]),
-            form: String(fromWire: value["form"]),
+            fingerprint: String(fromWire: value["fingerprint"]),
             jid: String(fromWire: value["jid"]),
+            kept: Int(fromWire: value["kept"]),
             label: String(fromWire: value["label"]),
-            name: String(fromWire: value["name"]),
-            resource: String(fromWire: value["resource"]),
+            pull: String(fromWire: value["pull"]),
+            waiting: Bool(fromWire: value["waiting"]),
             raw: value
         )
     }
 
     var wireValue: JSONValue {
         var out = raw.objectValue
+        out["allowed"] = self.allowed.wireValue
+        out["asked"] = self.asked.wireValue
         out["device"] = self.device.wireValue
-        out["form"] = self.form.wireValue
+        out["fingerprint"] = self.fingerprint.wireValue
         out["jid"] = self.jid.wireValue
+        out["kept"] = self.kept.wireValue
         out["label"] = self.label.wireValue
-        out["name"] = self.name.wireValue
-        out["resource"] = self.resource.wireValue
+        out["pull"] = self.pull.wireValue
+        out["waiting"] = self.waiting.wireValue
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
+extension TackyTypes.HistoryStatus: TackyWireValue, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            mode: String(fromWire: value["mode"]),
+            online: Int(fromWire: value["online"]),
+            pulling: Bool(fromWire: value["pulling"]),
+            unreadable: Int(fromWire: value["unreadable"]),
+            verified: Int(fromWire: value["verified"]),
+            waiting: [Int](fromWire: value["waiting"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["mode"] = self.mode.wireValue
+        out["online"] = self.online.wireValue
+        out["pulling"] = self.pulling.wireValue
+        out["unreadable"] = self.unreadable.wireValue
+        out["verified"] = self.verified.wireValue
+        out["waiting"] = self.waiting.wireValue
         return .object(out)
     }
 
@@ -11569,6 +11658,7 @@ extension TackyTypes.MatrixChatEntry: TackyWireValue, Codable {
     init(fromWire value: JSONValue) {
         self.init(
             encrypted: Bool(fromWire: value["encrypted"]),
+            gateway: value["gateway"].isNull ? nil : Bool(fromWire: value["gateway"]),
             trust: TackyTypes.MatrixChatTrust(fromWire: value["trust"]),
             raw: value
         )
@@ -11577,6 +11667,7 @@ extension TackyTypes.MatrixChatEntry: TackyWireValue, Codable {
     var wireValue: JSONValue {
         var out = raw.objectValue
         out["encrypted"] = self.encrypted.wireValue
+        if let value = self.gateway { out["gateway"] = value.wireValue }
         out["trust"] = self.trust.wireValue
         return .object(out)
     }
@@ -11595,12 +11686,15 @@ extension TackyTypes.MatrixChatState: TackyWireValue, Codable {
         self.init(
             algorithm: String(fromWire: value["algorithm"]),
             attention: Int(fromWire: value["attention"]),
+            canEncrypt: value["can_encrypt"].isNull ? nil : Bool(fromWire: value["can_encrypt"]),
             direct: Bool(fromWire: value["direct"]),
             encrypted: Bool(fromWire: value["encrypted"]),
+            gateway: value["gateway"].isNull ? nil : Bool(fromWire: value["gateway"]),
             jid: String(fromWire: value["jid"]),
             members: [TackyTypes.MatrixMember](fromWire: value["members"]),
             ownDevice: String(fromWire: value["own_device"]),
             ownVerified: Bool(fromWire: value["own_verified"]),
+            reason: value["reason"].isNull ? nil : String(fromWire: value["reason"]),
             roomId: String(fromWire: value["room_id"]),
             raw: value
         )
@@ -11610,12 +11704,15 @@ extension TackyTypes.MatrixChatState: TackyWireValue, Codable {
         var out = raw.objectValue
         out["algorithm"] = self.algorithm.wireValue
         out["attention"] = self.attention.wireValue
+        if let value = self.canEncrypt { out["can_encrypt"] = value.wireValue }
         out["direct"] = self.direct.wireValue
         out["encrypted"] = self.encrypted.wireValue
+        if let value = self.gateway { out["gateway"] = value.wireValue }
         out["jid"] = self.jid.wireValue
         out["members"] = self.members.wireValue
         out["own_device"] = self.ownDevice.wireValue
         out["own_verified"] = self.ownVerified.wireValue
+        if let value = self.reason { out["reason"] = value.wireValue }
         out["room_id"] = self.roomId.wireValue
         return .object(out)
     }
@@ -11632,13 +11729,16 @@ extension TackyTypes.MatrixChatState: TackyWireValue, Codable {
 extension TackyTypes.MatrixDevice: TackyWireValue, Codable {
     init(fromWire value: JSONValue) {
         self.init(
+            bound: value["bound"].isNull ? nil : Bool(fromWire: value["bound"]),
             curve25519: String(fromWire: value["curve25519"]),
             deviceId: String(fromWire: value["device_id"]),
             ed25519: String(fromWire: value["ed25519"]),
             firstSeen: Int64(fromWire: value["first_seen"]),
+            gone: value["gone"].isNull ? nil : Bool(fromWire: value["gone"]),
             lastUsed: Int64(fromWire: value["last_used"]),
             mxid: String(fromWire: value["mxid"]),
             name: String(fromWire: value["name"]),
+            omemoDevice: value["omemo_device"].isNull ? nil : Int(fromWire: value["omemo_device"]),
             signedBySsk: Bool(fromWire: value["signed_by_ssk"]),
             trust: TackyTypes.MatrixTrust(fromWire: value["trust"]),
             raw: value
@@ -11647,13 +11747,16 @@ extension TackyTypes.MatrixDevice: TackyWireValue, Codable {
 
     var wireValue: JSONValue {
         var out = raw.objectValue
+        if let value = self.bound { out["bound"] = value.wireValue }
         out["curve25519"] = self.curve25519.wireValue
         out["device_id"] = self.deviceId.wireValue
         out["ed25519"] = self.ed25519.wireValue
         out["first_seen"] = self.firstSeen.wireValue
+        if let value = self.gone { out["gone"] = value.wireValue }
         out["last_used"] = self.lastUsed.wireValue
         out["mxid"] = self.mxid.wireValue
         out["name"] = self.name.wireValue
+        if let value = self.omemoDevice { out["omemo_device"] = value.wireValue }
         out["signed_by_ssk"] = self.signedBySsk.wireValue
         out["trust"] = self.trust.wireValue
         return .object(out)
@@ -11672,6 +11775,7 @@ extension TackyTypes.MatrixMember: TackyWireValue, Codable {
     init(fromWire value: JSONValue) {
         self.init(
             devices: [TackyTypes.MatrixDevice](fromWire: value["devices"]),
+            jid: value["jid"].isNull ? nil : String(fromWire: value["jid"]),
             mxid: String(fromWire: value["mxid"]),
             name: String(fromWire: value["name"]),
             verified: Bool(fromWire: value["verified"]),
@@ -11682,6 +11786,7 @@ extension TackyTypes.MatrixMember: TackyWireValue, Codable {
     var wireValue: JSONValue {
         var out = raw.objectValue
         out["devices"] = self.devices.wireValue
+        if let value = self.jid { out["jid"] = value.wireValue }
         out["mxid"] = self.mxid.wireValue
         out["name"] = self.name.wireValue
         out["verified"] = self.verified.wireValue
@@ -11700,6 +11805,7 @@ extension TackyTypes.MatrixMember: TackyWireValue, Codable {
 extension TackyTypes.MatrixOwnKeys: TackyWireValue, Codable {
     init(fromWire value: JSONValue) {
         self.init(
+            crossSigning: String(fromWire: value["cross_signing"]),
             crossSigningReady: Bool(fromWire: value["cross_signing_ready"]),
             curve25519: String(fromWire: value["curve25519"]),
             deviceId: String(fromWire: value["device_id"]),
@@ -11712,6 +11818,7 @@ extension TackyTypes.MatrixOwnKeys: TackyWireValue, Codable {
 
     var wireValue: JSONValue {
         var out = raw.objectValue
+        out["cross_signing"] = self.crossSigning.wireValue
         out["cross_signing_ready"] = self.crossSigningReady.wireValue
         out["curve25519"] = self.curve25519.wireValue
         out["device_id"] = self.deviceId.wireValue
@@ -13002,6 +13109,8 @@ extension TackyTypes.MuxChannel: TackyWireValue, Codable {
             node: value["node"].isNull ? nil : String(fromWire: value["node"]),
             position: value["position"].isNull ? nil : Int(fromWire: value["position"]),
             requires: value["requires"].isNull ? nil : [String](fromWire: value["requires"]),
+            rotationPeriodMs: value["rotation_period_ms"].isNull ? nil : Int(fromWire: value["rotation_period_ms"]),
+            rotationPeriodMsgs: value["rotation_period_msgs"].isNull ? nil : Int(fromWire: value["rotation_period_msgs"]),
             raw: value
         )
     }
@@ -13016,6 +13125,8 @@ extension TackyTypes.MuxChannel: TackyWireValue, Codable {
         if let value = self.node { out["node"] = value.wireValue }
         if let value = self.position { out["position"] = value.wireValue }
         if let value = self.requires { out["requires"] = value.wireValue }
+        if let value = self.rotationPeriodMs { out["rotation_period_ms"] = value.wireValue }
+        if let value = self.rotationPeriodMsgs { out["rotation_period_msgs"] = value.wireValue }
         return .object(out)
     }
 
@@ -13681,6 +13792,7 @@ extension TackyTypes.MuxSubscription: TackyWireValue, Codable {
 extension TackyTypes.MuxVoiceInfo: TackyWireValue, Codable {
     init(fromWire value: JSONValue) {
         self.init(
+            chat: Bool(fromWire: value["chat"]),
             e2ee: String(fromWire: value["e2ee"]),
             max: Int(fromWire: value["max"]),
             name: String(fromWire: value["name"]),
@@ -13696,6 +13808,7 @@ extension TackyTypes.MuxVoiceInfo: TackyWireValue, Codable {
 
     var wireValue: JSONValue {
         var out = raw.objectValue
+        out["chat"] = self.chat.wireValue
         out["e2ee"] = self.e2ee.wireValue
         out["max"] = self.max.wireValue
         out["name"] = self.name.wireValue
@@ -14063,6 +14176,7 @@ extension TackyTypes.OmemoTrust: TackyWireValue, Codable {
             jid: value["jid"].isNull ? nil : String(fromWire: value["jid"]),
             label: value["label"].isNull ? nil : String(fromWire: value["label"]),
             lastActive: value["last_active"].isNull ? nil : Int64(fromWire: value["last_active"]),
+            megolmDevice: value["megolm_device"].isNull ? nil : String(fromWire: value["megolm_device"]),
             newFingerprint: value["new_fingerprint"].isNull ? nil : String(fromWire: value["new_fingerprint"]),
             pending: value["pending"].isNull ? nil : String(fromWire: value["pending"]),
             profiles: value["profiles"].isNull ? nil : [String](fromWire: value["profiles"]),
@@ -14084,6 +14198,7 @@ extension TackyTypes.OmemoTrust: TackyWireValue, Codable {
         if let value = self.jid { out["jid"] = value.wireValue }
         if let value = self.label { out["label"] = value.wireValue }
         if let value = self.lastActive { out["last_active"] = value.wireValue }
+        if let value = self.megolmDevice { out["megolm_device"] = value.wireValue }
         if let value = self.newFingerprint { out["new_fingerprint"] = value.wireValue }
         if let value = self.pending { out["pending"] = value.wireValue }
         if let value = self.profiles { out["profiles"] = value.wireValue }
@@ -19170,6 +19285,7 @@ extension TackyTypes.GroupcallStateEvent: TackyEventArgs, Codable {
             reason: String(fromWire: value["reason"]),
             screen: value["screen"].isNull ? nil : Bool(fromWire: value["screen"]),
             since: Int64(fromWire: value["since"]),
+            unencrypted: value["unencrypted"].isNull ? nil : Bool(fromWire: value["unencrypted"]),
             video: Bool(fromWire: value["video"]),
             voice: value["voice"].isNull ? nil : TackyTypes.GroupcallVoice(fromWire: value["voice"]),
             warning: String(fromWire: value["warning"]),
@@ -19198,6 +19314,7 @@ extension TackyTypes.GroupcallStateEvent: TackyEventArgs, Codable {
         out["reason"] = self.reason.wireValue
         if let value = self.screen { out["screen"] = value.wireValue }
         out["since"] = self.since.wireValue
+        if let value = self.unencrypted { out["unencrypted"] = value.wireValue }
         out["video"] = self.video.wireValue
         if let value = self.voice { out["voice"] = value.wireValue }
         out["warning"] = self.warning.wireValue
@@ -19286,6 +19403,7 @@ extension TackyTypes.GroupcallWarningEvent: TackyEventArgs, Codable {
             code: value["code"].isNull ? nil : String(fromWire: value["code"]),
             jid: String(fromWire: value["jid"]),
             kind: value["kind"].isNull ? nil : String(fromWire: value["kind"]),
+            nick: value["nick"].isNull ? nil : String(fromWire: value["nick"]),
             pinned: value["pinned"].isNull ? nil : String(fromWire: value["pinned"]),
             reason: String(fromWire: value["reason"]),
             track: value["track"].isNull ? nil : String(fromWire: value["track"]),
@@ -19299,6 +19417,7 @@ extension TackyTypes.GroupcallWarningEvent: TackyEventArgs, Codable {
         if let value = self.code { out["code"] = value.wireValue }
         out["jid"] = self.jid.wireValue
         if let value = self.kind { out["kind"] = value.wireValue }
+        if let value = self.nick { out["nick"] = value.wireValue }
         if let value = self.pinned { out["pinned"] = value.wireValue }
         out["reason"] = self.reason.wireValue
         if let value = self.track { out["track"] = value.wireValue }
@@ -19314,51 +19433,13 @@ extension TackyTypes.GroupcallWarningEvent: TackyEventArgs, Codable {
     }
 }
 
-extension TackyTypes.HistoryrelayRelayedEvent: TackyEventArgs, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            acc: String(fromWire: value["acc"]),
-            chats: value["chats"].isNull ? nil : [String](fromWire: value["chats"]),
-            count: value["count"].isNull ? nil : Int(fromWire: value["count"]),
-            device: value["device"].isNull ? nil : Int(fromWire: value["device"]),
-            jid: value["jid"].isNull ? nil : String(fromWire: value["jid"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        out["acc"] = self.acc.wireValue
-        if let value = self.chats { out["chats"] = value.wireValue }
-        if let value = self.count { out["count"] = value.wireValue }
-        if let value = self.device { out["device"] = value.wireValue }
-        if let value = self.jid { out["jid"] = value.wireValue }
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
-extension TackyTypes.HistorytransferAcceptedEvent: TackyEventArgs, Codable {
+extension TackyTypes.HistoryAskedEvent: TackyEventArgs, Codable {
     init(fromWire value: JSONValue) {
         self.init(
             acc: String(fromWire: value["acc"]),
             device: value["device"].isNull ? nil : Int(fromWire: value["device"]),
             fingerprint: value["fingerprint"].isNull ? nil : String(fromWire: value["fingerprint"]),
-            id: value["id"].isNull ? nil : String(fromWire: value["id"]),
-            jid: value["jid"].isNull ? nil : String(fromWire: value["jid"]),
             label: value["label"].isNull ? nil : String(fromWire: value["label"]),
-            ownFingerprint: value["own_fingerprint"].isNull ? nil : String(fromWire: value["own_fingerprint"]),
-            sas: value["sas"].isNull ? nil : [Int](fromWire: value["sas"]),
-            sasEmoji: value["sas_emoji"].isNull ? nil : [String](fromWire: value["sas_emoji"]),
-            sasNames: value["sas_names"].isNull ? nil : [String](fromWire: value["sas_names"]),
-            verified: value["verified"].isNull ? nil : Bool(fromWire: value["verified"]),
             raw: value
         )
     }
@@ -19368,14 +19449,7 @@ extension TackyTypes.HistorytransferAcceptedEvent: TackyEventArgs, Codable {
         out["acc"] = self.acc.wireValue
         if let value = self.device { out["device"] = value.wireValue }
         if let value = self.fingerprint { out["fingerprint"] = value.wireValue }
-        if let value = self.id { out["id"] = value.wireValue }
-        if let value = self.jid { out["jid"] = value.wireValue }
         if let value = self.label { out["label"] = value.wireValue }
-        if let value = self.ownFingerprint { out["own_fingerprint"] = value.wireValue }
-        if let value = self.sas { out["sas"] = value.wireValue }
-        if let value = self.sasEmoji { out["sas_emoji"] = value.wireValue }
-        if let value = self.sasNames { out["sas_names"] = value.wireValue }
-        if let value = self.verified { out["verified"] = value.wireValue }
         return .object(out)
     }
 
@@ -19388,107 +19462,13 @@ extension TackyTypes.HistorytransferAcceptedEvent: TackyEventArgs, Codable {
     }
 }
 
-extension TackyTypes.HistorytransferDoneEvent: TackyEventArgs, Codable {
+extension TackyTypes.HistoryProgressEvent: TackyEventArgs, Codable {
     init(fromWire value: JSONValue) {
         self.init(
             acc: String(fromWire: value["acc"]),
-            chats: value["chats"].isNull ? nil : [String](fromWire: value["chats"]),
-            count: value["count"].isNull ? nil : Int(fromWire: value["count"]),
-            id: value["id"].isNull ? nil : String(fromWire: value["id"]),
-            role: value["role"].isNull ? nil : String(fromWire: value["role"]),
-            skipped: value["skipped"].isNull ? nil : Int(fromWire: value["skipped"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        out["acc"] = self.acc.wireValue
-        if let value = self.chats { out["chats"] = value.wireValue }
-        if let value = self.count { out["count"] = value.wireValue }
-        if let value = self.id { out["id"] = value.wireValue }
-        if let value = self.role { out["role"] = value.wireValue }
-        if let value = self.skipped { out["skipped"] = value.wireValue }
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
-extension TackyTypes.HistorytransferDownloadEvent: TackyEventArgs, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            acc: String(fromWire: value["acc"]),
-            id: value["id"].isNull ? nil : String(fromWire: value["id"]),
-            index: value["index"].isNull ? nil : Int(fromWire: value["index"]),
-            maxBytes: value["max_bytes"].isNull ? nil : Int(fromWire: value["max_bytes"]),
-            url: value["url"].isNull ? nil : String(fromWire: value["url"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        out["acc"] = self.acc.wireValue
-        if let value = self.id { out["id"] = value.wireValue }
-        if let value = self.index { out["index"] = value.wireValue }
-        if let value = self.maxBytes { out["max_bytes"] = value.wireValue }
-        if let value = self.url { out["url"] = value.wireValue }
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
-extension TackyTypes.HistorytransferFailedEvent: TackyEventArgs, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            acc: String(fromWire: value["acc"]),
-            id: value["id"].isNull ? nil : String(fromWire: value["id"]),
-            reason: value["reason"].isNull ? nil : String(fromWire: value["reason"]),
-            role: value["role"].isNull ? nil : String(fromWire: value["role"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        out["acc"] = self.acc.wireValue
-        if let value = self.id { out["id"] = value.wireValue }
-        if let value = self.reason { out["reason"] = value.wireValue }
-        if let value = self.role { out["role"] = value.wireValue }
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
-extension TackyTypes.HistorytransferProgressEvent: TackyEventArgs, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            acc: String(fromWire: value["acc"]),
+            device: value["device"].isNull ? nil : Int(fromWire: value["device"]),
             done: value["done"].isNull ? nil : Int(fromWire: value["done"]),
-            id: value["id"].isNull ? nil : String(fromWire: value["id"]),
-            phase: value["phase"].isNull ? nil : String(fromWire: value["phase"]),
-            role: value["role"].isNull ? nil : String(fromWire: value["role"]),
+            kept: value["kept"].isNull ? nil : Int(fromWire: value["kept"]),
             total: value["total"].isNull ? nil : Int(fromWire: value["total"]),
             raw: value
         )
@@ -19497,10 +19477,9 @@ extension TackyTypes.HistorytransferProgressEvent: TackyEventArgs, Codable {
     var wireValue: JSONValue {
         var out = raw.objectValue
         out["acc"] = self.acc.wireValue
+        if let value = self.device { out["device"] = value.wireValue }
         if let value = self.done { out["done"] = value.wireValue }
-        if let value = self.id { out["id"] = value.wireValue }
-        if let value = self.phase { out["phase"] = value.wireValue }
-        if let value = self.role { out["role"] = value.wireValue }
+        if let value = self.kept { out["kept"] = value.wireValue }
         if let value = self.total { out["total"] = value.wireValue }
         return .object(out)
     }
@@ -19514,20 +19493,12 @@ extension TackyTypes.HistorytransferProgressEvent: TackyEventArgs, Codable {
     }
 }
 
-extension TackyTypes.HistorytransferRequestedEvent: TackyEventArgs, Codable {
+extension TackyTypes.HistoryPulledEvent: TackyEventArgs, Codable {
     init(fromWire value: JSONValue) {
         self.init(
             acc: String(fromWire: value["acc"]),
             device: value["device"].isNull ? nil : Int(fromWire: value["device"]),
-            fingerprint: value["fingerprint"].isNull ? nil : String(fromWire: value["fingerprint"]),
-            id: value["id"].isNull ? nil : String(fromWire: value["id"]),
-            jid: value["jid"].isNull ? nil : String(fromWire: value["jid"]),
-            label: value["label"].isNull ? nil : String(fromWire: value["label"]),
-            ownFingerprint: value["own_fingerprint"].isNull ? nil : String(fromWire: value["own_fingerprint"]),
-            sas: value["sas"].isNull ? nil : [Int](fromWire: value["sas"]),
-            sasEmoji: value["sas_emoji"].isNull ? nil : [String](fromWire: value["sas_emoji"]),
-            sasNames: value["sas_names"].isNull ? nil : [String](fromWire: value["sas_names"]),
-            verified: value["verified"].isNull ? nil : Bool(fromWire: value["verified"]),
+            kept: value["kept"].isNull ? nil : Int(fromWire: value["kept"]),
             raw: value
         )
     }
@@ -19536,15 +19507,7 @@ extension TackyTypes.HistorytransferRequestedEvent: TackyEventArgs, Codable {
         var out = raw.objectValue
         out["acc"] = self.acc.wireValue
         if let value = self.device { out["device"] = value.wireValue }
-        if let value = self.fingerprint { out["fingerprint"] = value.wireValue }
-        if let value = self.id { out["id"] = value.wireValue }
-        if let value = self.jid { out["jid"] = value.wireValue }
-        if let value = self.label { out["label"] = value.wireValue }
-        if let value = self.ownFingerprint { out["own_fingerprint"] = value.wireValue }
-        if let value = self.sas { out["sas"] = value.wireValue }
-        if let value = self.sasEmoji { out["sas_emoji"] = value.wireValue }
-        if let value = self.sasNames { out["sas_names"] = value.wireValue }
-        if let value = self.verified { out["verified"] = value.wireValue }
+        if let value = self.kept { out["kept"] = value.wireValue }
         return .object(out)
     }
 
@@ -19557,15 +19520,14 @@ extension TackyTypes.HistorytransferRequestedEvent: TackyEventArgs, Codable {
     }
 }
 
-extension TackyTypes.HistorytransferUploadEvent: TackyEventArgs, Codable {
+extension TackyTypes.HistoryReceivedEvent: TackyEventArgs, Codable {
     init(fromWire value: JSONValue) {
         self.init(
             acc: String(fromWire: value["acc"]),
-            data: value["data"].isNull ? nil : Data(fromWire: value["data"]),
-            headers: value["headers"].isNull ? nil : [String: String](fromWire: value["headers"]),
-            id: value["id"].isNull ? nil : String(fromWire: value["id"]),
-            index: value["index"].isNull ? nil : Int(fromWire: value["index"]),
-            url: value["url"].isNull ? nil : String(fromWire: value["url"]),
+            chats: value["chats"].isNull ? nil : [String](fromWire: value["chats"]),
+            count: value["count"].isNull ? nil : Int(fromWire: value["count"]),
+            device: value["device"].isNull ? nil : Int(fromWire: value["device"]),
+            jid: value["jid"].isNull ? nil : String(fromWire: value["jid"]),
             raw: value
         )
     }
@@ -19573,11 +19535,35 @@ extension TackyTypes.HistorytransferUploadEvent: TackyEventArgs, Codable {
     var wireValue: JSONValue {
         var out = raw.objectValue
         out["acc"] = self.acc.wireValue
-        if let value = self.data { out["data"] = value.wireValue }
-        if let value = self.headers { out["headers"] = value.wireValue }
-        if let value = self.id { out["id"] = value.wireValue }
-        if let value = self.index { out["index"] = value.wireValue }
-        if let value = self.url { out["url"] = value.wireValue }
+        if let value = self.chats { out["chats"] = value.wireValue }
+        if let value = self.count { out["count"] = value.wireValue }
+        if let value = self.device { out["device"] = value.wireValue }
+        if let value = self.jid { out["jid"] = value.wireValue }
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
+extension TackyTypes.HistoryWaitingEvent: TackyEventArgs, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            acc: String(fromWire: value["acc"]),
+            device: value["device"].isNull ? nil : Int(fromWire: value["device"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["acc"] = self.acc.wireValue
+        if let value = self.device { out["device"] = value.wireValue }
         return .object(out)
     }
 
@@ -19681,6 +19667,31 @@ extension TackyTypes.MatrixBackupChangedEvent: TackyEventArgs, Codable {
     }
 }
 
+extension TackyTypes.MatrixCrossSigningEvent: TackyEventArgs, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            acc: String(fromWire: value["acc"]),
+            state: String(fromWire: value["state"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["acc"] = self.acc.wireValue
+        out["state"] = self.state.wireValue
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
 extension TackyTypes.MatrixDecryptFailedEvent: TackyEventArgs, Codable {
     init(fromWire value: JSONValue) {
         self.init(
@@ -19698,6 +19709,35 @@ extension TackyTypes.MatrixDecryptFailedEvent: TackyEventArgs, Codable {
         out["jid"] = self.jid.wireValue
         out["reason"] = self.reason.wireValue
         out["text"] = self.text.wireValue
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
+extension TackyTypes.MatrixDeviceTrustEvent: TackyEventArgs, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            acc: String(fromWire: value["acc"]),
+            device: String(fromWire: value["device"]),
+            mxid: String(fromWire: value["mxid"]),
+            trust: TackyTypes.MatrixTrust(fromWire: value["trust"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["acc"] = self.acc.wireValue
+        out["device"] = self.device.wireValue
+        out["mxid"] = self.mxid.wireValue
+        out["trust"] = self.trust.wireValue
         return .object(out)
     }
 
@@ -23848,7 +23888,7 @@ enum TackyWire {
             return TackyRequestFrame<Bool>(module: "account", method: "invalidate_fast_token", args: args)
         }
 
-        /// Ask the server for a token a second device can sign in with (XEP-0484), answered as {jid token ua mech ws uri omemo_device omemo_fingerprint}. Signs in with the password or the OAuth token the account holds. Since 1.0.0-beta7, when this device has an OMEMO identity the URI also carries its device id, its identity key's fingerprint and a one-time secret (`;omemo=<id>;ofp=<hex>;osec=<base64url>`), and the two devices end up verified for each other's OMEMO identity once the new device signs in (omemolink; omemo <LinkVerified> on both).
+        /// Ask the server for a token a second device can sign in with (XEP-0484), answered as {jid token ua mech ws uri omemo_device omemo_fingerprint}. Signs in with the password or the OAuth token the account holds. Since 1.0.0-beta7, when this device has an OMEMO identity the URI also carries its device id, its identity key's fingerprint and a one-time secret (`;omemo=<id>;ofp=<hex>;osec=<base64url>`), and the two devices end up verified for each other's OMEMO identity once the new device signs in (omemolink; omemo <LinkVerified> on both). Since 1.3.0 a verified device may also be handed the account's encrypted history (history <Asked>, `history allow`), so a link gives away the past as well as what comes: a host should ask for the device's own unlock (biometry, PIN, passphrase) before it shows one.
         static func linkDevice(acc: String, device: Int? = nil, deviceName: String? = nil, timeout: Int? = nil) -> TackyRequestFrame<TackyTypes.DeviceLink> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
@@ -25313,13 +25353,14 @@ enum TackyWire {
         }
     }
 
-    /// `groupcall`: Group calls (XEP-0272 Muji, XEP-0482 call invites): a call is a MUC room -- a room of its own for a call started here (hosted), or a group chat for one started in it (in-room) -- and every participant holds one Jingle session (a `calls` leg) with every other: a mesh. This module decides who calls whom and when; the media of each leg is the calls module's. Since 1.2.1, in a chat whose OMEMO is on, our XEP-0482 invites and answers (start's and invite's <invite/>, join's accept, decline's reject, leave's left or retract) go inside an OMEMO 2 envelope (XEP-0420), nothing of them beside the ciphertext, never in the clear: to the chat's devices on an OMEMO 2 list and ours, a device on the OMEMO 0.3 list alone (Dino's today) left out, since 0.3 seals a body's text and nothing else. A chat with no OMEMO 2 device to reach gets nothing: `start` and `invite` refuse it (errorcode {TACKY GROUPCALL ENCRYPTED}), an answer is withheld with a <Warning>. A contact with no OMEMO at all, where the chat's default turned it off, and a chat whose OMEMO is off get them in the clear as before. An enveloped invite or answer is read as a clear one is, and clear ones are still read. Since 1.3.0 a call in a Matrix chat (a chat through a gateway whose disco#info carries https://ns.another.im/matrix-rtc/0, docs/protocol/matrix-rtc-0.md) is a MatrixRTC call, Element Call's and Element X's: the room's membership events, a LiveKit SFU (the call's focus) and frames encrypted end to end with keys sent over Olm; every verb here works on it with the chat's bare JID as `jid` (start, join, leave, decline, set_video, status, participants, list, in_call, get, since 1.3.0 set_mute, and set_screen_share for it alone; invite is refused, a Matrix call has none), and its events carry `kind` `matrixrtc` and the `focus`. Work in progress: it needs the native tacky::matrixrtc and a media backend with frame access (media ABI 1.6); without them `start` and `join` refuse. Since 1.3.0-beta6 a MUX voice channel (a channel whose disco#info says https://ns.another.im/mux/voice/0, the MUX service's docs/protocol/mux-voice-0.md) is a group call the same way: its token from the channel (<join/>), its media on the LiveKit SFU the token names (the LiveKit client, tacky::livekit, as a MatrixRTC call's, without the MatrixRTC module: camera and screen share as there), its participants the channel's occupancy node, frame E2EE none (a channel that encrypts is refused); its events carry `kind` `muxvoice`, its <State> rows `voice` and `occupant_id`, and `invite` sends XEP-0482 with <voice/>. The voice-only verbs are module muxvoice's.
+    /// `groupcall`: Group calls (XEP-0272 Muji, XEP-0482 call invites): a call is a MUC room -- a room of its own for a call started here (hosted), or a group chat for one started in it (in-room) -- and every participant holds one Jingle session (a `calls` leg) with every other: a mesh. This module decides who calls whom and when; the media of each leg is the calls module's. Since 1.2.1, in a chat whose OMEMO is on, our XEP-0482 invites and answers (start's and invite's <invite/>, join's accept, decline's reject, leave's left or retract) go inside an OMEMO 2 envelope (XEP-0420), nothing of them beside the ciphertext, never in the clear: to the chat's devices on an OMEMO 2 list and ours, a device on the OMEMO 0.3 list alone (Dino's today) left out, since 0.3 seals a body's text and nothing else. A chat with no OMEMO 2 device to reach gets nothing: `start` and `invite` refuse it (errorcode {TACKY GROUPCALL ENCRYPTED}), an answer is withheld with a <Warning>. A contact with no OMEMO at all, where the chat's default turned it off, and a chat whose OMEMO is off get them in the clear as before. An enveloped invite or answer is read as a clear one is, and clear ones are still read. Since 1.3.0 a call in a Matrix chat (a chat through a gateway whose disco#info carries https://ns.another.im/matrix-rtc/0, docs/protocol/matrix-rtc-0.md) is a MatrixRTC call, Element Call's and Element X's: the room's membership events, a LiveKit SFU (the call's focus) and frames encrypted end to end with keys sent over Olm; every verb here works on it with the chat's bare JID as `jid` (start, join, leave, decline, set_video, status, participants, list, in_call, get, since 1.3.0 set_mute and set_screen_share; invite is refused, a Matrix call has none), and its events carry `kind` `matrixrtc` and the `focus`. Work in progress: it needs the native tacky::matrixrtc and a media backend with frame access (media ABI 1.6); without them `start` and `join` refuse. Since 1.3.0-beta6 a MUX voice channel (a channel whose disco#info says https://ns.another.im/mux/voice/0, the MUX service's docs/protocol/mux-voice-0.md) is a group call the same way: its token from the channel (<join/>), its media on the LiveKit SFU the token names (the LiveKit client, tacky::livekit, as a MatrixRTC call's, without the MatrixRTC module: camera and screen share as there), its participants the channel's occupancy node, frame E2EE none (a channel that encrypts is refused); its events carry `kind` `muxvoice`, its <State> rows `voice` and `occupant_id`, and `invite` sends XEP-0482 with <voice/>. The voice-only verbs are module muxvoice's.
     enum Groupcall {
         /// Turn down a stored call invite: the chat hears an XEP-0482 reject, the row reads `declined`. Does nothing for a row that is not a pending call invite. Since 1.2.1 the reject goes inside an OMEMO 2 envelope in a chat whose OMEMO is on; where nothing can read it sealed it is withheld, the row declined all the same and a groupcall <Warning> saying so. Since 1.3.0 a MatrixRTC ring's row sends MSC4310's decline (`org.matrix.msc4310.rtc.decline`, an m.reference to the ring) to the Matrix room instead of a reject, which stops the caller ringing and, in a DM, ends its call.
-        static func decline(acc: String, chat: String, id: String? = nil) -> TackyRequestFrame<String> {
+        static func decline(acc: String, chat: String, allowClear: Bool? = nil, id: String? = nil) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
             args["chat"] = JSONValue.string(chat)
+            if let value = allowClear { args["allow_clear"] = JSONValue.number(value ? 1 : 0) }
             if let value = id { args["id"] = JSONValue.string(value) }
             return TackyRequestFrame<String>(module: "groupcall", method: "decline", args: args)
         }
@@ -25342,18 +25383,20 @@ enum TackyWire {
         }
 
         /// Invite someone to a call (XEP-0482, a message to their bare JID; a courtesy, not a ring). For a hosted call they are first made a member of its room, which only works while we may (we started it). Since 1.2.1, when OMEMO is on for the chat with them the invite goes inside an OMEMO 2 envelope to their OMEMO 2 devices alone; with none it is refused (errorcode {TACKY GROUPCALL ENCRYPTED}), never sent in the clear.
-        static func invite(acc: String, jid: String, to: String) -> TackyRequestFrame<String> {
+        static func invite(acc: String, jid: String, to: String, allowClear: Bool? = nil) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
             args["jid"] = JSONValue.string(jid)
             args["to"] = JSONValue.string(to)
+            if let value = allowClear { args["allow_clear"] = JSONValue.number(value ? 1 : 0) }
             return TackyRequestFrame<String>(module: "groupcall", method: "invite", args: args)
         }
 
         /// Join a group call: one held in a group chat we are in (`jid` the room), a hosted call's room (`jid`, entered hidden under a random nick of this device's), or the call a stored `call_invite` message points at (`chat` and `message_id`, which also settle that row and answer the inviter's chat with an XEP-0482 accept). We announce <preparing/>, then the payload types the room agrees on, and set up one session with every participant: <Joined>, <PeerJoined> per participant. A failure is <Left> with the reason (not on the guest list, the call has ended, not connected, ...). An error when neither `jid` nor a call invite at `chat`/`timestamp` names a call, and (since 1.1.9) when `chat` is given and the room is on no service that chat's calls could use (as `start` judges: our own domain or a subdomain, a contact's domain or a subdomain for a 1:1 chat, the group chat's own service): the invite's sender chose it, and joining would send our presence and microphone there. Joining a call we are in or entering does nothing. Since 1.2.1 the accept goes inside an OMEMO 2 envelope in a chat whose OMEMO is on; where nothing can read it sealed it is withheld with a <Warning>, and the join goes on.
-        static func join(acc: String, allowDowngrade: Bool? = nil, chat: String? = nil, id: String? = nil, jid: String? = nil, messageId: String? = nil, video: Bool? = nil) -> TackyRequestFrame<String> {
+        static func join(acc: String, allowClear: Bool? = nil, allowDowngrade: Bool? = nil, chat: String? = nil, id: String? = nil, jid: String? = nil, messageId: String? = nil, video: Bool? = nil) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
+            if let value = allowClear { args["allow_clear"] = JSONValue.number(value ? 1 : 0) }
             if let value = allowDowngrade { args["allow_downgrade"] = JSONValue.number(value ? 1 : 0) }
             if let value = chat { args["chat"] = JSONValue.string(value) }
             if let value = id { args["id"] = JSONValue.string(value) }
@@ -25395,7 +25438,7 @@ enum TackyWire {
             return TackyRequestFrame<String>(module: "groupcall", method: "set_mute", args: args)
         }
 
-        /// Share our screen in a MatrixRTC call, or stop (since 1.3.0): one more video track on our publisher, announced to the call's server as LiveKit's TrackSource SCREEN_SHARE so the others lay it out as a screen, its frames encrypted as the camera's; <ScreenShare> tells it. The pixels are the media backend's: the page captures the screen itself (calls <MediaAddScreen>, <MediaRemoveScreen>); the webrtc backend shares the screen the user picks on the publisher's one video sender, so only in a call joined without the camera (and the camera cannot be added after); the host app's media does not renegotiate and is refused. An error outside a call we are in, on a backend that cannot, and on a Muji call (its legs share the screen with calls set_screen_share); a build without MatrixRTC answers a Matrix chat's {TACKY NOT_BUILT matrixrtc}.
+        /// Share our screen in a MatrixRTC call, or stop (since 1.3.0): one more video track on our publisher, announced to the call's server as LiveKit's TrackSource SCREEN_SHARE so the others lay it out as a screen, its frames encrypted as the camera's; <ScreenShare> tells it. The pixels are the media backend's: the page captures the screen itself (calls <MediaAddScreen>, <MediaRemoveScreen>); the webrtc backend shares the screen the user picks on the publisher's one video sender, so only in a call joined without the camera (and the camera cannot be added after); the host app's media does not renegotiate and is refused. Since 1.3.0-rc9 a Muji call shares it too, leg by leg as set_video turns the camera: on a backend in this process that captures the screen (webrtc: one portal screen feeds every leg) each leg's video sends it (calls set_video source screen, a video content added to an audio leg), and every leg's video is marked a screen (calls set_screen_share, XEP-0507) so the others' clients lay it out as one, the host switching the pixels where its backend owns them; a leg that comes up later is shared when it does, and stopping gives each leg the camera back as set_video left it. An error outside a call we are in, and on a backend that cannot; a build without MatrixRTC answers a Matrix chat's {TACKY NOT_BUILT matrixrtc}.
         static func setScreenShare(acc: String, enabled: Bool, jid: String, audio: Bool? = nil, parentWindow: String? = nil) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
@@ -25416,10 +25459,11 @@ enum TackyWire {
         }
 
         /// Start a group call from a chat: a room of its own is made for it (members-only, real JIDs shown, not persistent, not public; on the chat's own MUC service, else ours), everyone in the chat is admitted as a member, an XEP-0482 invite is posted to the chat, and we join it as `join` does: <Started>, then <Joined>. The request fails at once when offline (the reply is the error `not connected`) or without a media backend; <StartFailed> is for what fails after the reply, such as no room anywhere to hold the call. If the chat's newest call invite points at a room that is still there (asked with disco#info), that call is joined instead, with no <Started>. Since 1.2.1, in a chat whose OMEMO is on the invite goes inside an OMEMO 2 envelope to the chat's OMEMO 2 devices; a chat with none (a contact whose devices speak OMEMO 0.3 alone) is refused with errorcode {TACKY GROUPCALL ENCRYPTED} and words a host can show (`the contact's client cannot receive an encrypted call invite, ...`), nothing made or sent.
-        static func start(acc: String, chat: String, video: Bool? = nil) -> TackyRequestFrame<String> {
+        static func start(acc: String, chat: String, allowClear: Bool? = nil, video: Bool? = nil) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
             args["chat"] = JSONValue.string(chat)
+            if let value = allowClear { args["allow_clear"] = JSONValue.number(value ? 1 : 0) }
             if let value = video { args["video"] = JSONValue.number(value ? 1 : 0) }
             return TackyRequestFrame<String>(module: "groupcall", method: "start", args: args)
         }
@@ -25444,76 +25488,51 @@ enum TackyWire {
         }
     }
 
-    /// `historyrelay`: Since 1.3.0. Messages this device cannot read, asked of another device of the account and handed over without a question (https://ns.another.im/history-relay/0, docs/protocol/history-relay-0.md). Where `historytransfer` hands over everything at once on the word of two people at two screens, this answers a device the user already verified (OMEMO's own verification of an own device, needed on both): it asks for the messages its runs of unreadable messages count, by their ids, 50 at a time, 10 s after the last catch-up that stored something, when such a device comes online or is verified, once after a history transfer here ends (never during one) or on `ask`, and the other device answers by itself (at most 2000 messages an hour per device), sealed to a one-time key of the request. A device nobody verified is told nothing and asks nothing; a device that refuses or answers nothing usable is asked again after 10 minutes, one whose answer did not come in time (30 s) after a minute. Only OMEMO messages (`encryption` omemo, and `mls` rows a 1.3 beta stored) are handed over, never a secret chat's; a message of the holder's own that has no stanza-id yet is found by its origin-id; a message kept is marked `Message.transferred_from` with the device that handed it over. The setting `history_relay` "0" turns both the answering and the asking off for the account; unset, they are on. A request naming a channel (the members' relay of an MLS channel, 1.3 betas only) is refused.
-    enum Historyrelay {
-        /// Ask now, where it would otherwise wait for a catch-up to store something: the account's verified devices online that speak this are asked, one at a time, for the messages this device cannot read. Answers how many messages there are to ask for (at most one request's worth, 50); <Relayed> follows for each answer that brought any.
-        static func ask(acc: String) -> TackyRequestFrame<Int> {
+    /// `history`: Since 1.3.0. The archive of the account's own devices (https://ns.another.im/history/0, docs/protocol/history-0.md): a device asks another device of the account, as the server's archive is asked (a XEP-0313 query, by chat, time and pages, or by message ids), for the end-to-end encrypted messages it cannot read itself (sent before it had a key, or not encrypted to it), and keeps what comes marked as handed over (Message.transferred_from, its sender_fp cleared). It took the place of `historytransfer` and `historyrelay` of the 1.3.0 release candidates. The gate is OMEMO's verification of an own device by the user, on both sides (`omemo trust`, or a device link's, `account link_device`); blind trust never counts, and an unverified device is told nothing. No code is compared. The device that is asked says <Asked> the first time a verified device asks, and answers it only after `allow` (never after `deny`): show the user one question, "Allow this device to fetch encrypted history from here?", after the device's own unlock. The asking is automatic: 3 s after the last catch-up that stored something, at a session's start, when a verified device comes online or is verified, the messages the runs of unreadable messages count are asked for by ids (50 at a time, newest first), and once per verified device its whole history is pulled, the chats with the newest messages first, each from its newest page back (250 messages a page; where it stopped is kept, so it goes on in the next session). Only OMEMO messages are handed over (`encryption` omemo, or mls in a store that has such rows), never a secret chat's (OTR, MTProto). Queries and pages are sealed (https://ns.another.im/sealed/1), a page to a one-time key of its query. A device answers at most 600 queries and 60000 messages an hour per device. The setting `history_sync` "0" turns the asking and the answering off for the account; "auto" answers every verified device without <Asked>, for a host with nobody to ask; unset, they are on and each device needs its `allow`.
+    enum History {
+        /// The user says a verified device of the account may fetch encrypted history from this one. Kept for that device's identity key: after a key change it is asked again. A device that asked and waits is told, and asks again at once. A host should ask for the device's own unlock (biometry, PIN, passphrase) first: whoever holds this device unlocked could otherwise hand the history to a device of their own. "". An error when the device is not a verified device of the account.
+        static func allow(acc: String, device: Int) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
-            return TackyRequestFrame<Int>(module: "historyrelay", method: "ask", args: args)
-        }
-    }
-
-    /// `historytransfer`: Since 1.3.0. The account's end-to-end encrypted history handed from one of its devices to another (https://ns.another.im/history-transfer/0, docs/protocol/history-transfer-0.md). A device that signed in later cannot read what was encrypted before it had a key; a device of ours that read it can hand it over. The device that wants the history calls `request` for another device of the account (`devices` lists the ones online that speak this); that device says <Requested>, this one <Accepted>, both with the same seven emoji when nothing sits between the two devices and each holds the other's real OMEMO key (the code comes from a key exchange of this transfer alone, so it is new each time). The user compares them and each host calls `confirm`, or `cancel`. A confirmation is the transfer's own check and nothing more: it leaves OMEMO trust as it was (the other device is not marked verified, and the account's other devices keep their blind trust). The asked device then writes the OMEMO messages it read (an allow-list, `encryption` omemo, and `mls` rows a 1.3 beta stored: never cleartext, a secret chat's (OTR, MTProto), Matrix's or any other kind) into gzipped parts sealed with AES-256-GCM under a key of the transfer, uploads them (XEP-0363) and sends the key and the URLs in a ticket sealed to the asking device's seal key alone and signed by its own OMEMO identity (https://ns.another.im/sealed/1). The asking device fetches the parts and keeps every message it does not have, in place of the runs of unreadable messages that counted them, marked as handed over (Message.transferred_from, its sender_fp cleared); what was handed over counts as read. One request at a time is answered; a request nobody confirms ends after five minutes. A host should ask for the store's own unlock (PIN, passphrase, the platform's prompt) before it calls `confirm` on the device that was asked: whoever holds that device unlocked could otherwise hand the history to a device of their own.
-    enum Historytransfer {
-        /// End a transfer on either device, at any stage; the other device is told. <Failed> with reason `cancelled` follows on both. ""; an id that names no transfer is ignored.
-        static func cancel(acc: String, id: String) -> TackyRequestFrame<String> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["id"] = JSONValue.string(id)
-            return TackyRequestFrame<String>(module: "historytransfer", method: "cancel", args: args)
+            args["device"] = JSONValue.number(Double(device))
+            return TackyRequestFrame<String>(module: "history", method: "allow", args: args)
         }
 
-        /// The user compared the code and says yes, on the device that asked (after <Accepted>) or the one that was asked (after <Requested>). OMEMO trust is left as it was (the other device is not marked verified). On the asked device the export starts; on the asking one the ticket is opened once it is there. "". An error when there is nothing to confirm. A key that changed since the code was shown ends the transfer (<Failed> `key_changed`).
-        static func confirm(acc: String, id: String) -> TackyRequestFrame<String> {
+        /// Ask now, where it would otherwise wait for a catch-up to store something: the account's verified devices online that speak this are asked, one at a time, for the messages this device cannot read; with `jid`, that chat's first. A device let be for a while (it refused, or did not answer) is asked again. Answers how many messages there are to ask for (at most one query's worth, 50); <Received> follows for each page that brought any.
+        static func ask(acc: String, jid: String? = nil) -> TackyRequestFrame<Int> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
-            args["id"] = JSONValue.string(id)
-            return TackyRequestFrame<String>(module: "historytransfer", method: "confirm", args: args)
+            if let value = jid { args["jid"] = JSONValue.string(value) }
+            return TackyRequestFrame<Int>(module: "history", method: "ask", args: args)
         }
 
-        /// The account's other devices that are online and speak https://ns.another.im/history-transfer/0 (their caps), each asked which OMEMO device it is so the list carries the name it gave itself; a device that does not answer in five seconds is listed without.
-        static func devices(acc: String) -> TackyRequestFrame<[TackyTypes.HistoryTransferDevice]> {
+        /// The user says a verified device of the account may not fetch from this one. It is told nothing, as a device nobody verified; `allow` changes it.
+        static func deny(acc: String, device: Int) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
-            return TackyRequestFrame<[TackyTypes.HistoryTransferDevice]>(module: "historytransfer", method: "devices", args: args)
+            args["device"] = JSONValue.number(Double(device))
+            return TackyRequestFrame<String>(module: "history", method: "deny", args: args)
         }
 
-        /// The host could not move a part it was handed by <Upload> or <Download>; the transfer ends (`upload` or `download`).
-        static func partFailed(acc: String, id: String, index: Int, reason: String? = nil) -> TackyRequestFrame<String> {
+        /// The account's other devices the user verified, with what was decided about each and how far its history is in: for a settings screen.
+        static func devices(acc: String) -> TackyRequestFrame<[TackyTypes.HistoryDevice]> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
-            args["id"] = JSONValue.string(id)
-            args["index"] = JSONValue.number(Double(index))
-            if let value = reason { args["reason"] = JSONValue.string(value) }
-            return TackyRequestFrame<String>(module: "historytransfer", method: "part_failed", args: args)
+            return TackyRequestFrame<[TackyTypes.HistoryDevice]>(module: "history", method: "devices", args: args)
         }
 
-        /// The host fetched the part <Download> named: its bytes.
-        static func partFetched(acc: String, data: Data, id: String, index: Int) -> TackyRequestFrame<String> {
+        /// Pull the whole history again from every verified device (it is pulled once by itself): for a user who cleared chats, or restored an older store. <Progress> and <Pulled> follow.
+        static func pull(acc: String) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
-            args["data"] = JSONValue.string(data.base64EncodedString())
-            args["id"] = JSONValue.string(id)
-            args["index"] = JSONValue.number(Double(index))
-            return TackyRequestFrame<String>(module: "historytransfer", method: "part_fetched", args: args)
+            return TackyRequestFrame<String>(module: "history", method: "pull", args: args)
         }
 
-        /// The host PUT the part <Upload> handed it, and the service answered 2xx.
-        static func partUploaded(acc: String, id: String, index: Int) -> TackyRequestFrame<String> {
+        /// Where the asking stands, for a line of status.
+        static func status(acc: String) -> TackyRequestFrame<TackyTypes.HistoryStatus> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
-            args["id"] = JSONValue.string(id)
-            args["index"] = JSONValue.number(Double(index))
-            return TackyRequestFrame<String>(module: "historytransfer", method: "part_uploaded", args: args)
-        }
-
-        /// Ask another device of the account for the encrypted history it holds. Answers the transfer's id; <Accepted> or <Failed> follows. An error with no OMEMO identity here, while another transfer this device asked for is under way, or for a JID that is not another device of the account.
-        static func request(acc: String, jid: String) -> TackyRequestFrame<String> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["jid"] = JSONValue.string(jid)
-            return TackyRequestFrame<String>(module: "historytransfer", method: "request", args: args)
+            return TackyRequestFrame<TackyTypes.HistoryStatus>(module: "history", method: "status", args: args)
         }
     }
 
@@ -27408,7 +27427,7 @@ enum TackyWire {
         }
 
         /// Create a channel in a MUX room (<create-channel/>; manage-channels needed).
-        static func createChannel(acc: String, room: String, slug: String, category: String? = nil, hats: [String]? = nil, kind: String? = nil, name: String? = nil, position: Int? = nil, privacy: String? = nil, requires: [String]? = nil) -> TackyRequestFrame<TackyTypes.MuxCreated> {
+        static func createChannel(acc: String, room: String, slug: String, category: String? = nil, hats: [String]? = nil, kind: String? = nil, name: String? = nil, position: Int? = nil, privacy: String? = nil, requires: [String]? = nil, voiceChat: Bool? = nil, voiceE2ee: String? = nil, voiceMax: Int? = nil, voiceScreen: Bool? = nil, voiceStage: Bool? = nil, voiceVideo: Bool? = nil) -> TackyRequestFrame<TackyTypes.MuxCreated> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
             args["room"] = JSONValue.string(room)
@@ -27420,6 +27439,12 @@ enum TackyWire {
             if let value = position { args["position"] = JSONValue.number(Double(value)) }
             if let value = privacy { args["privacy"] = JSONValue.string(value) }
             if let value = requires { args["requires"] = JSONValue.array(value.map { e0 in JSONValue.string(e0) }) }
+            if let value = voiceChat { args["voice_chat"] = JSONValue.number(value ? 1 : 0) }
+            if let value = voiceE2ee { args["voice_e2ee"] = JSONValue.string(value) }
+            if let value = voiceMax { args["voice_max"] = JSONValue.number(Double(value)) }
+            if let value = voiceScreen { args["voice_screen"] = JSONValue.number(value ? 1 : 0) }
+            if let value = voiceStage { args["voice_stage"] = JSONValue.number(value ? 1 : 0) }
+            if let value = voiceVideo { args["voice_video"] = JSONValue.number(value ? 1 : 0) }
             return TackyRequestFrame<TackyTypes.MuxCreated>(module: "mux", method: "create_channel", args: args)
         }
 
@@ -27650,7 +27675,7 @@ enum TackyWire {
         }
 
         /// Change a MUX channel's settings (<update/> to its JID; manage-channels). The room JID names its lobby. Only the arguments given are sent; none is an error. Answers "".
-        static func updateChannel(acc: String, jid: String, category: String? = nil, hats: [String]? = nil, name: String? = nil, position: Int? = nil, privacy: String? = nil, requires: [String]? = nil, slug: String? = nil) -> TackyRequestFrame<String> {
+        static func updateChannel(acc: String, jid: String, category: String? = nil, hats: [String]? = nil, name: String? = nil, position: Int? = nil, privacy: String? = nil, requires: [String]? = nil, slug: String? = nil, voiceChat: Bool? = nil, voiceE2ee: String? = nil, voiceMax: Int? = nil, voiceScreen: Bool? = nil, voiceStage: Bool? = nil, voiceVideo: Bool? = nil) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
             args["jid"] = JSONValue.string(jid)
@@ -27661,6 +27686,12 @@ enum TackyWire {
             if let value = privacy { args["privacy"] = JSONValue.string(value) }
             if let value = requires { args["requires"] = JSONValue.array(value.map { e0 in JSONValue.string(e0) }) }
             if let value = slug { args["slug"] = JSONValue.string(value) }
+            if let value = voiceChat { args["voice_chat"] = JSONValue.number(value ? 1 : 0) }
+            if let value = voiceE2ee { args["voice_e2ee"] = JSONValue.string(value) }
+            if let value = voiceMax { args["voice_max"] = JSONValue.number(Double(value)) }
+            if let value = voiceScreen { args["voice_screen"] = JSONValue.number(value ? 1 : 0) }
+            if let value = voiceStage { args["voice_stage"] = JSONValue.number(value ? 1 : 0) }
+            if let value = voiceVideo { args["voice_video"] = JSONValue.number(value ? 1 : 0) }
             return TackyRequestFrame<String>(module: "mux", method: "update_channel", args: args)
         }
 
@@ -29775,14 +29806,12 @@ enum TackyWire {
         "groupcall.start": .request,
         "groupcall.status": .request,
         "groupcall.watch_stream": .request,
-        "historyrelay.ask": .request,
-        "historytransfer.cancel": .request,
-        "historytransfer.confirm": .request,
-        "historytransfer.devices": .request,
-        "historytransfer.part_failed": .request,
-        "historytransfer.part_fetched": .request,
-        "historytransfer.part_uploaded": .request,
-        "historytransfer.request": .request,
+        "history.allow": .request,
+        "history.ask": .request,
+        "history.deny": .request,
+        "history.devices": .request,
+        "history.pull": .request,
+        "history.status": .request,
         "http.cancel": .notify,
         "http.download": .request,
         "http.request": .request,

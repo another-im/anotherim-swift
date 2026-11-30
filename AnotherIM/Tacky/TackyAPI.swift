@@ -567,62 +567,6 @@ extension TackyAPI {
         await backend.tell(TackyWire.Chatlist.unpin(acc: acc, jid: jid))
     }
 
-    // The chat list's tags, Telegram's folders (tags.tcl).
-
-    /// Every tag in drawing order: the three built-in ones, then the custom ones as made.
-    func tagsList() async throws -> [TackyTypes.Tag] {
-        try await backend.call(TackyWire.Tags.list())
-    }
-
-    /// This device's active tag (`all` until one is chosen).
-    func tagsActive() async throws -> String {
-        try await backend.request(TackyWire.Tags.active()).stringValue
-    }
-
-    /// Put a tag in front on this device; `tags Changed` follows.
-    func tagsSelect(_ id: String) async throws {
-        _ = try await backend.request(TackyWire.Tags.select(id: id))
-    }
-
-    /// Make a custom tag (no id) or replace one's name and filter, whole; answers the tag as kept.
-    @discardableResult
-    func tagsSet(id: String? = nil, name: String, filter: TackyTypes.TagFilter) async throws -> TackyTypes.Tag {
-        try await backend.call(TackyWire.Tags.set(filter: filter.wireValue.objectValue, name: name, id: id))
-    }
-
-    /// Remove a custom tag; a built-in is refused.
-    func tagsRemove(_ id: String) async throws {
-        _ = try await backend.request(TackyWire.Tags.remove(id: id))
-    }
-
-    /// The chats a tag shows, over every account or `acc`'s alone.
-    func tagsMatch(_ id: String, acc: String? = nil) async throws -> [TackyTypes.TagMatch] {
-        try await backend.call(TackyWire.Tags.match(id: id, acc: acc))
-    }
-
-    // The workspaces (since 1.3.0-rc1): the same synced list as the tags, with a symbol, a colour and own pins.
-
-    func workspacesList() async throws -> [TackyTypes.Tag] {
-        try await backend.call(TackyWire.Workspaces.list())
-    }
-
-    func workspacesActive() async throws -> String {
-        try await backend.request(TackyWire.Workspaces.active()).stringValue
-    }
-
-    func workspacesSelect(_ id: String) async throws {
-        _ = try await backend.request(TackyWire.Workspaces.select(id: id))
-    }
-
-    /// make a workspace (no id) or replace one's name and rules, whole; answers it as kept
-    func workspacesSet(id: String?, name: String, filter: [String: JSONValue]) async throws -> TackyTypes.Tag {
-        try await backend.call(TackyWire.Workspaces.set(filter: filter, name: name, id: id))
-    }
-
-    func workspacesRemove(_ id: String) async throws {
-        _ = try await backend.request(TackyWire.Workspaces.remove(id: id, gone: nil))
-    }
-
     /// One window of a chat's history, oldest first. `tag` names the request
     /// for `messageCancel`; the chat screen uses `<chat>/<dir>`.
     func messageHistory(

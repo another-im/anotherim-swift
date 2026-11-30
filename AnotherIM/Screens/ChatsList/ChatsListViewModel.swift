@@ -573,7 +573,7 @@ extension ChatsListViewModel {
     /// presence, OMEMO and message traffic never wakes the list.
     nonisolated static func wants(_ event: XMPPEvent) -> Bool {
         switch event.kind {
-        case .tagsChanged, .chatListItem, .chatListRemove, .chatListChanged, .messageCleared, .blockingChanged, .connectionState, .messageOwnRead:
+        case .settingChanged, .chatListItem, .chatListRemove, .chatListChanged, .messageCleared, .blockingChanged, .connectionState, .messageOwnRead:
             return true
 
         case .messageCatchupStarted(let jid), .messageCatchupDone(let jid, _):
@@ -597,9 +597,11 @@ private extension ChatsListViewModel {
     /// Never awaits: a backend read is a task of its own (`scheduleReload`),
     /// so the events behind this one are not held up by it.
     func handle(_ event: XMPPEvent, runtime: XMPPRuntime) {
-        // The folders are the installation's, no account's.
-        if case .tagsChanged(let changed) = event.kind {
-            takeFolders(changed.tags, active: changed.active)
+        // The workspaces are the installation's, no account's.
+        if case .settingChanged(let key, let value) = event.kind {
+            if key == ChatWorkspaceStore.setting {
+                takeFolders(ChatWorkspaceStore.workspaces(value), active: activeWorkspaceID)
+            }
             return
         }
         guard let owner = event.account, enabledOwners.contains(owner) else { return }
@@ -942,14 +944,14 @@ extension ChatsListViewModel {
         applyFilter()
     }
 
-    /// another workspace: at once here, and as this device's choice (`workspaces select`, whose `Changed` comes back)
+    /// another workspace: at once here, and kept as this device's choice
     func selectWorkspace(_ id: String) {
         guard id != activeWorkspaceID, workspaces.contains(where: { $0.id == id }) else { return }
         activeWorkspaceID = id
         activeFolderID = ChatListFolder.allID
         applyFilter()
         guard let api = try? appEnv.api() else { return }
-        Task { try? await api.workspacesSelect(id) }
+        Task { await api.settingSet(ChatWorkspaceStore.activeSetting, value: id) }
     }
 
     /// every contact group any chat is in, for the workspace editor
@@ -970,17 +972,18 @@ extension ChatsListViewModel {
 }
 
 private extension ChatsListViewModel {
-    /// the workspaces as libtacky keeps them
+    /// the workspaces as this device keeps them
     func loadFolders() async {
-        guard let api = try? appEnv.api(), let tags = try? await api.workspacesList() else { return }
-        let active = (try? await api.workspacesActive()) ?? activeWorkspaceID
-        takeFolders(tags, active: active)
+        let keys = [ChatWorkspaceStore.setting, ChatWorkspaceStore.activeSetting]
+        guard let api = try? appEnv.api(), let kept = try? await api.settingGetMany(keys) else { return }
+        let active = kept[ChatWorkspaceStore.activeSetting] ?? ""
+        takeFolders(ChatWorkspaceStore.workspaces(kept[ChatWorkspaceStore.setting] ?? ""), active: active.isEmpty ? activeWorkspaceID : active)
     }
 
-    /// the workspaces and the active one, from `workspaces list` or `Changed`; one gone (removed on another
-    /// device) falls back to everything. an older host's built-in unread or groups in front becomes that tab
-    func takeFolders(_ tags: [TackyTypes.Tag], active: String) {
-        let list = [ChatWorkspace.everything] + tags.filter { !$0.builtin }.map(ChatWorkspace.init)
+    /// the workspaces and the active one, as read or as the setting's change tells them; with the active
+    /// one gone the list falls back to everything
+    func takeFolders(_ kept: [ChatWorkspace], active: String) {
+        let list = [ChatWorkspace.everything] + kept
         if workspaces != list {
             workspaces = list
         }

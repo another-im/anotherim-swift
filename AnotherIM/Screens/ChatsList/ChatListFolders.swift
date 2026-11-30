@@ -6,7 +6,7 @@ enum ChatWorkspaceEditRequest: Equatable {
     case edit(ChatWorkspace)
 }
 
-/// one workspace (libtacky `workspaces`): a named set of rules with a symbol and a colour, synced across devices.
+/// one workspace: a named set of rules with a symbol and a colour, kept on this device (`ChatWorkspaceStore`).
 /// everything is the built-in `all`; the other two built-ins are tabs inside a workspace
 struct ChatWorkspace: Identifiable, Equatable, Sendable {
     static let everythingID = ChatListFolder.allID
@@ -27,8 +27,11 @@ struct ChatWorkspace: Identifiable, Equatable, Sendable {
         self.filter = filter
     }
 
-    init(_ tag: TackyTypes.Tag) {
-        self.init(id: tag.id, name: tag.name, symbol: tag.filter.symbol, color: tag.filter.color, filter: tag.filter.raw)
+    /// a stored record, `{"id", "name", "filter"}`; nil for one with no id or no name
+    init?(_ record: JSONValue) {
+        guard let id = record["id"].string, !id.isEmpty, let name = record["name"].string, !name.isEmpty else { return nil }
+        let filter = record["filter"]
+        self.init(id: id, name: name, symbol: filter["symbol"].string, color: filter["color"].string, filter: filter)
     }
 
     var isEverything: Bool { id == Self.everythingID }
@@ -86,10 +89,6 @@ struct ChatListFolder: Identifiable, Equatable, Sendable {
         self.id = id
         self.name = name
         self.builtin = builtin
-    }
-
-    init(_ tag: TackyTypes.Tag) {
-        self.init(id: tag.id, name: tag.name, builtin: tag.builtin)
     }
 
     static let rosterGroupPrefix = "group:"

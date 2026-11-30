@@ -289,6 +289,13 @@ final class PhotoViewerController: UIViewController {
     private func appear() {
         guard !hasAppeared else { return }
         hasAppeared = true
+        Task {
+            await current?.measure()
+            fly()
+        }
+    }
+
+    private func fly() {
         view.layoutIfNeeded()
         let shown = { [self] in
             view.backgroundColor = .black
@@ -304,7 +311,7 @@ final class PhotoViewerController: UIViewController {
         let flight = flyingPicture(image, frame: view.convert(origin.frame, from: nil), cornerRadius: origin.cornerRadius)
         origin.setHidden(true)
         UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.9, initialSpringVelocity: 0) {
-            flight.frame = AVMakeRect(aspectRatio: image.size, insideRect: self.view.bounds)
+            flight.frame = self.current?.restingFrame(in: self.view) ?? AVMakeRect(aspectRatio: image.size, insideRect: self.view.bounds)
             flight.layer.cornerRadius = 0
             shown()
         } completion: { _ in
@@ -528,7 +535,8 @@ extension PhotoViewerController: UIPageViewControllerDataSource {
     }
 }
 
-/// fitted and still until zoomed, up to three times the fit
+/// fitted and still until zoomed, up to three times the fit; a picture
+/// smaller than the screen keeps its own size, a pixel for a point
 @MainActor
 final class PhotoViewerPage: UIViewController, UIScrollViewDelegate {
     let item: PhotoViewerItem
@@ -545,6 +553,7 @@ final class PhotoViewerPage: UIViewController, UIScrollViewDelegate {
     private let spinner = UIActivityIndicatorView(style: .large)
     private let retryButton = UIButton(type: .system)
     private var loadTask: Task<Void, Never>?
+    private var natural: CGSize?
 
     init(item: PhotoViewerItem, attachments: AttachmentService, owner: BareJID, chat: BareJID, maxPixelSize: Int) {
         self.item = item
@@ -628,6 +637,27 @@ final class PhotoViewerPage: UIViewController, UIScrollViewDelegate {
         imageView.image
     }
 
+    /// where the picture lies when not zoomed, in `target`'s space
+    func restingFrame(in target: UIView) -> CGRect? {
+        imageView.frame.isEmpty || isZoomed ? nil : imageView.convert(imageView.bounds, to: target)
+    }
+
+    /// the file's own size, read from its header when it is on disk
+    func measure() async {
+        guard natural == nil,
+              case .loaded(let fileURL, _) = await attachments.state(of: item.attachment, account: owner)
+        else { return }
+        measure(fileURL)
+    }
+
+    private func measure(_ fileURL: URL) {
+        guard natural == nil,
+              let size = AttachmentMediaInspector.imageDimensions(forFileAt: fileURL)
+        else { return }
+        natural = CGSize(width: size.width, height: size.height)
+        place()
+    }
+
     /// the picture as drawn, in `target`'s space
     func shownPicture(in target: UIView) -> (image: UIImage, frame: CGRect)? {
         guard let image = imageView.image else { return nil }
@@ -669,6 +699,9 @@ final class PhotoViewerPage: UIViewController, UIScrollViewDelegate {
                 state = await attachments.state(of: attachment, account: owner)
             }
             guard !Task.isCancelled, let self else { return }
+            if case .loaded(let fileURL, _) = state {
+                measure(fileURL)
+            }
             spinner.stopAnimating()
             guard case .loaded(let fileURL, _) = state,
                   let image = await PeerImageDecoder.image(at: fileURL, maxPixelSize: maxPixelSize, limit: .picture)
@@ -684,34 +717,42 @@ final class PhotoViewerPage: UIViewController, UIScrollViewDelegate {
     }
 
     private func show(_ image: UIImage) {
+        imageView.image = image
+        place()
+    }
+
+    private func place() {
+        let size = natural ?? imageView.image?.size ?? .zero
+        guard size.width > 0, size.height > 0 else { return }
         // the thumbnail's zoom is undone first, or the frame is set under its scale
         scrollView.minimumZoomScale = 1
         scrollView.maximumZoomScale = 1
         scrollView.zoomScale = 1
-        imageView.image = image
-        imageView.frame = CGRect(origin: .zero, size: image.size)
-        scrollView.contentSize = image.size
+        imageView.frame = CGRect(origin: .zero, size: size)
+        scrollView.contentSize = size
         fit(reset: true)
     }
 
     /// a picture not zoomed stays fitted when the window changes
     private func fit(reset: Bool = false) {
-        guard let image = imageView.image, image.size.width > 0, image.size.height > 0, scrollView.bounds.width > 0 else { return }
+        let size = imageView.bounds.size
+        guard size.width > 0, size.height > 0, scrollView.bounds.width > 0 else { return }
         let wasFitted = reset || !isZoomed
         let bounds = scrollView.bounds.size
-        let widthScale = bounds.width / image.size.width
-        let heightScale = bounds.height / image.size.height
+        let widthScale = bounds.width / size.width
+        let heightScale = bounds.height / size.height
         let fitScale = min(widthScale, heightScale)
-        var maximum = max(max(widthScale, heightScale), fitScale * 3)
-        if abs(maximum - fitScale) < 0.01 {
-            maximum = fitScale
+        let minimum = natural == nil ? fitScale : min(fitScale, 1)
+        var maximum = max(max(widthScale, heightScale), minimum * 3)
+        if abs(maximum - minimum) < 0.01 {
+            maximum = minimum
         }
-        scrollView.minimumZoomScale = fitScale
+        scrollView.minimumZoomScale = minimum
         scrollView.maximumZoomScale = maximum
         if wasFitted {
-            scrollView.zoomScale = fitScale
+            scrollView.zoomScale = minimum
         } else {
-            scrollView.zoomScale = min(max(scrollView.zoomScale, fitScale), maximum)
+            scrollView.zoomScale = min(max(scrollView.zoomScale, minimum), maximum)
         }
         scrollView.isScrollEnabled = isZoomed
         center()

@@ -707,7 +707,7 @@ private extension ChatScreen {
     /// The padlock's long press: the chat's encryption, the one in force ticked.
     @ViewBuilder
     var encryptionChoice: some View {
-        if let enabled = viewModel.encryptionSwitch {
+        if let enabled = viewModel.encryptionSwitch, !viewModel.isEncryptionFixed {
             Button {
                 if !enabled { viewModel.toggleEncryption() }
             } label: {

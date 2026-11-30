@@ -418,6 +418,11 @@ final class ChatViewModel: ObservableObject {
         return supportsOMEMO ? omemoEnabled : nil
     }
 
+    /// A MUX channel is always encrypted: the service refuses a clear message and libtacky the switch.
+    var isEncryptionFixed: Bool {
+        room?.state.omemo?.channel == true
+    }
+
     /// What the line under the header says; `nil` for a chat without OMEMO.
     var securityState: ChatSecurityState? {
         guard supportsOMEMO else { return nil }
@@ -2172,6 +2177,7 @@ final class ChatViewModel: ObservableObject {
 
     func allowsPlaintextFallback(_ message: TackyMessage) -> Bool {
         message.isOutgoing && message.isFailed && message.encryption == "omemo" && message.failReason == "encrypt" && !isBlocked
+            && !isEncryptionFixed
     }
 
     /// A room moderator may retract someone else's message (XEP-0425).
@@ -2320,6 +2326,7 @@ final class ChatViewModel: ObservableObject {
 
     func toggleEncryption() {
         if let room, let enabled = encryptionSwitch {
+            guard !isEncryptionFixed else { return }
             Task { await room.setEncryption(!enabled) }
             return
         }

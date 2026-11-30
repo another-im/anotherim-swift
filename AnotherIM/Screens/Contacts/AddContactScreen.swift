@@ -135,6 +135,7 @@ struct AddContactScreen: View {
         }
         .onChange(of: viewModel.ownerCredentials) {
             viewModel.translate()
+            Task { await viewModel.readGateways() }
         }
     }
 

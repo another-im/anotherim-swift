@@ -72,13 +72,25 @@ final class AddContactViewModel: ObservableObject {
                 .map(\.bareJID)
                 .sorted()
             ownerCredentials = ownerCredentials ?? activeAccounts.first
-            if let ownerCredentials, let runtime = try? appEnv.xmppRuntime(),
-               !GatewayList.shared.isLoaded(ownerCredentials) {
-                await GatewayList.shared.load(ownerCredentials, api: runtime.api)
-            }
+            await readGateways()
         } catch {
             addPhase = .failed(String(localized: .contactsAddErrorNoAccount))
         }
+    }
+
+    /// The gateways of the account chosen and how it stands with each, read
+    /// before the text is asked of them: another account's are not this one's.
+    func readGateways() async {
+        guard let owner = ownerCredentials, let api = try? appEnv.xmppRuntime().api else { return }
+        if !GatewayList.shared.isLoaded(owner) {
+            await GatewayList.shared.load(owner, api: api)
+        }
+        for entry in GatewayList.shared.gateways(of: owner) where entry.registers && entry.registered == nil {
+            await GatewayList.shared.readRegistration(entry, api: api)
+        }
+        guard owner == ownerCredentials else { return }
+        objectWillChange.send()
+        translate()
     }
 
     func stop() {

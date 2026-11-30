@@ -19568,6 +19568,50 @@
           }
         }
       }
+    },
+    "Rooms.call.notEncrypted" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not end-to-end encrypted"
+          }
+        }
+      }
+    },
+    "Rooms.call.clear.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Call without encryption?"
+          }
+        }
+      }
+    },
+    "Rooms.call.clear.message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Someone's app cannot encrypt this call."
+          }
+        }
+      }
+    },
+    "Rooms.call.clear.confirm" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Call anyway"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

@@ -24,6 +24,13 @@ struct GroupCallScreen: View {
                 Text(statusLine)
                     .font(SharedStyle.Fonts.subheadline)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
+                if room.state.call.joined, room.state.call.unencrypted {
+                    // Something of the call went unencrypted on the user's yes
+                    // (`<State>` unencrypted, libtacky 1.3.0-rc9): said for the rest of it.
+                    Label(String(localized: "Rooms.call.notEncrypted", defaultValue: "Not end-to-end encrypted"), systemImage: "lock.open")
+                        .font(SharedStyle.Fonts.caption)
+                        .foregroundStyle(SharedStyle.Colors.Text.sub)
+                }
             }
             .padding(.top, SharedStyle.Space.x16)
 
@@ -66,6 +73,15 @@ struct GroupCallScreen: View {
             guard let toast else { return }
             router.showStatusToast(.normal(iconName: "phone", title: toast))
             room.toast = nil
+        }
+        .onChange(of: room.clearLegAsk) { _, nick in
+            // libtacky 1.3.0-rc9: a participant's leg failed closed for want
+            // of encryption; only a yes lets it go unencrypted.
+            guard nick != nil else { return }
+            router.askCallWithoutEncryption(
+                onYes: { Task { await room.allowClearInCall() } },
+                onNo: { room.clearLegAsk = nil }
+            )
         }
     }
 
@@ -179,5 +195,29 @@ private struct GroupCallControls: View {
                 .background(SharedStyle.Colors.Elements.inactive.opacity(0.15), in: Circle())
         }
         .accessibilityLabel(label)
+    }
+}
+
+extension AnyRouter {
+    /// "Call without encryption?" (libtacky 1.3.0-rc9: a Muji call never
+    /// goes unencrypted without the user's yes), anotherim-js's words.
+    @MainActor
+    func askCallWithoutEncryption(onYes: @escaping @MainActor () -> Void, onNo: @escaping @MainActor () -> Void = {}) {
+        showAlert(
+            .alert,
+            title: String(localized: "Rooms.call.clear.title", defaultValue: "Call without encryption?"),
+            subtitle: String(localized: "Rooms.call.clear.message", defaultValue: "Someone's app cannot encrypt this call.")
+        ) {
+            Button(role: .cancel) {
+                onNo()
+            } label: {
+                Text(String(localized: .globalCancel))
+            }
+            Button(role: .destructive) {
+                onYes()
+            } label: {
+                Text(String(localized: "Rooms.call.clear.confirm", defaultValue: "Call anyway"))
+            }
+        }
     }
 }

@@ -2271,26 +2271,35 @@ final class ChatViewModel: ObservableObject {
         }
     }
 
+    /// How a join from a `call_invite` row went.
+    enum CallJoinOutcome: Equatable {
+        /// The join went out: the call screen opens.
+        case joined
+        /// libtacky refused it as a call that could not be encrypted
+        /// (1.3.0-rc9, {TACKY GROUPCALL ENCRYPTED}): ask "Call without
+        /// encryption?", and a yes joins again with `allowClear`.
+        case notEncrypted
+        /// Refused otherwise; said in `lastError` where there is something to say.
+        case failed
+    }
+
     /// Join the call a stored `call_invite` points at (it settles the row too).
-    /// Whether the join went out (the call screen opens then).
-    @discardableResult
-    func joinCall(from message: TackyMessage, video: Bool) -> Bool {
-        guard let invite = message.callInvite, invite.isJoinable, let api = try? appEnv.api() else { return false }
+    /// `allowClear` only after the user's yes to "Call without encryption?".
+    func joinCall(from message: TackyMessage, video: Bool, allowClear: Bool = false) async -> CallJoinOutcome {
+        guard let invite = message.callInvite, invite.isJoinable, let api = try? appEnv.api() else { return .failed }
         // The session opens on the call's `Joined` (CallsModel); a live 1:1 call holds the line.
         if appEnv.calls?.hasLiveOneToOneCall == true {
             lastError = String(localized: "Rooms.call.busy", defaultValue: "Finish the current call first")
-            return false
+            return .failed
         }
-        let acc = owner.rawValue
-        let chat = chatJID
-        Task { [weak self] in
-            do {
-                try await api.groupcallJoin(acc, chat: chat, messageID: message.rowID, video: video)
-            } catch {
-                self?.setError(error, operation: "groupcall.join")
-            }
+        do {
+            try await api.groupcallJoin(owner.rawValue, chat: chatJID, messageID: message.rowID, video: video, allowClear: allowClear)
+            return .joined
+        } catch {
+            if !allowClear, GroupCallClear.isRefusal(error) { return .notEncrypted }
+            setError(error, operation: "groupcall.join")
+            return .failed
         }
-        return true
     }
 
     func declineCall(_ message: TackyMessage) {

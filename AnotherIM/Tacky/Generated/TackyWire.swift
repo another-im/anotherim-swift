@@ -468,7 +468,7 @@ enum TackyTypes {
         /// The XEP-0447 <file-sharing/> id: what a later <sources/> for the file names ('' for a share that had none).
         var sfsId: String?
         var size: Int
-        /// A `data:` URI for the XEP-0264 thumbnail the message carried, or `''`: a XEP-0231 `cid:` one resolved, or (since 1.1.5) an inline `data:image/png|jpeg|webp;base64` one of at most 16 KiB, as anotherim-desktop sends. Since 1.3.0 also a received Megolm or Matrix media event's thumbnail (thumbnail_file, or a gateway's plain thumbnail_url): fetched by the library itself under exactly the chat's automatic-download rule (`attachment_autofetch` and its host rule; the size that counts is the thumbnail's own, 256 KiB at most), checked against its hash, decrypted and taken only as a PNG, JPEG or WebP picture by its own bytes; it lands after the row, told by `<Edited>`, with `thumb_width` and `thumb_height` from the event.
+        /// A `data:` URI for the XEP-0264 thumbnail the message carried, or `''`: a XEP-0231 `cid:` one resolved, or (since 1.1.5) an inline `data:image/png|jpeg|webp;base64` one of at most 16 KiB, as anotherim-desktop sends. Since 1.3.0-rc9 also a received Megolm or Matrix media event's thumbnail (thumbnail_file, or a gateway's plain thumbnail_url): fetched by the library itself under exactly the chat's automatic-download rule (`attachment_autofetch` and its host rule; the size that counts is the thumbnail's own, 256 KiB at most), checked against its hash, decrypted and taken only as a PNG, JPEG or WebP picture by its own bytes; it lands after the row, told by `<Edited>`, with `thumb_width` and `thumb_height` from the event.
         var thumb: String
         var thumbHeight: Int
         /// The thumbnail's size, as XEP-0264 defines those attributes.
@@ -871,7 +871,7 @@ enum TackyTypes {
         var raw: JSONValue = .null
     }
 
-    /// Since 1.3.0-rc8 the JSON shape of the sync store's well-known `shared` keys `chatstyle/<chat>` and `chatstyle` (docs/protocol/sync-0.md section 7.2), as the one-time move writes them; the hosts keep it, libtacky reads none of it. Before 1.3.0 (`chats style`): Since 1.3.0-rc8. A chat's style (`chats style`, `chats styles`, ChatEntry.style), the account's own and synced across its devices (docs/protocol/chatstyle-0.md). Each field only when chosen; the host draws the rest from the account's default, then its own. Other fields may arrive, as strings.
+    /// Since 1.3.0-rc8 the JSON shape of the sync store's well-known `shared` keys `chatstyle/<chat>` and `chatstyle` (docs/protocol/sync-0.md section 7.1); the hosts keep it, libtacky reads none of it. Before 1.3.0 (`chats style`): Since 1.3.0-rc8. A chat's style (`chats style`, `chats styles`, ChatEntry.style), the account's own and synced across its devices (docs/protocol/chatstyle-0.md). Each field only when chosen; the host draws the rest from the account's default, then its own. Other fields may arrive, as strings.
     struct ChatStyle: Equatable, Sendable {
         /// `#rgb` or `#rrggbb` (lower-case), or `auto`: the host takes the accent from the picture.
         var accent: String?
@@ -1597,7 +1597,7 @@ enum TackyTypes {
         var raw: JSONValue = .null
     }
 
-    /// Since 1.3.0. Another device of the account that the user verified, as `history devices` lists it.
+    /// Since 1.3.0-rc9. Another device of the account that the user verified, as `history devices` lists it.
     struct HistoryDevice: Equatable, Sendable {
         /// Whether it may fetch from this device: yes, no, or ask (nobody decided).
         var allowed: String
@@ -1621,7 +1621,7 @@ enum TackyTypes {
         var raw: JSONValue = .null
     }
 
-    /// Since 1.3.0. Where the asking of the account's other devices stands (`history status`).
+    /// Since 1.3.0-rc9. Where the asking of the account's other devices stands (`history status`).
     struct HistoryStatus: Equatable, Sendable {
         /// off (the setting `history_sync` is "0"), ask (each device needs `allow`) or auto.
         var mode: String
@@ -1889,7 +1889,7 @@ enum TackyTypes {
     struct MatrixChatEntry: Equatable, Sendable {
         /// Whether the room has m.room.encryption.
         var encrypted: Bool
-        /// Since 1.3.0 (megolm/0). True for a chat through a Matrix gateway, false for a Megolm chat between XMPP accounts.
+        /// Since 1.3.0-rc9 (megolm/0). True for a chat through a Matrix gateway, false for a Megolm chat between XMPP accounts.
         var gateway: Bool?
         /// The members' devices in one word.
         var trust: TackyTypes.MatrixChatTrust
@@ -1903,13 +1903,13 @@ enum TackyTypes {
         var algorithm: String
         /// Devices waiting for the user: a changed key, a new device of a verified user.
         var attention: Int
-        /// Since 1.3.0 (megolm/0). For a chat between XMPP accounts that is not Megolm yet: `set_encrypted` would turn it on now.
+        /// Since 1.3.0-rc9 (megolm/0). For a chat between XMPP accounts that is not Megolm yet: `set_encrypted` would turn it on now.
         var canEncrypt: Bool?
         /// A DM.
         var direct: Bool
         /// Whether the room has m.room.encryption.
         var encrypted: Bool
-        /// Since 1.3.0 (megolm/0). The chat is one through a Matrix gateway.
+        /// Since 1.3.0-rc9 (megolm/0). The chat is one through a Matrix gateway.
         var gateway: Bool?
         /// The chat.
         var jid: String
@@ -1919,7 +1919,7 @@ enum TackyTypes {
         var ownDevice: String
         /// This device is cross-signed by the account's self-signing key.
         var ownVerified: Bool
-        /// Since 1.3.0 (megolm/0). Why `can_encrypt` is false, "" when it is true: `no_devices` (a member has no Megolm device), `anonymous_room`, `open_room`, `unknown_room` (the room has not said what it is), `no_members` (its member lists are not here yet), `no_user` (a JID with no user id).
+        /// Since 1.3.0-rc9 (megolm/0). Why `can_encrypt` is false, "" when it is true: `no_devices` (a member has no Megolm device), `anonymous_room`, `open_room`, `unknown_room` (the room has not said what it is), `no_members` (its member lists are not here yet), `no_user` (a JID with no user id).
         var reason: String?
         /// The Matrix room id, "" before the room exists (a DM not yet created).
         var roomId: String
@@ -1958,7 +1958,7 @@ enum TackyTypes {
 
     /// One Matrix device (`matrix devices`).
     struct MatrixDevice: Equatable, Sendable {
-        /// Since 1.3.0 (megolm/0). The device's item binds it to the OMEMO device `omemo_device` and both signatures verify: the two are one device, with one trust decision.
+        /// Since 1.3.0-rc9 (megolm/0). The device's item binds it to the OMEMO device `omemo_device` and both signatures verify: the two are one device, with one trust decision.
         var bound: Bool?
         /// Its Curve25519 key, unpadded base64.
         var curve25519: String
@@ -1968,7 +1968,7 @@ enum TackyTypes {
         var ed25519: String
         /// When this device first saw it.
         var firstSeen: Int64
-        /// Since 1.3.0 (megolm/0). The device is no longer in its user's node.
+        /// Since 1.3.0-rc9 (megolm/0). The device is no longer in its user's node.
         var gone: Bool?
         /// When a message last came from or went to it, 0 for never.
         var lastUsed: Int64
@@ -1976,7 +1976,7 @@ enum TackyTypes {
         var mxid: String
         /// Its display name, "" for none.
         var name: String
-        /// Since 1.3.0 (megolm/0). The OMEMO device id its item names, 0 for none.
+        /// Since 1.3.0-rc9 (megolm/0). The OMEMO device id its item names, 0 for none.
         var omemoDevice: Int?
         /// Its keys carry its owner's self-signing signature (cross-signed).
         var signedBySsk: Bool
@@ -1990,7 +1990,7 @@ enum TackyTypes {
     struct MatrixMember: Equatable, Sendable {
         /// Their devices.
         var devices: [TackyTypes.MatrixDevice]
-        /// Since 1.3.0 (megolm/0). The bare JID the member is reached at, "" when this device never met it.
+        /// Since 1.3.0-rc9 (megolm/0). The bare JID the member is reached at, "" when this device never met it.
         var jid: String?
         /// The member's Matrix id.
         var mxid: String
@@ -2004,7 +2004,7 @@ enum TackyTypes {
 
     /// This device's Matrix identity (`matrix own_keys`).
     struct MatrixOwnKeys: Equatable, Sendable {
-        /// Since 1.3.0. `ready` (as cross_signing_ready), `waiting` (not yet, or the seeds are awaited from another device of the account), `unavailable` (the account has cross-signing keys and no device of it gave this one the seeds in time: they may still come; `matrix reset_cross_signing` makes new ones, only on the user's word).
+        /// Since 1.3.0-rc9. `ready` (as cross_signing_ready), `waiting` (not yet, or the seeds are awaited from another device of the account), `unavailable` (the account has cross-signing keys and no device of it gave this one the seeds in time: they may still come; `matrix reset_cross_signing` makes new ones, only on the user's word).
         var crossSigning: String
         /// The account's cross-signing keys are here and this device is signed.
         var crossSigningReady: Bool
@@ -3695,7 +3695,7 @@ enum TackyTypes {
         var label: String?
         /// When the device was last heard from: the time of its latest message that decrypted on this device (the server's or the archive's stamp when there is one we can vouch for, else when it arrived), to within an hour; 0 when none has. What a host shows as "last used". Our own other devices that go 30 days with none, and were seen no later than that, are taken off our device lists.
         var lastActive: Int64?
-        /// Since 1.3.0 (megolm/0). The Megolm device id bound to this OMEMO device (its item's binding verifies both ways), "" for none: the two are one device with one trust decision.
+        /// Since 1.3.0-rc9 (megolm/0). The Megolm device id bound to this OMEMO device (its item's binding verifies both ways), "" for none: the two are one device with one trust decision.
         var megolmDevice: String?
         /// The fingerprint of the key the device now claims when its identity key changed: a `compromised` device, or a `trusted` or `untrusted` one, which keeps its trust while the change waits for the user (what accept_identity would accept); empty otherwise.
         var newFingerprint: String?
@@ -4755,8 +4755,6 @@ enum TackyTypes {
         var maxBytes: Int?
         /// The account's limit of entries (4096).
         var maxEntries: Int?
-        /// This device's one-time move of the older data is complete (docs/protocol/sync-0.md section 7): its own copies (drafts, pins, chat styles, the tags list) are in the store, and the account's old nodes were moved (by any device; nodes still left to delete do not count) or the store never reaches the server (`state` `local`: no OMEMO identity, no private PEP). False while offline before the account's move or during it: a host holds its writes to the moved keys until it is true (`<Migrated>` tells when). Always true for an anonymous session. Since 1.3.0-rc8.
-        var migrated: Bool?
         /// Buckets changed here and not yet on the server.
         var pending: Int?
         /// `local`: no OMEMO identity or no private PEP, entries stay on this device; `offline`: not connected; `reading`: the first read of this session is under way; `ready`: in step with the server.
@@ -4777,7 +4775,7 @@ enum TackyTypes {
         var raw: JSONValue = .null
     }
 
-    /// Since 1.3.0-rc8 the JSON shape of a workspace's `filter` in the sync store's well-known `shared` key `workspaces` (docs/protocol/sync-0.md section 7.2), as the one-time move writes it from the tags lists of 1.3 betas; the hosts keep and match it, libtacky reads none of it. Before 1.3.0: The display filters a tag is made of, each optional (since 1.3.0-rc1 also the keys a host that draws tags as workspaces keeps: `symbol`, `color`, `notify`, `auto`, and the rules `skip_accounts` (checked first), `types`, `skip_types`, `domains`, `skip_domains` (after `chats`; `types` and `domains` are selectors); since 1.3.0-rc4 `room_categories`, channels of a MUX room shown by their heading as `chats` are). `exclude` (on the accounts `exclude_accounts` gives a chat, when it names it), `accounts`, `unread` and `muted` hold for every chat (a chosen one too); a chat in `chats` is then shown (only on the accounts `chat_accounts` gives it, when it names the chat); any other is shown when the selectors `groups`, `jid`, `kind`, `bot` and `channel` all hold (AND), and, with no selector, only when `chats` is empty (a tag of chosen chats alone is those chats; an empty filter matches everything). A host applies them to its chat rows (ChatEntry) as `tags match` does; a key this version does not know is kept as it came from another device and ignored here, so a newer client's filters survive a round trip. Other fields may arrive, as strings.
+    /// Since 1.3.0-rc8 the JSON shape of a workspace's `filter` in the sync store's well-known `shared` key `workspaces` (docs/protocol/sync-0.md section 7.1); the hosts keep and match it, libtacky reads none of it. Before 1.3.0: The display filters a tag is made of, each optional (since 1.3.0-rc1 also the keys a host that draws tags as workspaces keeps: `symbol`, `color`, `notify`, `auto`, and the rules `skip_accounts` (checked first), `types`, `skip_types`, `domains`, `skip_domains` (after `chats`; `types` and `domains` are selectors); since 1.3.0-rc4 `room_categories`, channels of a MUX room shown by their heading as `chats` are). `exclude` (on the accounts `exclude_accounts` gives a chat, when it names it), `accounts`, `unread` and `muted` hold for every chat (a chosen one too); a chat in `chats` is then shown (only on the accounts `chat_accounts` gives it, when it names the chat); any other is shown when the selectors `groups`, `jid`, `kind`, `bot` and `channel` all hold (AND), and, with no selector, only when `chats` is empty (a tag of chosen chats alone is those chats; an empty filter matches everything). A host applies them to its chat rows (ChatEntry) as `tags match` does; a key this version does not know is kept as it came from another device and ignored here, so a newer client's filters survive a round trip. Other fields may arrive, as strings.
     struct TagFilter: Equatable, Sendable {
         /// A workspace's accent while it is in front, `#rrggbb` (lower-case): the host's accent then, its bubbles' too. Since 1.3.0-rc5; an older version keeps the key and ignores it.
         var accent: String?
@@ -6227,7 +6225,7 @@ enum TackyTypes {
         var raw: JSONValue = .null
     }
 
-    /// `file Transfer`: The host backend: move these bytes. Under -transfer memory (the browser worker, since 1.0.1) only exchanges answered in memory come: path is empty and the host answers the response's text as transfer_done's body. Since 1.3.0 a backend made with -transfer-sealed 1 under -transfer memory also hands over a sealed file: the ciphertext of a Megolm or Matrix file (megolm/0, a gateway's encrypted mxc) that Tacky encrypted or will decrypt itself, never its key. path then names the file in Tacky's own file system: a PUT sends its bytes, a GET writes the response's body there (nothing in body), with progress as transfer_progress and the URL that answered as transfer_done's url (a PUT that answered from another origin fails). Every other transfer of a file still fails at once there.
+    /// `file Transfer`: The host backend: move these bytes. Under -transfer memory (the browser worker, since 1.0.1) only exchanges answered in memory come: path is empty and the host answers the response's text as transfer_done's body. Since 1.3.0-rc9 a backend made with -transfer-sealed 1 under -transfer memory also hands over a sealed file: the ciphertext of a Megolm or Matrix file (megolm/0, a gateway's encrypted mxc) that Tacky encrypted or will decrypt itself, never its key. path then names the file in Tacky's own file system: a PUT sends its bytes, a GET writes the response's body there (nothing in body), with progress as transfer_progress and the URL that answered as transfer_done's url (a PUT that answered from another origin fails). Every other transfer of a file still fails at once there.
     struct FileTransferEvent: Equatable, Sendable {
         static let event = TackyEventName(module: "file", name: "Transfer")
 
@@ -6243,7 +6241,7 @@ enum TackyTypes {
         var maxBytes: Int?
         /// GET, PUT or POST (since 1.0.1).
         var method: String?
-        /// The file a GET writes to or a PUT or POST sends, in the file system of the process Tacky runs in (under -transfer memory: a sealed file, since 1.3.0); '' when the answer is kept in memory (since 1.0.1).
+        /// The file a GET writes to or a PUT or POST sends, in the file system of the process Tacky runs in (under -transfer memory: a sealed file, since 1.3.0-rc9); '' when the answer is kept in memory (since 1.0.1).
         var path: String?
         var timeoutMs: Int?
         /// The request's Content-Type, '' for none (since 1.0.1).
@@ -6639,7 +6637,7 @@ enum TackyTypes {
 
         /// The account the event is about.
         var acc: String
-        /// Since 1.3.0-rc9, a Muji call's `unencrypted`: something of the call went unencrypted because the user allowed it (allow_clear on start, invite, join or decline), `reason` says what (an invite or answer sent in the clear, a leg whose participant sent its fingerprint without OMEMO); the state's `unencrypted` stays set. Since 1.3.0-rc9, a Muji call's `unsealed`: the leg with `nick` failed closed because it could not be encrypted (their client announced an OMEMO device but sent its DTLS fingerprint unsealed, as Dino 0.5 before any OMEMO session with us, or one of us announced no OMEMO device, as Movim); ask the user, and `join` with `jid` (the call we are in) and `allow_clear` dials it again unencrypted -- of use in a call of three or more, since the other side of a two-person call may have left. Since 1.3.0-rc9, a Muji call's `call-large`: the mesh has grown to six people (four in a call we joined with video), each of whom sends a stream to every other, so sound and video may suffer; said once per join, the call going on (at eight it is full: a join gives up with <Left> `the call is full`, a newcomer's leg is refused). Since 1.3.0, a MatrixRTC call's warning in one word: `no-focus` (nobody is in the call and the gateway names no server to hold one), `no-e2ee` (this device's media cannot encrypt the call's frames), `focus-untrusted` (the call's server is not one this device dials: not https or wss, credentials in its URL, or a private address while matrix_rtc_private_focus is not 1), `call-crossed` (a legacy Matrix call and a MatrixRTC call met in one DM: the second was turned away, or our unanswered legacy call gave way to the peer's MatrixRTC call, which is joined). Since 1.3.0-beta6, a MUX voice channel's (kind muxvoice): `not-member`, `banned`, `channel-full`, `sfu-down` (the service has no media server or it did not answer), `resource-constraint` (too many joins), `no-e2ee` (the channel encrypts in a way this device cannot yet), `focus-untrusted` (the SFU named is no address this device dials), else the stanza error's condition. Since 1.3.0-rc7: `e2ee-downgrade` (kind muxvoice; the channel now says a weaker voice#e2ee than the strongest it was seen with, kept per channel in the account's store: pairwise > none (a 1.3 beta's `mls` pin reads as pairwise); nothing was sent to it, `pinned` names the mode it had; join it anyway only on the user's explicit choice, with join's `allow_downgrade`), `e2ee-track` (kind matrixrtc or muxvoice; a track added in a call under way, the camera, a shared screen or its sound, could not be encrypted: that track alone was never sent, `track` names it, and the call goes on encrypted).
+        /// Since 1.3.0-rc9, a Muji call's `unencrypted`: something of the call went unencrypted because the user allowed it (allow_clear on start, invite, join or decline), `reason` says what (an invite or answer sent in the clear, a leg whose participant sent its fingerprint without OMEMO); the state's `unencrypted` stays set. Since 1.3.0-rc9, a Muji call's `unsealed`: the leg with `nick` failed closed because it could not be encrypted (their client announced an OMEMO device but sent its DTLS fingerprint unsealed, as Dino 0.5 before any OMEMO session with us, or one of us announced no OMEMO device, as Movim); ask the user, and `join` with `jid` (the call we are in) and `allow_clear` dials it again unencrypted -- of use in a call of three or more, since the other side of a two-person call may have left. Since 1.3.0-rc9, a Muji call's `call-large`: the mesh has grown to six people (four in a call we joined with video), each of whom sends a stream to every other, so sound and video may suffer; said once per join, the call going on (at eight it is full: a join gives up with <Left> `the call is full`, a newcomer's leg is refused). Since 1.3.0, a MatrixRTC call's warning in one word: `no-focus` (nobody is in the call and the gateway names no server to hold one), `no-e2ee` (this device's media cannot encrypt the call's frames), `focus-untrusted` (the call's server is not one this device dials: not https or wss, credentials in its URL, or a private address while matrix_rtc_private_focus is not 1), `call-crossed` (a legacy Matrix call and a MatrixRTC call met in one DM: the second was turned away, or our unanswered legacy call gave way to the peer's MatrixRTC call, which is joined), and since 1.3.0-rc9 `sfu-unreachable` (a member publishes on another SFU, Element Call's multi_sfu, and that SFU could not be reached within the resume budget: their sound and picture are missing, the call goes on). Since 1.3.0-beta6, a MUX voice channel's (kind muxvoice): `not-member`, `banned`, `channel-full`, `sfu-down` (the service has no media server or it did not answer), `resource-constraint` (too many joins), `no-e2ee` (the channel encrypts in a way this device cannot yet), `focus-untrusted` (the SFU named is no address this device dials), else the stanza error's condition. Since 1.3.0-rc7: `e2ee-downgrade` (kind muxvoice; the channel now says a weaker voice#e2ee than the strongest it was seen with, kept per channel in the account's store: pairwise > none (a 1.3 beta's `mls` pin reads as pairwise); nothing was sent to it, `pinned` names the mode it had; join it anyway only on the user's explicit choice, with join's `allow_downgrade`), `e2ee-track` (kind matrixrtc or muxvoice; a track added in a call under way, the camera, a shared screen or its sound, could not be encrypted: that track alone was never sent, `track` names it, and the call goes on encrypted).
         var code: String?
         /// The call's room.
         var jid: String
@@ -8828,24 +8826,6 @@ enum TackyTypes {
         var acc: String
         /// Why.
         var reason: String
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
-    /// `sync Migrated`: The one-time move of the older data into the store and shared items is done (docs/protocol/sync-0.md section 7): on the device that moved the account's old nodes (the entries written and read back, the old nodes deleted but those `left`), and on every other device once it moved its own copies (`sync status` `migrated` true from then on). Told again only when a later session's retry of the left nodes moved or deleted something.
-    struct SyncMigratedEvent: Equatable, Sendable {
-        static let event = TackyEventName(module: "sync", name: "Migrated")
-
-        /// The account the event is about.
-        var acc: String
-        /// The old nodes deleted.
-        var deleted: [String]?
-        /// Old nodes not deleted: an item another device of ours may open, an entry not moved, a shared item not there yet, a failed read or delete (tried again in later sessions), or an item nobody can open or parse (kept as it is).
-        var left: [String]?
-        /// Entries and shared items written.
-        var moved: Int?
-        /// The well-known keys (docs/protocol/sync-0.md section 7.2) whose old data was not moved: an entry the store refused, a shared item not published (`profile-style`, `cover`: refused, or an image whose bytes are not here or are over a shared item's 72 KiB, for the host to publish one that fits). The nodes it came from are left. Since 1.3.0-rc8.
-        var unmoved: [String]?
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
     }
@@ -15935,7 +15915,6 @@ extension TackyTypes.SyncStatus: TackyWireValue, Codable {
             entries: Int(fromWire: value["entries"]),
             maxBytes: value["max_bytes"].isNull ? nil : Int(fromWire: value["max_bytes"]),
             maxEntries: value["max_entries"].isNull ? nil : Int(fromWire: value["max_entries"]),
-            migrated: value["migrated"].isNull ? nil : Bool(fromWire: value["migrated"]),
             pending: value["pending"].isNull ? nil : Int(fromWire: value["pending"]),
             state: String(fromWire: value["state"]),
             raw: value
@@ -15948,7 +15927,6 @@ extension TackyTypes.SyncStatus: TackyWireValue, Codable {
         out["entries"] = self.entries.wireValue
         if let value = self.maxBytes { out["max_bytes"] = value.wireValue }
         if let value = self.maxEntries { out["max_entries"] = value.wireValue }
-        if let value = self.migrated { out["migrated"] = value.wireValue }
         if let value = self.pending { out["pending"] = value.wireValue }
         out["state"] = self.state.wireValue
         return .object(out)
@@ -23536,37 +23514,6 @@ extension TackyTypes.SyncFailedEvent: TackyEventArgs, Codable {
     }
 }
 
-extension TackyTypes.SyncMigratedEvent: TackyEventArgs, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            acc: String(fromWire: value["acc"]),
-            deleted: value["deleted"].isNull ? nil : [String](fromWire: value["deleted"]),
-            left: value["left"].isNull ? nil : [String](fromWire: value["left"]),
-            moved: value["moved"].isNull ? nil : Int(fromWire: value["moved"]),
-            unmoved: value["unmoved"].isNull ? nil : [String](fromWire: value["unmoved"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        out["acc"] = self.acc.wireValue
-        if let value = self.deleted { out["deleted"] = value.wireValue }
-        if let value = self.left { out["left"] = value.wireValue }
-        if let value = self.moved { out["moved"] = value.wireValue }
-        if let value = self.unmoved { out["unmoved"] = value.wireValue }
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
 extension TackyTypes.SyncSyncedEvent: TackyEventArgs, Codable {
     init(fromWire value: JSONValue) {
         self.init(
@@ -23888,7 +23835,7 @@ enum TackyWire {
             return TackyRequestFrame<Bool>(module: "account", method: "invalidate_fast_token", args: args)
         }
 
-        /// Ask the server for a token a second device can sign in with (XEP-0484), answered as {jid token ua mech ws uri omemo_device omemo_fingerprint}. Signs in with the password or the OAuth token the account holds. Since 1.0.0-beta7, when this device has an OMEMO identity the URI also carries its device id, its identity key's fingerprint and a one-time secret (`;omemo=<id>;ofp=<hex>;osec=<base64url>`), and the two devices end up verified for each other's OMEMO identity once the new device signs in (omemolink; omemo <LinkVerified> on both). Since 1.3.0 a verified device may also be handed the account's encrypted history (history <Asked>, `history allow`), so a link gives away the past as well as what comes: a host should ask for the device's own unlock (biometry, PIN, passphrase) before it shows one.
+        /// Ask the server for a token a second device can sign in with (XEP-0484), answered as {jid token ua mech ws uri omemo_device omemo_fingerprint}. Signs in with the password or the OAuth token the account holds. Since 1.0.0-beta7, when this device has an OMEMO identity the URI also carries its device id, its identity key's fingerprint and a one-time secret (`;omemo=<id>;ofp=<hex>;osec=<base64url>`), and the two devices end up verified for each other's OMEMO identity once the new device signs in (omemolink; omemo <LinkVerified> on both). Since 1.3.0-rc9 a verified device may also be handed the account's encrypted history (history <Asked>, `history allow`), so a link gives away the past as well as what comes: a host should ask for the device's own unlock (biometry, PIN, passphrase) before it shows one.
         static func linkDevice(acc: String, device: Int? = nil, deviceName: String? = nil, timeout: Int? = nil) -> TackyRequestFrame<TackyTypes.DeviceLink> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
@@ -25353,7 +25300,7 @@ enum TackyWire {
         }
     }
 
-    /// `groupcall`: Group calls (XEP-0272 Muji, XEP-0482 call invites): a call is a MUC room -- a room of its own for a call started here (hosted), or a group chat for one started in it (in-room) -- and every participant holds one Jingle session (a `calls` leg) with every other: a mesh. This module decides who calls whom and when; the media of each leg is the calls module's. Since 1.2.1, in a chat whose OMEMO is on, our XEP-0482 invites and answers (start's and invite's <invite/>, join's accept, decline's reject, leave's left or retract) go inside an OMEMO 2 envelope (XEP-0420), nothing of them beside the ciphertext, never in the clear: to the chat's devices on an OMEMO 2 list and ours, a device on the OMEMO 0.3 list alone (Dino's today) left out, since 0.3 seals a body's text and nothing else. A chat with no OMEMO 2 device to reach gets nothing: `start` and `invite` refuse it (errorcode {TACKY GROUPCALL ENCRYPTED}), an answer is withheld with a <Warning>. A contact with no OMEMO at all, where the chat's default turned it off, and a chat whose OMEMO is off get them in the clear as before. An enveloped invite or answer is read as a clear one is, and clear ones are still read. Since 1.3.0 a call in a Matrix chat (a chat through a gateway whose disco#info carries https://ns.another.im/matrix-rtc/0, docs/protocol/matrix-rtc-0.md) is a MatrixRTC call, Element Call's and Element X's: the room's membership events, a LiveKit SFU (the call's focus) and frames encrypted end to end with keys sent over Olm; every verb here works on it with the chat's bare JID as `jid` (start, join, leave, decline, set_video, status, participants, list, in_call, get, since 1.3.0 set_mute and set_screen_share; invite is refused, a Matrix call has none), and its events carry `kind` `matrixrtc` and the `focus`. Work in progress: it needs the native tacky::matrixrtc and a media backend with frame access (media ABI 1.6); without them `start` and `join` refuse. Since 1.3.0-beta6 a MUX voice channel (a channel whose disco#info says https://ns.another.im/mux/voice/0, the MUX service's docs/protocol/mux-voice-0.md) is a group call the same way: its token from the channel (<join/>), its media on the LiveKit SFU the token names (the LiveKit client, tacky::livekit, as a MatrixRTC call's, without the MatrixRTC module: camera and screen share as there), its participants the channel's occupancy node, frame E2EE none (a channel that encrypts is refused); its events carry `kind` `muxvoice`, its <State> rows `voice` and `occupant_id`, and `invite` sends XEP-0482 with <voice/>. The voice-only verbs are module muxvoice's.
+    /// `groupcall`: Group calls (XEP-0272 Muji, XEP-0482 call invites): a call is a MUC room -- a room of its own for a call started here (hosted), or a group chat for one started in it (in-room) -- and every participant holds one Jingle session (a `calls` leg) with every other: a mesh. This module decides who calls whom and when; the media of each leg is the calls module's. Since 1.2.1, in a chat whose OMEMO is on, our XEP-0482 invites and answers (start's and invite's <invite/>, join's accept, decline's reject, leave's left or retract) go inside an OMEMO 2 envelope (XEP-0420), nothing of them beside the ciphertext, never in the clear: to the chat's devices on an OMEMO 2 list and ours, a device on the OMEMO 0.3 list alone (Dino's today) left out, since 0.3 seals a body's text and nothing else. A chat with no OMEMO 2 device to reach gets nothing: `start` and `invite` refuse it (errorcode {TACKY GROUPCALL ENCRYPTED}), an answer is withheld with a <Warning>. A contact with no OMEMO at all, where the chat's default turned it off, and a chat whose OMEMO is off get them in the clear as before. An enveloped invite or answer is read as a clear one is, and clear ones are still read. Since 1.3.0 a call in a Matrix chat (a chat through a gateway whose disco#info carries https://ns.another.im/matrix-rtc/0, docs/protocol/matrix-rtc-0.md) is a MatrixRTC call, Element Call's and Element X's: the room's membership events, a LiveKit SFU (the call's focus) and frames encrypted end to end with keys sent over Olm; every verb here works on it with the chat's bare JID as `jid` (start, join, leave, decline, set_video, status, participants, list, in_call, get, since 1.3.0-rc9 set_mute and set_screen_share; invite is refused, a Matrix call has none), and its events carry `kind` `matrixrtc` and the `focus`. Work in progress: it needs the native tacky::matrixrtc and a media backend with frame access (media ABI 1.6); without them `start` and `join` refuse. Since 1.3.0-beta6 a MUX voice channel (a channel whose disco#info says https://ns.another.im/mux/voice/0, the MUX service's docs/protocol/mux-voice-0.md) is a group call the same way: its token from the channel (<join/>), its media on the LiveKit SFU the token names (the LiveKit client, tacky::livekit, as a MatrixRTC call's, without the MatrixRTC module: camera and screen share as there), its participants the channel's occupancy node, frame E2EE none (a channel that encrypts is refused); its events carry `kind` `muxvoice`, its <State> rows `voice` and `occupant_id`, and `invite` sends XEP-0482 with <voice/>. The voice-only verbs are module muxvoice's.
     enum Groupcall {
         /// Turn down a stored call invite: the chat hears an XEP-0482 reject, the row reads `declined`. Does nothing for a row that is not a pending call invite. Since 1.2.1 the reject goes inside an OMEMO 2 envelope in a chat whose OMEMO is on; where nothing can read it sealed it is withheld, the row declined all the same and a groupcall <Warning> saying so. Since 1.3.0 a MatrixRTC ring's row sends MSC4310's decline (`org.matrix.msc4310.rtc.decline`, an m.reference to the ring) to the Matrix room instead of a reject, which stops the caller ringing and, in a DM, ends its call.
         static func decline(acc: String, chat: String, allowClear: Bool? = nil, id: String? = nil) -> TackyRequestFrame<String> {
@@ -25488,7 +25435,7 @@ enum TackyWire {
         }
     }
 
-    /// `history`: Since 1.3.0. The archive of the account's own devices (https://ns.another.im/history/0, docs/protocol/history-0.md): a device asks another device of the account, as the server's archive is asked (a XEP-0313 query, by chat, time and pages, or by message ids), for the end-to-end encrypted messages it cannot read itself (sent before it had a key, or not encrypted to it), and keeps what comes marked as handed over (Message.transferred_from, its sender_fp cleared). It took the place of `historytransfer` and `historyrelay` of the 1.3.0 release candidates. The gate is OMEMO's verification of an own device by the user, on both sides (`omemo trust`, or a device link's, `account link_device`); blind trust never counts, and an unverified device is told nothing. No code is compared. The device that is asked says <Asked> the first time a verified device asks, and answers it only after `allow` (never after `deny`): show the user one question, "Allow this device to fetch encrypted history from here?", after the device's own unlock. The asking is automatic: 3 s after the last catch-up that stored something, at a session's start, when a verified device comes online or is verified, the messages the runs of unreadable messages count are asked for by ids (50 at a time, newest first), and once per verified device its whole history is pulled, the chats with the newest messages first, each from its newest page back (250 messages a page; where it stopped is kept, so it goes on in the next session). Only OMEMO messages are handed over (`encryption` omemo, or mls in a store that has such rows), never a secret chat's (OTR, MTProto). Queries and pages are sealed (https://ns.another.im/sealed/1), a page to a one-time key of its query. A device answers at most 600 queries and 60000 messages an hour per device. The setting `history_sync` "0" turns the asking and the answering off for the account; "auto" answers every verified device without <Asked>, for a host with nobody to ask; unset, they are on and each device needs its `allow`.
+    /// `history`: Since 1.3.0-rc9. The archive of the account's own devices (https://ns.another.im/history/0, docs/protocol/history-0.md): a device asks another device of the account, as the server's archive is asked (a XEP-0313 query, by chat, time and pages, or by message ids), for the end-to-end encrypted messages it cannot read itself (sent before it had a key, or not encrypted to it), and keeps what comes marked as handed over (Message.transferred_from, its sender_fp cleared). It took the place of `historytransfer` and `historyrelay` of the 1.3.0 release candidates. The gate is OMEMO's verification of an own device by the user, on both sides (`omemo trust`, or a device link's, `account link_device`); blind trust never counts, and an unverified device is told nothing. No code is compared. The device that is asked says <Asked> the first time a verified device asks, and answers it only after `allow` (never after `deny`): show the user one question, "Allow this device to fetch encrypted history from here?", after the device's own unlock. The asking is automatic: 3 s after the last catch-up that stored something, at a session's start, when a verified device comes online or is verified, the messages the runs of unreadable messages count are asked for by ids (50 at a time, newest first), and once per verified device its whole history is pulled, the chats with the newest messages first, each from its newest page back (250 messages a page; where it stopped is kept, so it goes on in the next session). Only OMEMO messages are handed over (`encryption` omemo, or mls in a store that has such rows), never a secret chat's (OTR, MTProto). Queries and pages are sealed (https://ns.another.im/sealed/1), a page to a one-time key of its query. A device answers at most 600 queries and 60000 messages an hour per device. The setting `history_sync` "0" turns the asking and the answering off for the account; "auto" answers every verified device without <Asked>, for a host with nobody to ask; unset, they are on and each device needs its `allow`.
     enum History {
         /// The user says a verified device of the account may fetch encrypted history from this one. Kept for that device's identity key: after a key change it is asked again. A device that asked and waits is told, and asks again at once. A host should ask for the device's own unlock (biometry, PIN, passphrase) first: whoever holds this device unlocked could otherwise hand the history to a device of their own. "". An error when the device is not a verified device of the account.
         static func allow(acc: String, device: Int) -> TackyRequestFrame<String> {

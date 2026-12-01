@@ -1,6 +1,72 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Chat.pins.all" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All pinned messages"
+          }
+        }
+      }
+    },
+    "Chat.pins.list" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pinned messages"
+          }
+        }
+      }
+    },
+    "Chat.pins.none" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No pinned messages"
+          }
+        }
+      }
+    },
+    "Chat.pins.number" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pinned message #%lld"
+          }
+        }
+      }
+    },
+    "Chat.pins.previous" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Previous pinned message"
+          }
+        }
+      }
+    },
+    "Chat.pins.unpinQuestion" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unpin this message?"
+          }
+        }
+      }
+    },
     "Push.contactRequest" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6755,17 +6821,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pinned message"
-          }
-        }
-      }
-    },
-    "Chat.pins.titleOf" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pinned message %lld of %lld"
           }
         }
       }

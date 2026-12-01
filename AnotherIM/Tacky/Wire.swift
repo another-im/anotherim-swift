@@ -192,6 +192,9 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
     let markedUnread: Bool
     /// `roster`, `bookmarks`, `free`.
     let source: String
+    /// where `name` came from: `roster` (the user's own words), `pep` (the nick they publish),
+    /// `carried` (the nick their own message or request carried); "" for a room or none
+    let nameSource: String
     let subscription: String
     let ask: String
     let roomState: String
@@ -245,6 +248,7 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
         unreadMentions = value["unread_mentions"].intValue
         markedUnread = value["marked_unread"].boolValue
         source = value["source"].stringValue
+        nameSource = value["name_source"].stringValue
         subscription = value["subscription"].stringValue
         ask = value["ask"].stringValue
         roomState = value["room_state"].stringValue
@@ -274,6 +278,17 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
         if lhs.revision == rhs.revision { return true }
         return lhs.jid == rhs.jid && lhs.lastActivity == rhs.lastActivity && lhs.unread == rhs.unread
             && lhs.name == rhs.name && lhs.raw == rhs.raw
+    }
+
+    /// The address that stands beside a name nobody vouched for (anotherim-js
+    /// state/stranger-name.ts): one the person chose and sent or published
+    /// themselves while not in the roster, so "Mom" from a stranger cannot pass
+    /// for the roster's Mom. nil where the name stands alone: the user's own
+    /// name for them, a contact's published nick, a room, no name at all.
+    var strangerAddress: String? {
+        guard !isRoom, !jid.contains("/"), !name.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
+        let unvouched = nameSource == "carried" || (nameSource == "pep" && source != "roster")
+        return unvouched ? bareJID : nil
     }
 
     /// A XEP-0045 room's row (its `jid` ends in `?join`).

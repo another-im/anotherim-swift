@@ -110,6 +110,8 @@ enum ChatHeaderPadlock: Equatable {
 /// not only with clicking on exact chat name but in whole header").
 struct ChatHeaderIdentity<Avatar: View>: View {
     let name: String
+    /// a stranger's address under the name they chose (`ChatEntry.strangerAddress`)
+    var address: String?
     let line: ChatHeaderLine
     /// What the button opens, for VoiceOver ("Contact info", "Group info").
     let infoLabel: String
@@ -118,7 +120,7 @@ struct ChatHeaderIdentity<Avatar: View>: View {
 
     var body: some View {
         Button(action: action) {
-            ChatHeaderIdentityLabel(name: name, line: line, avatar: avatar)
+            ChatHeaderIdentityLabel(name: name, address: address, line: line, avatar: avatar)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -132,6 +134,7 @@ struct ChatHeaderIdentity<Avatar: View>: View {
 struct ChatHeaderIdentityLabel<Avatar: View>: View {
     @Environment(\.isWideWindow) private var isWideWindow
     let name: String
+    var address: String?
     let line: ChatHeaderLine
     /// Drawn in the middle of a bar whose title is centred (a modal's page):
     /// as wide as it needs, not across the whole row from its leading edge.
@@ -158,10 +161,63 @@ struct ChatHeaderIdentityLabel<Avatar: View>: View {
                     }
                 }
 
-                ChatHeaderLineView(line: line)
+                if let address {
+                    // under the name, as anotherim-js chat-view.ts `#strangerLine`: the address gives way
+                    // first, down to its tail, then the line
+                    HStack(spacing: SharedStyle.Space.x4) {
+                        StrangerAddress(address: address, font: SharedStyle.Fonts.caption, keepsTail: true)
+                        HStack(spacing: SharedStyle.Space.x4) {
+                            Text(verbatim: "·")
+                                .accessibilityHidden(true)
+                            ChatHeaderLineView(line: line)
+                        }
+                        .font(SharedStyle.Fonts.caption)
+                        .foregroundStyle(SharedStyle.Colors.Text.sub)
+                        .layoutPriority(1)
+                    }
+                } else {
+                    ChatHeaderLineView(line: line)
+                }
             }
             .frame(maxWidth: centred ? nil : .infinity, alignment: .leading)
         }
+    }
+}
+
+/// The address with a name the person chose themselves (anotherim-js
+/// views/address-tag.ts): dim, one line, cut in the middle so the domain stays.
+struct StrangerAddress: View {
+    let address: String
+    var font = SharedStyle.Fonts.rowDate
+    /// never narrower than "…" and its tail (anotherim-js `splitAddress`), so the domain is always read
+    var keepsTail = false
+
+    var body: some View {
+        ZStack(alignment: .leading) {
+            if keepsTail {
+                Text(verbatim: "…" + Self.tail(of: address))
+                    .fixedSize()
+                    .hidden()
+            }
+            Text(address)
+                .lineLimit(1)
+                .truncationMode(.middle)
+        }
+        .font(font)
+        .foregroundStyle(SharedStyle.Colors.Text.sub)
+        .environment(\.layoutDirection, .leftToRight)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(address)
+    }
+
+    /// "@domain" when it is short enough, else the last ten characters, as anotherim-js `splitAddress`
+    static func tail(of address: String) -> String {
+        guard address.count > 14 else { return address }
+        if let at = address.lastIndex(of: "@"), at != address.startIndex,
+           address.distance(from: at, to: address.endIndex) <= 18 {
+            return String(address[at...])
+        }
+        return String(address.suffix(10))
     }
 }
 

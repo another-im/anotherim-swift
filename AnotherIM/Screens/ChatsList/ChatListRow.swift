@@ -100,8 +100,11 @@ struct ChatListRow: View {
                         Text(date.chatListDateString())
                             .font(SharedStyle.Fonts.rowDate)
                             .foregroundStyle(isOpenInPane ? subColor : hasUnread && !isMuted ? SharedStyle.Colors.Elements.active : SharedStyle.Colors.Text.sub)
+                            .fixedSize()
                     }
                 }
+
+                strangerAddressLine
 
                 if entry.invited, let onAcceptInvite, let onDeclineInvite {
                     HStack(spacing: SharedStyle.Space.x6) {
@@ -202,7 +205,7 @@ struct ChatListRow: View {
             previewWords
                 .foregroundStyle(subColor)
                 .font(SharedStyle.Fonts.rowPreview)
-                .lineLimit(SharedStyle.ChatList.previewLines, reservesSpace: false)
+                .lineLimit(previewLines, reservesSpace: false)
                 .accessibilityLabel(previewText)
         }
     }
@@ -311,7 +314,7 @@ struct ChatListRow: View {
                 .foregroundStyle(subColor)
         }
         .font(SharedStyle.Fonts.rowPreview)
-        .lineLimit(SharedStyle.ChatList.previewLines)
+        .lineLimit(previewLines)
     }
 
     private var hasDraft: Bool {
@@ -755,6 +758,25 @@ enum ChatMessagePreview {
 }
 
 extension ChatListRow {
+    /// the second of the row's three lines, the last message taking one
+    @ViewBuilder private var strangerAddressLine: some View {
+        if let address = strangerAddress {
+            StrangerAddress(address: address, font: SharedStyle.Fonts.rowPreview)
+        }
+    }
+
+    private var previewLines: Int {
+        SharedStyle.ChatList.previewLines - (strangerAddress == nil ? 0 : 1)
+    }
+
+    /// the address under a stranger's own name; none behind a gateway, whose mark is on the picture
+    private var strangerAddress: String? {
+        guard let address = entry.strangerAddress, address != displayName,
+              GatewayDomains.shared.knownNetwork(of: address, acc: item.owner.rawValue) == nil
+        else { return nil }
+        return address
+    }
+
     /// Whether the row shows its draft (anotherim-js state/drafts.ts
     /// `draftShown`): there are words, newer than the last message (in
     /// microseconds, 0 for none) -- one that came after the draft is the

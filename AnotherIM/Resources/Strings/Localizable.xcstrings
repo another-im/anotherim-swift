@@ -9038,6 +9038,105 @@
         }
       }
     },
+    "Contacts.Add.check.mix" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This app cannot join MIX channels."
+          }
+        }
+      }
+    },
+    "Contacts.Add.check.invalid" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not a valid address."
+          }
+        }
+      }
+    },
+    "Contacts.Add.check.noAnswer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ does not answer."
+          }
+        }
+      }
+    },
+    "Contacts.Add.check.notFound" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ was not found."
+          }
+        }
+      }
+    },
+    "Contacts.Add.check.roomService" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This is a room service, not a person."
+          }
+        }
+      }
+    },
+    "Contacts.Add.check.room" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is a room"
+          }
+        }
+      }
+    },
+    "Contacts.Add.check.roomJoin" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rooms are joined, not added as contacts."
+          }
+        }
+      }
+    },
+    "Contacts.Add.check.joinRoom" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Join room"
+          }
+        }
+      }
+    },
+    "Contacts.Add.check.addAnyway" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add anyway"
+          }
+        }
+      }
+    },
     "Contacts.Add.address" : {
       "extractionState" : "manual",
       "localizations" : {

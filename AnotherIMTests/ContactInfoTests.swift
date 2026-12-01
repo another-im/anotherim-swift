@@ -284,22 +284,18 @@ final class ContactInfoTests: XCTestCase {
         model.stop()
     }
 
-    /// Someone not in the roster: the name we know goes in as their item's
-    /// first, then `approve`.
-    func testAcceptingAStrangerNamesThemThenApproves() async throws {
+    /// Someone not in the roster: `approve` alone, the name they chose for
+    /// themselves is not written as their item's.
+    func testAcceptingAStrangerApprovesAndNamesNobody() async throws {
         let transport = FakeTransport()
         let env = AppEnvironment.makeForTesting(transport: transport)
         let runtime = try env.xmppRuntime()
         try await runtime.start()
         let owner = try BareJID("me@example.org")
         let lena = try BareJID("lena@example.org")
-        await ContactsListViewModel.accept(runtime.api, owner: owner, jid: lena, name: "Lena Kask")
-        await ContactsListViewModel.accept(runtime.api, owner: owner, jid: lena, name: nil)
-        XCTAssertEqual(
-            transport.sent.map { "\($0.module) \($0.method)" },
-            ["roster item", "roster approve", "roster approve"]
-        )
-        XCTAssertEqual(transport.calls("roster", "item").first?.args, ["acc": "me@example.org", "jid": "lena@example.org", "name": "Lena Kask"])
+        await ContactsListViewModel.accept(runtime.api, owner: owner, jid: lena)
+        XCTAssertEqual(transport.sent.map { "\($0.module) \($0.method)" }, ["roster approve"])
+        XCTAssertTrue(transport.calls("roster", "item").isEmpty)
         XCTAssertTrue(transport.calls("roster", "add").isEmpty)
     }
 

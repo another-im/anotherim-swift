@@ -214,10 +214,8 @@ extension ContactsListViewModel {
     /// know for someone not in the roster goes in first as their item's;
     /// `roster add` beside it would ask a second time.
     func approveSubscription(owner: BareJID, jid: BareJID) async {
-        let inRoster = allContacts[owner, default: []].contains(where: { $0.jid == jid })
-        let name = inRoster ? nil : knownName(for: jid, owner: owner)
         let succeeded = await perform(owner: owner) { runtime in
-            await Self.accept(runtime.api, owner: owner, jid: jid, name: name)
+            await Self.accept(runtime.api, owner: owner, jid: jid)
             await runtime.forgetSubscriptionRequest(jid, account: owner)
         }
         if succeeded {
@@ -225,12 +223,11 @@ extension ContactsListViewModel {
         }
     }
 
-    /// The frames of an accepted request: the name as the roster item's,
-    /// when there is one, then `approve`, which asks back by itself.
-    nonisolated static func accept(_ api: TackyAPI, owner: BareJID, jid: BareJID, name: String?) async {
-        if let name, !name.isEmpty {
-            await api.rosterRename(owner.rawValue, jid: jid.rawValue, name: name)
-        }
+    /// An accepted request is `approve` alone, which asks back by itself.
+    /// The name a stranger chose for themselves is never written into the
+    /// roster: it stays what they publish, shown until the user names them
+    /// (anotherim-js views/request-bar.ts).
+    nonisolated static func accept(_ api: TackyAPI, owner: BareJID, jid: BareJID) async {
         await api.rosterApprove(owner.rawValue, jid: jid.rawValue)
     }
 

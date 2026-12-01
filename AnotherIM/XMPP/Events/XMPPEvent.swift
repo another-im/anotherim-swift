@@ -66,6 +66,8 @@ enum XMPPEventKind: Equatable, Sendable {
     /// changed (XMPPRuntime keeps the copy and tells the kinds above).
     case syncChanged(key: String, remote: Bool)
     /// `sync Synced`: the account's store is in step with the server.
+    /// `chats SharedPins`: the chat's pins for both or for everyone, every one of them, after a change.
+    case chatSharedPins(TackyTypes.ChatsSharedPinsEvent)
     case syncSynced
     /// `notify Settings {jid, muted, mentions, until}` (NOTIFY.md §2).
     case notifySettings(jid: String, muted: Bool, mentions: Bool, until: String)
@@ -270,6 +272,7 @@ struct XMPPEvent: Equatable, Sendable {
         case ("chatlist", "Remove"): return .chatListRemove(jid: jid)
         case ("chatlist", "Changed"): return .chatListChanged
         case ("chats", "Updated"): return .chatUpdated(jid: jid)
+        case ("chats", "SharedPins"): return event.decode(TackyTypes.ChatsSharedPinsEvent.self).map(XMPPEventKind.chatSharedPins) ?? .other
 
         case ("chatlist", "Moved"): return .chatListMoved(from: args["from"].stringValue, to: args["to"].stringValue)
 

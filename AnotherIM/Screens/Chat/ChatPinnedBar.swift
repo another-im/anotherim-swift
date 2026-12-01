@@ -5,7 +5,7 @@ import SwiftUI
 /// there are more -- over the shown pin's words, a tap going to it and the
 /// next tap to the one pinned before, round and round; a cross that unpins
 /// it while it is the only one, the list of them all in its place when there
-/// are more. Pins are this account's own: the peer sees nothing.
+/// are more. The account's own pins and those for both or for everyone.
 /// Drawn in the page's top surface, whose measured height is the list's top
 /// inset, so the reader keeps their place when the bar comes or goes.
 struct ChatPinnedBar: View {
@@ -47,8 +47,8 @@ struct ChatPinnedBar: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel(String(localized: "Chat.pins.all", defaultValue: "All pinned messages"))
                     .accessibilityIdentifier("chat.pinnedBar.list")
-                } else {
-                    // one pin: the cross; several: the list in its place, each unpinned from there
+                } else if !pins.isShared(pin) || pins.canShare() {
+                    // one pin: the cross, where we may take it away; several: the list in its place
                     Button {
                         asksUnpin = pin
                     } label: {
@@ -78,13 +78,13 @@ struct ChatPinnedBar: View {
                 if pins.needsRow(pin, window: window) { await pins.loadRow(pin) }
             }
             .alert(
-                String(localized: "Chat.pins.unpinQuestion", defaultValue: "Unpin this message?"),
+                unpinQuestion(asksUnpin),
                 isPresented: Binding(get: { asksUnpin != nil }, set: { if !$0 { asksUnpin = nil } }),
                 presenting: asksUnpin
             ) { asked in
                 Button(String(localized: .globalCancel), role: .cancel) {}
                 Button(String(localized: "ChatsList.actions.unpin", defaultValue: "Unpin"), role: .destructive) {
-                    pins.unpin(asked)
+                    pins.unpinAny(asked)
                 }
             }
             .sheet(isPresented: $showsList) {
@@ -116,6 +116,14 @@ struct ChatPinnedBar: View {
         }
         .fixedSize(horizontal: false, vertical: true)
         .contentShape(Rectangle())
+    }
+
+    /// a shared pin goes for the other side or the room too, and says so
+    private func unpinQuestion(_ pin: ChatPin?) -> String {
+        guard let pin, pins.isShared(pin) else {
+            return String(localized: "Chat.pins.unpinQuestion", defaultValue: "Unpin this message?")
+        }
+        return ChatPinWords.unpinSharedQuestion(forEveryone: pins.sharedIsForEveryone)
     }
 
     private func title(count: Int) -> String {

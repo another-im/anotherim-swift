@@ -1,5 +1,9 @@
 import Foundation
 
+/// A pin as the bar and its list take it: the account's own (the sync store's `pins/<chat>`, read by
+/// TackyAPI.chatPinnedMessages) or one for both or for everyone (`chats shared_pins`).
+typealias ChatPin = TackyTypes.PinnedMessage
+
 /// The open chat's pinned messages, the account's own (anotherim-js
 /// state/pins.ts): libtacky keeps them by the id every device of the account
 /// finds the message by and syncs the list over a private PEP node, as it
@@ -30,8 +34,11 @@ final class ChatPinsModel: ObservableObject {
         case missing
     }
 
-    /// The chat's pins in pinning order, as libtacky answered them.
-    @Published private(set) var pins: [TackyTypes.PinnedMessage] = []
+    /// The chat's pins in pinning order, each looked up here.
+    @Published private(set) var pins: [ChatPin] = []
+    /// The chat's pins for both or for everyone (`chats shared_pins`), oldest first: told to the chat, set by
+    /// whoever may, kept by `chats SharedPins` (anotherim-js state/shared-pins.ts)
+    @Published private(set) var shared: [ChatPin] = []
     /// Which pin the bar shows: 0 the newest, 1 the one pinned before it, ...
     @Published private(set) var cursor = 0
     /// The pinned rows read from the store, by the key of the pin naming them.
@@ -43,6 +50,11 @@ final class ChatPinsModel: ObservableObject {
     let chatJID: String
     /// Said in the chat's toast: "The message could not be pinned.", ...
     var onError: (String) -> Void = { _ in }
+
+    /// Whether the chat is a secret one, whose pins stay on this device.
+    var isSecret: () -> Bool = { false }
+    /// Whether we may pin for both or for everyone here now (`ChatViewModel.canPinShared`).
+    var canShare: () -> Bool = { false }
 
     private var api: TackyAPI?
     private var eventsTask: Task<Void, Never>?
@@ -106,8 +118,8 @@ final class ChatPinsModel: ObservableObject {
 
     /// The pins the bar offers, newest first: one made on another device for
     /// a message this one has not fetched is neither shown nor counted.
-    var shown: [TackyTypes.PinnedMessage] {
-        Self.shown(pins)
+    var shown: [ChatPin] {
+        Self.shown(pins, shared: shared)
     }
 
     /// The pin the bar shows now; `nil` with none to show.
@@ -120,7 +132,7 @@ final class ChatPinsModel: ObservableObject {
     /// The keys of every pinned row stored here, for the rows' pin glyph and
     /// the menu's Pin / Unpin.
     var pinnedKeys: Set<TackyMessageKey> {
-        Set(pins.compactMap(TackyMessageKey.init))
+        Set(pins.compactMap(TackyMessageKey.init)).union(sharedKeys)
     }
 
     func isPinned(_ message: TackyMessage) -> Bool {
@@ -134,9 +146,27 @@ final class ChatPinsModel: ObservableObject {
         !message.retracted && message.call == nil && TackyMessageKey(message) != nil
     }
 
-    /// The pins worth showing, newest first (anotherim-js pinned-bar.ts).
-    nonisolated static func shown(_ pins: [TackyTypes.PinnedMessage]) -> [TackyTypes.PinnedMessage] {
-        pins.reversed().filter { TackyMessageKey($0) != nil }
+    /// The pins worth showing, newest pinned first, a shared one before an own one pinned at the same moment, a
+    /// message pinned both ways once, as shared (anotherim-js pin-entries.ts `pinEntries`).
+    nonisolated static func shown(_ pins: [ChatPin], shared: [ChatPin] = []) -> [ChatPin] {
+        struct Entry {
+            let pin: ChatPin
+            let shared: Bool
+            let order: Int
+        }
+        var seen = Set<TackyMessageKey>()
+        var entries: [Entry] = []
+        for (isShared, list) in [(true, shared), (false, pins)] {
+            for (order, pin) in list.enumerated() {
+                guard let key = TackyMessageKey(pin), seen.insert(key).inserted else { continue }
+                entries.append(Entry(pin: pin, shared: isShared, order: order))
+            }
+        }
+        return entries.sorted { lhs, rhs in
+            if lhs.pin.at != rhs.pin.at { return lhs.pin.at > rhs.pin.at }
+            if lhs.shared != rhs.shared { return lhs.shared }
+            return lhs.order > rhs.order
+        }.map(\.pin)
     }
 
     /// The row of a pin: the one the window holds (its pinned rows by key,
@@ -289,8 +319,10 @@ final class ChatPinsModel: ObservableObject {
         let jid = chatJID
         Task { [weak self] in
             let list = try? await api.chatPinnedMessages(acc, jid: jid)
+            let shared = await self?.readShared()
             guard let self else { return }
             if let list { set(list) }
+            if let shared { setShared(shared) }
             let again = refreshing == true
             refreshing = nil
             if again { refresh() }
@@ -303,10 +335,21 @@ final class ChatPinsModel: ObservableObject {
     /// and starts again from the newest pin when the one it showed went.
     func set(_ list: [TackyTypes.PinnedMessage]) {
         guard list != pins else { return }
+        showing { pins = list }
+    }
+
+    /// The shared pins from an answer or `chats SharedPins`, as `set` takes the own.
+    func setShared(_ list: [ChatPin]) {
+        guard list != shared else { return }
+        showing { shared = list }
+    }
+
+    /// a list changed: the bar shows a pin just made, keeps the one it showed, else starts from the newest
+    private func showing(_ apply: () -> Void) {
         let before = current
-        let readAt = Self.stamps(pins)
-        pins = list
-        let stamps = Self.stamps(list)
+        let readAt = Self.stamps(pins + shared)
+        apply()
+        let stamps = Self.stamps(pins + shared)
         forget { stamps[$0] == nil || stamps[$0] != readAt[$0] }
         if let added = shown.firstIndex(where: { TackyMessageKey($0).map { readAt[$0] == nil } ?? false }) {
             cursor = added
@@ -325,9 +368,11 @@ final class ChatPinsModel: ObservableObject {
         }
         return stamps
     }
+}
 
-    // MARK: - Events
+// MARK: - Events
 
+extension ChatPinsModel {
     nonisolated static func wants(_ event: XMPPEvent, owner: BareJID, chatJID: String) -> Bool {
         guard event.account == owner else { return false }
         let ours = { (jid: String) in RoomAddress.sameChat(jid, chatJID) }
@@ -346,6 +391,9 @@ final class ChatPinsModel: ObservableObject {
 
         case .messageEdited(let jid, _), .messageRetracted(let jid, _, _, _):
             return ours(jid)
+
+        case .chatSharedPins(let event):
+            return ours(event.jid ?? "")
 
         default:
             return false
@@ -366,6 +414,9 @@ final class ChatPinsModel: ObservableObject {
             // The pins stay, naming rows that are gone.
             forget { _ in true }
             if !pins.isEmpty { refresh() }
+
+        case .chatSharedPins(let event):
+            if let list = event.pins { setShared(list.map(ChatPin.init(shared:))) } else { refresh() }
 
         case .messageEdited(_, let message):
             // An edit re-sends the row (pins.ts): written into the one kept.
@@ -447,5 +498,95 @@ final class ChatPinsModel: ObservableObject {
         default:
             return false
         }
+    }
+}
+
+// MARK: - The shared pins
+
+extension ChatPinsModel {
+    /// The chat's shared pins; nil before the model was started or when not read. A secret chat has none.
+    private func readShared() async -> [ChatPin]? {
+        guard let api, !isSecret() else { return nil }
+        return (try? await api.chatsSharedPins(owner.rawValue, chat: chatJID))?.map(ChatPin.init(shared:))
+    }
+
+    /// A shared pin set or taken away; the answer is the list after it, `chats SharedPins` tells it again.
+    private func changeShared(failure: String, _ call: @escaping (TackyAPI, String, String) async throws -> [TackyTypes.SharedPin]) {
+        guard let api else { return }
+        let acc = owner.rawValue
+        let chat = chatJID
+        Task { [weak self] in
+            do {
+                let list = try await call(api, acc, chat)
+                self?.setShared(list.map(ChatPin.init(shared:)))
+            } catch {
+                self?.onError(failure)
+            }
+        }
+    }
+}
+
+extension ChatPin {
+    /// a shared pin as the bar and the list take a pin: when it was pinned, its id, the row it names here
+    init(shared pin: TackyTypes.SharedPin) {
+        self.init(at: pin.at, id: pin.id, messageId: pin.messageId, timestamp: pin.timestamp)
+    }
+}
+
+// MARK: - Pins for both or for everyone
+
+extension ChatPinsModel {
+    /// A room's shared pin is for everyone, a 1:1 chat's for both.
+    var sharedIsForEveryone: Bool {
+        chatJID.hasSuffix("?join")
+    }
+
+    /// The keys of the rows pinned for both or for everyone.
+    var sharedKeys: Set<TackyMessageKey> {
+        Set(shared.compactMap(TackyMessageKey.init))
+    }
+
+    func isShared(_ pin: ChatPin) -> Bool {
+        TackyMessageKey(pin).map(sharedKeys.contains) ?? false
+    }
+
+    func isPinnedForMe(_ message: TackyMessage) -> Bool {
+        guard let key = TackyMessageKey(message) else { return false }
+        return Set(pins.compactMap(TackyMessageKey.init)).contains(key)
+    }
+
+    func isPinnedShared(_ message: TackyMessage) -> Bool {
+        TackyMessageKey(message).map(sharedKeys.contains) ?? false
+    }
+
+    /// Pinned for both or for everyone: told to the chat (`chats pin_shared`).
+    func pinShared(_ message: TackyMessage) {
+        let id = message.rowID
+        guard Self.canPin(message), !id.isEmpty else { return }
+        changeShared(failure: String(localized: "Chat.pins.pinFailed", defaultValue: "The message could not be pinned")) { api, acc, chat in
+            try await api.chatsPinShared(acc, chat: chat, id: id)
+        }
+    }
+
+    func unpinShared(_ message: TackyMessage) {
+        guard let key = TackyMessageKey(message) else { return }
+        unpinShared(key)
+    }
+
+    func unpinShared(_ pin: ChatPin) {
+        guard let key = TackyMessageKey(pin) else { return }
+        unpinShared(key)
+    }
+
+    private func unpinShared(_ key: TackyMessageKey) {
+        guard let id = key.id else { return }
+        changeShared(failure: String(localized: "Chat.pins.unpinFailed", defaultValue: "The message could not be unpinned")) { api, acc, chat in
+            try await api.chatsUnpinShared(acc, chat: chat, id: id)
+        }
+    }
+
+    /// Unpinned as it was pinned: for both or for everyone where it is shared, else for this account.
+    func unpinAny(_ pin: ChatPin) {
+        if isShared(pin) { unpinShared(pin) } else { unpin(pin) }
     }
 }

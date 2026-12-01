@@ -1,14 +1,15 @@
 import SwiftUI
 
 /// Every pinned message of the chat, from the pinned bar's list button (anotherim-js sheets/pinned-list.ts):
-/// newest pinned first, each with its words and its time; a tap goes to it and closes the list,
-/// a swipe unpins it
+/// newest pinned first, each with its words and its time, and which kind it is where both are in the list;
+/// a tap goes to it and closes the list, a swipe unpins it where we may
 struct ChatPinnedList: View {
     @ObservedObject var pins: ChatPinsModel
     let window: [TackyMessageKey: TackyMessage]
     let onGoto: (Int64) -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @State private var asksUnpin: ChatPin?
 
     var body: some View {
         content
@@ -28,6 +29,16 @@ struct ChatPinnedList: View {
             )
             .sharedTopBarOverWindow()
             .background(SharedStyle.Colors.Background.light.ignoresSafeArea())
+            .alert(
+                ChatPinWords.unpinSharedQuestion(forEveryone: pins.sharedIsForEveryone),
+                isPresented: Binding(get: { asksUnpin != nil }, set: { if !$0 { asksUnpin = nil } }),
+                presenting: asksUnpin
+            ) { asked in
+                Button(String(localized: .globalCancel), role: .cancel) {}
+                Button(String(localized: "ChatsList.actions.unpin", defaultValue: "Unpin"), role: .destructive) {
+                    pins.unpinShared(asked)
+                }
+            }
     }
 
     @ViewBuilder
@@ -42,6 +53,11 @@ struct ChatPinnedList: View {
         }
     }
 
+    /// both kinds in the list: each row says which it is
+    private var mixed: Bool {
+        !pins.shared.isEmpty && !pins.pins.isEmpty
+    }
+
     private func row(_ pin: ChatPin) -> some View {
         let row = pins.row(for: pin, window: window)
         return Button {
@@ -51,9 +67,16 @@ struct ChatPinnedList: View {
             dismiss()
         } label: {
             HStack(alignment: .firstTextBaseline) {
-                Text(ChatPinsModel.preview(row))
-                    .foregroundStyle(SharedStyle.Colors.Text.main)
-                    .lineLimit(2)
+                VStack(alignment: .leading, spacing: SharedStyle.Space.x2) {
+                    if mixed {
+                        Text(ChatPinWords.pinned(shared: pins.isShared(pin), forEveryone: pins.sharedIsForEveryone))
+                            .font(SharedStyle.Fonts.caption)
+                            .foregroundStyle(SharedStyle.Colors.Elements.active)
+                    }
+                    Text(ChatPinsModel.preview(row))
+                        .foregroundStyle(SharedStyle.Colors.Text.main)
+                        .lineLimit(2)
+                }
                 Spacer()
                 if pin.timestamp > 0 {
                     Text(dateFromMicroseconds(pin.timestamp).formatted(date: .abbreviated, time: .shortened))
@@ -65,8 +88,15 @@ struct ChatPinnedList: View {
         }
         .buttonStyle(.plain)
         .swipeActions {
-            Button(String(localized: "ChatsList.actions.unpin", defaultValue: "Unpin"), systemImage: "pin.slash", role: .destructive) {
-                pins.unpin(pin)
+            // ours goes at once; a shared one where we may, asked first
+            if !pins.isShared(pin) {
+                Button(String(localized: "ChatsList.actions.unpin", defaultValue: "Unpin"), systemImage: "pin.slash", role: .destructive) {
+                    pins.unpin(pin)
+                }
+            } else if pins.canShare() {
+                Button(ChatPinWords.unpinShared(forEveryone: pins.sharedIsForEveryone), systemImage: "pin.slash") {
+                    asksUnpin = pin
+                }
             }
         }
         .task(id: pins.rowRead(pin, window: window)) {

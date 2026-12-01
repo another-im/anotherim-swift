@@ -446,10 +446,9 @@ private extension ChatScreen {
                     }
                 },
                 onViewXML: { showXML(of: message) },
-                canPin: ChatPinsModel.canPin(message),
-                onTogglePin: {
-                    if container.config.isPinned { viewModel.pins.unpin(message) } else { viewModel.pins.pin(message) }
-                },
+                pins: pinMenu(message),
+                onPin: { shared in shared ? viewModel.pins.pinShared(message) : viewModel.pins.pin(message) },
+                onUnpin: { shared in shared ? confirmUnpinShared { viewModel.pins.unpinShared(message) } : viewModel.pins.unpin(message) },
                 onToggleSelection: {
                     isInputFocused = false
                     viewModel.selection.toggle(message)
@@ -1233,6 +1232,29 @@ private extension ChatScreen {
         Task { @MainActor in
             await Task.yield()
             xmlMessage = message
+        }
+    }
+
+    func pinMenu(_ message: TackyMessage) -> ChatPinMenu {
+        let pins = viewModel.pins
+        return ChatPinMenu(
+            canPin: ChatPinsModel.canPin(message),
+            mine: pins.isPinnedForMe(message),
+            shared: pins.isPinnedShared(message),
+            canShare: viewModel.canPinShared,
+            forEveryone: pins.sharedIsForEveryone
+        )
+    }
+
+    /// a shared pin goes for the other side or the whole room too: asked first (anotherim-js pin-entries.ts)
+    func confirmUnpinShared(_ unpin: @escaping () -> Void) {
+        router.showAlert(.alert, title: ChatPinWords.unpinSharedQuestion(forEveryone: viewModel.pins.sharedIsForEveryone), subtitle: nil) {
+            Button(role: .cancel) {} label: {
+                Text(String(localized: .globalCancel))
+            }
+            Button(role: .destructive, action: unpin) {
+                Text(String(localized: "ChatsList.actions.unpin", defaultValue: "Unpin"))
+            }
         }
     }
 

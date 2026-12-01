@@ -68,8 +68,8 @@ final class AppEnvironment: ObservableObject {
     /// the app: the chat list's grouping and the room page read the same.
     private(set) lazy var muc2 = Muc2Store(runtime: runtime)
     private(set) lazy var muc2Voice = Muc2VoiceStore(runtime: runtime)
-    /// MLS channels: status, devices, join (libtacky 1.3.0-beta7, TACKY-MIGRATION.md §11).
-    private(set) lazy var mlsChannels = MlsChannelStore(runtime: runtime)
+    /// The accounts' sync stores: drafts and pinned messages, shared with the user's other clients.
+    private(set) lazy var sync = SyncStore(runtime: runtime)
     /// The files queued over each chat's composer, for the session, each
     /// uploaded as it is added (ComposerTray.swift).
     private(set) lazy var composerTrays = ComposerTrays { [weak self] in try? self?.attachmentService() }
@@ -125,6 +125,9 @@ final class AppEnvironment: ObservableObject {
     private var macPowerEvents: MacPowerEvents?
     private var macLifecycleQueue: Task<Void, Never>?
     private var macPower = MacPowerState()
+    private(set) lazy var menuBar = MacMenuBar { [weak self] status in
+        Task { await self?.setMenuBarStatus(status) }
+    }
 
     private init(
         rootState: RootState,
@@ -392,6 +395,7 @@ extension AppEnvironment {
         let task = Task { @MainActor in
             // A backup staged when the app was last killed (BackupExportSheet).
             BackupExportModel.sweepStaged()
+            menuBar.show(showsMenuBarIcon)
             do {
                 guard let runtime else {
                     throw runtimeCreationError ?? XMPPError.notRunning
@@ -974,6 +978,8 @@ extension AppEnvironment {
             avatars.removeAll()
             muteMirror = AppMuteMirror()
             try? muteMirror.save()
+            showUnread([:])
+            menuBar.setUnread(false)
             clientScopeRevision &+= 1
             accountsRevision &+= 1
             await refreshAppState()
@@ -1217,7 +1223,7 @@ extension AppEnvironment {
         await runtime.removeAccount(account.bareJID)
         await attachments?.removeAccount(account.bareJID)
         avatars.removeAccount(account.bareJID)
-        muteMirror.accounts[account.bareJID.rawValue] = nil
+        muteMirror.clear(account: account.bareJID.rawValue)
         try? muteMirror.save()
         await publishAccountsChange()
     }
@@ -1249,6 +1255,16 @@ extension AppEnvironment {
         }
         UIApplication.shared.registerForRemoteNotifications()
         logger.log("[push]", .trace, "APNs registration requested")
+    }
+
+    func showUnread(_ byThread: [String: Int]) {
+        let mirror = AppUnreadMirror(chats: byThread)
+        do {
+            try mirror.save()
+        } catch {
+            logger.log("[notify]", .error, "unread mirror save failed", ["error": error.localizedDescription])
+        }
+        UNUserNotificationCenter.current().setBadgeCount(mirror.total)
     }
 
     func registerPushToken(_ token: Data) async {
@@ -1728,10 +1744,10 @@ extension AppEnvironment {
                 noteMute(account: account, entry: entry)
             }
 
-        case .notifySettings(let jid, let muted, _, let until):
+        case .notifySettings(let jid, let muted, let mentions, let until):
             if let account = event.account {
                 var mirror = muteMirror
-                mirror.set(account: account.rawValue, jid: ChatEntry.stripJoin(jid), until: muted ? until : nil)
+                mirror.set(account: account.rawValue, jid: ChatEntry.stripJoin(jid), until: muted ? until : nil, mentions: mentions)
                 saveMuteMirror(mirror)
             }
 
@@ -1755,16 +1771,16 @@ extension AppEnvironment {
         // Most rows change nothing here: the copy and compare are skipped.
         guard entry.isMuted() || muteMirror.accounts[account.rawValue.lowercased()]?[entry.bareJID.lowercased()] != nil else { return }
         var mirror = muteMirror
-        mirror.set(account: account.rawValue, jid: entry.bareJID, until: entry.isMuted() ? entry.mutedUntil : nil)
+        mirror.set(account: account.rawValue, jid: entry.bareJID, until: entry.isMuted() ? entry.mutedUntil : nil, mentions: entry.letsMentionsThrough)
         saveMuteMirror(mirror)
     }
 
     /// Feed the mirror from a whole chat list (the list screen calls this after `chatlist get`).
     func noteMutes(account: BareJID, entries: [ChatEntry]) {
         var mirror = muteMirror
-        mirror.accounts[account.rawValue.lowercased()] = nil
+        mirror.clear(account: account.rawValue)
         for entry in entries where entry.isMuted() {
-            mirror.set(account: account.rawValue, jid: entry.bareJID, until: entry.mutedUntil)
+            mirror.set(account: account.rawValue, jid: entry.bareJID, until: entry.mutedUntil, mentions: entry.letsMentionsThrough)
         }
         mirror.setRooms(account: account.rawValue, entries.filter(\.isRoom).map(\.bareJID))
         saveMuteMirror(mirror)

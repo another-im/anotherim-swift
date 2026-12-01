@@ -132,6 +132,7 @@ final class ChatViewModel: ObservableObject {
 
     private let appEnv: AppEnvironment
     private let draftSync: DraftSync
+    private var draftListener: UUID?
     private var runtime: XMPPRuntime?
     private var eventsTask: Task<Void, Never>?
     /// Files on their way out of this chat, oldest first: the upload runs
@@ -275,12 +276,17 @@ final class ChatViewModel: ObservableObject {
         initialDisplayName = displayName
         peerDisplayName = displayName
         let api = try? appEnv.api()
-        draftSync = DraftSync(publish: { acc, jid, text in
-            await api?.chatDraft(acc, jid: jid, text: text)
+        let openedKind = entry?.kind
+        draftSync = DraftSync(publish: { _, jid, text in
+            let secret = SecretChat.isSecret(jid: jid, kind: appEnv.heldChatRow?(owner, jid)?.kind ?? openedKind)
+            return await ChatDrafts.write(text, owner: owner, jid: jid, secret: secret, sync: appEnv.sync, api: api)
         })
-        if let entry, !entry.draft.isEmpty {
-            draftText = entry.draft
-            _ = draftSync.incoming(acc: owner.rawValue, jid: chatJID, text: entry.draft, stamp: entry.draftStamp)
+        if !SecretChat.isSecret(jid: chatJID, kind: openedKind), let stored = appEnv.sync.value(owner, ChatDrafts.key(chatJID)) {
+            let words = ChatDrafts.words(stored)
+            if !words.isEmpty {
+                draftText = words
+                _ = draftSync.incoming(acc: owner.rawValue, jid: chatJID, text: words, stamp: String(stored.stamp))
+            }
         }
         // The header, the banners and the composer read the room: a change to
         // what they draw of it (`RoomChatFace`) redraws them, never the rows
@@ -412,6 +418,11 @@ final class ChatViewModel: ObservableObject {
         return supportsOMEMO ? omemoEnabled : nil
     }
 
+    /// A MUX channel is always encrypted: the service refuses a clear message and libtacky the switch.
+    var isEncryptionFixed: Bool {
+        room?.state.omemo?.channel == true
+    }
+
     /// What the line under the header says; `nil` for a chat without OMEMO.
     var securityState: ChatSecurityState? {
         guard supportsOMEMO else { return nil }
@@ -473,7 +484,9 @@ final class ChatViewModel: ObservableObject {
             eventsTask = task
             observeLifecycle()
             await observeUploads()
-            await pins.start(api: runtime.api, runtime: runtime)
+            pins.isSecret = { [weak self] in self?.isSecretChat ?? false }
+            await pins.start(api: runtime.api, sync: appEnv.sync, runtime: runtime)
+            observeDraft()
             await readers.start(api: runtime.api, runtime: runtime)
             if let room {
                 // Not once the screen went, nor twice for one stay: a start
@@ -576,6 +589,10 @@ final class ChatViewModel: ObservableObject {
             room?.stop()
         }
         pins.stop()
+        if let draftListener {
+            appEnv.sync.forget(draftListener)
+            self.draftListener = nil
+        }
         readers.stop()
         selection.clear()
         schedule.stop()
@@ -1743,13 +1760,13 @@ final class ChatViewModel: ObservableObject {
         // (bundles fetched), and the row's <New> draws the bubble before it.
         // A refusal (before anything is stored, a mention out of the body)
         // is shown as the error.
-        let sendAcc = owner.rawValue, sendChat = chatJID, replyTimestamp = replyTo.map(\.timestamp)
+        let sendAcc = owner.rawValue, sendChat = chatJID, replyID = replyTo.flatMap { TackyMessageKey($0)?.id }
         Task { [weak self] in
             do {
                 if let at {
-                    _ = try await api.messageSchedule(sendAcc, chat: sendChat, body: body, at: at, replyToTimestamp: replyTimestamp, mentions: mentions, silent: silent, linkPreview: linkPreview)
+                    _ = try await api.messageSchedule(sendAcc, chat: sendChat, body: body, at: at, replyToID: replyID, mentions: mentions, silent: silent, linkPreview: linkPreview)
                 } else {
-                    try await api.messageSend(sendAcc, chat: sendChat, body: body, replyToTimestamp: replyTimestamp, mentions: mentions, silent: silent, linkPreview: linkPreview)
+                    try await api.messageSend(sendAcc, chat: sendChat, body: body, replyToID: replyID, mentions: mentions, silent: silent, linkPreview: linkPreview)
                 }
             } catch where at != nil {
                 // A scheduling refused at once: the reason, and the words back in the field.
@@ -1828,9 +1845,9 @@ final class ChatViewModel: ObservableObject {
         let outgoing = ComposerTray.outgoing(words: text, items: tray.take())
         draftText = ""
         draftSync.onSent(acc: owner.rawValue, jid: chatJID)
-        let replyTimestamp = replyTo?.timestamp
+        let replyID = replyTo.flatMap { TackyMessageKey($0)?.id }
         Task { [weak self] in
-            await self?.sendAttachments(outgoing.files, albumCaption: outgoing.caption, replyTo: replyTimestamp)
+            await self?.sendAttachments(outgoing.files, albumCaption: outgoing.caption, replyTo: replyID)
         }
         return true
     }
@@ -1841,7 +1858,7 @@ final class ChatViewModel: ObservableObject {
     /// `albumCaption` under them, as anotherim-js sends a tray of two or
     /// more; one with its own caption. To `chatJID`, as text goes: a room's
     /// bare JID would be a 1:1 chat with the room (BUG_86).
-    func sendAttachments(_ picked: [PickedAttachment], albumCaption: String? = nil, replyTo: Int64? = nil) async {
+    func sendAttachments(_ picked: [PickedAttachment], albumCaption: String? = nil, replyTo: String? = nil) async {
         guard !picked.isEmpty else { return }
         guard let service = try? appEnv.attachmentService() else {
             lastError = XMPPError.notRunning.message
@@ -1946,7 +1963,7 @@ final class ChatViewModel: ObservableObject {
             return false
         }
         do {
-            try await stickerLibrary.send(item, to: chatJID, replyToTimestamp: replyTo.map(\.timestamp))
+            try await stickerLibrary.send(item, to: chatJID, replyToID: replyTo.flatMap { TackyMessageKey($0)?.id })
             return true
         } catch is CancellationError {
             return false
@@ -2160,6 +2177,7 @@ final class ChatViewModel: ObservableObject {
 
     func allowsPlaintextFallback(_ message: TackyMessage) -> Bool {
         message.isOutgoing && message.isFailed && message.encryption == "omemo" && message.failReason == "encrypt" && !isBlocked
+            && !isEncryptionFixed
     }
 
     /// A room moderator may retract someone else's message (XEP-0425).
@@ -2260,26 +2278,35 @@ final class ChatViewModel: ObservableObject {
         }
     }
 
+    /// How a join from a `call_invite` row went.
+    enum CallJoinOutcome: Equatable {
+        /// The join went out: the call screen opens.
+        case joined
+        /// libtacky refused it as a call that could not be encrypted
+        /// (1.3.0-rc9, {TACKY GROUPCALL ENCRYPTED}): ask "Call without
+        /// encryption?", and a yes joins again with `allowClear`.
+        case notEncrypted
+        /// Refused otherwise; said in `lastError` where there is something to say.
+        case failed
+    }
+
     /// Join the call a stored `call_invite` points at (it settles the row too).
-    /// Whether the join went out (the call screen opens then).
-    @discardableResult
-    func joinCall(from message: TackyMessage, video: Bool) -> Bool {
-        guard let invite = message.callInvite, invite.isJoinable, let api = try? appEnv.api() else { return false }
+    /// `allowClear` only after the user's yes to "Call without encryption?".
+    func joinCall(from message: TackyMessage, video: Bool, allowClear: Bool = false) async -> CallJoinOutcome {
+        guard let invite = message.callInvite, invite.isJoinable, let api = try? appEnv.api() else { return .failed }
         // The session opens on the call's `Joined` (CallsModel); a live 1:1 call holds the line.
         if appEnv.calls?.hasLiveOneToOneCall == true {
             lastError = String(localized: "Rooms.call.busy", defaultValue: "Finish the current call first")
-            return false
+            return .failed
         }
-        let acc = owner.rawValue
-        let chat = chatJID
-        Task { [weak self] in
-            do {
-                try await api.groupcallJoin(acc, chat: chat, messageID: message.rowID, video: video)
-            } catch {
-                self?.setError(error, operation: "groupcall.join")
-            }
+        do {
+            try await api.groupcallJoin(owner.rawValue, chat: chatJID, messageID: message.rowID, video: video, allowClear: allowClear)
+            return .joined
+        } catch {
+            if !allowClear, GroupCallClear.isRefusal(error) { return .notEncrypted }
+            setError(error, operation: "groupcall.join")
+            return .failed
         }
-        return true
     }
 
     func declineCall(_ message: TackyMessage) {
@@ -2299,6 +2326,7 @@ final class ChatViewModel: ObservableObject {
 
     func toggleEncryption() {
         if let room, let enabled = encryptionSwitch {
+            guard !isEncryptionFixed else { return }
             Task { await room.setEncryption(!enabled) }
             return
         }
@@ -2453,15 +2481,51 @@ final class ChatViewModel: ObservableObject {
         await api.chatReopen(owner.rawValue, jid: entry.jid)
     }
 
-    /// A row that carries no `draft` says nothing of it -- not that it was
-    /// taken back (a retraction is an empty draft, or `chats <Draft>`):
-    /// read as "" it blanked the composer. Web applies a row's draft only
-    /// when the key is there (draft-sync.ts, `item.draft !== undefined`).
     private func applyEntry(_ row: ChatEntry) {
         entry = row
         updateCanSend()
-        guard row.carriesDraft else { return }
-        if let applied = draftSync.incoming(acc: owner.rawValue, jid: chatJID, text: row.draft, stamp: row.draftStamp) {
+    }
+
+    // MARK: - The draft
+
+    private var isSecretChat: Bool {
+        SecretChat.isSecret(jid: chatJID, kind: entry?.kind)
+    }
+
+    /// The chat's draft as the store tells it from here on: another device's words, or what a read
+    /// of the store found. A secret chat's is this device's own, read once.
+    private func observeDraft() {
+        guard draftListener == nil else { return }
+        let key = ChatDrafts.key(chatJID)
+        draftListener = appEnv.sync.listen(prefix: key) { [weak self] change in
+            guard let self, change.account == owner, change.key == key, change.remote else { return }
+            heardDraft(change.value)
+        }
+        if isSecretChat {
+            Task { [weak self] in await self?.readSecretDraft() }
+        } else if appEnv.sync.isLoaded(owner) {
+            heardDraft(appEnv.sync.value(owner, key))
+        }
+    }
+
+    private func heardDraft(_ stored: SyncValue?) {
+        guard !isSecretChat else {
+            if stored != nil {
+                Task { [appEnv, owner, chatJID] in await ChatDrafts.dropStored(owner: owner, jid: chatJID, sync: appEnv.sync) }
+            }
+            return
+        }
+        let stamp = stored.map { String($0.stamp) } ?? ""
+        if let applied = draftSync.incoming(acc: owner.rawValue, jid: chatJID, text: ChatDrafts.words(stored), stamp: stamp) {
+            draftText = applied
+        }
+    }
+
+    private func readSecretDraft() async {
+        guard let api = try? appEnv.api() else { return }
+        let words = await ChatDrafts.secretWords(api: api, owner: owner, jid: chatJID)
+        guard !words.isEmpty else { return }
+        if let applied = draftSync.incoming(acc: owner.rawValue, jid: chatJID, text: words, stamp: "") {
             draftText = applied
         }
     }
@@ -2527,7 +2591,7 @@ final class ChatViewModel: ObservableObject {
         case .messageStatus(let jid, _, _, _, _, _, _), .messageReactions(let jid, _, _), .messageConfirmed(let jid, _, _, _), .messageRetracted(let jid, _, _, _):
             return ours(jid)
 
-        case .messageChatState(let jid, _, _), .messageOwnRead(let jid, _), .chatListRemove(let jid), .draft(let jid, _, _):
+        case .messageChatState(let jid, _, _), .messageOwnRead(let jid, _), .chatListRemove(let jid):
             return ours(jid)
 
         case .omemoEnabled(let jid, _), .omemoTrustList(let jid, _), .omemoTrustChanged(let jid, _), .omemoFingerprintChanged(let jid, _, _):
@@ -2694,12 +2758,6 @@ final class ChatViewModel: ObservableObject {
             guard isThisChat(jid) else { return }
             entry = nil
             updateCanSend()
-
-        case .draft(let jid, let text, let stamp):
-            guard isThisChat(jid) else { return }
-            if let applied = draftSync.incoming(acc: owner.rawValue, jid: chatJID, text: text, stamp: stamp) {
-                draftText = applied
-            }
 
         case .blockingChanged(let list):
             appEnv.noteBlocked(account: owner, list: list)

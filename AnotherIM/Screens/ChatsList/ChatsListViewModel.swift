@@ -54,6 +54,10 @@ final class ChatsListViewModel: ObservableObject {
     /// The rows on screen, per account, filtered and sorted.
     @Published private(set) var chats: [BareJID: [ChatListItem]] = [:]
     @Published private(set) var totalUnreadCount: UInt64 = 0
+    /// the same by chat thread (`AppPushThread`), for the app icon
+    @Published private(set) var unreadByThread: [String: Int] = [:]
+    /// the mac's menu bar dot, anotherim-js's tray rule: a muted chat counts by its mentions
+    @Published private(set) var hasMenuBarUnread = false
     @Published private(set) var hasLoaded = false
     @Published private(set) var isRefreshing = false
     @Published private(set) var isSynchronizing = false
@@ -114,6 +118,7 @@ final class ChatsListViewModel: ObservableObject {
     private var readyOwners: Set<BareJID> = []
     private var synchronizingOwners: Set<BareJID> = []
     private var eventsTask: Task<Void, Never>?
+    private var draftListener: UUID?
     private var reloadTasks: [BareJID: Task<Void, Never>] = [:]
     private var refreshRequested = false
     private var accountScopeGeneration: UInt64 = 0
@@ -165,7 +170,7 @@ final class ChatsListViewModel: ObservableObject {
 
     var hasAnyChats: Bool {
         allChats.contains { owner, rows in
-            rows.values.contains { ChatsListViewModel.isListed($0.entry) && !isBlocked($0.entry.bareJID, owner: owner) }
+            rows.values.contains { ChatsListViewModel.isListed($0.entry, draft: draftWords($0)) && !isBlocked($0.entry.bareJID, owner: owner) }
         }
     }
 
@@ -192,6 +197,16 @@ final class ChatsListViewModel: ObservableObject {
         await refresh()
     }
 
+    /// the chat's draft as the account's sync store holds it, for the row's "Draft:" line
+    func draft(for item: ChatListItem) -> SyncValue? {
+        appEnv.sync.value(item.owner, ChatDrafts.key(item.entry.jid))
+    }
+
+    /// its words: a chat with nothing but a draft is a conversation
+    private func draftWords(_ item: ChatListItem) -> String {
+        ChatDrafts.words(draft(for: item))
+    }
+
     func accountsDidChange() async {
         accountScopeGeneration &+= 1
         await refresh()
@@ -210,6 +225,12 @@ final class ChatsListViewModel: ObservableObject {
             do {
                 let runtime = try appEnv.xmppRuntime()
                 await startEventsIfNeeded(runtime: runtime)
+                if draftListener == nil {
+                    draftListener = appEnv.sync.listen(prefix: ChatDrafts.prefix) { [weak self] _ in
+                        self?.objectWillChange.send()
+                        self?.applyFilter()
+                    }
+                }
                 try await loadAll(runtime: runtime)
                 await loadFolders()
                 loadError = nil
@@ -229,6 +250,10 @@ final class ChatsListViewModel: ObservableObject {
     func stop() {
         eventsTask?.cancel()
         eventsTask = nil
+        if let draftListener {
+            appEnv.sync.forget(draftListener)
+            self.draftListener = nil
+        }
         flushChanges()
         for task in reloadTasks.values {
             task.cancel()
@@ -349,8 +374,8 @@ extension ChatsListViewModel {
     /// user closed (`chatlist close`, as web's "Leave and close"); it comes
     /// back with its next message. The forward picker lists a conversation
     /// by the same rule. Applied when drawing only: the rows stay kept.
-    nonisolated static func isListed(_ entry: ChatEntry) -> Bool {
-        RoomPresentation.isListed(entry)
+    nonisolated static func isListed(_ entry: ChatEntry, draft: String = "") -> Bool {
+        RoomPresentation.isListed(entry, draft: draft)
     }
 
     /// The list's order of two rows (`sorted`), for a list of chats elsewhere
@@ -548,7 +573,7 @@ extension ChatsListViewModel {
     /// presence, OMEMO and message traffic never wakes the list.
     nonisolated static func wants(_ event: XMPPEvent) -> Bool {
         switch event.kind {
-        case .tagsChanged, .chatListItem, .chatListRemove, .chatListChanged, .messageCleared, .blockingChanged, .connectionState, .messageOwnRead:
+        case .settingChanged, .chatListItem, .chatListRemove, .chatListChanged, .messageCleared, .blockingChanged, .connectionState, .messageOwnRead:
             return true
 
         case .messageCatchupStarted(let jid), .messageCatchupDone(let jid, _):
@@ -572,9 +597,11 @@ private extension ChatsListViewModel {
     /// Never awaits: a backend read is a task of its own (`scheduleReload`),
     /// so the events behind this one are not held up by it.
     func handle(_ event: XMPPEvent, runtime: XMPPRuntime) {
-        // The folders are the installation's, no account's.
-        if case .tagsChanged(let changed) = event.kind {
-            takeFolders(changed.tags, active: changed.active)
+        // The workspaces are the installation's, no account's.
+        if case .settingChanged(let key, let value) = event.kind {
+            if key == ChatWorkspaceStore.setting {
+                takeFolders(ChatWorkspaceStore.workspaces(value), active: activeWorkspaceID)
+            }
             return
         }
         guard let owner = event.account, enabledOwners.contains(owner) else { return }
@@ -742,6 +769,8 @@ private extension ChatsListViewModel {
     func updateUnreadCount() {
         let now = Date()
         var total: UInt64 = 0
+        var byThread: [String: Int] = [:]
+        var menuBarUnread = false
         var soonest: Date?
         for (owner, rows) in allChats {
             for entry in rows.values.lazy.map(\.entry) where entry.muted {
@@ -750,13 +779,25 @@ private extension ChatsListViewModel {
                 }
             }
             for entry in rows.values.lazy.map(\.entry)
-            where entry.unread > 0 && !entry.isMuted(at: now) && ChatsListViewModel.isListed(entry) && !isBlocked(entry.bareJID, owner: owner) {
+            where entry.unread > 0 && ChatsListViewModel.isListed(entry) && !isBlocked(entry.bareJID, owner: owner) {
+                if entry.isMuted(at: now) {
+                    menuBarUnread = menuBarUnread || entry.unreadMentions > 0
+                    continue
+                }
+                menuBarUnread = true
                 let (value, overflow) = total.addingReportingOverflow(UInt64(entry.unread))
                 total = overflow ? UInt64.max : value
+                byThread[ChatNotificationWithdrawal.thread(account: owner, chat: entry.bareJID), default: 0] += entry.unread
             }
         }
         if totalUnreadCount != total {
             totalUnreadCount = total
+        }
+        if unreadByThread != byThread {
+            unreadByThread = byThread
+        }
+        if hasMenuBarUnread != menuBarUnread {
+            hasMenuBarUnread = menuBarUnread
         }
         scheduleMuteExpiry(soonest)
     }
@@ -816,9 +857,9 @@ private extension ChatsListViewModel {
         for (owner, rows) in allChats {
             let items = rows.values.filter { item in
                 guard !isBlocked(item.entry.bareJID, owner: owner) else { return false }
-                guard let workspace else { return ChatsListViewModel.isShown(item.entry, searching: !query.isEmpty) }
+                guard let workspace else { return ChatsListViewModel.isShown(item.entry, draft: draftWords(item), searching: !query.isEmpty) }
                 guard workspace.holds(item.entry, account: owner.rawValue, at: now) else { return false }
-                return ChatsListViewModel.isShown(item.entry, searching: false) || workspace.picksWithoutConversation(item.entry)
+                return ChatsListViewModel.isShown(item.entry, draft: draftWords(item), searching: false) || workspace.picksWithoutConversation(item.entry)
             }
             if activeWorkspaceID == ChatWorkspace.everythingID {
                 for item in items {
@@ -903,14 +944,14 @@ extension ChatsListViewModel {
         applyFilter()
     }
 
-    /// another workspace: at once here, and as this device's choice (`workspaces select`, whose `Changed` comes back)
+    /// another workspace: at once here, and kept as this device's choice
     func selectWorkspace(_ id: String) {
         guard id != activeWorkspaceID, workspaces.contains(where: { $0.id == id }) else { return }
         activeWorkspaceID = id
         activeFolderID = ChatListFolder.allID
         applyFilter()
         guard let api = try? appEnv.api() else { return }
-        Task { try? await api.workspacesSelect(id) }
+        Task { await api.settingSet(ChatWorkspaceStore.activeSetting, value: id) }
     }
 
     /// every contact group any chat is in, for the workspace editor
@@ -931,17 +972,18 @@ extension ChatsListViewModel {
 }
 
 private extension ChatsListViewModel {
-    /// the workspaces as libtacky keeps them
+    /// the workspaces as this device keeps them
     func loadFolders() async {
-        guard let api = try? appEnv.api(), let tags = try? await api.workspacesList() else { return }
-        let active = (try? await api.workspacesActive()) ?? activeWorkspaceID
-        takeFolders(tags, active: active)
+        let keys = [ChatWorkspaceStore.setting, ChatWorkspaceStore.activeSetting]
+        guard let api = try? appEnv.api(), let kept = try? await api.settingGetMany(keys) else { return }
+        let active = kept[ChatWorkspaceStore.activeSetting] ?? ""
+        takeFolders(ChatWorkspaceStore.workspaces(kept[ChatWorkspaceStore.setting] ?? ""), active: active.isEmpty ? activeWorkspaceID : active)
     }
 
-    /// the workspaces and the active one, from `workspaces list` or `Changed`; one gone (removed on another
-    /// device) falls back to everything. an older host's built-in unread or groups in front becomes that tab
-    func takeFolders(_ tags: [TackyTypes.Tag], active: String) {
-        let list = [ChatWorkspace.everything] + tags.filter { !$0.builtin }.map(ChatWorkspace.init)
+    /// the workspaces and the active one, as read or as the setting's change tells them; with the active
+    /// one gone the list falls back to everything
+    func takeFolders(_ kept: [ChatWorkspace], active: String) {
+        let list = [ChatWorkspace.everything] + kept
         if workspaces != list {
             workspaces = list
         }

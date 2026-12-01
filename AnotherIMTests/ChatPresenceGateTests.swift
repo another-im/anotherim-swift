@@ -78,7 +78,7 @@ final class ChatPresenceStandingTests: XCTestCase {
         transport.answerRequests { frame in
             switch "\(frame.module) \(frame.method)" {
             case "account list": return [.string(account)]
-            case "blocking list", "chats pinned_messages", "message history": return []
+            case "blocking list", "message history": return []
             case "chatlist get": return .array(rows.value)
             case "roster get": return .array(roster)
             default: return .null

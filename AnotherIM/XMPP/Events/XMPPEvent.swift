@@ -47,10 +47,10 @@ enum XMPPEventKind: Equatable, Sendable {
     case chatListChanged
     /// `chats Updated {jid}`: a genuinely new message arrived in the chat.
     case chatUpdated(jid: String)
-    /// `chats Draft {jid, text, ts}` (NOTIFY.md §3); `text` empty when the draft went.
-    case draft(jid: String, text: String, stamp: String)
-    /// `chats PinnedMessages {jid, pins}`: the chat's own pins changed, here or on another of our devices.
-    case pinnedMessages(TackyTypes.ChatsPinnedMessagesEvent)
+    /// `sync Changed`: a key of the account's sync store written or deleted, here or on another of our devices.
+    case syncChanged(TackyTypes.SyncChangedEvent)
+    /// `sync Synced`: this session's first read of the account's sync store is done.
+    case syncSynced
     /// `notify Settings {jid, muted, mentions, until}` (NOTIFY.md §2).
     case notifySettings(jid: String, muted: Bool, mentions: Bool, until: String)
     /// `notify Notify {jid, timestamp, nick, body, unread, mention}`: a message worth an alert.
@@ -161,16 +161,11 @@ enum XMPPEventKind: Equatable, Sendable {
     case groupCall(GroupCallEvent)
     /// Every `muc2` event and `muc2voice <Moved>` (libtacky 1.3, MUC2 rooms).
     case muc2(Muc2Event)
-    /// `mls <ChannelStatus>`: a MUC2 channel's MLS state (libtacky 1.3.0-beta7).
-    case mlsChannel(MlsChannelEvent)
     /// `author Changed {chat, from, name}`, or `{chat, authors}` for several at
     /// once (since 1.1.0: an archive page, a catch-up): author JID to name.
     case authorChanged(chat: String, names: [String: String])
     /// `captcha Challenge`: a room (or a server) wants a CAPTCHA answered.
     case captchaChallenge(TackyTypes.CaptchaChallengeEvent)
-
-    /// `tags Changed`: the chat list's folders or the active one, from any device (install-wide).
-    case tagsChanged(TackyTypes.TagsChangedEvent)
 
     /// Anything not named above; `XMPPEvent.raw` has the frame.
     case other
@@ -252,10 +247,8 @@ struct XMPPEvent: Equatable, Sendable {
         case ("chatlist", "Changed"): return .chatListChanged
         case ("chats", "Updated"): return .chatUpdated(jid: jid)
 
-        case ("chats", "Draft"):
-            return .draft(jid: jid, text: args["text"].stringValue, stamp: args["ts"].stringValue)
-
-        case ("chats", "PinnedMessages"): return event.decode(TackyTypes.ChatsPinnedMessagesEvent.self).map(XMPPEventKind.pinnedMessages) ?? .other
+        case ("sync", "Changed"): return event.decode(TackyTypes.SyncChangedEvent.self).map(XMPPEventKind.syncChanged) ?? .other
+        case ("sync", "Synced"): return .syncSynced
 
         case ("notify", "Settings"):
             return .notifySettings(jid: jid, muted: args["muted"].boolValue, mentions: args["mentions"].boolValue, until: args["until"].stringValue)
@@ -386,15 +379,10 @@ struct XMPPEvent: Equatable, Sendable {
         case ("mux", _), ("muxvoice", _):
             return Muc2Event.from(event).map(XMPPEventKind.muc2) ?? .other
 
-        case ("mls", "ChannelStatus"):
-            return MlsChannelEvent.from(event).map(XMPPEventKind.mlsChannel) ?? .other
-
         case ("author", "Changed"):
             var names = args["authors"].objectValue.mapValues(\.stringValue)
             if !args["from"].stringValue.isEmpty { names[args["from"].stringValue] = args["name"].stringValue }
             return .authorChanged(chat: jid.isEmpty ? args["chat"].stringValue : jid, names: names)
-
-        case ("tags", "Changed"): return event.decode(TackyTypes.TagsChangedEvent.self).map(XMPPEventKind.tagsChanged) ?? .other
 
         case ("captcha", "Challenge"):
             return event.decode(TackyTypes.CaptchaChallengeEvent.self).map(XMPPEventKind.captchaChallenge) ?? .other

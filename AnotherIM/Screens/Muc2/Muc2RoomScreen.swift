@@ -197,7 +197,8 @@ private extension Muc2RoomScreen {
             Muc2VoiceChannelRow(
                 voice: voice, owner: owner, jid: jid, title: title,
                 mayModerate: store.can(owner, jid, "mute-members") == true,
-                onOpen: { openVoice(jid) }
+                onOpen: { openVoice(jid) },
+                onOpenChat: { openChannel(jid) }
             )
 
         case "feed":
@@ -278,10 +279,11 @@ private extension Muc2RoomScreen {
         }
     }
 
-    /// A text channel's chat, joined through its bookmark first when it is not.
+    /// A text channel's chat, joined through its bookmark first when it is
+    /// not; a voice channel's chat the same way (its JID is a room too).
     func openChannel(_ jid: String) {
         Task {
-            await store.openChannel(owner, channel: jid, mls: env.mlsChannels)
+            await store.openChannel(owner, channel: jid)
             guard let peer = try? BareJID(jid) else { return }
             let entry = store.rowsOf(owner, room).first { $0.bareJID.lowercased() == jid }
             router.showChat(in: chatPane, owner: owner, peer: peer, ChatViewModel(
@@ -391,7 +393,7 @@ struct Muc2InviteLink: Identifiable {
 
     init(_ invite: TackyTypes.MuxInvite) {
         uri = invite.uri ?? ""
-        link = (invite.landingUrl ?? "").isEmpty ? uri : invite.landingUrl ?? ""
+        link = uri
         expire = invite.expire ?? 0
     }
 }

@@ -2,10 +2,11 @@ import SwiftUI
 
 /// A notice libtacky wrote into the chat (`ChatNoticeItem`), as one muted
 /// line in the history like the day separator's, so it reads as a fact about
-/// the chat rather than something said. Today the one kind is
-/// `omemo_session` (libtacky 1.0.0-beta4): an OMEMO 0.3 session started with
-/// a device where OMEMO 2 was possible, shown so a downgrade is noticed. The
-/// line is libtacky's own, in English.
+/// the chat rather than something said: an OMEMO 0.3 session started where
+/// OMEMO 2 was possible (`omemo_session`), a contact request and its answer,
+/// a members-only room's "Anna joined" (`muc_membership`, in the app's
+/// words), and any notice of a kind the app does not know, in libtacky's
+/// English. Never a bubble.
 struct ChatScreenRowViewNotice: View {
     let notice: ChatNoticeItem
 

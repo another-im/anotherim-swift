@@ -615,6 +615,12 @@ private extension CallsModel {
     }
 
     func handleCallEvent(_ name: String, sid: String, args: JSONValue, account: BareJID) async {
+        // a call between two accounts of this device has one sid on both sides: what the other
+        // account hears of it (answered on another device of its own) is not this call's
+        if let call = activeCall, call.id == sid, call.account != account {
+            log("call event of another account's side", account: account, sid: sid, message: name)
+            return
+        }
         switch name {
         case "Outgoing":
             let to = args["to"].stringValue

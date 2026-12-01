@@ -349,3 +349,16 @@ final class Muc2Tests: XCTestCase {
         XCTAssertNil(voice.occupants(owner, "voice.team@muc2.example"), "not watched: the list goes with the call")
     }
 }
+
+extension Muc2Tests {
+    func testAYesGivenInACallIsForThatCallAlone() async throws {
+        let (backend, transport) = try await makeBackend()
+        let api = TackyAPI(backend: backend)
+        transport.answerRequests { _ in "" }
+        try await api.groupcallAllowClear(account, room: "team@conference.example.org")
+        let frame = try XCTUnwrap(transport.last("groupcall", "join"))
+        XCTAssertEqual(frame.args["allow_clear"], 1)
+        XCTAssertEqual(frame.args["in_call"], 1)
+        XCTAssertEqual(frame.args["jid"], "team@conference.example.org")
+    }
+}

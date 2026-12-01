@@ -420,7 +420,9 @@ struct ChatFailedLine: View {
 
     /// Why it failed, in words (message-row.ts `failReasonText`).
     static func reason(_ message: TackyMessage) -> String {
-        if !message.error.isEmpty { return message.error }
+        // A room's private message from outside the room (libtacky
+        // 1.3.0-rc5, interop #52): our words, not the room's refusal.
+        if !message.error.isEmpty, message.failReason != "not-in-room" { return message.error }
         switch message.failReason {
         case "upload":
             return String(localized: "Chat.message.failed.upload", defaultValue: "Upload failed")
@@ -439,6 +441,9 @@ struct ChatFailedLine: View {
 
         case "declined":
             return String(localized: "Chat.message.failed.declined", defaultValue: "Declined by the contact")
+
+        case "not-in-room":
+            return String(localized: "Chat.message.failed.notInRoom", defaultValue: "Not sent: you are not in this room")
 
         default:
             return String(localized: "Chat.message.failed.notSent", defaultValue: "Not sent")

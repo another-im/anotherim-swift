@@ -125,13 +125,13 @@ final class TackyAPITests: XCTestCase {
         let frame = try XCTUnwrap(transport.last("message", "send"))
         XCTAssertNotNil(frame.token)
         XCTAssertEqual(frame.args, ["acc": "ann@example.org", "chat": "reed@example.org", "body": "hello"])
-        XCTAssertNil(frame.args.objectValue["reply_to_ts"])
+        XCTAssertNil(frame.args.objectValue["reply_to_id"])
         XCTAssertNil(frame.args.objectValue["jid"])
 
-        try await api.messageSend("ann@example.org", chat: "reed@example.org", body: "again", replyToTimestamp: 1_695_600_000_123_456)
+        try await api.messageSend("ann@example.org", chat: "reed@example.org", body: "again", replyToID: "row-1")
         let reply = try XCTUnwrap(transport.last("message", "send"))
-        XCTAssertEqual(reply.args["reply_to_ts"], 1_695_600_000_123_456)
-        XCTAssertEqual(reply.args["reply_to_ts"].int64, 1_695_600_000_123_456)
+        XCTAssertEqual(reply.args["reply_to_id"], "row-1")
+        XCTAssertNil(reply.args.objectValue["reply_to_ts"])
     }
 
     func testMessageSendFileSendsTheDashedThumbKeys() async throws {
@@ -158,7 +158,7 @@ final class TackyAPITests: XCTestCase {
         XCTAssertNil(frame.args.objectValue["thumb_width"])
         XCTAssertNil(frame.args.objectValue["kind"])
         XCTAssertNil(frame.args.objectValue["duration"])
-        XCTAssertNil(frame.args.objectValue["reply_to_ts"])
+        XCTAssertNil(frame.args.objectValue["reply_to_id"])
 
         await api.messageSendFile("ann@example.org", chat: "reed@example.org", url: "https://x/v.ogg", kind: "voice", durationMilliseconds: 1500)
         let voice = try XCTUnwrap(transport.last("message", "send_file"))
@@ -170,14 +170,14 @@ final class TackyAPITests: XCTestCase {
 
     func testAFileAndAnAlbumGoAsAReply() async throws {
         let (api, transport) = try await makeAPI()
-        await api.messageSendFile("ann@example.org", chat: "reed@example.org", url: "https://x/a.pdf", caption: "this one", replyToTimestamp: 1_695_600_000_123_456)
+        await api.messageSendFile("ann@example.org", chat: "reed@example.org", url: "https://x/a.pdf", caption: "this one", replyToID: "row-1")
         let file = try XCTUnwrap(transport.last("message", "send_file"))
-        XCTAssertEqual(file.args["reply_to_ts"].int64, 1_695_600_000_123_456)
+        XCTAssertEqual(file.args["reply_to_id"], "row-1")
         XCTAssertEqual(file.args["caption"], "this one")
 
-        await api.messageSendAlbum("ann@example.org", chat: "reed@example.org", files: [], caption: "these", replyToTimestamp: 1_695_600_000_123_457)
+        await api.messageSendAlbum("ann@example.org", chat: "reed@example.org", files: [], caption: "these", replyToID: "row-2")
         let album = try XCTUnwrap(transport.last("message", "send_album"))
-        XCTAssertEqual(album.args["reply_to_ts"].int64, 1_695_600_000_123_457)
+        XCTAssertEqual(album.args["reply_to_id"], "row-2")
     }
 
     /// a correction the backend refuses is an error, not a quiet nothing (2026-11-20: on the mac an edit went at the second try)
@@ -251,24 +251,32 @@ final class TackyAPITests: XCTestCase {
         XCTAssertEqual(transport.last("chats", "unmute")?.args, ["acc": "ann@example.org", "jid": "reed@example.org"])
     }
 
-    func testChatDraftSendsText() async throws {
+    func testTheSyncStoresSharedKeysAreWrittenDeletedAndListed() async throws {
         let (api, transport) = try await makeAPI()
-        await api.chatDraft("ann@example.org", jid: "reed@example.org", text: "half a thought")
-        let frame = try XCTUnwrap(transport.last("chats", "draft"))
-        XCTAssertNil(frame.token)
-        XCTAssertEqual(frame.args, ["acc": "ann@example.org", "jid": "reed@example.org", "text": "half a thought"])
+        transport.answerRequests { frame in
+            switch frame.method {
+            case "list":
+                return ["entries": [["exists": true, "key": "draft/reed@example.org", "ns": "shared", "ts": 7, "value": "{}"]], "more": true, "last": "draft/reed@example.org"]
 
-        await api.chatDraft("ann@example.org", jid: "reed@example.org", text: "")
-        XCTAssertEqual(transport.last("chats", "draft")?.args["text"], "")
-    }
+            default:
+                return ["exists": .bool(frame.method == "set"), "key": frame.args["key"], "ns": "shared", "ts": 9]
+            }
+        }
+        let written = try await api.syncSet("ann@example.org", key: "draft/reed@example.org", value: #"{"text":"hi"}"#)
+        XCTAssertEqual(written.ts, 9)
+        XCTAssertEqual(
+            transport.last("sync", "set")?.args,
+            ["acc": "ann@example.org", "ns": "shared", "key": "draft/reed@example.org", "value": #"{"text":"hi"}"#]
+        )
 
-    func testChatDraftsReadsTextAndStamp() async throws {
-        let (api, transport) = try await makeAPI()
-        transport.answerRequests { _ in ["reed@example.org": ["text": "hi", "ts": "2026-09-25T10:00:00Z"]] }
-        let drafts = try await api.chatDrafts("ann@example.org")
-        XCTAssertEqual(drafts["reed@example.org"]?.text, "hi")
-        XCTAssertEqual(drafts["reed@example.org"]?.stamp, "2026-09-25T10:00:00Z")
-        XCTAssertEqual(transport.last("chats", "drafts")?.args, ["acc": "ann@example.org"])
+        try await api.syncDelete("ann@example.org", key: "draft/reed@example.org")
+        XCTAssertEqual(transport.last("sync", "delete")?.args, ["acc": "ann@example.org", "ns": "shared", "key": "draft/reed@example.org"])
+
+        let page = try await api.syncList("ann@example.org", after: "draft/a", max: 500)
+        XCTAssertEqual(transport.last("sync", "list")?.args, ["acc": "ann@example.org", "ns": "shared", "after": "draft/a", "max": 500])
+        XCTAssertEqual(page.entries.map(\.key), ["draft/reed@example.org"])
+        XCTAssertTrue(page.more)
+        XCTAssertEqual(page.last, "draft/reed@example.org")
     }
 }
 

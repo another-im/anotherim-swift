@@ -32,6 +32,7 @@ enum AppSharedPaths {
     private static let storageGeneration = "tacky-v1"
     private static let storageGenerationFileName = "storage-generation"
     private static let muteMirrorFileName = "mutes.json"
+    private static let unreadMirrorFileName = "unread.json"
     private static let attachmentsDirectoryName = "attachments"
 
     static func containerURL() throws -> URL {
@@ -128,6 +129,10 @@ enum AppSharedPaths {
         try applicationSupportURL().appendingPathComponent(muteMirrorFileName)
     }
 
+    static func unreadMirrorURL() throws -> URL {
+        try applicationSupportURL().appendingPathComponent(unreadMirrorFileName)
+    }
+
     /// Wipe what an older storage generation left, once. Returns whether it
     /// did; the caller then also forgets the device key.
     ///
@@ -199,6 +204,11 @@ struct AppMuteMirror: Codable, Equatable, Sendable {
     /// an RFC 3339 instant; `nil` when off. This device's only, never sent
     /// to the server, so the chats' own mutes, which sync, stay as they are.
     var all: String?
+    /// account → the rooms whose mute lets mentions through (ChatEntry.notify
+    /// `mentions`: Mentions only), so a push that is a mention rings there;
+    /// `nil` in a file written before levels were mirrored, where every
+    /// mute silences.
+    var mentions: [String: [String]]?
 
     /// Whether Mute all holds now: set, and its instant not yet passed.
     func isAllMuted(at now: Date = Date()) -> Bool {
@@ -279,7 +289,9 @@ struct AppMuteMirror: Codable, Equatable, Sendable {
         all = formatter.string(from: now.addingTimeInterval(TimeInterval(seconds)))
     }
 
-    mutating func set(account: String, jid: String, until: String?) {
+    /// Mute a chat until `until` (`never`, "" or RFC 3339), or unmute it
+    /// (`nil`); `mentions` lets a room's mentions through the mute.
+    mutating func set(account: String, jid: String, until: String?, mentions letThrough: Bool = false) {
         let acc = account.lowercased()
         let chat = jid.lowercased()
         if let until {
@@ -290,5 +302,62 @@ struct AppMuteMirror: Codable, Equatable, Sendable {
                 accounts[acc] = nil
             }
         }
+        var through = mentions ?? [:]
+        var list = Set(through[acc] ?? [])
+        if until != nil, letThrough {
+            list.insert(chat)
+        } else {
+            list.remove(chat)
+        }
+        through[acc] = list.isEmpty ? nil : list.sorted()
+        mentions = through.isEmpty ? nil : through
+    }
+
+    /// Whether a muted chat lets mentions through (Mentions only).
+    func letsMentionsThrough(account: String, jid: String) -> Bool {
+        mentions?[account.lowercased()]?.contains(jid.lowercased()) ?? false
+    }
+
+    /// Forget an account's mutes, its rooms' levels with them.
+    mutating func clear(account: String) {
+        let acc = account.lowercased()
+        accounts[acc] = nil
+        mentions?[acc] = nil
+        if mentions?.isEmpty == true {
+            mentions = nil
+        }
+    }
+}
+
+// MARK: - The unread mirror
+
+/// the app icon's count by chat thread (`AppPushThread`): the app writes it from the chat list,
+/// the push extension sets its chat's count, so the icon counts while the app is not running
+struct AppUnreadMirror: Codable, Equatable, Sendable {
+    var chats: [String: Int] = [:]
+
+    var total: Int { chats.values.reduce(0, +) }
+
+    mutating func set(_ thread: String, _ count: Int) {
+        chats[thread] = count > 0 ? count : nil
+    }
+
+    static func load() -> AppUnreadMirror {
+        guard let url = try? AppSharedPaths.unreadMirrorURL(),
+              let data = try? Data(contentsOf: url),
+              let mirror = try? JSONDecoder().decode(AppUnreadMirror.self, from: data)
+        else {
+            return AppUnreadMirror()
+        }
+        return mirror
+    }
+
+    func save() throws {
+        let url = try AppSharedPaths.unreadMirrorURL()
+        try JSONEncoder().encode(self).write(to: url, options: [.atomic])
+        try? FileManager.default.setAttributes(
+            [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
+            ofItemAtPath: url.path
+        )
     }
 }

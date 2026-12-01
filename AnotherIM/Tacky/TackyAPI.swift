@@ -487,20 +487,6 @@ extension TackyAPI {
         await backend.tell(TackyWire.Notify.set(acc: acc, chat: chat, muted: muted ? "1" : "0"))
     }
 
-    /// Publish the chat's draft for the other devices; an empty text retracts it.
-    func chatDraft(_ acc: String, jid: String, text: String) async {
-        await backend.tell(TackyWire.Chats.draft(acc: acc, jid: jid, text: text))
-    }
-
-    /// `{jid: {text, ts}}`.
-    func chatDrafts(_ acc: String) async throws -> [String: (text: String, stamp: String)] {
-        var out: [String: (String, String)] = [:]
-        for (jid, entry) in try await backend.request(TackyWire.Chats.drafts(acc: acc)).objectValue {
-            out[jid] = (entry["text"].stringValue, entry["ts"].stringValue)
-        }
-        return out
-    }
-
     func blockingSupported(_ acc: String) async throws -> Bool {
         try await backend.request(TackyWire.Blocking.supported(acc: acc)).boolValue
     }
@@ -581,78 +567,6 @@ extension TackyAPI {
         await backend.tell(TackyWire.Chatlist.unpin(acc: acc, jid: jid))
     }
 
-    /// Pin a message for this account, synced to our other devices; answers the chat's pins.
-    @discardableResult
-    func chatPinMessage(_ acc: String, jid: String, id: String) async throws -> [TackyTypes.PinnedMessage] {
-        try await backend.call(TackyWire.Chats.pinMessage(acc: acc, jid: jid, id: id))
-    }
-
-    @discardableResult
-    func chatUnpinMessage(_ acc: String, jid: String, id: String) async throws -> [TackyTypes.PinnedMessage] {
-        try await backend.call(TackyWire.Chats.unpinMessage(acc: acc, jid: jid, id: id))
-    }
-
-    /// A chat's pinned messages, in pinning order; `timestamp` 0 for one not stored here.
-    func chatPinnedMessages(_ acc: String, jid: String) async throws -> [TackyTypes.PinnedMessage] {
-        try await backend.call(TackyWire.Chats.pinnedMessages(acc: acc, jid: jid))
-    }
-
-    // The chat list's tags, Telegram's folders (tags.tcl).
-
-    /// Every tag in drawing order: the three built-in ones, then the custom ones as made.
-    func tagsList() async throws -> [TackyTypes.Tag] {
-        try await backend.call(TackyWire.Tags.list())
-    }
-
-    /// This device's active tag (`all` until one is chosen).
-    func tagsActive() async throws -> String {
-        try await backend.request(TackyWire.Tags.active()).stringValue
-    }
-
-    /// Put a tag in front on this device; `tags Changed` follows.
-    func tagsSelect(_ id: String) async throws {
-        _ = try await backend.request(TackyWire.Tags.select(id: id))
-    }
-
-    /// Make a custom tag (no id) or replace one's name and filter, whole; answers the tag as kept.
-    @discardableResult
-    func tagsSet(id: String? = nil, name: String, filter: TackyTypes.TagFilter) async throws -> TackyTypes.Tag {
-        try await backend.call(TackyWire.Tags.set(filter: filter.wireValue.objectValue, name: name, id: id))
-    }
-
-    /// Remove a custom tag; a built-in is refused.
-    func tagsRemove(_ id: String) async throws {
-        _ = try await backend.request(TackyWire.Tags.remove(id: id))
-    }
-
-    /// The chats a tag shows, over every account or `acc`'s alone.
-    func tagsMatch(_ id: String, acc: String? = nil) async throws -> [TackyTypes.TagMatch] {
-        try await backend.call(TackyWire.Tags.match(id: id, acc: acc))
-    }
-
-    // The workspaces (since 1.3.0-rc1): the same synced list as the tags, with a symbol, a colour and own pins.
-
-    func workspacesList() async throws -> [TackyTypes.Tag] {
-        try await backend.call(TackyWire.Workspaces.list())
-    }
-
-    func workspacesActive() async throws -> String {
-        try await backend.request(TackyWire.Workspaces.active()).stringValue
-    }
-
-    func workspacesSelect(_ id: String) async throws {
-        _ = try await backend.request(TackyWire.Workspaces.select(id: id))
-    }
-
-    /// make a workspace (no id) or replace one's name and rules, whole; answers it as kept
-    func workspacesSet(id: String?, name: String, filter: [String: JSONValue]) async throws -> TackyTypes.Tag {
-        try await backend.call(TackyWire.Workspaces.set(filter: filter, name: name, id: id))
-    }
-
-    func workspacesRemove(_ id: String) async throws {
-        _ = try await backend.request(TackyWire.Workspaces.remove(id: id, gone: nil))
-    }
-
     /// One window of a chat's history, oldest first. `tag` names the request
     /// for `messageCancel`; the chat screen uses `<chat>/<dir>`.
     func messageHistory(
@@ -699,8 +613,8 @@ extension TackyAPI {
     /// `mentions`: XEP-0372 references into `body`, code-point offsets (`RoomMentions`); left out when empty.
     @discardableResult
     /// `silent`: the recipient's client announces it with no sound (https://ns.another.im/silent/0, libtacky 1.1.4).
-    func messageSend(_ acc: String, chat: String, body: String, replyToTimestamp: Int64? = nil, mentions: [TackyTypes.Mention] = [], silent: Bool = false) async throws -> Int64 {
-        try await backend.call(TackyWire.Message.send(acc: acc, body: body, chat: chat, mentions: mentions.isEmpty ? nil : mentions, replyToTs: replyToTimestamp, silent: silent ? true : nil))
+    func messageSend(_ acc: String, chat: String, body: String, replyToID: String? = nil, mentions: [TackyTypes.Mention] = [], silent: Bool = false) async throws -> Int64 {
+        try await backend.call(TackyWire.Message.send(acc: acc, body: body, chat: chat, mentions: mentions.isEmpty ? nil : mentions, replyToId: replyToID, silent: silent ? true : nil))
     }
 
     /// a request: since 1.2.9 a correction that cannot go is an error, thrown in the backend's words
@@ -756,8 +670,8 @@ extension TackyAPI {
     /// uploads or a url already uploaded, the caption with them. Into an
     /// encrypted chat the backend sends them one by one and the caption
     /// after; either way every row comes back as `message New`.
-    func messageSendAlbum(_ acc: String, chat: String, files: [TackyTypes.AlbumFile], caption: String = "", replyToTimestamp: Int64? = nil) async {
-        await backend.tell(TackyWire.Message.sendAlbum(acc: acc, chat: chat, files: files, caption: caption, replyToTs: replyToTimestamp))
+    func messageSendAlbum(_ acc: String, chat: String, files: [TackyTypes.AlbumFile], caption: String = "", replyToID: String? = nil) async {
+        await backend.tell(TackyWire.Message.sendAlbum(acc: acc, chat: chat, files: files, caption: caption, replyToId: replyToID))
     }
 
     /// Delete rows from this device only, by their row ids (since 1.2.0):
@@ -830,7 +744,7 @@ extension TackyAPI {
         durationMilliseconds: Int64 = 0,
         hash: String? = nil,
         caption: String = "",
-        replyToTimestamp: Int64? = nil
+        replyToID: String? = nil
     ) async {
         await backend.tell(TackyWire.Message.sendFile(
             acc: acc,
@@ -841,7 +755,7 @@ extension TackyAPI {
             kind: kind,
             mime: mime,
             name: name,
-            replyToTs: replyToTimestamp,
+            replyToId: replyToID,
             size: size.map { JSONValue.number(Double($0)) } ?? JSONValue.string(""),
             thumb: thumb,
             thumbHeight: thumbHeight,

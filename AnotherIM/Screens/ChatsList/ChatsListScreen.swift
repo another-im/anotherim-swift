@@ -140,6 +140,7 @@ struct ChatsListScreen: View {
                     ChatListRow(
                         avatars: env.avatars,
                         item: item,
+                        draft: viewModel.draft(for: item),
                         displayName: viewModel.displayName(for: item),
                         isBlocked: viewModel.isBlocked(item),
                         onMute: { choice in
@@ -340,7 +341,7 @@ private extension ChatsListScreen {
             return
         }
         Task {
-            await env.muc2.openChannel(ghost.owner, channel: ghost.jid, mls: env.mlsChannels)
+            await env.muc2.openChannel(ghost.owner, channel: ghost.jid)
             openRoom(owner: ghost.owner, room: peer)
         }
     }

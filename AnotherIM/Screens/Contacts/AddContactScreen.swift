@@ -32,7 +32,7 @@ struct AddContactScreen: View {
                     }
                 }
                 SharedSection {
-                    TextField(String(localized: "Contacts.Add.address", defaultValue: "name@example.org"), text: $viewModel.contactJID)
+                    TextField(addressPrompt, text: $viewModel.contactJID)
                         .textContentType(.emailAddress)
                         .keyboardType(.emailAddress)
                         .textInputAutocapitalization(.never)
@@ -55,6 +55,25 @@ struct AddContactScreen: View {
                         }
                     } else {
                         Text(String(localized: "Contacts.Add.note", defaultValue: "They are asked to share their status with you"))
+                    }
+                }
+                if !viewModel.candidates.isEmpty || viewModel.isTranslating {
+                    candidatesSection
+                } else if let telegram = viewModel.unlinkedTelegram {
+                    SharedSection(
+                        header: EmptyView(),
+                        footer: Text(String(
+                            localized: "Contacts.Add.linkTelegram.note",
+                            defaultValue: "Link Telegram to add people by their @username"
+                        ))
+                    ) {
+                        Button(String(localized: "Networks.link.title", defaultValue: "Link \(telegram.title)") + "…") {
+                            let api = try? env.api()
+                            router.showScreen(.sheet) { _ in
+                                GatewayLinkSheet(entry: telegram, api: api)
+                                    .onDisappear { viewModel.translate() }
+                            }
+                        }
                     }
                 }
             }
@@ -110,6 +129,55 @@ struct AddContactScreen: View {
         }
         .onDisappear {
             viewModel.stop()
+        }
+        .onChange(of: viewModel.contactJID) {
+            viewModel.translate()
+        }
+        .onChange(of: viewModel.ownerCredentials) {
+            viewModel.translate()
+            Task { await viewModel.readGateways() }
+        }
+    }
+
+    private var addressPrompt: String {
+        viewModel.reachesOtherNetworks
+            ? String(localized: "Contacts.Add.addressOrNetwork", defaultValue: "Address, @username or phone number")
+            : String(localized: "Contacts.Add.address", defaultValue: "name@example.org")
+    }
+
+    /// Whom the account's gateways found for the text, one to pick.
+    private var candidatesSection: some View {
+        SharedSection(String(localized: "Contacts.Add.found", defaultValue: "On other networks")) {
+            ForEach(viewModel.candidates) { candidate in
+                Button {
+                    viewModel.chosenCandidate = candidate
+                } label: {
+                    HStack(spacing: SharedStyle.Space.x12) {
+                        GatewayMark(network: candidate.gateway.network, side: SharedStyle.Fonts.element(28))
+                        VStack(alignment: .leading, spacing: SharedStyle.Space.x2) {
+                            Text(candidate.gateway.title)
+                                .foregroundStyle(SharedStyle.Colors.Text.main)
+                            Text(candidate.jid.rawValue)
+                                .font(SharedStyle.Fonts.subheadline)
+                                .foregroundStyle(SharedStyle.Colors.Text.sub)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                        }
+                        Spacer()
+                        if viewModel.chosenCandidate == candidate {
+                            Image(systemName: "checkmark")
+                                .foregroundStyle(SharedStyle.Colors.Elements.active)
+                        }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(viewModel.chosenCandidate == candidate ? .isSelected : [])
+            }
+            if viewModel.isTranslating {
+                ProgressView()
+                    .frame(maxWidth: .infinity)
+            }
         }
     }
 

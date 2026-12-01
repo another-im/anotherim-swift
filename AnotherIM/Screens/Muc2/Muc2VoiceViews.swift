@@ -16,6 +16,10 @@ struct Muc2VoiceChannelRow: View {
     let title: String
     let mayModerate: Bool
     let onOpen: () -> Void
+    /// The channel's own chat (libtacky 1.3.0-rc9, mux-voice-0 §12), for a
+    /// channel whose #info says `chat`: its JID is a room too, joined with
+    /// muc join whether or not we are in the call. Nothing joins it by itself.
+    var onOpenChat: (() -> Void)?
 
     var body: some View {
         let info = voice.info(owner, jid)
@@ -38,6 +42,15 @@ struct Muc2VoiceChannelRow: View {
         .accessibilityHint(voice.isInCall(owner, jid)
             ? String(localized: "Muc2.voice.open", defaultValue: "Opens the call")
             : String(localized: "Muc2.voice.join", defaultValue: "Joins the voice channel"))
+        if info?.chat == true, let onOpenChat {
+            Button(action: onOpenChat) {
+                Label(String(localized: "Muc2.voice.chat", defaultValue: "Chat"), systemImage: "bubble.left")
+                    .font(SharedStyle.Fonts.subheadline)
+                    .foregroundStyle(SharedStyle.Colors.Text.main)
+            }
+            .padding(.leading, SharedStyle.Space.x24)
+            .accessibilityHint(String(localized: "Muc2.voice.chat.hint", defaultValue: "Opens the voice channel's chat"))
+        }
         ForEach(voice.occupants(owner, jid) ?? []) { occupant in
             Muc2VoiceOccupantRow(occupant: occupant)
                 .padding(.leading, SharedStyle.Space.x24)

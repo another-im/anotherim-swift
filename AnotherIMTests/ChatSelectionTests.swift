@@ -142,12 +142,18 @@ final class ChatSelectionTests: XCTestCase {
 
     func testAPageRedrawnForAKeystrokeHandsTheListTheSameRows() async throws {
         let account = account
+        let chat = chat
         let transport = FakeTransport()
         transport.answerRequests { frame in
             switch "\(frame.module) \(frame.method)" {
             case "account list": return [.string(account)]
             case "blocking list": return []
-            case "chats pinned_messages": return [["at": 1, "id": "s1", "message_id": "a", "timestamp": 1]]
+
+            case "sync list":
+                return ["entries": [["exists": true, "key": .string("pins/\(chat)"), "ns": "shared", "ts": 3, "value": #"[{"at":1,"id":"s1"}]"#]], "more": false]
+
+            case "message goto_reply": return ["anchor": 1, "messages": [row(1, id: "a").raw]]
+
             case "message history": return [row(1, id: "a").raw, row(2, id: "b").raw]
             default: return .null
             }
@@ -171,7 +177,7 @@ final class ChatSelectionTests: XCTestCase {
     func testARowGoneElsewhereIsPickedNoMore() async throws {
         let (model, transport) = try await viewModel()
         Task { await model.start() }
-        await waitUntil { await MainActor.run { transport.last("chats", "pinned_messages") != nil } }
+        await waitUntil { await MainActor.run { transport.last("sync", "list") != nil } }
         model.selection.toggle(row(1, id: "a"))
         model.selection.toggle(row(2, id: "b"))
         model.selection.toggle(row(3, id: "c"))
@@ -193,7 +199,7 @@ final class ChatSelectionTests: XCTestCase {
         transport.answerRequests { frame in
             switch "\(frame.module) \(frame.method)" {
             case "account list": return [.string(account)]
-            case "blocking list", "chats pinned_messages": return []
+            case "blocking list": return []
             default: return .null
             }
         }

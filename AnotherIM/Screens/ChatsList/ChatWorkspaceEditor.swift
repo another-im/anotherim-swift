@@ -56,9 +56,6 @@ final class ChatWorkspaceEditorModel: ObservableObject {
         out["accounts"] = accounts.isEmpty ? nil : .array(accounts.sorted().map(JSONValue.string))
         out["muted"] = leavesMuted ? .bool(false) : nil
         out["unread"] = leavesRead ? .bool(true) : nil
-        // libtacky keeps these itself and ignores them from a host
-        out["pins"] = nil
-        out["auto"] = nil
         return out
     }
 
@@ -68,7 +65,10 @@ final class ChatWorkspaceEditorModel: ObservableObject {
         isWorking = true
         defer { isWorking = false }
         do {
-            return try await api().workspacesSet(id: id, name: trimmedName, filter: filter).id
+            let api = try api()
+            let saved = ChatWorkspaceStore.saving(try await api.settingGet(ChatWorkspaceStore.setting), id: id, name: trimmedName, filter: filter)
+            await api.settingSet(ChatWorkspaceStore.setting, value: saved.raw)
+            return saved.id
         } catch {
             errorMessage = XMPPError.from(error).message
             return nil
@@ -80,7 +80,8 @@ final class ChatWorkspaceEditorModel: ObservableObject {
         isWorking = true
         defer { isWorking = false }
         do {
-            try await api().workspacesRemove(id)
+            let api = try api()
+            await api.settingSet(ChatWorkspaceStore.setting, value: ChatWorkspaceStore.removing(try await api.settingGet(ChatWorkspaceStore.setting), id: id))
             return true
         } catch {
             errorMessage = XMPPError.from(error).message

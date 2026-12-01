@@ -295,6 +295,22 @@ final class CallRingTests: XCTestCase {
         XCTAssertEqual(model.activeCall?.id, "tk-out")
     }
 
+    /// the account called is on this device too and is answered on another: its end is not our call's
+    func testAnotherAccountsEndOfTheSameCallLeavesOursOn() async throws {
+        let (model, transport) = try await makeModel(mirror: [contact.rawValue], startSid: "tk-out")
+        await model.startCall(to: contact, account: account, video: false)
+        XCTAssertEqual(model.activeCall?.id, "tk-out")
+        transport.emit("calls", "Ended", ["acc": .string(contact.rawValue), "sid": "tk-out", "outcome": "other_device", "reason": ""])
+        // events come in order: once ours is heard, the other account's was
+        transport.emit("calls", "Ringing", ["acc": .string(account.rawValue), "sid": "tk-out"])
+        await waitUntil { await MainActor.run { model.activeCall?.state == .ringing } }
+        XCTAssertEqual(model.activeCall?.state, .ringing)
+        XCTAssertNil(model.activeCall?.outcome)
+        transport.emit("calls", "Ended", ["acc": .string(account.rawValue), "sid": "tk-out", "outcome": "ended", "reason": ""])
+        await waitUntil { await MainActor.run { model.activeCall?.outcome == .ended } }
+        XCTAssertEqual(model.activeCall?.outcome, .ended)
+    }
+
     func testARefusedPermissionFreesTheSlot() async throws {
         let (model, transport) = try await makeModel(mirror: [contact.rawValue], startSid: "tk-out")
         model.checkPermissions = { _ in CallPermissionResult(microphone: false, camera: true) }

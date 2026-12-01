@@ -5,7 +5,7 @@ import SwiftUI
 import UIKit
 
 /// One attachment inside a message bubble: a picture or a video with the
-/// sender's thumbnail until the file is here, a voice note with a player, a
+/// sender's thumbnail until the file is here, a voice note or any sound with a player, a
 /// sticker as a bare picture whose tap opens its pack, anything else as a
 /// file row. Taps load, cancel or open; a long press offers Save, Share and
 /// Delete from cache. The state comes from `AttachmentService` and follows
@@ -102,7 +102,7 @@ struct AttachmentBubbleView: View {
     private var content: some View {
         if attachment.isSticker {
             stickerView
-        } else if attachment.isVoiceNote {
+        } else if attachment.isAudio {
             AttachmentVoiceNoteView(
                 attachment: attachment,
                 state: state,

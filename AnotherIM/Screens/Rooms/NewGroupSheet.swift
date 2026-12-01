@@ -399,6 +399,9 @@ struct JoinRoomSheet: View {
     @State private var directory: [DiscoveredRoom]?
     @State private var directoryNote: String?
     @State private var isBrowsing = false
+    /// a join by a password or an invite link waits for the room's answer: its refusal is said here
+    @State private var isJoining = false
+    @State private var joinError: String?
 
     var body: some View {
         NavigationStack {
@@ -437,6 +440,11 @@ struct JoinRoomSheet: View {
                     TextField(String(localized: "Rooms.nick.placeholder", defaultValue: "Nickname"), text: $nick)
                     if preview?.passwordProtected == true || parsed?.password != nil || !password.isEmpty {
                         SecureField(String(localized: "Rooms.join.password", defaultValue: "Password"), text: $password)
+                    }
+                    if let joinError {
+                        Text(joinError)
+                            .font(SharedStyle.Fonts.caption)
+                            .foregroundStyle(SharedStyle.Colors.Status.red)
                     }
                 }
                 SharedSection(String(localized: "Rooms.directory", defaultValue: "Directory")) {
@@ -485,7 +493,7 @@ struct JoinRoomSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(String(localized: "Rooms.gate.join", defaultValue: "Join")) { join() }
-                        .disabled(parsed == nil || owner == nil || nick.trimmingCharacters(in: .whitespaces).isEmpty)
+                        .disabled(parsed == nil || owner == nil || isJoining || nick.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
         }
@@ -559,13 +567,38 @@ struct JoinRoomSheet: View {
         guard let owner, let room = parsed.flatMap({ try? BareJID($0.room) }), let api = try? env.api() else { return }
         let chosenNick = nick.trimmingCharacters(in: .whitespacesAndNewlines)
         let chosenPassword = password
-        Task {
-            await api.bookmarksJoin(owner.rawValue, jid: room.rawValue, nick: chosenNick, password: chosenPassword)
+        let follow = {
             await api.chatReopen(owner.rawValue, jid: RoomAddress.chat(room.rawValue))
             await RoomService(api: api, account: owner.rawValue, room: room.rawValue).followAfterJoin(preferredNick: chosenNick)
         }
-        dismiss()
-        onJoined(owner, room)
+        guard !chosenPassword.isEmpty else {
+            Task {
+                await api.bookmarksJoin(owner.rawValue, jid: room.rawValue, nick: chosenNick, password: "")
+                await follow()
+            }
+            dismiss()
+            onJoined(owner, room)
+            return
+        }
+        isJoining = true
+        joinError = nil
+        Task {
+            defer { isJoining = false }
+            do {
+                // The room is joined with what the link gave, then bookmarked
+                // without it unless it is the room's own password.
+                try await api.mucJoinByLink(owner.rawValue, uri: RoomAddress.joinURI(room.rawValue, password: chosenPassword), nick: chosenNick)
+            } catch {
+                joinError = XMPPError.from(error).message
+                return
+            }
+            let info = try? await api.mucRoomInfo(owner.rawValue, jid: room.rawValue)
+            let kept = RoomAddress.bookmarkPassword(chosenPassword, info: info)
+            await api.bookmarksJoin(owner.rawValue, jid: room.rawValue, nick: chosenNick, password: kept)
+            await follow()
+            dismiss()
+            onJoined(owner, room)
+        }
     }
 }
 

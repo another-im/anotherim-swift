@@ -210,6 +210,8 @@ final class ChatViewModel: ObservableObject {
     private var bouncedMemo: Bool?
     /// The roster's standing, read for a chat that has no row.
     @Published private(set) var rosterStanding: ChatPresenceGateState.Standing?
+    /// the contact's domain is a gateway to another network: the presence gate lets it be written to
+    @Published private(set) var isBehindGateway = false
     private var scheduleChange: AnyCancellable?
     private var disappearingChange: AnyCancellable?
     private var presenceChange: AnyCancellable?
@@ -2436,6 +2438,9 @@ final class ChatViewModel: ObservableObject {
         } else if !isGroupChat, !isSelfChat, let roster = try? await api.rosterGet(owner.rawValue) {
             let item = roster.first { $0.jid.lowercased() == chatJID }
             rosterStanding = .init(subscription: item?.subscription ?? "none", ask: item?.ask ?? "")
+        }
+        if !isGroupChat, !isSelfChat, let kind = await GatewayDomains.shared.kind(of: chatJID, acc: owner.rawValue, api: api) {
+            isBehindGateway = kind.behind
         }
         updateCanSend()
     }

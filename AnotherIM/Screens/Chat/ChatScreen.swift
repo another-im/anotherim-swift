@@ -986,15 +986,17 @@ private extension ChatScreen {
     var mentionsButton: some View {
         Button(action: viewModel.gotoNextMention) {
             jumpFace("at")
-                .overlay(alignment: .top) {
-                    SharedUnreadBadge(count: UInt64(viewModel.unreadMentions.count))
-                        .alignmentGuide(.top) { $0[VerticalAlignment.center] }
-                }
         }
         .contextMenu {
             Button(String(localized: "Chat.mentions.markRead", defaultValue: "Mark all mentions as read"), systemImage: "checkmark.circle") {
                 viewModel.markMentionsRead()
             }
+        }
+        // over the menu's button, not in it: the menu lifts the button alone and cut the count off
+        .overlay(alignment: .top) {
+            SharedUnreadBadge(count: UInt64(viewModel.unreadMentions.count))
+                .alignmentGuide(.top) { $0[VerticalAlignment.center] }
+                .allowsHitTesting(false)
         }
         .accessibilityLabel(String(localized: "Chat.nextMention", defaultValue: "Next mention"))
         .accessibilityValue(String(viewModel.unreadMentions.count))

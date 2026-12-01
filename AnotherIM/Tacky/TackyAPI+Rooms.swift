@@ -271,9 +271,10 @@ extension TackyAPI {
 
     /// The user's yes in a call we are in, after a `<Warning>` code
     /// `unsealed` (1.3.0-rc9): every leg refused for want of encryption is
-    /// dialled again unencrypted (`join -jid room -allow_clear 1`).
+    /// dialled again unencrypted (`join -jid room -allow_clear 1`). `in_call`
+    /// (1.3.0-rc11): refused once we are out of that call, where it would join the room afresh.
     func groupcallAllowClear(_ acc: String, room: String) async throws {
-        _ = try await backend.request(TackyWire.Groupcall.join(acc: acc, allowClear: true, jid: room))
+        _ = try await backend.request(TackyWire.Groupcall.join(acc: acc, allowClear: true, inCall: true, jid: room))
     }
 
     func groupcallDecline(_ acc: String, chat: String, messageID: String) async throws {

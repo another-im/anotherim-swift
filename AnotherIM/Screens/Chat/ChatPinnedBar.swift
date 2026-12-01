@@ -3,8 +3,9 @@ import SwiftUI
 /// The open chat's pinned messages as a bar under its header (anotherim-js
 /// views/pinned-bar.ts): "Pinned message" -- "Pinned message 2 of 3" when
 /// there are more -- over the shown pin's words, a tap going to it and the
-/// next tap to the one pinned before, round and round, and a cross that
-/// unpins the one shown. Pins are this account's own: the peer sees nothing.
+/// next tap to the one pinned before, round and round; a cross that unpins
+/// it while it is the only one, the list of them all in its place when there
+/// are more. Pins are this account's own: the peer sees nothing.
 /// Drawn in the page's top surface, whose measured height is the list's top
 /// inset, so the reader keeps their place when the bar comes or goes.
 struct ChatPinnedBar: View {
@@ -14,6 +15,10 @@ struct ChatPinnedBar: View {
     let window: [TackyMessageKey: TackyMessage]
     /// Go to the message at this stamp (`ChatViewModel.goto(timestamp:)`).
     let onGoto: (Int64) -> Void
+
+    /// the cross asks first: an unpin was too easy to make by mistake (anotherim-js pin-entries.ts `unpinEntry`)
+    @State private var asksUnpin: ChatPin?
+    @State private var showsList = false
 
     var body: some View {
         if let pin = pins.current {
@@ -29,18 +34,34 @@ struct ChatPinnedBar: View {
                 .accessibilityIdentifier("chat.pinnedBar")
                 .accessibilityHint(String(localized: "Chat.pins.goto", defaultValue: "Go to the pinned message"))
 
-                Button {
-                    pins.unpin(pin)
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(SharedStyle.Fonts.subheadline)
-                        .foregroundStyle(SharedStyle.Colors.Text.sub)
-                        .frame(width: 32, height: 32)
-                        .contentShape(Rectangle())
+                if count > 1 {
+                    Button {
+                        showsList = true
+                    } label: {
+                        Image(systemName: "list.bullet")
+                            .font(SharedStyle.Fonts.subheadline)
+                            .foregroundStyle(SharedStyle.Colors.Text.sub)
+                            .frame(width: 32, height: 32)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(String(localized: "Chat.pins.all", defaultValue: "All pinned messages"))
+                    .accessibilityIdentifier("chat.pinnedBar.list")
+                } else {
+                    // one pin: the cross; several: the list in its place, each unpinned from there
+                    Button {
+                        asksUnpin = pin
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(SharedStyle.Fonts.subheadline)
+                            .foregroundStyle(SharedStyle.Colors.Text.sub)
+                            .frame(width: 32, height: 32)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(String(localized: "ChatsList.actions.unpin", defaultValue: "Unpin"))
+                    .accessibilityIdentifier("chat.pinnedBar.unpin")
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(String(localized: "ChatsList.actions.unpin", defaultValue: "Unpin"))
-                .accessibilityIdentifier("chat.pinnedBar.unpin")
             }
             .padding(.leading, SharedStyle.Space.x16)
             .padding(.trailing, SharedStyle.Space.x8)
@@ -55,6 +76,21 @@ struct ChatPinnedBar: View {
             // the history cleared) or the window let it go.
             .task(id: pins.rowRead(pin, window: window)) {
                 if pins.needsRow(pin, window: window) { await pins.loadRow(pin) }
+            }
+            .alert(
+                String(localized: "Chat.pins.unpinQuestion", defaultValue: "Unpin this message?"),
+                isPresented: Binding(get: { asksUnpin != nil }, set: { if !$0 { asksUnpin = nil } }),
+                presenting: asksUnpin
+            ) { asked in
+                Button(String(localized: .globalCancel), role: .cancel) {}
+                Button(String(localized: "ChatsList.actions.unpin", defaultValue: "Unpin"), role: .destructive) {
+                    pins.unpin(asked)
+                }
+            }
+            .sheet(isPresented: $showsList) {
+                ChatPinnedList(pins: pins, window: window, onGoto: onGoto)
+                    .presentationDetents([.medium, .large])
+                    .presentationDragIndicator(.visible)
             }
         }
     }
@@ -83,9 +119,16 @@ struct ChatPinnedBar: View {
     }
 
     private func title(count: Int) -> String {
-        guard count > 1 else { return String(localized: "Chat.pins.title", defaultValue: "Pinned message") }
-        let number = pins.cursor % count + 1
-        return String(localized: "Chat.pins.titleOf", defaultValue: "Pinned message \(number) of \(count)")
+        Self.title(count: count, position: count > 0 ? pins.cursor % count : 0)
+    }
+
+    /// the newest pin is the pinned message; of two the other is the previous one; of more each older one
+    /// has its number, counted from the oldest
+    static func title(count: Int, position: Int) -> String {
+        if position == 0 { return String(localized: "Chat.pins.title", defaultValue: "Pinned message") }
+        if count == 2 { return String(localized: "Chat.pins.previous", defaultValue: "Previous pinned message") }
+        let number = count - position
+        return String(localized: "Chat.pins.number", defaultValue: "Pinned message #\(number)")
     }
 
     /// To the pin shown, and the next tap to the one pinned before it. A pin

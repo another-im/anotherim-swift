@@ -299,8 +299,8 @@ final class ChatPinsModel: ObservableObject {
 
     /// A list from an answer or an event. The rows read for pins no longer
     /// there are dropped, and those read at a stamp their pin no longer
-    /// carries (read again at the new one); the bar starts again from the
-    /// newest pin when the one it showed went.
+    /// carries (read again at the new one); the bar shows a pin just made,
+    /// and starts again from the newest pin when the one it showed went.
     func set(_ list: [TackyTypes.PinnedMessage]) {
         guard list != pins else { return }
         let before = current
@@ -308,7 +308,9 @@ final class ChatPinsModel: ObservableObject {
         pins = list
         let stamps = Self.stamps(list)
         forget { stamps[$0] == nil || stamps[$0] != readAt[$0] }
-        if let before, let at = shown.firstIndex(where: { TackyMessageKey($0) == TackyMessageKey(before) }) {
+        if let added = shown.firstIndex(where: { TackyMessageKey($0).map { readAt[$0] == nil } ?? false }) {
+            cursor = added
+        } else if let before, let at = shown.firstIndex(where: { TackyMessageKey($0) == TackyMessageKey(before) }) {
             cursor = at
         } else {
             cursor = 0

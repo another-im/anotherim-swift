@@ -9,12 +9,14 @@ import SwiftUI
 /// English. Never a bubble.
 struct ChatScreenRowViewNotice: View {
     let notice: ChatNoticeItem
+    /// Who a notice names when it names the other side: the contact, or the room.
+    var peerName = ""
 
     var body: some View {
         HStack {
             Spacer()
 
-            Text(notice.text)
+            Text(notice.text(peerName: peerName))
                 .lineLimit(4)
                 .multilineTextAlignment(.center)
                 .font(SharedStyle.Fonts.subheadline.weight(.semibold))

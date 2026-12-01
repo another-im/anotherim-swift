@@ -123,6 +123,8 @@ final class ChatViewModel: ObservableObject {
     let schedule: ChatSchedule
     /// Finding a message in this chat (ChatSearch.swift).
     let search: ChatSearchModel
+    /// The chat's disappearing-messages timer (ChatDisappearing.swift).
+    let disappearing: ChatDisappearing
     /// The 1:1 header's line under the name (ChatPeerPresence.swift).
     let peerPresence: ChatPeerPresence
 
@@ -204,6 +206,7 @@ final class ChatViewModel: ObservableObject {
     /// The roster's standing, read for a chat that has no row.
     @Published private(set) var rosterStanding: ChatPresenceGateState.Standing?
     private var scheduleChange: AnyCancellable?
+    private var disappearingChange: AnyCancellable?
     private var presenceChange: AnyCancellable?
     /// A message the screen lands on when it opens, a search hit's (the
     /// chat list's message search); 0 opens on the newest page. Taken once.
@@ -263,6 +266,7 @@ final class ChatViewModel: ObservableObject {
         marks = ChatRowMarks()
         schedule = ChatSchedule(owner: owner, chat: chatJID, api: { try? appEnv.api() })
         search = ChatSearchModel(owner: owner, chat: chatJID, api: { try? appEnv.api() })
+        disappearing = ChatDisappearing(owner: owner, chat: chatJID, api: { try? appEnv.api() })
         tray = appEnv.composerTrays.tray(account: owner, chat: chatJID)
         peerPresence = ChatPeerPresence(acc: owner.rawValue, jid: peer.rawValue, isSelf: !isGroupChat && (peer == owner || entry?.selfChat == true), entry: entry)
         self.entry = entry
@@ -316,8 +320,13 @@ final class ChatViewModel: ObservableObject {
             objectWillChange.send()
         })
         pins.onError = { [weak self] text in self?.lastError = text }
+        disappearing.onError = { [weak self] text in self?.lastError = text }
         // The header's menu and the Send button's read the schedule: its changes redraw them.
         scheduleChange = schedule.objectWillChange.sink { [weak self] _ in
+            self?.objectWillChange.send()
+        }
+        // The header and its menu read the timer.
+        disappearingChange = disappearing.objectWillChange.sink { [weak self] _ in
             self?.objectWillChange.send()
         }
         // The header reads the peer's line: its changes redraw it.
@@ -486,6 +495,10 @@ final class ChatViewModel: ObservableObject {
                 guard let self, isActive else { return }
                 await schedule.start(runtime: runtime)
             }
+            Task { [weak self] in
+                guard let self, isActive, !isSecretChat else { return }
+                await disappearing.start(runtime: runtime)
+            }
 
             await refreshBlocking()
             open()
@@ -571,6 +584,7 @@ final class ChatViewModel: ObservableObject {
         readers.stop()
         selection.clear()
         schedule.stop()
+        disappearing.stop()
         isActive = false
         cancelAll()
         // Nobody is listening for the chat state that would end it.
@@ -2420,6 +2434,27 @@ final class ChatViewModel: ObservableObject {
         if let applied = draftSync.incoming(acc: owner.rawValue, jid: chatJID, text: row.draft, stamp: row.draftStamp) {
             draftText = applied
         }
+    }
+
+    /// Whether we may set the chat's timer: a contact's, or a room's we moderate
+    /// (libtacky takes a room's only from the room or a moderator). Not a
+    /// PM's or a secret chat's: a PM shows its timer only.
+    var canSetDisappearing: Bool {
+        guard disappearing.isSupported, !isSecretChat else { return false }
+        if let room {
+            let me = room.state.me
+            return me.role.lowercased() == "moderator" || me.isAdminOrOwner
+        }
+        return !isGroupChat && !chatJID.contains("/")
+    }
+
+    /// The header's timer while one runs; none in a secret chat.
+    var disappearingSeconds: Int {
+        isSecretChat ? 0 : disappearing.seconds
+    }
+
+    private var isSecretChat: Bool {
+        SecretChat.isSecret(jid: chatJID, kind: entry?.kind)
     }
 
     // MARK: - Names

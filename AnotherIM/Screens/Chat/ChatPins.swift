@@ -221,7 +221,7 @@ final class ChatPinsModel: ObservableObject {
             return String(localized: "Chat.pins.furtherUp", defaultValue: "A message further up")
 
         case .stored(let message):
-            if message.retracted { return String(localized: .chatMessageDeleted) }
+            if message.retracted { return message.retractedWords }
             let words = message.body.split(whereSeparator: \.isNewline).joined(separator: " ")
             return words.isEmpty ? String(localized: "Chat.pins.attachment", defaultValue: "Attachment") : words
         }

@@ -40,6 +40,9 @@ struct ChatListRow: View {
     var onAcceptInvite: (() -> Void)?
     var onDeclineInvite: (() -> Void)?
 
+    /// the width a line's leading mark stands in, so the group's mark and the lock stand one under the other
+    @ScaledMetric(relativeTo: .caption) private var markSlot: CGFloat = 18
+
     private var entry: ChatEntry { item.entry }
     /// A room's level; nil for a 1:1 chat.
     private var roomLevel: RoomPresentation.NotificationMode? {
@@ -88,6 +91,7 @@ struct ChatListRow: View {
                         Image(systemName: "person.2.fill")
                             .font(SharedStyle.Fonts.caption2)
                             .foregroundStyle(subColor)
+                            .frame(width: markSlot)
                             .accessibilityLabel(String(localized: "ChatsList.group", defaultValue: "Group"))
                     }
 
@@ -138,6 +142,8 @@ struct ChatListRow: View {
                     }
                 }
             }
+            // the name keeps its place whatever is under it: the text starts at the row's top
+            .frame(maxHeight: .infinity, alignment: .top)
         }
         .padding(.horizontal, SharedStyle.Space.x16)
         .padding(.vertical, SharedStyle.ChatList.rowPadding)
@@ -208,12 +214,12 @@ struct ChatListRow: View {
     /// sealed. A file is its kind's glyph and its word or caption, as
     /// anotherim-js draws it, never its picture.
     private var previewLine: some View {
-        HStack(alignment: .firstTextBaseline, spacing: SharedStyle.Space.x4) {
+        HStack(alignment: .firstTextBaseline, spacing: SharedStyle.Space.x6) {
             encryptionStatusView
             previewWords
                 .foregroundStyle(subColor)
                 .font(SharedStyle.Fonts.rowPreview)
-                .lineLimit(SharedStyle.ChatList.previewLines, reservesSpace: false)
+                .lineLimit(SharedStyle.ChatList.previewLines, reservesSpace: true)
                 .accessibilityLabel(previewText)
         }
     }
@@ -309,6 +315,7 @@ struct ChatListRow: View {
             Image(systemName: "lock.open")
                 .font(SharedStyle.Fonts.rowDate)
                 .foregroundStyle(isOpenInPane ? subColor : SharedStyle.Colors.Elements.inactive)
+                .frame(width: markSlot)
                 .accessibilityLabel(String(localized: .chatsListStatusEncryptionPlaintext))
         }
     }
@@ -322,7 +329,7 @@ struct ChatListRow: View {
                 .foregroundStyle(subColor)
         }
         .font(SharedStyle.Fonts.rowPreview)
-        .lineLimit(SharedStyle.ChatList.previewLines)
+        .lineLimit(SharedStyle.ChatList.previewLines, reservesSpace: true)
     }
 
     /// A room's join state on its name, as web colours it: refused red,

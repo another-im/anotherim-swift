@@ -106,7 +106,7 @@ struct ChatScreen: View {
         }
         .overlay(alignment: .bottomTrailing) {
             if !viewModel.mentions.isEmpty {
-                MentionJumpButton(count: viewModel.mentions.count, action: viewModel.gotoNextMention)
+                MentionJumpButton(count: viewModel.mentions.count, action: viewModel.gotoNextMention, markAllRead: viewModel.markMentionsRead)
                     .padding(.trailing, SharedStyle.Space.x12)
                     // over jump to latest when it shows, else in its place
                     .padding(.bottom, inputHeight + SharedStyle.Space.x8 + (showsJumpButton ? 44 + SharedStyle.Space.x12 : 0))
@@ -908,7 +908,7 @@ private extension ChatScreen {
             let everyone = RoomMentions.everyoneMatches(query.text, label: MentionSuggestionsView.everyoneLabel)
             if !candidates.isEmpty || everyone {
                 MentionSuggestionsView(candidates: candidates, offersEveryone: everyone, colorOf: room.authors.color(forNick:)) { nick in
-                    viewModel.setDraftText(RoomMentions.complete(viewModel.draftText, query: query, nick: nick))
+                    viewModel.pickMention(nick, for: query)
                 }
                 .padding(.horizontal, SharedStyle.Space.x16)
                 .padding(.bottom, inputHeight + SharedStyle.Space.x8)

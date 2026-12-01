@@ -5,6 +5,8 @@ import SwiftUI
 struct MentionJumpButton: View {
     let count: Int
     let action: () -> Void
+    /// every mention read at once, from the button's menu
+    let markAllRead: () -> Void
 
     var body: some View {
         Button(action: action) {
@@ -16,6 +18,9 @@ struct MentionJumpButton: View {
                     SharedUnreadBadge(count: UInt64(count))
                         .alignmentGuide(.top) { $0[VerticalAlignment.center] }
                 }
+        }
+        .contextMenu {
+            Button(String(localized: "Chat.mentions.markRead", defaultValue: "Mark all mentions as read"), systemImage: "checkmark.circle", action: markAllRead)
         }
         .accessibilityLabel(String(localized: "Chat.nextMention", defaultValue: "Next mention"))
         .accessibilityValue(String(count))

@@ -33,6 +33,14 @@ struct ChatMentions: Equatable {
         return next
     }
 
+    /// Every mention seen at once; the newest of them, to move the read point to.
+    mutating func readAll() -> Int64? {
+        guard let newest = unread.last else { return nil }
+        seen.formUnion(unread)
+        unread = []
+        return newest
+    }
+
     mutating func remove(_ timestamp: Int64) {
         unread.removeAll { $0 == timestamp }
     }

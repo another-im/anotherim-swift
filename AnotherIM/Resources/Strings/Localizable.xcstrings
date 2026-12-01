@@ -18985,6 +18985,17 @@
           }
         }
       }
+    },
+    "Chat.mentions.markRead" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mark all mentions as read"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

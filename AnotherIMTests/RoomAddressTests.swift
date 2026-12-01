@@ -5,6 +5,26 @@ import XCTest
 /// `RoomAddress` (GROUPCHATS-SPEC.md §1): the room, its `?join` chat and its
 /// occupants, and the parsing of what a user types or a link carries.
 final class RoomAddressTests: XCTestCase {
+    /// anotherim-js state/chat-actions.ts `#linkPassword`: an invite token stays out of the bookmark
+    func testABookmarkKeepsARoomsPasswordAndNeverAnInviteToken() {
+        var info = TackyTypes.MucRoomInfo(fromWire: ["jid": "room@conf.example", "fetched": true])
+        XCTAssertEqual(RoomAddress.bookmarkPassword("secret", info: info), "", "the room asks for no password: what the link gave was a token")
+        info.passwordProtected = true
+        XCTAssertEqual(RoomAddress.bookmarkPassword("secret", info: info), "secret")
+        info.features = [RoomAddress.tokenInviteFeature]
+        XCTAssertEqual(RoomAddress.bookmarkPassword("secret", info: info), "", "a room that hands out tokens")
+        XCTAssertEqual(RoomAddress.bookmarkPassword("secret", info: nil), "", "not known: nothing is kept")
+        info.features = []
+        info.fetched = false
+        XCTAssertEqual(RoomAddress.bookmarkPassword("secret", info: info), "")
+        XCTAssertEqual(RoomAddress.bookmarkPassword("", info: nil), "")
+    }
+
+    func testAJoinLinkCarriesThePasswordEncoded() {
+        XCTAssertEqual(RoomAddress.joinURI("Room@Conf.Example?join", password: "a b&c;d"), "xmpp:room@conf.example?join;password=a%20b%26c%3Bd")
+        XCTAssertEqual(RoomAddress.parse(RoomAddress.joinURI("room@conf.example", password: "a b&c;d"))?.password, "a b&c;d")
+    }
+
     func testRoomTakesTheJoinSuffixTheNickAndTheCaseOff() {
         XCTAssertEqual(RoomAddress.room("Room@Conference.Example.org?join"), "room@conference.example.org")
         XCTAssertEqual(RoomAddress.room("room@conf.example/Anna Smith"), "room@conf.example")

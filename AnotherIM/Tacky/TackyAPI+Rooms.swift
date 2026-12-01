@@ -57,6 +57,14 @@ extension TackyAPI {
         try await backend.call(TackyWire.Muc.join(acc: acc, jid: jid, history: history, nick: nick, password: password.flatMap { $0.isEmpty ? nil : $0 }))
     }
 
+    /// Join the room a link names, its `password` presented as the join's:
+    /// a XEP-0488 invite token or the room's own password. Answers once the
+    /// room has taken us in; its refusal is thrown in its words.
+    @discardableResult
+    func mucJoinByLink(_ acc: String, uri: String, nick: String) async throws -> String {
+        try await backend.request(TackyWire.Muc.joinByLink(acc: acc, uri: uri, nick: nick.isEmpty ? nil : nick)).stringValue
+    }
+
     func mucLeave(_ acc: String, jid: String) async {
         await backend.notify(TackyWire.Muc.leave(acc: acc, jid: jid))
     }

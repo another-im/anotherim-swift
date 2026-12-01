@@ -682,6 +682,7 @@ private extension ChatScreen {
         } else {
             ChatHeaderIdentity(
                 name: viewModel.title,
+                address: viewModel.entry?.strangerAddress.flatMap { $0 == viewModel.title ? nil : $0 },
                 line: headerLine,
                 infoLabel: viewModel.room != nil
                     ? String(localized: "Rooms.info.title", defaultValue: "Group info")

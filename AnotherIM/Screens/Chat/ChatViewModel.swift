@@ -305,7 +305,9 @@ final class ChatViewModel: ObservableObject {
         marksChange = [pins.objectWillChange, selection.objectWillChange].map {
             $0.sink { [weak self] _ in self?.objectWillChange.send() }
         } + [
-            pins.$pins.sink { [weak self] list in self?.marks.set(pinned: Set(list.compactMap(TackyMessageKey.init))) },
+            pins.$pins.combineLatest(pins.$shared).sink { [weak self] own, shared in
+                self?.marks.set(pinned: Set((own + shared).compactMap(TackyMessageKey.init)))
+            },
             selection.$picked.sink { [weak self] picked in self?.marks.set(picked: picked.isEmpty ? nil : Set(picked.keys)) }
         ]
         if let room {
@@ -485,6 +487,7 @@ final class ChatViewModel: ObservableObject {
             observeLifecycle()
             await observeUploads()
             pins.isSecret = { [weak self] in self?.isSecretChat ?? false }
+            pins.canShare = { [weak self] in self?.canPinShared ?? false }
             await pins.start(api: runtime.api, sync: appEnv.sync, runtime: runtime)
             observeDraft()
             await readers.start(api: runtime.api, runtime: runtime)
@@ -2375,6 +2378,17 @@ final class ChatViewModel: ObservableObject {
     private func applyBlocked(_ blocked: Bool) {
         isBlocked = blocked
         updateCanSend()
+    }
+
+    /// A pin for both (a 1:1 chat with a mutual subscription) or for everyone (a room's moderator, admin or
+    /// owner), offered only where libtacky would send it: never in a room's private chat, a secret chat, a chat
+    /// through a gateway, whose network gets no pin, or the self chat (anotherim-js state/shared-pins.ts `canPin`)
+    var canPinShared: Bool {
+        if let room { return room.abilities.canPinForEveryone }
+        guard !isSelfChat, !isSecretChat, !chatJID.contains("/"),
+              GatewayDomains.shared.knownNetwork(of: peer.rawValue, acc: owner.rawValue) == nil
+        else { return false }
+        return subscriptionStanding?.subscription == "both"
     }
 
     func block() async {

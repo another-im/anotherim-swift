@@ -45,6 +45,72 @@
         }
       }
     },
+    "Chat.pins.pinForBoth" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pin for both"
+          }
+        }
+      }
+    },
+    "Chat.pins.pinForEveryone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pin for everyone"
+          }
+        }
+      }
+    },
+    "Chat.pins.pinForMe" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pin for me"
+          }
+        }
+      }
+    },
+    "Chat.pins.pinnedForBoth" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pinned for both"
+          }
+        }
+      }
+    },
+    "Chat.pins.pinnedForEveryone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pinned for everyone"
+          }
+        }
+      }
+    },
+    "Chat.pins.pinnedForMe" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pinned for me"
+          }
+        }
+      }
+    },
     "Chat.pins.previous" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -52,6 +118,61 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Previous pinned message"
+          }
+        }
+      }
+    },
+    "Chat.pins.unpinForBoth" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unpin for both"
+          }
+        }
+      }
+    },
+    "Chat.pins.unpinForBothQuestion" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unpin for both?"
+          }
+        }
+      }
+    },
+    "Chat.pins.unpinForEveryone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unpin for everyone"
+          }
+        }
+      }
+    },
+    "Chat.pins.unpinForEveryoneQuestion" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unpin for everyone?"
+          }
+        }
+      }
+    },
+    "Chat.pins.unpinForMe" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unpin for me"
           }
         }
       }

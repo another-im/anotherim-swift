@@ -42,6 +42,7 @@ struct ChatScreen: View {
     @State private var replyingToMessage: TackyMessage?
     @State private var reactionPickerMessage: TackyMessage?
     @State private var historyMessage: TackyMessage?
+    @State private var xmlMessage: TackyMessage?
     @State private var moderatingMessage: TackyMessage?
     @State private var moderationReason = ""
     @State private var rejoinPrompt: RoomJoinError?
@@ -191,6 +192,11 @@ struct ChatScreen: View {
         }
         .sheet(item: $historyMessage) { message in
             MessageHistorySheet(load: { try await viewModel.revisions(of: message) })
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+        }
+        .sheet(item: $xmlMessage) { message in
+            MessageXMLSheet(load: { try await viewModel.rawXML(of: message) })
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         }
@@ -404,6 +410,7 @@ private extension ChatScreen {
                         historyMessage = message
                     }
                 },
+                onViewXML: { showXML(of: message) },
                 canPin: ChatPinsModel.canPin(message),
                 onTogglePin: {
                     if container.config.isPinned { viewModel.pins.unpin(message) } else { viewModel.pins.pin(message) }
@@ -1123,6 +1130,14 @@ private extension ChatScreen {
 
 // MARK: - Navigation and confirmations
 private extension ChatScreen {
+    /// "View XML", once the menu that asked for it is down
+    func showXML(of message: TackyMessage) {
+        Task { @MainActor in
+            await Task.yield()
+            xmlMessage = message
+        }
+    }
+
     /// The chat's info: the wide window's panel opened or shut, beside the
     /// chat or over its right side, else the modal over the window.
     func showConversationInfo() {

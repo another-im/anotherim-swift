@@ -6,6 +6,48 @@ enum AddContactPhase: Equatable {
     case done
     case openSelfChat(BareJID)
     case failed(String)
+    /// the address is a room: joined, never added
+    case isRoom(BareJID)
+    /// its server gave no answer in time: it may be slow, so adding anyway is offered
+    case unanswered(String)
+}
+
+/// What Add does with an address once `roster identify` said what it is (anotherim-js
+/// state/identify.ts `vetContact`): a room is offered to join, an address that cannot be a
+/// contact says why, a server that does not answer asks first. A person, a gateway's user, a
+/// server or component and anything asked offline are added.
+enum AddressVerdict: Equatable {
+    case add(BareJID)
+    case room(BareJID)
+    case refuse(String)
+    case askAnyway(String)
+
+    init(_ id: TackyTypes.AddressIdentity, typed: BareJID) {
+        let jid = (try? BareJID(id.jid)) ?? typed
+        let domain = jid.domain
+        switch id.kind {
+        case "room" where id.protocol == "mix":
+            self = .refuse(String(localized: "Contacts.Add.check.mix", defaultValue: "This app cannot join MIX channels."))
+
+        case "room":
+            self = .room(jid)
+
+        case "invalid":
+            self = .refuse(String(localized: "Contacts.Add.check.invalid", defaultValue: "Not a valid address."))
+
+        case "unreachable" where id.reason == "remote-server-timeout":
+            self = .askAnyway(String(localized: "Contacts.Add.check.noAnswer", defaultValue: "\(domain) does not answer."))
+
+        case "unreachable":
+            self = .refuse(String(localized: "Contacts.Add.check.notFound", defaultValue: "\(domain) was not found."))
+
+        case "service" where !id.protocol.isEmpty:
+            self = .refuse(String(localized: "Contacts.Add.check.roomService", defaultValue: "This is a room service, not a person."))
+
+        default:
+            self = .add(jid)
+        }
+    }
 }
 
 /// Add a contact (porting guide B1/D3): `roster add {acc, jid, name?}`, a
@@ -146,7 +188,8 @@ final class AddContactViewModel: ObservableObject {
         }
     }
 
-    func save() {
+    /// `anyway`: the server that did not answer is added all the same, asked no more.
+    func save(anyway: Bool = false) {
         guard addPhase != .inProgress else { return }
         guard let ownerCredentials else {
             addPhase = .failed(String(localized: .contactsAddErrorNoAccount))
@@ -169,6 +212,27 @@ final class AddContactViewModel: ObservableObject {
                 let runtime = try appEnv.xmppRuntime()
                 guard await runtime.state(for: ownerCredentials).permitsOnlineActions else {
                     throw XMPPError.offline
+                }
+                var contactJID = contactJID
+                if !anyway {
+                    // offline or not answered: nothing is known against it, so it is added
+                    let id = try? await runtime.api.rosterIdentify(ownerCredentials.rawValue, address: contactJID.rawValue)
+                    switch id.map({ AddressVerdict($0, typed: contactJID) }) ?? .add(contactJID) {
+                    case .add(let checked):
+                        contactJID = checked
+
+                    case .room(let room):
+                        addPhase = .isRoom(room)
+                        return
+
+                    case .refuse(let why):
+                        addPhase = .failed(why)
+                        return
+
+                    case .askAnyway(let why):
+                        addPhase = .unanswered(why)
+                        return
+                    }
                 }
                 // Open the stream before the write so its outcome cannot slip by.
                 let owner = ownerCredentials

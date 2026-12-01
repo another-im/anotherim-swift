@@ -101,12 +101,16 @@ struct ChatScreen: View {
                 .padding(.top, SharedStyle.TopBar.barHeight + securityStatusHeight + SharedStyle.Space.x8)
         }
         .overlay {
-            if showsJumpButton {
+            if showsJumpButton, !viewModel.search.isOpen {
                 jumpButton
             }
         }
         .overlay(alignment: .bottomTrailing) {
-            if !viewModel.mentions.isEmpty {
+            if viewModel.search.isOpen {
+                VStack(spacing: SharedStyle.Space.x12) { searchStepButtons }
+                    .padding(.trailing, SharedStyle.Space.x12)
+                    .padding(.bottom, inputHeight + SharedStyle.Space.x8)
+            } else if !viewModel.mentions.isEmpty {
                 MentionJumpButton(count: viewModel.mentions.count, action: viewModel.gotoNextMention, markAllRead: viewModel.markMentionsRead)
                     .padding(.trailing, SharedStyle.Space.x12)
                     // over jump to latest when it shows, else in its place
@@ -123,13 +127,19 @@ struct ChatScreen: View {
         .sharedTopBar(
             background: .material(.ultraThinMaterial),
             leading: {
-                headerLeading
+                if !viewModel.search.isOpen {
+                    headerLeading
+                }
             },
             identity: {
-                headerIdentity
+                if viewModel.search.isOpen {
+                    ChatSearchField(search: viewModel.search)
+                } else {
+                    headerIdentity
+                }
             },
             trailing: {
-                if !isSelecting {
+                if !isSelecting, !viewModel.search.isOpen {
                     headerTrailing
                 }
             },
@@ -205,6 +215,9 @@ struct ChatScreen: View {
         .onAppear {
             hasAppeared = true
             showOrCover()
+        }
+        .onChange(of: viewModel.search.isOpen) { _, isOpen in
+            if isOpen { isInputFocused = false }
         }
         .task {
             await env.avatars.watch(viewModel.peer, account: viewModel.owner)
@@ -455,6 +468,8 @@ private extension ChatScreen {
         Group {
             if isSelecting {
                 selectionBar
+            } else if viewModel.search.isOpen {
+                ChatSearchPanel(search: viewModel.search)
             } else if viewModel.isBlocked {
                 ChatBlockedGate {
                     Task { await viewModel.unblock() }
@@ -538,7 +553,7 @@ private extension ChatScreen {
             }
         }
         .padding(.horizontal, SharedStyle.Space.x16)
-        .padding(.vertical, SharedStyle.Composer.barPadding)
+        .padding(.vertical, viewModel.search.isOpen && !isSelecting ? 0 : SharedStyle.Composer.barPadding)
         // One bar under the composer, down to the screen's edge: without it
         // the rows scrolled between and around the field's and buttons' pills.
         .background {
@@ -755,6 +770,7 @@ private extension ChatScreen {
         Button(String(localized: "Rooms.members.title", defaultValue: "Members"), systemImage: "person.3") {
             showMembers(room)
         }
+        Button(String(localized: "Chat.search.menu", defaultValue: "Search"), systemImage: "magnifyingglass", action: viewModel.search.open)
         scheduledMessagesItem
         if room.state.call.joined {
             Button(String(localized: "Rooms.call.open", defaultValue: "Return to the call"), systemImage: "phone.arrow.up.right", action: showGroupCall)
@@ -790,6 +806,7 @@ private extension ChatScreen {
             systemImage: "person.crop.circle",
             action: showConversationInfo
         )
+        Button(String(localized: "Chat.search.menu", defaultValue: "Search"), systemImage: "magnifyingglass", action: viewModel.search.open)
         scheduledMessagesItem
 
         Button(
@@ -979,6 +996,34 @@ private extension ChatScreen {
     }
 
     /// Jump to latest: a scroll when the window holds the tail, a reload from the newest page when it left it.
+    /// While the chat is searched: the older hit above, the newer below.
+    @ViewBuilder
+    var searchStepButtons: some View {
+        if viewModel.search.hasSearched, !viewModel.search.hits.isEmpty {
+            Button(action: viewModel.search.older) {
+                searchStepFace("chevron.up")
+            }
+            .disabled(!viewModel.search.hasOlder)
+            .opacity(viewModel.search.hasOlder ? 1 : 0.5)
+            .accessibilityLabel(String(localized: "Chat.search.older", defaultValue: "Previous result"))
+            .accessibilityIdentifier("chat.search.older")
+            Button(action: viewModel.search.newer) {
+                searchStepFace("chevron.down")
+            }
+            .disabled(!viewModel.search.hasNewer)
+            .opacity(viewModel.search.hasNewer ? 1 : 0.5)
+            .accessibilityLabel(String(localized: "Chat.search.newer", defaultValue: "Next result"))
+            .accessibilityIdentifier("chat.search.newer")
+        }
+    }
+
+    func searchStepFace(_ systemImage: String) -> some View {
+        Image(systemName: systemImage)
+            .foregroundStyle(SharedStyle.Colors.Elements.active)
+            .frame(width: 44, height: 44)
+            .materialBackground(cornerRadius: SharedStyle.CornerRadius.big)
+    }
+
     var jumpButton: some View {
         VStack {
             Spacer()
@@ -1042,6 +1087,8 @@ private extension ChatScreen {
         guard !Self.isWindowCovered else { return }
         if isSelecting {
             viewModel.selection.clear()
+        } else if viewModel.search.isOpen {
+            viewModel.search.close()
         } else if editingMessage != nil || replyingToMessage != nil {
             editingMessage = nil
             replyingToMessage = nil

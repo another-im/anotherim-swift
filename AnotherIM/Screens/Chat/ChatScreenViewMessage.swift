@@ -70,6 +70,8 @@ struct ChatScreenViewMessage: View {
     var callBack: ChatCallBack = .none
     /// "Edit history": the earlier forms libtacky kept (`has_history`).
     var onShowHistory: () -> Void = {}
+    /// "View XML": the stanza libtacky stored (MessageXMLSheet.swift).
+    var onViewXML: () -> Void = {}
     /// Pin / Unpin for this account (ChatPins.swift); the row's config says which.
     var canPin = false
     var onTogglePin: () -> Void = {}
@@ -537,6 +539,8 @@ private extension ChatScreenViewMessage {
         }
 
         ChatMarkMenuItems(message: message, canPin: canPin, isPinned: container.config.isPinned, onSelect: onToggleSelection, onTogglePin: onTogglePin)
+
+        Button(String(localized: "Chat.message.actions.viewXML", defaultValue: "View XML"), systemImage: "chevron.left.forwardslash.chevron.right", action: onViewXML)
 
         if canRetract || canDeleteForMe {
             Divider()

@@ -1713,6 +1713,11 @@ final class ChatViewModel: ObservableObject {
         try await appEnv.api().messageRevisions(owner.rawValue, chat: chatJID, id: message.rowID)
     }
 
+    /// The stanza libtacky stored for the message (`message raw_xml`).
+    func rawXML(of message: TackyMessage) async throws -> String {
+        try await appEnv.api().messageRawXML(owner.rawValue, chat: chatJID, id: message.rowID)
+    }
+
     /// Send with files in the tray: they and the words go as
     /// `ComposerTray.outgoing` pairs them -- an album or a file, the words
     /// its caption, the reply on it -- with what the tray already

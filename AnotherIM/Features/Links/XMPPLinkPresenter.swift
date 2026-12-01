@@ -64,7 +64,8 @@ struct XMPPLinkPresenter: ViewModifier {
         content
             .onReceive(env.links.$pending) { pending in
                 guard pending != nil else { return }
-                handleNext()
+                // `$pending` speaks before the inbox holds the link: it is read on the next turn
+                Task { @MainActor in handleNext() }
             }
             .task {
                 // A link kept because the backend did not answer is asked

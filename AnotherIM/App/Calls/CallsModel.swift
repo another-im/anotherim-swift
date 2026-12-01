@@ -521,9 +521,18 @@ extension CallsModel {
         Task { [rtc] in
             await rtc.setMuted(muted)
         }
+        tellMuted(call)
         if call.isKnownToCallKit {
             callKit.requestMute(call, muted: muted)
         }
+    }
+
+    /// The peer is told what our mute is (anotherim-js `tellMuted`): once the
+    /// call has its session, so one muted while it rang is told at `Active`.
+    func tellMuted(_ call: ActiveCall) {
+        guard call.state == .connected || call.state == .connecting else { return }
+        let muted = call.isMuted
+        Task { [api] in await api.callsSetMute(call.account.rawValue, sid: call.id, muted: muted) }
     }
 
     func toggleSpeaker() {
@@ -653,6 +662,7 @@ private extension CallsModel {
             if let call = activeCall, call.id == sid, call.isKnownToCallKit {
                 callKit.reportConnected(call)
             }
+            if let call = activeCall, call.id == sid, call.isMuted { tellMuted(call) }
 
         case "Ended":
             // `Ended` names no reason: the record's (stale, busy, proxy,
@@ -1052,6 +1062,8 @@ private extension CallsModel {
             }
             await rtc.setMuted(muted)
             update(call.id) { $0.isMuted = muted }
+            // one CallKit made itself (the lock screen's button): our own toggle has told already
+            if call.isMuted != muted, let now = activeCall { tellMuted(now) }
             complete(actionID, success: true)
 
         case .transactionFailed(let kind, let callID, let message):

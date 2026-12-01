@@ -375,3 +375,23 @@ final class CallRingTests: XCTestCase {
         RosterItem(.object(["jid": .string(jid), "name": .string(name), "subscription": "both", "ask": "", "approved": false, "groups": []]))
     }
 }
+
+extension CallRingTests {
+    /// anotherim-js `tellMuted`: the peer hears of our mute once the call has its session, one made while it rang at `Active`
+    func testThePeerIsToldOfOurMute() async throws {
+        let (model, transport) = try await makeModel(mirror: [contact.rawValue], startSid: "tk-out")
+        await model.startCall(to: contact, account: account, video: false)
+        model.toggleMute()
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertFalse(transport.sentMethods.contains("calls set_mute"), "a call still ringing has no session to tell")
+        transport.emit("calls", "Active", ["acc": .string(account.rawValue), "sid": "tk-out"])
+        await waitUntil { transport.sentMethods.contains("calls set_mute") }
+        let told = try XCTUnwrap(transport.last("calls", "set_mute"))
+        XCTAssertEqual(told.args["on"], 1)
+        XCTAssertEqual(told.args["media"], "audio")
+        XCTAssertEqual(told.args["sid"], "tk-out")
+        model.toggleMute()
+        await waitUntil { transport.last("calls", "set_mute")?.args["on"] == 0 }
+        XCTAssertEqual(transport.last("calls", "set_mute")?.args["on"], 0)
+    }
+}

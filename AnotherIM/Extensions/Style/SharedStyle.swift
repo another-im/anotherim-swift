@@ -380,5 +380,7 @@ extension SharedStyle {
         /// The square a button's glyph stands in, whichever glyph it is.
         static let glyphSide: CGFloat = isMac ? 20 : 24
         static let gapAbove: CGFloat = 8
+        /// The bar in the composer's place while the chat is searched: one line, no field.
+        static let searchHeight: CGFloat = 40
     }
 }

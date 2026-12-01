@@ -438,9 +438,14 @@ struct JoinRoomSheet: View {
                 }
                 SharedSection {
                     TextField(String(localized: "Rooms.nick.placeholder", defaultValue: "Nickname"), text: $nick)
-                    if preview?.passwordProtected == true || parsed?.password != nil || !password.isEmpty {
-                        SecureField(String(localized: "Rooms.join.password", defaultValue: "Password"), text: $password)
-                    }
+                    // always there: a room we are not in says nothing of its password until the join is refused.
+                    // one field, so a preview coming in while it is typed in only changes its prompt
+                    SecureField(
+                        preview?.passwordProtected == true || parsed?.password != nil
+                            ? String(localized: "Rooms.join.password", defaultValue: "Password")
+                            : String(localized: "Rooms.new.password", defaultValue: "Password (optional)"),
+                        text: $password
+                    )
                     if let joinError {
                         Text(joinError)
                             .font(SharedStyle.Fonts.caption)

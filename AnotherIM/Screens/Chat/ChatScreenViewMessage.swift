@@ -341,7 +341,7 @@ private extension ChatScreenViewMessage {
     /// "Message deleted", or who moderated it and why (XEP-0425).
     var tombstoneText: String {
         let moderator = message.moderatedBy
-        guard !moderator.isEmpty else { return String(localized: .chatMessageDeleted) }
+        guard !moderator.isEmpty else { return message.retractedWords }
         let who = RoomAddress.nick(ofOccupant: moderator) ?? moderator
         let base = String(localized: "Rooms.message.moderated", defaultValue: "Deleted by moderator \(who)")
         let reason = message.moderationReason
@@ -430,6 +430,10 @@ private extension ChatScreenViewMessage {
 
             if container.config.isPinned {
                 ChatPinGlyph(color: metaTint)
+            }
+
+            if message.isDisappearing && !message.retracted {
+                ChatTimerPie(ttl: message.ttl, expiresAt: message.expiresAt, color: metaTint)
             }
 
             if message.isEncrypted && !message.retracted {

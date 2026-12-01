@@ -6099,6 +6099,105 @@
         }
       }
     },
+    "Chat.disappearing.mark" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disappearing messages: %@"
+          }
+        }
+      }
+    },
+    "Chat.disappearing.message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disappearing message"
+          }
+        }
+      }
+    },
+    "Chat.disappearing.month" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 month"
+          }
+        }
+      }
+    },
+    "Chat.disappearing.note" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Messages vanish on both sides this long after sending."
+          }
+        }
+      }
+    },
+    "Chat.disappearing.note.kept" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Messages vanish this long after sending. A copy stays here."
+          }
+        }
+      }
+    },
+    "Chat.disappearing.note.room" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Messages vanish for every member this long after sending."
+          }
+        }
+      }
+    },
+    "Chat.disappearing.off" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Off"
+          }
+        }
+      }
+    },
+    "Chat.disappearing.refused" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not set the timer: %@"
+          }
+        }
+      }
+    },
+    "Chat.disappearing.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disappearing Messages"
+          }
+        }
+      }
+    },
     "Chat.Error.blocked" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6359,6 +6458,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Message deleted"
+          }
+        }
+      }
+    },
+    "Chat.message.disappeared" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Message disappeared"
           }
         }
       }
@@ -19789,6 +19899,50 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@ is now %2$@"
+          }
+        }
+      }
+    },
+    "Chat.notice.timer.off" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ turned off disappearing messages"
+          }
+        }
+      }
+    },
+    "Chat.notice.timer.offOwn" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You turned off disappearing messages"
+          }
+        }
+      }
+    },
+    "Chat.notice.timer.set" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ set messages to disappear after %2$@"
+          }
+        }
+      }
+    },
+    "Chat.notice.timer.setOwn" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You set messages to disappear after %@"
           }
         }
       }

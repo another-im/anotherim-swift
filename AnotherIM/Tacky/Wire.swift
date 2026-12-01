@@ -396,6 +396,10 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
     /// the words draw them (`LinkPreviewRules.shown`); none on a tombstone.
     let linkPreviews: [TackyLinkPreview]
     let styled: JSONValue
+    /// The disappearing-messages timer (XEP-0466) it came or went under, in seconds; 0 for none.
+    let ttl: Int
+    /// When its time ends, in microseconds; 0 while the count has not started.
+    let expiresAt: Int64
     let raw: JSONValue
     /// Which reading of the wire this is: a copy of the same one has the
     /// same, and every field is a `let`, so equal revisions are equal rows
@@ -452,11 +456,25 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
             body: content.map { $0.type == .media ? $0.caption : $0.body } ?? "", list: value["link_metadata"]
         )
         styled = value["styled"]
+        ttl = value["ttl"].intValue
+        expiresAt = value["expires_at"].int64Value
         raw = value
     }
 
     var date: Date {
         dateFromMicroseconds(timestamp)
+    }
+
+    /// Sent or received under a disappearing-messages timer.
+    var isDisappearing: Bool {
+        ttl > 0 || expiresAt > 0
+    }
+
+    /// A tombstone's words: one whose timer ended disappeared, any other was deleted.
+    var retractedWords: String {
+        isDisappearing
+            ? String(localized: "Chat.message.disappeared", defaultValue: "Message disappeared")
+            : String(localized: .chatMessageDeleted)
     }
 
     /// Whether the row is a day's run of unreadable OMEMO messages rather
@@ -476,7 +494,8 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
             return true
 
         default:
-            return isUnknownNotice
+            // a timer's change may be told on our own side's row
+            return content?.wireType == "ephemeral_timer" || isUnknownNotice
         }
     }
 

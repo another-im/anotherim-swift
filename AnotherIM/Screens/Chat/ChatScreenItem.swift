@@ -127,10 +127,38 @@ struct ChatNoticeItem: Equatable, Sendable {
     /// as libtacky does (`TackyMembership.person`); any other notice
     /// libtacky's own line, in English.
     var text: String {
+        text(peerName: "")
+    }
+
+    /// The same, a timer's change naming who set it: in a room the nick,
+    /// else the chat's `peerName` (the contact, or the room itself).
+    func text(peerName: String) -> String {
         if let membership = message.membership, let line = Self.membershipLine(membership) {
             return line
         }
+        if message.content?.wireType == "ephemeral_timer", let line = timerLine(peerName: peerName) {
+            return line
+        }
         return message.content?.body ?? ""
+    }
+
+    /// A chat's disappearing-messages timer set or turned off (anotherim-js `serviceText`).
+    private func timerLine(peerName: String) -> String? {
+        let content = message.raw["content"]
+        let seconds = max(0, Int(content["seconds"].stringValue) ?? content["seconds"].intValue)
+        let by = content["by"].stringValue
+        let own = content["own"].boolValue || by == "me" || (by.isEmpty && message.isOutgoing)
+        let time = DisappearingWords.label(seconds)
+        if own {
+            return seconds == 0
+                ? String(localized: "Chat.notice.timer.offOwn", defaultValue: "You turned off disappearing messages")
+                : String(localized: "Chat.notice.timer.setOwn", defaultValue: "You set messages to disappear after \(time)")
+        }
+        let name = RoomAddress.nick(ofOccupant: by) ?? peerName
+        guard !name.isEmpty else { return nil }
+        return seconds == 0
+            ? String(localized: "Chat.notice.timer.off", defaultValue: "\(name) turned off disappearing messages")
+            : String(localized: "Chat.notice.timer.set", defaultValue: "\(name) set messages to disappear after \(time)")
     }
 
     /// A membership change on one line (anotherim-js `membershipText`, one

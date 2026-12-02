@@ -109,6 +109,8 @@ final class ChatsListViewModel: ObservableObject {
     private let appEnv: AppEnvironment
     /// Every row the backend gave, and the order its reads land in.
     private var rows = ChatListRows()
+    /// the tabs beside the shown one as the swipe drew them, until the rows change (`chatsShown`)
+    private var neighborChats: [String: [BareJID: [ChatListItem]]] = [:]
     private var allChats: [BareJID: [String: ChatListItem]] { rows.all }
     private var readyOwners: Set<BareJID> = []
     private var synchronizingOwners: Set<BareJID> = []
@@ -753,6 +755,7 @@ private extension ChatsListViewModel {
     /// The rows drawn: listed, not blocked, matching the search; published
     /// only when they changed.
     func applyFilter() {
+        neighborChats.removeAll()
         let view = ChatListView(ChatListView.Input(
             rows: allChats, search: searchString, folder: activeFolderID, workspaces: workspaces,
             workspace: activeWorkspaceID, now: Date(),
@@ -790,13 +793,17 @@ private extension ChatsListViewModel {
 
 extension ChatsListViewModel {
     /// another tab inside the workspace: this window's alone
-    /// another tab's rows by the same rules as the shown one's, for the swipe to draw beside it
+    /// another tab's rows by the same rules as the shown one's, for the swipe to draw beside it; worked out
+    /// once per tab until the rows change, not on each frame of the swipe
     func chatsShown(in folder: String) -> [BareJID: [ChatListItem]] {
-        ChatListView(ChatListView.Input(
+        if let kept = neighborChats[folder] { return kept }
+        let chats = ChatListView(ChatListView.Input(
             rows: allChats, search: "", folder: folder, workspaces: workspaces,
             workspace: activeWorkspaceID, now: Date(),
             isBlocked: { self.isBlocked($0, owner: $1) }, draftWords: { self.draftWords($0) }
         )).chats
+        neighborChats[folder] = chats
+        return chats
     }
 
     func selectFolder(_ id: String) {

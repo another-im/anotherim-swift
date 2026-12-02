@@ -66,11 +66,6 @@ struct XMPPError: Error, Equatable, Sendable, CustomStringConvertible, Localized
     static let notRunning = XMPPError(.notRunning, "The backend is not running.")
     static let offline = XMPPError(.offline, "Not connected.")
     static let cancelled = XMPPError(.cancelled, "Cancelled.")
-    static let internalError = XMPPError(.internalError, "Internal error.")
-
-    static func notFound(_ what: String) -> XMPPError {
-        XMPPError(.notFound, "\(what) not found.")
-    }
 
     static func alreadyExists(_ jid: String) -> XMPPError {
         XMPPError(.alreadyExists, "\(jid) is already configured.")
@@ -78,10 +73,6 @@ struct XMPPError: Error, Equatable, Sendable, CustomStringConvertible, Localized
 
     static func timeout(_ what: String) -> XMPPError {
         XMPPError(.timeout, "\(what) timed out.")
-    }
-
-    static func unsupported(_ what: String) -> XMPPError {
-        XMPPError(.unsupported, "\(what) is not supported.")
     }
 
     /// The backend's refusal, or the transport's fault, as one of these.

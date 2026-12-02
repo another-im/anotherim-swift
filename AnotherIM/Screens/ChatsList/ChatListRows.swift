@@ -27,10 +27,6 @@ struct ChatListRows {
     /// fails or comes back empty, so the next `connected` reseeds.
     private var landedRead: [BareJID: (read: Int, at: ContinuousClock.Instant)] = [:]
 
-    func entry(_ owner: BareJID, _ jid: String) -> ChatEntry? {
-        all[owner]?[jid]?.entry
-    }
-
     /// One change to the account's rows, logged for a read that is out. A row is only ever dropped by a
     /// `chatlist Remove`, never because it is not listed for now.
     mutating func apply(_ change: ChatsListViewModel.RowChange, for owner: BareJID) {

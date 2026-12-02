@@ -45,10 +45,6 @@ final class AccountSettingsViewModel: ObservableObject {
         eventsTask?.cancel()
     }
 
-    var owner: BareJID {
-        bareJID
-    }
-
     /// The nick and the avatar are published over PEP: the session must be up.
     var canEditProfile: Bool {
         account?.enabled == true && connection?.permitsOnlineActions == true
@@ -58,17 +54,9 @@ final class AccountSettingsViewModel: ObservableObject {
         account?.enabled == false || connection?.permitsOnlineActions == false
     }
 
-    var canSaveNickname: Bool {
-        canEditProfile && normalized(nickname) != normalized(savedNickname)
-    }
-
     /// The XEP-0077 requests go to the server over the live session.
     var canUseServerControls: Bool {
         account?.enabled == true && connection?.permitsOnlineActions == true
-    }
-
-    var canSaveWebsocketURL: Bool {
-        websocketURL.trimmingCharacters(in: .whitespacesAndNewlines) != savedWebsocketURL && websocketURLError == nil
     }
 
     var websocketURLError: String? {

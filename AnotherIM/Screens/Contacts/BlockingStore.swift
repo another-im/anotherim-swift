@@ -88,22 +88,6 @@ final class BlockingStore: ObservableObject {
 
     // MARK: - Writing (requests; `blocking Changed` confirms the list)
 
-    func block(jid: String, account: BareJID) async {
-        let key = jid.lowercased()
-        guard let runtime, key != account.rawValue else { return }
-        do {
-            try await runtime.api.block(account.rawValue, jids: [jid])
-        } catch {
-            errorMessage = ErrorText.message(error)
-            return
-        }
-        var list = blocked(account: account)
-        if !list.contains(key) {
-            list.append(key)
-            blockedByAccount[account] = list.sorted()
-        }
-    }
-
     func unblock(jid: String, account: BareJID) async {
         guard let runtime else { return }
         do {

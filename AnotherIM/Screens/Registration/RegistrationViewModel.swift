@@ -46,7 +46,6 @@ final class RegistrationViewModel: ObservableObject {
     private(set) var dialHost = ""
     private(set) var dialPort: Int?
     private(set) var directTLS = false
-    @Published var showsAdvanced = false
     @Published private(set) var phase: RegistrationPhase = .idle
     /// The server's questions, once they came; hidden fields are kept and never drawn.
     @Published private(set) var form: DataForm?

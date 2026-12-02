@@ -114,12 +114,4 @@ struct SharedRevealScrollView<Reveal: View, Content: View>: View {
 }
 
 extension SharedRevealScrollView where Reveal == EmptyView {
-    init(showsIndicators: Bool = true, @ViewBuilder content: @escaping () -> Content) {
-        self.showsIndicators = showsIndicators
-        revealHeight = 0
-        revealThreshold = 1
-        canKeepRevealPresented = { false }
-        reveal = { EmptyView() }
-        self.content = content
-    }
 }

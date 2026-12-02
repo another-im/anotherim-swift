@@ -435,11 +435,6 @@ final class ChatViewModel: ObservableObject {
         !isBlocked && (try? appEnv.attachmentService()) != nil
     }
 
-    /// Whether the jump-to-latest button has somewhere to go.
-    var isAwayFromLatest: Bool {
-        !atTail || !isAtBottom
-    }
-
     // MARK: - Lifecycle
 
     /// A screen holds the chat and shows it. The first opens it; another,
@@ -2028,13 +2023,6 @@ final class ChatViewModel: ObservableObject {
         Task { await api.messageRetract(owner.rawValue, chat: chatJID, id: message.rowID) }
     }
 
-    /// Gone from this device only (`message delete`): the others keep it,
-    /// nothing is sent. The view confirms first; `message Deleted` takes the
-    /// row out.
-    func deleteForMe(_ message: TackyMessage) {
-        deleteForMe([message])
-    }
-
     /// Several picked rows go in one `message delete` with all their ids.
     func deleteForMe(_ messages: [TackyMessage]) {
         guard !messages.isEmpty, messages.allSatisfy(canDeleteForMe), let api = try? appEnv.api() else { return }
@@ -2070,11 +2058,6 @@ final class ChatViewModel: ObservableObject {
     func sendUnencrypted(_ message: TackyMessage) {
         guard allowsPlaintextFallback(message), let api = try? appEnv.api() else { return }
         Task { await api.messageResend(owner.rawValue, chat: chatJID, id: message.rowID, plaintext: true) }
-    }
-
-    /// Forward from the backend's own row; the copy arrives as a `New` in `to`.
-    func forward(_ message: TackyMessage, to targets: [String]) {
-        forward([message], to: targets)
     }
 
     /// Several messages go oldest first to each chat in turn, from one task
@@ -2199,7 +2182,6 @@ final class ChatViewModel: ObservableObject {
         ChatAuthorNames(owner: owner, peer: peer, title: title, isGroupChat: isGroupChat, authors: authors, room: room)
     }
 
-    func authorName(_ from: String, nick: String = "") -> String { names.author(from, nick: nick) }
     func replyAuthorName(for message: TackyMessage) -> String { names.replyAuthor(for: message) }
     func replyBarName(for message: TackyMessage) -> String { names.replyBar(for: message) }
     func reactorName(_ reactor: String) -> String { names.reactor(reactor) }

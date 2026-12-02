@@ -60,7 +60,6 @@ enum SharedStyle {
         }
 
         enum Chat {
-            static let attachmentAttr = Color(.Material.Chat.attachmentAttr)
             static let inbound = Color(.Material.Chat.inbound)
             static let inboundAttr = Color(.Material.Chat.inboundAttr)
             static let outboundAttr = Color(.Material.Chat.outboundAttr)
@@ -114,7 +113,6 @@ enum SharedStyle {
             static let orange = Color(.Status.orange)
             static let red = Color(.Status.red)
             static let yellow = Color(.Status.yellow)
-            static let blue = Color(.Palette.indigoInk)
 
             /// The presence dot's colour for an XMPP show (anotherim-js muc-details.ts `showTone`):
             /// free to chat lighter than plain available, away yellow, extended away orange, busy red.
@@ -238,11 +236,6 @@ enum SharedStyle {
             guard isMac else { return .system(style) }
             return .system(size: MacType.size(style) * TextScale.shared.macFactor, weight: style == .headline ? .semibold : .regular)
         }
-    }
-
-    enum Common {
-        static let tabBarHeight: CGFloat = 60
-        static let chatInputBottomPadding: CGFloat = 60
     }
 
     /// The one scale of distances: around a thing (padding) and between

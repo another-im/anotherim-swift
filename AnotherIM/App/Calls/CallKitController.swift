@@ -5,10 +5,6 @@ import Foundation
 struct CallKitActionStore {
     private(set) var actions: [UUID: CXAction] = [:]
 
-    var count: Int {
-        actions.count
-    }
-
     mutating func store(_ action: CXAction) {
         actions[action.uuid] = action
     }
@@ -250,7 +246,6 @@ protocol CallKitReporting: AnyObject, Sendable {
     func requestStart(_ call: ActiveCall)
     func requestAnswer(_ call: ActiveCall)
     func requestEnd(_ call: ActiveCall)
-    func requestEnd(callID: UUID)
     func requestMute(_ call: ActiveCall, muted: Bool)
     func reportIncoming(callID: UUID, name: String, video: Bool) async throws
     func updateIncoming(_ call: ActiveCall)

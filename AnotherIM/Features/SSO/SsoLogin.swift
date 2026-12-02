@@ -28,8 +28,6 @@ struct SsoProfile: Equatable, Sendable {
             .filter { !$0.isEmpty }
             .joined(separator: " ")
     }
-
-    static let empty = SsoProfile(displayName: "", givenName: "", familyName: "", photo: nil)
 }
 
 /// The broker's answer, once the account is stored: whose profile to offer.

@@ -113,10 +113,6 @@ final class ContactInfoViewModel: ObservableObject {
             && !isBlocked
     }
 
-    var canSaveRosterName: Bool {
-        canEditRoster && normalized(rosterName) != normalized(savedRosterName)
-    }
-
     var receivesPresence: Bool {
         rosterItem?.subscription == .to || rosterItem?.subscription == .both
     }
@@ -127,12 +123,6 @@ final class ContactInfoViewModel: ObservableObject {
 
     var hasOutgoingRequest: Bool {
         rosterItem?.ask == .subscribe
-    }
-
-    /// "Send contact request" / "Ask to see their status" is offered while
-    /// neither granted nor asked (D1).
-    var canRequestSubscription: Bool {
-        !isSelf && !receivesPresence && !hasOutgoingRequest
     }
 
     /// The sharing note of `ContactDetailsPage.qml`.
@@ -153,21 +143,6 @@ final class ContactInfoViewModel: ObservableObject {
             }
             return String(localized: "ContactInfo.sharing.none", defaultValue: "Neither of you can see the other's status")
         }
-    }
-
-    var resources: [PresenceResourceSnapshot] {
-        presence?.resources.sorted { lhs, rhs in
-            if lhs.priority != rhs.priority {
-                return lhs.priority > rhs.priority
-            }
-            return lhs.resource.localizedCaseInsensitiveCompare(rhs.resource) == .orderedAscending
-        } ?? []
-    }
-
-    /// The chat header's line, with the last seen this page asked for
-    /// (XEP-0012) where the line has only the state to say.
-    func headerLine(_ line: PersonLine) -> PersonLine {
-        Self.headerLine(line, lastSeen: lastSeen)
     }
 
     static func headerLine(_ line: PersonLine, lastSeen: Date?, now: Date = Date()) -> PersonLine {

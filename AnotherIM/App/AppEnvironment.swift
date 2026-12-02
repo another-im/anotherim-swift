@@ -1093,14 +1093,6 @@ extension AppEnvironment {
         }
     }
 
-    /// Sign in: add and enable, wait for the first verdict. Throws the
-    /// backend's reason; the account is removed again on failure.
-    func login(_ bareJID: BareJID, password: String, websocketURL: String? = nil) async throws {
-        let runtime = try xmppRuntime()
-        try await runtime.login(bareJID, password: password, websocketURL: websocketURL)
-        await accountsDidChange(bareJID)
-    }
-
     /// The same with the connection named by hand (the sign-in's provider screen).
     func login(_ bareJID: BareJID, password: String, endpoint: AccountEndpoint) async throws {
         let runtime = try xmppRuntime()

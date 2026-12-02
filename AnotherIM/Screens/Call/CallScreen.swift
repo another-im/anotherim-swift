@@ -3,7 +3,6 @@ import UIKit
 
 struct CallScreen: View {
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.openURL) private var openURL
     @EnvironmentObject private var avatars: AvatarService
     @ObservedObject var calls: CallsModel
     let call: ActiveCall

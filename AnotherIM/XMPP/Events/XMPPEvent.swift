@@ -185,12 +185,6 @@ struct XMPPEvent: Equatable, Sendable {
     let kind: XMPPEventKind
     let raw: TackyEvent
 
-    init(account: BareJID?, kind: XMPPEventKind, raw: TackyEvent) {
-        self.account = account
-        self.kind = kind
-        self.raw = raw
-    }
-
     /// The frame folded into the app's vocabulary.
     init(_ raw: TackyEvent) {
         account = raw.acc.flatMap { try? BareJID($0) }

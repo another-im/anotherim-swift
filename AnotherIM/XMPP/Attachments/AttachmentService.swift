@@ -1,4 +1,3 @@
-// swiftlint:disable file_length
 import CryptoKit
 import Foundation
 
@@ -187,20 +186,6 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
             return state
         }
         return .notLoaded
-    }
-
-    /// The loaded bytes with a name and type, for a share sheet.
-    func content(of attachment: TackyAttachment, account: BareJID) async throws -> AttachmentContent {
-        guard case .loaded(let fileURL, _) = await state(of: attachment, account: account) else {
-            throw XMPPError(.notFound, String(localized: .chatAttachmentsErrorUnavailable))
-        }
-        let metadata = await store.metadata(key: AttachmentStore.key(for: attachment.url), account: account)
-        let data = try Data(contentsOf: fileURL, options: .mappedIfSafe)
-        return AttachmentContent(
-            data: data,
-            name: metadata?.name ?? AttachmentNaming.displayName(for: attachment),
-            mediaType: metadata?.mediaType ?? AttachmentNaming.mediaType(for: attachment)
-        )
     }
 
     // MARK: - Downloading

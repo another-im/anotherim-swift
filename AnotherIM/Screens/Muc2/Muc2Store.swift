@@ -323,18 +323,6 @@ final class Muc2Store: ObservableObject {
         return RoomAddress.room(made.channels.first?.jid ?? "")
     }
 
-    /// Delete a channel. nil when done, else the words.
-    func deleteChannel(_ owner: BareJID, room: String, channel: String) async -> String? {
-        guard let api else { return XMPPError.notRunning.message }
-        do {
-            try await api.muc2DeleteChannel(owner.rawValue, jid: RoomAddress.room(channel))
-        } catch {
-            return ErrorText.message(error)
-        }
-        await refreshChannels(owner, room)
-        return nil
-    }
-
     /// A text channel's chat: joined through its bookmark first when it is not.
     func openChannel(_ owner: BareJID, channel: String) async {
         guard let api else { return }

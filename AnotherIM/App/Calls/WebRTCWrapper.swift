@@ -12,10 +12,6 @@ struct WebRTCCallbackContext: Equatable, Sendable {
 struct WebRTCCameraState {
     private(set) var position: AVCaptureDevice.Position = .front
 
-    mutating func reset() {
-        position = .front
-    }
-
     mutating func toggle() {
         position = position == .front ? .back : .front
     }
@@ -111,10 +107,6 @@ final actor WebRTCWrapper {
         let stream = AsyncStream.makeStream(of: Event.self, bufferingPolicy: .unbounded)
         self.stream = stream.stream
         continuation = stream.continuation
-    }
-
-    var hasPeers: Bool {
-        !peers.isEmpty
     }
 
     // MARK: - Commands from the backend

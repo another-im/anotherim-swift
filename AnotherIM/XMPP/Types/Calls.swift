@@ -58,16 +58,6 @@ enum CallOutcome: String, Equatable, Sendable {
     }
 }
 
-/// The media a call is placed with; what `ContactInfoScreen` asks for.
-enum CallMedia: Equatable, Sendable {
-    case audio
-    case video
-
-    var isVideo: Bool {
-        self == .video
-    }
-}
-
 /// One emoji of the short authentication string both ends derive from the
 /// two DTLS fingerprints (`calls Security {sas_emoji, sas_names}`).
 struct CallSASEmoji: Equatable, Hashable, Sendable, Identifiable {
@@ -167,10 +157,6 @@ struct ActiveCall: Equatable, Identifiable, Sendable {
 
     var isEndingOrFinished: Bool {
         state.isTerminal
-    }
-
-    var sasEmoji: [String] {
-        sas.map(\.emoji)
     }
 
     var sasNames: [String] {

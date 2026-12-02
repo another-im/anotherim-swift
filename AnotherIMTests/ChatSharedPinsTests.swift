@@ -49,4 +49,22 @@ final class ChatSharedPinsTests: XCTestCase {
         XCTAssertEqual(ChatPinnedBar.title(count: 3, position: 1), "Pinned message #2")
         XCTAssertEqual(ChatPinnedBar.title(count: 3, position: 2), "Pinned message #1")
     }
+
+    func testASharedPinIsALineWhereItWasSetNamingWhoAndWhat() {
+        let rows = [
+            TackyMessage(["timestamp": 10_000_000, "id": "a", "body": "first words\nmore", "content": ["type": "text", "body": "first words\nmore"]]),
+            TackyMessage(["timestamp": 30_000_000, "id": "b", "body": "later"])
+        ]
+        let theirs = ChatPin(at: 20, id: "x", messageId: "a", timestamp: 10_000_000, by: "bob@example.org")
+        let mine = ChatPin(at: 40, id: "y", messageId: nil, timestamp: 0, own: true)
+        let early = ChatPin(at: 5, id: "z", messageId: nil, timestamp: 0, by: "bob@example.org")
+        let lines = ChatPinsModel.lines([theirs, mine, early], among: rows)
+        XCTAssertEqual(lines.map(\.timestamp), [20_000_000, 40_000_000])
+        XCTAssertTrue(lines.allSatisfy(\.isNotice))
+        XCTAssertEqual(ChatNoticeItem(message: lines[0]).text(peerName: "Bob"), "Bob pinned “first words”")
+        XCTAssertEqual(ChatNoticeItem(message: lines[1]).text(peerName: "Bob"), "You pinned a message")
+        XCTAssertEqual(ChatPinsModel.pinnedTimestamp(of: lines[0]), 10_000_000)
+        let room = ChatPin(at: 20, id: "x", messageId: nil, timestamp: 0, by: "anna")
+        XCTAssertEqual(ChatNoticeItem(message: ChatPinsModel.lines([room], among: rows)[0]).text(peerName: "Club"), "anna pinned a message")
+    }
 }

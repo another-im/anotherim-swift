@@ -426,7 +426,11 @@ private extension ChatScreen {
             ChatScreenRowViewUnreadableRun(run: run)
 
         case .notice(let notice):
-            ChatScreenRowViewNotice(notice: notice)
+            let pinned = ChatPinsModel.pinnedTimestamp(of: notice.message)
+            ChatScreenRowViewNotice(
+                notice: notice, peerName: viewModel.title,
+                onTap: pinned > 0 ? { viewModel.goto(timestamp: pinned) } : nil
+            )
 
         case .daySeparator(let separator):
             ChatScreenRowViewDateSeparator(separator: separator)

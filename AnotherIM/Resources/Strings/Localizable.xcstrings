@@ -19969,6 +19969,50 @@
         }
       }
     },
+    "Chat.notice.pin" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ pinned a message"
+          }
+        }
+      }
+    },
+    "Chat.notice.pin.own" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You pinned a message"
+          }
+        }
+      }
+    },
+    "Chat.notice.pin.ownWhat" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You pinned “%@”"
+          }
+        }
+      }
+    },
+    "Chat.notice.pin.what" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ pinned “%2$@”"
+          }
+        }
+      }
+    },
     "Gallery.showInChat" : {
       "extractionState" : "manual",
       "localizations" : {

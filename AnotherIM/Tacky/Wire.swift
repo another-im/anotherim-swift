@@ -476,7 +476,8 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
             return true
 
         default:
-            return isUnknownNotice
+            // a pin's line is told on our own side too (ChatPins.swift)
+            return content?.wireType == ChatPinsModel.lineType || isUnknownNotice
         }
     }
 

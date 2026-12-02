@@ -611,7 +611,48 @@ extension ChatPinsModel {
 extension ChatPin {
     /// a shared pin as the bar and the list take a pin: when it was pinned, its id, the row it names here
     init(shared pin: TackyTypes.SharedPin) {
-        self.init(at: pin.at, id: pin.id, messageId: pin.messageId, timestamp: pin.timestamp)
+        self.init(at: pin.at, id: pin.id, messageId: pin.messageId, timestamp: pin.timestamp, by: pin.by, own: pin.own)
+    }
+}
+
+// MARK: - Lines in the chat
+
+extension ChatPinsModel {
+    /// A line for each pin for both or for everyone set within the rows on screen or after them, where it was
+    /// set: "Name pinned “words”" (anotherim-js state/pin-lines.ts). libtacky keeps no row for a pin's marker,
+    /// so the lines are made from the shared pins; a pin for me draws none.
+    func lines(among messages: [TackyMessage]) -> [TackyMessage] {
+        Self.lines(shared, among: messages)
+    }
+
+    nonisolated static func lines(_ shared: [ChatPin], among messages: [TackyMessage]) -> [TackyMessage] {
+        let from = messages.first?.timestamp ?? 0
+        return shared.compactMap { pin in
+            let stamp = pin.at * 1_000_000
+            guard stamp > 0, stamp >= from else { return nil }
+            let pinned = messages.first { row in
+                if let id = pin.messageId, !id.isEmpty, row.rowID == id { return true }
+                return pin.timestamp > 0 && row.timestamp == pin.timestamp
+            }
+            let words = pinned.map { $0.content?.type == .media ? $0.content?.caption ?? "" : $0.body } ?? ""
+            return TackyMessage([
+                "timestamp": .number(Double(stamp)),
+                "is_outgoing": .bool(pin.own),
+                "content": [
+                    "type": .string(ChatPinsModel.lineType), "body": .string(words), "by": .string(pin.by),
+                    "own": .bool(pin.own), "pinned_ts": .number(Double(pin.timestamp))
+                ]
+            ])
+        }
+    }
+
+    /// The content type of a pin's line, a row of no backend.
+    nonisolated static let lineType = "pin_line"
+
+    /// The stamp of the message a pin's line names, 0 while it is not stored here.
+    nonisolated static func pinnedTimestamp(of line: TackyMessage) -> Int64 {
+        guard line.content?.wireType == lineType else { return 0 }
+        return line.raw["content"]["pinned_ts"].int64Value
     }
 }
 

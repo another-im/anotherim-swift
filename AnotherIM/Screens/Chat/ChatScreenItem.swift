@@ -127,10 +127,37 @@ struct ChatNoticeItem: Equatable, Sendable {
     /// as libtacky does (`TackyMembership.person`); any other notice
     /// libtacky's own line, in English.
     var text: String {
+        text(peerName: "")
+    }
+
+    /// The same, a line that names the other side naming them: in a room
+    /// by the nick, else as the chat's `peerName` (the contact).
+    func text(peerName: String) -> String {
         if let membership = message.membership, let line = Self.membershipLine(membership) {
             return line
         }
+        if message.content?.wireType == ChatPinsModel.lineType {
+            return pinLine(peerName: peerName)
+        }
         return message.content?.body ?? ""
+    }
+
+    /// A pin for both or for everyone (anotherim-js `serviceText`, kind `pin`):
+    /// who pinned what, the message's first line.
+    private func pinLine(peerName: String) -> String {
+        let content = message.raw["content"]
+        let what = content["body"].stringValue.split(separator: "\n", maxSplits: 1).first
+            .map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
+        if content["own"].boolValue {
+            return what.isEmpty
+                ? String(localized: "Chat.notice.pin.own", defaultValue: "You pinned a message")
+                : String(localized: "Chat.notice.pin.ownWhat", defaultValue: "You pinned “\(what)”")
+        }
+        let by = content["by"].stringValue
+        let name = by.contains("@") ? (peerName.isEmpty ? by : peerName) : by
+        return what.isEmpty
+            ? String(localized: "Chat.notice.pin", defaultValue: "\(name) pinned a message")
+            : String(localized: "Chat.notice.pin.what", defaultValue: "\(name) pinned “\(what)”")
     }
 
     /// A membership change on one line (anotherim-js `membershipText`, one

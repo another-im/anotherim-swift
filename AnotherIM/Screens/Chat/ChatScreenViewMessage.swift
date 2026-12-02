@@ -116,6 +116,7 @@ struct ChatScreenViewMessage: View {
             }
         }
         .contentShape(Rectangle())
+        .modifier(ChatMacDoubleClickReply(isEnabled: canSwipeToReply, onReply: onReply))
         .onGeometryChange(for: CGFloat.self) { geometry in
             geometry.size.width
         } action: { width in

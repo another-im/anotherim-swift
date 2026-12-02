@@ -345,10 +345,38 @@ final class Muc2Store: ObservableObject {
         return !(found.requires ?? []).isEmpty
     }
 
-    /// Make an invite link for the room (or one channel of it).
-    func invite(_ owner: BareJID, room: String, channel: String = "") async throws -> TackyTypes.MuxInvite {
+    /// Make an invite link for the room (or one channel of it): `expire` seconds, `uses` (0 no limit),
+    /// as an admin, with a label to know it by.
+    func invite(
+        _ owner: BareJID, room: String, channel: String = "", expire: Int = 0, uses: Int = 0, admin: Bool = false, label: String = ""
+    ) async throws -> TackyTypes.MuxInvite {
         guard let api else { throw XMPPError.notRunning }
-        return try await api.muc2Invite(owner.rawValue, room: RoomAddress.room(room), channel: channel)
+        return try await api.muc2Invite(
+            owner.rawValue, room: RoomAddress.room(room), channel: channel, expire: expire, uses: uses, admin: admin, label: label
+        )
+    }
+
+    /// The links made before that still admit someone: not revoked, not expired, not used up.
+    func liveInvites(_ owner: BareJID, room: String, now: Date = Date()) async throws -> [TackyTypes.MuxInvite] {
+        guard let api else { throw XMPPError.notRunning }
+        let list = try await api.muc2Invites(owner.rawValue, room: RoomAddress.room(room))
+        let stamp = Int64(now.timeIntervalSince1970 * 1_000_000)
+        return list.filter { invite in
+            guard let id = invite.id, !id.isEmpty, invite.revoked != true else { return false }
+            if let expire = invite.expire, expire > 0, expire <= stamp { return false }
+            return invite.usesLeft != 0
+        }
+    }
+
+    func revokeInvite(_ owner: BareJID, room: String, id: String) async throws {
+        guard let api else { throw XMPPError.notRunning }
+        try await api.muc2RevokeInvite(owner.rawValue, room: RoomAddress.room(room), id: id)
+    }
+
+    /// What the room's service allows of an invite (mux-policy-0), nil while not known.
+    func policy(_ owner: BareJID, room: String) -> TackyTypes.MuxPolicy? {
+        let domain = RoomAddress.room(room).split(separator: "@").last.map(String.init)?.lowercased() ?? ""
+        return services(owner)?.first { $0.jid.lowercased() == domain }?.policy
     }
 
     /// The card a link opens; throws with the room's words (an expired link, say).

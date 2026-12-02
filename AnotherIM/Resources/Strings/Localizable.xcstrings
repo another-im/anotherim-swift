@@ -19778,6 +19778,28 @@
         }
       }
     },
+    "Muc2.invite.active" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Active links"
+          }
+        }
+      }
+    },
+    "Muc2.invite.admin" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Joins as an admin"
+          }
+        }
+      }
+    },
     "Muc2.invite.copy" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -19800,6 +19822,28 @@
         }
       }
     },
+    "Muc2.invite.expires.label" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Expires after"
+          }
+        }
+      }
+    },
+    "Muc2.invite.labelField" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Label (optional)"
+          }
+        }
+      }
+    },
     "Muc2.invite.link" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -19807,6 +19851,72 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Link"
+          }
+        }
+      }
+    },
+    "Muc2.invite.longest" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Longest allowed"
+          }
+        }
+      }
+    },
+    "Muc2.invite.make" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Make link"
+          }
+        }
+      }
+    },
+    "Muc2.invite.never" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Never"
+          }
+        }
+      }
+    },
+    "Muc2.invite.noLimit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No limit"
+          }
+        }
+      }
+    },
+    "Muc2.invite.opens" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opens"
+          }
+        }
+      }
+    },
+    "Muc2.invite.revoke" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Revoke"
           }
         }
       }
@@ -19829,6 +19939,61 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Invite link"
+          }
+        }
+      }
+    },
+    "Muc2.invite.until" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "until %@"
+          }
+        }
+      }
+    },
+    "Muc2.invite.used" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld uses"
+          }
+        }
+      }
+    },
+    "Muc2.invite.usedOf" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld of %2$lld used"
+          }
+        }
+      }
+    },
+    "Muc2.invite.uses" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uses"
+          }
+        }
+      }
+    },
+    "Muc2.invite.wholeRoom" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The whole room"
           }
         }
       }

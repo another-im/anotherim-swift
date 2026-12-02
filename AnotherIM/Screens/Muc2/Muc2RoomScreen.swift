@@ -27,7 +27,7 @@ struct Muc2RoomScreen: View {
     @State private var showsNewChannel = false
     @State private var showsLeave = false
     @State private var showsDestroy = false
-    @State private var invite: TackyTypes.MuxInvite?
+    @State private var showsInvite = false
     @State private var watched: Set<String> = []
 
     init(env: AppEnvironment, owner: BareJID, room: String) {
@@ -71,8 +71,8 @@ struct Muc2RoomScreen: View {
                 try await store.createChannel(owner, room: room, name: name, kind: kind, category: category)
             }
         }
-        .sheet(item: Binding(get: { invite.map(Muc2InviteLink.init) }, set: { if $0 == nil { invite = nil } })) { link in
-            Muc2InviteSheet(link: link)
+        .sheet(isPresented: $showsInvite) {
+            Muc2InviteForm(store: store, owner: owner, room: room)
         }
         .alert(String(localized: "Muc2.room.leave", defaultValue: "Leave room"), isPresented: $showsLeave) {
             Button(.globalCancel, role: .cancel) {}
@@ -233,9 +233,8 @@ private extension Muc2RoomScreen {
             }
             if can("invite") {
                 Button(String(localized: "Muc2.room.inviteLink", defaultValue: "Invite link…"), systemImage: "link") {
-                    makeInvite()
+                    showsInvite = true
                 }
-                .disabled(busy)
             }
             if store.isOwner(owner, room) {
                 Button(String(localized: "Muc2.room.destroy.menu", defaultValue: "Delete room…"), systemImage: "xmark.bin", role: .destructive) {
@@ -262,18 +261,6 @@ private extension Muc2RoomScreen {
 
             case .refused(let why):
                 router.showStatusToast(.warning(title: why))
-            }
-            busy = false
-        }
-    }
-
-    func makeInvite() {
-        busy = true
-        Task {
-            do {
-                invite = try await store.invite(owner, room: room)
-            } catch {
-                router.showStatusToast(.warning(title: XMPPError.from(error).message))
             }
             busy = false
         }
@@ -398,39 +385,30 @@ struct Muc2InviteLink: Identifiable {
     }
 }
 
-struct Muc2InviteSheet: View {
-    @Environment(\.dismiss) private var dismiss
+/// A link just made: the link, until when, Share… and Copy link.
+struct Muc2InviteLinkView: View {
     let link: Muc2InviteLink
 
     var body: some View {
-        NavigationStack {
-            Form {
-                SharedSection(String(localized: "Muc2.invite.link", defaultValue: "Link")) {
-                    Text(link.link)
-                        .textSelection(.enabled)
-                        .font(SharedStyle.Fonts.callout.monospaced())
-                    if link.expire > 0 {
-                        Text(String(localized: "Muc2.invite.expires", defaultValue: "Expires \(dateFromMicroseconds(link.expire).formatted(date: .abbreviated, time: .shortened))"))
-                            .font(SharedStyle.Fonts.caption)
-                            .foregroundStyle(SharedStyle.Colors.Text.sub)
-                    }
-                }
-                SharedSection {
-                    if let url = URL(string: link.link) {
-                        ShareLink(item: url) {
-                            Label(String(localized: "Muc2.invite.share", defaultValue: "Share…"), systemImage: "square.and.arrow.up")
-                        }
-                    }
-                    Button(String(localized: "Muc2.invite.copy", defaultValue: "Copy link"), systemImage: "doc.on.doc") {
-                        UIPasteboard.general.string = link.link
-                    }
+        Form {
+            SharedSection(String(localized: "Muc2.invite.link", defaultValue: "Link")) {
+                Text(link.link)
+                    .textSelection(.enabled)
+                    .font(SharedStyle.Fonts.callout.monospaced())
+                if link.expire > 0 {
+                    Text(String(localized: "Muc2.invite.expires", defaultValue: "Expires \(dateFromMicroseconds(link.expire).formatted(date: .abbreviated, time: .shortened))"))
+                        .font(SharedStyle.Fonts.caption)
+                        .foregroundStyle(SharedStyle.Colors.Text.sub)
                 }
             }
-            .navigationTitle(String(localized: "Muc2.invite.title", defaultValue: "Invite link"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(.globalOk) { dismiss() }
+            SharedSection {
+                if let url = URL(string: link.link) {
+                    ShareLink(item: url) {
+                        Label(String(localized: "Muc2.invite.share", defaultValue: "Share…"), systemImage: "square.and.arrow.up")
+                    }
+                }
+                Button(String(localized: "Muc2.invite.copy", defaultValue: "Copy link"), systemImage: "doc.on.doc") {
+                    UIPasteboard.general.string = link.link
                 }
             }
         }

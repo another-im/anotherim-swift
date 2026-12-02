@@ -104,11 +104,23 @@ extension TackyAPI {
     // MARK: - Invites
 
     /// Make an invite link (`expire` seconds and `uses`, 0 for the service's most).
-    func muc2Invite(_ acc: String, room: String, channel: String? = nil, expire: Int = 0, uses: Int = 0) async throws -> TackyTypes.MuxInvite {
+    func muc2Invite(
+        _ acc: String, room: String, channel: String? = nil, expire: Int = 0, uses: Int = 0, admin: Bool = false, label: String = ""
+    ) async throws -> TackyTypes.MuxInvite {
         try await backend.call(TackyWire.Mux.invite(
             acc: acc, room: room, channel: channel.flatMap { $0.isEmpty ? nil : $0 },
-            expire: expire > 0 ? expire : nil, uses: uses > 0 ? uses : nil
+            expire: expire > 0 ? expire : nil, grant: admin ? "admin" : nil,
+            label: label.isEmpty ? nil : label, uses: uses > 0 ? uses : nil
         ))
+    }
+
+    /// The room's invites we may see (ours; an admin's: all), without their tokens.
+    func muc2Invites(_ acc: String, room: String) async throws -> [TackyTypes.MuxInvite] {
+        try await backend.call(TackyWire.Mux.invites(acc: acc, room: room))
+    }
+
+    func muc2RevokeInvite(_ acc: String, room: String, id: String) async throws {
+        _ = try await backend.call(TackyWire.Mux.revokeInvite(acc: acc, room: room, id: id))
     }
 
     /// The card a link opens, before joining; throws with the room's words (an expired link, say).

@@ -6946,28 +6946,6 @@
         }
       }
     },
-    "Chat.message.reply.audio" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Audio"
-          }
-        }
-      }
-    },
-    "Chat.message.reply.sticker" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sticker"
-          }
-        }
-      }
-    },
     "Chat.message.reply.unavailable" : {
       "extractionState" : "manual",
       "localizations" : {

@@ -251,8 +251,7 @@ final class ChatPinsModel: ObservableObject {
         storedRows = kept
     }
 
-    /// The one line the bar shows for a row: its words, the deletion's, or
-    /// "Attachment" for a file without a caption.
+    /// The one line the bar shows for a row, as the chat list says it, "Attachment" when that says nothing.
     nonisolated static func preview(_ row: Row) -> String {
         switch row {
         case .loading:
@@ -262,8 +261,7 @@ final class ChatPinsModel: ObservableObject {
             return String(localized: "Chat.pins.furtherUp", defaultValue: "A message further up")
 
         case .stored(let message):
-            if message.retracted { return message.retractedWords }
-            let words = message.body.split(whereSeparator: \.isNewline).joined(separator: " ")
+            let words = ChatMessagePreview.words(for: message, limit: 120)
             return words.isEmpty ? String(localized: "Chat.pins.attachment", defaultValue: "Attachment") : words
         }
     }

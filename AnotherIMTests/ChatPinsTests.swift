@@ -263,8 +263,11 @@ final class ChatPinsTests: XCTestCase {
         XCTAssertNil(model.current)
     }
 
-    func testThePreviewIsTheWordsElseAttachment() {
+    func testThePreviewIsTheChatListsWordsElseAttachment() {
         XCTAssertEqual(ChatPinsModel.preview(.stored(message(1, body: "two\nlines"))), "two lines")
+        XCTAssertEqual(ChatPinsModel.preview(.stored(message(1, body: "> quoted\nanswer"))), "answer", "a quote at the start goes")
+        let photo = TackyMessage(["timestamp": 1, "content": ["type": "media", "attachments": [["type": "image", "name": "a.jpg"]]]])
+        XCTAssertEqual(ChatPinsModel.preview(.stored(photo)), "Photo")
         let file = TackyMessage(["timestamp": 1, "content": ["type": "media", "caption": ""]])
         XCTAssertEqual(ChatPinsModel.preview(.stored(file)), "Attachment")
         XCTAssertEqual(ChatPinsModel.preview(.stored(message(1, fields: ["retracted": true]))), String(localized: .chatMessageDeleted))

@@ -15,7 +15,7 @@ final class ChatReplyPreviewTests: XCTestCase {
     func testAKindGivesAnIconAndWords() {
         // The chat list's glyphs (ChatMessagePreview.Kind) and its word for a picture.
         XCTAssertEqual(ChatReplyPreview.kindPreview("image")?.icon, "photo")
-        XCTAssertEqual(ChatReplyPreview.kindPreview("image")?.label, "Picture")
+        XCTAssertEqual(ChatReplyPreview.kindPreview("image")?.label, "Photo")
         XCTAssertEqual(ChatReplyPreview.kindPreview("file")?.icon, "doc")
         XCTAssertEqual(ChatReplyPreview.kindPreview("voice")?.icon, "mic")
         XCTAssertEqual(ChatReplyPreview.kindPreview("album")?.icon, "photo")
@@ -37,9 +37,9 @@ final class ChatReplyPreviewTests: XCTestCase {
                 "url": "https://x/f", "type": .string(type), "kind": .string(kind), "mime": .string(mime)
             ]]]])).attachments[0]
         }
-        XCTAssertEqual(ChatReplyPreview.mediaKind(file("image")), .image)
-        XCTAssertEqual(ChatReplyPreview.mediaKind(file("file", mime: "video/mp4")), .video)
-        XCTAssertEqual(ChatReplyPreview.mediaKind(file("audio", kind: "voice")), .voice)
-        XCTAssertEqual(ChatReplyPreview.mediaKind(file("file", mime: "application/pdf")), .file)
+        XCTAssertEqual(ChatMessagePreview.kind(of: file("image")), .image)
+        XCTAssertEqual(ChatMessagePreview.kind(of: file("file", mime: "video/mp4")), .video)
+        XCTAssertEqual(ChatMessagePreview.kind(of: file("audio", kind: "voice")), .voice)
+        XCTAssertEqual(ChatMessagePreview.kind(of: file("file", mime: "application/pdf")), .file)
     }
 }

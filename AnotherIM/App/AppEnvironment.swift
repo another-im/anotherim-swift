@@ -504,11 +504,7 @@ extension AppEnvironment {
         // offers the device's own address.
         await runtime.api.settingSet("file_transfer_p2p", value: "0")
         await runtime.api.settingSet("attachment_autofetch_max", value: "0")
-        if isForeground {
-            await runtime.resumeAccounts()
-            await runtime.setApplicationActive(true)
-            await IdleReport.shared.cameBack(self)
-        }
+        if isForeground { await comeOnline(runtime, onScreen: true) }
     }
 
     private func resolveRootState() async throws -> RootState {
@@ -1461,8 +1457,7 @@ extension AppEnvironment {
             await relockAfterBackgroundWake()
         }
         guard (try? await runtime.api.storageStatus())?.isReadable == true else { return }
-        await runtime.resumeAccounts()
-        await runtime.networkChanged()
+        await bringAccountsUp(runtime)
     }
 
     /// The person answered a call the push rang while the store was locked:
@@ -1485,8 +1480,7 @@ extension AppEnvironment {
             logger.log("[push]", .error, "answer: unlock failed", ["error": error.localizedDescription])
             return false
         }
-        await runtime.resumeAccounts()
-        await runtime.networkChanged()
+        await bringAccountsUp(runtime)
         return true
     }
 
@@ -1982,8 +1976,7 @@ extension AppEnvironment {
     /// Mac back with the app's window still hidden: the auto-lock waits for
     /// the window, and the server still hears we are not on screen.
     private func cameBack(onScreen: Bool = true) async {
-        isForeground = true
-        calls?.setForeground(true)
+        setForeground(true)
         if onScreen {
             await autolockIfAway()
             AppSwitcherCover.hide()
@@ -1991,11 +1984,26 @@ extension AppEnvironment {
         await reopenAfterAway()
         await bootstrap()
         await relockAfterBackgroundWake()
-        if let runtime, isStoreOpen {
-            await runtime.resumeAccounts()
-            await runtime.setApplicationActive(onScreen)
-            await IdleReport.shared.cameBack(self)
-        }
+        if let runtime, isStoreOpen { await comeOnline(runtime, onScreen: onScreen) }
+    }
+
+    /// The accounts connect again, the server hears whether we are on screen, the idle stamp is cleared.
+    private func comeOnline(_ runtime: XMPPRuntime, onScreen: Bool) async {
+        await runtime.resumeAccounts()
+        await runtime.setApplicationActive(onScreen)
+        await IdleReport.shared.cameBack(self)
+    }
+
+    /// The accounts connect again and look at the network afresh: a wake, or a store a push opened.
+    private func bringAccountsUp(_ runtime: XMPPRuntime) async {
+        await runtime.resumeAccounts()
+        await runtime.networkChanged()
+    }
+
+    /// The app in use or not, for the calls too.
+    private func setForeground(_ foreground: Bool) {
+        isForeground = foreground
+        calls?.setForeground(foreground)
     }
 
     /// The app went to the background: the auto-lock starts counting, the
@@ -2003,8 +2011,7 @@ extension AppEnvironment {
     /// sockets drop (a live call's account stays) and the messages close
     /// after `awayCloseDelay`.
     private func wentAway() async {
-        isForeground = false
-        calls?.setForeground(false)
+        setForeground(false)
         startAutolockCount()
         scheduleAwayClose()
         await relockAfterBackgroundWake()
@@ -2081,7 +2088,7 @@ extension AppEnvironment {
         case .willSleep:
             guard !macPower.asleep else { return }
             macPower.asleep = true
-            isForeground = false
+            setForeground(false)
             startAutolockCount()
             if !macPower.screenLocked { await leaveScreen() }
             await suspendAccountsWhileAway()
@@ -2090,13 +2097,13 @@ extension AppEnvironment {
         case .didWake:
             guard macPower.asleep else { return }
             macPower.asleep = false
-            isForeground = true
+            setForeground(true)
             if macPower.screenLocked {
-                if let runtime, isStoreOpen { await runtime.resumeAccounts() }
+                if let runtime, isStoreOpen { await bringAccountsUp(runtime) }
             } else {
                 await cameBack(onScreen: !macPower.windowHidden)
+                if let runtime, isStoreOpen { await runtime.networkChanged() }
             }
-            if let runtime, isStoreOpen { await runtime.networkChanged() }
 
         case .screenUnlocked:
             guard macPower.screenLocked else { return }

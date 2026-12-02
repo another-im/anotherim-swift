@@ -230,36 +230,25 @@ final class ContactInfoViewModel: ObservableObject {
         }
     }
 
-    /// Ask for their presence: `roster subscribe` for a contact in the
-    /// roster, whose item (name, groups) stays as it is; `roster add` for
-    /// one who is not (web's contact-info.ts).
     func requestSubscription() async {
         let inRoster = rosterItem != nil
         _ = await perform { runtime in
-            if inRoster {
-                await runtime.api.rosterSubscribe(self.owner.rawValue, jid: self.peerJID.rawValue)
-            } else {
-                await runtime.api.rosterAdd(self.owner.rawValue, jid: self.peerJID.rawValue)
-            }
+            await ContactActions.askForPresence(runtime.api, owner: self.owner, jid: self.peerJID, inRoster: inRoster)
         }
     }
 
     func approveSubscription() async {
-        // One action: approve asks back by itself (ContactsListViewModel.accept).
         let succeeded = await perform { runtime in
-            await ContactsListViewModel.accept(runtime.api, owner: self.owner, jid: self.peerJID)
-            await runtime.forgetSubscriptionRequest(self.peerJID, account: self.owner)
+            await ContactActions.approve(runtime, owner: self.owner, jid: self.peerJID)
         }
         if succeeded {
             hasIncomingRequest = false
         }
     }
 
-    /// Decline their request, or stop sharing presence: `roster deny`.
     func denySubscription() async {
         let succeeded = await perform { runtime in
-            await runtime.api.rosterDeny(self.owner.rawValue, jid: self.peerJID.rawValue)
-            await runtime.forgetSubscriptionRequest(self.peerJID, account: self.owner)
+            await ContactActions.deny(runtime, owner: self.owner, jid: self.peerJID)
         }
         if succeeded {
             hasIncomingRequest = false
@@ -397,7 +386,7 @@ private extension ContactInfoViewModel {
         }
         guard generation == loadGeneration else { return }
         presence = best.isOnline
-            ? Self.makePresence(jid: peerJID, best: best, resources: resources)
+            ? .online(jid: peerJID, best: best, resources: resources)
             : PresenceContactSnapshot.offline(peerJID)
         devices = resources.filter { $0.value.isOnline }
             .map { ContactDevice(resource: $0.key, presence: $0.value) }
@@ -576,39 +565,6 @@ private extension ContactInfoViewModel {
         ) ?? ""
         rosterName = value
         savedRosterName = value
-    }
-
-    /// `presence resources` keys by resource name, not full JID.
-    static func makePresence(jid: BareJID, best: TackyPresence, resources: [String: TackyPresence]) -> PresenceContactSnapshot {
-        var list = resources
-            .filter { $0.value.isOnline }
-            .map { resource, presence in
-                PresenceResourceSnapshot(
-                    fullJID: resource.isEmpty ? jid.rawValue : "\(jid.rawValue)/\(resource)",
-                    resource: resource,
-                    show: PresenceShow(wire: presence.show),
-                    status: presence.status.isEmpty ? nil : presence.status,
-                    priority: presence.priority
-                )
-            }
-            .sorted { $0.priority > $1.priority }
-        if list.isEmpty {
-            list = [PresenceResourceSnapshot(
-                fullJID: jid.rawValue,
-                resource: "",
-                show: PresenceShow(wire: best.show),
-                status: best.status.isEmpty ? nil : best.status,
-                priority: best.priority
-            )]
-        }
-        return PresenceContactSnapshot(
-            jid: jid,
-            selectedFullJID: list.first?.fullJID,
-            show: PresenceShow(wire: best.show),
-            status: best.status.isEmpty ? nil : best.status,
-            priority: best.priority,
-            resources: list
-        )
     }
 
     func normalized(_ value: String?) -> String? {

@@ -98,15 +98,13 @@ final class ChatContactRequest: ObservableObject {
         if let gateway {
             await runtime.api.rosterRename(owner.rawValue, jid: peer.rawValue, name: gateway.title)
         }
-        await runtime.api.rosterApprove(owner.rawValue, jid: peer.rawValue)
-        await runtime.forgetSubscriptionRequest(peer, account: owner)
+        await ContactActions.approve(runtime, owner: owner, jid: peer)
     }
 
     func decline() async {
         guard let runtime else { return }
         asking = nil
-        await runtime.api.rosterDeny(owner.rawValue, jid: peer.rawValue)
-        await runtime.forgetSubscriptionRequest(peer, account: owner)
+        await ContactActions.deny(runtime, owner: owner, jid: peer)
     }
 
     /// Who asks: their own name always with their address, "Mom" alone could be anybody; a gateway by its network.

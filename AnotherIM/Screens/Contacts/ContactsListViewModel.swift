@@ -197,44 +197,25 @@ final class ContactsListViewModel: ObservableObject {
 
 // MARK: - Subscriptions and contacts manipulating
 extension ContactsListViewModel {
-    /// Ask to see their presence: `roster add` also sends the subscribe.
     func requestSubscription(owner: BareJID, jid: BareJID) async {
-        let name = allContacts[owner, default: []].first(where: { $0.jid == jid })?.name
+        let inRoster = allContacts[owner, default: []].contains { $0.jid == jid }
         await perform(owner: owner) { runtime in
-            await runtime.api.rosterAdd(owner.rawValue, jid: jid.rawValue, name: name)
+            await ContactActions.askForPresence(runtime.api, owner: owner, jid: jid, inRoster: inRoster)
         }
     }
 
-    /// Accept a request in one action (the user's report of 2026-11-18):
-    /// `roster approve` lets them see us and asks to see them back unless we
-    /// already do or asked (libtacky 1.2.23), and their client, or their
-    /// server's pre-approval, answers that without a question. A name we
-    /// know for someone not in the roster goes in first as their item's;
-    /// `roster add` beside it would ask a second time.
     func approveSubscription(owner: BareJID, jid: BareJID) async {
         let succeeded = await perform(owner: owner) { runtime in
-            await Self.accept(runtime.api, owner: owner, jid: jid)
-            await runtime.forgetSubscriptionRequest(jid, account: owner)
+            await ContactActions.approve(runtime, owner: owner, jid: jid)
         }
         if succeeded {
             subscriptionRequests[owner]?.remove(jid)
         }
     }
 
-    /// An accepted request is `approve` alone, which asks back by itself.
-    /// The name a stranger chose for themselves is never written into the
-    /// roster: it stays what they publish, shown until the user names them
-    /// (anotherim-js views/request-bar.ts).
-    nonisolated static func accept(_ api: TackyAPI, owner: BareJID, jid: BareJID) async {
-        await api.rosterApprove(owner.rawValue, jid: jid.rawValue)
-    }
-
-    /// Decline a request, stop sharing presence, or revoke a pre-approval:
-    /// all `roster deny`.
     func rejectSubscription(owner: BareJID, jid: BareJID) async {
         let succeeded = await perform(owner: owner) { runtime in
-            await runtime.api.rosterDeny(owner.rawValue, jid: jid.rawValue)
-            await runtime.forgetSubscriptionRequest(jid, account: owner)
+            await ContactActions.deny(runtime, owner: owner, jid: jid)
         }
         if succeeded {
             subscriptionRequests[owner]?.remove(jid)
@@ -441,40 +422,7 @@ private extension ContactsListViewModel {
         guard let best = try? await runtime.api.presenceGet(owner.rawValue, jid: jid.rawValue) else { return nil }
         guard best.isOnline else { return PresenceContactSnapshot.offline(jid) }
         let resources = (try? await runtime.api.presenceResources(owner.rawValue, jid: jid.rawValue)) ?? [:]
-        return Self.makePresence(jid: jid, best: best, resources: resources)
-    }
-
-    /// `presence resources` keys by resource name, not full JID.
-    static func makePresence(jid: BareJID, best: TackyPresence, resources: [String: TackyPresence]) -> PresenceContactSnapshot {
-        var list = resources
-            .filter { $0.value.isOnline }
-            .map { resource, presence in
-                PresenceResourceSnapshot(
-                    fullJID: resource.isEmpty ? jid.rawValue : "\(jid.rawValue)/\(resource)",
-                    resource: resource,
-                    show: PresenceShow(wire: presence.show),
-                    status: presence.status.isEmpty ? nil : presence.status,
-                    priority: presence.priority
-                )
-            }
-            .sorted { $0.priority > $1.priority }
-        if list.isEmpty {
-            list = [PresenceResourceSnapshot(
-                fullJID: jid.rawValue,
-                resource: "",
-                show: PresenceShow(wire: best.show),
-                status: best.status.isEmpty ? nil : best.status,
-                priority: best.priority
-            )]
-        }
-        return PresenceContactSnapshot(
-            jid: jid,
-            selectedFullJID: list.first?.fullJID,
-            show: PresenceShow(wire: best.show),
-            status: best.status.isEmpty ? nil : best.status,
-            priority: best.priority,
-            resources: list
-        )
+        return .online(jid: jid, best: best, resources: resources)
     }
 
     // MARK: Names

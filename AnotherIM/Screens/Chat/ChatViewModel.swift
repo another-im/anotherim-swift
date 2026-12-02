@@ -294,7 +294,8 @@ final class ChatViewModel: ObservableObject {
             $0.sink { [weak self] _ in self?.objectWillChange.send() }
         } + [
             pins.$pins.sink { [weak self] list in self?.marks.set(pinned: Set(list.compactMap(TackyMessageKey.init))) },
-            selection.$picked.sink { [weak self] picked in self?.marks.set(picked: picked.isEmpty ? nil : Set(picked.keys)) }
+            selection.$picked.sink { [weak self] picked in self?.marks.set(picked: picked.isEmpty ? nil : Set(picked.keys)) },
+            search.$marked.sink { [weak self] marked in self?.marks.set(searchMark: marked) }
         ]
         search.show = { [weak self] stamp in self?.goto(timestamp: stamp) }
         if let room {

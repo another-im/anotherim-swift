@@ -179,6 +179,9 @@ struct ChatScreen: View {
             scrollCommand = .scrollToItem(id: request.id, position: request.position, animated: request.animated)
             scrollCommandToken &+= 1
         }
+        // ⌘F: from inside the chat, or with no list beside it, this chat's search
+        .focusedValue(\.chatSearchOpener, ChatSearchOpener(open: viewModel.search.open))
+        .focusedSceneValue(\.chatSearchOpener, isWideWindow ? nil : ChatSearchOpener(open: viewModel.search.open))
         .onChange(of: viewModel.lastError) { _, error in
             guard let error else { return }
             router.showStatusToast(.warning(title: error))

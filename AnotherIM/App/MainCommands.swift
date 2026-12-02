@@ -1,13 +1,16 @@
 import SwiftUI
 
 /// The menu bar's commands on the Mac (and an iPad's keyboard): Settings
-/// (⌘,), New Chat (⌘N) and Search Chats (⌘F), as the main window has them,
+/// (⌘,), New Chat (⌘N) and Search Chats (⌘F), as the main window has them
+/// (⌘F searches the open chat instead from inside it, or where the list is
+/// not on screen: `ChatSearchOpener`),
 /// and the Window menu's Next Chat and Previous Chat (⌃Tab, ⌃⇧Tab), which
 /// step through the list as Telegram for macOS and anotherim-js do.
 /// The window says what each does (`focusedSceneValue`, `MainScreen`); with
 /// no main window up -- the lock screen, the welcome card -- they are off.
 struct MainCommands: Commands {
     @FocusedValue(\.mainActions) private var actions
+    @FocusedValue(\.chatSearchOpener) private var chatSearch
 
     var body: some Commands {
         CommandGroup(replacing: .appSettings) {
@@ -28,10 +31,10 @@ struct MainCommands: Commands {
             .disabled(actions == nil)
 
             Button(String(localized: "Main.command.search", defaultValue: "Search Chats")) {
-                actions?.searchChats()
+                if let chatSearch { chatSearch.open() } else { actions?.searchChats() }
             }
             .keyboardShortcut("f")
-            .disabled(actions == nil)
+            .disabled(actions == nil && chatSearch == nil)
         }
         // Off in a narrow window, whose list and chat are not side by side.
         CommandGroup(before: .windowArrangement) {
@@ -62,8 +65,14 @@ struct MainActions {
     let stepChat: (@MainActor (Int) -> Void)?
 }
 
+/// The open chat's search, for ⌘F (anotherim-js chat-actions.ts `Ctrl+F`).
+struct ChatSearchOpener {
+    let open: @MainActor () -> Void
+}
+
 extension FocusedValues {
     @Entry var mainActions: MainActions?
+    @Entry var chatSearchOpener: ChatSearchOpener?
 }
 
 extension EnvironmentValues {

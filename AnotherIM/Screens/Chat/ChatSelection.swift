@@ -169,6 +169,8 @@ struct ChatRowMarks {
     private var counting = true
     /// The chat's readers (ChatReaders.swift); `nil` until read.
     private var readers: [ChatRoomReader]?
+    /// The search hit shown and its matched words (ChatSearch.swift).
+    private var searchMark: ChatSearchMark?
 
     mutating func set(items: [ChatScreenItem]) {
         self.items = items
@@ -200,8 +202,14 @@ struct ChatRowMarks {
         mark()
     }
 
+    mutating func set(searchMark: ChatSearchMark?) {
+        guard searchMark != self.searchMark else { return }
+        self.searchMark = searchMark
+        mark()
+    }
+
     private mutating func mark() {
-        rows = Self.apply(to: items, pinned: pinned, picked: picked, readers: counting ? readers : nil)
+        rows = Self.apply(to: items, pinned: pinned, picked: picked, readers: counting ? readers : nil, searchMark: searchMark)
         pinnedRows = Self.pinnedRows(in: items, pinned: pinned)
     }
 
@@ -209,9 +217,10 @@ struct ChatRowMarks {
         to items: [ChatScreenItem],
         pinned: Set<TackyMessageKey>,
         picked: Set<TackyMessageKey>?,
-        readers: [ChatRoomReader]? = nil
+        readers: [ChatRoomReader]? = nil,
+        searchMark: ChatSearchMark? = nil
     ) -> [ChatScreenItem] {
-        guard !pinned.isEmpty || picked != nil || readers != nil else { return items }
+        guard !pinned.isEmpty || picked != nil || readers != nil || searchMark != nil else { return items }
         return items.map { item in
             guard case .message(let container) = item else { return item }
             let message = container.message
@@ -219,6 +228,7 @@ struct ChatRowMarks {
             var config = container.config
             config.isPinned = key.map(pinned.contains) ?? false
             config.readBy = readers.map { Self.readBy(message, readers: $0) } ?? .none
+            config.searchMatches = searchMark?.timestamp == message.timestamp ? searchMark?.ranges ?? [] : []
             if let picked {
                 if !ChatSelectionModel.isSelectable(message) {
                     config.selection = .unavailable

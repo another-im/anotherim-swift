@@ -69,6 +69,8 @@ enum SharedStyle {
             static let systemText = Color(.Material.Chat.systemText)
             /// The reply quote on our own bubble: its bar, name and wash, deep blue on the light bubble, white on the dark.
             static let outboundQuote = Color(.Material.Chat.outboundQuote)
+            /// Behind the words a search matched, the text over it black.
+            static let searchMatch = Color(.Material.Chat.searchMatch)
         }
 
         enum ChatBackground {

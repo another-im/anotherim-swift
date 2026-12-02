@@ -29,6 +29,8 @@ final class ChatSearchModel: ObservableObject {
     @Published private(set) var remoteAvailable = false
     /// Moved by every open, so a field already up takes the keys again.
     @Published private(set) var focusRequest = 0
+    /// The hit the history shows and where its words matched, for its bubble to mark.
+    @Published private(set) var marked: ChatSearchMark?
 
     static let pageSize = 30
     static let typingPause = Duration.milliseconds(250)
@@ -121,6 +123,7 @@ final class ChatSearchModel: ObservableObject {
         pending = true
         hits = []
         index = -1
+        marked = nil
         hasSearched = true
         isComplete = false
         hasFailed = false
@@ -199,7 +202,10 @@ final class ChatSearchModel: ObservableObject {
     private func land(_ newIndex: Int) {
         guard hits.indices.contains(newIndex) else { return }
         index = newIndex
-        show(hits[newIndex].timestamp)
+        let hit = hits[newIndex]
+        let ranges = (hit.content?.matches ?? []).map { $0.offset..<($0.offset + $0.length) }
+        marked = ranges.isEmpty ? nil : ChatSearchMark(timestamp: hit.timestamp, ranges: ranges)
+        show(hit.timestamp)
     }
 
     private func cancel() {
@@ -223,10 +229,17 @@ final class ChatSearchModel: ObservableObject {
     private func reset() {
         hits = []
         index = -1
+        marked = nil
         hasSearched = false
         isComplete = false
         hasFailed = false
     }
+}
+
+/// One message's matched words, in code points of what its bubble shows.
+struct ChatSearchMark: Equatable, Sendable {
+    let timestamp: Int64
+    let ranges: [Range<Int>]
 }
 
 extension ChatSearchModel {
@@ -245,7 +258,8 @@ extension ChatSearchModel {
     }
 }
 
-/// The field on the bar while the chat is searched, its Cancel beside it.
+/// The field on the bar while the chat is searched, its Cancel beside it;
+/// Return steps to the older hit, Shift+Return to the newer.
 struct ChatSearchField: View {
     @ObservedObject var search: ChatSearchModel
     @FocusState private var isFocused: Bool
@@ -262,6 +276,11 @@ struct ChatSearchField: View {
                     .submitLabel(.search)
                     .focused($isFocused)
                     .onSubmit(search.submit)
+                    .onKeyPress(.return, phases: .down) { press in
+                        guard press.modifiers.contains(.shift) else { return .ignored }
+                        search.newer()
+                        return .handled
+                    }
                     .accessibilityIdentifier("chat.search.field")
                 if !search.query.isEmpty {
                     Button {

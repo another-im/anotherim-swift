@@ -172,6 +172,9 @@ struct ChatScreen: View {
         .onChange(of: isChatPaneRoot ? chatPane?.latestRequests : nil) { _, request in
             if request != nil { jumpToLatest() }
         }
+        // ⌘F: from inside the chat, or with no list beside it, this chat's search
+        .focusedValue(\.chatSearchOpener, ChatSearchOpener(open: viewModel.search.open))
+        .focusedSceneValue(\.chatSearchOpener, isWideWindow ? nil : ChatSearchOpener(open: viewModel.search.open))
         .onChange(of: viewModel.lastError) { _, error in
             guard let error else { return }
             router.showStatusToast(.warning(title: error))

@@ -704,18 +704,21 @@ struct ChatBubbleRow {
         let words = message.isOutgoing ? SharedStyle.Colors.Chat.outboundAttr : SharedStyle.Colors.Chat.inboundAttr
         let ink = StyledInk(marker: words.opacity(0.55), mention: mentionTint, underlinesLinks: message.isOutgoing)
         let mentions = message.mentions + wrappedValue.config.nickMentions
+        // a search hit's words are marked on its plain text, as the styled pieces carry no ranges
+        let matches = wrappedValue.config.searchMatches
+        let plain = BodyLinks.plain(message.body, mentions: mentions, ink: ink)
         projectedValue = Derived(
             isSticker: !message.retracted && message.attachments.contains(where: \.isSticker),
             reactionKinds: message.retracted ? [] : ChatReactionKind.kinds(message.reactions),
-            bodyText: BodyLinks.plain(message.body, mentions: mentions, ink: ink),
-            styledBody: MessageStyling.blocks(of: message).map { blocks in
+            bodyText: matches.isEmpty ? plain : BodyLinks.marked(plain, body: message.body, ranges: matches),
+            styledBody: matches.isEmpty ? MessageStyling.blocks(of: message).map { blocks in
                 MessageStyling.pieces(
                     blocks,
                     mentions: MessageStyling.mentionWords(message.body, mentions: mentions),
                     ink: ink,
                     lead: message.raw["me"].boolValue ? "/me " : ""
                 )
-            },
+            } : nil,
             forwardWhen: message.isForward && message.forwardDate > 0
                 ? Date(timeIntervalSince1970: TimeInterval(message.forwardDate)).formatted(date: .abbreviated, time: .shortened)
                 : nil

@@ -85,6 +85,8 @@ final class ChatsListViewModel: ObservableObject {
     @Published private(set) var workspaceUnreadCounts: [String: Int] = [:]
     /// Messages the search found (`message search`, local), newest first.
     @Published private(set) var messageHits: [ChatListMessageHit] = []
+    /// Strangers whose messages were dropped, a notice each over the chats (BlockedStrangers.swift).
+    @Published private(set) var blockedStrangers = BlockedStrangers()
 
     /// How long a burst of rows gathers before it lands: one frame (web's
     /// batch.ts `BATCH_MS`).
@@ -180,6 +182,16 @@ final class ChatsListViewModel: ObservableObject {
     /// changed nick comes back as the row (`chatlist Item`).
     func displayName(for item: ChatListItem) -> String {
         item.displayName
+    }
+
+    func dismissStranger(_ jid: BareJID, owner: BareJID) {
+        blockedStrangers.dismiss(jid, account: owner)
+    }
+
+    /// What a stranger's notice calls them: the name a chat of ours gives them, else their address.
+    func strangerName(_ jid: BareJID, owner: BareJID) -> String {
+        let name = entry(owner: owner, jid: jid.rawValue)?.name ?? ""
+        return name.isEmpty ? jid.rawValue : name
     }
 
     func isBlocked(_ item: ChatListItem) -> Bool {
@@ -576,6 +588,15 @@ extension ChatsListViewModel {
         case .settingChanged, .chatListItem, .chatListRemove, .chatListChanged, .messageCleared, .blockingChanged, .connectionState, .messageOwnRead:
             return true
 
+        case .messageBlocked(_, let reason):
+            return reason == "stranger"
+
+        case .rosterChanged(let action, let jid):
+            return action != "remove" && !jid.isEmpty
+
+        case .accountRemoved, .accountDisabled:
+            return true
+
         case .messageCatchupStarted(let jid), .messageCatchupDone(let jid, _):
             return jid.isEmpty
 
@@ -609,6 +630,18 @@ private extension ChatsListViewModel {
         switch event.kind {
         case .chatListItem(let entry):
             enqueue(.item(entry), for: owner)
+
+        case .messageBlocked(let from, let reason):
+            guard reason == "stranger", let jid = try? BareJID(from) else { return }
+            blockedStrangers.add(jid, account: owner)
+
+        case .rosterChanged(let action, let jid):
+            // added to the roster some other way: their notice is settled
+            guard action != "remove", let jid = try? BareJID(jid) else { return }
+            blockedStrangers.dismiss(jid, account: owner)
+
+        case .accountRemoved, .accountDisabled:
+            blockedStrangers.drop(owner)
 
         case .chatListRemove(let jid):
             enqueue(.remove(jid: jid), for: owner)

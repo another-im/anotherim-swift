@@ -558,8 +558,10 @@ private extension ContactInfoViewModel {
         syncRosterName()
     }
 
+    /// The list into the app's (`AppEnvironment.blocking`), the contact's standing read from it.
     func applyBlocking(_ list: [String]) {
-        isBlocked = list.compactMap { try? BareJID($0) }.contains(peerJID)
+        appEnv.blocking.apply(list, account: owner)
+        isBlocked = appEnv.blocking.isBlocked(peerJID, account: owner)
     }
 
     func syncRosterNameIfPristine() {

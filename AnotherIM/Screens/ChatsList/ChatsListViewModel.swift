@@ -110,7 +110,6 @@ final class ChatsListViewModel: ObservableObject {
     /// Every row the backend gave, per account, unsorted and unfiltered:
     /// a row the list does not draw (`isListed`) is kept all the same.
     private var allChats: [BareJID: [String: ChatListItem]] = [:]
-    private var blockedJIDs: [BareJID: Set<String>] = [:]
     private var enabledOwners: Set<BareJID> = []
     private var readyOwners: Set<BareJID> = []
     private var synchronizingOwners: Set<BareJID> = []
@@ -543,17 +542,16 @@ private extension ChatsListViewModel {
         return true
     }
 
-    /// The account's block list, kept; the caller recounts (a list read
-    /// next counts with it). Read once per load: the backend fetches the
-    /// server's list on every connect and says it in `blocking Changed`.
-    /// True when it changed.
+    /// The account's block list read into the app's (`AppEnvironment.blocking`); the caller recounts
+    /// (a list read next counts with it). Read once per load: the backend fetches the server's list on
+    /// every connect and says it in `blocking Changed`. True when it changed.
     func loadBlocking(for owner: BareJID, runtime: XMPPRuntime) async -> Bool {
         guard let list = try? await runtime.api.blockingList(owner.rawValue) else { return false }
         guard enabledOwners.contains(owner) else { return false }
-        let blocked = Set(list.map { $0.lowercased() })
-        guard blockedJIDs[owner] != blocked else { return false }
-        blockedJIDs[owner] = blocked
-        return true
+        let blocking = appEnv.blocking
+        let before = blocking.blocked(account: owner)
+        blocking.apply(list, account: owner)
+        return blocking.blocked(account: owner) != before
     }
 
     /// Reload one account's list once, however often it is asked for meanwhile.
@@ -658,7 +656,7 @@ private extension ChatsListViewModel {
             scheduleReload(for: owner, runtime: runtime)
 
         case .blockingChanged(let list):
-            blockedJIDs[owner] = Set(list.map { $0.lowercased() })
+            appEnv.blocking.apply(list, account: owner)
             updateUnreadCount()
             applyFilter()
 
@@ -779,7 +777,6 @@ private extension ChatsListViewModel {
 private extension ChatsListViewModel {
     func pruneOwners(keeping owners: Set<BareJID>) {
         allChats = allChats.filter { owners.contains($0.key) }
-        blockedJIDs = blockedJIDs.filter { owners.contains($0.key) }
         landedTicket = landedTicket.filter { owners.contains($0.key) }
         landedRead = landedRead.filter { owners.contains($0.key) }
         readyOwners.formIntersection(owners)
@@ -962,7 +959,7 @@ private extension ChatsListViewModel {
     }
 
     func isBlocked(_ jid: String, owner: BareJID) -> Bool {
-        jid.lowercased() != owner.rawValue && blockedJIDs[owner, default: []].contains(jid.lowercased())
+        appEnv.blocking.isBlocked(jid, account: owner)
     }
 }
 

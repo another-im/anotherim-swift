@@ -78,10 +78,8 @@ final class AppEnvironment: ObservableObject {
     /// The files queued over each chat's composer, for the session, each
     /// uploaded as it is added (ComposerTray.swift).
     private(set) lazy var composerTrays = ComposerTrays { [weak self] in try? self?.attachmentService() }
-    /// Each account's block list, lowercased, as `blocking Changed` last
-    /// said it (libtacky sends it on every connect) or a read noted it: a
-    /// chat opened takes its standing from here, not `blocking list` whole.
-    private(set) var blockedJIDs: [BareJID: Set<String>] = [:]
+    /// Each account's block list, the one every screen reads (`BlockingStore`).
+    let blocking: BlockingStore
     /// The chat list's row for an account's chat, as the list holds it
     /// (`MainScreen` hands it the list's): a chat opened from the contacts,
     /// a search or a link takes its row here, not from `chatlist get` whole.
@@ -148,6 +146,8 @@ final class AppEnvironment: ObservableObject {
         let callKit = CallKitController()
         self.callKit = callKit
         avatars = AvatarService(runtime: runtime, logger: logger)
+        blocking = BlockingStore(runtime: runtime)
+        blocking.start()
         privacySettings = AppPrivacySettings.load()
         interfaceSettings = AppInterfaceSettings.load()
         let attachmentSettings = AppAttachmentSettings.load()
@@ -1679,7 +1679,7 @@ extension AppEnvironment {
         case .storageLocked, .storageUnlocked, .storageDestroyed, .accountAdded, .accountRemoved, .accountEnabled, .accountDisabled:
             return true
 
-        case .chatListItem, .notifySettings, .certificateUntrusted, .backendDead, .blockingChanged:
+        case .chatListItem, .notifySettings, .certificateUntrusted, .backendDead:
             return true
 
         case .omemoNewDevice, .omemoFingerprintChanged, .omemoTrustChanged:
@@ -1714,7 +1714,6 @@ extension AppEnvironment {
                 pinGatePassed = false
             }
             avatars.removeAll()
-            blockedJIDs.removeAll()
             // Asked again by the pull after the next unlock.
             dropOMEMOPrompts()
             await refreshAppState()
@@ -1741,7 +1740,6 @@ extension AppEnvironment {
             await refreshAppState()
 
         case .accountAdded, .accountRemoved, .accountEnabled, .accountDisabled:
-            if let account = event.account { blockedJIDs[account] = nil }
             _ = try? await reloadAccounts()
             accountsRevision &+= 1
             let enabled = Set(accounts.filter(\.enabled).map(\.bareJID))
@@ -1775,9 +1773,6 @@ extension AppEnvironment {
 
         case .certificateUntrusted(let certificate):
             noteUntrustedCertificate(certificate)
-
-        case .blockingChanged(let list):
-            if let account = event.account { noteBlocked(account: account, list: list) }
 
         case .backendDead(let reason):
             rootState = .failed(reason.isEmpty ? "The backend stopped." : reason)
@@ -1816,11 +1811,6 @@ extension AppEnvironment {
         } catch {
             logger.log("[notify]", .error, "mute mirror save failed", ["error": error.localizedDescription])
         }
-    }
-
-    /// An account's block list as read or heard (`blockedJIDs`).
-    func noteBlocked(account: BareJID, list: [String]) {
-        blockedJIDs[account] = Set(list.map { $0.lowercased() })
     }
 
     /// Whether a chat is muted, as the app last saw it.

@@ -22,7 +22,7 @@ struct RoomMembersScreen: View {
     /// "@nick" into the chat's field; `nil` where the page was not opened from the chat.
     var onMention: ((String) -> Void)?
 
-    @StateObject private var blocking: BlockingStore
+    @ObservedObject private var blocking: BlockingStore
     @State private var query = ""
     @State private var pending: PendingOccupantAction?
     @State private var showsInvite = false
@@ -32,11 +32,11 @@ struct RoomMembersScreen: View {
         self.room = room
         _authors = ObservedObject(wrappedValue: room.authors)
         self.onMention = onMention
-        _blocking = StateObject(wrappedValue: BlockingStore(appEnv: env))
+        _blocking = ObservedObject(wrappedValue: env.blocking)
     }
 
     var body: some View {
-        let blocked = Set(blocking.blocked(account: room.owner).map { $0.rawValue.lowercased() })
+        let blocked = Set(blocking.blocked(account: room.owner))
         let sections = room.memberSections(query: query, blocked: blocked)
         let everyone = room.memberSections(blocked: blocked)
         let total = everyone.reduce(0) { $0 + ($1.section == .ignored ? 0 : $1.rows.count) }

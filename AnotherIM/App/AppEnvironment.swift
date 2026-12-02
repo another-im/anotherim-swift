@@ -97,6 +97,8 @@ final class AppEnvironment: ObservableObject {
     private var muteMirror = AppMuteMirror.load()
     /// K2, the key that needs the person (`AppPresenceKey`; a test's fake).
     let presence: PresenceKeys
+    /// The person behind an unlock, and the key their presence opens.
+    private var person: PersonCheck { PersonCheck(presence: presence, logger: logger) }
     /// Whether the person has passed the PIN (or Face ID) since the store
     /// was last locked. Kept apart from the store's own state (review
     /// 2026-09-29, H2): a VoIP wake opens the store with the device key
@@ -582,16 +584,6 @@ extension AppEnvironment {
         case notPresent(String)
     }
 
-    /// The person did not confirm (`askForThePerson`), with the words to show.
-    private struct PresenceDeclined: Error {
-        let text: String
-    }
-
-    /// The sheet's line for the one prompt of an unlock or of the PIN setup.
-    private static var presenceReason: String {
-        String(localized: "PinCode.biometrics.reason", defaultValue: "Unlock another.im")
-    }
-
     /// A fresh install, as the Android app sets one up: no PIN of the app's
     /// own, the phone's lock instead. The store is encrypted with this
     /// device's key as its only slot (K1, `AppDeviceKey`; `storage encrypt
@@ -616,7 +608,7 @@ extension AppEnvironment {
             var presenceKey: Data?
             if presence.isAvailable() {
                 let context = LAContext()
-                try await askForThePerson(context, policy: .deviceOwnerAuthentication)
+                try await person.ask(context)
                 // As at the unlock of an unsplit store (`presenceKey`): a key
                 // the device will not make leaves the store one tier, and the
                 // next unlock tries the split again.
@@ -637,7 +629,7 @@ extension AppEnvironment {
             pinGatePassed = true
             await onUnlocked()
             return nil
-        } catch let declined as PresenceDeclined {
+        } catch let declined as PersonCheck.Declined {
             return declined.text
         } catch {
             logger.log("[storage]", .error, "device lock setup failed", ["error": error.localizedDescription])
@@ -685,9 +677,9 @@ extension AppEnvironment {
             }
             let context = LAContext()
             if info.split || presence.isAvailable() {
-                try await askForThePerson(context, policy: .deviceOwnerAuthentication)
+                try await person.ask(context)
             }
-            let presenceKey = try presenceKey(context, split: info.split)
+            let presenceKey = try person.key(context, split: info.split)
             try await runtime.api.storageUnlock(pin: pin, deviceKey: deviceKey, mainDeviceKey: presenceKey, mainKey: presenceKey)
             if !info.split, let presenceKey {
                 await splitAfterUnlock(runtime, onSplitting: onSplitting) {
@@ -700,7 +692,7 @@ extension AppEnvironment {
             pinGatePassed = true
             await onUnlocked()
             return .opened
-        } catch let declined as PresenceDeclined {
+        } catch let declined as PersonCheck.Declined {
             return .notPresent(declined.text)
         } catch {
             logger.log("[storage]", .warn, "unlock failed", ["error": error.localizedDescription])
@@ -733,7 +725,7 @@ extension AppEnvironment {
             let runtime = try xmppRuntime()
             let info = try await runtime.api.storageLockInfo()
             if info.split || presence.isAvailable() {
-                try await askForThePerson(context, policy: .deviceOwnerAuthentication)
+                try await person.ask(context)
             }
             guard let deviceKey = try AppDeviceKey.load() else {
                 return String(
@@ -744,7 +736,7 @@ extension AppEnvironment {
             if let refusal = try await relockForThePerson(runtime) {
                 return refusal
             }
-            let presenceKey = try presenceKey(context, split: info.split)
+            let presenceKey = try person.key(context, split: info.split)
             try await runtime.api.storageUnlock(deviceKey: deviceKey, mainKey: presenceKey)
             if !info.split, let presenceKey {
                 await splitAfterUnlock(runtime, onSplitting: onSplitting) {
@@ -757,7 +749,7 @@ extension AppEnvironment {
             pinGatePassed = true
             await onUnlocked()
             return nil
-        } catch let declined as PresenceDeclined {
+        } catch let declined as PersonCheck.Declined {
             return declined.text
         } catch {
             logger.log("[storage]", .warn, "device unlock failed", ["error": error.localizedDescription])
@@ -798,78 +790,12 @@ extension AppEnvironment {
         }
     }
 
-    /// The one prompt of a person's unlock. Throws `PresenceDeclined` with
-    /// the words to show: none when the person cancelled.
     /// Before this device hands its history to another of the account's: whoever holds it unlocked
     /// could otherwise hand the history to a device of their own. Face ID, Touch ID or the passcode;
     /// a device with neither cannot be asked, and says no.
     func confirmPersonForHistory(_ deviceName: String) async -> Bool {
         let reason = String(localized: "History.ask.reason", defaultValue: "Let \(deviceName) fetch your encrypted history")
-        do {
-            try await presence.authenticate(LAContext(), .deviceOwnerAuthentication, reason)
-            return true
-        } catch {
-            return false
-        }
-    }
-
-    private func askForThePerson(_ context: LAContext, policy: LAPolicy) async throws {
-        do {
-            try await presence.authenticate(context, policy, Self.presenceReason)
-        } catch {
-            if let refusal = error as? LAError {
-                switch refusal.code {
-                case .userCancel, .systemCancel, .appCancel, .userFallback:
-                    throw PresenceDeclined(text: "")
-
-                case .passcodeNotSet:
-                    throw PresenceDeclined(text: String(
-                        localized: "DeviceLock.presence.noPasscode",
-                        defaultValue: "Turn on the iPhone passcode in Settings"
-                    ))
-
-                default:
-                    break
-                }
-            }
-            logger.log("[storage]", .warn, "the person was not confirmed", ["error": error.localizedDescription])
-            throw PresenceDeclined(text: String(
-                localized: "PinCode.presence.failed",
-                defaultValue: "Couldn’t confirm it’s you"
-            ))
-        }
-    }
-
-    /// K2 from a context the person evaluated. A split store needs it: a
-    /// key that is gone (or that the enclave will not open) is said so, and
-    /// is not a PIN miss. An unsplit store gets one made, for the split that
-    /// follows the unlock -- unless the phone cannot ask for the person (no
-    /// passcode) or the enclave would not make one: nil then, logged, and the
-    /// store stays one tier as before.
-    private func presenceKey(_ context: LAContext, split: Bool) throws -> Data? {
-        if split {
-            let key: Data?
-            do {
-                key = try presence.load(context)
-            } catch {
-                logger.log("[storage]", .error, "the presence key did not open", ["error": error.localizedDescription])
-                key = nil
-            }
-            guard let key else {
-                throw PresenceDeclined(text: String(
-                    localized: "DeviceLock.presence.missing",
-                    defaultValue: "Couldn’t open your messages. “Can’t unlock?” starts over"
-                ))
-            }
-            return key
-        }
-        guard presence.isAvailable() else { return nil }
-        do {
-            return try presence.loadOrCreate(context)
-        } catch {
-            logger.log("[storage]", .error, "no presence key: the store stays one tier", ["error": error.localizedDescription])
-            return nil
-        }
+        return await person.confirm(reason)
     }
 
     /// The one-time move of an unsplit store to two tiers, on the person's
@@ -1050,7 +976,7 @@ extension AppEnvironment {
             var presenceKey: Data?
             if presence.isAvailable() {
                 let context = LAContext()
-                try await askForThePerson(context, policy: .deviceOwnerAuthentication)
+                try await person.ask(context)
                 do {
                     presenceKey = try presence.loadOrCreate(context)
                 } catch {
@@ -1084,7 +1010,7 @@ extension AppEnvironment {
             pinGatePassed = true
             await onUnlocked()
             return nil
-        } catch let declined as PresenceDeclined {
+        } catch let declined as PersonCheck.Declined {
             return declined.text
         } catch {
             logger.log("[storage]", .error, "restore failed", ["error": error.localizedDescription])

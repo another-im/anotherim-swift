@@ -106,6 +106,8 @@ final class ChatViewModel: ObservableObject {
     private(set) lazy var attachmentStates = AttachmentStateHub(account: owner) { [weak appEnv] in
         try? appEnv?.attachmentService()
     }
+    /// The chat's sounds, one at a time, each handing over to the next (AttachmentVoiceNoteView.swift).
+    private(set) lazy var audio = makeAudio()
 
     let owner: BareJID
     let peer: BareJID
@@ -602,8 +604,27 @@ final class ChatViewModel: ObservableObject {
 
     /// The chat closed: the subscriptions end, the pages in flight are
     /// cancelled, and what `cover` does.
+    private func makeAudio() -> ChatAudioPlayer {
+        let audio = ChatAudioPlayer()
+        let owner = owner
+        let chat = peer
+        audio.upcoming = { [weak self] url in
+            self.flatMap { ChatAudioPlayer.next(after: url, in: $0.messages) }
+        }
+        audio.stateOf = { [weak appEnv] attachment in
+            guard let service = try? appEnv?.attachmentService() else { return .notLoaded }
+            return await service.state(of: attachment, account: owner)
+        }
+        audio.states = { [weak self] url in self?.attachmentStates.states(of: url) }
+        audio.fetch = { [weak appEnv] attachment in
+            await (try? appEnv?.attachmentService())?.fetch(attachment, account: owner, chat: chat, automatic: false)
+        }
+        return audio
+    }
+
     private func close() {
         shownScreens = 0
+        audio.stop()
         hide()
         if holdsRoom {
             holdsRoom = false

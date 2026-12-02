@@ -289,7 +289,7 @@ final class VoiceRecorder: ObservableObject {
 final class AVAudioRecorderCapture: VoiceCapture {
     /// Whether a note is being recorded: a voice note played meanwhile
     /// would switch the session to playback and cut it
-    /// (`AttachmentVoicePlayer`).
+    /// (`ChatAudioPlayer`).
     private(set) static var isRecording = false
 
     var onInterrupted: @MainActor () -> Void = {}

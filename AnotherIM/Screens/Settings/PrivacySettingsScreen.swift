@@ -124,7 +124,7 @@ private extension PrivacySettingsScreen {
             settingsToggleRow(
                 icon: "checkmark.bubble",
                 title: String(localized: .privacyMessagingDelivery),
-                isOn: deliveryReceiptsBinding
+                isOn: switchBinding(.sendChatMarkers)
             )
 
             // Private rooms get our read markers; public ones only when asked (libtacky 1.2.22).
@@ -133,12 +133,12 @@ private extension PrivacySettingsScreen {
                 title: String(localized: "Privacy.roomMarkersPublic", defaultValue: "Read receipts in public rooms"),
                 isOn: switchBinding(.roomMarkersPublic)
             )
-            .disabled(!env.privacySettings.deliveryReceipts)
+            .disabled(!env.privacySettings.isOn(.sendChatMarkers))
 
             settingsToggleRow(
                 icon: "ellipsis.bubble",
                 title: String(localized: .privacyMessagingTyping),
-                isOn: typingStatusBinding
+                isOn: switchBinding(.sendChatStates)
             )
 
             settingsToggleRow(
@@ -293,28 +293,6 @@ private extension PrivacySettingsScreen {
                 Text(.settingsAccountBlockingHeader)
             }
         }
-    }
-
-    var deliveryReceiptsBinding: Binding<Bool> {
-        Binding(
-            get: { env.privacySettings.deliveryReceipts },
-            set: { enabled in
-                Task {
-                    await env.setDeliveryReceiptsEnabled(enabled)
-                }
-            }
-        )
-    }
-
-    var typingStatusBinding: Binding<Bool> {
-        Binding(
-            get: { env.privacySettings.typingStatus },
-            set: { enabled in
-                Task {
-                    await env.setTypingStatusEnabled(enabled)
-                }
-            }
-        )
     }
 
     func switchBinding(_ setting: PrivacySwitch) -> Binding<Bool> {

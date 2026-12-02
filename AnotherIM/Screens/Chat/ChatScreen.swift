@@ -47,6 +47,8 @@ struct ChatScreen: View {
     @State private var rejoinPrompt: RoomJoinError?
     /// Report…'s sheet, from the menu, a message or the gate (ReportSheet.swift).
     @State private var reportRequest: ReportRequest?
+    /// Decline's question: decline alone, or decline and report them.
+    @State private var confirmingDecline = false
     /// Settings › Interface's "Format text" (`MessageStyling`), read here so
     /// the list measures every row again when it is turned over.
     @AppStorage(MessageStyling.defaultsKey) private var stylingOn = true
@@ -165,6 +167,20 @@ struct ChatScreen: View {
         }
         .onChange(of: isChatPaneRoot ? chatPane?.latestRequests : nil) { _, request in
             if request != nil { jumpToLatest() }
+        }
+        .confirmationDialog(
+            String(localized: "Chat.request.declineTitle", defaultValue: "Decline the contact request?"),
+            isPresented: $confirmingDecline, titleVisibility: .visible
+        ) {
+            Button(String(localized: "Chat.request.decline", defaultValue: "Decline"), role: .destructive) {
+                Task { await viewModel.contactRequest.decline() }
+            }
+            if ReportTarget.isReportable(viewModel.peer, account: viewModel.owner) {
+                Button(String(localized: "Chat.request.declineReport", defaultValue: "Decline and Report…"), role: .destructive) {
+                    Task { await viewModel.contactRequest.decline() }
+                    reportChat()
+                }
+            }
         }
         .onChange(of: viewModel.lastError) { _, error in
             guard let error else { return }
@@ -859,7 +875,7 @@ private extension ChatScreen {
     }
 
     var showsTopSurface: Bool {
-        showsSecurityStatus || roomBanner != nil || viewModel.pins.current != nil
+        showsSecurityStatus || roomBanner != nil || viewModel.pins.current != nil || viewModel.contactRequest.asking != nil
     }
 
     /// Everything above the history in one measured stack: its height is the
@@ -869,6 +885,9 @@ private extension ChatScreen {
     var topSurface: some View {
         if showsTopSurface {
             VStack(spacing: 0) {
+                ChatRequestBar(request: viewModel.contactRequest, chatName: viewModel.title) {
+                    confirmingDecline = true
+                }
                 if showsSecurityStatus, let state = viewModel.securityState {
                     ChatScreenSecurityStatusView(
                         state: state,

@@ -489,7 +489,7 @@ struct RoomState: Equatable, Sendable {
     }
 
     private func bare(_ jid: String) -> String {
-        String(jid.split(separator: "/", maxSplits: 1).first ?? Substring(jid)).lowercased()
+        JIDText.bare(jid).lowercased()
     }
 }
 

@@ -24,20 +24,20 @@ final class ScheduleTests: XCTestCase {
 
     func testPresetsAreAnHourEightHoursAndTomorrowAtNine() throws {
         let presets = ScheduleRules.presets(now: now, calendar: utc)
-        let nowUS = ScheduleRules.microseconds(now)
+        let nowUS = microseconds(from: now)
         XCTAssertEqual(presets.inOneHour, nowUS + 3_600_000_000)
         XCTAssertEqual(presets.inEightHours, nowUS + 8 * 3_600_000_000)
-        let morning = ScheduleRules.date(presets.tomorrowMorning)
+        let morning = dateFromMicroseconds(presets.tomorrowMorning)
         XCTAssertEqual(utc.dateComponents([.day, .hour, .minute], from: morning), DateComponents(day: 11, hour: 9, minute: 0))
 
         // Late in the evening "tomorrow" is still the next calendar day.
         let lateNight = try XCTUnwrap(utc.date(bySettingHour: 23, minute: 50, second: 0, of: now))
-        let late = ScheduleRules.date(ScheduleRules.presets(now: lateNight, calendar: utc).tomorrowMorning)
+        let late = dateFromMicroseconds(ScheduleRules.presets(now: lateNight, calendar: utc).tomorrowMorning)
         XCTAssertEqual(utc.dateComponents([.day, .hour], from: late), DateComponents(day: 11, hour: 9))
     }
 
     func testAPickedTimeMustBeAheadAndWithinTheHorizon() {
-        let nowUS = ScheduleRules.microseconds(now)
+        let nowUS = microseconds(from: now)
         XCTAssertEqual(ScheduleRules.problem(at: nowUS, now: now, maxAt: 0), "Pick a time in the future")
         XCTAssertEqual(ScheduleRules.problem(at: nowUS - 1, now: now, maxAt: 0), "Pick a time in the future")
         XCTAssertNil(ScheduleRules.problem(at: nowUS + 60_000_000, now: now, maxAt: 0))
@@ -79,7 +79,7 @@ final class ScheduleTests: XCTestCase {
     }
 
     func testWhenItGoesIsTodayTomorrowOrTheDay() {
-        let nowUS = ScheduleRules.microseconds(now)
+        let nowUS = microseconds(from: now)
         XCTAssertTrue(ScheduleRules.laterLabel(nowUS + 3_600_000_000, now: now, calendar: utc).hasPrefix("Today at "))
         XCTAssertTrue(ScheduleRules.laterLabel(nowUS + 24 * 3_600_000_000, now: now, calendar: utc).hasPrefix("Tomorrow at "))
         let later = ScheduleRules.laterLabel(nowUS + 5 * 24 * 3_600_000_000, now: now, calendar: utc)
@@ -90,7 +90,7 @@ final class ScheduleTests: XCTestCase {
     }
 
     func testTheListIsCutIntoDays() {
-        let nowUS = ScheduleRules.microseconds(now)
+        let nowUS = microseconds(from: now)
         let rows = [0, 1, 24, 25, 72].map { hours in
             Self.row(timestamp: Int64(hours), at: nowUS + Int64(hours) * 3_600_000_000)
         }
@@ -98,13 +98,13 @@ final class ScheduleTests: XCTestCase {
     }
 
     func testTheHorizonIsASpanFromWhenItWasAsked() {
-        let nowUS = ScheduleRules.microseconds(now)
+        let nowUS = microseconds(from: now)
         let week: Int64 = 7 * 86_400 * 1_000_000
         let horizon = ScheduleRules.horizon(maxAt: nowUS + week, askedAt: now)
         XCTAssertEqual(horizon, week)
         // Three days into the connection the whole week is still offered.
         let later = now.addingTimeInterval(3 * 86_400)
-        XCTAssertEqual(ScheduleRules.maxAt(horizon: horizon, now: later), ScheduleRules.microseconds(later) + week)
+        XCTAssertEqual(ScheduleRules.maxAt(horizon: horizon, now: later), microseconds(from: later) + week)
         XCTAssertNil(ScheduleRules.problem(at: nowUS + week + 86_400_000_000, now: later, maxAt: ScheduleRules.maxAt(horizon: horizon, now: later)))
         // No limit known stays none; one already past still limits.
         XCTAssertEqual(ScheduleRules.horizon(maxAt: 0, askedAt: now), 0)

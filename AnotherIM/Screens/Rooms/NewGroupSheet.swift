@@ -132,7 +132,7 @@ struct ContactPickerList: View {
 
     private func name(of jid: String, in list: [RosterItem]) -> String {
         if let item = list.first(where: { $0.jid == jid }), !item.name.isEmpty { return item.name }
-        return jid.split(separator: "@").first.map(String.init) ?? jid
+        return JIDText.localpart(jid)
     }
 }
 

@@ -740,7 +740,7 @@ struct TackyMembership: Equatable, Sendable {
         if kind == "renamed", !nick.isEmpty { return nick }
         if !name.isEmpty { return name }
         if !nick.isEmpty { return nick }
-        let local = jid.split(separator: "@", maxSplits: 1).first.map(String.init) ?? ""
+        let local = JIDText.localpart(jid)
         return local.isEmpty ? jid : local
     }
 }

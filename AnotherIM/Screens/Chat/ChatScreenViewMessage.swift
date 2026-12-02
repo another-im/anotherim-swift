@@ -288,8 +288,8 @@ private extension ChatScreenViewMessage {
             author = message.forwardAuthor
         } else {
             let from = message.forwardFrom
-            let bare = String(from.split(separator: "/", maxSplits: 1).first ?? Substring(from)).lowercased()
-            author = bare == owner.rawValue ? String(localized: .chatMessageYou) : (bare.split(separator: "@").first.map(String.init) ?? from)
+            let bare = JIDText.bare(from).lowercased()
+            author = bare == owner.rawValue ? String(localized: .chatMessageYou) : JIDText.localpart(bare)
         }
         if let when {
             return String(localized: "Chat.message.forwardedFromWithDate", defaultValue: "Forwarded from \(author), \(when)")

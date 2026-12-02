@@ -165,7 +165,7 @@ enum ChatMessagePreview {
         }
         guard groupchat else { return "" }
         return message.nick.isEmpty
-            ? String(message.fromJID.split(separator: "/", maxSplits: 1).dropFirst().first ?? "")
+            ? (JIDText.resource(message.fromJID) ?? "")
             : message.nick
     }
 

@@ -61,7 +61,7 @@ enum Muc2Rules {
         let lead = "\(roomName) · "
         if !roomName.isEmpty, rowName.hasPrefix(lead) { return String(rowName.dropFirst(lead.count)) }
         if !rowName.isEmpty { return rowName }
-        let local = RoomAddress.room(jid).split(separator: "@").first.map(String.init) ?? jid
+        let local = JIDText.localpart(RoomAddress.room(jid))
         return local.split(separator: ".").last.map(String.init) ?? local
     }
 

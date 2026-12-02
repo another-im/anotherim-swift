@@ -35,9 +35,7 @@ enum RoomAddress {
 
     /// The nick of an occupant JID (everything after the first `/`); `nil` for a bare JID.
     static func nick(ofOccupant jid: String) -> String? {
-        guard let slash = jid.firstIndex(of: "/") else { return nil }
-        let nick = String(jid[jid.index(after: slash)...])
-        return nick.isEmpty ? nil : nick
+        JIDText.resource(jid)
     }
 
     /// A user's input naming a room: `room@service`, `xmpp:room@service?join`,

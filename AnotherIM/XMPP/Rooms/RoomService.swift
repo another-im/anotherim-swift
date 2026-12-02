@@ -81,7 +81,7 @@ struct RoomService: Sendable {
             try await api.mucSetRole(account, jid: room, nick: nick, role: role, reason: reason)
 
         case (.affiliation, let affiliation)?:
-            let target = jid.split(separator: "/", maxSplits: 1).first.map { String($0).lowercased() } ?? ""
+            let target = JIDText.bare(jid).lowercased()
             guard !target.isEmpty else { throw RoomServiceError.unknownJID }
             try await api.mucSetAffiliation(account, jid: room, target: target, affiliation: affiliation, nick: nick.isEmpty ? nil : nick, reason: reason)
         }

@@ -58,7 +58,7 @@ struct ScheduleMessageSheet: View {
                             ? String(localized: "Chat.schedule.save", defaultValue: "Save")
                             : String(localized: "Chat.schedule.confirm", defaultValue: "Schedule")
                     ) {
-                        done(ScheduleRules.microseconds(picked))
+                        done(microseconds(from: picked))
                     }
                     if let problem {
                         Text(problem)
@@ -94,7 +94,7 @@ struct ScheduleMessageSheet: View {
             // The picker starts on the time being changed, else an hour from
             // now; a time already past (a failed one) starts at now, the
             // picker's lower bound.
-            picked = startAt > 0 ? max(ScheduleRules.date(startAt), opened) : opened.addingTimeInterval(3600)
+            picked = startAt > 0 ? max(dateFromMicroseconds(startAt), opened) : opened.addingTimeInterval(3600)
         }
     }
 
@@ -103,7 +103,7 @@ struct ScheduleMessageSheet: View {
     }
 
     private var pickerRange: ClosedRange<Date> {
-        let upper = maxAt > 0 ? ScheduleRules.date(maxAt) : Date.distantFuture
+        let upper = maxAt > 0 ? dateFromMicroseconds(maxAt) : Date.distantFuture
         return opened ... max(opened, upper)
     }
 

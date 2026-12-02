@@ -98,7 +98,7 @@ final class Muc2Store: ObservableObject {
         let key = RoomAddress.room(room)
         if let known = accounts[owner]?.rooms[key], known.isRoom == true || known.tokenInvite == true { return true }
         if accounts[owner]?.services == nil { await loadServices(owner) }
-        let domain = key.split(separator: "@").last.map(String.init) ?? ""
+        let domain = JIDText.domain(key)
         return !domain.isEmpty && (accounts[owner]?.services ?? []).contains { $0.jid.lowercased() == domain }
     }
 
@@ -372,7 +372,7 @@ final class Muc2Store: ObservableObject {
 
     /// What the room's service allows of an invite (mux-policy-0), nil while not known.
     func policy(_ owner: BareJID, room: String) -> TackyTypes.MuxPolicy? {
-        let domain = RoomAddress.room(room).split(separator: "@").last.map(String.init)?.lowercased() ?? ""
+        let domain = JIDText.domain(RoomAddress.room(room)).lowercased()
         return services(owner)?.first { $0.jid.lowercased() == domain }?.policy
     }
 
@@ -408,7 +408,7 @@ extension Muc2Store {
         let lobby = members.first { $0.bareJID.lowercased() == key }
         let name = (lobby?.name).flatMap { $0.isEmpty ? nil : $0 } ?? members.first { $0.name.contains(" · ") }?.name ?? ""
         let head = name.components(separatedBy: " · ").first ?? name
-        return head.isEmpty ? String(key.split(separator: "@").first ?? Substring(key)) : head
+        return head.isEmpty ? JIDText.localpart(key) : head
     }
 
     /// What the list's grouping asks (`Muc2Rules.group`), for one account.

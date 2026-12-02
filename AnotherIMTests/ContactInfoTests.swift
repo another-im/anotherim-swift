@@ -293,7 +293,7 @@ final class ContactInfoTests: XCTestCase {
         try await runtime.start()
         let owner = try BareJID("me@example.org")
         let lena = try BareJID("lena@example.org")
-        await ContactsListViewModel.accept(runtime.api, owner: owner, jid: lena)
+        await ContactActions.approve(runtime, owner: owner, jid: lena)
         XCTAssertEqual(transport.sent.map { "\($0.module) \($0.method)" }, ["roster approve"])
         XCTAssertTrue(transport.calls("roster", "item").isEmpty)
         XCTAssertTrue(transport.calls("roster", "add").isEmpty)

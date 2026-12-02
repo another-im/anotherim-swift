@@ -30,11 +30,8 @@ struct ContactInfoHeader<Avatar: View>: View {
                     .multilineTextAlignment(.center)
                     .lineLimit(3)
 
-                if let dot = Self.toneColor(line.tone), !isBlocked {
-                    Circle()
-                        .fill(dot)
-                        .frame(width: 9, height: 9)
-                        .accessibilityHidden(true)
+                if Self.showsDot(line.tone), !isBlocked {
+                    SharedPresenceDot(show: line.tone, size: 9)
                 }
 
                 if isEditable {
@@ -63,13 +60,9 @@ struct ContactInfoHeader<Avatar: View>: View {
         .frame(maxWidth: .infinity)
     }
 
-    /// The dot's colour for `PersonLine.tone` (the contact list's colours);
-    /// none while offline.
-    static func toneColor(_ tone: String) -> Color? {
-        switch tone {
-        case "available", "recent", "chat", "away", "xa", "dnd": SharedStyle.Colors.Status.presence(tone)
-        default: nil
-        }
+    /// A dot for `PersonLine.tone`; none while offline.
+    static func showsDot(_ tone: String) -> Bool {
+        ["available", "recent", "chat", "away", "xa", "dnd"].contains(tone)
     }
 }
 

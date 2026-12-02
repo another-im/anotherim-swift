@@ -155,13 +155,7 @@ private extension ContactsListRow {
     @ViewBuilder
     func iconMark() -> some View {
         if receivesPresence, !isBlocked {
-            Circle()
-                .fill(presenceColor)
-                .frame(width: 10, height: 10)
-                .overlay {
-                    Circle()
-                        .stroke(SharedStyle.Colors.Background.light, lineWidth: 2)
-                }
+            SharedPresenceDot(color: presenceColor, ring: SharedStyle.Colors.Background.light)
         }
     }
 

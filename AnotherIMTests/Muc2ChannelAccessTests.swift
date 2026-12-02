@@ -15,7 +15,7 @@ final class Muc2ChannelAccessTests: XCTestCase {
             TackyTypes.MuxOverwrite(allow: $0.allow ?? [], deny: $0.deny ?? [], hat: $0.hat, jid: "", until: 0)
         }
         XCTAssertEqual(Muc2AccessPreset.of(wire)?.preset, .announcements, "until 0 is never, as the wire sends it")
-        let odd = [TackyTypes.MuxOverwrite(deny: ["send"], hat: Muc2AccessPreset.everyone)]
+        let odd = [TackyTypes.MuxOverwrite(deny: ["send"], hat: Muc2Hat.everyone)]
         XCTAssertNil(Muc2AccessPreset.of(odd))
     }
 
@@ -23,7 +23,7 @@ final class Muc2ChannelAccessTests: XCTestCase {
         let have = Muc2AccessPreset.hats.entries(hat: editors)
             + [TackyTypes.MuxOverwrite(deny: ["send"], jid: "eve@example.org"), TackyTypes.MuxOverwrite(deny: ["send"], hat: "x", until: 5)]
         let change = Muc2AccessPreset.change(from: have, to: .announcements)
-        XCTAssertEqual(change.compactMap(\.hat), [Muc2AccessPreset.everyone, Muc2AccessPreset.moderator, editors])
+        XCTAssertEqual(change.compactMap(\.hat), [Muc2Hat.everyone, Muc2Hat.moderator, editors])
         XCTAssertEqual(change.last?.allow, [])
         XCTAssertEqual(change.last?.deny, [])
     }

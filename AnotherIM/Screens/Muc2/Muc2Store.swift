@@ -200,6 +200,16 @@ final class Muc2Store: ObservableObject {
         return held.allow.contains(permission) || held.allow.contains("administrator")
     }
 
+    /// What we may do in the room, from what is known now.
+    func abilities(_ owner: BareJID, _ room: String) -> Muc2Abilities {
+        let key = RoomAddress.room(room)
+        return Muc2Abilities(
+            allow: Set(permissions(owner, key)?.allow ?? []),
+            isOwner: isOwner(owner, key),
+            keepsDefaults: (self.room(owner, key)?.features ?? []).contains(Muc2Abilities.defaultsFeature)
+        )
+    }
+
     /// Whether we own the room: its word for our affiliation, else whether we hold everything.
     func isOwner(_ owner: BareJID, _ room: String) -> Bool {
         let key = RoomAddress.room(room)

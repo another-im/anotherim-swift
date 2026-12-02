@@ -9,12 +9,6 @@ enum Muc2AccessPreset: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    /// The built-in hats' namespace.
-    static let hatPrefix = "https://ns.another.im/mux/hat/"
-    static let everyone = hatPrefix + "everyone"
-    static let moderator = hatPrefix + "moderator"
-    static let admin = hatPrefix + "admin"
-
     var title: String {
         switch self {
         case .open: String(localized: "Muc2.access.open", defaultValue: "Open: every member reads and writes")
@@ -32,14 +26,14 @@ enum Muc2AccessPreset: String, CaseIterable, Identifiable {
 
         case .announcements:
             // everyone reads; the moderators (admins and owners wear the hat too) write
-            [.init(deny: ["send"], hat: Self.everyone), .init(allow: ["send"], hat: Self.moderator)]
+            [.init(deny: ["send"], hat: Muc2Hat.everyone), .init(allow: ["send"], hat: Muc2Hat.moderator)]
 
         case .hats:
-            hat.isEmpty ? [] : [.init(deny: ["view"], hat: Self.everyone), .init(allow: ["view", "send"], hat: hat)]
+            hat.isEmpty ? [] : [.init(deny: ["view"], hat: Muc2Hat.everyone), .init(allow: ["view", "send"], hat: hat)]
 
         case .private:
             // seen by the admins alone (owners hold everything anyway)
-            [.init(deny: ["view"], hat: Self.everyone), .init(allow: ["view", "send"], hat: Self.admin)]
+            [.init(deny: ["view"], hat: Muc2Hat.everyone), .init(allow: ["view", "send"], hat: Muc2Hat.admin)]
         }
     }
 
@@ -48,7 +42,7 @@ enum Muc2AccessPreset: String, CaseIterable, Identifiable {
         for preset in [Muc2AccessPreset.open, .announcements, .private] where same(list, preset.entries()) {
             return (preset, "")
         }
-        if let hat = list.first(where: { ($0.hat ?? "") != everyone && sorted($0.allow) == ["send", "view"] })?.hat,
+        if let hat = list.first(where: { ($0.hat ?? "") != Muc2Hat.everyone && sorted($0.allow) == ["send", "view"] })?.hat,
            same(list, Muc2AccessPreset.hats.entries(hat: hat)) {
             return (.hats, hat)
         }
@@ -171,7 +165,7 @@ struct Muc2ChannelAccessSheet: View {
             self.error = XMPPError.from(error).message
         }
         // the room's own hats, not the built-in ones
-        hats = ((try? await api.muc2Hats(owner.rawValue, room: room)) ?? []).filter { !$0.uri.hasPrefix(Muc2AccessPreset.hatPrefix) }
+        hats = ((try? await api.muc2Hats(owner.rawValue, room: room)) ?? []).filter { !Muc2Hat.isBuiltIn($0.uri) }
     }
 
     private func save() {

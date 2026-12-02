@@ -45,8 +45,10 @@ struct Muc2RoomScreen: View {
     private var isMember: Bool { store.isMember(owner, room) }
     private var name: String { store.roomName(owner, room) }
 
+    private var abilities: Muc2Abilities { store.abilities(owner, room) }
+
     private func can(_ permission: String) -> Bool {
-        store.can(owner, room, permission) == true
+        abilities.can(permission)
     }
 
     var body: some View {
@@ -270,10 +272,10 @@ private extension Muc2RoomScreen {
             if can("manage-hats") {
                 Button(String(localized: "Rooms.hats.menu", defaultValue: "Hats…"), systemImage: "crown") { showsHats = true }
             }
-            if can("manage-room") || (can("manage-channels") && (info?.features ?? []).contains(Muc2DefaultRules.feature)) {
+            if abilities.opensSettings {
                 Button(String(localized: "Muc2.settings.menu", defaultValue: "Room settings…"), systemImage: "gearshape") { showsSettings = true }
             }
-            if store.isOwner(owner, room) {
+            if abilities.isOwner {
                 Button(String(localized: "Muc2.room.destroy.menu", defaultValue: "Delete room…"), systemImage: "xmark.bin", role: .destructive) {
                     showsDestroy = true
                 }

@@ -2,7 +2,7 @@
 import XCTest
 
 final class Muc2DefaultRulesTests: XCTestCase {
-    private let everyone = Muc2DefaultRules.everyone
+    private let everyone = Muc2Hat.everyone
     private let editors = "urn:uuid:editors"
 
     func testARuleForTheSameHatAndCategoryIsReplacedInPlaceAndAnyOtherAddedAtTheEnd() {
@@ -19,8 +19,8 @@ final class Muc2DefaultRulesTests: XCTestCase {
 
     func testAHatIsNamedInWordsOrByTheRoomsOwnTitle() {
         let own = [TackyTypes.Hat(title: "Editors", uri: editors)]
-        XCTAssertEqual(Muc2DefaultRules.hat(everyone, own: own), "Everyone")
-        XCTAssertEqual(Muc2DefaultRules.hat(editors, own: own), "Editors")
-        XCTAssertEqual(Muc2DefaultRules.hat("urn:other", own: own), "urn:other")
+        XCTAssertEqual(Muc2Hat.title(everyone, own: own), "Everyone")
+        XCTAssertEqual(Muc2Hat.title(editors, own: own), "Editors")
+        XCTAssertEqual(Muc2Hat.title("urn:other", own: own), "other", "a hat not in the list by the end of its URI")
     }
 }

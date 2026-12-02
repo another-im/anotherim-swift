@@ -20152,17 +20152,6 @@
         }
       }
     },
-    "Muc2.defaults.all" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "All messages"
-          }
-        }
-      }
-    },
     "Muc2.defaults.allChannels" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -20196,17 +20185,6 @@
         }
       }
     },
-    "Muc2.defaults.mentions" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mentions"
-          }
-        }
-      }
-    },
     "Muc2.defaults.new" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -20214,17 +20192,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "New rule"
-          }
-        }
-      }
-    },
-    "Muc2.defaults.none" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nothing"
           }
         }
       }

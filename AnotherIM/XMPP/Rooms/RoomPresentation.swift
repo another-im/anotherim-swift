@@ -351,14 +351,12 @@ enum RoomPresentation {
         case mentions
         case none
 
-        /// What the room's chat-list row says (`notify`, the mute's expiry
-        /// applied): the level its bell, its menus and Group info all show.
-        /// libtacky's word for a room nobody set is mentions only.
+        /// The room's level as its menus read it (`ChatNotifyLevel`), quiet being every message.
         init(entry: ChatEntry, now: Date = Date()) {
-            if !entry.isMuted(at: now) {
-                self = .all
-            } else {
-                self = entry.notify == "none" ? .none : .mentions
+            switch ChatNotifyLevel(entry: entry, now: now) {
+            case .off: self = .none
+            case .mentions: self = .mentions
+            case .all, .quiet: self = .all
             }
         }
     }

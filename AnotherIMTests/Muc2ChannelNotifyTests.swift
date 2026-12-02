@@ -3,9 +3,9 @@ import XCTest
 
 final class Muc2ChannelNotifyTests: XCTestCase {
     func testLevelsAndHatsInWords() {
-        XCTAssertEqual(Muc2ChannelNotifySheet.shown("presence"), "all")
-        XCTAssertEqual(Muc2ChannelNotifySheet.shown("mentions"), "mentions")
-        XCTAssertEqual(Muc2ChannelNotifySheet.shown(nil), "none")
+        XCTAssertEqual(Muc2Level.shown("presence"), "all")
+        XCTAssertEqual(Muc2Level.shown("mentions"), "mentions")
+        XCTAssertEqual(Muc2Level.shown(nil), "none")
         XCTAssertEqual(Muc2Hat.title("https://ns.another.im/mux/hat/everyone"), "Everyone")
         XCTAssertEqual(Muc2Hat.title("https://club.example/hats#editors"), "editors")
     }

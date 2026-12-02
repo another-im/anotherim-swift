@@ -18,18 +18,16 @@ struct Muc2ChannelNotifySheet: View {
     @State private var busy = false
     @State private var error: String?
 
-    static let levels = ["all", "mentions", "none"]
-
     var body: some View {
         NavigationStack {
             Form {
                 SharedSection {
                     Picker(String(localized: "Muc2.notify.about", defaultValue: "Notify me about"), selection: Binding(
-                        get: { Self.shown(row?.level) },
+                        get: { Muc2Level.shown(row?.level) },
                         set: { level in set(level) }
                     )) {
-                        ForEach(Self.levels, id: \.self) { level in
-                            Text(Self.title(level)).tag(level)
+                        ForEach(Muc2Level.all, id: \.self) { level in
+                            Text(Muc2Level.title(level)).tag(level)
                         }
                     }
                     .pickerStyle(.inline)
@@ -70,25 +68,6 @@ struct Muc2ChannelNotifySheet: View {
             return String(localized: "Muc2.notify.default", defaultValue: "Default")
         }
         return String(localized: "Muc2.notify.yours", defaultValue: "Your choice")
-    }
-
-    // MARK: Words
-
-    /// `presence` delivers everything, as `all` does.
-    static func shown(_ level: String?) -> String {
-        switch level {
-        case "all", "presence": "all"
-        case "mentions": "mentions"
-        default: "none"
-        }
-    }
-
-    static func title(_ level: String) -> String {
-        switch level {
-        case "all": String(localized: "Muc2.notify.all", defaultValue: "All messages")
-        case "mentions": String(localized: "Muc2.notify.mentions", defaultValue: "Mentions")
-        default: String(localized: "Muc2.notify.none", defaultValue: "Nothing")
-        }
     }
 
     // MARK: Acting

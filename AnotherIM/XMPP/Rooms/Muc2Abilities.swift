@@ -30,6 +30,29 @@ enum Muc2Hat {
     }
 }
 
+/// What of a channel the service delivers to us (mux-0 §8.2): every message, mentions, nothing. The
+/// service's rule, apart from a chat's own mute (`ChatNotifyLevel`).
+enum Muc2Level {
+    static let all = ["all", "mentions", "none"]
+
+    /// `presence` delivers everything, as `all` does; anything else unknown is nothing.
+    static func shown(_ level: String?) -> String {
+        switch level {
+        case "all", "presence": "all"
+        case "mentions": "mentions"
+        default: "none"
+        }
+    }
+
+    static func title(_ level: String) -> String {
+        switch level {
+        case "all": String(localized: "Muc2.notify.all", defaultValue: "All messages")
+        case "mentions": String(localized: "Muc2.notify.mentions", defaultValue: "Mentions")
+        default: String(localized: "Muc2.notify.none", defaultValue: "Nothing")
+        }
+    }
+}
+
 /// What we may do in a room with channels, from our permissions there (`administrator` holds them all);
 /// a permission not known yet reads as no.
 struct Muc2Abilities: Equatable {

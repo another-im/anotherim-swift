@@ -116,16 +116,15 @@ enum SharedStyle {
             static let yellow = Color(.Status.yellow)
             static let blue = Color(.Palette.indigoInk)
 
-            /// The presence dot's colour for an XMPP show (`chat`, `away`,
-            /// `xa`, `dnd`; anything else is plain available), as the
-            /// contacts list, the contact's page and our own status draw it.
+            /// The presence dot's colour for an XMPP show (anotherim-js muc-details.ts `showTone`):
+            /// free to chat lighter than plain available, away yellow, extended away orange, busy red.
             static func presence(_ show: String) -> Color {
                 switch show {
-                case "chat": green
+                case "chat": greenLight
                 case "away": yellow
                 case "xa": orange
                 case "dnd": red
-                default: greenLight
+                default: green
                 }
             }
         }

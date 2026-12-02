@@ -22,13 +22,10 @@ struct RoomMemberAvatar: View {
     var body: some View {
         picture
             .overlay(alignment: .bottomTrailing) {
-                if let dot = RoomPeopleStyle.dotColor(row) {
-                    Circle()
-                        .fill(dot)
-                        .frame(width: dotSize, height: dotSize)
-                        .overlay(Circle().stroke(ring, lineWidth: 2))
+                // none for a member who is out
+                if row.occupant != nil {
+                    SharedPresenceDot(show: row.show, size: dotSize, ring: ring)
                         .offset(x: 1, y: 1)
-                        .accessibilityHidden(true)
                 }
             }
             .accessibilityHidden(true)
@@ -54,20 +51,6 @@ struct RoomMemberAvatar: View {
 
 /// The colours of the people pages.
 enum RoomPeopleStyle {
-    /// A present occupant's dot (muc-details.ts `showTone`): yellow away,
-    /// orange extended away, red busy, green otherwise; none for a member
-    /// who is out.
-    static func dotColor(_ row: RoomPresentation.MemberRow) -> Color? {
-        guard row.occupant != nil else { return nil }
-        switch row.show {
-        case "away": return SharedStyle.Colors.Status.yellow
-        case "xa": return SharedStyle.Colors.Status.orange
-        case "dnd": return SharedStyle.Colors.Status.red
-        case "chat": return SharedStyle.Colors.Status.greenLight
-        default: return SharedStyle.Colors.Status.green
-        }
-    }
-
     /// The mark's colour: the owner's crown amber, a shield in the accent, the rest quiet.
     static func markColor(_ mark: RoomPeople.Mark) -> Color {
         switch mark {

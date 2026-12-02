@@ -37,12 +37,8 @@ struct AccountSettingsScreen: View {
                 presenceSection
                 visibilitySection
                 accountSection(account)
-                serverSection(account)
-                HistorySyncSection(sync: env.historySync, account: account.bareJID) {
-                    router.showScreen(.push) { _ in
-                        AccountSecurityScreen(account: account.bareJID, isEnabled: account.enabled)
-                    }
-                }
+                devicesSection(account)
+                contactsSection(account)
                 dangerSection(account)
             } else {
                 ContentUnavailableView(
@@ -310,18 +306,6 @@ private extension AccountSettingsScreen {
             )
             .disabled(viewModel.isWorking)
 
-            SharedListAttributedRow(
-                iconName: "qrcode",
-                title: String(localized: "Settings.Account.linkDevice", defaultValue: "Link a device"),
-                actionIconType: .app,
-                action: {
-                    router.showScreen(.sheet) { _ in
-                        DeviceLinkSheet(env: env, account: account.bareJID)
-                    }
-                }
-            )
-            .disabled(!viewModel.canUseServerControls || viewModel.isWorking)
-
             // The whole install, every account in it, as the web's Backup
             // card writes it (views/backup-sheet.ts).
             SharedListAttributedRow(
@@ -338,16 +322,28 @@ private extension AccountSettingsScreen {
         }
     }
 
-    func serverSection(_ account: AccountRecord) -> some View {
-        SharedSection(String(localized: "Security & Connection")) {
+    /// the account's devices, as anotherim-js's Devices card: link one, verify them, where it is signed in,
+    /// and the history they share, its devices on a page of their own
+    func devicesSection(_ account: AccountRecord) -> some View {
+        SharedSection(String(localized: "Settings.Account.devices", defaultValue: "Devices")) {
             SharedListAttributedRow(
-                iconName: "lock.shield",
-                title: String(localized: "Settings.Account.security", defaultValue: "Security"),
+                iconName: "qrcode",
+                title: String(localized: "Settings.Account.linkDevice", defaultValue: "Link a device"),
                 actionIconType: .app,
                 action: {
-                    router.showScreen(.push) { _ in
-                        AccountSecurityScreen(account: account.bareJID, isEnabled: account.enabled)
+                    router.showScreen(.sheet) { _ in
+                        DeviceLinkSheet(env: env, account: account.bareJID)
                     }
+                }
+            )
+            .disabled(!viewModel.canUseServerControls || viewModel.isWorking)
+
+            SharedListAttributedRow(
+                iconName: "checkmark.shield",
+                title: String(localized: "Settings.Account.verifyDevices", defaultValue: "Verify my devices"),
+                actionIconType: .app,
+                action: {
+                    showSecurity(account)
                 }
             )
 
@@ -362,6 +358,24 @@ private extension AccountSettingsScreen {
                 }
             )
 
+            HistorySyncRow(sync: env.historySync, account: account.bareJID) {
+                router.showScreen(.push) { _ in
+                    HistorySyncScreen(sync: env.historySync, account: account.bareJID) {
+                        showSecurity(account)
+                    }
+                }
+            }
+        }
+    }
+
+    func showSecurity(_ account: AccountRecord) {
+        router.showScreen(.push) { _ in
+            AccountSecurityScreen(account: account.bareJID, isEnabled: account.enabled)
+        }
+    }
+
+    func contactsSection(_ account: AccountRecord) -> some View {
+        SharedSection(String(localized: "Settings.Account.contactsNetworks", defaultValue: "Contacts and networks")) {
             SharedListAttributedRow(
                 iconName: "person.crop.circle.badge.xmark",
                 title: String(localized: .settingsAccountBlockingHeader),
@@ -384,8 +398,6 @@ private extension AccountSettingsScreen {
                     }
                 }
             )
-
-            // What the server supports is on Settings' Debug page now.
         }
     }
 

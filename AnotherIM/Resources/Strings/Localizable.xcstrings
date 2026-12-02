@@ -287,6 +287,72 @@
         }
       }
     },
+    "History.summary.devices" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On · %1$lld of %2$lld"
+          }
+        }
+      }
+    },
+    "History.summary.off" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Off"
+          }
+        }
+      }
+    },
+    "History.summary.on" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On"
+          }
+        }
+      }
+    },
+    "Privacy.seen.header" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What the people you talk to see"
+          }
+        }
+      }
+    },
+    "Privacy.sites.header" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What sites and servers see"
+          }
+        }
+      }
+    },
+    "Privacy.strangers.header" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unknown users"
+          }
+        }
+      }
+    },
     "Push.contactRequest" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -415,17 +481,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Uses a relay"
-          }
-        }
-      }
-    },
-    "Privacy.calls.header" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Calls"
           }
         }
       }
@@ -2479,17 +2534,6 @@
         }
       }
     },
-    "Privacy.links.header" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Links and files"
-          }
-        }
-      }
-    },
     "Privacy.preserveHistory" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -3700,6 +3744,39 @@
         }
       }
     },
+    "Settings.Account.contactsNetworks" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contacts and networks"
+          }
+        }
+      }
+    },
+    "Settings.Account.devices" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Devices"
+          }
+        }
+      }
+    },
+    "Settings.Account.verifyDevices" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verify my devices"
+          }
+        }
+      }
+    },
     "Settings.Account.visibility" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -3784,6 +3861,61 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Open another.im website"
+          }
+        }
+      }
+    },
+    "Settings.category.appearance" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appearance"
+          }
+        }
+      }
+    },
+    "Settings.category.notifications" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notifications"
+          }
+        }
+      }
+    },
+    "Settings.category.privacy" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Privacy"
+          }
+        }
+      }
+    },
+    "Settings.category.security" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Security"
+          }
+        }
+      }
+    },
+    "Settings.category.storage" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Data and storage"
           }
         }
       }
@@ -10881,17 +11013,6 @@
         }
       }
     },
-    "Privacy.incoming.header" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Incoming"
-          }
-        }
-      }
-    },
     "Privacy.incoming.messages" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -10910,17 +11031,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Delivery receipts"
-          }
-        }
-      }
-    },
-    "Privacy.messaging.header" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Messaging"
           }
         }
       }
@@ -14110,16 +14220,6 @@
         }
       }
     },
-    "Security & Connection" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Security & Connection"
-          }
-        }
-      }
-    },
     "Security.autolock.fifteenMinutes" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -15099,17 +15199,6 @@
         }
       }
     },
-    "Settings.General.header" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "General"
-          }
-        }
-      }
-    },
     "Settings.General.ios" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -15319,28 +15408,6 @@
         }
       }
     },
-    "Settings.General.privacy" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Privacy & Visibility"
-          }
-        }
-      }
-    },
-    "Settings.General.security" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Security & Encryption"
-          }
-        }
-      }
-    },
     "Settings.lock" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -15359,39 +15426,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Settings"
-          }
-        }
-      }
-    },
-    "Settings.Preferences.attachments" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Attachments"
-          }
-        }
-      }
-    },
-    "Settings.Preferences.header" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Preferences"
-          }
-        }
-      }
-    },
-    "Settings.Preferences.interface" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Interface"
           }
         }
       }

@@ -51,10 +51,24 @@ struct InterfaceSettingsScreen: View {
                 )
                 .accessibilityIdentifier("settings.messageStyling")
             }
+
+            #if targetEnvironment(macCatalyst)
+            SharedSection {
+                SharedListAttributedRow(
+                    leadingItem: { SharedSettingsItemSystemIcon(iconName: "menubar.rectangle") },
+                    title: String(localized: "Settings.General.menuBarIcon", defaultValue: "Show icon in the menu bar"),
+                    trailingItem: {
+                        Toggle("", isOn: Binding(get: { env.showsMenuBarIcon }, set: { env.setMenuBarIconShown($0) }))
+                            .labelsHidden()
+                            .tint(SharedStyle.Colors.Elements.active)
+                    }
+                )
+            }
+            #endif
         }
         .background(SharedStyle.Colors.Background.light)
         .sharedTopBar(
-            title: String(localized: .settingsPreferencesInterface),
+            title: SettingsTitle.appearance,
             subtitle: nil,
             leading: {
                 PageBackButton()

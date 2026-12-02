@@ -30,7 +30,7 @@ struct SecuritySettingsScreen: View {
         }
         .background(SharedStyle.Colors.Background.light)
         .sharedTopBar(
-            title: String(localized: .settingsGeneralSecurity),
+            title: SettingsTitle.security,
             subtitle: nil,
             leading: {
                 PageBackButton()

@@ -470,10 +470,21 @@ private extension ChatsListScreen {
     /// the tab beside the list while it is swiped: its rows as the list will draw them, nothing to touch
     func neighborList(_ folder: String) -> some View {
         let chats = viewModel.chatsShown(in: folder)
-        return VStack(spacing: 0) {
+        return Group {
             if chats.isEmpty {
                 emptyFolderView(folder)
+                    .frame(maxHeight: .infinity)
+            } else {
+                neighborRows(chats)
             }
+        }
+        .background(SharedStyle.Colors.Background.light)
+    }
+
+    /// at their own height, as the list's scroll view gives them: in a bounded stack a row's text column, pinned
+    /// to the top with an unbounded height, would share the screen's height out among the rows
+    func neighborRows(_ chats: [BareJID: [ChatListItem]]) -> some View {
+        VStack(spacing: 0) {
             ForEach(chats.keys.sorted(), id: \.self) { owner in
                 if chats.count > 1 {
                     SharedSectionTitle(text: owner.rawValue)
@@ -491,7 +502,7 @@ private extension ChatsListScreen {
                 )
             }
         }
-        .background(SharedStyle.Colors.Background.light)
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     /// Scrolling the list shuts an open row.

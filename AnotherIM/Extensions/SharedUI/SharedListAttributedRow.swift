@@ -50,8 +50,8 @@ struct SharedListAttributedRow<LeadingItem: View, TrailingItem: View>: View {
     }
 }
 
-/// a settings row's icon as the system's own settings draw theirs: a white filled symbol on a rounded
-/// square of its colour (`SettingsIcon`); a destructive row's square is red
+/// a settings row's icon: an outline symbol in its colour on a pale square of the same colour (`SettingsIcon`),
+/// small enough that the row keeps the system's height; a destructive row's colour is red
 struct SharedSettingsItemSystemIcon: View {
     @Environment(\.settingsRowRole) private var role
 
@@ -59,17 +59,18 @@ struct SharedSettingsItemSystemIcon: View {
 
     var body: some View {
         let icon = SettingsIcon(iconName)
-        let side = SharedStyle.Fonts.element(29)
+        let color = role == .destructive ? Color(.systemRed) : icon.color
+        let side = SharedStyle.Fonts.element(26)
         Image(systemName: icon.symbol)
-            .font(.system(size: side * 0.55, weight: .semibold))
-            .foregroundStyle(.white)
+            .font(.system(size: side * 0.56, weight: .medium))
+            .foregroundStyle(color)
             .frame(width: side, height: side)
-            .background(role == .destructive ? Color(.systemRed) : icon.color, in: RoundedRectangle(cornerRadius: side * 0.24, style: .continuous))
+            .background(color.opacity(0.15), in: RoundedRectangle(cornerRadius: side * 0.26, style: .continuous))
             .accessibilityHidden(true)
     }
 }
 
-/// each settings symbol's filled form and colour, the system settings' colours for the same kinds of thing
+/// each settings symbol's outline form and colour, the system settings' colours for the same kinds of thing
 struct SettingsIcon {
     let symbol: String
     let color: Color
@@ -82,48 +83,48 @@ struct SettingsIcon {
 
     private static let table: [String: (String, Color)] = [
         // the categories
-        "hand.raised": ("hand.raised.fill", Color(.systemBlue)),
-        "lock": ("hand.raised.fill", Color(.systemBlue)),
-        "lock.shield": ("lock.fill", Color(.systemGreen)),
-        "bell": ("bell.badge.fill", Color(.systemRed)),
-        "paintpalette": ("paintpalette.fill", Color(.systemIndigo)),
-        "externaldrive": ("externaldrive.fill", Color(.systemGray)),
-        "ladybug": ("ladybug.fill", Color(.systemGray)),
-        "wrench.and.screwdriver": ("wrench.and.screwdriver.fill", Color(.systemGray)),
-        "apple.logo": ("gearshape.fill", Color(.systemGray)),
-        "star": ("star.fill", Color(.systemYellow)),
+        "hand.raised": ("hand.raised", Color(.systemBlue)),
+        "lock": ("hand.raised", Color(.systemBlue)),
+        "lock.shield": ("lock", Color(.systemGreen)),
+        "bell": ("bell.badge", Color(.systemRed)),
+        "paintpalette": ("paintpalette", Color(.systemIndigo)),
+        "externaldrive": ("externaldrive", Color(.systemGray)),
+        "ladybug": ("ladybug", Color(.systemGray)),
+        "wrench.and.screwdriver": ("wrench.and.screwdriver", Color(.systemGray)),
+        "apple.logo": ("gearshape", Color(.systemGray)),
+        "star": ("star", Color(.systemYellow)),
         "ellipsis.curlybraces": ("chevron.left.forwardslash.chevron.right", Color(.systemGray)),
-        "person.badge.plus": ("person.fill.badge.plus", Color(.systemBlue)),
+        "person.badge.plus": ("person.badge.plus", Color(.systemBlue)),
         // an account
         "power": ("power", Color(.systemGreen)),
         "network": ("network", Color(.systemBlue)),
-        "key": ("key.fill", Color(.systemGray)),
-        "key.horizontal": ("key.horizontal.fill", Color(.systemGray)),
+        "key": ("key", Color(.systemGray)),
+        "key.horizontal": ("key.horizontal", Color(.systemGray)),
         "qrcode": ("qrcode", Color(.systemBlue)),
-        "checkmark.shield": ("checkmark.shield.fill", Color(.systemGreen)),
+        "checkmark.shield": ("checkmark.shield", Color(.systemGreen)),
         "laptopcomputer.and.iphone": ("laptopcomputer.and.iphone", Color(.systemBlue)),
         "clock.arrow.2.circlepath": ("clock.arrow.2.circlepath", Color(.systemTeal)),
-        "person.crop.circle.badge.xmark": ("person.crop.circle.fill.badge.xmark", Color(.systemRed)),
+        "person.crop.circle.badge.xmark": ("person.crop.circle.badge.xmark", Color(.systemRed)),
         "arrow.left.arrow.right": ("arrow.left.arrow.right", Color(.systemPurple)),
-        "trash": ("trash.fill", Color(.systemRed)),
-        "person.badge.minus": ("person.fill.badge.minus", Color(.systemRed)),
-        "person.fill.xmark": ("person.fill.xmark", Color(.systemRed)),
+        "trash": ("trash", Color(.systemRed)),
+        "person.badge.minus": ("person.badge.minus", Color(.systemRed)),
+        "person.fill.xmark": ("person.crop.circle.badge.xmark", Color(.systemRed)),
         // privacy
-        "checkmark.bubble": ("checkmark.bubble.fill", Color(.systemBlue)),
-        "person.3": ("person.3.fill", Color(.systemBlue)),
-        "ellipsis.bubble": ("ellipsis.bubble.fill", Color(.systemBlue)),
-        "clock": ("clock.fill", Color(.systemBlue)),
-        "questionmark.bubble": ("questionmark.bubble.fill", Color(.systemOrange)),
-        "questionmark.video": ("questionmark.video.fill", Color(.systemOrange)),
-        "person.badge.clock": ("person.badge.clock.fill", Color(.systemOrange)),
+        "checkmark.bubble": ("checkmark.bubble", Color(.systemBlue)),
+        "person.3": ("person.3", Color(.systemBlue)),
+        "ellipsis.bubble": ("ellipsis.bubble", Color(.systemBlue)),
+        "clock": ("clock", Color(.systemBlue)),
+        "questionmark.bubble": ("questionmark.bubble", Color(.systemOrange)),
+        "questionmark.video": ("questionmark.video", Color(.systemOrange)),
+        "person.badge.clock": ("person.badge.clock", Color(.systemOrange)),
         "link": ("link", Color(.systemTeal)),
-        "doc.badge.ellipsis": ("doc.fill", Color(.systemTeal)),
+        "doc.badge.ellipsis": ("doc", Color(.systemTeal)),
         "network.badge.shield.half.filled": ("network.badge.shield.half.filled", Color(.systemTeal)),
         "clock.arrow.circlepath": ("clock.arrow.circlepath", Color(.systemGray)),
         "server.rack": ("server.rack", Color(.systemGray)),
         // security
         "timer": ("timer", Color(.systemGreen)),
-        "lock.fill": ("lock.fill", Color(.systemGreen)),
+        "lock.fill": ("lock", Color(.systemGreen)),
         // appearance
         "swirl.circle.righthalf.filled": ("circle.lefthalf.filled", Color(.systemIndigo)),
         "textformat.size": ("textformat.size", Color(.systemIndigo)),
@@ -131,13 +132,13 @@ struct SettingsIcon {
         "textformat": ("bold.italic.underline", Color(.systemIndigo)),
         "menubar.rectangle": ("menubar.rectangle", Color(.systemIndigo)),
         // data and storage
-        "square.and.arrow.down.on.square": ("square.and.arrow.down.fill", Color(.systemGreen)),
-        "folder": ("folder.fill", Color(.systemBlue)),
+        "square.and.arrow.down.on.square": ("square.and.arrow.down", Color(.systemGreen)),
+        "folder": ("folder", Color(.systemBlue)),
         "wifi": ("wifi", Color(.systemBlue)),
         "antenna.radiowaves.left.and.right": ("antenna.radiowaves.left.and.right", Color(.systemGreen)),
         // debug and networks
         "square.and.arrow.up": ("square.and.arrow.up", Color(.systemGray)),
-        "terminal": ("apple.terminal.fill", Color(.systemGray)),
+        "terminal": ("apple.terminal", Color(.systemGray)),
         "personalhotspot": ("personalhotspot", Color(.systemGreen)),
         "personalhotspot.slash": ("personalhotspot.slash", Color(.systemGray))
     ]

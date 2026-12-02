@@ -58,13 +58,14 @@ struct SettingsPaneView: View {
             if pane.page != nil {
                 pane.content()
                     .environment(\.isSettingsPaneRoot, true)
-                    .contentMargins(.horizontal, margin, for: .scrollContent)
             } else {
                 Color.clear
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(SharedStyle.Colors.Background.light)
             }
         }
+        // on the stack, so the pages pushed inside the pane (keys, sessions, history) keep the column too
+        .contentMargins(.horizontal, margin, for: .scrollContent)
         .id(pane.page)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     }

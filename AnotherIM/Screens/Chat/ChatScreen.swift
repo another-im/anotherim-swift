@@ -971,7 +971,12 @@ private extension ChatScreen {
         if showsTopSurface {
             VStack(spacing: 0) {
                 ChatRequestBar(request: viewModel.contactRequest, chatName: viewModel.title) {
-                    confirmingDecline = true
+                    // a gateway the account's server lists is not reported
+                    if viewModel.contactRequest.gateway != nil {
+                        Task { await viewModel.contactRequest.decline() }
+                    } else {
+                        confirmingDecline = true
+                    }
                 }
                 if showsSecurityStatus, let state = viewModel.securityState {
                     ChatScreenSecurityStatusView(

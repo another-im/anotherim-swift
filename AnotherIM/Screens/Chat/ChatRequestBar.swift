@@ -8,6 +8,8 @@ import SwiftUI
 final class ChatContactRequest: ObservableObject {
     /// The request still unanswered; nil when there is none.
     @Published private(set) var asking: Asking?
+    /// A gateway the account's server lists, asking once linked: it says it is that gateway, not a stranger.
+    @Published private(set) var gateway: GatewayEntry?
 
     struct Asking: Equatable {
         /// What they call themselves, '' when nothing.
@@ -67,12 +69,35 @@ final class ChatContactRequest: ObservableObject {
             return
         }
         asking = Asking(nick: nick, line: await runtime.subscriptionRequestLine(peer, account: owner))
+        findGateway(api: runtime.api)
     }
 
-    /// Mutual in one action: `roster approve` lets them see us and asks back; no name is saved.
+    /// The gateways are read once per account, apart from the bar, which shows meanwhile.
+    private func findGateway(api: TackyAPI) {
+        let gateways = GatewayList.shared
+        let owner = owner
+        let peer = peer.rawValue.lowercased()
+        let match = { [weak self] in
+            self?.gateway = gateways.gateways(of: owner).first { $0.jid == peer }
+        }
+        if gateways.isLoaded(owner) {
+            match()
+        } else {
+            Task {
+                await gateways.load(owner, api: api)
+                match()
+            }
+        }
+    }
+
+    /// Mutual in one action: `roster approve` lets them see us and asks back; no name a stranger chose is
+    /// saved, a gateway's goes in as its name.
     func accept() async {
         guard let runtime else { return }
         asking = nil
+        if let gateway {
+            await runtime.api.rosterRename(owner.rawValue, jid: peer.rawValue, name: gateway.title)
+        }
         await runtime.api.rosterApprove(owner.rawValue, jid: peer.rawValue)
         await runtime.forgetSubscriptionRequest(peer, account: owner)
     }
@@ -84,8 +109,12 @@ final class ChatContactRequest: ObservableObject {
         await runtime.forgetSubscriptionRequest(peer, account: owner)
     }
 
-    /// Who asks: their own name always with their address, "Mom" alone could be anybody.
+    /// Who asks: their own name always with their address, "Mom" alone could be anybody; a gateway by its network.
     func who(chatName: String) -> String {
+        if let gateway {
+            let network = gateway.network.name
+            return String(localized: "Chat.request.gateway", defaultValue: "The \(network) gateway you linked")
+        }
         let claimed = asking?.nick.isEmpty == false ? asking?.nick ?? "" : chatName
         let address = peer.rawValue
         return claimed.isEmpty || claimed == address ? address : "\(claimed) · \(address)"
@@ -107,7 +136,9 @@ struct ChatRequestBar: View {
                         .foregroundStyle(SharedStyle.Colors.Text.main)
                         .lineLimit(1)
                         .truncationMode(.middle)
-                    Text(asking.line.isEmpty
+                    Text(request.gateway != nil
+                        ? String(localized: "Chat.request.gatewayLine", defaultValue: "Asks to see your status")
+                        : asking.line.isEmpty
                         ? String(localized: "Chat.request.line", defaultValue: "Wants to be your contact")
                         : asking.line)
                         .font(SharedStyle.Fonts.caption)

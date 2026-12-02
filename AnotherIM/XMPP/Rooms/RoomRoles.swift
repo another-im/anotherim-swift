@@ -75,6 +75,7 @@ struct RoomAbilities: Equatable, Sendable {
     var canSetAvatar = false
     var canDestroy = false
     var canAppointAdmins = false
+    var canManageHats = false
 
     init() {}
 
@@ -105,6 +106,7 @@ struct RoomAbilities: Equatable, Sendable {
         canSetAvatar = me.isOwner
         canDestroy = me.isOwner
         canAppointAdmins = me.isOwner
+        canManageHats = adminOrOwner && info?.hats == true
     }
 }
 

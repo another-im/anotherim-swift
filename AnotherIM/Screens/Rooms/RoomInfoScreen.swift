@@ -27,6 +27,7 @@ struct RoomInfoScreen: View {
     @State private var editingNick = false
     @State private var showsInvite = false
     @State private var showsQRCode = false
+    @State private var showsHats = false
     @State private var showsDestroy = false
     @State private var destroyConfirmation = ""
     @State private var showsRemove = false
@@ -144,6 +145,9 @@ struct RoomInfoScreen: View {
             }
         } message: {
             Text(String(localized: "Rooms.remove.message", defaultValue: "The group is removed from all your devices"))
+        }
+        .sheet(isPresented: $showsHats) {
+            RoomHatsSheet(api: try? env.api(), owner: room.owner, room: room.roomJID)
         }
         .sheet(isPresented: $showsQRCode) {
             ContactAddressQRSheet(name: room.title, jid: room.roomJID, uri: RoomAddress.shareURI(room.roomJID))
@@ -498,6 +502,9 @@ private extension RoomInfoScreen {
             Button(String(localized: "Rooms.people.requestVoice", defaultValue: "Request voice"), systemImage: "mic") {
                 Task { await room.requestVoice() }
             }
+        }
+        if room.abilities.canManageHats {
+            Button(String(localized: "Rooms.hats.menu", defaultValue: "Hats…"), systemImage: "crown") { showsHats = true }
         }
         if room.abilities.canConfigure {
             Button(String(localized: "Rooms.people.settings.menu", defaultValue: "Group settings…"), systemImage: "gearshape", action: showSettings)

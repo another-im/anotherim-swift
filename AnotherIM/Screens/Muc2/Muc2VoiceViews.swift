@@ -271,14 +271,14 @@ struct Muc2VoiceCallScreen: View {
         HStack(spacing: SharedStyle.Space.x12) {
             control(muted ? "mic.slash.fill" : "mic.fill", muteLabel) {
                 // The app's own microphone (CallsModel) and the others' view of it.
-                if let calls = env.calls, calls.isGroupCallMuted == muted { calls.toggleGroupCallMute() }
+                if let group = env.calls?.group, group.isMuted == muted { group.toggleMute() }
                 Task { await voice.setMuted(owner, channel, !muted) }
             }
             control(deafened ? "speaker.slash.fill" : "headphones", deafLabel) {
                 Task { await voice.setDeafened(owner, channel, !deafened) }
             }
-            if let calls = env.calls {
-                Muc2SpeakerControl(calls: calls)
+            if let group = env.calls?.group {
+                Muc2SpeakerControl(group: group)
             }
             if voice.info(owner, channel)?.video != false {
                 control(camera ? "video.fill" : "video.slash.fill", String(localized: "Rooms.call.camera", defaultValue: "Camera")) {
@@ -319,11 +319,11 @@ struct Muc2VoiceCallScreen: View {
 
 /// The loudspeaker, the group call's own switch (`CallsModel`).
 private struct Muc2SpeakerControl: View {
-    @ObservedObject var calls: CallsModel
+    @ObservedObject var group: GroupCallSession
 
     var body: some View {
-        Button(action: calls.toggleGroupCallSpeaker) {
-            Image(systemName: calls.isGroupCallSpeakerOn ? "speaker.wave.3.fill" : "speaker.fill")
+        Button(action: group.toggleSpeaker) {
+            Image(systemName: group.isSpeakerOn ? "speaker.wave.3.fill" : "speaker.fill")
                 .font(SharedStyle.Fonts.title2)
                 .frame(width: 56, height: 56)
                 .background(SharedStyle.Colors.Elements.inactive.opacity(0.15), in: Circle())

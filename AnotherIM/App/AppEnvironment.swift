@@ -1422,12 +1422,10 @@ extension AppEnvironment {
     }
 
     private func reportFailedIncomingVoIPPush(name: String = "another.im", video: Bool = false, reason: CXCallEndedReason = .failed) async {
-        let callID = UUID()
         do {
-            try await callKit.reportIncoming(callID: callID, name: name, video: video)
-            callKit.reportEnded(callID: callID, reason: reason)
+            try await callKit.ringOut(name: name, video: video, reason: reason)
         } catch {
-            logger.log("[push]", .error, "failed VoIP push CallKit report failed", ["call": callID.uuidString, "error": error.localizedDescription])
+            logger.log("[push]", .error, "failed VoIP push CallKit report failed", ["error": error.localizedDescription])
         }
     }
 

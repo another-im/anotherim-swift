@@ -48,8 +48,8 @@ struct GroupCallScreen: View {
             }
             .listStyle(.plain)
 
-            if let calls = env.calls {
-                GroupCallControls(calls: calls, videoOn: videoOn, onVideo: toggleVideo, onLeave: leave)
+            if let group = env.calls?.group {
+                GroupCallControls(group: group, videoOn: videoOn, onVideo: toggleVideo, onLeave: leave)
             }
         }
         .padding(.bottom, SharedStyle.Space.x16)
@@ -154,7 +154,7 @@ struct GroupCallScreen: View {
 }
 
 private struct GroupCallControls: View {
-    @ObservedObject var calls: CallsModel
+    @ObservedObject var group: GroupCallSession
     let videoOn: Bool
     let onVideo: () -> Void
     let onLeave: () -> Void
@@ -162,14 +162,14 @@ private struct GroupCallControls: View {
     var body: some View {
         HStack(spacing: SharedStyle.Space.x16) {
             control(
-                calls.isGroupCallMuted ? "mic.slash.fill" : "mic.fill",
-                calls.isGroupCallMuted ? String(localized: "Rooms.call.unmute", defaultValue: "Unmute") : String(localized: "Rooms.call.mute", defaultValue: "Mute"),
-                action: calls.toggleGroupCallMute
+                group.isMuted ? "mic.slash.fill" : "mic.fill",
+                group.isMuted ? String(localized: "Rooms.call.unmute", defaultValue: "Unmute") : String(localized: "Rooms.call.mute", defaultValue: "Mute"),
+                action: group.toggleMute
             )
             control(
-                calls.isGroupCallSpeakerOn ? "speaker.wave.3.fill" : "speaker.fill",
+                group.isSpeakerOn ? "speaker.wave.3.fill" : "speaker.fill",
                 String(localized: "Rooms.call.speaker", defaultValue: "Speaker"),
-                action: calls.toggleGroupCallSpeaker
+                action: group.toggleSpeaker
             )
             control(
                 videoOn ? "video.fill" : "video.slash.fill",

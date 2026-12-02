@@ -881,7 +881,7 @@ enum TackyTypes {
         var color: String?
         /// How far the host darkens the wallpaper, from 0 to 1.
         var dim: Double?
-        /// The picture, with `wallpaper` `image`. Left out when its url's host is none of the account's (the storage service's domain, the upload service's or the account's: never fetched, logged once).
+        /// The picture, with `wallpaper` `image`. Left out when its url's host is none of the account's (the upload service's domain or the account's: never fetched, logged once).
         var image: TackyTypes.ChatStyleImage?
         /// In `chats styles` and <ChatStyles> only: the chat, empty for the account's default.
         var jid: String?
@@ -897,7 +897,7 @@ enum TackyTypes {
         var raw: JSONValue = .null
     }
 
-    /// Since 1.3.0. A chat style's picture: encrypted (AES-256-GCM) on the account's personal storage, its key in the url's fragment. Fetched once into the file store by each device, checked against `hash` and its GCM tag. Other fields may arrive, as strings.
+    /// Since 1.3.0. A chat style's picture: encrypted (AES-256-GCM) on the account's upload service, its key in the url's fragment. Fetched once into the file store by each device, checked against `hash` and its GCM tag. Other fields may arrive, as strings.
     struct ChatStyleImage: Equatable, Sendable {
         /// Once fetched: true when the file store keeps it encrypted at rest (`path` empty; `file read` with the url gives the bytes).
         var encrypted: Bool?
@@ -4837,7 +4837,7 @@ enum TackyTypes {
         var types: [String]?
         /// Only chats with unread messages or marked unread (`ChatEntry.marked_unread`, since 1.2.14) (true), or only chats with neither (false); absent for both.
         var unread: Bool?
-        /// A workspace's chat wallpaper: `pattern`, `plain`, `none`, or `image` and a space and the picture's aesgcm:// URL on the account's personal storage (the host uploads it with `file upload -encrypt 1 -personal 1`; the list is sealed to our own devices). A chat's own style wins over it. Since 1.3.0-rc5; an older version keeps the key and ignores it.
+        /// A workspace's chat wallpaper: `pattern`, `plain`, `none`, or `image` and a space and the picture's aesgcm:// URL on the account's upload service (the host uploads it with `file upload -encrypt 1`; the list is sealed to our own devices). A chat's own style wins over it. Since 1.3.0-rc5; an older version keeps the key and ignores it.
         var wallpaper: String?
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
@@ -25151,14 +25151,6 @@ enum TackyWire {
             return TackyRequestFrame<TackyTypes.FileThumbnail>(module: "file", method: "get_thumbnail", args: args)
         }
 
-        /// Copy one of our transient URLs into the personal storage and answer the new URL. The storage service's answer is taken only as an https URL on a host within its domain, the upload service's or the account's, else the call fails (since 1.2.10; docs/protocol/storage-0.md).
-        static func keep(acc: String, url: String) -> TackyRequestFrame<String> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["url"] = JSONValue.string(url)
-            return TackyRequestFrame<String>(module: "file", method: "keep", args: args)
-        }
-
         /// A plaintext scratch copy of a source, for an external application.
         static func plainCopy(acc: String, path: String? = nil, url: String? = nil) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
@@ -25210,13 +25202,12 @@ enum TackyWire {
             return TackyNotifyFrame(module: "file", method: "set_thumbnail", args: args)
         }
 
-        /// An upload slot for a caller that does the PUT itself. A refused slot is an error whose text says why: `slot refused: CONDITION` with the service's stanza error condition (`unknown` when it names none), and for XEP-0363's <file-too-large/> `slot refused: file-too-large max-file-size=N` when the service states its limit; `slot refused: not an https URL` for a slot that is not https; `file is empty` for a size of 0, before anything is asked. `message upload_slot` answers the same texts.
-        static func slot(acc: String, mime: String, name: String, personal: Bool, size: Int) -> TackyRequestFrame<String> {
+        /// An upload slot for a caller that does the PUT itself, from the account's XEP-0363 service. A size over the service's max-file-size fails `file exceeds server limit (SIZE > MAX)` before any slot is asked. Since 1.3.0 `personal` is gone with the personal storage (https://ns.another.im/storage/0): still passed, it is ignored with a log line, for this release only. A refused slot is an error whose text says why: `slot refused: CONDITION` with the service's stanza error condition (`unknown` when it names none), and for XEP-0363's <file-too-large/> `slot refused: file-too-large max-file-size=N` when the service states its limit; `slot refused: not an https URL` for a slot that is not https; `file is empty` for a size of 0, before anything is asked. `message upload_slot` answers the same texts.
+        static func slot(acc: String, mime: String, name: String, size: Int) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
             args["mime"] = JSONValue.string(mime)
             args["name"] = JSONValue.string(name)
-            args["personal"] = JSONValue.number(personal ? 1 : 0)
             args["size"] = JSONValue.number(Double(size))
             return TackyRequestFrame<String>(module: "file", method: "slot", args: args)
         }
@@ -25279,14 +25270,13 @@ enum TackyWire {
             return TackyRequestFrame<[TackyTypes.TrustedSender]>(module: "file", method: "untrust_sender", args: args)
         }
 
-        /// Upload a file through an HTTP upload slot and answer the GET URL; empty on failure.
-        static func upload(acc: String, encrypt: Bool, id: String, path: String, personal: Bool, hide: String? = nil, name: String? = nil, peer: String? = nil) -> TackyRequestFrame<String> {
+        /// Upload a file through an HTTP upload slot of the account's XEP-0363 service and answer the GET URL; empty on failure. A file over the service's max-file-size fails `file exceeds server limit (SIZE > MAX)` before any slot is asked. Since 1.3.0 `personal` is gone with the personal storage (https://ns.another.im/storage/0): still passed, it is ignored with a log line, for this release only.
+        static func upload(acc: String, encrypt: Bool, id: String, path: String, hide: String? = nil, name: String? = nil, peer: String? = nil) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
             args["encrypt"] = JSONValue.number(encrypt ? 1 : 0)
             args["id"] = JSONValue.string(id)
             args["path"] = JSONValue.string(path)
-            args["personal"] = JSONValue.number(personal ? 1 : 0)
             if let value = hide { args["hide"] = JSONValue.string(value) }
             if let value = name { args["name"] = JSONValue.string(value) }
             if let value = peer { args["peer"] = JSONValue.string(value) }
@@ -26576,7 +26566,7 @@ enum TackyWire {
             return TackyRequestFrame<Bool>(module: "message", method: "upload_encrypt", args: args)
         }
 
-        /// Since 1.3.0-beta5. Put a file up ahead of its send, as a composer does the moment a file is picked: the upload `send_file -path` would make for the chat now (encrypted as `upload_encrypt` says, to the chat's gateway's own service where `file upload`'s `peer` would name it, the personal storage for the chat with oneself), with no row written and nothing sent. `file <Update>` reports it under `id`, and `file cancel -id` stops it (the answer is then the error `cancelled`). Answers the url (an `aesgcm://` one when encrypted) for a later `send_file -url` or a `send_album` file's `url`, the plaintext's SHA-256 for its `hash`, and whether it went up encrypted; a failed upload is an error with the file module's words (`file not readable`, `file is empty`, `file exceeds server limit (N > M)`, a slot's refusal, a PUT's status). Refused at once with errorcode {MESSAGE UPLOAD_FILE ROUTE} for a chat whose file goes another way at `send_file`: a direct transfer to the contact's device (`p2p_target`), an MTProto secret chat, a Matrix chat or a mail chat; an OTR secret chat as `send_file` refuses a file. A file the host drops instead stays on the server (XEP-0363 has no delete): its url is simply never sent.
+        /// Since 1.3.0-beta5. Put a file up ahead of its send, as a composer does the moment a file is picked: the upload `send_file -path` would make for the chat now (encrypted as `upload_encrypt` says, to the chat's gateway's own service where `file upload`'s `peer` would name it, the account's upload service otherwise), with no row written and nothing sent. `file <Update>` reports it under `id`, and `file cancel -id` stops it (the answer is then the error `cancelled`). Answers the url (an `aesgcm://` one when encrypted) for a later `send_file -url` or a `send_album` file's `url`, the plaintext's SHA-256 for its `hash`, and whether it went up encrypted; a failed upload is an error with the file module's words (`file not readable`, `file is empty`, `file exceeds server limit (N > M)`, a slot's refusal, a PUT's status). Refused at once with errorcode {MESSAGE UPLOAD_FILE ROUTE} for a chat whose file goes another way at `send_file`: a direct transfer to the contact's device (`p2p_target`), an MTProto secret chat, a Matrix chat or a mail chat; an OTR secret chat as `send_file` refuses a file. A file the host drops instead stays on the server (XEP-0363 has no delete): its url is simply never sent.
         static func uploadFile(acc: String, chat: String, id: Int, path: String, name: String? = nil) -> TackyRequestFrame<TackyTypes.UploadedFile> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
@@ -29848,7 +29838,6 @@ enum TackyWire {
         "file.download": .request,
         "file.export": .request,
         "file.get_thumbnail": .request,
-        "file.keep": .request,
         "file.plain_copy": .request,
         "file.read": .request,
         "file.request_direct": .request,

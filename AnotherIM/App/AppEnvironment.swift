@@ -88,7 +88,7 @@ final class AppEnvironment: ObservableObject {
     private let attachmentCreationError: Error?
     private let attachments: AttachmentService?
     private var networkChangeMonitor: NetworkChangeMonitor?
-    private var isForeground = false
+    private var lifecycle = AppLifecycle()
     private var muteMirror = AppMuteMirror.load()
     /// K2, the key that needs the person (`AppPresenceKey`; a test's fake).
     let presence: PresenceKeys
@@ -127,7 +127,6 @@ final class AppEnvironment: ObservableObject {
     /// connection back but not the messages.
     private var macPowerEvents: MacPowerEvents?
     private var macLifecycleQueue: Task<Void, Never>?
-    private var macPower = MacPowerState()
     private(set) lazy var menuBar = MacMenuBar { [weak self] status in
         Task { await self?.setMenuBarStatus(status) }
     }
@@ -504,7 +503,7 @@ extension AppEnvironment {
         // offers the device's own address.
         await runtime.api.settingSet("file_transfer_p2p", value: "0")
         await runtime.api.settingSet("attachment_autofetch_max", value: "0")
-        if isForeground { await comeOnline(runtime, onScreen: true) }
+        if lifecycle.isForeground { await comeOnline(runtime, onScreen: true) }
     }
 
     private func resolveRootState() async throws -> RootState {
@@ -1934,17 +1933,10 @@ extension AppEnvironment {
         await applyMacScenePhase(phase)
         #else
         switch phase {
-        case .active:
-            await cameBack()
-
-        case .background:
-            await wentAway()
-
-        case .inactive:
-            break
-
-        @unknown default:
-            break
+        case .active: await turn(.active)
+        case .background: await turn(.background)
+        case .inactive: break
+        @unknown default: break
         }
         #endif
     }
@@ -1952,21 +1944,50 @@ extension AppEnvironment {
     /// The Mac's scene phases: a hidden window is not away. Built on iOS too, for the lifecycle's tests.
     func applyMacScenePhase(_ phase: ScenePhase) async {
         switch phase {
-        case .active:
-            macPower.windowHidden = false
-            // A window can come forward while the screen is locked or the
-            // Mac asleep; the unlock or the wake brings the app back then.
-            guard macPower.isAtTheMac else { return }
-            await cameBack()
+        case .active: await turn(.windowShown)
+        case .background: await turn(.windowHidden)
+        case .inactive: break
+        @unknown default: break
+        }
+    }
 
-        case .background:
-            await macWindowHidden()
+    /// What the scene phase is on iPhone, for a Mac whose window stays
+    /// `active` through a sleep. The lock is the phone's lock: the messages
+    /// close and we go idle, while the connection stays up, so a call
+    /// still rings and a network change is still followed. The sleep drops
+    /// the sockets cleanly, so the server keeps the sessions and pushes at
+    /// once instead of after its timeout. The wake resumes them and has
+    /// them probed; the messages wait for the unlock if the screen is
+    /// locked.
+    func handleMacPowerEvent(_ event: MacPowerEvents.Event) async {
+        logger.log("[power]", .trace, "mac power event", ["event": "\(event)"])
+        switch event {
+        case .screenLocked: await turn(.screenLocked)
+        case .screenUnlocked: await turn(.screenUnlocked)
+        case .willSleep: await turn(.willSleep)
+        case .didWake: await turn(.didWake)
+        }
+    }
 
-        case .inactive:
-            break
+    private func turn(_ event: AppLifecycle.Event) async {
+        for step in lifecycle.step(event) {
+            await perform(step)
+        }
+    }
 
-        @unknown default:
-            break
+    private func perform(_ step: AppLifecycle.Step) async {
+        switch step {
+        case .foreground(let foreground): calls?.setForeground(foreground)
+        case .startAutolockCount: startAutolockCount()
+        case .scheduleAwayClose: scheduleAwayClose()
+        case .relockAfterWake: await relockAfterBackgroundWake()
+        case .leaveScreen: await leaveScreen()
+        case .notOnScreen: if let runtime, isStoreOpen { await runtime.setApplicationActive(false) }
+        case .suspend: await suspendAccountsWhileAway()
+        case .closeMain: await closeMainWhileAway()
+        case .comeBack(let onScreen): await cameBack(onScreen: onScreen)
+        case .bringAccountsUp: if let runtime, isStoreOpen { await bringAccountsUp(runtime) }
+        case .networkChanged: if let runtime, isStoreOpen { await runtime.networkChanged() }
         }
     }
 
@@ -1976,7 +1997,6 @@ extension AppEnvironment {
     /// Mac back with the app's window still hidden: the auto-lock waits for
     /// the window, and the server still hears we are not on screen.
     private func cameBack(onScreen: Bool = true) async {
-        setForeground(true)
         if onScreen {
             await autolockIfAway()
             AppSwitcherCover.hide()
@@ -1998,25 +2018,6 @@ extension AppEnvironment {
     private func bringAccountsUp(_ runtime: XMPPRuntime) async {
         await runtime.resumeAccounts()
         await runtime.networkChanged()
-    }
-
-    /// The app in use or not, for the calls too.
-    private func setForeground(_ foreground: Bool) {
-        isForeground = foreground
-        calls?.setForeground(foreground)
-    }
-
-    /// The app went to the background: the auto-lock starts counting, the
-    /// server hears we are not on screen and since when we are idle, the
-    /// sockets drop (a live call's account stays) and the messages close
-    /// after `awayCloseDelay`.
-    private func wentAway() async {
-        setForeground(false)
-        startAutolockCount()
-        scheduleAwayClose()
-        await relockAfterBackgroundWake()
-        await leaveScreen()
-        await suspendAccountsWhileAway()
     }
 
     /// From the first of the ways away (the background; on the Mac a hidden
@@ -2041,19 +2042,6 @@ extension AppEnvironment {
         }
     }
 
-    // MARK: The Mac's sleep, wake, screen lock and hidden window
-
-    /// A Mac window minimised, hidden or closed: off screen, but the app
-    /// goes on as a Mac app does, connected, its messages open and its
-    /// calls ringing. The server hears it is not on screen, and the
-    /// auto-lock counts from here, as from a phone's background; the sleep
-    /// and the lock are the Mac's away.
-    private func macWindowHidden() async {
-        macPower.windowHidden = true
-        startAutolockCount()
-        if let runtime, isStoreOpen { await runtime.setApplicationActive(false) }
-    }
-
     /// One step of the Mac's lifecycle after the one before it.
     @discardableResult
     private func enqueueMacLifecycle(_ step: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
@@ -2064,52 +2052,6 @@ extension AppEnvironment {
         }
         macLifecycleQueue = task
         return task
-    }
-
-    /// What the scene phase is on iPhone, for a Mac whose window stays
-    /// `active` through a sleep. The lock is the phone's lock: the messages
-    /// close and we go idle, while the connection stays up, so a call
-    /// still rings and a network change is still followed. The sleep drops
-    /// the sockets cleanly, so the server keeps the sessions and pushes at
-    /// once instead of after its timeout. The wake resumes them and has
-    /// them probed; the messages wait for the unlock if the screen is
-    /// locked.
-    func handleMacPowerEvent(_ event: MacPowerEvents.Event) async {
-        logger.log("[power]", .trace, "mac power event", ["event": "\(event)"])
-        switch event {
-        case .screenLocked:
-            guard !macPower.screenLocked else { return }
-            macPower.screenLocked = true
-            guard !macPower.asleep else { return }
-            startAutolockCount()
-            await leaveScreen()
-            await closeMainWhileAway()
-
-        case .willSleep:
-            guard !macPower.asleep else { return }
-            macPower.asleep = true
-            setForeground(false)
-            startAutolockCount()
-            if !macPower.screenLocked { await leaveScreen() }
-            await suspendAccountsWhileAway()
-            await closeMainWhileAway()
-
-        case .didWake:
-            guard macPower.asleep else { return }
-            macPower.asleep = false
-            setForeground(true)
-            if macPower.screenLocked {
-                if let runtime, isStoreOpen { await bringAccountsUp(runtime) }
-            } else {
-                await cameBack(onScreen: !macPower.windowHidden)
-                if let runtime, isStoreOpen { await runtime.networkChanged() }
-            }
-
-        case .screenUnlocked:
-            guard macPower.screenLocked else { return }
-            macPower.screenLocked = false
-            if !macPower.asleep { await cameBack(onScreen: !macPower.windowHidden) }
-        }
     }
 
     /// How long the app may stay in the background with its messages open:
@@ -2235,7 +2177,7 @@ extension AppEnvironment {
     }
 
     private func handleNetworkPathChange(_ change: NetworkPathChange) async {
-        guard isForeground || calls?.hasLiveCall == true, isStoreOpen, let runtime else { return }
+        guard lifecycle.isForeground || calls?.hasLiveCall == true, isStoreOpen, let runtime else { return }
         logger.log("[network]", .trace, "path changed", ["from": change.previous.description, "to": change.current.description])
         await runtime.networkChanged()
     }

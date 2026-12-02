@@ -166,7 +166,7 @@ private struct SsoWebView: UIViewRepresentable {
             // The cancelled redirect and a user-cancelled load are not failures.
             if nsError.domain == NSURLErrorDomain, nsError.code == NSURLErrorCancelled { return }
             if nsError.domain == "WebKitErrorDomain", nsError.code == 102 { return } // frame load interrupted
-            parent.onFailure(error.localizedDescription)
+            parent.onFailure(ErrorText.message(error))
         }
     }
 }

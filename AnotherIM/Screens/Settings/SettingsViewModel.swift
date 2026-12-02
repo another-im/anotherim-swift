@@ -40,7 +40,7 @@ final class SettingsViewModel: ObservableObject {
         } catch is CancellationError {
             // A cancelled task (a restarted `.task`) is not the person's error.
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = ErrorText.message(error)
         }
     }
 
@@ -75,7 +75,7 @@ final class SettingsViewModel: ObservableObject {
         } catch is CancellationError {
             // A cancelled task (a restarted `.task`) is not the person's error.
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = ErrorText.message(error)
         }
     }
 }
@@ -128,7 +128,7 @@ private extension SettingsViewModel {
         } catch is CancellationError {
             // A cancelled task (a restarted `.task`) is not the person's error.
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = ErrorText.message(error)
         }
     }
 

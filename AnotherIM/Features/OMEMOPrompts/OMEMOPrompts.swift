@@ -340,7 +340,7 @@ struct OMEMOPromptSheet: View {
             do {
                 try await env.answerOMEMOPrompt(answer)
             } catch {
-                self.error = XMPPError.from(error).message
+                self.error = ErrorText.message(error)
             }
         }
     }

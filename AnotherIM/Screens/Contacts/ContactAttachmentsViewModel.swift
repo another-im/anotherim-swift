@@ -235,7 +235,7 @@ final class ContactAttachmentsViewModel: ObservableObject {
             await refreshStates(for: incoming)
         } catch {
             pages[tab]?.hasMore = false
-            errorMessage = XMPPError.from(error).message
+            errorMessage = ErrorText.message(error)
         }
     }
 

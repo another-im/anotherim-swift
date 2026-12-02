@@ -277,7 +277,7 @@ private extension StickerPackView {
             fetched = try await library.fetchPack(uri: request.uri)
         } catch is CancellationError {
         } catch {
-            loadError = XMPPError.from(error).message
+            loadError = ErrorText.message(error)
         }
     }
 
@@ -287,7 +287,7 @@ private extension StickerPackView {
             defer { isBusy = false }
             try await body()
         } onError: { error in
-            actionError = XMPPError.from(error).message
+            actionError = ErrorText.message(error)
         }
     }
 

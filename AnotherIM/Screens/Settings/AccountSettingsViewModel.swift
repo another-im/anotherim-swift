@@ -83,7 +83,7 @@ final class AccountSettingsViewModel: ObservableObject {
         } catch is CancellationError {
             // A cancelled task (a restarted `.task`) is not the person's error.
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = ErrorText.message(error)
         }
     }
 
@@ -106,7 +106,7 @@ final class AccountSettingsViewModel: ObservableObject {
         do {
             try await appEnv.avatars.publishAvatar(image, account: bareJID)
         } catch {
-            errorMessage = XMPPError.from(error).message
+            errorMessage = ErrorText.message(error)
         }
     }
 
@@ -115,7 +115,7 @@ final class AccountSettingsViewModel: ObservableObject {
         do {
             try await appEnv.avatars.clearAvatar(account: bareJID)
         } catch {
-            errorMessage = XMPPError.from(error).message
+            errorMessage = ErrorText.message(error)
         }
     }
 
@@ -189,7 +189,7 @@ final class AccountSettingsViewModel: ObservableObject {
             try await appEnv.removeAccountLocally(account)
             return true
         } catch {
-            errorMessage = XMPPError.from(error).message
+            errorMessage = ErrorText.message(error)
             return false
         }
     }
@@ -204,7 +204,7 @@ final class AccountSettingsViewModel: ObservableObject {
             try await appEnv.unregisterAccount(account)
             return true
         } catch {
-            errorMessage = XMPPError.from(error).message
+            errorMessage = ErrorText.message(error)
             return false
         }
     }
@@ -249,7 +249,7 @@ private extension AccountSettingsViewModel {
         } catch is CancellationError {
             // A cancelled task (a restarted `.task`) is not the person's error.
         } catch {
-            errorMessage = XMPPError.from(error).message
+            errorMessage = ErrorText.message(error)
         }
     }
 
@@ -344,7 +344,7 @@ private extension AccountSettingsViewModel {
             try await operation(runtime)
             return true
         } catch {
-            errorMessage = XMPPError.from(error).message
+            errorMessage = ErrorText.message(error)
             return false
         }
     }

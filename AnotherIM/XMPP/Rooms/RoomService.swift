@@ -102,7 +102,7 @@ struct RoomService: Sendable {
                 do {
                     try await api.mucSetAffiliation(account, jid: room, target: jid, affiliation: "member")
                 } catch {
-                    failed[jid] = XMPPError.from(error).message
+                    failed[jid] = ErrorText.message(error)
                     continue
                 }
             }
@@ -305,13 +305,13 @@ struct RoomCreator: Sendable {
         do {
             try await api.bookmarksSave(account, jid: room, autojoin: true, name: name, nick: request.nick, password: request.password)
         } catch {
-            warnings.append(XMPPError.from(error).message)
+            warnings.append(ErrorText.message(error))
         }
         if let avatar = request.avatar {
             do {
                 try await api.mucSetAvatar(account, jid: room, data: avatar)
             } catch {
-                warnings.append(XMPPError.from(error).message)
+                warnings.append(ErrorText.message(error))
             }
         }
 
@@ -361,7 +361,7 @@ struct RoomCreator: Sendable {
                 // No history: should the address be someone's room, nothing of it is stored here.
                 _ = try await api.mucJoin(account, jid: room, nick: request.nick, password: request.password, history: TackyTypes.MucHistory(maxstanzas: 0))
             } catch {
-                let reason = RoomJoinError(XMPPError.from(error).message)
+                let reason = RoomJoinError(ErrorText.message(error))
                 switch reason {
                 case .nickConflict, .membersOnly, .passwordRequired, .banned:
                     // Someone is already there: the address is not free.
@@ -417,7 +417,7 @@ struct RoomCreator: Sendable {
         } catch {
             try? await api.mucDestroyRoom(account, jid: room)
             if let creation = error as? RoomCreationError { throw creation }
-            throw RoomCreationError.configFailed(XMPPError.from(error).message)
+            throw RoomCreationError.configFailed(ErrorText.message(error))
         }
     }
 }

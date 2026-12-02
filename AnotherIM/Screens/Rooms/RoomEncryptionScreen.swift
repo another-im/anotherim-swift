@@ -177,7 +177,7 @@ struct RoomEncryptionScreen: View {
             try await api.omemoSetMode(room.owner.rawValue, jid: room.roomJID, mode: on ? .modern : .auto)
         } catch {
             mode = old
-            let reason = XMPPError.from(error).message
+            let reason = ErrorText.message(error)
             room.lastError = String(localized: "ContactInfo.modernOnly.failed", defaultValue: "Could not change the encryption: \(reason)")
         }
     }

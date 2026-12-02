@@ -157,7 +157,7 @@ struct ContactModernOnlyRow: View {
                         do {
                             try await model.setModernOnly(on)
                         } catch {
-                            let reason = XMPPError.from(error).message
+                            let reason = ErrorText.message(error)
                             onError(String(localized: "ContactInfo.modernOnly.failed", defaultValue: "Could not change the encryption: \(reason)"))
                         }
                     }

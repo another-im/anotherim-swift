@@ -269,7 +269,7 @@ final class ProfileSetupModel: ObservableObject {
             photo = image
             photoOrigin = .picked
         } catch {
-            self.error = error.localizedDescription
+            self.error = ErrorText.message(error)
         }
     }
 
@@ -302,7 +302,7 @@ final class ProfileSetupModel: ObservableObject {
                 encoded = try ProfileAvatarEncoder.encodePNG(photo, edge: Self.avatarEdge)
             } catch {
                 busy = false
-                self.error = error.localizedDescription
+                self.error = ErrorText.message(error)
                 return
             }
         } else {
@@ -323,7 +323,7 @@ final class ProfileSetupModel: ObservableObject {
                         }
                         return nil
                     } catch {
-                        return error.localizedDescription
+                        return ErrorText.message(error)
                     }
                 }
                 // Contacts see a name either way: the PEP nick is theirs to
@@ -334,7 +334,7 @@ final class ProfileSetupModel: ObservableObject {
                             try await api.nickPublish(acc, nick: name)
                             return nil
                         } catch {
-                            return error.localizedDescription
+                            return ErrorText.message(error)
                         }
                     }
                 }
@@ -344,7 +344,7 @@ final class ProfileSetupModel: ObservableObject {
                             try await api.avatarPublish(acc, data: encoded.data, type: "image/png", width: encoded.width, height: encoded.height)
                             return nil
                         } catch {
-                            return error.localizedDescription
+                            return ErrorText.message(error)
                         }
                     }
                 }

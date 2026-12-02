@@ -17,7 +17,7 @@ enum GroupCallClear {
     /// Whether a refused start or join is libtacky's "this call cannot be
     /// encrypted", the one refusal that is a question rather than an error.
     static func isRefusal(_ error: any Error) -> Bool {
-        let why = (error as? TackyError)?.backendMessage ?? XMPPError.from(error).message
+        let why = ErrorText.message(error)
         return isRefusal(why)
     }
 

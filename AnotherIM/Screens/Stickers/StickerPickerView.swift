@@ -236,7 +236,7 @@ private extension StickerPickerView {
         actions.run {
             try await library.removePack(id: pack.id)
         } onError: { error in
-            actionError = XMPPError.from(error).message
+            actionError = ErrorText.message(error)
         }
     }
 }

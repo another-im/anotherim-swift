@@ -224,7 +224,7 @@ final class DeviceLinkModel: ObservableObject {
             } catch {
                 guard let self, self.run == thisRun else { return }
                 self.busy = false
-                self.error = error.localizedDescription
+                self.error = ErrorText.message(error)
             }
         }
     }

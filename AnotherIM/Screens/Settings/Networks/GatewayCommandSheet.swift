@@ -71,7 +71,7 @@ final class GatewayCommandModel: ObservableObject {
                 answers = next.form.map(DataFormFieldsView.initialValues) ?? [:]
                 self.stage = next
             } catch {
-                self.error = XMPPError.from(error).message
+                self.error = ErrorText.message(error)
             }
         }
     }

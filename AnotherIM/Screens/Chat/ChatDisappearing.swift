@@ -106,7 +106,7 @@ final class ChatDisappearing: ObservableObject {
             guard asked == generation else { return }
             seconds = max(0, value)
         } catch {
-            let why = (error as? TackyError)?.backendMessage ?? XMPPError.from(error).message
+            let why = ErrorText.message(error)
             if why.range(of: "not implemented", options: .caseInsensitive) != nil { isSupported = false }
         }
     }
@@ -121,7 +121,7 @@ final class ChatDisappearing: ObservableObject {
             try await api.ephemeralSetTimer(owner.rawValue, jid: chat, seconds: value)
         } catch {
             seconds = was
-            let why = (error as? TackyError)?.backendMessage ?? XMPPError.from(error).message
+            let why = ErrorText.message(error)
             onError(String(localized: "Chat.disappearing.refused", defaultValue: "Could not set the timer: \(why)"))
         }
     }

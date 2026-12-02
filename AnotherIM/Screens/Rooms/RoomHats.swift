@@ -237,7 +237,7 @@ struct RoomHatsSheet: View {
             do {
                 try await work()
             } catch {
-                self.error = XMPPError.from(error).message
+                self.error = ErrorText.message(error)
             }
             await load()
         }
@@ -256,7 +256,7 @@ struct RoomHatsSheet: View {
             }
         } catch {
             if hats == nil { hats = [] }
-            self.error = XMPPError.from(error).message
+            self.error = ErrorText.message(error)
         }
     }
 }
@@ -370,7 +370,7 @@ struct RoomHatEditSheet: View {
                 try await save(trimmed, picked)
                 dismiss()
             } catch {
-                self.error = XMPPError.from(error).message
+                self.error = ErrorText.message(error)
             }
             saving = false
         }

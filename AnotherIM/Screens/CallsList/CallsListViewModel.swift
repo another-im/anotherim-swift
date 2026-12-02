@@ -104,7 +104,7 @@ final class CallsListViewModel: ObservableObject {
                 isRefreshing = false
                 return
             } catch {
-                loadError = error.localizedDescription
+                loadError = ErrorText.message(error)
             }
 
             hasLoaded = true
@@ -119,7 +119,7 @@ final class CallsListViewModel: ObservableObject {
         do {
             runtime = try appEnv.xmppRuntime()
         } catch {
-            loadError = error.localizedDescription
+            loadError = ErrorText.message(error)
             return
         }
 
@@ -146,7 +146,7 @@ final class CallsListViewModel: ObservableObject {
             }
         }
 
-        loadError = firstError?.localizedDescription
+        loadError = firstError.map(ErrorText.message)
     }
 
     /// The tab was looked at: every missed call listed so far counts as seen.
@@ -169,7 +169,7 @@ final class CallsListViewModel: ObservableObject {
         do {
             try await runtime.api.callsHide(item.owner.rawValue, chat: item.peer.rawValue, id: item.entry.message.rowID)
         } catch {
-            loadError = XMPPError.from(error).message
+            loadError = ErrorText.message(error)
             await reloadHistory(for: item.owner, runtime: runtime)
         }
     }
@@ -268,7 +268,7 @@ private extension CallsListViewModel {
             return
         } catch {
             guard generation == accountScopeGeneration, enabledOwners.contains(owner) else { return }
-            loadError = error.localizedDescription
+            loadError = ErrorText.message(error)
         }
     }
 

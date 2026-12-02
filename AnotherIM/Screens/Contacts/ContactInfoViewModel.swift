@@ -186,7 +186,7 @@ final class ContactInfoViewModel: ObservableObject {
             peerPresence.start(api: runtime.api, connected: await runtime.state(for: owner).permitsOnlineActions)
             await reload(runtime: runtime)
         } catch {
-            errorMessage = XMPPError.from(error).message
+            errorMessage = ErrorText.message(error)
         }
     }
 
@@ -303,7 +303,7 @@ final class ContactInfoViewModel: ObservableObject {
         do {
             try await appEnv.api().messageClearHistory(owner.rawValue, chat: peerJID.rawValue)
         } catch {
-            errorMessage = XMPPError.from(error).message
+            errorMessage = ErrorText.message(error)
         }
     }
 }
@@ -631,7 +631,7 @@ extension ContactInfoViewModel {
             try await operation(runtime)
             return true
         } catch {
-            errorMessage = XMPPError.from(error).message
+            errorMessage = ErrorText.message(error)
             return false
         }
     }

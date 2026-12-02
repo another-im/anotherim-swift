@@ -206,7 +206,7 @@ final class ReportModel: ObservableObject {
                 text: text
             )
         } catch {
-            self.error = XMPPError.from(error).message
+            self.error = ErrorText.message(error)
             return nil
         }
     }

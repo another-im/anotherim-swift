@@ -83,7 +83,7 @@ struct Muc2ChannelNotifySheet: View {
             take(try await api.muc2Subscriptions(owner.rawValue, room: room))
         } catch {
             loaded = true
-            self.error = XMPPError.from(error).message
+            self.error = ErrorText.message(error)
         }
     }
 
@@ -95,7 +95,7 @@ struct Muc2ChannelNotifySheet: View {
             do {
                 take(try await api.muc2SetSubscription(owner.rawValue, room: room, channel: channel, level: level))
             } catch {
-                self.error = XMPPError.from(error).message
+                self.error = ErrorText.message(error)
             }
             busy = false
         }

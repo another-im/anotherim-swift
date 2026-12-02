@@ -552,7 +552,7 @@ private extension AttachmentBubbleView {
                     try? await Task.sleep(for: .seconds(2))
                     withAnimation { savedNotice = false }
                 } catch {
-                    errorMessage = error.localizedDescription
+                    errorMessage = ErrorText.message(error)
                 }
             }
         } else {

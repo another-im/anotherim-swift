@@ -81,7 +81,7 @@ final class GatewayLinkModel: ObservableObject {
                 }
             } catch {
                 guard current == round else { return }
-                fail(XMPPError.from(error).message)
+                fail(ErrorText.message(error))
             }
         }
     }
@@ -105,7 +105,7 @@ final class GatewayLinkModel: ObservableObject {
                 }
             } catch {
                 guard current == round else { return }
-                fail(XMPPError.from(error).message)
+                fail(ErrorText.message(error))
             }
         }
     }

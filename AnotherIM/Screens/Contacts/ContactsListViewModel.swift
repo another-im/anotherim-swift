@@ -92,7 +92,7 @@ final class ContactsListViewModel: ObservableObject {
                 }
             } catch {
                 hasLoaded = true
-                changingPhase = .changingError(XMPPError.from(error).message)
+                changingPhase = .changingError(ErrorText.message(error))
                 return
             }
         }
@@ -131,7 +131,7 @@ final class ContactsListViewModel: ObservableObject {
                 return
             } catch {
                 hasLoaded = true
-                changingPhase = .changingError(XMPPError.from(error).message)
+                changingPhase = .changingError(ErrorText.message(error))
             }
 
             refreshing = false
@@ -565,7 +565,7 @@ private extension ContactsListViewModel {
             return isCurrent(generation, owner: owner)
         } catch {
             if isCurrent(generation, owner: owner) {
-                changingPhase = .changingError(XMPPError.from(error).message)
+                changingPhase = .changingError(ErrorText.message(error))
             }
             return false
         }

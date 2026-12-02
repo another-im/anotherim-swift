@@ -399,7 +399,7 @@ struct Muc2NewChannelSheet: View {
                 _ = try await create(name.trimmingCharacters(in: .whitespacesAndNewlines), kind, category.trimmingCharacters(in: .whitespacesAndNewlines))
                 dismiss()
             } catch {
-                self.error = XMPPError.from(error).message
+                self.error = ErrorText.message(error)
             }
             busy = false
         }

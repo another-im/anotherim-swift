@@ -404,7 +404,7 @@ private extension RegistrationViewModel {
             phase = .ready
         } catch {
             guard asked == formAsked else { return }
-            phase = .error(XMPPError.from(error).message)
+            phase = .error(ErrorText.message(error))
         }
     }
 

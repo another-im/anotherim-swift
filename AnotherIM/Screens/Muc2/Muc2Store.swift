@@ -270,7 +270,7 @@ final class Muc2Store: ObservableObject {
                 changed()
                 return .knocked
             }
-            return .refused(XMPPError.from(error).message)
+            return .refused(ErrorText.message(error))
         }
     }
 
@@ -281,7 +281,7 @@ final class Muc2Store: ObservableObject {
         do {
             try await api.muc2Leave(owner.rawValue, room: key)
         } catch {
-            return XMPPError.from(error).message
+            return ErrorText.message(error)
         }
         accounts[owner, default: Account()].perms[key] = nil
         accounts[owner, default: Account()].membership[key] = false
@@ -299,7 +299,7 @@ final class Muc2Store: ObservableObject {
         do {
             try await api.muc2Destroy(owner.rawValue, room: key)
         } catch {
-            return XMPPError.from(error).message
+            return ErrorText.message(error)
         }
         accounts[owner, default: Account()].membership[key] = false
         for row in rowsOf(owner, key) {
@@ -329,7 +329,7 @@ final class Muc2Store: ObservableObject {
         do {
             try await api.muc2DeleteChannel(owner.rawValue, jid: RoomAddress.room(channel))
         } catch {
-            return XMPPError.from(error).message
+            return ErrorText.message(error)
         }
         await refreshChannels(owner, room)
         return nil

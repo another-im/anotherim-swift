@@ -76,7 +76,7 @@ final class SessionsModel: ObservableObject {
         do {
             try await runtime.api.clientsRevoke(account.rawValue, id: session.clientID)
         } catch {
-            errorMessage = XMPPError.from(error).message
+            errorMessage = ErrorText.message(error)
         }
         await load()
     }

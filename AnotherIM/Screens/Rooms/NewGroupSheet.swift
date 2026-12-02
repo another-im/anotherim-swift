@@ -352,7 +352,7 @@ struct NewGroupSheet: View {
                 }
             } catch {
                 progress = nil
-                self.error = (error as? LocalizedError)?.errorDescription ?? XMPPError.from(error).message
+                self.error = (error as? LocalizedError)?.errorDescription ?? ErrorText.message(error)
             }
         }
     }
@@ -561,7 +561,7 @@ struct JoinRoomSheet: View {
                 directoryNote = rooms.isEmpty ? String(localized: "Rooms.directory.empty", defaultValue: "That service lists no groups") : nil
             } catch {
                 directory = nil
-                directoryNote = String(localized: "Rooms.directory.failed", defaultValue: "Could not list the groups: \(XMPPError.from(error).message)")
+                directoryNote = String(localized: "Rooms.directory.failed", defaultValue: "Could not list the groups: \(ErrorText.message(error))")
             }
             isBrowsing = false
         }
@@ -599,7 +599,7 @@ struct JoinRoomSheet: View {
                 do {
                     try await api.mucJoinByLink(owner.rawValue, uri: RoomAddress.joinURI(room.rawValue, password: chosenPassword), nick: chosenNick)
                 } catch {
-                    joinError = XMPPError.from(error).message
+                    joinError = ErrorText.message(error)
                     return
                 }
                 let info = try? await api.mucRoomInfo(owner.rawValue, jid: room.rawValue)

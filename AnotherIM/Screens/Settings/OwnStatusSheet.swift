@@ -103,7 +103,7 @@ final class OwnStatusModel: ObservableObject {
                     try await api.presenceSet(acc, show: show, ownStatus: "")
                     if let one = try? await api.statusGet(acc, jid: acc), !one.emoji.isEmpty || !one.text.isEmpty {
                         (self.emoji, self.text) = (one.emoji, one.text)
-                        errorMessage = XMPPError.from(error).message
+                        errorMessage = ErrorText.message(error)
                         return false
                     }
                     return true
@@ -122,7 +122,7 @@ final class OwnStatusModel: ObservableObject {
             return true
         } catch {
             (self.show, self.emoji, self.text) = before
-            errorMessage = XMPPError.from(error).message
+            errorMessage = ErrorText.message(error)
             return false
         }
     }

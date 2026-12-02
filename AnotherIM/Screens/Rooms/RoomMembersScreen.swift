@@ -333,11 +333,11 @@ struct RoomSubscribersScreen: View {
                 ForEach(subscribers, id: \.jid) { subscriber in
                     HStack(spacing: SharedStyle.Space.x12) {
                         if let jid = try? BareJID(subscriber.jid) {
-                            SharedAvatarView(iconType: .charCircle(jid), iconSize: .small, letterSource: subscriber.nick.isEmpty ? subscriber.jid : subscriber.nick)
+                            SharedAvatarView(iconType: .charCircle(jid), iconSize: .small, letterSource: PeerName.resolve(jid: subscriber.jid, nick: subscriber.nick))
                                 .accessibilityHidden(true)
                         }
                         VStack(alignment: .leading, spacing: SharedStyle.Space.x2) {
-                            Text(subscriber.nick.isEmpty ? subscriber.jid : subscriber.nick)
+                            Text(PeerName.resolve(jid: subscriber.jid, nick: subscriber.nick))
                                 .font(SharedStyle.Fonts.callout.weight(.semibold))
                                 .lineLimit(1)
                             Text(subscriber.jid)

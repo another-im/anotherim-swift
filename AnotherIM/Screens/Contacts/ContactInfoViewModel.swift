@@ -70,12 +70,10 @@ final class ContactInfoViewModel: ObservableObject {
     // MARK: - What the screen reads
 
     var displayName: String {
-        normalized(rosterItem?.name)
-            ?? normalized(nickName)
-            ?? normalized(card?.fullName)
-            ?? normalized(card?.nickname)
-            ?? peerJID.localpart
-            ?? peerJID.rawValue
+        PeerName.resolve(
+            jid: peerJID.rawValue, roster: rosterItem?.name, nick: nickName,
+            vcardFullName: card?.fullName, vcardNickname: card?.nickname
+        )
     }
 
     /// The facts under the header: what their card says.
@@ -570,11 +568,10 @@ private extension ContactInfoViewModel {
     }
 
     func syncRosterName() {
-        let value = normalized(rosterItem?.name)
-            ?? normalized(nickName)
-            ?? normalized(card?.fullName)
-            ?? normalized(card?.nickname)
-            ?? ""
+        let value = PeerName.known(
+            jid: peerJID.rawValue, roster: rosterItem?.name, nick: nickName,
+            vcardFullName: card?.fullName, vcardNickname: card?.nickname
+        ) ?? ""
         rosterName = value
         savedRosterName = value
     }

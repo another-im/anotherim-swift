@@ -88,6 +88,8 @@ final class ChatViewModel: ObservableObject {
         didSet { if !isGroupChat, peerDisplayName != oldValue { readers.rename() } }
     }
     @Published private(set) var lastError: String?
+    /// A 1:1 chat's `author get` map; a room's is its authors model's.
+    @Published private(set) var authorNames: [String: String] = [:]
     @Published private(set) var scrollRequest: ChatScrollRequest?
     @Published private(set) var highlightedTimestamp: Int64?
     /// Messages from another chat forwarded here, over the composer for a
@@ -489,7 +491,10 @@ final class ChatViewModel: ObservableObject {
             self.runtime = runtime
             isOnline = await runtime.state(for: owner).permitsOnlineActions
             updateCanSend()
-            if !isGroupChat { peerPresence.start(api: runtime.api, connected: isOnline) }
+            if !isGroupChat {
+                peerPresence.start(api: runtime.api, connected: isOnline)
+                Task { [weak self] in await self?.loadAuthorNames() }
+            }
             if !isGroupChat, !isSelfChat, !chatJID.contains("/") {
                 Task { [weak self] in await self?.contactRequest.start(runtime: runtime) }
             }
@@ -2274,37 +2279,81 @@ final class ChatViewModel: ObservableObject {
         return messages[index]
     }
 
-    /// The name the reply quote gives the quoted author.
-    func replyAuthorName(for message: TackyMessage) -> String {
-        let author = message.replyAuthorJID
-        if isGroupChat {
-            if author.isEmpty { return String(localized: .chatMessageYou) }
-            if let room, let nick = RoomAddress.nick(ofOccupant: author) {
-                return nick == room.state.me.nick ? String(localized: .chatMessageYou) : nick
-            }
-            let bare = author.lowercased()
-            return bare == owner.rawValue ? String(localized: .chatMessageYou) : (room?.displayName(ofJID: bare) ?? bare)
-        }
-        if author.isEmpty {
-            return message.replyTo.lowercased() == owner.rawValue ? String(localized: .chatMessageYou) : title
-        }
-        let bare = JIDText.bare(author).lowercased()
-        return bare == owner.rawValue ? String(localized: .chatMessageYou) : title
+    /// The chat's `author get` map.
+    var authors: [String: String] {
+        room?.authors.names ?? authorNames
     }
 
-    /// Who gave a reaction, as the reply quote names an author: "You", an
-    /// occupant's nick (or the room's name for a real JID), else the chat's
-    /// title for the peer of a 1:1. libtacky lists reactors as it stored
-    /// them: bare JIDs in a 1:1, `room/nick` or real JIDs in a room.
-    func reactorName(_ reactor: String) -> String {
-        let you = String(localized: .chatMessageYou)
-        if let room, let nick = RoomAddress.nick(ofOccupant: reactor) {
-            return nick == room.state.me.nick ? you : nick
+    private func loadAuthorNames() async {
+        guard let api = runtime?.api, let names = try? await api.authorGet(owner.rawValue, chat: chatJID) else { return }
+        authorNames.merge(names) { _, fresh in fresh }
+    }
+
+    /// A message or reaction of ours: our account, or our nick in the room.
+    private func isOwn(_ from: String) -> Bool {
+        if let room, let nick = RoomAddress.nick(ofOccupant: from) { return nick == room.state.me.nick }
+        return JIDText.bare(from).lowercased() == owner.rawValue
+    }
+
+    /// One sender's name (`MessageAuthors.authorOf`): the 1:1 peer as the header names them, a room's
+    /// real JID as the member it is when libtacky's map has no name for it.
+    func authorName(_ from: String, nick: String = "") -> String {
+        if !isGroupChat, JIDText.bare(from).lowercased() == peer.rawValue { return title }
+        if let named = MessageAuthors.knownName(authors, from: from) { return named }
+        if nick.isEmpty, let room, RoomAddress.nick(ofOccupant: from) == nil {
+            let member = room.displayName(ofJID: from)
+            if member != from, member.lowercased() != JIDText.bare(from).lowercased() { return member }
         }
-        let bare = JIDText.bare(reactor).lowercased()
-        if bare == owner.rawValue { return you }
-        if let room { return room.displayName(ofJID: bare) }
-        return bare == peer.rawValue ? title : reactor
+        return MessageAuthors.authorOf(authors, from: from, nick: nick)
+    }
+
+    /// The name the reply quote gives the quoted author (anotherim-js message-feed.ts `replyAuthor`).
+    func replyAuthorName(for message: TackyMessage) -> String {
+        let you = String(localized: .chatMessageYou)
+        let author = message.replyAuthorJID
+        if author.isEmpty {
+            return isGroupChat || message.replyTo.lowercased() == owner.rawValue ? you : title
+        }
+        return isOwn(author) ? you : authorName(author)
+    }
+
+    /// The bar over the composer naming whom we reply to (anotherim-js chat-view.ts).
+    func replyBarName(for message: TackyMessage) -> String {
+        if message.isOutgoing { return String(localized: .chatMessageYou) }
+        guard isGroupChat else { return title }
+        return authorName(message.fromJID.isEmpty ? message.jid : message.fromJID, nick: message.nick)
+    }
+
+    /// Who gave a reaction: "You", a room's nick or member, the 1:1 peer as the header names them,
+    /// else the name libtacky knows or the address (anotherim-js room-views.ts `reactorPeople`).
+    /// libtacky lists reactors as it stored them: bare JIDs in a 1:1, `room/nick` or real JIDs in a room.
+    func reactorName(_ reactor: String) -> String {
+        if isOwn(reactor) { return String(localized: .chatMessageYou) }
+        if room != nil, let nick = RoomAddress.nick(ofOccupant: reactor) { return nick }
+        if isGroupChat { return authorName(reactor) }
+        if JIDText.bare(reactor).lowercased() == peer.rawValue { return title }
+        return MessageAuthors.knownName(authors, from: reactor) ?? reactor
+    }
+
+    /// Whom a forward in a bubble is from when the message carries no name: "You", the name libtacky
+    /// knows, else the address, which a stranger to the chat keeps (anotherim-js chat-view.ts `#forwardAuthor`).
+    func forwardedFromName(_ message: TackyMessage) -> String {
+        guard message.forwardAuthor.isEmpty, !message.forwardFrom.isEmpty else { return "" }
+        let from = message.forwardFrom
+        if JIDText.bare(from).lowercased() == owner.rawValue { return String(localized: .chatMessageYou) }
+        return MessageAuthors.knownName(authors, from: from) ?? from
+    }
+
+    /// The author a message we forward on is credited to (anotherim-js state/forward.ts `forwardAuthor`).
+    func forwardAuthor(_ message: TackyMessage) -> String {
+        if !message.forwardAuthor.isEmpty { return message.forwardAuthor }
+        if !message.forwardFrom.isEmpty {
+            return JIDText.bare(message.forwardFrom).lowercased() == owner.rawValue
+                ? String(localized: .chatMessageYou)
+                : authorName(message.forwardFrom)
+        }
+        if message.isOutgoing { return String(localized: .chatMessageYou) }
+        return authorName(message.fromJID.isEmpty ? message.jid : message.fromJID, nick: message.nick)
     }
 
     // MARK: - Group chats (GROUPCHATS-SPEC.md §3)
@@ -2745,7 +2794,7 @@ final class ChatViewModel: ObservableObject {
         case .messageStatus(let jid, _, _, _, _, _, _), .messageReactions(let jid, _, _), .messageConfirmed(let jid, _, _, _), .messageRetracted(let jid, _, _, _):
             return ours(jid)
 
-        case .messageChatState(let jid, _, _), .messageOwnRead(let jid, _), .chatListRemove(let jid):
+        case .messageChatState(let jid, _, _), .messageOwnRead(let jid, _), .chatListRemove(let jid), .authorChanged(let jid, _):
             return ours(jid)
 
         case .omemoEnabled(let jid, _), .omemoTrustList(let jid, _), .omemoTrustChanged(let jid, _), .omemoFingerprintChanged(let jid, _, _):
@@ -2774,7 +2823,11 @@ final class ChatViewModel: ObservableObject {
             // OMEMO switch and devices as `omemo <Enabled>` and
             // `<TrustList>`; only a stranger's card waits for a session.
             retry()
-            if !wasOnline { await refreshPeerDisplayName() }
+            if !wasOnline {
+                await refreshPeerDisplayName()
+                // a new session rebuilds the names; changes before it are not replayed
+                if !isGroupChat { await loadAuthorNames() }
+            }
         } else if !isOnline {
             // A catch-up cut off by the drop never closes: what it held goes now.
             endCatchup()
@@ -2802,6 +2855,9 @@ final class ChatViewModel: ObservableObject {
         switch event.kind {
         case .connectionState(let state):
             await connectionChanged(state)
+
+        case .authorChanged(let jid, let names):
+            if !isGroupChat, isThisChat(jid) { authorNames.merge(names) { $1 } }
 
         case .messageCatchupStarted(let jid):
             if jid.isEmpty || isThisChat(jid) { catchupStarted() }

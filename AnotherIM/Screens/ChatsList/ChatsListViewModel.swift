@@ -110,14 +110,13 @@ final class ChatsListViewModel: ObservableObject {
     /// Every row the backend gave, per account, unsorted and unfiltered:
     /// a row the list does not draw (`isListed`) is kept all the same.
     private var allChats: [BareJID: [String: ChatListItem]] = [:]
-    private var enabledOwners: Set<BareJID> = []
     private var readyOwners: Set<BareJID> = []
     private var synchronizingOwners: Set<BareJID> = []
     private var eventsTask: Task<Void, Never>?
     private var draftListener: UUID?
     private var reloadTasks: [BareJID: Task<Void, Never>] = [:]
     private var refreshRequested = false
-    private var accountScopeGeneration: UInt64 = 0
+    private var scope = AccountScope()
     /// The burst gathering, oldest first, and the run that lands it.
     private var pendingChanges: [(owner: BareJID, change: RowChange)] = []
     private var flushTask: Task<Void, Never>?
@@ -213,7 +212,7 @@ final class ChatsListViewModel: ObservableObject {
     }
 
     func accountsDidChange() async {
-        accountScopeGeneration &+= 1
+        scope.invalidate()
         await refresh()
     }
 
@@ -442,22 +441,18 @@ private extension ChatsListViewModel {
     /// as they were and the others still load (web's per-account `.catch`);
     /// its `connected` reseeds it.
     func loadAll(runtime: XMPPRuntime) async throws {
-        let accounts = try await appEnv.accounts().filter(\.enabled)
-        let owners = Set(accounts.map(\.bareJID))
-        accountScopeGeneration &+= 1
-        let generation = accountScopeGeneration
-        enabledOwners = owners
-        pruneOwners(keeping: owners)
+        let owners = try await appEnv.enabledAccounts()
+        let generation = scope.reset(to: owners)
+        pruneOwners(keeping: scope.owners)
 
         var failure: (any Error)?
-        for account in accounts {
+        for owner in owners {
             guard !Task.isCancelled else { throw CancellationError() }
-            let owner = account.bareJID
             if case .ready = await runtime.state(for: owner) {
                 readyOwners.insert(owner)
             }
             let blockingChanged = await loadBlocking(for: owner, runtime: runtime)
-            guard generation == accountScopeGeneration, enabledOwners.contains(owner) else { return }
+            guard scope.isCurrent(generation, owner: owner) else { return }
             var landed = false
             do {
                 landed = try await loadChats(for: owner, runtime: runtime)
@@ -466,7 +461,7 @@ private extension ChatsListViewModel {
             } catch {
                 failure = failure ?? error
             }
-            guard generation == accountScopeGeneration, enabledOwners.contains(owner) else { return }
+            guard scope.isCurrent(generation, owner: owner) else { return }
             // A list that landed counted with the block list already.
             if blockingChanged, !landed {
                 updateUnreadCount()
@@ -512,7 +507,7 @@ private extension ChatsListViewModel {
         let entries = answer.rows
         // What came while the answer was on its way lands now, and is logged.
         flushChanges()
-        guard enabledOwners.contains(owner), ticket > landedTicket[owner, default: 0] else { return false }
+        guard scope.contains(owner), ticket > landedTicket[owner, default: 0] else { return false }
         guard landedRead[owner]?.read != answer.read else { return false }
         if entries.isEmpty, !(allChats[owner] ?? [:]).isEmpty {
             landedRead[owner] = nil
@@ -547,7 +542,7 @@ private extension ChatsListViewModel {
     /// every connect and says it in `blocking Changed`. True when it changed.
     func loadBlocking(for owner: BareJID, runtime: XMPPRuntime) async -> Bool {
         guard let list = try? await runtime.api.blockingList(owner.rawValue) else { return false }
-        guard enabledOwners.contains(owner) else { return false }
+        guard scope.contains(owner) else { return false }
         let blocking = appEnv.blocking
         let before = blocking.blocked(account: owner)
         blocking.apply(list, account: owner)
@@ -557,19 +552,19 @@ private extension ChatsListViewModel {
     /// Reload one account's list once, however often it is asked for meanwhile.
     func scheduleReload(for owner: BareJID, runtime: XMPPRuntime, delay: Duration = ChatsListViewModel.reloadDelay) {
         guard reloadTasks[owner] == nil else { return }
-        let generation = accountScopeGeneration
+        let generation = scope.generation
         reloadTasks[owner] = Task { [weak self] in
             if delay > .zero {
                 try? await Task.sleep(for: delay)
             }
             guard let self, !Task.isCancelled else { return }
             reloadTasks[owner] = nil
-            guard generation == accountScopeGeneration, enabledOwners.contains(owner) else { return }
+            guard scope.isCurrent(generation, owner: owner) else { return }
             do {
                 try await loadChats(for: owner, runtime: runtime)
                 loadError = nil
             } catch {
-                guard generation == accountScopeGeneration else { return }
+                guard scope.isCurrent(generation) else { return }
                 loadError = ErrorText.message(error)
             }
         }
@@ -622,7 +617,7 @@ private extension ChatsListViewModel {
             }
             return
         }
-        guard let owner = event.account, enabledOwners.contains(owner) else { return }
+        guard let owner = event.account, scope.contains(owner) else { return }
 
         switch event.kind {
         case .chatListItem(let entry):
@@ -739,7 +734,7 @@ private extension ChatsListViewModel {
         let batch = pendingChanges
         pendingChanges = []
         var touched: Set<BareJID> = []
-        for (owner, change) in batch where enabledOwners.contains(owner) {
+        for (owner, change) in batch where scope.contains(owner) {
             apply(change, for: owner)
             if reloadsInFlight[owner, default: 0] > 0 {
                 reloadLogs[owner, default: []].append(change)
@@ -1052,7 +1047,7 @@ private extension ChatsListViewModel {
     func searchMessages(_ query: String) async {
         guard let api = try? appEnv.api() else { return }
         var hits: [ChatListMessageHit] = []
-        for owner in enabledOwners.sorted() {
+        for owner in scope.owners.sorted() {
             // One account's failure leaves its messages unfound, nothing worse.
             guard let page = try? await api.messageSearch(
                 owner.rawValue, chat: nil, query: query, limit: ChatListMessageHit.pageSize, tag: "chatlist/search"

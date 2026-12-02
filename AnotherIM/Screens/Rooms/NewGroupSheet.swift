@@ -300,8 +300,7 @@ struct NewGroupSheet: View {
     }
 
     private func loadAccounts() async {
-        let records = (try? await env.accounts()) ?? []
-        accounts = records.filter(\.enabled).map(\.bareJID)
+        accounts = (try? await env.enabledAccounts()) ?? []
         owner = owner ?? accounts.first
         if nick.isEmpty, let owner, let api = try? env.api() {
             let stored = (try? await api.bookmarksDefaultNick(owner.rawValue)) ?? ""
@@ -519,8 +518,7 @@ struct JoinRoomSheet: View {
     }
 
     private func load() async {
-        let records = (try? await env.accounts()) ?? []
-        accounts = records.filter(\.enabled).map(\.bareJID)
+        accounts = (try? await env.enabledAccounts()) ?? []
         owner = owner ?? initialOwner.flatMap { accounts.contains($0) ? $0 : nil } ?? accounts.first
         if address.isEmpty { address = initialAddress }
         if password.isEmpty, let initialPassword { password = initialPassword }

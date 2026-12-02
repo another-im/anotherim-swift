@@ -55,11 +55,10 @@ final class CallsListViewModel: ObservableObject {
     private let appEnv: AppEnvironment
     private var histories: [BareJID: OwnerHistory] = [:]
     private var rosterNames: [BareJID: [BareJID: String]] = [:]
-    private var enabledOwners: Set<BareJID> = []
     private var reloadingOwners: Set<BareJID> = []
     private var eventsTask: Task<Void, Never>?
     private var refreshRequested = false
-    private var accountScopeGeneration: UInt64 = 0
+    private var scope = AccountScope()
     /// Microseconds: missed calls up to here have been seen.
     private var seenUpTo: Int64
 
@@ -81,7 +80,7 @@ final class CallsListViewModel: ObservableObject {
     }
 
     func accountsDidChange() async {
-        accountScopeGeneration &+= 1
+        scope.invalidate()
         await refresh()
     }
 
@@ -123,13 +122,13 @@ final class CallsListViewModel: ObservableObject {
             return
         }
 
-        let generation = accountScopeGeneration
+        let generation = scope.generation
         isLoadingMore = true
         defer { isLoadingMore = false }
 
         var firstError: (any Error)?
-        for owner in enabledOwners.sorted() {
-            guard generation == accountScopeGeneration, !Task.isCancelled else { return }
+        for owner in scope.owners.sorted() {
+            guard scope.isCurrent(generation), !Task.isCancelled else { return }
             guard
                 !reloadingOwners.contains(owner),
                 histories[owner]?.hasMore == true
@@ -203,17 +202,13 @@ private extension CallsListViewModel {
     }
 
     func reloadAll(runtime: XMPPRuntime) async throws {
-        let accounts = try await appEnv.accounts().filter(\.enabled)
-        let owners = Set(accounts.map(\.bareJID))
-        accountScopeGeneration &+= 1
-        let generation = accountScopeGeneration
-        enabledOwners = owners
-        pruneOwners(keeping: owners)
+        let owners = try await appEnv.enabledAccounts()
+        let generation = scope.reset(to: owners)
+        pruneOwners(keeping: scope.owners)
 
         var firstError: (any Error)?
-        for account in accounts {
+        for owner in owners {
             try Task.checkCancellation()
-            let owner = account.bareJID
             let pageCount = max(histories[owner]?.loadedPageCount ?? 0, 1)
 
             do {
@@ -233,7 +228,7 @@ private extension CallsListViewModel {
     }
 
     func handle(_ event: XMPPEvent, runtime: XMPPRuntime) async {
-        guard let owner = event.account, enabledOwners.contains(owner) else { return }
+        guard let owner = event.account, scope.contains(owner) else { return }
 
         switch event.kind {
         case .messageNew(_, let message) where message.call != nil:
@@ -243,7 +238,7 @@ private extension CallsListViewModel {
             await reloadHistory(for: owner, runtime: runtime)
 
         case .rosterChanged:
-            await reloadRosterNames(for: owner, runtime: runtime, generation: accountScopeGeneration)
+            await reloadRosterNames(for: owner, runtime: runtime, generation: scope.generation)
 
         default:
             break
@@ -255,7 +250,7 @@ private extension CallsListViewModel {
             refreshRequested = true
             return
         }
-        let generation = accountScopeGeneration
+        let generation = scope.generation
         let pageCount = max(histories[owner]?.loadedPageCount ?? 0, 1)
         reloadingOwners.insert(owner)
         defer { reloadingOwners.remove(owner) }
@@ -267,7 +262,7 @@ private extension CallsListViewModel {
         } catch is CancellationError {
             return
         } catch {
-            guard generation == accountScopeGeneration, enabledOwners.contains(owner) else { return }
+            guard scope.isCurrent(generation, owner: owner) else { return }
             loadError = ErrorText.message(error)
         }
     }
@@ -335,9 +330,7 @@ private extension CallsListViewModel {
     }
 
     func isCurrent(owner: BareJID, generation: UInt64) -> Bool {
-        generation == accountScopeGeneration
-            && enabledOwners.contains(owner)
-            && !Task.isCancelled
+        scope.isCurrent(generation, owner: owner) && !Task.isCancelled
     }
 
     func pruneOwners(keeping owners: Set<BareJID>) {

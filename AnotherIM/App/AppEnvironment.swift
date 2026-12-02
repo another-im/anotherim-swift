@@ -947,12 +947,12 @@ extension AppEnvironment {
         }
         await refreshAppState()
         if let runtime {
-            await runtime.pullStates(accounts.filter(\.enabled).map(\.bareJID))
+            await runtime.pullStates(enabledAccounts)
         }
         // The devices that waited for the user's word while the app was not
         // listening: libtacky tells each once as it comes, and again only
         // when pulled.
-        await pullOMEMOPrompts(accounts.filter(\.enabled).map(\.bareJID))
+        await pullOMEMOPrompts(enabledAccounts)
         await syncPushRegistrations()
     }
 
@@ -1148,6 +1148,16 @@ extension AppEnvironment {
             return try await reloadAccounts()
         }
         return accounts
+    }
+
+    /// The enabled accounts, as last read.
+    var enabledAccounts: [BareJID] {
+        accounts.filter(\.enabled).map(\.bareJID)
+    }
+
+    /// The enabled accounts, read from the backend when none was read yet.
+    func enabledAccounts() async throws -> [BareJID] {
+        try await accounts().filter(\.enabled).map(\.bareJID)
     }
 
     func ensureAccountCanBeAdded(_ bareJID: BareJID) async throws {
@@ -1742,7 +1752,7 @@ extension AppEnvironment {
         case .accountAdded, .accountRemoved, .accountEnabled, .accountDisabled:
             _ = try? await reloadAccounts()
             accountsRevision &+= 1
-            let enabled = Set(accounts.filter(\.enabled).map(\.bareJID))
+            let enabled = Set(enabledAccounts)
             dropOMEMOPrompts { enabled.contains($0.account) }
             // An account switched on asks about what waited while it was off.
             if case .accountEnabled = event.kind, let account = event.account {

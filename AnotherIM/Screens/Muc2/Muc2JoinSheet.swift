@@ -154,8 +154,7 @@ struct Muc2JoinSheet: View {
     }
 
     private func load() async {
-        let records = (try? await env.accounts()) ?? []
-        accounts = records.filter(\.enabled).map(\.bareJID)
+        accounts = (try? await env.enabledAccounts()) ?? []
         owner = owner ?? accounts.first
         pickService()
     }

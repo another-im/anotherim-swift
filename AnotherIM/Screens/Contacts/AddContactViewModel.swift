@@ -109,10 +109,7 @@ final class AddContactViewModel: ObservableObject {
 
     func start() async {
         do {
-            activeAccounts = try await appEnv.accounts()
-                .filter(\.enabled)
-                .map(\.bareJID)
-                .sorted()
+            activeAccounts = try await appEnv.enabledAccounts()
             ownerCredentials = ownerCredentials ?? activeAccounts.first
             await readGateways()
         } catch {

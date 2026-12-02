@@ -31,7 +31,7 @@ final class IdleReport {
         guard env.isStoreOpen, let api = try? env.api() else { return }
         await wentAway(
             at: date,
-            accounts: env.accounts.filter(\.enabled).map(\.bareJID.rawValue),
+            accounts: env.enabledAccounts.map(\.rawValue),
             sharing: env.privacySettings.isOn(.shareLastActive),
             inCall: env.calls?.hasLiveCall == true,
             api: api

@@ -129,6 +129,8 @@ final class ChatViewModel: ObservableObject {
     let schedule: ChatSchedule
     /// The chat's disappearing-messages timer (ChatDisappearing.swift).
     let disappearing: ChatDisappearing
+    /// Finding a message in this chat (ChatSearch.swift).
+    let search: ChatSearchModel
     /// The 1:1 header's line under the name (ChatPeerPresence.swift).
     let peerPresence: ChatPeerPresence
 
@@ -284,6 +286,7 @@ final class ChatViewModel: ObservableObject {
         marks = ChatRowMarks()
         schedule = ChatSchedule(owner: owner, chat: chatJID, api: { try? appEnv.api() })
         disappearing = ChatDisappearing(owner: owner, chat: chatJID, api: { try? appEnv.api() })
+        search = ChatSearchModel(owner: owner, chat: chatJID, api: { try? appEnv.api() })
         tray = appEnv.composerTrays.tray(account: owner, chat: chatJID)
         peerPresence = ChatPeerPresence(acc: owner.rawValue, jid: peer.rawValue, isSelf: !isGroupChat && (peer == owner || entry?.selfChat == true), entry: entry)
         self.entry = entry
@@ -315,13 +318,15 @@ final class ChatViewModel: ObservableObject {
                 .dropFirst()
                 .sink { [weak self] _ in self?.objectWillChange.send() }
         }
-        // The pins, the selection and the readers mark the rows: the page draws them again.
-        marksChange = [pins.objectWillChange, selection.objectWillChange].map {
+        // The pins, the selection and the readers mark the rows, the search takes the bars: the page draws them again.
+        marksChange = [pins.objectWillChange, selection.objectWillChange, search.objectWillChange].map {
             $0.sink { [weak self] _ in self?.objectWillChange.send() }
         } + [
             pins.$pins.sink { [weak self] list in self?.marks.set(pinned: Set(list.compactMap(TackyMessageKey.init))) },
-            selection.$picked.sink { [weak self] picked in self?.marks.set(picked: picked.isEmpty ? nil : Set(picked.keys)) }
+            selection.$picked.sink { [weak self] picked in self?.marks.set(picked: picked.isEmpty ? nil : Set(picked.keys)) },
+            search.$marked.sink { [weak self] marked in self?.marks.set(searchMark: marked) }
         ]
+        search.show = { [weak self] stamp in self?.goto(timestamp: stamp) }
         if let room {
             // The nick they marked under, else the room's name for their real JID.
             readers.name = { [weak room] reader in

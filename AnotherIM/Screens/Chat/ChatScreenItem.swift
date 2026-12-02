@@ -93,6 +93,8 @@ struct ChatMessageContainerItem: Equatable, Sendable {
         var readBy: ChatReadBy = .none
         /// A room member's `@nick` in the words that came with no mention of its own.
         var nickMentions: [TackyTypes.Mention] = []
+        /// Where the chat's search matched this row's words (`ChatRowMarks`, ChatSearch.swift).
+        var searchMatches: [Range<Int>] = []
     }
 
     let message: TackyMessage

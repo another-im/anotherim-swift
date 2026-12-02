@@ -147,7 +147,7 @@ private extension SettingsScreen {
     var globalSettingsSections: some View {
         Group {
             SharedSection {
-                categoryRow(.privacy, icon: "lock", title: SettingsTitle.privacy) {
+                categoryRow(.privacy, icon: "hand.raised", title: SettingsTitle.privacy) {
                     PrivacySettingsScreen(appEnv: env)
                 }
                 categoryRow(.security, icon: "lock.shield", title: SettingsTitle.security) {

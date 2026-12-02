@@ -43,13 +43,22 @@ final class SettingsPane {
 }
 
 struct SettingsPaneView: View {
+    /// a page's column no wider than the eye takes in at once; the rest of the pane its margins
+    static let readableWidth: CGFloat = 640
+
     let pane: SettingsPane
+    @State private var width: CGFloat = 0
+
+    private var margin: CGFloat {
+        max(SharedStyle.Space.x16, (width - Self.readableWidth) / 2)
+    }
 
     var body: some View {
         RouterView { _ in
             if pane.page != nil {
                 pane.content()
                     .environment(\.isSettingsPaneRoot, true)
+                    .contentMargins(.horizontal, margin, for: .scrollContent)
             } else {
                 Color.clear
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -57,6 +66,7 @@ struct SettingsPaneView: View {
             }
         }
         .id(pane.page)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     }
 }
 

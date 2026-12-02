@@ -1936,22 +1936,37 @@ extension AppEnvironment {
     }
 
     private func applyScenePhase(_ phase: ScenePhase) async {
+        #if targetEnvironment(macCatalyst)
+        await applyMacScenePhase(phase)
+        #else
         switch phase {
         case .active:
-            #if targetEnvironment(macCatalyst)
+            await cameBack()
+
+        case .background:
+            await wentAway()
+
+        case .inactive:
+            break
+
+        @unknown default:
+            break
+        }
+        #endif
+    }
+
+    /// The Mac's scene phases: a hidden window is not away. Built on iOS too, for the lifecycle's tests.
+    func applyMacScenePhase(_ phase: ScenePhase) async {
+        switch phase {
+        case .active:
             macPower.windowHidden = false
             // A window can come forward while the screen is locked or the
             // Mac asleep; the unlock or the wake brings the app back then.
             guard macPower.isAtTheMac else { return }
-            #endif
             await cameBack()
 
         case .background:
-            #if targetEnvironment(macCatalyst)
             await macWindowHidden()
-            #else
-            await wentAway()
-            #endif
 
         case .inactive:
             break
@@ -2052,7 +2067,7 @@ extension AppEnvironment {
     /// once instead of after its timeout. The wake resumes them and has
     /// them probed; the messages wait for the unlock if the screen is
     /// locked.
-    private func handleMacPowerEvent(_ event: MacPowerEvents.Event) async {
+    func handleMacPowerEvent(_ event: MacPowerEvents.Event) async {
         logger.log("[power]", .trace, "mac power event", ["event": "\(event)"])
         switch event {
         case .screenLocked:

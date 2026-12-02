@@ -125,13 +125,15 @@ final class PinGateTests: XCTestCase {
 /// The backend's store as the lock screen sees it, two tiers or one: what
 /// `storage status` and `storage info` answer, moved by the requests the
 /// app sends the way storage.tcl moves it.
-private final class TieredStore: @unchecked Sendable {
+final class TieredStore: @unchecked Sendable {
     private let lock = NSLock()
     private var state: String
     private var isSplit: Bool
     private var mainPinSlot: Bool
     private var pinSlot = true
     private let pin: String?
+    /// The app lock's delay `storage info` reports, in seconds; 0 for none.
+    var autolock = 0
 
     /// `pin`: the PIN the store takes; nil takes any.
     init(status: String, split: Bool, mainPinSlot: Bool = true, pin: String? = nil) {
@@ -171,6 +173,7 @@ private final class TieredStore: @unchecked Sendable {
                     info["mainSlots"] = .array((mainPinSlot ? ["pin", "device"] : ["device"]).map { .string($0) })
                     info["mainHardware"] = info["mainSlots"]
                 }
+                if autolock > 0 { info["autolock"] = .number(Double(autolock)) }
                 // An unsplit store from before 1.0.4 says nothing of tiers.
                 return .object(info)
 
@@ -216,7 +219,7 @@ private final class TieredStore: @unchecked Sendable {
 
 /// K2 in memory, and the prompts the person was shown.
 @MainActor
-private final class FakePresence {
+final class FakePresence {
     var key: Data?
     var available = true
     var refusal: Error?

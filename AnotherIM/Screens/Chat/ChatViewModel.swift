@@ -253,12 +253,7 @@ final class ChatViewModel: ObservableObject {
     private var catchupAfter: Int64 = 0
     /// The rows the next `fresh` read asks beyond the window's own.
     private var freshExtra = 0
-    /// Rows past the read point that name us and have not been on screen
-    /// this visit, oldest first: the mentions button's count and its jumps.
-    @Published private(set) var unreadMentions: [Int64] = []
-    private var seenMentions: Set<Int64> = []
-    /// the rows of the mentions found, by their stamps: the read point is moved by a row's id
-    private var mentionRows: [Int64: String] = [:]
+    @Published private var mentions = ChatMentions()
     /// The nicks picked from the `@` list (or by a long press on an author)
     /// for the message being written: a member who is out, and the whole
     /// room, are named only when picked (anotherim-js state/mentions.ts).
@@ -745,9 +740,7 @@ final class ChatViewModel: ObservableObject {
         readingHeldForCatchup = false
         drawnUnderCatchup = false
         refilling = false
-        unreadMentions = []
-        seenMentions = []
-        mentionRows = [:]
+        mentions = ChatMentions()
         shownRows = []
         rebuildItems()
         guard let api = try? appEnv.api() else { return }
@@ -1311,7 +1304,7 @@ final class ChatViewModel: ObservableObject {
     /// A row gone with no tombstone (`message Removed`), and from the selection.
     private func removeRow(_ timestamp: Int64) {
         selection.drop { $0.timestamp == timestamp }
-        unreadMentions.removeAll { $0 == timestamp }
+        mentions.remove(timestamp)
         guard let at = ChatScreenLayout.index(of: timestamp, in: messages) else { return }
         messages.remove(at: at)
         rebuildItems()
@@ -1649,11 +1642,12 @@ final class ChatViewModel: ObservableObject {
         }
     }
 
+    var unreadMentions: [Int64] {
+        mentions.unread
+    }
+
     private func addMentions(_ rows: [(Int64, String)]) {
-        let fresh = rows.map(\.0).filter { $0 > markedRead && !seenMentions.contains($0) && !unreadMentions.contains($0) }
-        guard !fresh.isEmpty else { return }
-        for (timestamp, id) in rows where !id.isEmpty { mentionRows[timestamp] = id }
-        unreadMentions = (unreadMentions + fresh).sorted()
+        guard mentions.add(rows, after: markedRead) else { return }
         dropShownMentions()
     }
 
@@ -1665,18 +1659,13 @@ final class ChatViewModel: ObservableObject {
 
     /// A mention the list shows is seen; not while the list is still landing.
     private func dropShownMentions() {
-        guard !unreadMentions.isEmpty, !holdsReading else { return }
-        let seen = unreadMentions.filter { shownRows.contains(ChatScreenItem.messageID($0)) }
-        guard !seen.isEmpty else { return }
-        seenMentions.formUnion(seen)
-        unreadMentions.removeAll { seen.contains($0) }
+        guard !holdsReading else { return }
+        mentions.dropShown(shownRows)
     }
 
     /// To the oldest mention not seen yet.
     func gotoNextMention() {
-        guard let next = unreadMentions.first else { return }
-        seenMentions.insert(next)
-        unreadMentions.removeFirst()
+        guard let next = mentions.next() else { return }
         goto(timestamp: next)
     }
 
@@ -1684,9 +1673,7 @@ final class ChatViewModel: ObservableObject {
     /// chat has one read point, so what came before it is read with them
     /// and what came after stays unread (anotherim-js `markMentionsRead`).
     func markMentionsRead() {
-        guard let newest = unreadMentions.last, let rowID = mentionRows[newest], let api = try? appEnv.api() else { return }
-        seenMentions.formUnion(unreadMentions)
-        unreadMentions = []
+        guard let api = try? appEnv.api(), let (newest, rowID) = mentions.readAll() else { return }
         guard newest > markedRead else { return }
         markedRead = newest
         let acc = owner.rawValue
@@ -1734,7 +1721,7 @@ final class ChatViewModel: ObservableObject {
         guard let rowID = messages.last(where: { $0.timestamp <= timestamp && !$0.rowID.isEmpty })?.rowID else { return }
         let checksStored = markedRead == 0
         markedRead = timestamp
-        unreadMentions.removeAll { $0 <= timestamp }
+        mentions.read(upTo: timestamp)
         let acc = owner.rawValue
         let chat = chatJID
         Task {
@@ -2207,10 +2194,6 @@ final class ChatViewModel: ObservableObject {
 
     // MARK: - Permissions
 
-    func canRetry(_ message: TackyMessage) -> Bool {
-        message.isOutgoing && message.isFailed && !message.retracted && !isBlocked
-    }
-
     /// Whether anything we write goes out here; when not, the screen is told why. Read from what
     /// `canSend` is made of, so a send before the chat opened (a forward handed in) is judged too.
     private func mayWrite() -> Bool {
@@ -2225,49 +2208,23 @@ final class ChatViewModel: ObservableObject {
         return true
     }
 
-    func canReply(_ message: TackyMessage) -> Bool {
-        canSend && message.isLiveWords
+    /// What may be done with a message here.
+    var capabilities: MessageCapabilities {
+        MessageCapabilities(
+            canSend: canSend, isBlocked: isBlocked, isGroupChat: isGroupChat,
+            isEncryptionFixed: isEncryptionFixed, canModerateRoom: room?.abilities.canModerateMessages
+        )
     }
 
-    func canReact(_ message: TackyMessage) -> Bool {
-        canSend && message.isLiveWords
-    }
-
-    /// Our own words, or the caption under our own file. A kind this app
-    /// does not draw (a place, a poll) is no words to correct.
-    func canEdit(_ message: TackyMessage) -> Bool {
-        guard canSend, message.isOutgoing, message.isLiveWords else { return false }
-        if message.isCaptioned { return true }
-        guard message.content?.type == .text, message.attachments.isEmpty else { return false }
-        return !message.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
-
-    /// In a room a retraction names the room's stanza-id, which our own row
-    /// has only once the room's echo came back; before that libtacky refuses it.
-    func canRetract(_ message: TackyMessage) -> Bool {
-        !isBlocked && message.isOutgoing && message.isLiveWords
-            && (!isGroupChat || !message.serverID.isEmpty)
-    }
-
-    /// Any row the backend gave an id, a call's and a tombstone's too.
-    func canDeleteForMe(_ message: TackyMessage) -> Bool {
-        !message.rowID.isEmpty
-    }
-
-    func canForward(_ message: TackyMessage) -> Bool {
-        message.isLiveWords && (!message.body.isEmpty || !message.attachments.isEmpty)
-    }
-
-    func allowsPlaintextFallback(_ message: TackyMessage) -> Bool {
-        message.isOutgoing && message.isFailed && message.encryption == "omemo" && message.failReason == "encrypt" && !isBlocked
-            && !isEncryptionFixed
-    }
-
-    /// A room moderator may retract someone else's message (XEP-0425).
-    func canModerate(_ message: TackyMessage) -> Bool {
-        guard let room, !message.isOutgoing, message.isLiveWords else { return false }
-        return room.abilities.canModerateMessages
-    }
+    func canRetry(_ message: TackyMessage) -> Bool { capabilities.canRetry(message) }
+    func canReply(_ message: TackyMessage) -> Bool { capabilities.canReply(message) }
+    func canReact(_ message: TackyMessage) -> Bool { capabilities.canReact(message) }
+    func canEdit(_ message: TackyMessage) -> Bool { capabilities.canEdit(message) }
+    func canRetract(_ message: TackyMessage) -> Bool { capabilities.canRetract(message) }
+    func canDeleteForMe(_ message: TackyMessage) -> Bool { capabilities.canDeleteForMe(message) }
+    func canForward(_ message: TackyMessage) -> Bool { capabilities.canForward(message) }
+    func allowsPlaintextFallback(_ message: TackyMessage) -> Bool { capabilities.allowsPlaintextFallback(message) }
+    func canModerate(_ message: TackyMessage) -> Bool { capabilities.canModerate(message) }
 
     /// The row a reply quotes when the window holds it, for the quote's
     /// thumbnail; a lookup by stamp, nil for a row that is no reply.
@@ -2286,72 +2243,17 @@ final class ChatViewModel: ObservableObject {
         authorNames.merge(names) { _, fresh in fresh }
     }
 
-    /// A message or reaction of ours: our account, or our nick in the room.
-    private func isOwn(_ from: String) -> Bool {
-        if let room, let nick = RoomAddress.nick(ofOccupant: from) { return nick == room.state.me.nick }
-        return JIDText.bare(from).lowercased() == owner.rawValue
+    /// The names this chat gives the people in it.
+    var names: ChatAuthorNames {
+        ChatAuthorNames(owner: owner, peer: peer, title: title, isGroupChat: isGroupChat, authors: authors, room: room)
     }
 
-    /// One sender's name (`MessageAuthors.authorOf`): the 1:1 peer as the header names them, a room's
-    /// real JID as the member it is when libtacky's map has no name for it.
-    func authorName(_ from: String, nick: String = "") -> String {
-        if !isGroupChat, JIDText.bare(from).lowercased() == peer.rawValue { return title }
-        if let named = MessageAuthors.knownName(authors, from: from) { return named }
-        if nick.isEmpty, let room, RoomAddress.nick(ofOccupant: from) == nil {
-            let member = room.displayName(ofJID: from)
-            if member != from, member.lowercased() != JIDText.bare(from).lowercased() { return member }
-        }
-        return MessageAuthors.authorOf(authors, from: from, nick: nick)
-    }
-
-    /// The name the reply quote gives the quoted author (anotherim-js message-feed.ts `replyAuthor`).
-    func replyAuthorName(for message: TackyMessage) -> String {
-        let you = String(localized: .chatMessageYou)
-        let author = message.replyAuthorJID
-        if author.isEmpty {
-            return isGroupChat || message.replyTo.lowercased() == owner.rawValue ? you : title
-        }
-        return isOwn(author) ? you : authorName(author)
-    }
-
-    /// The bar over the composer naming whom we reply to (anotherim-js chat-view.ts).
-    func replyBarName(for message: TackyMessage) -> String {
-        if message.isOutgoing { return String(localized: .chatMessageYou) }
-        guard isGroupChat else { return title }
-        return authorName(message.fromJID.isEmpty ? message.jid : message.fromJID, nick: message.nick)
-    }
-
-    /// Who gave a reaction: "You", a room's nick or member, the 1:1 peer as the header names them,
-    /// else the name libtacky knows or the address (anotherim-js room-views.ts `reactorPeople`).
-    /// libtacky lists reactors as it stored them: bare JIDs in a 1:1, `room/nick` or real JIDs in a room.
-    func reactorName(_ reactor: String) -> String {
-        if isOwn(reactor) { return String(localized: .chatMessageYou) }
-        if room != nil, let nick = RoomAddress.nick(ofOccupant: reactor) { return nick }
-        if isGroupChat { return authorName(reactor) }
-        if JIDText.bare(reactor).lowercased() == peer.rawValue { return title }
-        return MessageAuthors.knownName(authors, from: reactor) ?? reactor
-    }
-
-    /// Whom a forward in a bubble is from when the message carries no name: "You", the name libtacky
-    /// knows, else the address, which a stranger to the chat keeps (anotherim-js chat-view.ts `#forwardAuthor`).
-    func forwardedFromName(_ message: TackyMessage) -> String {
-        guard message.forwardAuthor.isEmpty, !message.forwardFrom.isEmpty else { return "" }
-        let from = message.forwardFrom
-        if JIDText.bare(from).lowercased() == owner.rawValue { return String(localized: .chatMessageYou) }
-        return MessageAuthors.knownName(authors, from: from) ?? from
-    }
-
-    /// The author a message we forward on is credited to (anotherim-js state/forward.ts `forwardAuthor`).
-    func forwardAuthor(_ message: TackyMessage) -> String {
-        if !message.forwardAuthor.isEmpty { return message.forwardAuthor }
-        if !message.forwardFrom.isEmpty {
-            return JIDText.bare(message.forwardFrom).lowercased() == owner.rawValue
-                ? String(localized: .chatMessageYou)
-                : authorName(message.forwardFrom)
-        }
-        if message.isOutgoing { return String(localized: .chatMessageYou) }
-        return authorName(message.fromJID.isEmpty ? message.jid : message.fromJID, nick: message.nick)
-    }
+    func authorName(_ from: String, nick: String = "") -> String { names.author(from, nick: nick) }
+    func replyAuthorName(for message: TackyMessage) -> String { names.replyAuthor(for: message) }
+    func replyBarName(for message: TackyMessage) -> String { names.replyBar(for: message) }
+    func reactorName(_ reactor: String) -> String { names.reactor(reactor) }
+    func forwardedFromName(_ message: TackyMessage) -> String { names.forwardedFrom(message) }
+    func forwardAuthor(_ message: TackyMessage) -> String { names.forwardAuthor(message) }
 
     // MARK: - Group chats (GROUPCHATS-SPEC.md §3)
 
@@ -2947,7 +2849,7 @@ final class ChatViewModel: ObservableObject {
         case .messageOwnRead(let jid, let timestamp):
             guard isThisChat(jid) else { return }
             markedRead = max(markedRead, timestamp)
-            unreadMentions.removeAll { $0 <= markedRead }
+            mentions.read(upTo: markedRead)
 
         case .chatListItem(let row):
             guard isThisChat(row.jid) else { return }

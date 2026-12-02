@@ -39,11 +39,11 @@ struct PrivacySettingsScreen: View {
         )
         .task(id: env.accountsRevision) {
             await env.reloadPrivacySwitches()
-            await serverHistory.load(accounts: env.accounts.filter(\.enabled).map(\.bareJID))
-            await relay.load(accounts: env.accounts.filter(\.enabled).map(\.bareJID))
+            await serverHistory.load(accounts: env.enabledAccounts)
+            await relay.load(accounts: env.enabledAccounts)
         }
         .task {
-            await serverHistory.reloadWhenReady { env.accounts.filter(\.enabled).map(\.bareJID) }
+            await serverHistory.reloadWhenReady { env.enabledAccounts }
         }
         .alert(Self.stopPreservingTitle, isPresented: $asksToStopPreserving) {
             TextField(Self.stopPreservingPhrase, text: $stopPhrase)

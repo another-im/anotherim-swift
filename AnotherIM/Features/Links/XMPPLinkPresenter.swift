@@ -263,7 +263,7 @@ struct XMPPLinkPresenter: ViewModifier {
     /// has for `target`: the link's authority when it names an enabled
     /// account, else one whose chat list or roster holds the address.
     private func linkOwner(for target: BareJID?, authority: BareJID?) async -> (account: BareJID, entry: ChatEntry?)? {
-        let enabled = ((try? await env.accounts()) ?? []).filter(\.enabled).map(\.bareJID).sorted()
+        let enabled = (try? await env.enabledAccounts()) ?? []
         guard !enabled.isEmpty, let runtime = try? env.xmppRuntime() else {
             showProblem(String(localized: "Links.noAccount", defaultValue: "Turn on an account to open this link"))
             return nil

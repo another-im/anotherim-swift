@@ -234,8 +234,7 @@ final class InviteCodeModel: ObservableObject {
     /// with an invitation to accept.
     func start() async {
         if account == nil {
-            let records = (try? await env.accounts()) ?? []
-            accounts = records.filter(\.enabled).map(\.bareJID).sorted()
+            accounts = (try? await env.enabledAccounts()) ?? []
             account = accounts.first
         }
         loaded = true

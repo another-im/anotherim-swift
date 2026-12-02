@@ -48,14 +48,13 @@ final class ContactsListViewModel: ObservableObject {
 
     private let appEnv: AppEnvironment
     private var allContacts: [BareJID: [RosterContactSnapshot]] = [:]
-    private var enabledOwners: Set<BareJID> = []
     private var nicks: [ContactKey: String] = [:]
     private var vCards: [ContactKey: VCardSnapshot] = [:]
     private var vCardFetches: Set<ContactKey> = []
     private var eventsTask: Task<Void, Never>?
     private var refreshing = false
     private var refreshRequested = false
-    private var accountScopeGeneration: UInt64 = 0
+    private var scope = AccountScope()
     /// Group changes sent and not seen in the roster yet, by account and
     /// contact: drawn as asked until the roster push shows them (ContactGroups).
     private var pendingGroups: [BareJID: [BareJID: PendingGroups]] = [:]
@@ -107,7 +106,7 @@ final class ContactsListViewModel: ObservableObject {
     }
 
     func accountsDidChange() async {
-        accountScopeGeneration &+= 1
+        scope.invalidate()
         await refresh()
     }
 
@@ -141,7 +140,7 @@ final class ContactsListViewModel: ObservableObject {
     /// request`), then re-read; the answer also arrives as `roster Changed`.
     func requestRosters() async {
         guard let runtime = try? appEnv.xmppRuntime() else { return }
-        for owner in enabledOwners.sorted() {
+        for owner in scope.owners.sorted() {
             await runtime.api.rosterRequest(owner.rawValue)
         }
         await refresh()
@@ -279,16 +278,12 @@ extension ContactsListViewModel {
 private extension ContactsListViewModel {
     func loadSnapshots() async throws {
         let runtime = try appEnv.xmppRuntime()
-        let accounts = try await appEnv.accounts().filter(\.enabled)
-        let owners = Set(accounts.map(\.bareJID))
-        accountScopeGeneration &+= 1
-        let generation = accountScopeGeneration
-        enabledOwners = owners
-        pruneOwners(keeping: owners)
+        let owners = try await appEnv.enabledAccounts()
+        let generation = scope.reset(to: owners)
+        pruneOwners(keeping: scope.owners)
 
-        for account in accounts {
+        for owner in owners {
             try Task.checkCancellation()
-            let owner = account.bareJID
             try await loadRoster(for: owner, runtime: runtime, generation: generation)
             await loadSubscriptionRequests(for: owner, runtime: runtime, generation: generation)
             hasLoaded = true
@@ -300,7 +295,7 @@ private extension ContactsListViewModel {
 
     /// Everything of one account again, as on a fresh `ready`.
     func reloadOwner(_ owner: BareJID, runtime: XMPPRuntime) async {
-        let generation = accountScopeGeneration
+        let generation = scope.generation
         try? await loadRoster(for: owner, runtime: runtime, generation: generation)
         await loadBlocking(for: owner, runtime: runtime, generation: generation)
         await refreshAllPresences(for: owner, runtime: runtime, generation: generation)
@@ -309,7 +304,7 @@ private extension ContactsListViewModel {
 
     func loadRoster(for owner: BareJID, runtime: XMPPRuntime, generation: UInt64) async throws {
         let rows = try await runtime.api.rosterGet(owner.rawValue)
-        guard isCurrent(generation, owner: owner) else { return }
+        guard scope.isCurrent(generation, owner: owner) else { return }
         let items = RosterSnapshot(rows).items.filter { $0.jid != owner }
         updateContacts(items: items, for: owner)
         // Approved elsewhere (another device): they see our presence now.
@@ -324,7 +319,7 @@ private extension ContactsListViewModel {
     /// through it first, and `loadRoster` has dropped the ones approved elsewhere.
     func loadSubscriptionRequests(for owner: BareJID, runtime: XMPPRuntime, generation: UInt64) async {
         let requests = await runtime.subscriptionRequests(for: owner)
-        guard isCurrent(generation, owner: owner) else { return }
+        guard scope.isCurrent(generation, owner: owner) else { return }
         subscriptionRequests[owner] = Set(requests.keys)
         for (jid, nick) in requests {
             let key = ContactKey(owner: owner, jid: jid)
@@ -336,10 +331,10 @@ private extension ContactsListViewModel {
 
     func loadBlocking(for owner: BareJID, runtime: XMPPRuntime, generation: UInt64) async {
         let supported = (try? await runtime.api.blockingSupported(owner.rawValue)) ?? false
-        guard isCurrent(generation, owner: owner) else { return }
+        guard scope.isCurrent(generation, owner: owner) else { return }
         if supported {
             blockingSupported.insert(owner)
-            if let list = try? await runtime.api.blockingList(owner.rawValue), isCurrent(generation, owner: owner) {
+            if let list = try? await runtime.api.blockingList(owner.rawValue), scope.isCurrent(generation, owner: owner) {
                 updateBlocking(list, for: owner)
             }
         } else {
@@ -349,8 +344,8 @@ private extension ContactsListViewModel {
     }
 
     func handle(_ event: XMPPEvent, runtime: XMPPRuntime) async {
-        guard let owner = event.account, enabledOwners.contains(owner) else { return }
-        let generation = accountScopeGeneration
+        guard let owner = event.account, scope.contains(owner) else { return }
+        let generation = scope.generation
 
         switch event.kind {
         case .connectionState(.ready):
@@ -392,7 +387,7 @@ private extension ContactsListViewModel {
         case .nickChanged(let jidText):
             guard let jid = try? BareJID(jidText), jid != owner else { return }
             let nick = try? await runtime.api.nickGet(owner.rawValue, jid: jid.rawValue)
-            guard isCurrent(generation, owner: owner) else { return }
+            guard scope.isCurrent(generation, owner: owner) else { return }
             nicks[ContactKey(owner: owner, jid: jid)] = normalized(nick) ?? ""
             recomputeDisplayNames(for: owner)
 
@@ -425,18 +420,18 @@ private extension ContactsListViewModel {
     func refreshAllPresences(for owner: BareJID, runtime: XMPPRuntime, generation: UInt64) async {
         var values: [BareJID: PresenceContactSnapshot] = [:]
         for item in allContacts[owner, default: []] {
-            guard !Task.isCancelled, isCurrent(generation, owner: owner) else { return }
+            guard !Task.isCancelled, scope.isCurrent(generation, owner: owner) else { return }
             if let snapshot = await readPresence(of: item.jid, for: owner, runtime: runtime) {
                 values[item.jid] = snapshot
             }
         }
-        guard isCurrent(generation, owner: owner) else { return }
+        guard scope.isCurrent(generation, owner: owner) else { return }
         presences[owner] = values
     }
 
     func refreshPresence(of jid: BareJID, for owner: BareJID, runtime: XMPPRuntime, generation: UInt64) async {
         let snapshot = await readPresence(of: jid, for: owner, runtime: runtime)
-        guard isCurrent(generation, owner: owner) else { return }
+        guard scope.isCurrent(generation, owner: owner) else { return }
         presences[owner, default: [:]][jid] = snapshot
     }
 
@@ -501,17 +496,17 @@ private extension ContactsListViewModel {
         })
 
         for jid in jids.sorted() {
-            guard !Task.isCancelled, isCurrent(generation, owner: owner) else { return }
+            guard !Task.isCancelled, scope.isCurrent(generation, owner: owner) else { return }
             guard rosterNames[jid] == nil else { continue }
             let key = ContactKey(owner: owner, jid: jid)
             if nicks[key] == nil {
                 let nick = try? await runtime.api.nickGet(owner.rawValue, jid: jid.rawValue)
-                guard isCurrent(generation, owner: owner) else { return }
+                guard scope.isCurrent(generation, owner: owner) else { return }
                 nicks[key] = normalized(nick) ?? ""
             }
             if nicks[key]?.isEmpty == true, vCardFetches.insert(key).inserted {
                 if let info = try? await runtime.api.vcardFetch(owner.rawValue, jid: jid.rawValue) {
-                    guard isCurrent(generation, owner: owner) else { return }
+                    guard scope.isCurrent(generation, owner: owner) else { return }
                     vCards[key] = VCardSnapshot(jid: jid, info)
                 } else {
                     vCardFetches.remove(key)
@@ -519,7 +514,7 @@ private extension ContactsListViewModel {
             }
         }
 
-        guard isCurrent(generation, owner: owner) else { return }
+        guard scope.isCurrent(generation, owner: owner) else { return }
         recomputeDisplayNames(for: owner)
     }
 
@@ -552,8 +547,8 @@ private extension ContactsListViewModel {
     /// here is the backend being gone or the account offline.
     @discardableResult
     func perform(owner: BareJID, operation: (XMPPRuntime) async throws -> Void) async -> Bool {
-        guard enabledOwners.contains(owner) else { return false }
-        let generation = accountScopeGeneration
+        guard scope.contains(owner) else { return false }
+        let generation = scope.generation
 
         do {
             let runtime = try appEnv.xmppRuntime()
@@ -561,9 +556,9 @@ private extension ContactsListViewModel {
                 throw XMPPError.offline
             }
             try await operation(runtime)
-            return isCurrent(generation, owner: owner)
+            return scope.isCurrent(generation, owner: owner)
         } catch {
-            if isCurrent(generation, owner: owner) {
+            if scope.isCurrent(generation, owner: owner) {
                 changingPhase = .changingError(ErrorText.message(error))
             }
             return false
@@ -571,10 +566,6 @@ private extension ContactsListViewModel {
     }
 
     // MARK: Bookkeeping
-
-    func isCurrent(_ generation: UInt64, owner: BareJID) -> Bool {
-        generation == accountScopeGeneration && enabledOwners.contains(owner)
-    }
 
     func pruneOwners(keeping owners: Set<BareJID>) {
         allContacts = allContacts.filter { owners.contains($0.key) }

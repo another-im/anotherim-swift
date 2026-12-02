@@ -325,14 +325,12 @@ struct ChatListRow: View {
 
     /// NOTIFY.md §3: "Draft:" and the first line, tinted, in place of the last message.
     private var draftLine: some View {
-        HStack(spacing: SharedStyle.Space.x4) {
-            Text(String(localized: "ChatsList.draft", defaultValue: "Draft:"))
-                .foregroundStyle(SharedStyle.Colors.Status.red)
-            Text(firstDraftLine)
-                .foregroundStyle(subColor)
-        }
-        .font(SharedStyle.Fonts.rowPreview)
-        .lineLimit(previewLines, reservesSpace: true)
+        (Text(String(localized: "ChatsList.draft", defaultValue: "Draft:"))
+            .foregroundStyle(SharedStyle.Colors.Status.red)
+            + Text(verbatim: " \(firstDraftLine)")
+            .foregroundStyle(subColor))
+            .font(SharedStyle.Fonts.rowPreview)
+            .lineLimit(previewLines, reservesSpace: true)
     }
 
     /// A room's join state on its name, as web colours it: refused red,

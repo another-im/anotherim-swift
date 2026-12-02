@@ -111,6 +111,39 @@ struct AddContactScreen: View {
                     }
                 }
 
+            case .isRoom(let room):
+                router.showAlert(
+                    .alert,
+                    title: String(localized: "Contacts.Add.check.room", defaultValue: "\(room.rawValue) is a room"),
+                    subtitle: String(localized: "Contacts.Add.check.roomJoin", defaultValue: "Rooms are joined, not added as contacts.")
+                ) {
+                    Button(String(localized: "Contacts.Add.check.joinRoom", defaultValue: "Join room")) {
+                        viewModel.resetPhase()
+                        router.dismissScreen()
+                        // the room's link: Join a group comes up with it, as for a link tapped. it goes once
+                        // this sheet is down, or the sheet it asks for is not shown at all
+                        guard let url = URL(string: "xmpp:\(room.rawValue)?join") else { return }
+                        Task { @MainActor [links = env.links] in
+                            try? await Task.sleep(for: .milliseconds(600))
+                            links.receive(url)
+                        }
+                    }
+                    Button(String(localized: .globalCancel), role: .cancel) {
+                        viewModel.resetPhase()
+                    }
+                }
+
+            case .unanswered(let why):
+                router.showAlert(.alert, title: why, subtitle: nil) {
+                    Button(String(localized: "Contacts.Add.check.addAnyway", defaultValue: "Add anyway")) {
+                        viewModel.resetPhase()
+                        viewModel.save(anyway: true)
+                    }
+                    Button(String(localized: .globalCancel), role: .cancel) {
+                        viewModel.resetPhase()
+                    }
+                }
+
             case .done:
                 viewModel.resetPhase()
                 router.dismissScreen()

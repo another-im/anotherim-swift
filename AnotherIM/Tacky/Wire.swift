@@ -532,8 +532,8 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
             return true
 
         default:
-            // a timer's change may be told on our own side's row
-            return content?.wireType == "ephemeral_timer" || isUnknownNotice
+            // a timer's change and a pin's line may be told on our own side's row
+            return content?.wireType == "ephemeral_timer" || content?.wireType == ChatPinsModel.lineType || isUnknownNotice
         }
     }
 

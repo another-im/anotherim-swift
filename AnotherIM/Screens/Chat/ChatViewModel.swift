@@ -312,7 +312,9 @@ final class ChatViewModel: ObservableObject {
                 self?.marks.set(pinned: Set((own + shared).compactMap(TackyMessageKey.init)))
             },
             selection.$picked.sink { [weak self] picked in self?.marks.set(picked: picked.isEmpty ? nil : Set(picked.keys)) },
-            search.$marked.sink { [weak self] marked in self?.marks.set(searchMark: marked) }
+            search.$marked.sink { [weak self] marked in self?.marks.set(searchMark: marked) },
+            // a pin for both or for everyone is a line among the rows: set or taken away, they are laid out again
+            pins.$shared.removeDuplicates().dropFirst().receive(on: RunLoop.main).sink { [weak self] _ in self?.rebuildItems() }
         ]
         search.show = { [weak self] stamp in self?.goto(timestamp: stamp) }
         if let room {
@@ -1413,8 +1415,11 @@ final class ChatViewModel: ObservableObject {
     }
 
     private func rebuildItems() {
+        // the pins for both or for everyone are lines among the rows, where they were set (ChatPins.swift)
+        let lines = pins.lines(among: messages)
         let rows = ChatScreenLayout.buildItems(
-            messages, isGroupChat: isGroupChat, highlightedTimestamp: highlightedTimestamp, firstUnread: firstUnread
+            lines.isEmpty ? messages : (messages + lines).sorted { $0.timestamp < $1.timestamp },
+            isGroupChat: isGroupChat, highlightedTimestamp: highlightedTimestamp, firstUnread: firstUnread
         )
         if rows != items { items = rows }
     }

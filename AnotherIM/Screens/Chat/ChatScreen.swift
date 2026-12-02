@@ -471,7 +471,11 @@ private extension ChatScreen {
                 .onAppear { env.historySync.askChat(viewModel.owner, chat: viewModel.chatJID) }
 
         case .notice(let notice):
-            ChatScreenRowViewNotice(notice: notice, peerName: viewModel.title)
+            let pinned = ChatPinsModel.pinnedTimestamp(of: notice.message)
+            ChatScreenRowViewNotice(
+                notice: notice, peerName: viewModel.title,
+                onTap: pinned > 0 ? { viewModel.goto(timestamp: pinned) } : nil
+            )
 
         case .daySeparator(let separator):
             ChatScreenRowViewDateSeparator(separator: separator)

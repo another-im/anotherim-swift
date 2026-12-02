@@ -193,9 +193,9 @@ final class CallRingTests: XCTestCase {
         let retract = { (caller: String) in
             AppCallEndPush(account: self.account.rawValue, caller: caller, sessionID: "tk-1", reason: .retracted)
         }
-        XCTAssertEqual(CallsModel.callEndName(retract(contact.rawValue), callers: callers), "Ann", "the roster's name")
-        XCTAssertEqual(CallsModel.callEndName(retract(stranger.rawValue), callers: callers), stranger.rawValue, "else the JID")
-        XCTAssertEqual(CallsModel.callEndName(retract(""), callers: callers), "another.im", "a push that names no one")
+        XCTAssertEqual(CallerBook.callEndName(retract(contact.rawValue), callers: callers), "Ann", "the roster's name")
+        XCTAssertEqual(CallerBook.callEndName(retract(stranger.rawValue), callers: callers), stranger.rawValue, "else the JID")
+        XCTAssertEqual(CallerBook.callEndName(retract(""), callers: callers), "another.im", "a push that names no one")
     }
 
     func testACallEndPushLeavesOtherCallsRinging() async throws {

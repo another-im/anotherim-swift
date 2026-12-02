@@ -75,7 +75,7 @@ final class BlockingStore: ObservableObject {
             }
             loadedAccounts.insert(account)
         } catch {
-            errorMessage = XMPPError.from(error).message
+            errorMessage = ErrorText.message(error)
         }
     }
 
@@ -86,7 +86,7 @@ final class BlockingStore: ObservableObject {
         do {
             try await runtime.api.block(account.rawValue, jids: [jid.rawValue])
         } catch {
-            errorMessage = XMPPError.from(error).message
+            errorMessage = ErrorText.message(error)
             return
         }
         var list = blocked(account: account)
@@ -101,7 +101,7 @@ final class BlockingStore: ObservableObject {
         do {
             try await runtime.api.unblock(account.rawValue, jids: [jid.rawValue])
         } catch {
-            errorMessage = XMPPError.from(error).message
+            errorMessage = ErrorText.message(error)
             return
         }
         blockedByAccount[account] = blocked(account: account).filter { $0 != jid }
@@ -112,7 +112,7 @@ final class BlockingStore: ObservableObject {
         do {
             try await runtime.api.unblockAll(account.rawValue)
         } catch {
-            errorMessage = XMPPError.from(error).message
+            errorMessage = ErrorText.message(error)
             return
         }
         blockedByAccount[account] = []

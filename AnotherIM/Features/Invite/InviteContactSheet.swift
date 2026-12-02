@@ -349,7 +349,7 @@ final class InviteCodeModel: ObservableObject {
             } catch {
                 guard let self, self.generation == thisRun else { return }
                 self.busy = false
-                self.error = XMPPError.from(error).message
+                self.error = ErrorText.message(error)
             }
         }
     }

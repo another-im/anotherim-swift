@@ -738,7 +738,7 @@ extension RoomViewModel {
     }
 
     private func report(_ error: any Error) {
-        lastError = XMPPError.from(error).message
+        lastError = ErrorText.message(error)
         environment.log("room", owner, room, error)
     }
 }

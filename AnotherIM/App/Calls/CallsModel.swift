@@ -498,7 +498,7 @@ extension CallsModel {
             placeOutgoing(sid: sid, account: account, peer: peer, name: name, video: video)
         } catch {
             log("call start refused", account: account, sid: nil, error: error)
-            showNotice(XMPPError.from(error).message)
+            showNotice(ErrorText.message(error))
         }
     }
 

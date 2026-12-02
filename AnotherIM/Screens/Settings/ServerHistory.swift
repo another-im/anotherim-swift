@@ -89,7 +89,7 @@ final class ServerHistory: ObservableObject {
                 prefs[acc] = try await runtime.api.mamSetPrefs(acc, default: wanted, always: now.always, never: now.never)
             } catch {
                 prefs[acc] = now
-                failure = failure ?? XMPPError.from(error).message
+                failure = failure ?? ErrorText.message(error)
             }
         }
         if let failure {

@@ -478,7 +478,7 @@ extension PhotoViewerController {
                 try await AttachmentPhotoSaver.save(fileURL, isVideo: false)
                 show(notice: String(localized: "Chat.Attachments.savedToPhotos", defaultValue: "Saved to Photos"))
             } catch {
-                show(notice: XMPPError.from(error).message)
+                show(notice: ErrorText.message(error))
             }
         }
     }

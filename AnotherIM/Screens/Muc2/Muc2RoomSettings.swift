@@ -184,7 +184,7 @@ struct Muc2RoomSettingsSheet: View {
         do {
             rules = try await api.muc2DefaultRules(owner.rawValue, room: room)
         } catch {
-            self.error = XMPPError.from(error).message
+            self.error = ErrorText.message(error)
         }
     }
 
@@ -196,7 +196,7 @@ struct Muc2RoomSettingsSheet: View {
             do {
                 rules = try await api.muc2SetDefaultRules(owner.rawValue, room: room, rules: list, version: version)
             } catch {
-                self.error = XMPPError.from(error).message
+                self.error = ErrorText.message(error)
                 // someone else's change may have come first
                 await loadRules()
             }
@@ -228,7 +228,7 @@ struct Muc2RoomSettingsSheet: View {
                 _ = await store.refreshRoom(owner, room)
                 dismiss()
             } catch {
-                self.error = XMPPError.from(error).message
+                self.error = ErrorText.message(error)
             }
             saving = false
         }

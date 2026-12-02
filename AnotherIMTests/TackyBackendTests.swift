@@ -71,6 +71,21 @@ final class TackyBackendTests: XCTestCase {
         }
     }
 
+    func testAnErrorLedByItsRequestKeepsOnlyWhatFollows() async throws {
+        let (backend, transport) = try await makeBackend()
+        let task = Task { try await backend.request("muc", "join") }
+        await waitUntil { transport.sent.count == 1 }
+        let token = try XCTUnwrap(transport.sent.first?.token)
+        transport.fail(token, "muc.join: the room is full")
+
+        do {
+            _ = try await task.value
+            XCTFail("the request should have thrown")
+        } catch {
+            XCTAssertEqual(ErrorText.message(error), "the room is full")
+        }
+    }
+
     func testAResultForAnUnknownTokenIsDropped() async throws {
         let (backend, transport) = try await makeBackend()
         transport.answer(99, "stray")

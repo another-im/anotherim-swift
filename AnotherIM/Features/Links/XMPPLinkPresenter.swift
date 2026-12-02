@@ -106,7 +106,7 @@ struct XMPPLinkPresenter: ViewModifier {
                 // said once, and asked about again at the next connect.
                 if !pending.quiet {
                     env.links.hush(pending.id)
-                    showProblem(XMPPError.from(error).message)
+                    showProblem(ErrorText.message(error))
                 }
                 working = false
                 return
@@ -178,7 +178,7 @@ struct XMPPLinkPresenter: ViewModifier {
                     do {
                         _ = try await env.loginFromUri(uri)
                     } catch {
-                        showProblem(XMPPError.from(error).message)
+                        showProblem(ErrorText.message(error))
                     }
                 }
             }
@@ -194,7 +194,7 @@ struct XMPPLinkPresenter: ViewModifier {
             do {
                 _ = try await env.api().accountAddFromUri(uri)
             } catch {
-                showProblem(XMPPError.from(error).message)
+                showProblem(ErrorText.message(error))
                 return
             }
         }

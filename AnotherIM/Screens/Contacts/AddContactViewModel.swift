@@ -253,7 +253,7 @@ final class AddContactViewModel: ObservableObject {
             } catch is CancellationError {
                 addPhase = .idle
             } catch {
-                let message = XMPPError.from(error).message
+                let message = ErrorText.message(error)
                 addPhase = .failed(message.isEmpty ? String(localized: .contactsAddErrorPerforming) : message)
             }
         }

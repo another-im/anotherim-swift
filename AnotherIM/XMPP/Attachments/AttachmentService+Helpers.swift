@@ -81,10 +81,6 @@ extension AttachmentService {
 
     /// The words for the reader of a transfer's failure.
     nonisolated static func message(of error: any Error) -> String {
-        if let error = error as? AttachmentHTTPError { return error.localizedDescription }
-        if let error = error as? AttachmentCipher.CipherError { return error.localizedDescription }
-        if let error = error as? XMPPError { return error.message }
-        if let error = error as? TackyError { return XMPPError.from(error).message }
-        return error.localizedDescription
+        ErrorText.message(error)
     }
 }

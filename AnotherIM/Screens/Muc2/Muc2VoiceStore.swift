@@ -171,7 +171,7 @@ final class Muc2VoiceStore: ObservableObject {
             try await api.groupcallJoin(owner.rawValue, room: RoomAddress.room(jid), video: false)
             return true
         } catch {
-            notice = String(localized: "Muc2.voice.joinFailed", defaultValue: "Could not join: \(XMPPError.from(error).message)")
+            notice = String(localized: "Muc2.voice.joinFailed", defaultValue: "Could not join: \(ErrorText.message(error))")
             return false
         }
     }
@@ -222,7 +222,7 @@ final class Muc2VoiceStore: ObservableObject {
         do {
             try await body(api)
         } catch {
-            notice = XMPPError.from(error).message
+            notice = ErrorText.message(error)
         }
     }
 

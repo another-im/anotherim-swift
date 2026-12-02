@@ -182,7 +182,7 @@ struct Muc2JoinSheet: View {
                 let card = try await store.preview(owner, room: parsed.room, token: parsed.token)
                 if Muc2Rules.tokenOfLink(link)?.token == parsed.token { preview = card }
             } catch {
-                self.error = XMPPError.from(error).message
+                self.error = ErrorText.message(error)
             }
         }
     }
@@ -219,7 +219,7 @@ struct Muc2JoinSheet: View {
                 dismiss()
                 onJoined(owner, room)
             } catch {
-                self.error = XMPPError.from(error).message
+                self.error = ErrorText.message(error)
             }
             busy = false
         }

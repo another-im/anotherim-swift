@@ -100,3 +100,12 @@ struct XMPPError: Error, Equatable, Sendable, CustomStringConvertible, Localized
         return XMPPError(.internalError, error.localizedDescription)
     }
 }
+
+/// The words an error is shown with, one rule everywhere (anotherim-js state/observable.ts `errorText`):
+/// the backend's own text, the app's words for a backend that stopped or did not answer, any other
+/// error's own description.
+enum ErrorText {
+    nonisolated static func message(_ error: any Error) -> String {
+        XMPPError.from(error).message
+    }
+}

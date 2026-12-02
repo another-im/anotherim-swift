@@ -179,7 +179,7 @@ struct Muc2InviteForm: View {
                     label: label.trimmingCharacters(in: .whitespacesAndNewlines)
                 )
             } catch {
-                self.error = XMPPError.from(error).message
+                self.error = ErrorText.message(error)
             }
             busy = false
         }
@@ -193,7 +193,7 @@ struct Muc2InviteForm: View {
                 try await store.revokeInvite(owner, room: room, id: id)
                 links?.removeAll { $0.id == id }
             } catch {
-                self.error = XMPPError.from(error).message
+                self.error = ErrorText.message(error)
             }
             revoking.remove(id)
         }

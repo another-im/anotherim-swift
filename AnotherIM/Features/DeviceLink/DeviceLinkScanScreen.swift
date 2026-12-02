@@ -309,7 +309,7 @@ final class DeviceLinkScanModel: ObservableObject {
             } catch {
                 self.busy = false
                 self.lastRefused = uri
-                self.error = error.localizedDescription
+                self.error = ErrorText.message(error)
             }
         }
     }

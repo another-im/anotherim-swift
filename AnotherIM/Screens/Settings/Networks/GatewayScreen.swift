@@ -162,7 +162,7 @@ struct GatewayScreen: View {
                 try await api.gatewayUnregister(entry.account.rawValue, jid: entry.jid)
                 list.setRegistered(false, for: entry)
             } catch {
-                errorMessage = XMPPError.from(error).message
+                errorMessage = ErrorText.message(error)
             }
         }
     }

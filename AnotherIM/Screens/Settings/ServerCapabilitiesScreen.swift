@@ -267,7 +267,7 @@ private extension ServerCapabilitiesViewModel {
             identities = try await runtime.api.capsServerIdentities(account.rawValue)
             errorMessage = nil
         } catch {
-            errorMessage = XMPPError.from(error).message
+            errorMessage = ErrorText.message(error)
         }
     }
 }

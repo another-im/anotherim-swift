@@ -230,7 +230,7 @@ private extension StickerPacksScreen {
 
     func run(_ body: @escaping @MainActor () async throws -> Void) {
         actions.run(body) { error in
-            actionError = XMPPError.from(error).message
+            actionError = ErrorText.message(error)
         }
     }
 }

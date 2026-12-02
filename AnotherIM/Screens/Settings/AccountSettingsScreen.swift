@@ -457,7 +457,7 @@ private extension AccountSettingsScreen {
             }
             await viewModel.publishAvatar(image)
         } catch {
-            viewModel.errorMessage = error.localizedDescription
+            viewModel.errorMessage = ErrorText.message(error)
         }
     }
 

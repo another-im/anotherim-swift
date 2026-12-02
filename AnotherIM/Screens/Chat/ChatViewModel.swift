@@ -1144,7 +1144,7 @@ final class ChatViewModel: ObservableObject {
     private func fail(_ direction: HistoryDirection, error: any Error) {
         inflight[direction] = nil
         failed.insert(direction)
-        let why = XMPPError.from(error).message
+        let why = ErrorText.message(error)
         appEnv.logChatError(operation: "message.history.\(direction.rawValue)", owner: owner, dialog: peer, error: error)
         if direction == .initial || direction == .old {
             historyError = why.isEmpty ? String(localized: .chatsListErrorTitle) : why
@@ -2096,7 +2096,7 @@ final class ChatViewModel: ObservableObject {
     }
 
     private func reactionRefused(_ error: any Error) {
-        let reason = XMPPError.from(error).message
+        let reason = ErrorText.message(error)
         lastError = String(localized: "Chat.Error.reactionNotSent", defaultValue: "Reaction not sent: \(reason)")
         appEnv.logChatError(operation: "message.react", owner: owner, dialog: peer, error: error)
     }
@@ -2130,7 +2130,7 @@ final class ChatViewModel: ObservableObject {
     }
 
     private func deleteRefused(_ error: any Error) {
-        let reason = XMPPError.from(error).message
+        let reason = ErrorText.message(error)
         lastError = String(localized: "Chat.Error.deleteFailed", defaultValue: "Message not deleted: \(reason)")
         appEnv.logChatError(operation: "message.delete", owner: owner, dialog: peer, error: error)
     }
@@ -3013,7 +3013,7 @@ final class ChatViewModel: ObservableObject {
     }
 
     private func setError(_ error: any Error, operation: String) {
-        lastError = XMPPError.from(error).message
+        lastError = ErrorText.message(error)
         appEnv.logChatError(operation: operation, owner: owner, dialog: peer, error: error)
     }
 }

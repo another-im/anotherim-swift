@@ -218,7 +218,7 @@ final class OMEMODevicesModel: ObservableObject {
         do {
             try await api.omemoResetSessions(owner.rawValue, jid: peer.rawValue)
         } catch {
-            errorMessage = XMPPError.from(error).message
+            errorMessage = ErrorText.message(error)
         }
     }
 
@@ -250,7 +250,7 @@ final class OMEMODevicesModel: ObservableObject {
         do {
             return try env.api()
         } catch {
-            errorMessage = XMPPError.from(error).message
+            errorMessage = ErrorText.message(error)
             return nil
         }
     }

@@ -272,7 +272,7 @@ struct CertificatePromptSheet: View {
             do {
                 try await run()
             } catch {
-                self.error = error.localizedDescription
+                self.error = ErrorText.message(error)
             }
             busy = false
         }
@@ -304,7 +304,7 @@ final class AccountCertificatesModel: ObservableObject {
                 entries = try await env.api().settingCertificates()
             }
         } catch {
-            self.error = error.localizedDescription
+            self.error = ErrorText.message(error)
         }
     }
 
@@ -316,7 +316,7 @@ final class AccountCertificatesModel: ObservableObject {
                 try await env.api().settingUntrustCertificate(host: host)
             }
         } catch {
-            self.error = error.localizedDescription
+            self.error = ErrorText.message(error)
         }
         await reload()
     }

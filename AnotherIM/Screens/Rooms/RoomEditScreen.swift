@@ -290,7 +290,7 @@ struct RoomEditScreen: View {
             values = DataFormFieldsView.initialValues(loaded)
             original = values
         } catch {
-            loadError = XMPPError.from(error).message
+            loadError = ErrorText.message(error)
         }
     }
 
@@ -306,7 +306,7 @@ struct RoomEditScreen: View {
                 router.showStatusToast(.normal(iconName: "checkmark", title: String(localized: "Rooms.edit.saved", defaultValue: "Saved")))
                 router.dismissScreen()
             } catch {
-                router.showStatusToast(.warning(title: XMPPError.from(error).message))
+                router.showStatusToast(.warning(title: ErrorText.message(error)))
             }
             isSaving = false
         }

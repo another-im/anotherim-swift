@@ -95,7 +95,7 @@ final class BackupExportModel: ObservableObject {
             return true
         } catch {
             discard()
-            self.error = XMPPError.from(error).message
+            self.error = ErrorText.message(error)
             return false
         }
     }

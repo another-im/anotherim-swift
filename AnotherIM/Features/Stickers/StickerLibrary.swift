@@ -106,7 +106,7 @@ final class StickerLibrary: ObservableObject {
                 error = nil
             } catch {
                 if packs == nil { packs = [] }
-                self.error = XMPPError.from(error).message
+                self.error = ErrorText.message(error)
             }
         } while readAgain
         reading = nil
@@ -123,7 +123,7 @@ final class StickerLibrary: ObservableObject {
             catalogueError = nil
         } catch {
             catalogue = catalogue ?? []
-            catalogueError = XMPPError.from(error).message
+            catalogueError = ErrorText.message(error)
         }
     }
 

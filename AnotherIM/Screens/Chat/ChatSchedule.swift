@@ -311,7 +311,7 @@ enum ScheduleRules {
     /// A scheduling refused, in words: the scheduler's errorcodes as libtacky
     /// words them, else its own text.
     static func refusalText(_ error: any Error) -> String {
-        let why = (error as? TackyError)?.backendMessage ?? XMPPError.from(error).message
+        let why = ErrorText.message(error)
         func says(_ pattern: String) -> Bool {
             why.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil
         }

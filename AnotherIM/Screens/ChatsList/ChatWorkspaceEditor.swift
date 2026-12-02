@@ -70,7 +70,7 @@ final class ChatWorkspaceEditorModel: ObservableObject {
             await api.settingSet(ChatWorkspaceStore.setting, value: saved.raw)
             return saved.id
         } catch {
-            errorMessage = XMPPError.from(error).message
+            errorMessage = ErrorText.message(error)
             return nil
         }
     }
@@ -84,7 +84,7 @@ final class ChatWorkspaceEditorModel: ObservableObject {
             await api.settingSet(ChatWorkspaceStore.setting, value: ChatWorkspaceStore.removing(try await api.settingGet(ChatWorkspaceStore.setting), id: id))
             return true
         } catch {
-            errorMessage = XMPPError.from(error).message
+            errorMessage = ErrorText.message(error)
             return false
         }
     }

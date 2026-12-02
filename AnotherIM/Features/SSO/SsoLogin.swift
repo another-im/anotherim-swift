@@ -418,7 +418,7 @@ extension SsoLogin {
         do {
             api = try env.api()
         } catch {
-            fail(error.localizedDescription)
+            fail(ErrorText.message(error))
             return
         }
         // The backend makes the POST (`http request`: Tacky's client over
@@ -444,7 +444,7 @@ extension SsoLogin {
                 return
             } catch {
                 guard let self, self.run == thisRun, !Task.isCancelled else { return }
-                self.fail(error.localizedDescription)
+                self.fail(ErrorText.message(error))
             }
         }
     }
@@ -509,7 +509,7 @@ extension SsoLogin {
             stage = .done
         } catch {
             guard run == thisRun else { return }
-            fail(error.localizedDescription)
+            fail(ErrorText.message(error))
         }
     }
 

@@ -245,7 +245,7 @@ final class AppEnvironment: ObservableObject {
             )
         } catch {
             return AppEnvironment(
-                rootState: .failed(error.localizedDescription),
+                rootState: .failed(ErrorText.message(error)),
                 runtime: nil,
                 runtimeCreationError: error,
                 logger: logger
@@ -414,7 +414,7 @@ extension AppEnvironment {
                 await refreshAppState()
             } catch {
                 await calls?.stop()
-                rootState = .failed(error.localizedDescription)
+                rootState = .failed(ErrorText.message(error))
             }
         }
         bootstrapTask = task
@@ -430,7 +430,7 @@ extension AppEnvironment {
             do {
                 try await runtime.restartBackend()
             } catch {
-                rootState = .failed(error.localizedDescription)
+                rootState = .failed(ErrorText.message(error))
                 return
             }
         }
@@ -448,7 +448,7 @@ extension AppEnvironment {
         do {
             rootState = try await resolveRootState()
         } catch {
-            rootState = .failed(error.localizedDescription)
+            rootState = .failed(ErrorText.message(error))
         }
         // Again from `call` to `unlocked`: libtacky built the accounts'
         // full sessions beside the call's, and they want the same.
@@ -639,7 +639,7 @@ extension AppEnvironment {
         } catch {
             logger.log("[storage]", .error, "device lock setup failed", ["error": error.localizedDescription])
             await refreshAppState()
-            return XMPPError.from(error).message
+            return ErrorText.message(error)
         }
     }
 
@@ -701,7 +701,7 @@ extension AppEnvironment {
             return .notPresent(declined.text)
         } catch {
             logger.log("[storage]", .warn, "unlock failed", ["error": error.localizedDescription])
-            return .refused(XMPPError.from(error).message)
+            return .refused(ErrorText.message(error))
         }
     }
 
@@ -762,7 +762,7 @@ extension AppEnvironment {
             // not decrypt with what it gave (a store another build of the app
             // changed, a restore from elsewhere). Nothing on this phone opens
             // it any more, so the way out is named rather than the raw words.
-            let message = XMPPError.from(error).message
+            let message = ErrorText.message(error)
             guard message.contains("storage key is incorrect") else { return message }
             return String(
                 localized: "DeviceLock.wrongKey",
@@ -1004,7 +1004,7 @@ extension AppEnvironment {
             return nil
         } catch {
             logger.log("[storage]", .error, "store reset failed", ["error": error.localizedDescription])
-            return XMPPError.from(error).message
+            return ErrorText.message(error)
         }
     }
 
@@ -1035,7 +1035,7 @@ extension AppEnvironment {
             copy = try Self.copyForRestore(source)
         } catch {
             logger.log("[storage]", .error, "the backup could not be read", ["error": error.localizedDescription])
-            return XMPPError.from(error).message
+            return ErrorText.message(error)
         }
         defer { try? FileManager.default.removeItem(at: copy) }
         do {
@@ -1088,7 +1088,7 @@ extension AppEnvironment {
             return declined.text
         } catch {
             logger.log("[storage]", .error, "restore failed", ["error": error.localizedDescription])
-            return XMPPError.from(error).message
+            return ErrorText.message(error)
         }
     }
 
@@ -1127,7 +1127,7 @@ extension AppEnvironment {
             try await runtime?.api.storageSetAutolock(seconds: seconds)
             return nil
         } catch {
-            return XMPPError.from(error).message
+            return ErrorText.message(error)
         }
     }
 }

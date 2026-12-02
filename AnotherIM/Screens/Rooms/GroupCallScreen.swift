@@ -140,7 +140,7 @@ struct GroupCallScreen: View {
                 try await api.groupcallSetVideo(room.owner.rawValue, room: callRoom, on: on)
             } catch {
                 videoOn.toggle()
-                router.showStatusToast(.warning(title: XMPPError.from(error).message))
+                router.showStatusToast(.warning(title: ErrorText.message(error)))
             }
         }
     }

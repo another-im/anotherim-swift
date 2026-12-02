@@ -162,7 +162,7 @@ struct Muc2ChannelAccessSheet: View {
             hat = found?.hat ?? ""
             was = (found?.preset, found?.hat ?? "")
         } catch {
-            self.error = XMPPError.from(error).message
+            self.error = ErrorText.message(error)
         }
         // the room's own hats, not the built-in ones
         hats = ((try? await api.muc2Hats(owner.rawValue, room: room)) ?? []).filter { !Muc2Hat.isBuiltIn($0.uri) }
@@ -182,7 +182,7 @@ struct Muc2ChannelAccessSheet: View {
                 _ = try await api.muc2SetOverwrites(owner.rawValue, channel: channel, overwrites: entries, version: have.version)
                 dismiss()
             } catch {
-                self.error = XMPPError.from(error).message
+                self.error = ErrorText.message(error)
             }
             busy = false
         }

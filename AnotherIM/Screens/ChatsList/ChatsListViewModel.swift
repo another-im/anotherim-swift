@@ -245,7 +245,7 @@ final class ChatsListViewModel: ObservableObject {
                 isRefreshing = false
                 return
             } catch {
-                loadError = XMPPError.from(error).message
+                loadError = ErrorText.message(error)
                 hasLoaded = true
             }
 
@@ -572,7 +572,7 @@ private extension ChatsListViewModel {
                 loadError = nil
             } catch {
                 guard generation == accountScopeGeneration else { return }
-                loadError = XMPPError.from(error).message
+                loadError = ErrorText.message(error)
             }
         }
     }

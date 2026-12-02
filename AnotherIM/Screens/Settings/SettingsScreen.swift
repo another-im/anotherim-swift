@@ -219,12 +219,20 @@ private extension SettingsScreen {
             SharedSection(
                 header: Text(.settingsAboutHeader)
                     .modifier(WideSectionHeader()),
-                footer: VStack(spacing: SharedStyle.Space.x12) {
+                footer: Button {
+                    UIPasteboard.general.string = AppVersion.report
+                    router.showStatusToast(.normal(
+                        iconName: "doc.on.doc",
+                        title: String(localized: "Settings.about.versionCopied", defaultValue: "Copied")
+                    ))
+                } label: {
                     Text(verbatim: "\(AppVersion.version)\n\(AppVersion.tacky)")
                         .font(SharedStyle.Fonts.subheadline)
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                         .multilineTextAlignment(.center)
                 }
+                .buttonStyle(.plain)
+                .accessibilityHint(String(localized: "Settings.about.versionCopyHint", defaultValue: "Copies the version"))
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, SharedStyle.Space.x8)
             ) {

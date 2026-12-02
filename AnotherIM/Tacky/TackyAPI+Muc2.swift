@@ -182,3 +182,17 @@ extension TackyAPI {
         try await backend.call(TackyWire.Library.version())
     }
 }
+
+// MARK: - What of a channel reaches us (mux-0 §8.2)
+
+extension TackyAPI {
+    /// Our subscriptions in a room, each with its origin: our own choice or the room's default.
+    func muc2Subscriptions(_ acc: String, room: String) async throws -> [TackyTypes.MuxSubscription] {
+        try await backend.call(TackyWire.Mux.subscriptions(acc: acc, room: room))
+    }
+
+    /// `level`: all, mentions, none, or default (back to the room's rules); answers the room's subscriptions after it.
+    func muc2SetSubscription(_ acc: String, room: String, channel: String, level: String) async throws -> [TackyTypes.MuxSubscription] {
+        try await backend.call(TackyWire.Mux.setSubscription(acc: acc, channel: channel, level: level, room: room))
+    }
+}

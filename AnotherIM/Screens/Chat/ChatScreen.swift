@@ -47,6 +47,8 @@ struct ChatScreen: View {
     @State private var rejoinPrompt: RoomJoinError?
     /// Report…'s sheet, from the menu, a message or the gate (ReportSheet.swift).
     @State private var reportRequest: ReportRequest?
+    /// A room's channel: what of it reaches us (Muc2ChannelNotify.swift).
+    @State private var showsChannelNotify = false
     /// Settings › Interface's "Format text" (`MessageStyling`), read here so
     /// the list measures every row again when it is turned over.
     @AppStorage(MessageStyling.defaultsKey) private var stylingOn = true
@@ -165,6 +167,14 @@ struct ChatScreen: View {
         }
         .onChange(of: isChatPaneRoot ? chatPane?.latestRequests : nil) { _, request in
             if request != nil { jumpToLatest() }
+        }
+        .sheet(isPresented: $showsChannelNotify) {
+            if let room = channelNotifyRoom {
+                Muc2ChannelNotifySheet(
+                    api: try? env.api(), owner: viewModel.owner, room: room, channel: RoomAddress.room(viewModel.chatJID),
+                    roomHasDefaults: env.muc2.room(viewModel.owner, room)?.features?.contains(Muc2ChannelNotifySheet.defaultsFeature) == true
+                )
+            }
         }
         .onChange(of: viewModel.lastError) { _, error in
             guard let error else { return }
@@ -751,6 +761,11 @@ private extension ChatScreen {
             showMembers(room)
         }
         scheduledMessagesItem
+        if channelNotifyRoom != nil {
+            Button(String(localized: "Muc2.notify.menu", defaultValue: "Channel notifications…"), systemImage: "bell.badge") {
+                showsChannelNotify = true
+            }
+        }
         if room.state.call.joined {
             Button(String(localized: "Rooms.call.open", defaultValue: "Return to the call"), systemImage: "phone.arrow.up.right", action: showGroupCall)
         }
@@ -837,6 +852,20 @@ private extension ChatScreen {
     }
 
     /// The chat's scheduled messages, while it has any (ScheduledMessagesScreen.swift).
+    /// The room of a channel whose notifications we choose: a text or voice channel of a room we are a
+    /// member of, with no requirements (its client subscribes those whole, and the room's rules skip them).
+    var channelNotifyRoom: String? {
+        guard let entry = viewModel.entry, !entry.muc2Room.isEmpty, ["text", "voice", ""].contains(entry.muc2Kind),
+              entry.requires.isEmpty
+        else { return nil }
+        let room = RoomAddress.room(entry.muc2Room).lowercased()
+        guard env.muc2.isMember(viewModel.owner, room) else { return nil }
+        if let channel = env.muc2.channel(viewModel.owner, room: room, jid: viewModel.chatJID), !(channel.requires ?? []).isEmpty {
+            return nil
+        }
+        return room
+    }
+
     @ViewBuilder
     var scheduledMessagesItem: some View {
         if !viewModel.schedule.messages.isEmpty {

@@ -182,3 +182,23 @@ extension TackyAPI {
         try await backend.call(TackyWire.Library.version())
     }
 }
+
+// MARK: - Who may see and write in a channel (mux-perm-0 §6)
+
+extension TackyAPI {
+    func muc2Overwrites(_ acc: String, channel: String) async throws -> TackyTypes.MuxOverwrites {
+        try await backend.call(TackyWire.Mux.overwrites(acc: acc, channel: channel))
+    }
+
+    /// Replace the named entries; one with allow and deny both empty removes it. Answers the new set.
+    func muc2SetOverwrites(
+        _ acc: String, channel: String, overwrites: [TackyTypes.MuxOverwrite], version: String
+    ) async throws -> TackyTypes.MuxOverwrites {
+        try await backend.call(TackyWire.Mux.setOverwrites(acc: acc, channel: channel, overwrites: overwrites, version: version))
+    }
+
+    /// The room's hats with their positions and permissions.
+    func muc2Hats(_ acc: String, room: String) async throws -> [TackyTypes.MuxHat] {
+        try await backend.call(TackyWire.Mux.hats(acc: acc, room: room))
+    }
+}

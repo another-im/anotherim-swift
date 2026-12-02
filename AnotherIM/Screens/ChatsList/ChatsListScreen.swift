@@ -149,6 +149,9 @@ struct ChatsListScreen: View {
                         onUnmute: {
                             Task { await viewModel.unmute(item) }
                         },
+                        onNotify: { choice in
+                            Task { await viewModel.setNotify(item, choice) }
+                        },
                         onPin: { pinned in
                             Task { await viewModel.setPinned(item, pinned: pinned) }
                         },

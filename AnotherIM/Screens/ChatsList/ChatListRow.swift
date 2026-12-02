@@ -20,6 +20,8 @@ struct ChatListRow: View {
     let isBlocked: Bool
     let onMute: (MuteChoice) -> Void
     let onUnmute: () -> Void
+    /// A level from the Notifications menu.
+    var onNotify: (ChatNotifyChoice) -> Void = { _ in }
     let onPin: (Bool) -> Void
     let onBlock: (() -> Void)?
     let onUnblock: (() -> Void)?
@@ -171,6 +173,8 @@ struct ChatListRow: View {
                     .font(SharedStyle.Fonts.rowDate)
                     .foregroundStyle(subColor)
                     .accessibilityLabel(String(localized: "ChatsList.muted", defaultValue: "Muted"))
+            } else {
+                ChatRowNotifyMark(entry: entry, color: subColor)
             }
 
             if entry.unreadMentions > 0 {
@@ -241,7 +245,7 @@ struct ChatListRow: View {
         }
 
         if !item.isSelfChat {
-            MuteMenuContent(isMuted: isMuted, roomLevel: roomLevel, onMute: onMute, onUnmute: onUnmute)
+            NotifyLevelMenu(level: ChatNotifyLevel(entry: entry), isRoom: entry.isRoom, until: entry.muteEnd, onPick: onNotify)
         }
 
         // A room's leave is its close (web's "Leave and close…"), below.

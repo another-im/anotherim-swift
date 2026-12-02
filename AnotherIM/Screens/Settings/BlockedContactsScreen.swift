@@ -3,14 +3,15 @@ import SwiftUI
 
 /// The blocked contacts of one account (NOTIFY.md §4): the JIDs with an
 /// Unblock per row, Unblock all, and the unsupported note on a server
-/// without XEP-0191. `BlockingStore` keeps it live on `blocking Changed`.
+/// without XEP-0191. The app's `BlockingStore` keeps it live on `blocking Changed`;
+/// an entry is shown as the server lists it, a full JID or a domain too.
 struct BlockedContactsScreen: View {
     @Environment(\.router) private var router
-    @StateObject private var blocking: BlockingStore
+    @ObservedObject private var blocking: BlockingStore
     private let account: BareJID
 
     init(appEnv: AppEnvironment, account: BareJID) {
-        _blocking = StateObject(wrappedValue: BlockingStore(appEnv: appEnv))
+        _blocking = ObservedObject(wrappedValue: appEnv.blocking)
         self.account = account
     }
 
@@ -74,14 +75,14 @@ private extension BlockedContactsScreen {
     }
 
     @ViewBuilder
-    func blockedContacts(_ jids: [BareJID]) -> some View {
+    func blockedContacts(_ jids: [String]) -> some View {
         if jids.isEmpty {
             Text(.settingsAccountBlockingEmpty)
                 .foregroundStyle(SharedStyle.Colors.Text.sub)
         } else {
-            ForEach(jids) { jid in
+            ForEach(jids, id: \.self) { jid in
                 HStack {
-                    Text(jid.rawValue)
+                    Text(jid)
                     Spacer()
                     Button(.settingsAccountBlockingUnblock) {
                         Task {

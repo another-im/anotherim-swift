@@ -2506,20 +2506,16 @@ final class ChatViewModel: ObservableObject {
 
     // MARK: - Blocking, mute, calls (header)
 
-    /// The chat's standing on the account's block list, as the app keeps
-    /// it (`AppEnvironment.blockedJIDs`, from `blocking Changed`); read
-    /// whole only while nothing was heard yet, and kept for the next chat.
+    /// The chat's standing on the account's block list (`AppEnvironment.blocking`); read whole only
+    /// while nothing was heard yet.
     private func refreshBlocking() async {
-        guard !isSelfChat, !isGroupChat, let api = try? appEnv.api() else {
+        guard !isSelfChat, !isGroupChat else {
             applyBlocked(false)
             return
         }
-        if let blocked = appEnv.blockedJIDs[owner] {
-            applyBlocked(blocked.contains(chatJID))
-        } else if let list = try? await api.blockingList(owner.rawValue) {
-            appEnv.noteBlocked(account: owner, list: list)
-            applyBlocked(appEnv.blockedJIDs[owner]?.contains(chatJID) ?? false)
-        }
+        let blocking = appEnv.blocking
+        if !blocking.knows(account: owner) { await blocking.load(account: owner) }
+        applyBlocked(blocking.isBlocked(chatJID, account: owner))
     }
 
     private func applyBlocked(_ blocked: Bool) {
@@ -2967,9 +2963,9 @@ final class ChatViewModel: ObservableObject {
             updateCanSend()
 
         case .blockingChanged(let list):
-            appEnv.noteBlocked(account: owner, list: list)
+            appEnv.blocking.apply(list, account: owner)
             guard !isSelfChat, !isGroupChat else { return }
-            applyBlocked(list.contains { $0.lowercased() == chatJID })
+            applyBlocked(appEnv.blocking.isBlocked(chatJID, account: owner))
 
         case .omemoEnabled(let jid, let enabled):
             guard isThisChat(jid), supportsOMEMO else { return }

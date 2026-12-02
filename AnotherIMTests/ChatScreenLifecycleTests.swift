@@ -38,6 +38,9 @@ final class ChatScreenLifecycleTests: XCTestCase {
             case ("blocking", "list"), ("chatlist", "get"), ("roster", "get"):
                 return .array([])
 
+            case ("blocking", "supported"):
+                return .bool(true)
+
             default:
                 return .null
             }
@@ -157,7 +160,7 @@ final class ChatScreenLifecycleTests: XCTestCase {
 
     func testTheBlockListHeardIsTheOneAChatOpensWith() async throws {
         let (env, transport) = try await makeEnvironment(rows: [row(base)])
-        env.noteBlocked(account: owner, list: ["ANN@example.org"])
+        env.blocking.apply(["ANN@example.org"], account: owner)
         let model = ChatViewModel(appEnv: env, owner: owner, peer: peer, entry: entry())
         await model.start()
         await waitUntil { await MainActor.run { model.isBlocked } }
@@ -165,7 +168,7 @@ final class ChatScreenLifecycleTests: XCTestCase {
 
         transport.emit("blocking", "Changed", ["acc": "me@example.org", "list": []])
         await waitUntil { await MainActor.run { !model.isBlocked } }
-        XCTAssertEqual(env.blockedJIDs[owner], [])
+        XCTAssertEqual(env.blocking.blocked(account: owner), [])
         model.stop()
     }
 

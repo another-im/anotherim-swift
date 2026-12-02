@@ -31,7 +31,6 @@ final class ContactsListViewModel: ObservableObject {
     @Published private(set) var displayNames: [BareJID: [BareJID: String]] = [:]
     @Published private(set) var presences: [BareJID: [BareJID: PresenceContactSnapshot]] = [:]
     @Published private(set) var subscriptionRequests: [BareJID: Set<BareJID>] = [:]
-    @Published private(set) var blockedJIDs: [BareJID: Set<BareJID>] = [:]
     @Published private(set) var blockingSupported: Set<BareJID> = []
     @Published private(set) var changingPhase: ContactsListScreenChangingPhase = .idle
     @Published private(set) var hasLoaded = false
@@ -185,7 +184,7 @@ final class ContactsListViewModel: ObservableObject {
     }
 
     func isBlocked(_ jid: BareJID, owner: BareJID) -> Bool {
-        jid != owner && blockedJIDs[owner, default: []].contains(jid)
+        appEnv.blocking.isBlocked(jid, account: owner)
     }
 
     func isBlockingSupported(owner: BareJID) -> Bool {
@@ -262,7 +261,7 @@ extension ContactsListViewModel {
             try await runtime.api.block(owner.rawValue, jids: [jid.rawValue])
         }
         if succeeded {
-            blockedJIDs[owner, default: []].insert(jid)
+            markBlocked(jid, true, owner: owner)
         }
     }
 
@@ -271,7 +270,7 @@ extension ContactsListViewModel {
             try await runtime.api.unblock(owner.rawValue, jids: [jid.rawValue])
         }
         if succeeded {
-            blockedJIDs[owner]?.remove(jid)
+            markBlocked(jid, false, owner: owner)
         }
     }
 }
@@ -345,7 +344,7 @@ private extension ContactsListViewModel {
             }
         } else {
             blockingSupported.remove(owner)
-            blockedJIDs[owner] = []
+            updateBlocking([], for: owner)
         }
     }
 
@@ -583,7 +582,6 @@ private extension ContactsListViewModel {
         displayNames = displayNames.filter { owners.contains($0.key) }
         presences = presences.filter { owners.contains($0.key) }
         subscriptionRequests = subscriptionRequests.filter { owners.contains($0.key) }
-        blockedJIDs = blockedJIDs.filter { owners.contains($0.key) }
         blockingSupported = blockingSupported.filter { owners.contains($0) }
         nicks = nicks.filter { owners.contains($0.key.owner) }
         vCards = vCards.filter { owners.contains($0.key.owner) }
@@ -630,8 +628,17 @@ private extension ContactsListViewModel {
         return normalized.isEmpty ? nil : normalized
     }
 
+    /// The list into the app's (`AppEnvironment.blocking`), the rows redrawn.
     func updateBlocking(_ list: [String], for owner: BareJID) {
-        blockedJIDs[owner] = Set(list.compactMap { try? BareJID($0) })
+        objectWillChange.send()
+        appEnv.blocking.apply(list, account: owner)
+    }
+
+    /// The app's list changed at once for a block or unblock that went through; the event confirms it.
+    func markBlocked(_ jid: BareJID, _ blocked: Bool, owner: BareJID) {
+        var list = Set(appEnv.blocking.blocked(account: owner))
+        if blocked { list.insert(jid.rawValue) } else { list.remove(jid.rawValue) }
+        updateBlocking(Array(list), for: owner)
     }
 }
 

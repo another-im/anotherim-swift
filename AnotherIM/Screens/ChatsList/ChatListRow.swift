@@ -220,7 +220,7 @@ struct ChatListRow: View {
         HStack(alignment: .firstTextBaseline, spacing: SharedStyle.Space.x6) {
             encryptionStatusView
             previewWords
-                .foregroundStyle(subColor)
+                .foregroundStyle(isContactRequest ? (isOpenInPane ? .white : SharedStyle.Colors.Elements.active) : subColor)
                 .font(SharedStyle.Fonts.rowPreview)
                 .lineLimit(previewLines, reservesSpace: true)
                 .accessibilityLabel(previewText)
@@ -313,16 +313,6 @@ struct ChatListRow: View {
         }
     }
 
-    @ViewBuilder private var encryptionStatusView: some View {
-        if let last = entry.lastMessage, !last.retracted, last.call == nil, !last.isEncrypted {
-            Image(systemName: "lock.open")
-                .font(SharedStyle.Fonts.rowDate)
-                .foregroundStyle(isOpenInPane ? subColor : SharedStyle.Colors.Elements.inactive)
-                .frame(width: markSlot)
-                .accessibilityLabel(String(localized: .chatsListStatusEncryptionPlaintext))
-        }
-    }
-
     /// NOTIFY.md §3: "Draft:" and the first line, tinted, in place of the last message.
     private var draftLine: some View {
         HStack(spacing: SharedStyle.Space.x4) {
@@ -385,8 +375,30 @@ struct ChatListRow: View {
 private extension ChatListRow {
     /// The parts in one run of text, so the glyphs wrap with the words:
     /// "You: ", a forward's arrow, the file's glyph, then the words.
+    /// their request to be a contact, still the last thing in the chat: in the accent, with its own mark
+    var isContactRequest: Bool {
+        entry.lastMessage?.content?.type == .subscriptionRequest
+    }
+
+    /// before the words: a request's mark, or an open lock on the one message that went unencrypted
+    @ViewBuilder var encryptionStatusView: some View {
+        if isContactRequest {
+            Image(systemName: "person.badge.plus")
+                .font(SharedStyle.Fonts.rowDate)
+                .foregroundStyle(isOpenInPane ? .white : SharedStyle.Colors.Elements.active)
+                .frame(width: markSlot)
+                .accessibilityHidden(true)
+        } else if let last = entry.lastMessage, !last.retracted, last.call == nil, !last.isEncrypted {
+            Image(systemName: "lock.open")
+                .font(SharedStyle.Fonts.rowDate)
+                .foregroundStyle(isOpenInPane ? subColor : SharedStyle.Colors.Elements.inactive)
+                .frame(width: markSlot)
+                .accessibilityLabel(String(localized: .chatsListStatusEncryptionPlaintext))
+        }
+    }
+
     var previewWords: Text {
-        guard entry.lastMessage != nil else { return Text(previewText) }
+        guard entry.lastMessage != nil, !isContactRequest else { return Text(previewText) }
         let parts = ChatMessagePreview.parts(for: entry, limit: 140)
         guard parts.kind != nil || !parts.words.isEmpty else { return Text(previewText) }
         var line = Text(verbatim: parts.lead.isEmpty ? "" : "\(parts.lead): ")
@@ -403,6 +415,9 @@ private extension ChatListRow {
     var previewText: String {
         guard entry.lastMessage != nil else {
             return String(localized: .chatsListLastMsgNoMessages)
+        }
+        if isContactRequest {
+            return String(localized: "Push.contactRequest", defaultValue: "Wants to be your contact")
         }
         let text = ChatMessagePreview.text(for: entry, limit: 140)
         return text.isEmpty ? String(localized: .chatsListLastMsgMessage) : text

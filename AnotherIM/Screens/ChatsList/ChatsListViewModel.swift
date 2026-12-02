@@ -107,9 +107,9 @@ final class ChatsListViewModel: ObservableObject {
     }
 
     private let appEnv: AppEnvironment
-    /// Every row the backend gave, per account, unsorted and unfiltered:
-    /// a row the list does not draw (`isListed`) is kept all the same.
-    private var allChats: [BareJID: [String: ChatListItem]] = [:]
+    /// Every row the backend gave, and the order its reads land in.
+    private var rows = ChatListRows()
+    private var allChats: [BareJID: [String: ChatListItem]] { rows.all }
     private var readyOwners: Set<BareJID> = []
     private var synchronizingOwners: Set<BareJID> = []
     private var eventsTask: Task<Void, Never>?
@@ -122,17 +122,6 @@ final class ChatsListViewModel: ObservableObject {
     private var flushTask: Task<Void, Never>?
     /// When the last timed burst landed (`flushWait`).
     private var lastTimedFlush: ContinuousClock.Instant?
-    /// The changes that landed while a `chatlist get` of the account was out:
-    /// laid again over its answer (`loadChats`).
-    private var reloadLogs: [BareJID: [RowChange]] = [:]
-    private var reloadsInFlight: [BareJID: Int] = [:]
-    private var reloadTicket: UInt64 = 0
-    private var landedTicket: [BareJID: UInt64] = [:]
-    /// The answer that landed last per account (`chatListRead`'s `read`), and
-    /// when: a shared read lands once, and a session coming up right after
-    /// a full read does not ask again. Forgotten when a read fails or comes
-    /// back empty, so the next `connected` reseeds.
-    private var landedRead: [BareJID: (read: Int, at: ContinuousClock.Instant)] = [:]
     /// The chats whose read point moved since the last burst landed, as their
     /// notification threads: withdrawn together when it lands (`flushChanges`).
     private var pendingReadThreads: Set<String> = []
@@ -484,52 +473,20 @@ private extension ChatsListViewModel {
     @discardableResult
     func loadChats(for owner: BareJID, runtime: XMPPRuntime) async throws -> Bool {
         flushChanges()
-        reloadTicket &+= 1
-        let ticket = reloadTicket
-        let start = reloadLogs[owner]?.count ?? 0
-        reloadLogs[owner] = reloadLogs[owner] ?? []
-        reloadsInFlight[owner, default: 0] += 1
-        defer {
-            reloadsInFlight[owner, default: 1] -= 1
-            if reloadsInFlight[owner] == 0 {
-                reloadsInFlight[owner] = nil
-                reloadLogs[owner] = nil
-            }
-        }
+        let read = rows.beginRead(owner)
+        defer { rows.endRead(read) }
 
         let answer: (read: Int, rows: [ChatEntry])
         do {
             answer = try await runtime.api.chatListRead(owner.rawValue)
         } catch {
-            landedRead[owner] = nil
+            rows.readFailed(owner)
             throw error
         }
         let entries = answer.rows
-        // What came while the answer was on its way lands now, and is logged.
+        // what came while the answer was on its way lands now, and is logged
         flushChanges()
-        guard scope.contains(owner), ticket > landedTicket[owner, default: 0] else { return false }
-        guard landedRead[owner]?.read != answer.read else { return false }
-        if entries.isEmpty, !(allChats[owner] ?? [:]).isEmpty {
-            landedRead[owner] = nil
-            return false
-        }
-        landedTicket[owner] = ticket
-        landedRead[owner] = (answer.read, ContinuousClock.now)
-
-        // A row read again unchanged stays the reading the screen holds.
-        let held = allChats[owner] ?? [:]
-        var rows: [String: ChatListItem] = [:]
-        for entry in entries where !entry.jid.isEmpty {
-            if let old = held[entry.jid], old.entry == entry {
-                rows[entry.jid] = old
-            } else {
-                rows[entry.jid] = ChatListItem(owner: owner, entry: entry)
-            }
-        }
-        allChats[owner] = rows
-        for change in (reloadLogs[owner] ?? []).dropFirst(start) {
-            apply(change, for: owner)
-        }
+        guard scope.contains(owner), rows.land(read, answer: answer, at: .now) else { return false }
         appEnv.noteMutes(account: owner, entries: entries)
         updateUnreadCount()
         applyFilter()
@@ -735,10 +692,7 @@ private extension ChatsListViewModel {
         pendingChanges = []
         var touched: Set<BareJID> = []
         for (owner, change) in batch where scope.contains(owner) {
-            apply(change, for: owner)
-            if reloadsInFlight[owner, default: 0] > 0 {
-                reloadLogs[owner, default: []].append(change)
-            }
+            rows.apply(change, for: owner)
             touched.insert(owner)
         }
         guard !touched.isEmpty else { return }
@@ -746,34 +700,12 @@ private extension ChatsListViewModel {
         applyFilter()
         hasLoaded = true
     }
-
-    /// One change to the account's rows. A row is only ever dropped by a
-    /// `chatlist Remove`, never because it is not listed for now.
-    func apply(_ change: RowChange, for owner: BareJID) {
-        switch change {
-        case .item(let entry):
-            guard !entry.jid.isEmpty else { return }
-            let old = allChats[owner]?[entry.jid]?.entry
-            allChats[owner, default: [:]][entry.jid] = ChatListItem(owner: owner, entry: ChatsListViewModel.merged(entry, over: old))
-
-        case .remove(let jid):
-            allChats[owner]?.removeValue(forKey: jid)
-
-        case .cleared(let jid):
-            let bare = ChatEntry.stripJoin(jid)
-            for (key, item) in allChats[owner] ?? [:] where bare.isEmpty || item.entry.bareJID == bare {
-                allChats[owner]?[key] = ChatListItem(owner: owner, entry: ChatsListViewModel.withoutTail(item.entry))
-            }
-        }
-    }
 }
 
 // MARK: - Derived state
 private extension ChatsListViewModel {
     func pruneOwners(keeping owners: Set<BareJID>) {
-        allChats = allChats.filter { owners.contains($0.key) }
-        landedTicket = landedTicket.filter { owners.contains($0.key) }
-        landedRead = landedRead.filter { owners.contains($0.key) }
+        rows.prune(keeping: owners)
         readyOwners.formIntersection(owners)
         synchronizingOwners.formIntersection(owners)
         for (owner, task) in reloadTasks where !owners.contains(owner) {
@@ -861,8 +793,8 @@ private extension ChatsListViewModel {
 
     /// Whether the account's list landed from a full read within `reseedFreshness`.
     func hasFreshList(_ owner: BareJID) -> Bool {
-        guard let landed = landedRead[owner] else { return false }
-        return ContinuousClock.now - landed.at < ChatsListViewModel.reseedFreshness
+        guard let landed = rows.landedAt(owner) else { return false }
+        return ContinuousClock.now - landed < ChatsListViewModel.reseedFreshness
     }
 
     func isBlocked(_ jid: String, owner: BareJID) -> Bool {

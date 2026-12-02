@@ -7133,6 +7133,28 @@
         }
       }
     },
+    "Chat.request.gateway" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The %@ gateway you linked"
+          }
+        }
+      }
+    },
+    "Chat.request.gatewayLine" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asks to see your status"
+          }
+        }
+      }
+    },
     "Chat.request.line" : {
       "extractionState" : "manual",
       "localizations" : {

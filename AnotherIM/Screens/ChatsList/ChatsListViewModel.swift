@@ -790,6 +790,15 @@ private extension ChatsListViewModel {
 
 extension ChatsListViewModel {
     /// another tab inside the workspace: this window's alone
+    /// another tab's rows by the same rules as the shown one's, for the swipe to draw beside it
+    func chatsShown(in folder: String) -> [BareJID: [ChatListItem]] {
+        ChatListView(ChatListView.Input(
+            rows: allChats, search: "", folder: folder, workspaces: workspaces,
+            workspace: activeWorkspaceID, now: Date(),
+            isBlocked: { self.isBlocked($0, owner: $1) }, draftWords: { self.draftWords($0) }
+        )).chats
+    }
+
     func selectFolder(_ id: String) {
         guard id != activeFolderID, folders.contains(where: { $0.id == id }) else { return }
         activeFolderID = id

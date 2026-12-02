@@ -4,28 +4,58 @@ import UIKit
 extension View {
     /// the list dragged sideways from its middle goes to the next or previous tab, as telegram's folders
     /// (ChatListContainerNode); a drag from an edge is left to the row, and an open row takes every drag.
-    /// on the mac only a two-finger swipe on the trackpad does it: a mouse drag is the row's
-    func chatListTabSwipe(tabs: [String], activeID: String, isEnabled: Bool, onSelect: @escaping (String) -> Void) -> some View {
-        modifier(ChatListTabSwipe(tabs: tabs, activeID: activeID, isEnabled: isEnabled, onSelect: onSelect))
+    /// on the mac only a two-finger swipe on the trackpad does it: a mouse drag is the row's.
+    /// the tab the list goes to is drawn beside it while it moves (`neighbor`), scrolled as far
+    func chatListTabSwipe(
+        tabs: [String],
+        activeID: String,
+        isEnabled: Bool,
+        onSelect: @escaping (String) -> Void,
+        @ViewBuilder neighbor: @escaping (String) -> some View
+    ) -> some View {
+        modifier(ChatListTabSwipe(tabs: tabs, activeID: activeID, isEnabled: isEnabled, onSelect: onSelect, neighbor: neighbor))
     }
 }
 
-private struct ChatListTabSwipe: ViewModifier {
+private struct ChatListTabSwipe<Neighbor: View>: ViewModifier {
     let tabs: [String]
     let activeID: String
     let isEnabled: Bool
     let onSelect: (String) -> Void
+    let neighbor: (String) -> Neighbor
 
     @State private var offset: CGFloat = 0
     @State private var width: CGFloat = 0
+    @State private var scrolled: CGFloat = 0
 
     private var index: Int? {
         tabs.firstIndex(of: activeID)
     }
 
+    /// the tab beside the list, on the side it is dragged from; none past the first or the last
+    private var side: Int? {
+        guard let index, offset != 0 else { return nil }
+        let next = offset < 0 ? index + 1 : index - 1
+        return tabs.indices.contains(next) ? next : nil
+    }
+
     func body(content: Content) -> some View {
         content
             .offset(x: offset)
+            .overlay(alignment: .top) {
+                if let side, let index {
+                    neighbor(tabs[side])
+                        .offset(y: -scrolled)
+                        .frame(width: width)
+                        .frame(maxHeight: .infinity, alignment: .top)
+                        .clipped()
+                        .offset(x: offset + (side > index ? width : -width))
+                        .allowsHitTesting(false)
+                }
+            }
+            .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, top in
+                scrolled = max(0, top)
+            }
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .gesture(SharedPagingPan(isEnabled: isEnabled && tabs.count > 1, begins: begins, onChanged: changed, onEnded: ended))
     }
@@ -48,12 +78,14 @@ private struct ChatListTabSwipe: ViewModifier {
         let target = index + step
         let far = abs(translation) > width / 4 || (abs(velocity) > ChatListSwipe.flingSpeed && (velocity < 0) == (step > 0))
         guard far, tabs.indices.contains(target) else { return settle() }
-        withAnimation(.easeIn(duration: 0.12)) {
+        // the page goes on to the tab beside it, drawn there all along; then that tab is the list
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.92)) {
             offset = CGFloat(-step) * width
         } completion: {
             onSelect(tabs[target])
-            offset = CGFloat(step) * width
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.9)) { offset = 0 }
+            var still = Transaction()
+            still.disablesAnimations = true
+            withTransaction(still) { offset = 0 }
         }
     }
 

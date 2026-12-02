@@ -80,7 +80,9 @@ struct ChatsListScreen: View {
             activeID: viewModel.activeFolderID,
             isEnabled: viewModel.hasAnyChats && viewModel.searchString.isEmpty && swipedRow == nil,
             onSelect: selectSwipedTab
-        )
+        ) { folder in
+            neighborList(folder)
+        }
         .scrollsToTop(on: topRequests)
         .onChange(of: listTopRequests) { topRequests &+= 1 }
         .onScrollPhaseChange(closeSwipeOnScroll)
@@ -147,54 +149,7 @@ struct ChatsListScreen: View {
                     grouping: viewModel.searchString.isEmpty,
                     onOpenRoom: openMuc2Room
                 ) { item in
-                    ChatListRow(
-                        avatars: env.avatars,
-                        item: item,
-                        draft: viewModel.draft(for: item),
-                        displayName: viewModel.displayName(for: item),
-                        isBlocked: viewModel.isBlocked(item),
-                        onMute: { choice in
-                            Task { await viewModel.mute(item, choice: choice) }
-                        },
-                        onUnmute: {
-                            Task { await viewModel.unmute(item) }
-                        },
-                        onNotify: { choice in
-                            Task { await viewModel.setNotify(item, choice) }
-                        },
-                        onPin: { pinned in
-                            Task { await viewModel.setPinned(item, pinned: pinned) }
-                        },
-                        onBlock: item.isSelfChat ? nil : {
-                            confirmBlock(item)
-                        },
-                        onUnblock: item.isSelfChat ? nil : {
-                            // Typed: inside the ternary the Task initialisers are ambiguous.
-                            Task<Void, Never> { await viewModel.unblock(item) }
-                        },
-                        onClose: item.isClosable ? { close(item) } : nil,
-                        onMarkRead: (item.entry.unread > 0 && item.entry.lastMessage != nil) || item.entry.markedUnread ? {
-                            Task<Void, Never> { await viewModel.markRead(item) }
-                        } : nil,
-                        onMarkUnread: item.entry.unread == 0 && !item.entry.markedUnread && !item.isSelfChat ? {
-                            Task<Void, Never> { await viewModel.markUnread(item) }
-                        } : nil,
-                        swipeOpenEdge: swipedRow?.rowID == item.id ? swipedRow?.edge : nil,
-                        isAnySwipeOpen: swipedRow != nil,
-                        // the mac's tabs go by the trackpad, so a mouse drag moves the row from anywhere
-                        swipesFromEdges: viewModel.searchString.isEmpty && !ProcessInfo.processInfo.isMacCatalystApp,
-                        onSwipeOpenChange: { edge in
-                            swipedRow = edge.map { ChatListSwipe.Open(rowID: item.id, edge: $0) }
-                        },
-                        onAcceptInvite: {
-                            Task { await viewModel.acceptRoomInvite(item) }
-                        },
-                        onDeclineInvite: {
-                            Task { await viewModel.declineRoomInvite(item) }
-                        }
-                    )
-                    // Drawn again only when what it draws changed (`ChatListRow.==`).
-                    .equatable()
+                    chatRow(item, live: true)
                 }
             }
             if !viewModel.messageHits.isEmpty {
@@ -288,17 +243,17 @@ struct ChatsListScreen: View {
     }
 
     /// A folder with nothing in it now (Unread once all is read), with the way back to every chat.
-    private var emptyFolderView: some View {
+    private func emptyFolderView(_ folder: String) -> some View {
         ContentUnavailableView {
             Label(
-                viewModel.activeFolderID == ChatListFolder.unreadID
+                folder == ChatListFolder.unreadID
                     ? String(localized: "ChatsList.folder.empty.unreadTitle", defaultValue: "All caught up")
                     : String(localized: "ChatsList.folder.empty.title", defaultValue: "No chats here"),
-                systemImage: viewModel.activeFolderID == ChatListFolder.unreadID ? "checkmark.message" : "tray"
+                systemImage: folder == ChatListFolder.unreadID ? "checkmark.message" : "tray"
             )
         } description: {
             Text(
-                viewModel.activeFolderID == ChatListFolder.unreadID
+                folder == ChatListFolder.unreadID
                     ? String(localized: "ChatsList.folder.empty.unreadSubtitle", defaultValue: "There are no unread messages")
                     : String(localized: "ChatsList.folder.empty.subtitle", defaultValue: "No chat is in this folder right now")
             )
@@ -364,7 +319,9 @@ private extension ChatsListScreen {
             activeID: viewModel.activeFolderID,
             isEnabled: viewModel.hasAnyChats && viewModel.searchString.isEmpty && swipedRow == nil,
             onSelect: selectSwipedTab
-        )
+        ) { folder in
+            neighborList(folder)
+        }
         .scrollsToTop(on: topRequests)
         .onChange(of: listTopRequests) { topRequests &+= 1 }
         .onScrollPhaseChange(closeSwipeOnScroll)
@@ -446,13 +403,95 @@ private extension ChatsListScreen {
             if !viewModel.searchString.isEmpty {
                 emptySearchResultsView
             } else if viewModel.hasAnyChats {
-                emptyFolderView
+                emptyFolderView(viewModel.activeFolderID)
             } else {
                 emptyChatsView
             }
         } else {
             chatsView
         }
+    }
+
+    /// one chat's row; `live` false draws it for the tab beside the list while it is swiped, its own swipes off
+    func chatRow(_ item: ChatListItem, live: Bool) -> some View {
+        ChatListRow(
+            avatars: env.avatars,
+            item: item,
+            draft: viewModel.draft(for: item),
+            displayName: viewModel.displayName(for: item),
+            isBlocked: viewModel.isBlocked(item),
+            onMute: { choice in
+                Task { await viewModel.mute(item, choice: choice) }
+            },
+            onUnmute: {
+                Task { await viewModel.unmute(item) }
+            },
+            onNotify: { choice in
+                Task { await viewModel.setNotify(item, choice) }
+            },
+            onPin: { pinned in
+                Task { await viewModel.setPinned(item, pinned: pinned) }
+            },
+            onBlock: item.isSelfChat ? nil : {
+                confirmBlock(item)
+            },
+            onUnblock: item.isSelfChat ? nil : {
+                // Typed: inside the ternary the Task initialisers are ambiguous.
+                Task<Void, Never> { await viewModel.unblock(item) }
+            },
+            onClose: item.isClosable ? { close(item) } : nil,
+            onMarkRead: (item.entry.unread > 0 && item.entry.lastMessage != nil) || item.entry.markedUnread ? {
+                Task<Void, Never> { await viewModel.markRead(item) }
+            } : nil,
+            onMarkUnread: item.entry.unread == 0 && !item.entry.markedUnread && !item.isSelfChat ? {
+                Task<Void, Never> { await viewModel.markUnread(item) }
+            } : nil,
+            swipeOpenEdge: live && swipedRow?.rowID == item.id ? swipedRow?.edge : nil,
+            isAnySwipeOpen: live && swipedRow != nil,
+            // the mac's tabs go by the trackpad, so a mouse drag moves the row from anywhere
+            swipesFromEdges: live && viewModel.searchString.isEmpty && !ProcessInfo.processInfo.isMacCatalystApp,
+            onSwipeOpenChange: { edge in
+                swipedRow = edge.map { ChatListSwipe.Open(rowID: item.id, edge: $0) }
+            },
+            onAcceptInvite: {
+                Task { await viewModel.acceptRoomInvite(item) }
+            },
+            onDeclineInvite: {
+                Task { await viewModel.declineRoomInvite(item) }
+            }
+        )
+        // Drawn again only when what it draws changed (`ChatListRow.==`).
+        .equatable()
+    }
+
+    /// enough rows of the tab beside to fill the tallest window while it is swiped in
+    static let neighborRows = 30
+
+    /// the tab beside the list while it is swiped: its rows as the list will draw them, nothing to touch
+    func neighborList(_ folder: String) -> some View {
+        let chats = viewModel.chatsShown(in: folder)
+        return VStack(spacing: 0) {
+            if chats.isEmpty {
+                emptyFolderView(folder)
+            }
+            ForEach(chats.keys.sorted(), id: \.self) { owner in
+                if chats.count > 1 {
+                    SharedSectionTitle(text: owner.rawValue)
+                }
+                Muc2GroupedRows(
+                    store: env.muc2,
+                    avatars: env.avatars,
+                    owner: owner,
+                    items: Array((chats[owner] ?? []).prefix(Self.neighborRows)),
+                    grouping: true,
+                    onOpenRoom: { _, _ in },
+                    row: { item in
+                        chatRow(item, live: false)
+                    }
+                )
+            }
+        }
+        .background(SharedStyle.Colors.Background.light)
     }
 
     /// Scrolling the list shuts an open row.

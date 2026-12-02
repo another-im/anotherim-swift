@@ -478,10 +478,12 @@ extension TackyAPI {
 
 extension TackyAPI {
     /// Quiet a chat until `until`: `never`, or seconds from now.
-    func chatMute(_ acc: String, jid: String, untilSeconds: Int?) async {
+    /// `mentions`, for a room: whether its mentions still alert meanwhile.
+    func chatMute(_ acc: String, jid: String, untilSeconds: Int?, mentions: Bool? = nil) async {
         await backend.tell(TackyWire.Chats.mute(
             acc: acc,
             jid: jid,
+            mentions: mentions,
             until: untilSeconds.map { JSONValue.number(Double($0)) } ?? JSONValue.string("never")
         ))
     }
@@ -491,8 +493,9 @@ extension TackyAPI {
     }
 
     /// Set a chat's mute outright (`notify set`); synced to our other devices.
-    func notifySet(_ acc: String, chat: String, muted: Bool) async {
-        await backend.tell(TackyWire.Notify.set(acc: acc, chat: chat, muted: muted ? "1" : "0"))
+    /// `quiet`: every message with no sound unless it mentions us (libtacky 1.3).
+    func notifySet(_ acc: String, chat: String, muted: Bool, quiet: Bool? = nil) async {
+        await backend.tell(TackyWire.Notify.set(acc: acc, chat: chat, muted: muted ? "1" : "0", quiet: quiet))
     }
 
     /// Keep the chat's draft for the other devices (the sync store's

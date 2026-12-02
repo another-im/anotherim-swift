@@ -410,17 +410,6 @@ final class ChatViewModel: ObservableObject {
         !isGroupChat && peer.localpart != nil && !isSelfChat
     }
 
-    var isMuted: Bool {
-        if let roomNotificationMode { return roomNotificationMode == .none }
-        return entry?.isMuted() ?? appEnv.isMuted(account: owner, jid: chatJID)
-    }
-
-    /// A room's level, as its row says (mentions only is not muted); nil for a 1:1 chat.
-    var roomNotificationMode: RoomPresentation.NotificationMode? {
-        guard isGroupChat, let entry else { return nil }
-        return RoomPresentation.NotificationMode(entry: entry)
-    }
-
     var isPinned: Bool {
         (entry?.pinned ?? 0) > 0
     }
@@ -2405,14 +2394,15 @@ final class ChatViewModel: ObservableObject {
         }
     }
 
-    func mute(_ choice: MuteChoice) async {
-        guard let api = try? appEnv.api() else { return }
-        await MuteActions.mute(api: api, owner: owner, jid: entry?.jid ?? chatJID, choice: choice)
+    /// The chat's level for its Notifications menu; a chat with no row yet as the mute mirror has it.
+    var notifyLevel: ChatNotifyLevel {
+        if let entry { return ChatNotifyLevel(entry: entry) }
+        return appEnv.isMuted(account: owner, jid: chatJID) ? .off : .all
     }
 
-    func unmute() async {
+    func setNotify(_ choice: ChatNotifyChoice) async {
         guard let api = try? appEnv.api() else { return }
-        await MuteActions.unmute(api: api, owner: owner, jid: entry?.jid ?? chatJID)
+        await MuteActions.apply(choice, api: api, owner: owner, jid: entry?.jid ?? chatJID)
     }
 
     func setPinned(_ pinned: Bool) async {

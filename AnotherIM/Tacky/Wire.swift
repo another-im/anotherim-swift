@@ -225,6 +225,16 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
     /// The policy as one word (chatlist.tcl): `all` (not muted), `mentions`
     /// (muted, a mention still alerts: a room's default) or `none`.
     let notify: String
+    /// Every message with no sound unless it mentions us (libtacky 1.3 `quiet`); never with `muted`.
+    let quiet: Bool
+    /// A MUC2 channel's room (libtacky 1.3, `mux_room`): the room its
+    /// channels group under in the list, the lobby's being its own JID; ""
+    /// for every other row.
+    let muc2Room: String
+    /// Beside `muc2Room`: `text`, `voice` or `feed`.
+    let muc2Kind: String
+    /// What a client needs to use the channel (`requires`, feature vars).
+    let requires: [String]
     let raw: JSONValue
     /// Which reading of the wire this is: a copy of the same one has the
     /// same, and every field is a `let`, so equal revisions are equal rows
@@ -266,6 +276,10 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
         invited = value["invited"].boolValue
         closed = value["closed"].boolValue
         notify = value["notify"].stringValue
+        quiet = value["quiet"].boolValue
+        muc2Room = value["mux_room"].stringValue
+        muc2Kind = value["mux_kind"].stringValue
+        requires = value["requires"].arrayValue.map(\.stringValue)
         raw = value
     }
 
@@ -316,6 +330,17 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
     /// Mentions only), so the push of a mention there rings.
     var letsMentionsThrough: Bool {
         isRoom && notify == "mentions"
+    }
+
+    /// Quiet, and not muted (a mute wins).
+    func isQuiet(at now: Date = Date()) -> Bool {
+        quiet && !isMuted(at: now)
+    }
+
+    /// When a mute ends; nil when it has none or none can be read.
+    var muteEnd: Date? {
+        guard !mutedUntil.isEmpty, mutedUntil != "never" else { return nil }
+        return dateFromWireStamp(.string(mutedUntil))
     }
 
     static func muteExpired(_ until: String, at now: Date) -> Bool {

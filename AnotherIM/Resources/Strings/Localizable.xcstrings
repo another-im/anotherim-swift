@@ -7916,6 +7916,17 @@
         }
       }
     },
+    "ChatsList.everyMessage" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notifies on every message"
+          }
+        }
+      }
+    },
     "ChatsList.folder.all" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8176,6 +8187,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mentioned"
+          }
+        }
+      }
+    },
+    "ChatsList.mentionsUntil" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mentions only until %@"
           }
         }
       }
@@ -20460,6 +20482,72 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "You set messages to disappear after %@"
+          }
+        }
+      }
+    },
+    "Chat.notify.all" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All messages"
+          }
+        }
+      }
+    },
+    "Chat.notify.mentions" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mentions only"
+          }
+        }
+      }
+    },
+    "Chat.notify.off" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Off"
+          }
+        }
+      }
+    },
+    "Chat.notify.quiet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quiet"
+          }
+        }
+      }
+    },
+    "Chat.notify.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notifications"
+          }
+        }
+      }
+    },
+    "Chat.notify.until" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ until %2$@"
           }
         }
       }

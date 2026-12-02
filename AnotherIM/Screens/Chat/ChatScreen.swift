@@ -794,12 +794,7 @@ private extension ChatScreen {
         ) {
             Task { await viewModel.setPinned(!viewModel.isPinned) }
         }
-        MuteMenuContent(
-            isMuted: viewModel.isMuted,
-            roomLevel: viewModel.roomNotificationMode,
-            onMute: { choice in Task { await viewModel.mute(choice) } },
-            onUnmute: { Task { await viewModel.unmute() } }
-        )
+        notifyMenu
         disappearingItem
         Button(String(localized: .omemoSecurityTitle), systemImage: "key", action: showEncryptionDetails)
         clearHistoryItem
@@ -807,6 +802,13 @@ private extension ChatScreen {
         Button(String(localized: "Rooms.leave", defaultValue: "Leave group"), systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
             confirmLeave(room)
         }
+    }
+
+    var notifyMenu: some View {
+        NotifyLevelMenu(
+            level: viewModel.notifyLevel, isRoom: viewModel.isGroupChat, until: viewModel.entry?.muteEnd,
+            onPick: { choice in Task { await viewModel.setNotify(choice) } }
+        )
     }
 
     @ViewBuilder
@@ -831,15 +833,7 @@ private extension ChatScreen {
         }
 
         if !viewModel.isSelfChat {
-            MuteMenuContent(
-                isMuted: viewModel.isMuted,
-                onMute: { choice in
-                    Task { await viewModel.mute(choice) }
-                },
-                onUnmute: {
-                    Task { await viewModel.unmute() }
-                }
-            )
+            notifyMenu
             disappearingItem
 
             if viewModel.supportsOMEMO {

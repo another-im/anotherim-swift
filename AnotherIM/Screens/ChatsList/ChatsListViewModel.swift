@@ -286,6 +286,11 @@ final class ChatsListViewModel: ObservableObject {
         await MuteActions.unmute(api: api, owner: item.owner, jid: item.entry.jid)
     }
 
+    func setNotify(_ item: ChatListItem, _ choice: ChatNotifyChoice) async {
+        guard let api = try? appEnv.api() else { return }
+        await MuteActions.apply(choice, api: api, owner: item.owner, jid: item.entry.jid)
+    }
+
     /// "Mark as read" from the row: the read point moves to the newest
     /// message as if the chat had been read to its end (`ChatViewModel`'s
     /// `markReadIfReading`); the backend's row brings the count down.

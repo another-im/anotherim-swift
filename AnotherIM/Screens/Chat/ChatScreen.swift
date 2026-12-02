@@ -734,7 +734,7 @@ private extension ChatScreen {
         } else {
             ChatHeaderIdentity(
                 name: viewModel.title,
-                address: viewModel.entry?.strangerAddress.flatMap { $0 == viewModel.title ? nil : $0 },
+                address: headerAddress,
                 line: headerLine,
                 infoLabel: viewModel.room != nil
                     ? String(localized: "Rooms.info.title", defaultValue: "Group info")
@@ -836,6 +836,11 @@ private extension ChatScreen {
         viewModel.securityState?.isShown == true
     }
 
+    /// a stranger's address under the name they chose, nil when the name is that address
+    var headerAddress: String? {
+        viewModel.entry?.strangerAddress.flatMap { $0 == viewModel.title ? nil : $0 }
+    }
+
     var roomBanner: RoomPresentation.Banner? {
         viewModel.room?.banner
     }
@@ -851,7 +856,11 @@ private extension ChatScreen {
     var topSurface: some View {
         if showsTopSurface {
             VStack(spacing: 0) {
-                ChatRequestBar(request: viewModel.contactRequest, chatName: viewModel.title) {
+                ChatRequestBar(
+                    request: viewModel.contactRequest,
+                    chatName: viewModel.title,
+                    headerAddress: headerAddress
+                ) {
                     // a gateway the account's server lists is not reported
                     if viewModel.contactRequest.gateway != nil {
                         Task { await viewModel.contactRequest.decline() }

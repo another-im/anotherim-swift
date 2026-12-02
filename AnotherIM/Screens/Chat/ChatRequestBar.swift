@@ -117,23 +117,38 @@ final class ChatContactRequest: ObservableObject {
         let address = peer.rawValue
         return claimed.isEmpty || claimed == address ? address : "\(claimed) · \(address)"
     }
+
+    /// The same, or nil when the header above already says all of it: this name over this address, or
+    /// the address alone.
+    func who(chatName: String, headerAddress: String?) -> String? {
+        let line = who(chatName: chatName)
+        let header = headerAddress.map { "\(chatName) · \($0)" } ?? chatName
+        return gateway == nil && line == header ? nil : line
+    }
 }
 
-/// The request's bar under the header, in the notices' plain style.
+/// The request's panel under the header: who asks, unless the header says it, and their words, then
+/// the two answers as halves of the full width, the preferred one in the heavier weight as in an alert.
 struct ChatRequestBar: View {
     @ObservedObject var request: ChatContactRequest
     let chatName: String
+    /// the address the header shows under the name, nil when it shows none
+    let headerAddress: String?
     let onDecline: () -> Void
+
+    private static let answerHeight: CGFloat = 44
 
     var body: some View {
         if let asking = request.asking {
-            HStack(spacing: SharedStyle.Space.x8) {
-                VStack(alignment: .leading, spacing: SharedStyle.Space.x2) {
-                    Text(request.who(chatName: chatName))
-                        .font(SharedStyle.Fonts.subheadline.weight(.semibold))
-                        .foregroundStyle(SharedStyle.Colors.Text.main)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
+            VStack(spacing: 0) {
+                VStack(spacing: SharedStyle.Space.x2) {
+                    if let who = request.who(chatName: chatName, headerAddress: headerAddress) {
+                        Text(who)
+                            .font(SharedStyle.Fonts.subheadline.weight(.semibold))
+                            .foregroundStyle(SharedStyle.Colors.Text.main)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
                     Text(request.gateway != nil
                         ? String(localized: "Chat.request.gatewayLine", defaultValue: "Asks to see your status")
                         : asking.line.isEmpty
@@ -142,23 +157,44 @@ struct ChatRequestBar: View {
                         .font(SharedStyle.Fonts.caption)
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                         .lineLimit(2)
+                        .multilineTextAlignment(.center)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, SharedStyle.Space.x16)
+                .padding(.top, SharedStyle.Space.x8)
 
-                Button(String(localized: "Chat.request.decline", defaultValue: "Decline"), action: onDecline)
-                    .buttonStyle(.bordered)
-                    .accessibilityIdentifier("chat.request.decline")
-                Button(String(localized: "Chat.request.accept", defaultValue: "Accept")) {
-                    Task { await request.accept() }
+                HStack(spacing: 0) {
+                    answer(
+                        String(localized: "Chat.request.decline", defaultValue: "Decline"),
+                        id: "chat.request.decline",
+                        action: onDecline
+                    )
+                    Divider()
+                        .padding(.vertical, SharedStyle.Space.x12)
+                    answer(
+                        String(localized: "Chat.request.accept", defaultValue: "Accept"),
+                        id: "chat.request.accept",
+                        preferred: true
+                    ) {
+                        Task { await request.accept() }
+                    }
                 }
-                .buttonStyle(.borderedProminent)
-                .accessibilityIdentifier("chat.request.accept")
+                .frame(height: Self.answerHeight)
             }
-            .controlSize(.small)
-            .padding(.horizontal, SharedStyle.Space.x16)
-            .padding(.vertical, SharedStyle.Space.x8)
+            .frame(maxWidth: .infinity)
             .background(.bar)
             .overlay(alignment: .bottom) { Divider() }
         }
+    }
+
+    private func answer(_ title: String, id: String, preferred: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(preferred ? SharedStyle.Fonts.body.weight(.semibold) : SharedStyle.Fonts.body)
+                .foregroundStyle(.tint)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(id)
     }
 }

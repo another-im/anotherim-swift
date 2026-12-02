@@ -4,8 +4,9 @@ import SwiftUI
 /// A group call (GROUPCHATS-SPEC.md §3.7): who is in it and how each leg
 /// stands, mute, speaker, camera, leave. The legs' media runs through the
 /// same `media HostCommand`s as a 1:1 call; the audio session follows the
-/// call's `groupcall Joined`/`Left` in `CallsModel`. Video tiles are not drawn yet: the renderer
-/// registry holds one remote track (a 1:1 call's).
+/// call's `groupcall Joined`/`Left` in `CallsModel`. Every leg hears our one microphone; the camera
+/// goes to one leg only and video tiles are not drawn yet: the renderer registry holds one remote
+/// track (a 1:1 call's).
 struct GroupCallScreen: View {
     @Environment(\.router) private var router
     @EnvironmentObject private var env: AppEnvironment
@@ -33,9 +34,9 @@ struct GroupCallScreen: View {
             }
             .padding(.top, SharedStyle.Space.x16)
 
-            List(participants, id: \.nick) { participant in
+            List(others, id: \.nick) { participant in
                 HStack {
-                    Text(participant.nick)
+                    Text(name(participant))
                     Spacer()
                     if participant.video {
                         Image(systemName: "video.fill").accessibilityLabel(String(localized: "Rooms.call.video", defaultValue: "Camera on"))
@@ -93,6 +94,21 @@ struct GroupCallScreen: View {
             return String(localized: "Rooms.call.joining", defaultValue: "Joining…")
         }
         return String(localized: "Rooms.call.ended", defaultValue: "The call has ended")
+    }
+
+    /// everyone but us, as `<State>` lists them
+    private var others: [TackyTypes.GroupcallParticipant] {
+        participants.filter { bare($0.jid) != room.owner.rawValue.lowercased() }
+    }
+
+    /// what they are called in the group the call belongs to; the call room's nick only when their address is hidden
+    private func name(_ participant: TackyTypes.GroupcallParticipant) -> String {
+        let jid = bare(participant.jid)
+        return jid.isEmpty ? participant.nick : room.displayName(ofJID: jid)
+    }
+
+    private func bare(_ jid: String?) -> String {
+        (jid ?? "").split(separator: "/", maxSplits: 1).first.map { $0.lowercased() } ?? ""
     }
 
     private func legText(_ participant: TackyTypes.GroupcallParticipant) -> String {

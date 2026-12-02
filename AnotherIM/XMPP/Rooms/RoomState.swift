@@ -92,6 +92,8 @@ struct RoomCallState: Equatable, Sendable {
     /// A Muji call of ours that went partly unencrypted on the user's yes
     /// (`<State>`'s `unencrypted`, libtacky 1.3.0-rc9): said for the rest of the call.
     var unencrypted = false
+    /// each participant's leg by nick, from `<State>`: the call screen reads them again when one moves
+    var legs: [String: String] = [:]
 }
 
 /// Everything a group chat screen draws about its room, folded from the
@@ -335,7 +337,8 @@ struct RoomState: Equatable, Sendable {
         switch event {
         case .changed(let callRoom, _, let active, let count, let joined):
             let unencrypted = joined && callRoom == call.room && call.unencrypted
-            call = RoomCallState(room: callRoom, active: active, count: count, joined: joined, unencrypted: unencrypted)
+            let legs = joined && callRoom == call.room ? call.legs : [:]
+            call = RoomCallState(room: callRoom, active: active, count: count, joined: joined, unencrypted: unencrypted, legs: legs)
 
         case .started(let callRoom, _):
             call.room = callRoom
@@ -349,6 +352,7 @@ struct RoomState: Equatable, Sendable {
         case .left:
             call.joined = false
             call.unencrypted = false
+            call.legs = [:]
 
         case .startFailed(_, let reason):
             notify(.callFailed(reason: reason))
@@ -357,8 +361,9 @@ struct RoomState: Equatable, Sendable {
             notify(.callWarning(reason: reason))
 
         case .state(let args) where (args.kind ?? "").isEmpty:
-            // A Muji call's whole frame: only its `unencrypted` is folded here.
+            // A Muji call's whole frame: its `unencrypted` and how each leg stands are folded here.
             call.unencrypted = args.phase != "ended" && (args.unencrypted ?? false)
+            call.legs = Dictionary(args.participants.map { ($0.nick, $0.leg) }, uniquingKeysWith: { _, last in last })
 
         case .invited, .peerJoined, .peerLeft, .videoPreview, .state, .streamWatch, .screenShare:
             break

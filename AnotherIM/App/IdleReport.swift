@@ -42,7 +42,7 @@ final class IdleReport {
     /// live.
     func wentAway(at date: Date, accounts: [String], sharing: Bool, inCall: Bool, api: TackyAPI) async {
         guard sharing, !inCall else { return }
-        let since = Self.microseconds(date)
+        let since = microseconds(from: date)
         stamped.formUnion(accounts)
         for acc in accounts {
             // Back in front meanwhile (a quick return): the rest stays unsaid.
@@ -64,10 +64,5 @@ final class IdleReport {
         for acc in accounts.sorted() {
             await api.presenceSetIdle(acc, sinceMicroseconds: 0)
         }
-    }
-
-    /// libtacky's `timestamp_us`.
-    nonisolated static func microseconds(_ date: Date) -> Int64 {
-        Int64((date.timeIntervalSince1970 * 1_000_000).rounded())
     }
 }

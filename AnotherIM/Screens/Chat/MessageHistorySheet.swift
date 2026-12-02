@@ -56,7 +56,7 @@ struct MessageHistorySheet: View {
             HStack {
                 Text(Self.label(revision, first: first))
                 Spacer()
-                Text(Date(timeIntervalSince1970: TimeInterval(revision.timestamp) / 1_000_000).formatted(date: .abbreviated, time: .shortened))
+                Text(dateFromMicroseconds(revision.timestamp).formatted(date: .abbreviated, time: .shortened))
             }
             .font(SharedStyle.Fonts.caption2)
             .foregroundStyle(SharedStyle.Colors.Text.sub)

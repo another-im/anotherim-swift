@@ -78,7 +78,7 @@ struct PersonLine: Equatable, Sendable {
     /// trusting; a stamp in the future is now (idle.ts `idleFor`).
     static func idleFor(_ idleSince: Int64, now: Date) -> TimeInterval? {
         guard idleSince > 0 else { return nil }
-        return max(0, now.timeIntervalSince1970 - TimeInterval(idleSince) / 1_000_000)
+        return max(0, now.timeIntervalSince(dateFromMicroseconds(idleSince)))
     }
 
     /// The show to colour a contact by (idle.ts `seenShow`): online while
@@ -168,7 +168,7 @@ extension PersonLine {
         let coarse = coarseSeen(words)
         var seen: Date?
         if idleSince > 0 {
-            seen = Date(timeIntervalSince1970: TimeInterval(idleSince) / 1_000_000)
+            seen = dateFromMicroseconds(idleSince)
         } else {
             seen = utcSeen(words)
         }

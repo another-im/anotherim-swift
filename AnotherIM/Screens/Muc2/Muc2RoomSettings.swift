@@ -80,7 +80,7 @@ struct Muc2RoomSettingsSheet: View {
         (info?.hats ?? []).filter { !$0.uri.hasPrefix(Muc2DefaultRules.hatPrefix) }
     }
     private var guestsAllowed: Bool {
-        let domain = room.split(separator: "@").last.map(String.init) ?? ""
+        let domain = JIDText.domain(room)
         let policy = store.services(owner)?.first(where: { $0.jid.lowercased() == domain })?.policy
         return !(policy?.anonymousUsers ?? "").isEmpty
     }

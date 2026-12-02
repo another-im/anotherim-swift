@@ -113,7 +113,7 @@ enum ReportRequest: Identifiable, Equatable {
         guard !message.occupantID.isEmpty else { return .present(byNick(message.nick)) }
         guard let occupant = occupants.values.first(where: { $0.occupantId == message.occupantID }) else { return .gone }
         guard let full = occupant.jid, !full.isEmpty else { return .present(nil) }
-        return .present(try? BareJID(String(full.split(separator: "/", maxSplits: 1).first ?? Substring(full))))
+        return .present(try? BareJID(JIDText.bare(full)))
     }
 
     /// Whether the stranger's gate offers Report…: they are not a contact

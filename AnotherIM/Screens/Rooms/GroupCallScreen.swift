@@ -108,7 +108,7 @@ struct GroupCallScreen: View {
     }
 
     private func bare(_ jid: String?) -> String {
-        (jid ?? "").split(separator: "/", maxSplits: 1).first.map { $0.lowercased() } ?? ""
+        JIDText.bare(jid ?? "").lowercased()
     }
 
     private func legText(_ participant: TackyTypes.GroupcallParticipant) -> String {

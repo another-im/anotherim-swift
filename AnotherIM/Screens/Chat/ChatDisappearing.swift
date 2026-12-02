@@ -198,7 +198,7 @@ struct ChatTimerPie: View {
     }
 
     private func left(at date: Date) -> TimeInterval {
-        max(0, TimeInterval(expiresAt) / 1_000_000 - date.timeIntervalSince1970)
+        max(0, dateFromMicroseconds(expiresAt).timeIntervalSince(date))
     }
 
     private func pie(left: TimeInterval?) -> some View {

@@ -35,7 +35,7 @@ extension RoomViewModel {
     static func text(of notice: RoomNotice.Kind) -> String {
         switch notice {
         case .declined(let from, let reason):
-            let who = from.split(separator: "@").first.map(String.init) ?? from
+            let who = JIDText.localpart(from)
             let base = String(localized: "Rooms.notice.declined", defaultValue: "\(who) declined the invitation")
             return reason.isEmpty ? base : "\(base). \(reason)"
 

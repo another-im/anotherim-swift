@@ -326,7 +326,7 @@ extension ContactInfoViewModel {
             return isPeer(jid)
 
         case .presenceChanged(let jid):
-            return event.raw.args["action"].stringValue == "clear" || jid.isEmpty || (try? BareJID(bare(jid))) == peer
+            return event.raw.args["action"].stringValue == "clear" || jid.isEmpty || (try? BareJID(JIDText.bare(jid))) == peer
 
         case .vcardUpdate:
             return event.raw.jid.isEmpty || isPeer(event.raw.jid)
@@ -511,7 +511,7 @@ private extension ContactInfoViewModel {
                 presence = PresenceContactSnapshot.offline(peerJID)
                 devices = []
                 forgetLastSeen()
-            } else if jidText.isEmpty || (try? BareJID(Self.bare(jidText))) == peerJID {
+            } else if jidText.isEmpty || (try? BareJID(JIDText.bare(jidText))) == peerJID {
                 await reloadPresence(runtime: runtime, generation: generation)
             }
 
@@ -610,11 +610,6 @@ private extension ContactInfoViewModel {
             priority: best.priority,
             resources: list
         )
-    }
-
-    nonisolated static func bare(_ jid: String) -> String {
-        guard let slash = jid.firstIndex(of: "/") else { return jid }
-        return String(jid[..<slash])
     }
 
     func normalized(_ value: String?) -> String? {

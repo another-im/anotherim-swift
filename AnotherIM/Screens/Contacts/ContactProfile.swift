@@ -187,7 +187,7 @@ struct ContactDevice: Identifiable, Equatable, Sendable {
     /// "was seen 4 hours ago" while idle (state/idle.ts `wasSeen`); nil in use.
     func seenText(now: Date = Date()) -> String? {
         guard idleSince > 0 else { return nil }
-        let then = Date(timeIntervalSince1970: TimeInterval(idleSince) / 1_000_000)
+        let then = dateFromMicroseconds(idleSince)
         let ago = max(0, now.timeIntervalSince(then))
         let minutes = max(1, Int(ago / 60))
         if minutes < 60 {

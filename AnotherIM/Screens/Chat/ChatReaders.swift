@@ -49,7 +49,7 @@ struct ChatRoomReader: Equatable, Sendable {
 
     /// When they read, `nil` with no time known (`readAt` 0).
     var readDate: Date? {
-        readAt > 0 ? Date(timeIntervalSince1970: TimeInterval(readAt) / 1_000_000) : nil
+        readAt > 0 ? dateFromMicroseconds(readAt) : nil
     }
 }
 

@@ -35,7 +35,7 @@ struct ScheduledMessage: Equatable, Sendable, Identifiable {
     var error: String { message.error }
 
     var date: Date {
-        Date(timeIntervalSince1970: TimeInterval(scheduledAt) / 1_000_000)
+        dateFromMicroseconds(scheduledAt)
     }
 
     /// Only words can be changed (`schedule edit -body`): a file, a sticker

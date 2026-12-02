@@ -386,7 +386,7 @@ private extension ContactsListViewModel {
                 presences[owner] = [:]
             } else if jidText.isEmpty {
                 await refreshAllPresences(for: owner, runtime: runtime, generation: generation)
-            } else if let jid = try? BareJID(Self.bare(jidText)), jid != owner {
+            } else if let jid = try? BareJID(JIDText.bare(jidText)), jid != owner {
                 await refreshPresence(of: jid, for: owner, runtime: runtime, generation: generation)
             }
 
@@ -481,11 +481,6 @@ private extension ContactsListViewModel {
             priority: best.priority,
             resources: list
         )
-    }
-
-    static func bare(_ jid: String) -> String {
-        guard let slash = jid.firstIndex(of: "/") else { return jid }
-        return String(jid[..<slash])
     }
 
     // MARK: Names

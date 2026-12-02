@@ -2288,7 +2288,7 @@ final class ChatViewModel: ObservableObject {
         if author.isEmpty {
             return message.replyTo.lowercased() == owner.rawValue ? String(localized: .chatMessageYou) : title
         }
-        let bare = String(author.split(separator: "/", maxSplits: 1).first ?? Substring(author)).lowercased()
+        let bare = JIDText.bare(author).lowercased()
         return bare == owner.rawValue ? String(localized: .chatMessageYou) : title
     }
 
@@ -2301,7 +2301,7 @@ final class ChatViewModel: ObservableObject {
         if let room, let nick = RoomAddress.nick(ofOccupant: reactor) {
             return nick == room.state.me.nick ? you : nick
         }
-        let bare = String(reactor.split(separator: "/", maxSplits: 1).first ?? Substring(reactor)).lowercased()
+        let bare = JIDText.bare(reactor).lowercased()
         if bare == owner.rawValue { return you }
         if let room { return room.displayName(ofJID: bare) }
         return bare == peer.rawValue ? title : reactor

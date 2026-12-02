@@ -53,7 +53,7 @@ struct ChatReaderFace {
     /// The reader's real JID: theirs from libtacky, else what the room shows for their nick.
     @MainActor
     static func realJID(of reader: ChatRoomReader, authors: RoomAuthorsModel) -> BareJID? {
-        let bare = reader.realJid.split(separator: "/", maxSplits: 1).first.map(String.init) ?? ""
+        let bare = JIDText.bare(reader.realJid)
         if !bare.isEmpty, let jid = try? BareJID(bare) { return jid }
         return reader.nick.isEmpty ? nil : authors.realJID(forNick: reader.nick)
     }
@@ -252,7 +252,7 @@ struct ChatReadersPage: View {
 
     /// Which card a reader's row opens: `present` says their nick is in the room now.
     static func card(for reader: ChatRoomReader, present: Bool) -> (nick: String, memberJID: String?) {
-        let jid = reader.realJid.split(separator: "/", maxSplits: 1).first.map(String.init) ?? ""
+        let jid = JIDText.bare(reader.realJid)
         if !reader.nick.isEmpty, present || jid.isEmpty {
             return (reader.nick, nil)
         }

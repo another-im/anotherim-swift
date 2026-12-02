@@ -207,7 +207,7 @@ private extension Muc2RoomScreen {
 
     @ViewBuilder func channelRow(_ channel: TackyTypes.MuxChannel) -> some View {
         let jid = RoomAddress.room(channel.jid)
-        let title = (channel.name ?? "").isEmpty ? String(jid.split(separator: "@").first ?? "") : channel.name ?? ""
+        let title = (channel.name ?? "").isEmpty ? JIDText.localpart(jid) : channel.name ?? ""
         switch channel.kind {
         case "voice":
             Muc2VoiceChannelRow(

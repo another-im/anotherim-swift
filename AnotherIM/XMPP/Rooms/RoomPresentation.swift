@@ -264,7 +264,7 @@ enum RoomPresentation {
         let member: TackyTypes.MucMember?
 
         var id: String { occupant != nil ? "o:\(nick)" : "m:\(jid)" }
-        var displayName: String { nick.isEmpty ? (jid.split(separator: "@").first.map(String.init) ?? jid) : nick }
+        var displayName: String { nick.isEmpty ? JIDText.localpart(jid) : nick }
     }
 
     /// One section of the member list and its rows.
@@ -273,7 +273,7 @@ enum RoomPresentation {
     /// `blocked`: the bare JIDs this account blocks (XEP-0191), whose rows go under `.ignored`.
     static func memberSections(_ state: RoomState, query: String, blocked: Set<String> = []) -> [MemberGroup] {
         var rows: [MemberRow] = state.occupants.values.map { occupant in
-            let jid = (occupant.jid ?? "").split(separator: "/", maxSplits: 1).first.map { String($0).lowercased() } ?? ""
+            let jid = JIDText.bare(occupant.jid ?? "").lowercased()
             return MemberRow(
                 nick: occupant.nick, jid: jid,
                 rank: RoomRank(affiliation: occupant.affiliation ?? "", role: occupant.role ?? ""),

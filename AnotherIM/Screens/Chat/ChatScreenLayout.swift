@@ -288,15 +288,15 @@ enum ChatScreenLayout {
             if !message.occupantID.isEmpty { return "id:\(message.occupantID)" }
             return sender.contains("/") ? sender : "nick:\(message.nick)"
         }
-        return String(sender.split(separator: "/", maxSplits: 1).first ?? Substring(sender))
+        return JIDText.bare(sender)
     }
 
     private static func senderDisplayName(for message: TackyMessage, isGroupChat: Bool) -> String {
         if !message.nick.isEmpty { return message.nick }
         let sender = message.fromJID.isEmpty ? message.jid : message.fromJID
         if isGroupChat, let nick = RoomAddress.nick(ofOccupant: sender) { return nick }
-        let bare = String(sender.split(separator: "/", maxSplits: 1).first ?? Substring(sender))
-        return String(bare.split(separator: "@", maxSplits: 1).first ?? Substring(bare))
+        let bare = JIDText.bare(sender)
+        return JIDText.localpart(bare)
     }
 
     private static func standsAlone(_ message: TackyMessage) -> Bool {

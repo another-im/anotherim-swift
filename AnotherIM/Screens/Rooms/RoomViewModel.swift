@@ -253,7 +253,7 @@ final class RoomViewModel: ObservableObject {
         var jids: [String: String] = [:]
         for occupant in state.occupants.values {
             if let jid = occupant.jid, !jid.isEmpty {
-                jids[occupant.nick] = String(jid.split(separator: "/", maxSplits: 1).first ?? Substring(jid)).lowercased()
+                jids[occupant.nick] = JIDText.bare(jid).lowercased()
             }
         }
         authors.setRealJIDs(jids)
@@ -410,12 +410,12 @@ extension RoomViewModel {
     /// The display name of a bare JID for the encryption lines and the
     /// readers: a present occupant's nick, else a member's, else the JID.
     func displayName(ofJID jid: String) -> String {
-        let bare = jid.split(separator: "/", maxSplits: 1).first.map { $0.lowercased() } ?? ""
+        let bare = JIDText.bare(jid).lowercased()
         if let names = jidNames { return names[bare] ?? jid }
         // A present occupant's nick (of two devices, the first by nick), then the member list's.
         var names: [String: String] = [:]
         for occupant in state.occupants.values.sorted(by: { $0.nick < $1.nick }) {
-            guard let key = occupant.jid?.split(separator: "/", maxSplits: 1).first?.lowercased(), !key.isEmpty, names[key] == nil else { continue }
+            guard let key = occupant.jid.map { JIDText.bare($0).lowercased() }, !key.isEmpty, names[key] == nil else { continue }
             names[key] = occupant.nick
         }
         for member in state.members ?? [] {

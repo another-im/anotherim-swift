@@ -269,7 +269,7 @@ final class Muc2VoiceStore: ObservableObject {
             if !words.isEmpty { notice = words }
 
         case .muc2(.voiceMoved(_, let to)):
-            let name = to.isEmpty ? "" : (infos[Key(owner, to)]?.name).flatMap { $0.isEmpty ? nil : $0 } ?? String(to.split(separator: "@").first ?? "")
+            let name = to.isEmpty ? "" : (infos[Key(owner, to)]?.name).flatMap { $0.isEmpty ? nil : $0 } ?? JIDText.localpart(to)
             notice = to.isEmpty
                 ? String(localized: "Muc2.voice.movedOut", defaultValue: "A moderator moved you out of the voice channel")
                 : String(localized: "Muc2.voice.moved", defaultValue: "A moderator moved you to \(name)")

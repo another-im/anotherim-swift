@@ -102,7 +102,7 @@ struct ThisDevice: Equatable, Sendable {
 
     /// From `conn bound_jid`'s full JID.
     init(boundJID: String, userAgentID: String) {
-        let resource = boundJID.firstIndex(of: "/").map { String(boundJID[boundJID.index(after: $0)...]) } ?? ""
+        let resource = JIDText.resource(boundJID) ?? ""
         self.init(resource: resource, userAgentID: userAgentID)
     }
 

@@ -267,7 +267,7 @@ struct HistorySyncSection: View {
 
     var body: some View {
         if let on = sync.on[account] {
-            SharedSection(String(localized: "History.section", defaultValue: "Encrypted history")) {
+            SharedSection {
                 InfoToggleRow(
                     title: String(localized: "History.switch", defaultValue: "Share history between my devices"),
                     subtitle: String(localized: "History.switch.subtitle", defaultValue: "Only with devices you verified"),
@@ -319,5 +319,60 @@ struct HistorySyncSection: View {
         Text(text)
             .font(SharedStyle.Fonts.subheadline)
             .foregroundStyle(SharedStyle.Colors.Text.sub)
+    }
+}
+
+/// The account page's one line for the history its devices share: off, on, or on with how many of the
+/// verified devices may fetch; a tap opens the page with the switch and each device
+struct HistorySyncRow: View {
+    @ObservedObject var sync: HistorySync
+    let account: BareJID
+    let action: () -> Void
+
+    var body: some View {
+        if let on = sync.on[account] {
+            SharedListAttributedRow(
+                leadingItem: { SharedSettingsItemSystemIcon(iconName: "clock.arrow.2.circlepath") },
+                title: String(localized: "History.section", defaultValue: "Encrypted history"),
+                trailingItem: {
+                    HStack(spacing: SharedStyle.Space.x4) {
+                        Text(summary(on))
+                            .font(SharedStyle.Fonts.subheadline)
+                            .foregroundStyle(SharedStyle.Colors.Text.sub)
+                        SharedSettingsAccessoryItem(type: .app)
+                    }
+                },
+                action: action
+            )
+        }
+    }
+
+    private func summary(_ on: Bool) -> String {
+        guard on else { return String(localized: "History.summary.off", defaultValue: "Off") }
+        let devices = sync.devices[account] ?? []
+        guard !devices.isEmpty else { return String(localized: "History.summary.on", defaultValue: "On") }
+        let allowed = devices.filter { $0.allowed == "yes" }.count
+        return String(localized: "History.summary.devices", defaultValue: "On · \(allowed) of \(devices.count)")
+    }
+}
+
+/// The history's own page: the switch, where it stands, and each verified device
+struct HistorySyncScreen: View {
+    @ObservedObject var sync: HistorySync
+    let account: BareJID
+    let onVerify: () -> Void
+
+    var body: some View {
+        Form {
+            HistorySyncSection(sync: sync, account: account, onVerify: onVerify)
+        }
+        .background(SharedStyle.Colors.Background.light)
+        .sharedTopBar(
+            title: String(localized: "History.section", defaultValue: "Encrypted history"),
+            subtitle: nil,
+            leading: {
+                PageBackButton()
+            }
+        )
     }
 }

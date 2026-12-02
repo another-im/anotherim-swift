@@ -5,9 +5,19 @@ enum SettingsPage: Hashable {
     case account(BareJID)
     case privacy
     case security
+    case notifications
     case interface
     case attachments
     case debug
+}
+
+/// the settings' categories by name, as anotherim-js names them: the row and its page say the same
+enum SettingsTitle {
+    static var privacy: String { String(localized: "Settings.category.privacy", defaultValue: "Privacy") }
+    static var security: String { String(localized: "Settings.category.security", defaultValue: "Security") }
+    static var notifications: String { String(localized: "Settings.category.notifications", defaultValue: "Notifications") }
+    static var appearance: String { String(localized: "Settings.category.appearance", defaultValue: "Appearance") }
+    static var storage: String { String(localized: "Settings.category.storage", defaultValue: "Data and storage") }
 }
 
 @MainActor

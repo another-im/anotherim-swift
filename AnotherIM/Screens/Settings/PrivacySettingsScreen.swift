@@ -25,13 +25,12 @@ struct PrivacySettingsScreen: View {
             messagingSection
             incomingSection
             linksSection
-            relaySection
             historySection
             blockingSection
         }
         .background(SharedStyle.Colors.Background.light)
         .sharedTopBar(
-            title: String(localized: .settingsGeneralPrivacy),
+            title: SettingsTitle.privacy,
             subtitle: nil,
             leading: {
                 PageBackButton()
@@ -147,7 +146,7 @@ private extension PrivacySettingsScreen {
                 isOn: switchBinding(.shareLastActive)
             )
         } header: {
-            Text(.privacyMessagingHeader)
+            Text(String(localized: "Privacy.seen.header", defaultValue: "What the people you talk to see"))
         }
     }
 
@@ -175,14 +174,15 @@ private extension PrivacySettingsScreen {
                 isOn: switchBinding(.contactsFirst)
             )
         } header: {
-            Text(.privacyIncomingHeader)
+            Text(String(localized: "Privacy.strangers.header", defaultValue: "Unknown users"))
         }
     }
 
     /// XEP-0511 link previews and XEP-0385 metadata beside OMEMO 0.3: what
     /// leaves this device about a link or a file.
     var linksSection: some View {
-        SharedSection {
+        let on = env.privacySettings.isOn(.relayOnly)
+        return SharedSection {
             settingsToggleRow(
                 icon: "link",
                 title: String(localized: "Privacy.linkPreviews", defaultValue: "Link previews"),
@@ -194,28 +194,7 @@ private extension PrivacySettingsScreen {
                 title: String(localized: "Privacy.legacyFileMetadata", defaultValue: "Keep metadata for legacy clients"),
                 isOn: switchBinding(.legacyFileMetadata)
             )
-        } header: {
-            Text(String(localized: "Privacy.links.header", defaultValue: "Links and files"))
-        } footer: {
-            Text(String(
-                localized: "Privacy.links.footer",
-                defaultValue: """
-                With previews on, sites you link to can see your IP address. With metadata on, servers can see file \
-                names, sizes and types
-                """
-            ))
-        }
-    }
 
-    /// "Hide my IP address from contacts" (`ice_relay_only`, off by
-    /// default; anotherim-js views/preferences.ts `#relayOnlyRow`): calls
-    /// and direct files only through the server's TURN relay. Where no
-    /// online account's server lists one the switch would leave every call
-    /// dead, so it can be turned off there but not on; where some lack one,
-    /// the subtitle says calls there fail.
-    var relaySection: some View {
-        let on = env.privacySettings.isOn(.relayOnly)
-        return SharedSection {
             subtitledToggleRow(
                 icon: "network.badge.shield.half.filled",
                 title: String(localized: "Privacy.relayOnly", defaultValue: "Hide my IP address from contacts"),
@@ -224,7 +203,15 @@ private extension PrivacySettingsScreen {
             )
             .disabled(relay.cover == .none && !on)
         } header: {
-            Text(String(localized: "Privacy.calls.header", defaultValue: "Calls"))
+            Text(String(localized: "Privacy.sites.header", defaultValue: "What sites and servers see"))
+        } footer: {
+            Text(String(
+                localized: "Privacy.links.footer",
+                defaultValue: """
+                With previews on, sites you link to can see your IP address. With metadata on, servers can see file \
+                names, sizes and types
+                """
+            ))
         }
     }
 

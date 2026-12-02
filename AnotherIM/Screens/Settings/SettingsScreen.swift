@@ -147,85 +147,21 @@ private extension SettingsScreen {
     var globalSettingsSections: some View {
         Group {
             SharedSection {
-                SharedListAttributedRow(
-                    iconName: "lock",
-                    title: String(localized: .settingsGeneralPrivacy),
-                    actionIconType: .app,
-                    action: {
-                        show(.privacy) {
-                            PrivacySettingsScreen(appEnv: env)
-                        }
-                    }
-                )
-                .paneRow(isOpen(.privacy))
-
-                SharedListAttributedRow(
-                    iconName: "lock.shield",
-                    title: String(localized: .settingsGeneralSecurity),
-                    actionIconType: .app,
-                    action: {
-                        show(.security) {
-                            SecuritySettingsScreen()
-                        }
-                    }
-                )
-                .paneRow(isOpen(.security))
-
-                muteAllRow
-
-                #if targetEnvironment(macCatalyst)
-                SharedListAttributedRow(
-                    leadingItem: { SharedSettingsItemSystemIcon(iconName: "menubar.rectangle") },
-                    title: String(localized: "Settings.General.menuBarIcon", defaultValue: "Show icon in the menu bar"),
-                    trailingItem: {
-                        Toggle("", isOn: Binding(get: { env.showsMenuBarIcon }, set: { env.setMenuBarIconShown($0) }))
-                            .labelsHidden()
-                            .tint(SharedStyle.Colors.Elements.active)
-                    }
-                )
-                #endif
-
-                SharedListAttributedRow(
-                    iconName: "apple.logo",
-                    title: String(localized: .settingsGeneralIos),
-                    actionIconType: .outside,
-                    action: {
-                        if let url = UIApplication.settingsURL() {
-                            openURL(url.absoluteString)
-                        }
-                    }
-                )
-            } header: {
-                Text(String(localized: .settingsGeneralHeader))
-                    .modifier(WideSectionHeader())
-            }
-
-            SharedSection {
-                SharedListAttributedRow(
-                    iconName: "paintpalette",
-                    title: String(localized: .settingsPreferencesInterface),
-                    actionIconType: .app,
-                    action: {
-                        show(.interface) {
-                            InterfaceSettingsScreen()
-                        }
-                    }
-                )
-                .paneRow(isOpen(.interface))
-                SharedListAttributedRow(
-                    iconName: "paperclip",
-                    title: String(localized: .settingsPreferencesAttachments),
-                    actionIconType: .app,
-                    action: {
-                        show(.attachments) {
-                            AttachmentsSettingsScreen()
-                        }
-                    }
-                )
-                .paneRow(isOpen(.attachments))
-            } header: {
-                Text(String(localized: .settingsPreferencesHeader))
-                    .modifier(WideSectionHeader())
+                categoryRow(.privacy, icon: "lock", title: SettingsTitle.privacy) {
+                    PrivacySettingsScreen(appEnv: env)
+                }
+                categoryRow(.security, icon: "lock.shield", title: SettingsTitle.security) {
+                    SecuritySettingsScreen()
+                }
+                categoryRow(.notifications, icon: "bell", title: SettingsTitle.notifications) {
+                    NotificationsSettingsScreen()
+                }
+                categoryRow(.interface, icon: "paintpalette", title: SettingsTitle.appearance) {
+                    InterfaceSettingsScreen()
+                }
+                categoryRow(.attachments, icon: "externaldrive", title: SettingsTitle.storage) {
+                    AttachmentsSettingsScreen()
+                }
             }
 
             SharedSection(
@@ -376,54 +312,18 @@ private extension SettingsScreen {
         }
     }
 
-    /// Mute all: every chat's notice silent on this device, for the same
-    /// spans as one chat's Mute, or Unmute all while it holds.
-    var muteAllRow: some View {
-        Menu {
-            if env.isAllMuted {
-                Button(
-                    String(localized: "Settings.General.unmuteAll", defaultValue: "Unmute all chats"),
-                    systemImage: "bell"
-                ) {
-                    env.setMuteAll(nil)
-                }
-            } else {
-                ForEach(MuteChoice.all) { choice in
-                    Button(choice.title) {
-                        env.setMuteAll(choice)
-                    }
-                }
+    func categoryRow(
+        _ page: SettingsPage, icon: String, title: String, @ViewBuilder content: @escaping () -> some View
+    ) -> some View {
+        SharedListAttributedRow(
+            iconName: icon,
+            title: title,
+            actionIconType: .app,
+            action: {
+                show(page, content)
             }
-        } label: {
-            // Read again each minute, so a span that ran out shows Off.
-            TimelineView(.everyMinute) { _ in
-                SharedListAttributedRow(
-                    leadingItem: { SharedSettingsItemSystemIcon(iconName: env.isAllMuted ? "bell.slash" : "bell") },
-                    title: String(localized: "Settings.General.muteAll", defaultValue: "Mute all chats"),
-                    trailingItem: {
-                        Text(muteAllStatus)
-                            .font(SharedStyle.Fonts.callout)
-                            .foregroundStyle(SharedStyle.Colors.Text.sub)
-                    }
-                )
-            }
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("settings.muteAll")
-    }
-
-    /// Off, for ever, or until when: today's time alone, a later day's date too.
-    var muteAllStatus: String {
-        guard env.isAllMuted else {
-            return String(localized: "Settings.General.muteAll.off", defaultValue: "Off")
-        }
-        guard let until = env.allMutedUntil else {
-            return String(localized: "Chat.mute.forever", defaultValue: "Forever")
-        }
-        let time = Calendar.current.isDateInToday(until)
-            ? until.formatted(date: .omitted, time: .shortened)
-            : until.formatted(date: .abbreviated, time: .shortened)
-        return String(localized: "Settings.General.muteAll.until", defaultValue: "Until \(time)")
+        )
+        .paneRow(isOpen(page))
     }
 
     func openURL(_ value: String) {

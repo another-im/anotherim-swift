@@ -18,28 +18,6 @@ import Foundation
 /// second `Incoming` is refused as busy.
 @MainActor
 final class CallsModel: ObservableObject {
-    /// A VoIP push reported to CallKit before the backend saw the call;
-    /// matched to the `calls Incoming` by sid.
-    fileprivate struct PendingVoIPPush {
-        enum Action: Equatable {
-            case answer
-            case end
-        }
-
-        let callKitID: UUID
-        let peer: BareJID
-        let isVideo: Bool
-        /// The push named the caller from the server's roster: a contact.
-        var isVouched = false
-        var action: Action?
-        var answerActionID: UUID?
-        var timeout: Task<Void, Never>?
-
-        var isEnded: Bool {
-            action == .end
-        }
-    }
-
     /// A `calls start` on its way, so the `Outgoing` that precedes the
     /// reply can carry the name and the video flag.
     private struct PendingOutgoing {
@@ -66,7 +44,7 @@ final class CallsModel: ObservableObject {
     private var rtcTask: Task<Void, Never>?
     private var cleanupTask: Task<Void, Never>?
     private var noticeTask: Task<Void, Never>?
-    private var pendingVoIPPushes: [String: PendingVoIPPush] = [:]
+    private var pushedRings = PushedRings()
     private var pendingOutgoing: PendingOutgoing?
     private var acceptsIncomingCalls = true
     private var allowsCallsFromUnknown = true
@@ -130,9 +108,6 @@ final class CallsModel: ObservableObject {
         cleanupTask?.cancel()
         noticeTask?.cancel()
         ringWatchTask?.cancel()
-        for pending in pendingVoIPPushes.values {
-            pending.timeout?.cancel()
-        }
     }
 
     private var api: TackyAPI {
@@ -154,7 +129,7 @@ final class CallsModel: ObservableObject {
     }
 
     var hasLiveOneToOneCall: Bool {
-        if pendingVoIPPushes.values.contains(where: { !$0.isEnded }) { return true }
+        if pushedRings.isRinging { return true }
         if pendingOutgoing != nil || isPlacingCall { return true }
         return activeCall?.isLive ?? false
     }
@@ -192,16 +167,9 @@ final class CallsModel: ObservableObject {
         rtcTask = nil
         cleanupTask?.cancel()
         cleanupTask = nil
-        for (_, pending) in pendingVoIPPushes {
-            pending.timeout?.cancel()
-            if let answerActionID = pending.answerActionID {
-                callKit.complete(answerActionID, success: false)
-            }
-            if !pending.isEnded {
-                callKit.reportEnded(callID: pending.callKitID, reason: .failed)
-            }
+        for ring in pushedRings.takeAll() {
+            dropPendingVoIPPush(ring, reason: .failed)
         }
-        pendingVoIPPushes.removeAll()
         pendingOutgoing = nil
         await terminateActiveCall()
         endRings()
@@ -251,7 +219,7 @@ final class CallsModel: ObservableObject {
     func reportIncomingVoIPPush(_ push: AppCallPush) async -> Bool {
         let sid = push.sessionID
         if activeCall?.id == sid { return false }
-        if pendingVoIPPushes[sid] != nil { return false }
+        if pushedRings.contains(sid) { return false }
         if ringWatch.isOver(sid, at: now()) {
             log("incoming push for a call that is over", sid: sid)
             return false
@@ -262,17 +230,16 @@ final class CallsModel: ObservableObject {
             return true
         }
 
-        var pending = PendingVoIPPush(callKitID: UUID(), peer: peer, isVideo: push.media.contains(.video))
-        pending.isVouched = push.name != nil
-        pendingVoIPPushes[sid] = pending
+        var ring = PushedRings.Ring(callKitID: UUID(), peer: peer, isVideo: push.media.contains(.video))
+        ring.isVouched = push.name != nil
+        pushedRings.add(ring, sid: sid)
         do {
-            try await callKit.reportIncoming(callID: pending.callKitID, name: push.name ?? peer.rawValue, video: pending.isVideo)
+            try await callKit.reportIncoming(callID: ring.callKitID, name: push.name ?? peer.rawValue, video: ring.isVideo)
         } catch {
-            pendingVoIPPushes.removeValue(forKey: sid)
+            pushedRings.remove(sid)
             log("incoming push CallKit report failed", sid: sid, error: error)
             return false
         }
-        pendingVoIPPushes[sid] = pending
         watchRing(sid, confirmed: false)
         return true
     }
@@ -355,9 +322,7 @@ extension CallsModel {
         let sid = end.sessionID
         let outcome: CallOutcome = end.reason == .retracted ? .missed : .otherDevice
         log("call-end push", sid: sid, message: end.reason.rawValue)
-        if var pending = pendingVoIPPushes.removeValue(forKey: sid) {
-            pending.timeout?.cancel()
-            pending.timeout = nil
+        if let pending = pushedRings.take(sid) {
             ringWatch.endedElsewhere(sid, at: now())
             dropPendingVoIPPush(pending, reason: Self.callKitReason(outcome, direction: .incoming))
             ringEnded(sid)
@@ -388,7 +353,7 @@ extension CallsModel {
     /// A call CallKit is showing: a ring a push reported, or the call in
     /// flight it was told of.
     var hasCallKitCall: Bool {
-        if pendingVoIPPushes.values.contains(where: { !$0.isEnded }) { return true }
+        if pushedRings.isRinging { return true }
         guard let call = activeCall, call.isLive else { return false }
         return call.isKnownToCallKit && !call.endedByCallKit
     }
@@ -665,9 +630,7 @@ private extension CallsModel {
         guard incomingInFlight.insert(sid).inserted else { return }
         defer { incomingInFlight.remove(sid) }
 
-        var pending = pendingVoIPPushes.removeValue(forKey: sid)
-        pending?.timeout?.cancel()
-        pending?.timeout = nil
+        let pending = pushedRings.take(sid)
         if pending != nil {
             ringWatch.confirm(sid)
         }
@@ -889,7 +852,7 @@ private extension CallsModel {
     /// Call again.
     func finish(sid: String, outcome: CallOutcome, reason: String, failed: Bool, local: Bool) async {
         ringEnded(sid)
-        let pending = pendingVoIPPushes.removeValue(forKey: sid)
+        let pending = pushedRings.take(sid)
         let rang = activeCall?.id == sid
         log("call finished", sid: sid, message: "outcome=\(outcome) reason=\(reason) failed=\(failed) local=\(local) rang=\(rang) pushed=\(pending != nil)")
         if let pending {
@@ -897,7 +860,6 @@ private extension CallsModel {
             // libtacky 1.2.21 a call answered or declined on another device
             // (other_device) or retracted (missed) as the archive says at
             // connect, told to CallKit as such.
-            pending.timeout?.cancel()
             dropPendingVoIPPush(pending, reason: failed ? .failed : Self.callKitReason(outcome, direction: .incoming))
             if !rang {
                 // The backend ended it before any `Incoming`: it judged the
@@ -1021,7 +983,7 @@ private extension CallsModel {
             }
 
         case .actionTimedOut(let kind, let callID):
-            if kind == .answer, let sid = pendingVoIPPushes.first(where: { $0.value.callKitID == callID })?.key {
+            if kind == .answer, let sid = pushedRings.sid(of: callID) {
                 expirePendingVoIPPush(sid)
                 return
             }
@@ -1045,13 +1007,9 @@ private extension CallsModel {
             }
 
         case .reset:
-            for pending in pendingVoIPPushes.values {
-                pending.timeout?.cancel()
-                if let answerActionID = pending.answerActionID {
-                    callKit.complete(answerActionID, success: false)
-                }
+            for ring in pushedRings.takeAll() {
+                complete(ring.answerActionID, success: false)
             }
-            pendingVoIPPushes.removeAll()
             endRings()
             if var call = activeCall, call.isLive {
                 call.endedByCallKit = true
@@ -1071,69 +1029,55 @@ private extension CallsModel {
 
     /// An answer or end from the system's screen for a call only the VoIP
     /// push has reported yet: remembered until the backend's `Incoming`.
-    func handlePendingVoIPAction(_ action: PendingVoIPPush.Action, callID: UUID, actionID: UUID) -> Bool {
-        guard
-            let sid = pendingVoIPPushes.first(where: { $0.value.callKitID == callID })?.key,
-            var pending = pendingVoIPPushes[sid]
-        else { return false }
-
+    func handlePendingVoIPAction(_ action: PushedRings.Ring.Action, callID: UUID, actionID: UUID) -> Bool {
         switch action {
         case .answer:
-            if let previous = pending.answerActionID, previous != actionID {
-                callKit.complete(previous, success: false)
-            }
-            let firstAnswer = pending.action != .answer
-            pending.action = .answer
-            pending.answerActionID = actionID
+            guard let answer = pushedRings.answer(callKitID: callID, actionID: actionID) else { return false }
+            complete(answer.superseded, success: false)
+            let sid = answer.sid
             ringWatch.answered(sid)
-            if firstAnswer {
-                // The ring did not open the store; the answer does, and the
-                // propose gets the time to arrive that connecting takes. The
-                // bound runs from the answer: an opening that never returns
-                // must not leave the system's screen connecting for ever.
-                pending.timeout?.cancel()
-                pending.timeout = Task { [weak self] in
-                    try? await Task.sleep(for: Self.answeredPushTimeout)
-                    guard !Task.isCancelled else { return }
-                    self?.log("answered push: no propose in time", sid: sid)
-                    self?.expirePendingVoIPPush(sid)
-                }
-                if let open = openStoreToAnswer {
-                    Task { [weak self] in
-                        guard await open() else {
-                            self?.expirePendingVoIPPush(sid)
-                            return
-                        }
-                        // The call ended while the store opened: nothing else will lock it.
-                        guard let self, !hasLiveCall, incomingInFlight.isEmpty else { return }
-                        await onCallOver?()
+            guard answer.isFirst else { return true }
+            // The ring did not open the store; the answer does, and the
+            // propose gets the time to arrive that connecting takes. The
+            // bound runs from the answer: an opening that never returns
+            // must not leave the system's screen connecting for ever.
+            pushedRings.setTimeout(Task { [weak self] in
+                try? await Task.sleep(for: Self.answeredPushTimeout)
+                guard !Task.isCancelled else { return }
+                self?.log("answered push: no propose in time", sid: sid)
+                self?.expirePendingVoIPPush(sid)
+            }, for: sid)
+            if let open = openStoreToAnswer {
+                Task { [weak self] in
+                    guard await open() else {
+                        self?.expirePendingVoIPPush(sid)
+                        return
                     }
+                    // The call ended while the store opened: nothing else will lock it.
+                    guard let self, !hasLiveCall, incomingInFlight.isEmpty else { return }
+                    await onCallOver?()
                 }
             }
+            return true
 
         case .end:
-            if let answerActionID = pending.answerActionID {
-                callKit.complete(answerActionID, success: false)
-                pending.answerActionID = nil
-            }
-            pending.action = .end
+            guard let end = pushedRings.end(callKitID: callID) else { return false }
+            complete(end.pendingAnswer, success: false)
             callKit.complete(actionID, success: true)
+            return true
         }
-        pendingVoIPPushes[sid] = pending
-        return true
     }
 
     /// The push rang out without the backend ever seeing the call.
     func expirePendingVoIPPush(_ sid: String) {
-        guard let pending = pendingVoIPPushes.removeValue(forKey: sid) else { return }
+        guard let pending = pushedRings.take(sid) else { return }
         log("pushed call dropped: no propose came", sid: sid, message: "action=\(pending.action.map { String(describing: $0) } ?? "none")")
         ringEnded(sid)
-        pending.timeout?.cancel()
         dropPendingVoIPPush(pending, reason: pending.action == .answer ? .failed : .unanswered)
         Task { await onCallOver?() }
     }
 
-    func dropPendingVoIPPush(_ pending: PendingVoIPPush?, reason: CXCallEndedReason) {
+    func dropPendingVoIPPush(_ pending: PushedRings.Ring?, reason: CXCallEndedReason) {
         guard let pending else { return }
         if let answerActionID = pending.answerActionID {
             callKit.complete(answerActionID, success: false)
@@ -1192,7 +1136,7 @@ private extension CallsModel {
     func checkRings() async {
         for (sid, expiry) in ringWatch.expire(at: now()) {
             log("ring given up", sid: sid, message: String(describing: expiry))
-            if pendingVoIPPushes[sid] != nil {
+            if pushedRings.contains(sid) {
                 expirePendingVoIPPush(sid)
                 continue
             }

@@ -128,6 +128,16 @@ struct ChatsListScreen: View {
                 if viewModel.chats.count > 1 {
                     SharedSectionTitle(text: owner.rawValue)
                 }
+                if viewModel.searchString.isEmpty {
+                    BlockedStrangersCard(
+                        avatars: env.avatars,
+                        account: owner,
+                        senders: viewModel.blockedStrangers.rows(owner),
+                        name: { viewModel.strangerName($0, owner: owner) },
+                        onDismiss: { viewModel.dismissStranger($0, owner: owner) },
+                        onAdd: { addStranger($0, owner: owner) }
+                    )
+                }
                 // A MUC2 room's channels under its head (Muc2ListRows.swift).
                 Muc2GroupedRows(
                     store: env.muc2,
@@ -462,6 +472,18 @@ private extension ChatsListScreen {
     func closeSwipeOnScroll(_: ScrollPhase, _ phase: ScrollPhase) {
         guard swipedRow != nil, phase == .tracking || phase == .interacting else { return }
         withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) { swipedRow = nil }
+    }
+
+    /// Add contact, its address filled in, for a stranger whose messages were dropped.
+    private func addStranger(_ jid: BareJID, owner: BareJID) {
+        let model = AddContactViewModel(appEnv: env)
+        model.ownerCredentials = owner
+        model.contactJID = jid.rawValue
+        router.showScreen(.sheet) { _ in
+            AddContactScreen(viewModel: model) { selfChat in
+                router.showChat(in: chatPane, ChatViewModel(appEnv: env, owner: selfChat, peer: selfChat))
+            }
+        }
     }
 
     var newChatMenu: some View {

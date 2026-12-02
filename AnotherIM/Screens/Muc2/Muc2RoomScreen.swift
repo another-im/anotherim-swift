@@ -28,6 +28,8 @@ struct Muc2RoomScreen: View {
     @State private var showsLeave = false
     @State private var showsDestroy = false
     @State private var showsInvite = false
+    /// The channel whose access is chosen (Muc2ChannelAccess.swift).
+    @State private var accessChannel: TackyTypes.MuxChannel?
     @State private var watched: Set<String> = []
 
     init(env: AppEnvironment, owner: BareJID, room: String) {
@@ -73,6 +75,12 @@ struct Muc2RoomScreen: View {
         }
         .sheet(isPresented: $showsInvite) {
             Muc2InviteForm(store: store, owner: owner, room: room)
+        }
+        .sheet(item: Binding(get: { accessChannel.map { AccessTarget(channel: $0) } }, set: { if $0 == nil { accessChannel = nil } })) { target in
+            Muc2ChannelAccessSheet(
+                api: try? env.api(), owner: owner, room: RoomAddress.room(room), channel: RoomAddress.room(target.channel.jid),
+                channelName: target.channel.name ?? target.channel.jid
+            )
         }
         .alert(String(localized: "Muc2.room.leave", defaultValue: "Leave room"), isPresented: $showsLeave) {
             Button(.globalCancel, role: .cancel) {}
@@ -219,6 +227,21 @@ private extension Muc2RoomScreen {
                             .font(SharedStyle.Fonts.badge)
                             .foregroundStyle(SharedStyle.Colors.Text.sub)
                     }
+                }
+            }
+            .contextMenu {
+                if can("manage-channels") {
+                    Button(String(localized: "Muc2.access.who", defaultValue: "Who can see and write"), systemImage: "lock") {
+                        accessChannel = channel
+                    }
+                }
+            }
+            .swipeActions(edge: .trailing) {
+                if can("manage-channels") {
+                    Button(String(localized: "Muc2.access.short", defaultValue: "Access"), systemImage: "lock") {
+                        accessChannel = channel
+                    }
+                    .tint(SharedStyle.Colors.Elements.active)
                 }
             }
         }
@@ -413,4 +436,10 @@ struct Muc2InviteLinkView: View {
             }
         }
     }
+}
+
+/// A channel for the access sheet, by its address.
+private struct AccessTarget: Identifiable {
+    let channel: TackyTypes.MuxChannel
+    var id: String { channel.jid }
 }

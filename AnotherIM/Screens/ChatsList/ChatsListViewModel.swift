@@ -791,46 +791,17 @@ private extension ChatsListViewModel {
     /// quiet whatever it holds. The folder chips count differently on
     /// purpose (`alertsUnread`: chats, a muted one for a mention).
     func updateUnreadCount() {
-        let now = Date()
-        var total: UInt64 = 0
-        var byThread: [String: Int] = [:]
-        var menuBarUnread = false
-        var soonest: Date?
-        for (owner, rows) in allChats {
-            for entry in rows.values.lazy.map(\.entry) where entry.muted {
-                if let end = ChatsListViewModel.timedMuteEnd(entry, after: now), soonest.map({ end < $0 }) ?? true {
-                    soonest = end
-                }
-            }
-            for entry in rows.values.lazy.map(\.entry)
-            where entry.unread > 0 && ChatsListViewModel.isListed(entry) && !isBlocked(entry.bareJID, owner: owner) {
-                if entry.isMuted(at: now) {
-                    menuBarUnread = menuBarUnread || entry.unreadMentions > 0
-                    continue
-                }
-                menuBarUnread = true
-                let (value, overflow) = total.addingReportingOverflow(UInt64(entry.unread))
-                total = overflow ? UInt64.max : value
-                byThread[ChatNotificationWithdrawal.thread(account: owner, chat: entry.bareJID), default: 0] += entry.unread
-            }
+        let tally = ChatListTally(rows: allChats, at: Date()) { self.isBlocked($0, owner: $1) }
+        if totalUnreadCount != tally.total {
+            totalUnreadCount = tally.total
         }
-        if totalUnreadCount != total {
-            totalUnreadCount = total
+        if unreadByThread != tally.byThread {
+            unreadByThread = tally.byThread
         }
-        if unreadByThread != byThread {
-            unreadByThread = byThread
+        if hasMenuBarUnread != tally.menuBar {
+            hasMenuBarUnread = tally.menuBar
         }
-        if hasMenuBarUnread != menuBarUnread {
-            hasMenuBarUnread = menuBarUnread
-        }
-        scheduleMuteExpiry(soonest)
-    }
-
-    /// When a row's timed mute ends, if it is still to come.
-    nonisolated static func timedMuteEnd(_ entry: ChatEntry, after now: Date) -> Date? {
-        guard !entry.mutedUntil.isEmpty, entry.mutedUntil != "never",
-              let end = dateFromWireStamp(.string(entry.mutedUntil)), end > now else { return nil }
-        return end
+        scheduleMuteExpiry(tally.soonestMuteEnd)
     }
 
     /// Recount and redraw just after the soonest timed mute ends.
@@ -866,85 +837,26 @@ private extension ChatsListViewModel {
     /// The rows drawn: listed, not blocked, matching the search; published
     /// only when they changed.
     func applyFilter() {
-        let query = searchString
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .lowercased()
-
-        // A search looks through every chat; otherwise the workspace and its tab decide.
-        let folder = query.isEmpty ? activeFolderID : ChatListFolder.allID
-        let workspace = query.isEmpty ? workspaces.first { $0.id == activeWorkspaceID && !$0.isEverything } : nil
-        let now = Date()
-        var counts: [String: Int] = [:]
-        var result: [BareJID: [ChatListItem]] = [:]
-        var rosterGroups: Set<String> = []
-        var inWorkspace: [(BareJID, [ChatListItem])] = []
-        for (owner, rows) in allChats {
-            let items = rows.values.filter { item in
-                guard !isBlocked(item.entry.bareJID, owner: owner) else { return false }
-                guard let workspace else { return ChatsListViewModel.isShown(item.entry, draft: draftWords(item), searching: !query.isEmpty) }
-                guard workspace.holds(item.entry, account: owner.rawValue, at: now) else { return false }
-                return ChatsListViewModel.isShown(item.entry, draft: draftWords(item), searching: false) || workspace.picksWithoutConversation(item.entry)
-            }
-            if activeWorkspaceID == ChatWorkspace.everythingID {
-                for item in items {
-                    rosterGroups.formUnion(item.entry.raw["groups"].stringArray)
-                }
-            }
-            inWorkspace.append((owner, items))
+        let view = ChatListView(ChatListView.Input(
+            rows: allChats, search: searchString, folder: activeFolderID, workspaces: workspaces,
+            workspace: activeWorkspaceID, now: Date(),
+            isBlocked: { self.isBlocked($0, owner: $1) }, draftWords: { self.draftWords($0) }
+        ))
+        if folders != view.folders {
+            folders = view.folders
         }
-        let tabs = ChatListFolder.builtIn + rosterGroups.sorted { $0.localizedStandardCompare($1) == .orderedAscending }.map(ChatListFolder.rosterGroup)
-        if folders != tabs {
-            folders = tabs
+        if searchString.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, activeFolderID != view.shownFolder {
+            activeFolderID = view.shownFolder
         }
-        let shownFolder = tabs.contains { $0.id == folder } ? folder : ChatListFolder.allID
-        if query.isEmpty, activeFolderID != shownFolder {
-            activeFolderID = shownFolder
+        if folderUnreadCounts != view.folderCounts {
+            folderUnreadCounts = view.folderCounts
         }
-        for (owner, items) in inWorkspace {
-            for item in items where ChatsListViewModel.alertsUnread(item.entry, at: now) {
-                for candidate in tabs where ChatsListViewModel.folder(candidate.id, shows: item) {
-                    counts[candidate.id, default: 0] += 1
-                }
-            }
-            let shown = items.filter { item in
-                guard query.isEmpty else {
-                    return item.entry.bareJID.lowercased().contains(query)
-                        || item.displayName.lowercased().contains(query)
-                        || ChatMessagePreview.text(for: item.entry).lowercased().contains(query)
-                }
-                return ChatsListViewModel.folder(shownFolder, shows: item)
-            }
-            if !shown.isEmpty {
-                result[owner] = ChatsListViewModel.sorted(shown)
-            }
+        if workspaceUnreadCounts != view.workspaceCounts {
+            workspaceUnreadCounts = view.workspaceCounts
         }
-        if folderUnreadCounts != counts {
-            folderUnreadCounts = counts
+        if chats != view.chats {
+            chats = view.chats
         }
-        let perWorkspace = workspaceCounts(at: now)
-        if workspaceUnreadCounts != perWorkspace {
-            workspaceUnreadCounts = perWorkspace
-        }
-        if chats != result {
-            chats = result
-        }
-    }
-
-    /// per workspace, how many of its chats have something unread that alerts
-    private func workspaceCounts(at now: Date) -> [String: Int] {
-        let own = workspaces.filter { !$0.isEverything }
-        var counts: [String: Int] = [:]
-        for (owner, rows) in allChats {
-            for item in rows.values where ChatsListViewModel.isShown(item.entry, searching: false)
-                && !isBlocked(item.entry.bareJID, owner: owner)
-                && ChatsListViewModel.alertsUnread(item.entry, at: now) {
-                counts[ChatWorkspace.everythingID, default: 0] += 1
-                for workspace in own where workspace.holds(item.entry, account: owner.rawValue, at: now) {
-                    counts[workspace.id, default: 0] += 1
-                }
-            }
-        }
-        return counts
     }
 
     /// Whether the account's list landed from a full read within `reseedFreshness`.

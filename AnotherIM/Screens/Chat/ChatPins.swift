@@ -154,7 +154,7 @@ final class ChatPinsModel: ObservableObject {
     /// A message can be pinned when it has a key, is not a tombstone and is
     /// not a logged call: there is nothing in either to come back to.
     nonisolated static func canPin(_ message: TackyMessage) -> Bool {
-        !message.retracted && message.call == nil && TackyMessageKey(message) != nil
+        message.isLiveWords && TackyMessageKey(message) != nil
     }
 
     /// The pins worth showing, newest pinned first, a shared one before an own one pinned at the same moment, a

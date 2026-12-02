@@ -541,10 +541,10 @@ private extension ContactsListViewModel {
     func knownName(for jid: BareJID, owner: BareJID) -> String? {
         let key = ContactKey(owner: owner, jid: jid)
         let rosterName = allContacts[owner, default: []].first(where: { $0.jid == jid })?.name
-        return normalized(rosterName)
-            ?? normalized(nicks[key])
-            ?? normalized(vCards[key]?.fullName)
-            ?? normalized(vCards[key]?.nickname)
+        return PeerName.known(
+            jid: jid.rawValue, roster: rosterName, nick: nicks[key],
+            vcardFullName: vCards[key]?.fullName, vcardNickname: vCards[key]?.nickname
+        )
     }
 
     // MARK: Writes

@@ -354,7 +354,7 @@ private extension CallsListViewModel {
                 guard seen.insert(entry.id).inserted else { return nil }
                 return CallHistoryListItem(
                     entry: entry,
-                    displayName: rosterNames[owner]?[entry.peer] ?? entry.peer.rawValue
+                    displayName: PeerName.resolve(jid: entry.peer.rawValue, roster: rosterNames[owner]?[entry.peer])
                 )
             }
         }

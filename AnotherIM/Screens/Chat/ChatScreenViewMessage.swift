@@ -33,6 +33,8 @@ struct ChatScreenViewMessage: View {
     let allowsPlaintextFallback: Bool
     /// The reply quote's author line ("You" for our own).
     let replyAuthor: String
+    /// Whom a forward is from when the message names no author (`ChatViewModel.forwardedFromName`).
+    var forwardSource = ""
     let onRetry: () -> Void
     let onReply: () -> Void
     let onOpenReply: () -> Void
@@ -286,6 +288,8 @@ private extension ChatScreenViewMessage {
         let author: String
         if !message.forwardAuthor.isEmpty {
             author = message.forwardAuthor
+        } else if !forwardSource.isEmpty {
+            author = forwardSource
         } else {
             let from = message.forwardFrom
             let bare = JIDText.bare(from).lowercased()

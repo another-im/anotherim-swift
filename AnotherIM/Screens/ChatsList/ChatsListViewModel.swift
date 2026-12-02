@@ -27,14 +27,9 @@ struct ChatListItem: Identifiable, Equatable, Sendable {
         id = "\(owner.rawValue)|\(entry.jid)"
         peer = try? BareJID(chat: entry.jid)
         isSelfChat = entry.selfChat || entry.bareJID == owner.rawValue
-        let name = entry.name.trimmingCharacters(in: .whitespacesAndNewlines)
-        if isSelfChat {
-            displayName = String(localized: .chatsListSelfNotes)
-        } else if !name.isEmpty {
-            displayName = name
-        } else {
-            displayName = peer?.localpart ?? entry.bareJID
-        }
+        displayName = isSelfChat
+            ? String(localized: .chatsListSelfNotes)
+            : PeerName.resolve(jid: peer?.rawValue ?? entry.bareJID, chatName: entry.name)
     }
 }
 
@@ -190,8 +185,7 @@ final class ChatsListViewModel: ObservableObject {
 
     /// What a stranger's notice calls them: the name a chat of ours gives them, else their address.
     func strangerName(_ jid: BareJID, owner: BareJID) -> String {
-        let name = entry(owner: owner, jid: jid.rawValue)?.name ?? ""
-        return name.isEmpty ? jid.rawValue : name
+        PeerName.resolve(jid: jid.rawValue, chatName: entry(owner: owner, jid: jid.rawValue)?.name)
     }
 
     func isBlocked(_ item: ChatListItem) -> Bool {

@@ -365,7 +365,7 @@ private extension ChatScreen {
                 canRetract: viewModel.canRetract(message),
                 canForward: viewModel.canForward(message),
                 allowsPlaintextFallback: viewModel.allowsPlaintextFallback(message),
-                replyAuthor: viewModel.replyAuthorName(for: message),
+                replyAuthor: viewModel.replyAuthorName(for: message), forwardSource: viewModel.forwardedFromName(message),
                 onRetry: {
                     viewModel.retry(message)
                 },
@@ -540,9 +540,7 @@ private extension ChatScreen {
                         tray: viewModel.tray,
                         editingMessage: editingMessage,
                         replyingToMessage: replyingToMessage,
-                        replyAuthorName: { message in
-                            viewModel.isGroupChat && !message.nick.isEmpty ? message.nick : viewModel.title
-                        },
+                        replyAuthorName: viewModel.replyBarName,
                         onCancelEditing: {
                             editingMessage = nil
                         },
@@ -1434,7 +1432,7 @@ private extension ChatScreen {
     /// The one chat picked opens, the forward waiting over its composer.
     func pendForward(_ messages: [TackyMessage], to target: ForwardTarget) {
         guard let peer = try? BareJID(chat: target.jid),
-              let pending = ChatPendingForward(messages, sourceChat: viewModel.chatJID, author: forwardAuthor)
+              let pending = ChatPendingForward(messages, sourceChat: viewModel.chatJID, author: viewModel.forwardAuthor)
         else { return }
         let chat = ChatViewModel(appEnv: env, owner: viewModel.owner, peer: peer, isRoom: target.isRoom)
         chat.pendingForward = pending
@@ -1443,12 +1441,6 @@ private extension ChatScreen {
 
     /// Who wrote a message, as the forward's bar names them: a forward's
     /// own author, "You", a room's nick, the chat's title.
-    func forwardAuthor(_ message: TackyMessage) -> String {
-        if !message.forwardAuthor.isEmpty { return message.forwardAuthor }
-        if message.isOutgoing { return String(localized: .chatMessageYou) }
-        return viewModel.isGroupChat && !message.nick.isEmpty ? message.nick : viewModel.title
-    }
-
     func mention(_ nick: String) {
         viewModel.mention(nick)
         isInputFocused = true

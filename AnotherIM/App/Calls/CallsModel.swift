@@ -52,9 +52,8 @@ final class CallsModel: ObservableObject {
     private var ringWatch = CallRingWatch()
     private var ringWatchTask: Task<Void, Never>?
     private let now: () -> ContinuousClock.Instant
-    /// The roster for the call tier, which cannot read it (`CallerMirror`).
-    private var callers: CallerMirror
-    private let callersURL: URL?
+    /// Who may ring and the name a call shows.
+    private let callers: CallerBook
     /// A `calls start` is being prepared (the permissions, the name): the
     /// one call's slot, taken before the first suspension so a second tap
     /// finds it busy.
@@ -93,12 +92,14 @@ final class CallsModel: ObservableObject {
         self.logger = logger
         self.callKit = callKit
         self.now = now
-        self.callersURL = callersURL
-        callers = CallerMirror.load(from: callersURL)
         ringWatch.ringCap = CallRingWatch.ringCap(setting: UserDefaults.standard.string(forKey: Self.ringCapKey))
         let registry = VideoRendererRegistry()
         rendererRegistry = registry
         rtc = WebRTCWrapper(registry: registry)
+        callers = CallerBook(api: runtime.api, url: callersURL) { message, error in
+            let details = (error as? XMPPError)?.description ?? error?.localizedDescription
+            logger.log("[calls]", .error, message, details.map { ["error": $0] } ?? [:], nil)
+        }
     }
 
     deinit {
@@ -341,13 +342,12 @@ extension CallsModel {
     /// the Recents entry it leaves: the roster's (the mirror's, as the
     /// backend may be down), else the caller's bare JID.
     func callEndName(_ end: AppCallEndPush) -> String {
-        Self.callEndName(end, callers: callers)
+        callers.callEndName(end)
     }
 
-    nonisolated static func callEndName(_ end: AppCallEndPush, callers: CallerMirror) -> String {
-        let caller = end.caller.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !caller.isEmpty else { return "another.im" }
-        return callers.name(caller, account: end.account) ?? caller
+    /// With calls from strangers off, a push the roster does not vouch for (`CallerBook.isStranger`).
+    func isStrangerPush(_ push: AppCallPush, peer: BareJID) -> Bool {
+        !allowsCallsFromUnknown && callers.isStranger(push, peer: peer)
     }
 
     /// A call CallKit is showing: a ring a push reported, or the call in
@@ -388,7 +388,7 @@ extension CallsModel {
             showNotice(String(localized: .callFinishPermission))
             return
         }
-        let name = await contactName(peer, account: account)
+        let name = await callers.name(peer, account: account)
         pendingOutgoing = PendingOutgoing(account: account, peer: peer, name: name, video: video)
         defer { pendingOutgoing = nil }
         do {
@@ -506,17 +506,16 @@ private extension CallsModel {
         case .connectionState(.ready):
             guard let account = event.account else { return }
             await recoverCalls(account)
-            await rosterRows(account)
+            await callers.refresh(account)
             await readRingCap()
 
         case .rosterChanged:
             guard let account = event.account else { return }
-            await rosterRows(account)
+            await callers.refresh(account)
 
         case .accountRemoved:
             guard let account = event.account else { return }
-            callers.remove(account: account.rawValue)
-            saveCallers()
+            callers.remove(account: account)
 
         default:
             break
@@ -537,7 +536,7 @@ private extension CallsModel {
             if let pending = pendingOutgoing, pending.account == account, pending.peer == peer {
                 placeOutgoing(sid: sid, account: account, peer: peer, name: pending.name, video: pending.video)
             } else if activeCall == nil {
-                let name = await contactName(peer, account: account)
+                let name = await callers.name(peer, account: account)
                 placeOutgoing(sid: sid, account: account, peer: peer, name: name, video: false)
             }
 
@@ -663,7 +662,7 @@ private extension CallsModel {
         log("incoming call", account: account, sid: sid, message: "from=\(peer.rawValue) pushed=\(reportedByPush) vouched=\(pending?.isVouched ?? false) foreground=\(acceptsIncomingCalls)")
 
         if !allowsCallsFromUnknown, !(pending?.isVouched ?? false) {
-            let known = await isKnownContact(peer, account: account)
+            let known = await callers.isKnown(peer, account: account)
             if !known {
                 log("incoming call from a stranger declined", account: account, sid: sid, message: peer.rawValue)
                 await api.callsReject(account.rawValue, sid: sid, reason: "decline")
@@ -680,7 +679,7 @@ private extension CallsModel {
             return
         }
 
-        let name = await contactName(peer, account: account)
+        let name = await callers.name(peer, account: account)
         guard !hasLiveCall else {
             log("incoming call turned away as busy", account: account, sid: sid, message: "a call began while the name was read")
             await api.callsReject(account.rawValue, sid: sid, reason: "busy")
@@ -752,7 +751,7 @@ private extension CallsModel {
                 continue
             }
             guard !hasLiveCall else { continue }
-            let name = await contactName(peer, account: account)
+            let name = await callers.name(peer, account: account)
             guard !hasLiveCall else { continue }
             var call = ActiveCall(
                 id: row.sid,
@@ -1189,43 +1188,6 @@ private extension CallsModel {
         }
     }
 
-    /// The roster name, or the bare JID; the mirror's in the call tier.
-    func contactName(_ peer: BareJID, account: BareJID) async -> String {
-        await rosterRows(account)
-        return callers.name(peer.rawValue, account: account.rawValue) ?? peer.rawValue
-    }
-
-    /// A roster item of the account. In the call tier, where the roster
-    /// cannot be read, the mirror says; an account whose roster was never
-    /// read is let ring, as declining every contact would be worse.
-    func isKnownContact(_ peer: BareJID, account: BareJID) async -> Bool {
-        if peer == account { return true }
-        await rosterRows(account)
-        return callers.isKnown(peer.rawValue, account: account.rawValue) ?? true
-    }
-
-    /// `roster get`, the mirror kept with what it answers; nil when the
-    /// roster is not served (storage `call`) or the request failed.
-    @discardableResult
-    func rosterRows(_ account: BareJID) async -> [RosterItem]? {
-        guard let rows = try? await api.rosterGet(account.rawValue) else { return nil }
-        var mirror = callers
-        mirror.set(account: account.rawValue, rows: rows)
-        if mirror != callers {
-            callers = mirror
-            saveCallers()
-        }
-        return rows
-    }
-
-    func saveCallers() {
-        do {
-            try callers.save(to: callersURL)
-        } catch {
-            log("caller mirror not saved", error: error)
-        }
-    }
-
     /// The backend's own lines about a call (`log read`), into the device
     /// log: a pushed call it ended before ringing says why only there
     /// (calls.tcl HandleJmiPropose: "is N s old; not ringing", "refused:
@@ -1258,24 +1220,11 @@ private extension CallsModel {
     }
 }
 
-// MARK: - The stranger rule before the ring
-extension CallsModel {
-    /// With calls from strangers off, a push from someone the server's
-    /// roster does not name (mod_apush leaves `name` out) and the mirror
-    /// does not list. Nothing known of the account's roster lets it ring.
-    func isStrangerPush(_ push: AppCallPush, peer: BareJID) -> Bool {
-        guard !allowsCallsFromUnknown, push.name == nil else { return false }
-        if !push.account.isEmpty, push.account.lowercased() == peer.rawValue { return false }
-        return callers.isKnown(peer.rawValue, account: push.account) == false
-    }
-}
-
 // MARK: - The ring's length
 extension CallsModel {
     /// The store is gone: nothing of its roster stays on the device.
     func forgetCallers() {
-        callers = CallerMirror()
-        saveCallers()
+        callers.forget()
     }
 }
 

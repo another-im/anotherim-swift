@@ -61,8 +61,13 @@ final class AppEnvironment: ObservableObject {
     let logger: AppLogger
     private var bootstrapTask: Task<Void, Never>?
     private var runtimeEventTask: Task<Void, Never>?
-    private var regularPushTokenHex: String?
-    private var voIPPushTokenHex: String?
+    /// This device's push tokens and their targets on the accounts' servers.
+    private(set) lazy var pushTargets = PushTargets(
+        logger: logger,
+        backend: { [weak self] in self?.runtime },
+        isStoreOpen: { [weak self] in self?.storageStatus?.isOpen == true },
+        enabledAccounts: { [weak self] in self?.enabledAccounts ?? [] }
+    )
 
     private let runtime: XMPPRuntime?
     private let callKit: CallKitController
@@ -92,6 +97,8 @@ final class AppEnvironment: ObservableObject {
     private var muteMirror = AppMuteMirror.load()
     /// K2, the key that needs the person (`AppPresenceKey`; a test's fake).
     let presence: PresenceKeys
+    /// The person behind an unlock, and the key their presence opens.
+    private var person: PersonCheck { PersonCheck(presence: presence, logger: logger) }
     /// Whether the person has passed the PIN (or Face ID) since the store
     /// was last locked. Kept apart from the store's own state (review
     /// 2026-09-29, H2): a VoIP wake opens the store with the device key
@@ -577,16 +584,6 @@ extension AppEnvironment {
         case notPresent(String)
     }
 
-    /// The person did not confirm (`askForThePerson`), with the words to show.
-    private struct PresenceDeclined: Error {
-        let text: String
-    }
-
-    /// The sheet's line for the one prompt of an unlock or of the PIN setup.
-    private static var presenceReason: String {
-        String(localized: "PinCode.biometrics.reason", defaultValue: "Unlock another.im")
-    }
-
     /// A fresh install, as the Android app sets one up: no PIN of the app's
     /// own, the phone's lock instead. The store is encrypted with this
     /// device's key as its only slot (K1, `AppDeviceKey`; `storage encrypt
@@ -611,7 +608,7 @@ extension AppEnvironment {
             var presenceKey: Data?
             if presence.isAvailable() {
                 let context = LAContext()
-                try await askForThePerson(context, policy: .deviceOwnerAuthentication)
+                try await person.ask(context)
                 // As at the unlock of an unsplit store (`presenceKey`): a key
                 // the device will not make leaves the store one tier, and the
                 // next unlock tries the split again.
@@ -632,7 +629,7 @@ extension AppEnvironment {
             pinGatePassed = true
             await onUnlocked()
             return nil
-        } catch let declined as PresenceDeclined {
+        } catch let declined as PersonCheck.Declined {
             return declined.text
         } catch {
             logger.log("[storage]", .error, "device lock setup failed", ["error": error.localizedDescription])
@@ -680,9 +677,9 @@ extension AppEnvironment {
             }
             let context = LAContext()
             if info.split || presence.isAvailable() {
-                try await askForThePerson(context, policy: .deviceOwnerAuthentication)
+                try await person.ask(context)
             }
-            let presenceKey = try presenceKey(context, split: info.split)
+            let presenceKey = try person.key(context, split: info.split)
             try await runtime.api.storageUnlock(pin: pin, deviceKey: deviceKey, mainDeviceKey: presenceKey, mainKey: presenceKey)
             if !info.split, let presenceKey {
                 await splitAfterUnlock(runtime, onSplitting: onSplitting) {
@@ -695,7 +692,7 @@ extension AppEnvironment {
             pinGatePassed = true
             await onUnlocked()
             return .opened
-        } catch let declined as PresenceDeclined {
+        } catch let declined as PersonCheck.Declined {
             return .notPresent(declined.text)
         } catch {
             logger.log("[storage]", .warn, "unlock failed", ["error": error.localizedDescription])
@@ -728,7 +725,7 @@ extension AppEnvironment {
             let runtime = try xmppRuntime()
             let info = try await runtime.api.storageLockInfo()
             if info.split || presence.isAvailable() {
-                try await askForThePerson(context, policy: .deviceOwnerAuthentication)
+                try await person.ask(context)
             }
             guard let deviceKey = try AppDeviceKey.load() else {
                 return String(
@@ -739,7 +736,7 @@ extension AppEnvironment {
             if let refusal = try await relockForThePerson(runtime) {
                 return refusal
             }
-            let presenceKey = try presenceKey(context, split: info.split)
+            let presenceKey = try person.key(context, split: info.split)
             try await runtime.api.storageUnlock(deviceKey: deviceKey, mainKey: presenceKey)
             if !info.split, let presenceKey {
                 await splitAfterUnlock(runtime, onSplitting: onSplitting) {
@@ -752,7 +749,7 @@ extension AppEnvironment {
             pinGatePassed = true
             await onUnlocked()
             return nil
-        } catch let declined as PresenceDeclined {
+        } catch let declined as PersonCheck.Declined {
             return declined.text
         } catch {
             logger.log("[storage]", .warn, "device unlock failed", ["error": error.localizedDescription])
@@ -793,78 +790,12 @@ extension AppEnvironment {
         }
     }
 
-    /// The one prompt of a person's unlock. Throws `PresenceDeclined` with
-    /// the words to show: none when the person cancelled.
     /// Before this device hands its history to another of the account's: whoever holds it unlocked
     /// could otherwise hand the history to a device of their own. Face ID, Touch ID or the passcode;
     /// a device with neither cannot be asked, and says no.
     func confirmPersonForHistory(_ deviceName: String) async -> Bool {
         let reason = String(localized: "History.ask.reason", defaultValue: "Let \(deviceName) fetch your encrypted history")
-        do {
-            try await presence.authenticate(LAContext(), .deviceOwnerAuthentication, reason)
-            return true
-        } catch {
-            return false
-        }
-    }
-
-    private func askForThePerson(_ context: LAContext, policy: LAPolicy) async throws {
-        do {
-            try await presence.authenticate(context, policy, Self.presenceReason)
-        } catch {
-            if let refusal = error as? LAError {
-                switch refusal.code {
-                case .userCancel, .systemCancel, .appCancel, .userFallback:
-                    throw PresenceDeclined(text: "")
-
-                case .passcodeNotSet:
-                    throw PresenceDeclined(text: String(
-                        localized: "DeviceLock.presence.noPasscode",
-                        defaultValue: "Turn on the iPhone passcode in Settings"
-                    ))
-
-                default:
-                    break
-                }
-            }
-            logger.log("[storage]", .warn, "the person was not confirmed", ["error": error.localizedDescription])
-            throw PresenceDeclined(text: String(
-                localized: "PinCode.presence.failed",
-                defaultValue: "Couldn’t confirm it’s you"
-            ))
-        }
-    }
-
-    /// K2 from a context the person evaluated. A split store needs it: a
-    /// key that is gone (or that the enclave will not open) is said so, and
-    /// is not a PIN miss. An unsplit store gets one made, for the split that
-    /// follows the unlock -- unless the phone cannot ask for the person (no
-    /// passcode) or the enclave would not make one: nil then, logged, and the
-    /// store stays one tier as before.
-    private func presenceKey(_ context: LAContext, split: Bool) throws -> Data? {
-        if split {
-            let key: Data?
-            do {
-                key = try presence.load(context)
-            } catch {
-                logger.log("[storage]", .error, "the presence key did not open", ["error": error.localizedDescription])
-                key = nil
-            }
-            guard let key else {
-                throw PresenceDeclined(text: String(
-                    localized: "DeviceLock.presence.missing",
-                    defaultValue: "Couldn’t open your messages. “Can’t unlock?” starts over"
-                ))
-            }
-            return key
-        }
-        guard presence.isAvailable() else { return nil }
-        do {
-            return try presence.loadOrCreate(context)
-        } catch {
-            logger.log("[storage]", .error, "no presence key: the store stays one tier", ["error": error.localizedDescription])
-            return nil
-        }
+        return await person.confirm(reason)
     }
 
     /// The one-time move of an unsplit store to two tiers, on the person's
@@ -951,7 +882,7 @@ extension AppEnvironment {
         // listening: libtacky tells each once as it comes, and again only
         // when pulled.
         await pullOMEMOPrompts(enabledAccounts)
-        await syncPushRegistrations()
+        await pushTargets.sync()
     }
 
     /// Lock now: the backend drops every session and the key.
@@ -1045,7 +976,7 @@ extension AppEnvironment {
             var presenceKey: Data?
             if presence.isAvailable() {
                 let context = LAContext()
-                try await askForThePerson(context, policy: .deviceOwnerAuthentication)
+                try await person.ask(context)
                 do {
                     presenceKey = try presence.loadOrCreate(context)
                 } catch {
@@ -1079,7 +1010,7 @@ extension AppEnvironment {
             pinGatePassed = true
             await onUnlocked()
             return nil
-        } catch let declined as PresenceDeclined {
+        } catch let declined as PersonCheck.Declined {
             return declined.text
         } catch {
             logger.log("[storage]", .error, "restore failed", ["error": error.localizedDescription])
@@ -1210,7 +1141,7 @@ extension AppEnvironment {
     private func accountsDidChange(_ bareJID: BareJID) async {
         await attachments?.resumeAccount(bareJID)
         await publishAccountsChange()
-        await syncPushRegistration(for: bareJID)
+        await pushTargets.declare(for: bareJID)
     }
 
     func updateAccountPassword(_ password: String, for bareJID: BareJID) async throws {
@@ -1228,7 +1159,7 @@ extension AppEnvironment {
             if calls?.activeAccount == bareJID {
                 await calls?.terminateActiveCall()
             }
-            await disablePushRegistration(for: bareJID)
+            await pushTargets.disable(for: bareJID)
             await runtime.setAccountEnabled(false, for: bareJID)
             await attachments?.suspendAccount(bareJID)
         }
@@ -1241,7 +1172,7 @@ extension AppEnvironment {
         if calls?.activeAccount == account.bareJID {
             await calls?.terminateActiveCall()
         }
-        await disablePushRegistration(for: account.bareJID)
+        await pushTargets.disable(for: account.bareJID)
         await attachments?.suspendAccount(account.bareJID)
         await runtime.removeAccount(account.bareJID)
         await attachments?.removeAccount(account.bareJID)
@@ -1291,39 +1222,15 @@ extension AppEnvironment {
     }
 
     func registerPushToken(_ token: Data) async {
-        let tokenHex = token.lowerHexString
-        if tokenHex == regularPushTokenHex {
-            return
-        }
-        logger.log("[push]", .trace, "APNs token changed", ["token": tokenHex])
-        #if DEBUG
-            AppPushDiagnosticsStore.clearRegistration(.regular)
-        #endif
-        regularPushTokenHex = tokenHex
-        await syncPushRegistrations()
+        await pushTargets.setRegular(token)
     }
 
     func registerVoIPPushToken(_ token: Data) async {
-        let tokenHex = token.lowerHexString
-        if tokenHex == voIPPushTokenHex {
-            return
-        }
-        logger.log("[push]", .trace, "VoIP token changed", ["token": tokenHex])
-        #if DEBUG
-            AppPushDiagnosticsStore.clearRegistration(.voIP)
-        #endif
-        voIPPushTokenHex = tokenHex
-        await syncPushRegistrations()
+        await pushTargets.setVoIP(token)
     }
 
     func invalidateVoIPPushToken() async {
-        guard let voIPPushTokenHex else { return }
-        logger.log("[push]", .warn, "VoIP token invalidated", ["token": voIPPushTokenHex])
-        #if DEBUG
-            AppPushDiagnosticsStore.clearRegistration(.voIP)
-        #endif
-        self.voIPPushTokenHex = nil
-        await removePushTarget(voIPPushTokenHex)
+        await pushTargets.invalidateVoIP()
     }
 
     func handleIncomingVoIPPush(_ encryptedEnvelope: String?) async {
@@ -1482,104 +1389,6 @@ extension AppEnvironment {
     }
 
     /// The push module lives in the per-account stores: not in `call`.
-    private func removePushTarget(_ node: String) async {
-        guard let runtime, storageStatus?.isOpen == true else { return }
-        for account in accounts where account.enabled {
-            await runtime.api.pushRemoveTarget(account.bareJID.rawValue, serviceJID: AppPushConfiguration.serviceJID, node: node)
-        }
-    }
-
-    private func syncPushRegistrations() async {
-        guard runtime != nil, storageStatus?.isOpen == true else {
-            logger.log("[push]", .trace, "push sync skipped: store not open")
-            return
-        }
-        await removeReplacedPushTarget(current: regularPushTokenHex, key: "push.declaredToken.regular")
-        await removeReplacedPushTarget(current: voIPPushTokenHex, key: "push.declaredToken.voIP")
-        for account in accounts where account.enabled {
-            await syncPushRegistration(for: account.bareJID)
-        }
-    }
-
-    /// Removes the target of the token declared before this one, in this
-    /// launch or an earlier one (iOS issued a new token, or this build was
-    /// installed over one signed for the other APNs environment). libtacky
-    /// keeps a declared target and enables it again on every fresh session,
-    /// so a dead one stays registered: APNs answers it BadDeviceToken and
-    /// the server drops the registration. A token declared by a build
-    /// without this is not known here; deleting the app clears it.
-    private func removeReplacedPushTarget(current: String?, key: String) async {
-        guard let current else { return }
-        let defaults = UserDefaults.standard
-        if let previous = defaults.string(forKey: key), previous != current {
-            logger.log("[push]", .trace, "replaced push token removed", ["token": previous])
-            await removePushTarget(previous)
-        }
-        defaults.set(current, forKey: key)
-    }
-
-    /// Declare both targets (APNs, PushKit) to the backend's push module,
-    /// which persists the intent and re-sends them together on every fresh
-    /// session so the server correlates them (push.tcl, D7: the app's own
-    /// X25519 key rides along and the extension keeps decrypting). Each
-    /// target names its own apushd module (`AppPushConfiguration`): the
-    /// PushKit token can only be delivered through a `voip` module, and
-    /// mod_apush sends it calls only (`apushCalls: only`).
-    private func syncPushRegistration(for account: BareJID) async {
-        guard let runtime else { return }
-        var registrations: [(token: String, isVoIP: Bool)] = []
-        if let regularPushTokenHex {
-            registrations.append((regularPushTokenHex, false))
-        }
-        if let voIPPushTokenHex {
-            registrations.append((voIPPushTokenHex, true))
-        }
-        guard !registrations.isEmpty else { return }
-
-        let publicKey: String
-        do {
-            publicKey = try AppPushEncryption.publicKeyBase64()
-        } catch {
-            logger.log("[push]", .error, "push registration key failed", ["jid": account.rawValue, "error": error.localizedDescription])
-            return
-        }
-
-        for registration in registrations {
-            let options = AppPushConfiguration.registrationOptions(voIP: registration.isVoIP, encryptionPublicKey: publicKey)
-            await runtime.api.pushSetTarget(
-                account.rawValue,
-                serviceJID: AppPushConfiguration.serviceJID,
-                node: registration.token,
-                options: options
-            )
-            #if DEBUG
-                AppPushDiagnosticsStore.recordRegistration(registration.isVoIP ? .voIP : .regular, account: account.rawValue, success: true)
-            #endif
-            logger.log(
-                "[push]",
-                .trace,
-                "push target declared",
-                [
-                    "call_push": registration.isVoIP ? "exclusive" : "<none>",
-                    "jid": account.rawValue,
-                    "push_module": AppPushConfiguration.module(voIP: registration.isVoIP),
-                    "token": registration.token
-                ]
-            )
-        }
-    }
-
-    private func disablePushRegistration(for account: BareJID) async {
-        guard let runtime else { return }
-        for node in [regularPushTokenHex, voIPPushTokenHex].compactMap({ $0 }) {
-            await runtime.api.pushRemoveTarget(account.rawValue, serviceJID: AppPushConfiguration.serviceJID, node: node)
-        }
-        #if DEBUG
-            AppPushDiagnosticsStore.clearRegistration(.regular)
-            AppPushDiagnosticsStore.clearRegistration(.voIP)
-        #endif
-    }
-
     #if DEBUG
         func pushDiagnosticsSnapshot() async -> AppPushDiagnosticsSnapshot {
             let settings = await UNUserNotificationCenter.current().notificationSettings()
@@ -1589,8 +1398,8 @@ extension AppEnvironment {
                 authorization: Self.authorizationLabel(settings.authorizationStatus),
                 alerts: Self.notificationSettingLabel(settings.alertSetting),
                 sounds: Self.notificationSettingLabel(settings.soundSetting),
-                regularToken: Self.shortPushToken(regularPushTokenHex),
-                voIPToken: Self.shortPushToken(voIPPushTokenHex),
+                regularToken: Self.shortPushToken(pushTargets.regularToken),
+                voIPToken: Self.shortPushToken(pushTargets.voIPToken),
                 serviceJID: AppPushConfiguration.serviceJID,
                 pushModule: AppPushConfiguration.pushModule,
                 voipPushModule: AppPushConfiguration.voipPushModule,

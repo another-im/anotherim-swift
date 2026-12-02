@@ -793,160 +793,23 @@ private extension ChatScreen {
     /// The chat header's menu: the same Mute / Unmute entries as the row's (NOTIFY.md §2).
     @ViewBuilder
     var headerMenu: some View {
-        if let room = viewModel.room {
-            roomMenu(room)
-        } else {
-            contactMenu
-        }
-    }
-
-    /// A group's header menu (§5.4).
-    @ViewBuilder
-    func roomMenu(_ room: RoomViewModel) -> some View {
-        Button(String(localized: "Rooms.info.title", defaultValue: "Group info"), systemImage: "info.circle", action: showConversationInfo)
-        Button(String(localized: "Rooms.members.title", defaultValue: "Members"), systemImage: "person.3") {
-            showMembers(room)
-        }
-        Button(String(localized: "Chat.search.menu", defaultValue: "Search"), systemImage: "magnifyingglass", action: viewModel.search.open)
-        scheduledMessagesItem
-        if channelNotifyRoom != nil {
-            Button(String(localized: "Muc2.notify.menu", defaultValue: "Channel notifications…"), systemImage: "bell.badge") {
-                showsChannelNotify = true
-            }
-        }
-        if room.state.call.joined {
-            Button(String(localized: "Rooms.call.open", defaultValue: "Return to the call"), systemImage: "phone.arrow.up.right", action: showGroupCall)
-        }
-        Button(
-            viewModel.isPinned
-                ? String(localized: "ChatsList.actions.unpin", defaultValue: "Unpin")
-                : String(localized: "ChatsList.actions.pin", defaultValue: "Pin"),
-            systemImage: viewModel.isPinned ? "pin.slash" : "pin"
-        ) {
-            Task { await viewModel.setPinned(!viewModel.isPinned) }
-        }
-        notifyMenu
-        disappearingItem
-        Button(String(localized: .omemoSecurityTitle), systemImage: "key", action: showEncryptionDetails)
-        clearHistoryItem
-        Divider()
-        Button(String(localized: "Rooms.leave", defaultValue: "Leave group"), systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
-            confirmLeave(room)
-        }
-    }
-
-    var notifyMenu: some View {
-        NotifyLevelMenu(
-            level: viewModel.notifyLevel, isRoom: viewModel.isGroupChat, until: viewModel.entry?.muteEnd,
-            onPick: { choice in Task { await viewModel.setNotify(choice) } }
+        ChatHeaderMenu(
+            viewModel: viewModel,
+            keepsHistory: env.privacySettings.isOn(.preserveHistory),
+            hasChannelNotify: channelNotifyRoom != nil,
+            actions: ChatHeaderMenu.Actions(
+                showInfo: showConversationInfo,
+                showMembers: showMembers,
+                showChannelNotify: { showsChannelNotify = true },
+                showGroupCall: showGroupCall,
+                showEncryption: showEncryptionDetails,
+                showScheduled: showScheduledMessages,
+                confirmClearHistory: confirmClearHistory,
+                confirmLeave: confirmLeave,
+                confirmBlock: confirmBlock,
+                report: reportChat
+            )
         )
-    }
-
-    @ViewBuilder
-    var contactMenu: some View {
-        Button(
-            viewModel.isSelfChat
-                ? String(localized: "Chat.header.account", defaultValue: "Account")
-                : String(localized: .contactInfoTitle),
-            systemImage: "person.crop.circle",
-            action: showConversationInfo
-        )
-        Button(String(localized: "Chat.search.menu", defaultValue: "Search"), systemImage: "magnifyingglass", action: viewModel.search.open)
-        scheduledMessagesItem
-
-        Button(
-            viewModel.isPinned
-                ? String(localized: "ChatsList.actions.unpin", defaultValue: "Unpin")
-                : String(localized: "ChatsList.actions.pin", defaultValue: "Pin"),
-            systemImage: viewModel.isPinned ? "pin.slash" : "pin"
-        ) {
-            Task { await viewModel.setPinned(!viewModel.isPinned) }
-        }
-
-        if !viewModel.isSelfChat {
-            notifyMenu
-            disappearingItem
-
-            if viewModel.supportsOMEMO {
-                Button(String(localized: .omemoSecurityTitle), systemImage: "key", action: showEncryptionDetails)
-            }
-        }
-
-        clearHistoryItem
-
-        if !viewModel.isSelfChat {
-            // Not a domain's chat (a server's notices, a gateway): its block
-            // would take everyone on it (`ReportTarget.isReportable`).
-            if ReportTarget.isReportable(viewModel.peer, account: viewModel.owner) {
-                Divider()
-
-                Button(String(localized: "Report.action", defaultValue: "Report…"), systemImage: "exclamationmark.bubble", action: reportChat)
-            }
-
-            if viewModel.isBlocked {
-                Button(
-                    String(localized: "ChatsList.actions.unblock", defaultValue: "Unblock contact"),
-                    systemImage: "hand.raised.slash"
-                ) {
-                    Task { await viewModel.unblock() }
-                }
-            } else {
-                Button(
-                    String(localized: "ChatsList.actions.block"),
-                    systemImage: "hand.raised.fill",
-                    role: .destructive,
-                    action: confirmBlock
-                )
-            }
-        }
-    }
-
-    /// a line of its own, not red: red is for what removes or blocks the contact (anotherim-js local-delete.ts)
-    @ViewBuilder
-    var clearHistoryItem: some View {
-        if viewModel.canClearHistory {
-            Divider()
-            Button(ClearHistory.menuTitle, systemImage: "eraser", action: confirmClearHistory)
-        }
-    }
-
-    /// The chat's scheduled messages, while it has any (ScheduledMessagesScreen.swift).
-    /// The chat's disappearing-messages timer, the one in force ticked: a
-    /// contact's, or a room's we moderate.
-    @ViewBuilder
-    var disappearingItem: some View {
-        if viewModel.canSetDisappearing {
-            let disappearing = viewModel.disappearing
-            Menu {
-                // a submenu shows no section headings: the note is a line of its own
-                Text(disappearingNote)
-                Picker(selection: Binding(get: { disappearing.seconds }, set: { value in
-                    Task { await disappearing.set(value) }
-                })) {
-                    ForEach(disappearing.choices, id: \.self) { seconds in
-                        Text(DisappearingWords.label(seconds)).tag(seconds)
-                    }
-                } label: {
-                    EmptyView()
-                }
-                .pickerStyle(.inline)
-            } label: {
-                Text(String(localized: "Chat.disappearing.title", defaultValue: "Disappearing Messages"))
-                Text(DisappearingWords.label(disappearing.seconds))
-                Image(systemName: "timer")
-            }
-        }
-    }
-
-    /// What a timer does here: with full history on this device keeps a copy;
-    /// only moderators see a room's, so it need not say so.
-    var disappearingNote: String {
-        if env.privacySettings.isOn(.preserveHistory) {
-            return String(localized: "Chat.disappearing.note.kept", defaultValue: "Messages vanish this long after sending. A copy stays here.")
-        }
-        return viewModel.room != nil
-            ? String(localized: "Chat.disappearing.note.room", defaultValue: "Messages vanish for every member this long after sending.")
-            : String(localized: "Chat.disappearing.note", defaultValue: "Messages vanish on both sides this long after sending.")
     }
 
     /// The room of a channel whose notifications we choose: a text or voice channel of a room we are a
@@ -961,13 +824,6 @@ private extension ChatScreen {
             return nil
         }
         return room
-    }
-
-    @ViewBuilder
-    var scheduledMessagesItem: some View {
-        if !viewModel.schedule.messages.isEmpty {
-            Button(String(localized: "Chat.scheduled.menu", defaultValue: "Scheduled messages"), systemImage: "clock", action: showScheduledMessages)
-        }
     }
 
     func showScheduledMessages() {

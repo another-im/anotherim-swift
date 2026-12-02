@@ -2433,6 +2433,24 @@ final class ChatViewModel: ObservableObject {
         updateCanSend()
     }
 
+    /// "Clear history…" (ClearHistory.swift): any chat but a secret one, whose history has its own verbs
+    var canClearHistory: Bool {
+        !isSecretChat
+    }
+
+    var keepsClearedHistory: Bool {
+        appEnv.privacySettings.isOn(.preserveHistory)
+    }
+
+    func clearHistory() async {
+        guard let api = try? appEnv.api() else { return }
+        do {
+            try await api.messageClearHistory(owner.rawValue, chat: chatJID)
+        } catch {
+            setError(error, operation: "message.clearHistory")
+        }
+    }
+
     func block() async {
         guard !isSelfChat, let api = try? appEnv.api() else { return }
         do {

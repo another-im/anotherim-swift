@@ -778,6 +778,7 @@ private extension ChatScreen {
             onUnmute: { Task { await viewModel.unmute() } }
         )
         Button(String(localized: .omemoSecurityTitle), systemImage: "key", action: showEncryptionDetails)
+        clearHistoryItem
         Divider()
         Button(String(localized: "Rooms.leave", defaultValue: "Leave group"), systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
             confirmLeave(room)
@@ -818,7 +819,11 @@ private extension ChatScreen {
             if viewModel.supportsOMEMO {
                 Button(String(localized: .omemoSecurityTitle), systemImage: "key", action: showEncryptionDetails)
             }
+        }
 
+        clearHistoryItem
+
+        if !viewModel.isSelfChat {
             // Not a domain's chat (a server's notices, a gateway): its block
             // would take everyone on it (`ReportTarget.isReportable`).
             if ReportTarget.isReportable(viewModel.peer, account: viewModel.owner) {
@@ -842,6 +847,15 @@ private extension ChatScreen {
                     action: confirmBlock
                 )
             }
+        }
+    }
+
+    /// a line of its own, not red: red is for what removes or blocks the contact (anotherim-js local-delete.ts)
+    @ViewBuilder
+    var clearHistoryItem: some View {
+        if viewModel.canClearHistory {
+            Divider()
+            Button(ClearHistory.menuTitle, systemImage: "eraser", action: confirmClearHistory)
         }
     }
 
@@ -1509,6 +1523,19 @@ private extension ChatScreen {
     }
 
     /// NOTIFY.md §4: Block is confirmed.
+    func confirmClearHistory() {
+        router.showAlert(.alert, title: ClearHistory.question, subtitle: ClearHistory.message(keeps: viewModel.keepsClearedHistory)) {
+            Button(role: .cancel) {} label: {
+                Text(String(localized: .globalCancel))
+            }
+            Button(role: .destructive) {
+                Task { await viewModel.clearHistory() }
+            } label: {
+                Text(ClearHistory.confirm)
+            }
+        }
+    }
+
     func confirmBlock() {
         router.showAlert(
             .alert,

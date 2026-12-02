@@ -27,7 +27,7 @@ struct CallKitActionStore {
 /// we ask of it. Calls are named by `ActiveCall.callKitID`; a VoIP push
 /// reports one before the backend has seen the call, under a UUID the
 /// model keeps until the `calls Incoming` arrives.
-final class CallKitController: NSObject, CXProviderDelegate, @unchecked Sendable {
+final class CallKitController: NSObject, CXProviderDelegate, CallKitReporting, @unchecked Sendable {
     enum ActionKind: Hashable {
         case start
         case answer
@@ -95,10 +95,6 @@ final class CallKitController: NSObject, CXProviderDelegate, @unchecked Sendable
 
     // MARK: - Reports
 
-    func reportIncoming(_ call: ActiveCall) async throws {
-        try await reportIncoming(callID: call.callKitID, name: call.name, video: call.isVideo)
-    }
-
     func reportIncoming(callID: UUID, name: String, video: Bool) async throws {
         let update = CXCallUpdate()
         update.remoteHandle = CXHandle(type: .generic, value: name)
@@ -127,14 +123,6 @@ final class CallKitController: NSObject, CXProviderDelegate, @unchecked Sendable
 
     func reportEnded(callID: UUID, reason: CXCallEndedReason) {
         provider.reportCall(with: callID, endedAt: Date(), reason: reason)
-    }
-
-    /// PushKit wants every VoIP push reported as a call: one that must not ring is reported and
-    /// ended at once.
-    func ringOut(name: String = "another.im", video: Bool = false, reason: CXCallEndedReason) async throws {
-        let callID = UUID()
-        try await reportIncoming(callID: callID, name: name, video: video)
-        reportEnded(callID: callID, reason: reason)
     }
 
     func complete(_ actionID: UUID, success: Bool) {
@@ -252,5 +240,36 @@ private extension NSLock {
         lock()
         defer { unlock() }
         return body()
+    }
+}
+
+/// What the calls ask of the system's call screen and hear back from it: CallKit on a device, a fake
+/// in the tests, where the simulator's own CallKit keeps calls across tests.
+protocol CallKitReporting: AnyObject, Sendable {
+    var events: AsyncStream<CallKitController.Event> { get }
+    func requestStart(_ call: ActiveCall)
+    func requestAnswer(_ call: ActiveCall)
+    func requestEnd(_ call: ActiveCall)
+    func requestEnd(callID: UUID)
+    func requestMute(_ call: ActiveCall, muted: Bool)
+    func reportIncoming(callID: UUID, name: String, video: Bool) async throws
+    func updateIncoming(_ call: ActiveCall)
+    func reportConnected(_ call: ActiveCall)
+    func reportEnded(_ call: ActiveCall, reason: CXCallEndedReason)
+    func reportEnded(callID: UUID, reason: CXCallEndedReason)
+    func complete(_ actionID: UUID, success: Bool)
+}
+
+extension CallKitReporting {
+    func reportIncoming(_ call: ActiveCall) async throws {
+        try await reportIncoming(callID: call.callKitID, name: call.name, video: call.isVideo)
+    }
+
+    /// PushKit wants every VoIP push reported as a call: one that must not ring is reported and
+    /// ended at once.
+    func ringOut(name: String = "another.im", video: Bool = false, reason: CXCallEndedReason) async throws {
+        let callID = UUID()
+        try await reportIncoming(callID: callID, name: name, video: video)
+        reportEnded(callID: callID, reason: reason)
     }
 }

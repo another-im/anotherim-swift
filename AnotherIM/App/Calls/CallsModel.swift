@@ -59,7 +59,7 @@ final class CallsModel: ObservableObject {
     private(set) lazy var group = GroupCallSession(rtc: rtc) { [weak self] in self?.hasLiveOneToOneCall ?? false }
 
     private let runtime: XMPPRuntime
-    private let callKit: CallKitController
+    private let callKit: any CallKitReporting
     private let rtc: WebRTCWrapper
     private var runtimeTask: Task<Void, Never>?
     private var callKitTask: Task<Void, Never>?
@@ -107,7 +107,7 @@ final class CallsModel: ObservableObject {
     init(
         runtime: XMPPRuntime,
         logger: AppLogger,
-        callKit: CallKitController,
+        callKit: any CallKitReporting,
         now: @escaping () -> ContinuousClock.Instant = { ContinuousClock.now },
         callersURL: URL? = CallerMirror.defaultURL()
     ) {

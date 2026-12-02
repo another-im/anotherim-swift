@@ -125,7 +125,7 @@ enum ChatMessagePreview {
     /// The line of a message with neither its author nor a forward's mark.
     private static func line(of message: TackyMessage) -> String {
         if message.retracted {
-            return String(localized: .chatMessageDeleted)
+            return message.retractedWords
         }
         if let call = message.call {
             return callPreview(call)

@@ -22,6 +22,8 @@ struct ChatHeaderLine: Equatable {
     let style: Style
     /// `PersonLine.tone` for the dot after the name; nil for none (a room, a blocked contact).
     let dotTone: String?
+    /// The disappearing-messages timer in seconds, its mark before the words; 0 for none.
+    var timer = 0
 
     /// A 1:1 chat's (or the chat with ourselves): blocked, else typing, else the presence line.
     static func contact(presence: PersonLine, isTyping: Bool, isBlocked: Bool) -> ChatHeaderLine {
@@ -228,6 +230,11 @@ private struct ChatHeaderLineView: View {
 
     var body: some View {
         HStack(spacing: SharedStyle.Space.x4) {
+            if line.timer > 0 {
+                ChatHeaderTimerMark(seconds: line.timer)
+                Text(verbatim: "·")
+                    .accessibilityHidden(true)
+            }
             if line.style == .typing {
                 ChatTypingDots()
                     .transition(.opacity)
@@ -248,6 +255,24 @@ private struct ChatHeaderLineView: View {
         case .typing: SharedStyle.Colors.Elements.active
         case .alert: SharedStyle.Colors.Status.red
         }
+    }
+}
+
+/// The timer's mark while one runs: the glyph and its length ("1d").
+private struct ChatHeaderTimerMark: View {
+    let seconds: Int
+
+    var body: some View {
+        HStack(spacing: SharedStyle.Space.x2) {
+            Image(systemName: "timer")
+            Text(DisappearingWords.short(seconds))
+                .monospacedDigit()
+        }
+        .foregroundStyle(SharedStyle.Colors.Text.sub)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(String(
+            localized: "Chat.disappearing.mark", defaultValue: "Disappearing messages: \(DisappearingWords.label(seconds))"
+        ))
     }
 }
 

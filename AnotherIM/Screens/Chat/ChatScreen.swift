@@ -434,7 +434,7 @@ private extension ChatScreen {
             ChatScreenRowViewUnreadableRun(run: run)
 
         case .notice(let notice):
-            ChatScreenRowViewNotice(notice: notice)
+            ChatScreenRowViewNotice(notice: notice, peerName: viewModel.title)
 
         case .daySeparator(let separator):
             ChatScreenRowViewDateSeparator(separator: separator)
@@ -706,11 +706,15 @@ private extension ChatScreen {
     }
 
     var headerLine: ChatHeaderLine {
+        var line: ChatHeaderLine
         if let room = viewModel.room {
-            return .room(subtitle: room.subtitle, typists: room.state.typingNicks(now: room.now))
+            line = .room(subtitle: room.subtitle, typists: room.state.typingNicks(now: room.now))
+        } else {
+            let presence = viewModel.peerPresence
+            line = .contact(presence: presence.line, isTyping: presence.isTyping, isBlocked: viewModel.isBlocked)
         }
-        let presence = viewModel.peerPresence
-        return .contact(presence: presence.line, isTyping: presence.isTyping, isBlocked: viewModel.isBlocked)
+        line.timer = viewModel.disappearingSeconds
+        return line
     }
 
     /// The padlock's long press: the chat's encryption, the one in force ticked.
@@ -777,6 +781,7 @@ private extension ChatScreen {
             onMute: { choice in Task { await viewModel.mute(choice) } },
             onUnmute: { Task { await viewModel.unmute() } }
         )
+        disappearingItem
         Button(String(localized: .omemoSecurityTitle), systemImage: "key", action: showEncryptionDetails)
         clearHistoryItem
         Divider()
@@ -815,6 +820,7 @@ private extension ChatScreen {
                     Task { await viewModel.unmute() }
                 }
             )
+            disappearingItem
 
             if viewModel.supportsOMEMO {
                 Button(String(localized: .omemoSecurityTitle), systemImage: "key", action: showEncryptionDetails)
@@ -860,6 +866,44 @@ private extension ChatScreen {
     }
 
     /// The chat's scheduled messages, while it has any (ScheduledMessagesScreen.swift).
+    /// The chat's disappearing-messages timer, the one in force ticked: a
+    /// contact's, or a room's we moderate.
+    @ViewBuilder
+    var disappearingItem: some View {
+        if viewModel.canSetDisappearing {
+            let disappearing = viewModel.disappearing
+            Menu {
+                // a submenu shows no section headings: the note is a line of its own
+                Text(disappearingNote)
+                Picker(selection: Binding(get: { disappearing.seconds }, set: { value in
+                    Task { await disappearing.set(value) }
+                })) {
+                    ForEach(disappearing.choices, id: \.self) { seconds in
+                        Text(DisappearingWords.label(seconds)).tag(seconds)
+                    }
+                } label: {
+                    EmptyView()
+                }
+                .pickerStyle(.inline)
+            } label: {
+                Text(String(localized: "Chat.disappearing.title", defaultValue: "Disappearing Messages"))
+                Text(DisappearingWords.label(disappearing.seconds))
+                Image(systemName: "timer")
+            }
+        }
+    }
+
+    /// What a timer does here: with full history on this device keeps a copy;
+    /// only moderators see a room's, so it need not say so.
+    var disappearingNote: String {
+        if env.privacySettings.isOn(.preserveHistory) {
+            return String(localized: "Chat.disappearing.note.kept", defaultValue: "Messages vanish this long after sending. A copy stays here.")
+        }
+        return viewModel.room != nil
+            ? String(localized: "Chat.disappearing.note.room", defaultValue: "Messages vanish for every member this long after sending.")
+            : String(localized: "Chat.disappearing.note", defaultValue: "Messages vanish on both sides this long after sending.")
+    }
+
     @ViewBuilder
     var scheduledMessagesItem: some View {
         if !viewModel.schedule.messages.isEmpty {

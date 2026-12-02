@@ -47,6 +47,8 @@ enum XMPPEventKind: Equatable, Sendable {
     case chatListChanged
     /// `chats Updated {jid}`: a genuinely new message arrived in the chat.
     case chatUpdated(jid: String)
+    /// `chats SharedPins`: the chat's pins for both or for everyone, every one of them, after a change.
+    case chatSharedPins(TackyTypes.ChatsSharedPinsEvent)
     /// `sync Changed`: a key of the account's sync store written or deleted, here or on another of our devices.
     case syncChanged(TackyTypes.SyncChangedEvent)
     /// `sync Synced`: this session's first read of the account's sync store is done.
@@ -248,6 +250,7 @@ struct XMPPEvent: Equatable, Sendable {
         case ("chatlist", "Remove"): return .chatListRemove(jid: jid)
         case ("chatlist", "Changed"): return .chatListChanged
         case ("chats", "Updated"): return .chatUpdated(jid: jid)
+        case ("chats", "SharedPins"): return event.decode(TackyTypes.ChatsSharedPinsEvent.self).map(XMPPEventKind.chatSharedPins) ?? .other
 
         case ("sync", "Changed"): return event.decode(TackyTypes.SyncChangedEvent.self).map(XMPPEventKind.syncChanged) ?? .other
         case ("sync", "Synced"): return .syncSynced

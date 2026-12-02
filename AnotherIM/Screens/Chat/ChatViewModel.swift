@@ -127,10 +127,10 @@ final class ChatViewModel: ObservableObject {
     let selection = ChatSelectionModel()
     /// The chat's scheduled messages and whether it can be scheduled (ChatSchedule.swift).
     let schedule: ChatSchedule
-    /// The chat's disappearing-messages timer (ChatDisappearing.swift).
-    let disappearing: ChatDisappearing
     /// Finding a message in this chat (ChatSearch.swift).
     let search: ChatSearchModel
+    /// The chat's disappearing-messages timer (ChatDisappearing.swift).
+    let disappearing: ChatDisappearing
     /// The 1:1 header's line under the name (ChatPeerPresence.swift).
     let peerPresence: ChatPeerPresence
 
@@ -285,8 +285,8 @@ final class ChatViewModel: ObservableObject {
         readers = ChatReadersModel(owner: owner, chatJID: chatJID)
         marks = ChatRowMarks()
         schedule = ChatSchedule(owner: owner, chat: chatJID, api: { try? appEnv.api() })
-        disappearing = ChatDisappearing(owner: owner, chat: chatJID, api: { try? appEnv.api() })
         search = ChatSearchModel(owner: owner, chat: chatJID, api: { try? appEnv.api() })
+        disappearing = ChatDisappearing(owner: owner, chat: chatJID, api: { try? appEnv.api() })
         tray = appEnv.composerTrays.tray(account: owner, chat: chatJID)
         peerPresence = ChatPeerPresence(acc: owner.rawValue, jid: peer.rawValue, isSelf: !isGroupChat && (peer == owner || entry?.selfChat == true), entry: entry)
         self.entry = entry
@@ -322,9 +322,13 @@ final class ChatViewModel: ObservableObject {
         marksChange = [pins.objectWillChange, selection.objectWillChange, search.objectWillChange].map {
             $0.sink { [weak self] _ in self?.objectWillChange.send() }
         } + [
-            pins.$pins.sink { [weak self] list in self?.marks.set(pinned: Set(list.compactMap(TackyMessageKey.init))) },
+            pins.$pins.combineLatest(pins.$shared).sink { [weak self] own, shared in
+                self?.marks.set(pinned: Set((own + shared).compactMap(TackyMessageKey.init)))
+            },
             selection.$picked.sink { [weak self] picked in self?.marks.set(picked: picked.isEmpty ? nil : Set(picked.keys)) },
-            search.$marked.sink { [weak self] marked in self?.marks.set(searchMark: marked) }
+            search.$marked.sink { [weak self] marked in self?.marks.set(searchMark: marked) },
+            // a pin for both or for everyone is a line among the rows: set or taken away, they are laid out again
+            pins.$shared.removeDuplicates().dropFirst().receive(on: RunLoop.main).sink { [weak self] _ in self?.rebuildItems() }
         ]
         search.show = { [weak self] stamp in self?.goto(timestamp: stamp) }
         if let room {
@@ -509,6 +513,7 @@ final class ChatViewModel: ObservableObject {
             observeLifecycle()
             await observeUploads()
             pins.isSecret = { [weak self] in self?.isSecretChat ?? false }
+            pins.canShare = { [weak self] in self?.canPinShared ?? false }
             await pins.start(api: runtime.api, sync: appEnv.sync, runtime: runtime)
             observeDraft()
             await readers.start(api: runtime.api, runtime: runtime)
@@ -1460,8 +1465,11 @@ final class ChatViewModel: ObservableObject {
     }
 
     private func rebuildItems() {
+        // the pins for both or for everyone are lines among the rows, where they were set (ChatPins.swift)
+        let lines = pins.lines(among: messages)
         let rows = ChatScreenLayout.buildItems(
-            messages, isGroupChat: isGroupChat, highlightedTimestamp: highlightedTimestamp, firstUnread: firstUnread
+            lines.isEmpty ? messages : (messages + lines).sorted { $0.timestamp < $1.timestamp },
+            isGroupChat: isGroupChat, highlightedTimestamp: highlightedTimestamp, firstUnread: firstUnread
         )
         if rows != items { items = rows }
     }
@@ -2489,6 +2497,17 @@ final class ChatViewModel: ObservableObject {
         } catch {
             setError(error, operation: "message.clearHistory")
         }
+    }
+
+    /// A pin for both (a 1:1 chat with a mutual subscription) or for everyone (a room's moderator, admin or
+    /// owner), offered only where libtacky would send it: never in a room's private chat, a secret chat, a chat
+    /// through a gateway, whose network gets no pin, or the self chat (anotherim-js state/shared-pins.ts `canPin`)
+    var canPinShared: Bool {
+        if let room { return room.abilities.canPinForEveryone }
+        guard !isSelfChat, !isSecretChat, !chatJID.contains("/"),
+              GatewayDomains.shared.knownNetwork(of: peer.rawValue, acc: owner.rawValue) == nil
+        else { return false }
+        return subscriptionStanding?.subscription == "both"
     }
 
     func block() async {

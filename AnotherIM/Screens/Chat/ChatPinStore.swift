@@ -13,6 +13,9 @@ struct ChatPin: Equatable, Sendable {
     var timestamp: Int64
     /// the other ids the message goes by, tried after `id`
     var also: [String] = []
+    /// a shared pin's: who pinned it (a bare JID in a 1:1 chat, a nick in a room), and whether we did
+    var by = ""
+    var own = false
 }
 
 /// How a chat's own pins are kept (anotherim-js state/pins.ts): the account's sync store, the key

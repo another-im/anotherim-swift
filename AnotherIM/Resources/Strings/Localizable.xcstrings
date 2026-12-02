@@ -12,6 +12,193 @@
         }
       }
     },
+    "Chat.pins.all" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All pinned messages"
+          }
+        }
+      }
+    },
+    "Chat.pins.list" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pinned messages"
+          }
+        }
+      }
+    },
+    "Chat.pins.none" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No pinned messages"
+          }
+        }
+      }
+    },
+    "Chat.pins.number" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pinned message #%lld"
+          }
+        }
+      }
+    },
+    "Chat.pins.pinForBoth" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pin for both"
+          }
+        }
+      }
+    },
+    "Chat.pins.pinForEveryone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pin for everyone"
+          }
+        }
+      }
+    },
+    "Chat.pins.pinForMe" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pin for me"
+          }
+        }
+      }
+    },
+    "Chat.pins.pinnedForBoth" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pinned for both"
+          }
+        }
+      }
+    },
+    "Chat.pins.pinnedForEveryone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pinned for everyone"
+          }
+        }
+      }
+    },
+    "Chat.pins.pinnedForMe" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pinned for me"
+          }
+        }
+      }
+    },
+    "Chat.pins.previous" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Previous pinned message"
+          }
+        }
+      }
+    },
+    "Chat.pins.unpinForBoth" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unpin for both"
+          }
+        }
+      }
+    },
+    "Chat.pins.unpinForBothQuestion" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unpin for both?"
+          }
+        }
+      }
+    },
+    "Chat.pins.unpinForEveryone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unpin for everyone"
+          }
+        }
+      }
+    },
+    "Chat.pins.unpinForEveryoneQuestion" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unpin for everyone?"
+          }
+        }
+      }
+    },
+    "Chat.pins.unpinForMe" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unpin for me"
+          }
+        }
+      }
+    },
+    "Chat.pins.unpinQuestion" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unpin this message?"
+          }
+        }
+      }
+    },
     "Chat.xml.empty" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -41,6 +228,61 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Message XML"
+          }
+        }
+      }
+    },
+    "ClearHistory.confirm" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear"
+          }
+        }
+      }
+    },
+    "ClearHistory.deleted" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The messages and their files are deleted from this device only."
+          }
+        }
+      }
+    },
+    "ClearHistory.kept" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The messages leave this chat but stay in this device’s archive. Nothing is deleted elsewhere."
+          }
+        }
+      }
+    },
+    "ClearHistory.menu" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear history…"
+          }
+        }
+      }
+    },
+    "ClearHistory.question" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear the history?"
           }
         }
       }
@@ -7012,17 +7254,6 @@
         }
       }
     },
-    "Chat.pins.titleOf" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pinned message %lld of %lld"
-          }
-        }
-      }
-    },
     "Chat.pins.unpinFailed" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8297,61 +8528,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chats"
-          }
-        }
-      }
-    },
-    "ClearHistory.confirm" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Clear"
-          }
-        }
-      }
-    },
-    "ClearHistory.deleted" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The messages and their files are deleted from this device only."
-          }
-        }
-      }
-    },
-    "ClearHistory.kept" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The messages leave this chat but stay in this device’s archive. Nothing is deleted elsewhere."
-          }
-        }
-      }
-    },
-    "ClearHistory.menu" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Clear history…"
-          }
-        }
-      }
-    },
-    "ClearHistory.question" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Clear the history?"
           }
         }
       }
@@ -20196,6 +20372,50 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@ is now %2$@"
+          }
+        }
+      }
+    },
+    "Chat.notice.pin" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ pinned a message"
+          }
+        }
+      }
+    },
+    "Chat.notice.pin.own" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You pinned a message"
+          }
+        }
+      }
+    },
+    "Chat.notice.pin.ownWhat" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You pinned “%@”"
+          }
+        }
+      }
+    },
+    "Chat.notice.pin.what" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ pinned “%2$@”"
           }
         }
       }

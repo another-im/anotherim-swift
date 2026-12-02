@@ -72,9 +72,10 @@ struct ChatScreenViewMessage: View {
     var onShowHistory: () -> Void = {}
     /// "View XML": the stanza libtacky stored (MessageXMLSheet.swift).
     var onViewXML: () -> Void = {}
-    /// Pin / Unpin for this account (ChatPins.swift); the row's config says which.
-    var canPin = false
-    var onTogglePin: () -> Void = {}
+    /// Pin / Unpin, for this account and for both or everyone (ChatPins.swift).
+    var pins = ChatPinMenu()
+    var onPin: (Bool) -> Void = { _ in }
+    var onUnpin: (Bool) -> Void = { _ in }
     /// The menu's Select, and a tap on the row in selection mode: picks or unpicks it.
     var onToggleSelection: () -> Void = {}
     /// Report… its author (ReportSheet.swift): someone else's message only.
@@ -547,7 +548,7 @@ private extension ChatScreenViewMessage {
             )
         }
 
-        ChatMarkMenuItems(message: message, canPin: canPin, isPinned: container.config.isPinned, onSelect: onToggleSelection, onTogglePin: onTogglePin)
+        ChatMarkMenuItems(message: message, pins: pins, onSelect: onToggleSelection, onPin: onPin, onUnpin: onUnpin)
 
         Button(String(localized: "Chat.message.actions.viewXML", defaultValue: "View XML"), systemImage: "chevron.left.forwardslash.chevron.right", action: onViewXML)
 

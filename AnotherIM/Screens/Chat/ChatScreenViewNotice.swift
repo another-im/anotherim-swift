@@ -11,6 +11,8 @@ struct ChatScreenRowViewNotice: View {
     let notice: ChatNoticeItem
     /// Who a notice names when it names the other side: the contact, or the room.
     var peerName = ""
+    /// A pin's line goes to the pinned message.
+    var onTap: (() -> Void)?
 
     var body: some View {
         HStack {
@@ -29,5 +31,8 @@ struct ChatScreenRowViewNotice: View {
             Spacer()
         }
         .padding(.vertical, SharedStyle.Space.x6)
+        .contentShape(Rectangle())
+        .onTapGesture { onTap?() }
+        .accessibilityAddTraits(onTap == nil ? [] : .isButton)
     }
 }

@@ -72,4 +72,18 @@ extension TackyAPI {
     func messageStoredRow(_ acc: String, chat: String, timestamp: Int64) async throws -> [TackyMessage] {
         try await messageGoto(acc, chat: chat, date: timestamp, limit: 1, tag: "\(chat)/pin", source: "local").messages
     }
+
+    /// The chat's messages pinned for both or for everyone (https://ns.another.im/pin/0), oldest pin first.
+    func chatsSharedPins(_ acc: String, chat: String) async throws -> [TackyTypes.SharedPin] {
+        try await backend.call(TackyWire.Chats.sharedPins(acc: acc, jid: chat))
+    }
+
+    /// Pin for both or for everyone; the shared pins after it. Refused where we may not.
+    func chatsPinShared(_ acc: String, chat: String, id: String) async throws -> [TackyTypes.SharedPin] {
+        try await backend.call(TackyWire.Chats.pinShared(acc: acc, id: id, jid: chat))
+    }
+
+    func chatsUnpinShared(_ acc: String, chat: String, id: String) async throws -> [TackyTypes.SharedPin] {
+        try await backend.call(TackyWire.Chats.unpinShared(acc: acc, id: id, jid: chat))
+    }
 }

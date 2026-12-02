@@ -42,13 +42,18 @@ enum ChatMessagePreview {
     }
 
     static func text(for message: TackyMessage, groupchat: Bool = false, limit: Int = 60) -> String {
+        let text = words(for: message, limit: limit)
+        let who = author(of: message, groupchat: groupchat)
+        return !who.isEmpty && !text.isEmpty ? "\(who): \(text)" : text
+    }
+
+    /// The preview without its author: what a pin is shown by (anotherim-js pin-entries.ts `pinLine`).
+    static func words(for message: TackyMessage, limit: Int = 60) -> String {
         var text = collapsed(line(of: message))
-        if !text.isEmpty, message.call == nil, !message.retracted, message.isForward {
+        if !text.isEmpty, message.isLiveWords, message.isForward {
             text = String(localized: "ChatsList.preview.forwarded", defaultValue: "Forwarded: \(text)")
         }
-        let who = author(of: message, groupchat: groupchat)
-        text = cut(text, limit)
-        return !who.isEmpty && !text.isEmpty ? "\(who): \(text)" : text
+        return cut(text, limit)
     }
 
     static func parts(for entry: ChatEntry, limit: Int = 60) -> Parts {
@@ -77,6 +82,11 @@ enum ChatMessagePreview {
         guard !message.retracted, !message.isSticker, message.content?.type == .media,
               message.attachments.count == 1, let file = message.attachments.first
         else { return nil }
+        return kind(of: file)
+    }
+
+    /// One file's glyph kind.
+    static func kind(of file: TackyAttachment) -> Kind {
         if file.kind == "voice" { return .voice }
         if file.isVideoNote || file.type == "video" || file.mime.lowercased().hasPrefix("video/") { return .video }
         if file.type == "image" { return .image }

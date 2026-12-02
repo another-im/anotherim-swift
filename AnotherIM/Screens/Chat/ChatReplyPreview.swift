@@ -147,11 +147,9 @@ private extension ChatReplyPreview {
                 return trimmedBody
             }
         }
-        if let attachment = previewAttachment {
-            if attachments.count > 1 {
-                return ChatMessagePreview.attachmentPreview(attachments)
-            }
-            return ChatMessagePreview.mediaWord(attachment, kind: Self.mediaKind(attachment))
+        // a file's words as anotherim-js `quoteParts` gives them: "Photo", a note's kind, its name, a count
+        if previewAttachment != nil {
+            return ChatMessagePreview.attachmentPreview(attachments)
         }
         if let kindPreview {
             return kindPreview.label
@@ -181,7 +179,7 @@ private extension ChatReplyPreview {
                     .scaledToFill()
                     .frame(width: Self.tileSide, height: Self.tileSide)
             } else {
-                Image(systemName: Self.mediaKind(attachment).symbol)
+                Image(systemName: ChatMessagePreview.kind(of: attachment).symbol)
                     .font(SharedStyle.Fonts.subheadline)
                     .foregroundStyle(accentColor)
             }
@@ -190,19 +188,11 @@ private extension ChatReplyPreview {
 }
 
 extension ChatReplyPreview {
-    /// A file's kind as the chat list's glyph says it (`ChatMessagePreview.kind`).
-    static func mediaKind(_ file: TackyAttachment) -> ChatMessagePreview.Kind {
-        if file.kind == "voice" { return .voice }
-        if file.isVideoNote || file.type == "video" || file.mime.lowercased().hasPrefix("video/") { return .video }
-        if file.type == "image" { return .image }
-        return .file
-    }
-
     /// A quoted sticker: "Sticker", after its emoji when that is its name
     /// (`name`: the sticker row's body, or libtacky's `reply_body` for one).
     static func stickerQuote(_ name: String) -> String {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        let word = String(localized: "Chat.message.reply.sticker", defaultValue: "Sticker")
+        let word = String(localized: "Stickers.sticker", defaultValue: "Sticker")
         return ChatMessagePreview.isOneEmoji(trimmed) ? "\(trimmed) \(word)" : word
     }
 
@@ -212,14 +202,13 @@ extension ChatReplyPreview {
         let image = ChatMessagePreview.Kind.image.symbol
         let video = ChatMessagePreview.Kind.video.symbol
         switch kind {
-        case "image": return (image, String(localized: "ChatsList.preview.picture", defaultValue: "Picture"))
+        case "image": return (image, String(localized: "ChatsList.preview.photo", defaultValue: "Photo"))
         case "album": return (image, String(localized: "Chat.message.reply.album", defaultValue: "Album"))
         case "video": return (video, String(localized: "Chat.message.reply.video", defaultValue: "Video"))
         case "video_note": return (video, String(localized: "ChatsList.preview.videoNote", defaultValue: "Video message"))
         case "voice": return (ChatMessagePreview.Kind.voice.symbol, String(localized: "ChatsList.preview.voice", defaultValue: "Voice message"))
-        case "audio": return (ChatMessagePreview.Kind.file.symbol, String(localized: "Chat.message.reply.audio", defaultValue: "Audio"))
-        case "sticker": return ("face.smiling", String(localized: "Chat.message.reply.sticker", defaultValue: "Sticker"))
-        case "file": return (ChatMessagePreview.Kind.file.symbol, String(localized: .chatAttachmentsFile))
+        case "sticker": return ("face.smiling", String(localized: "Stickers.sticker", defaultValue: "Sticker"))
+        case "file", "audio": return (ChatMessagePreview.Kind.file.symbol, String(localized: .chatAttachmentsFile))
         default: return nil
         }
     }

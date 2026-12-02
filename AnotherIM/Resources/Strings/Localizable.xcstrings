@@ -20680,40 +20680,6 @@
         }
       }
     },
-    "Muc2.list.channels" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld channel"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld channels"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "Muc2.list.fold" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hide the channels of %@"
-          }
-        }
-      }
-    },
     "Muc2.list.openRoom" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -20721,17 +20687,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Room page"
-          }
-        }
-      }
-    },
-    "Muc2.list.unfold" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show the channels of %@"
           }
         }
       }

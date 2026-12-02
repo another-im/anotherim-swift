@@ -44,16 +44,13 @@ final class Muc2Store: ObservableObject {
     private let runtime: XMPPRuntime?
     private var accounts: [BareJID: Account] = [:]
     private var eventsTask: Task<Void, Never>?
-    private var collapsedRooms: Set<String>
     /// The chat rows of the rooms' channels, by account (the chat list hands them over).
     private var rows: [BareJID: [ChatEntry]] = [:]
 
-    private static let collapsedKey = "aim.muc2.collapsed"
     private static let permsRetry: TimeInterval = 30
 
     init(runtime: XMPPRuntime?) {
         self.runtime = runtime
-        collapsedRooms = Set(UserDefaults.standard.stringArray(forKey: Self.collapsedKey) ?? [])
     }
 
     deinit {
@@ -414,30 +411,12 @@ extension Muc2Store {
         return head.isEmpty ? String(key.split(separator: "@").first ?? Substring(key)) : head
     }
 
-    func isCollapsed(_ owner: BareJID, _ room: String) -> Bool {
-        collapsedRooms.contains("\(owner.rawValue) \(RoomAddress.room(room))")
-    }
-
-    func setCollapsed(_ owner: BareJID, _ room: String, _ collapsed: Bool) {
-        let key = "\(owner.rawValue) \(RoomAddress.room(room))"
-        if collapsed { collapsedRooms.insert(key) } else { collapsedRooms.remove(key) }
-        UserDefaults.standard.set(Array(collapsedRooms).sorted(), forKey: Self.collapsedKey)
-        changed()
-    }
-
     /// What the list's grouping asks (`Muc2Rules.group`), for one account.
     func groupingSource(_ owner: BareJID) -> Muc2Rules.GroupingSource {
         Muc2Rules.GroupingSource(
-            collapsed: { [weak self] room in self?.isCollapsed(owner, room) ?? false },
             name: { [weak self] room, members in self?.roomName(owner, room, rows: members.map(\.entry)) ?? room },
-            order: { [weak self] room in self?.accounts[owner]?.channels[room].map { Muc2Rules.channelOrder($0).map { RoomAddress.room($0.jid) } } },
             muted: { $0.entry.isMuted() },
-            total: { [weak self] room in self?.accounts[owner]?.channels[room]?.count },
-            // The channels not in the list, of a room whose list was read (never asked here).
-            channels: { [weak self] room in
-                guard let self, self.isMember(owner, room) else { return nil }
-                return self.accounts[owner]?.channels[room]
-            }
+            channels: { [weak self] room in self?.accounts[owner]?.channels[room] }
         )
     }
 }

@@ -311,10 +311,13 @@ test: $(PACKAGE) project
 ##   another.im run only with ANOTHERIM_LIVE_REGISTRATION=1 in the
 ##   environment (the server lets one IP register once per 600 s); xcodebuild
 ##   hands the runner a TEST_RUNNER_-prefixed variable without the prefix.
+##   The app is taken off SIM first: the tests start from a new install, and
+##   the unit tests' host leaves a store behind whose key may be gone.
 UI_RESULTS ?= build/AnotherIMUI.xcresult
 ANOTHERIM_LIVE_REGISTRATION ?=
 ui-test: $(PACKAGE) project
 	rm -rf $(UI_RESULTS)
+	-xcrun simctl uninstall '$(SIM)' $(BUNDLE_ID)
 	TEST_RUNNER_ANOTHERIM_LIVE_REGISTRATION='$(ANOTHERIM_LIVE_REGISTRATION)' \
 	$(XCB) -configuration Debug -destination '$(SIM_DESTINATION)' \
 	    -resultBundlePath $(UI_RESULTS) -only-testing:AnotherIMUITests $(SIM_SIGNING) test

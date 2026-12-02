@@ -2207,10 +2207,6 @@ final class ChatViewModel: ObservableObject {
 
     // MARK: - Permissions
 
-    func canRetry(_ message: TackyMessage) -> Bool {
-        message.isOutgoing && message.isFailed && !message.retracted && !isBlocked
-    }
-
     /// Whether anything we write goes out here; when not, the screen is told why. Read from what
     /// `canSend` is made of, so a send before the chat opened (a forward handed in) is judged too.
     private func mayWrite() -> Bool {
@@ -2225,49 +2221,23 @@ final class ChatViewModel: ObservableObject {
         return true
     }
 
-    func canReply(_ message: TackyMessage) -> Bool {
-        canSend && message.isLiveWords
+    /// What may be done with a message here.
+    var capabilities: MessageCapabilities {
+        MessageCapabilities(
+            canSend: canSend, isBlocked: isBlocked, isGroupChat: isGroupChat,
+            isEncryptionFixed: isEncryptionFixed, canModerateRoom: room?.abilities.canModerateMessages
+        )
     }
 
-    func canReact(_ message: TackyMessage) -> Bool {
-        canSend && message.isLiveWords
-    }
-
-    /// Our own words, or the caption under our own file. A kind this app
-    /// does not draw (a place, a poll) is no words to correct.
-    func canEdit(_ message: TackyMessage) -> Bool {
-        guard canSend, message.isOutgoing, message.isLiveWords else { return false }
-        if message.isCaptioned { return true }
-        guard message.content?.type == .text, message.attachments.isEmpty else { return false }
-        return !message.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
-
-    /// In a room a retraction names the room's stanza-id, which our own row
-    /// has only once the room's echo came back; before that libtacky refuses it.
-    func canRetract(_ message: TackyMessage) -> Bool {
-        !isBlocked && message.isOutgoing && message.isLiveWords
-            && (!isGroupChat || !message.serverID.isEmpty)
-    }
-
-    /// Any row the backend gave an id, a call's and a tombstone's too.
-    func canDeleteForMe(_ message: TackyMessage) -> Bool {
-        !message.rowID.isEmpty
-    }
-
-    func canForward(_ message: TackyMessage) -> Bool {
-        message.isLiveWords && (!message.body.isEmpty || !message.attachments.isEmpty)
-    }
-
-    func allowsPlaintextFallback(_ message: TackyMessage) -> Bool {
-        message.isOutgoing && message.isFailed && message.encryption == "omemo" && message.failReason == "encrypt" && !isBlocked
-            && !isEncryptionFixed
-    }
-
-    /// A room moderator may retract someone else's message (XEP-0425).
-    func canModerate(_ message: TackyMessage) -> Bool {
-        guard let room, !message.isOutgoing, message.isLiveWords else { return false }
-        return room.abilities.canModerateMessages
-    }
+    func canRetry(_ message: TackyMessage) -> Bool { capabilities.canRetry(message) }
+    func canReply(_ message: TackyMessage) -> Bool { capabilities.canReply(message) }
+    func canReact(_ message: TackyMessage) -> Bool { capabilities.canReact(message) }
+    func canEdit(_ message: TackyMessage) -> Bool { capabilities.canEdit(message) }
+    func canRetract(_ message: TackyMessage) -> Bool { capabilities.canRetract(message) }
+    func canDeleteForMe(_ message: TackyMessage) -> Bool { capabilities.canDeleteForMe(message) }
+    func canForward(_ message: TackyMessage) -> Bool { capabilities.canForward(message) }
+    func allowsPlaintextFallback(_ message: TackyMessage) -> Bool { capabilities.allowsPlaintextFallback(message) }
+    func canModerate(_ message: TackyMessage) -> Bool { capabilities.canModerate(message) }
 
     /// The row a reply quotes when the window holds it, for the quote's
     /// thumbnail; a lookup by stamp, nil for a row that is no reply.
@@ -2286,72 +2256,17 @@ final class ChatViewModel: ObservableObject {
         authorNames.merge(names) { _, fresh in fresh }
     }
 
-    /// A message or reaction of ours: our account, or our nick in the room.
-    private func isOwn(_ from: String) -> Bool {
-        if let room, let nick = RoomAddress.nick(ofOccupant: from) { return nick == room.state.me.nick }
-        return JIDText.bare(from).lowercased() == owner.rawValue
+    /// The names this chat gives the people in it.
+    var names: ChatAuthorNames {
+        ChatAuthorNames(owner: owner, peer: peer, title: title, isGroupChat: isGroupChat, authors: authors, room: room)
     }
 
-    /// One sender's name (`MessageAuthors.authorOf`): the 1:1 peer as the header names them, a room's
-    /// real JID as the member it is when libtacky's map has no name for it.
-    func authorName(_ from: String, nick: String = "") -> String {
-        if !isGroupChat, JIDText.bare(from).lowercased() == peer.rawValue { return title }
-        if let named = MessageAuthors.knownName(authors, from: from) { return named }
-        if nick.isEmpty, let room, RoomAddress.nick(ofOccupant: from) == nil {
-            let member = room.displayName(ofJID: from)
-            if member != from, member.lowercased() != JIDText.bare(from).lowercased() { return member }
-        }
-        return MessageAuthors.authorOf(authors, from: from, nick: nick)
-    }
-
-    /// The name the reply quote gives the quoted author (anotherim-js message-feed.ts `replyAuthor`).
-    func replyAuthorName(for message: TackyMessage) -> String {
-        let you = String(localized: .chatMessageYou)
-        let author = message.replyAuthorJID
-        if author.isEmpty {
-            return isGroupChat || message.replyTo.lowercased() == owner.rawValue ? you : title
-        }
-        return isOwn(author) ? you : authorName(author)
-    }
-
-    /// The bar over the composer naming whom we reply to (anotherim-js chat-view.ts).
-    func replyBarName(for message: TackyMessage) -> String {
-        if message.isOutgoing { return String(localized: .chatMessageYou) }
-        guard isGroupChat else { return title }
-        return authorName(message.fromJID.isEmpty ? message.jid : message.fromJID, nick: message.nick)
-    }
-
-    /// Who gave a reaction: "You", a room's nick or member, the 1:1 peer as the header names them,
-    /// else the name libtacky knows or the address (anotherim-js room-views.ts `reactorPeople`).
-    /// libtacky lists reactors as it stored them: bare JIDs in a 1:1, `room/nick` or real JIDs in a room.
-    func reactorName(_ reactor: String) -> String {
-        if isOwn(reactor) { return String(localized: .chatMessageYou) }
-        if room != nil, let nick = RoomAddress.nick(ofOccupant: reactor) { return nick }
-        if isGroupChat { return authorName(reactor) }
-        if JIDText.bare(reactor).lowercased() == peer.rawValue { return title }
-        return MessageAuthors.knownName(authors, from: reactor) ?? reactor
-    }
-
-    /// Whom a forward in a bubble is from when the message carries no name: "You", the name libtacky
-    /// knows, else the address, which a stranger to the chat keeps (anotherim-js chat-view.ts `#forwardAuthor`).
-    func forwardedFromName(_ message: TackyMessage) -> String {
-        guard message.forwardAuthor.isEmpty, !message.forwardFrom.isEmpty else { return "" }
-        let from = message.forwardFrom
-        if JIDText.bare(from).lowercased() == owner.rawValue { return String(localized: .chatMessageYou) }
-        return MessageAuthors.knownName(authors, from: from) ?? from
-    }
-
-    /// The author a message we forward on is credited to (anotherim-js state/forward.ts `forwardAuthor`).
-    func forwardAuthor(_ message: TackyMessage) -> String {
-        if !message.forwardAuthor.isEmpty { return message.forwardAuthor }
-        if !message.forwardFrom.isEmpty {
-            return JIDText.bare(message.forwardFrom).lowercased() == owner.rawValue
-                ? String(localized: .chatMessageYou)
-                : authorName(message.forwardFrom)
-        }
-        if message.isOutgoing { return String(localized: .chatMessageYou) }
-        return authorName(message.fromJID.isEmpty ? message.jid : message.fromJID, nick: message.nick)
-    }
+    func authorName(_ from: String, nick: String = "") -> String { names.author(from, nick: nick) }
+    func replyAuthorName(for message: TackyMessage) -> String { names.replyAuthor(for: message) }
+    func replyBarName(for message: TackyMessage) -> String { names.replyBar(for: message) }
+    func reactorName(_ reactor: String) -> String { names.reactor(reactor) }
+    func forwardedFromName(_ message: TackyMessage) -> String { names.forwardedFrom(message) }
+    func forwardAuthor(_ message: TackyMessage) -> String { names.forwardAuthor(message) }
 
     // MARK: - Group chats (GROUPCHATS-SPEC.md §3)
 

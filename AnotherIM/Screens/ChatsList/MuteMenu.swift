@@ -102,11 +102,14 @@ enum ChatNotifyLevel: Equatable, Sendable {
     case quiet
     case off
 
+    /// anotherim-js state/mute.ts `chatLevel`.
     init(entry: ChatEntry, now: Date = Date()) {
-        if entry.isMuted(at: now) {
-            self = entry.letsMentionsThrough ? .mentions : .off
+        if entry.isMutedByUser(at: now) {
+            self = .off
         } else if entry.isQuiet(at: now) {
             self = .quiet
+        } else if [.mentions, .mentionsUntil].contains(entry.roomNotifyMode(at: now)) {
+            self = .mentions
         } else {
             self = .all
         }

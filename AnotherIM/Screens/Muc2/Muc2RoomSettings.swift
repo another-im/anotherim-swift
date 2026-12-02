@@ -4,16 +4,7 @@ import SwiftUI
 enum Muc2DefaultRules {
     /// The built-in hats a rule may name, in the order offered; the room's own follow.
     static let builtIn = [Muc2Hat.everyone, Muc2Hat.member, Muc2Hat.moderator, Muc2Hat.admin]
-    static let levels = ["all", "mentions", "none"]
     static let joinModels = ["open", "knock", "invite", "closed"]
-
-    static func level(_ level: String) -> String {
-        switch level {
-        case "all": String(localized: "Muc2.defaults.all", defaultValue: "All messages")
-        case "mentions": String(localized: "Muc2.defaults.mentions", defaultValue: "Mentions")
-        default: String(localized: "Muc2.defaults.none", defaultValue: "Nothing")
-        }
-    }
 
     static func joinModel(_ model: String) -> String {
         switch model {
@@ -138,7 +129,7 @@ struct Muc2RoomSettingsSheet: View {
                         saveRules(Muc2DefaultRules.with(list, TackyTypes.MuxDefaultRule(category: rule.category, hat: rule.hat, level: level)))
                     }
                 )) {
-                    ForEach(Muc2DefaultRules.levels, id: \.self) { Text(Muc2DefaultRules.level($0)).tag($0) }
+                    ForEach(Muc2Level.all, id: \.self) { Text(Muc2Level.title($0)).tag($0) }
                 } label: {
                     Text(ruleLabel(rule))
                         .lineLimit(1)
@@ -162,7 +153,7 @@ struct Muc2RoomSettingsSheet: View {
                 ForEach(categories, id: \.self) { Text($0).tag($0) }
             }
             Picker(String(localized: "Muc2.defaults.level", defaultValue: "Level"), selection: $newLevel) {
-                ForEach(Muc2DefaultRules.levels, id: \.self) { Text(Muc2DefaultRules.level($0)).tag($0) }
+                ForEach(Muc2Level.all, id: \.self) { Text(Muc2Level.title($0)).tag($0) }
             }
             Button(String(localized: "Muc2.defaults.add", defaultValue: "Add"), systemImage: "plus") {
                 saveRules(Muc2DefaultRules.with(list, TackyTypes.MuxDefaultRule(

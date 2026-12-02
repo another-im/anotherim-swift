@@ -46,14 +46,13 @@ struct ChatListRow: View {
     @ScaledMetric(relativeTo: .caption) private var markSlot: CGFloat = 18
 
     private var entry: ChatEntry { item.entry }
-    /// A room's level; nil for a 1:1 chat.
-    private var roomLevel: RoomPresentation.NotificationMode? {
-        entry.isRoom ? RoomPresentation.NotificationMode(entry: entry) : nil
-    }
-    /// The crossed bell: a muted chat, a room only when silenced outright
-    /// (mentions only, a room's default, is not muted).
+    /// The dimmed count and time: any mute, a room's mentions only too (anotherim-js `isMuted`).
     private var isMuted: Bool {
-        roomLevel.map { $0 == .none } ?? entry.isMuted()
+        entry.isMuted()
+    }
+    /// The crossed bell and Unmute: muted beyond what the chat starts with (`isMutedByUser`).
+    private var isMutedByUser: Bool {
+        entry.isMutedByUser()
     }
 
     var body: some View {
@@ -177,7 +176,7 @@ struct ChatListRow: View {
                     .accessibilityLabel(String(localized: "Chat.status.blocked"))
             }
 
-            if isMuted {
+            if isMutedByUser {
                 Image(systemName: "bell.slash.fill")
                     .font(SharedStyle.Fonts.rowDate)
                     .foregroundStyle(subColor)
@@ -512,7 +511,7 @@ extension ChatListRow {
             ))
         }
         if !item.isSelfChat {
-            if isMuted {
+            if isMutedByUser {
                 actions.append(ChatListSwipeAction(
                     id: "mute",
                     title: String(localized: "Chat.mute.unmute", defaultValue: "Unmute"),

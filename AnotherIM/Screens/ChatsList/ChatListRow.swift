@@ -212,7 +212,7 @@ struct ChatListRow: View {
         }
     }
 
-    /// The last message, up to two lines (one on the Mac); only a message
+    /// The last message, up to two lines; only a message
     /// that went unencrypted says so (an open lock), as everything else is
     /// sealed. A file is its kind's glyph and its word or caption, as
     /// anotherim-js draws it, never its picture.

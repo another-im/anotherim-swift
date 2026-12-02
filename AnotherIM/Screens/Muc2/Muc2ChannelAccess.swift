@@ -92,54 +92,40 @@ struct Muc2ChannelAccessSheet: View {
     @State private var error: String?
 
     var body: some View {
-        NavigationStack {
-            Form {
-                if have == nil, error == nil {
-                    SharedSection { ProgressView() }
-                } else {
-                    SharedSection(String(localized: "Muc2.access.who", defaultValue: "Who can see and write")) {
-                        Picker(String(localized: "Muc2.access.who", defaultValue: "Who can see and write"), selection: Binding(
-                            get: { picked?.rawValue ?? "custom" },
-                            set: { value in
-                                picked = Muc2AccessPreset(rawValue: value)
-                                if picked == .hats, hat.isEmpty { hat = hats.first?.uri ?? "" }
-                            }
-                        )) {
-                            ForEach(Muc2AccessPreset.allCases) { preset in
-                                Text(preset.title).tag(preset.rawValue)
-                                    .selectionDisabled(preset == .hats && hats.isEmpty)
-                            }
-                            if was.preset == nil {
-                                Text(String(localized: "Muc2.access.custom", defaultValue: "Custom")).tag("custom")
-                                    .selectionDisabled()
-                            }
+        SharedFormSheet(
+            title: channelName,
+            confirm: SharedFormConfirm(title: String(localized: "Muc2.access.save", defaultValue: "Save"), isEnabled: !(!canSave), action: save),
+            error: error
+        ) {
+            if have == nil, error == nil {
+                SharedSection { ProgressView() }
+            } else {
+                SharedSection(String(localized: "Muc2.access.who", defaultValue: "Who can see and write")) {
+                    Picker(String(localized: "Muc2.access.who", defaultValue: "Who can see and write"), selection: Binding(
+                        get: { picked?.rawValue ?? "custom" },
+                        set: { value in
+                            picked = Muc2AccessPreset(rawValue: value)
+                            if picked == .hats, hat.isEmpty { hat = hats.first?.uri ?? "" }
                         }
-                        .pickerStyle(.inline)
-                        .labelsHidden()
-                        if picked == .hats {
-                            Picker(String(localized: "Muc2.access.hat", defaultValue: "Hat"), selection: $hat) {
-                                ForEach(hats, id: \.uri) { hat in
-                                    Text(hat.title).tag(hat.uri)
-                                }
+                    )) {
+                        ForEach(Muc2AccessPreset.allCases) { preset in
+                            Text(preset.title).tag(preset.rawValue)
+                                .selectionDisabled(preset == .hats && hats.isEmpty)
+                        }
+                        if was.preset == nil {
+                            Text(String(localized: "Muc2.access.custom", defaultValue: "Custom")).tag("custom")
+                                .selectionDisabled()
+                        }
+                    }
+                    .pickerStyle(.inline)
+                    .labelsHidden()
+                    if picked == .hats {
+                        Picker(String(localized: "Muc2.access.hat", defaultValue: "Hat"), selection: $hat) {
+                            ForEach(hats, id: \.uri) { hat in
+                                Text(hat.title).tag(hat.uri)
                             }
                         }
                     }
-                }
-                if let error {
-                    Text(error)
-                        .font(SharedStyle.Fonts.caption)
-                        .foregroundStyle(SharedStyle.Colors.Status.red)
-                }
-            }
-            .navigationTitle(channelName)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(String(localized: .globalCancel)) { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(String(localized: "Muc2.access.save", defaultValue: "Save"), action: save)
-                        .disabled(!canSave)
                 }
             }
         }

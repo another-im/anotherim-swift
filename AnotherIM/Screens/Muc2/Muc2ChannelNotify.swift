@@ -19,40 +19,30 @@ struct Muc2ChannelNotifySheet: View {
     @State private var error: String?
 
     var body: some View {
-        NavigationStack {
-            Form {
-                SharedSection {
-                    Picker(String(localized: "Muc2.notify.about", defaultValue: "Notify me about"), selection: Binding(
-                        get: { Muc2Level.shown(row?.level) },
-                        set: { level in set(level) }
-                    )) {
-                        ForEach(Muc2Level.all, id: \.self) { level in
-                            Text(Muc2Level.title(level)).tag(level)
-                        }
-                    }
-                    .pickerStyle(.inline)
-                    .labelsHidden()
-                    .disabled(busy || !loaded)
-                } header: {
-                    Text(source)
-                }
-                if loaded, row?.origin == "explicit", roomHasDefaults {
-                    SharedSection {
-                        Button(String(localized: "Muc2.notify.reset", defaultValue: "Reset to default")) { set("default") }
-                            .disabled(busy)
+        SharedFormSheet(
+            title: String(localized: "Muc2.notify.title", defaultValue: "Channel notifications"), cancels: false,
+            confirm: SharedFormConfirm(title: String(localized: .globalOk), action: { dismiss() }),
+            error: error
+        ) {
+            SharedSection {
+                Picker(String(localized: "Muc2.notify.about", defaultValue: "Notify me about"), selection: Binding(
+                    get: { Muc2Level.shown(row?.level) },
+                    set: { level in set(level) }
+                )) {
+                    ForEach(Muc2Level.all, id: \.self) { level in
+                        Text(Muc2Level.title(level)).tag(level)
                     }
                 }
-                if let error {
-                    Text(error)
-                        .font(SharedStyle.Fonts.caption)
-                        .foregroundStyle(SharedStyle.Colors.Status.red)
-                }
+                .pickerStyle(.inline)
+                .labelsHidden()
+                .disabled(busy || !loaded)
+            } header: {
+                Text(source)
             }
-            .navigationTitle(String(localized: "Muc2.notify.title", defaultValue: "Channel notifications"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(.globalOk) { dismiss() }
+            if loaded, row?.origin == "explicit", roomHasDefaults {
+                SharedSection {
+                    Button(String(localized: "Muc2.notify.reset", defaultValue: "Reset to default")) { set("default") }
+                        .disabled(busy)
                 }
             }
         }

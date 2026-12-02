@@ -63,33 +63,20 @@ struct Muc2RoomSettingsSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                if roomFields { fields }
-                if hasDefaults { defaults }
-                if let error {
-                    Text(error)
-                        .font(SharedStyle.Fonts.caption)
-                        .foregroundStyle(SharedStyle.Colors.Status.red)
-                }
-            }
-            .navigationTitle(String(localized: "Muc2.settings.title", defaultValue: "Room settings"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                if roomFields {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button(.globalCancel) { dismiss() }
-                    }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button(String(localized: "Muc2.settings.save", defaultValue: "Save"), action: save)
-                            .disabled(saving || name.trimmingCharacters(in: .whitespaces).isEmpty)
-                    }
-                } else {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button(.globalOk) { dismiss() }
-                    }
-                }
-            }
+        SharedFormSheet(
+            title: String(localized: "Muc2.settings.title", defaultValue: "Room settings"),
+            cancels: roomFields,
+            confirm: roomFields
+                ? SharedFormConfirm(
+                    title: String(localized: "Muc2.settings.save", defaultValue: "Save"),
+                    isEnabled: !(saving || name.trimmingCharacters(in: .whitespaces).isEmpty),
+                    action: save
+                )
+                : SharedFormConfirm(title: String(localized: .globalOk), action: { dismiss() }),
+            error: error
+        ) {
+            if roomFields { fields }
+            if hasDefaults { defaults }
         }
         .onAppear(perform: fill)
         .task { await loadRules() }

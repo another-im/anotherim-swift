@@ -361,33 +361,19 @@ struct Muc2NewChannelSheet: View {
     @State private var error: String?
 
     var body: some View {
-        NavigationStack {
-            Form {
-                SharedSection {
-                    TextField(String(localized: "Muc2.channel.name", defaultValue: "Name"), text: $name)
-                    Picker(String(localized: "Muc2.channel.kind", defaultValue: "Kind"), selection: $kind) {
-                        Text(String(localized: "Muc2.channel.kind.text", defaultValue: "Text")).tag("text")
-                        Text(String(localized: "Muc2.channel.kind.voice", defaultValue: "Voice")).tag("voice")
-                    }
-                    .pickerStyle(.segmented)
-                    TextField(String(localized: "Muc2.channel.category", defaultValue: "Category (optional)"), text: $category)
+        SharedFormSheet(
+            title: String(localized: "Muc2.channel.new", defaultValue: "New channel"),
+            confirm: SharedFormConfirm(title: String(localized: "Muc2.create", defaultValue: "Create"), isEnabled: !(busy || name.trimmingCharacters(in: .whitespaces).isEmpty), action: { submit() }),
+            error: error
+        ) {
+            SharedSection {
+                TextField(String(localized: "Muc2.channel.name", defaultValue: "Name"), text: $name)
+                Picker(String(localized: "Muc2.channel.kind", defaultValue: "Kind"), selection: $kind) {
+                    Text(String(localized: "Muc2.channel.kind.text", defaultValue: "Text")).tag("text")
+                    Text(String(localized: "Muc2.channel.kind.voice", defaultValue: "Voice")).tag("voice")
                 }
-                if let error {
-                    Text(error)
-                        .font(SharedStyle.Fonts.caption)
-                        .foregroundStyle(SharedStyle.Colors.Status.red)
-                }
-            }
-            .navigationTitle(String(localized: "Muc2.channel.new", defaultValue: "New channel"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(String(localized: .globalCancel)) { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(String(localized: "Muc2.create", defaultValue: "Create")) { submit() }
-                        .disabled(busy || name.trimmingCharacters(in: .whitespaces).isEmpty)
-                }
+                .pickerStyle(.segmented)
+                TextField(String(localized: "Muc2.channel.category", defaultValue: "Category (optional)"), text: $category)
             }
         }
     }

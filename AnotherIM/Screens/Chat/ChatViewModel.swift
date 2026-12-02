@@ -566,7 +566,7 @@ final class ChatViewModel: ObservableObject {
         shownScreens += 1
         guard !isVisible else { return }
         isVisible = true
-        marks.set(counting: appEnv.privacySettings.deliveryReceipts)
+        marks.set(counting: appEnv.privacySettings.isOn(.sendChatMarkers))
         draftSync.setOpenChat(acc: owner.rawValue, jid: chatJID)
         markReadIfReading()
     }

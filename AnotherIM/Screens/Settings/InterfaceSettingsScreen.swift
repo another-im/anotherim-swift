@@ -3,7 +3,7 @@ import SwiftUI
 
 struct InterfaceSettingsScreen: View {
     @EnvironmentObject private var env: AppEnvironment
-    @AppStorage("AppAppearance") private var appearance: AppAppearance = .system
+    @AppStorage(AppAppearance.defaultsKey) private var appearance: AppAppearance = .system
     /// XEP-0393 styling drawn in the bubbles (`MessageStyling`), on by default.
     @AppStorage(MessageStyling.defaultsKey) private var messageStyling = true
 
@@ -44,7 +44,10 @@ struct InterfaceSettingsScreen: View {
                 settingsToggleRow(
                     icon: "textformat",
                     title: String(localized: .preferencesInterfaceMessageStylingHeader),
-                    isOn: $messageStyling
+                    isOn: Binding(
+                        get: { messageStyling },
+                        set: { on in Task { await env.setMessageStyling(on) } }
+                    )
                 )
                 .accessibilityIdentifier("settings.messageStyling")
             }

@@ -3755,6 +3755,28 @@
         }
       }
     },
+    "Settings.about.versionCopied" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copied"
+          }
+        }
+      }
+    },
+    "Settings.about.versionCopyHint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copies the version"
+          }
+        }
+      }
+    },
     "Settings.about.website" : {
       "extractionState" : "manual",
       "localizations" : {

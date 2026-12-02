@@ -1,10 +1,10 @@
 import SwiftUI
 
 /// A form's or a list's section: its title small capitals over it, its
-/// note a footnote under it, apart from the rows' words, and on the Mac
-/// its rows at our insets (`SharedStyle.Row`), which a plain `Section`
-/// leaves at the Mac's own, the words against the card's edge. A row with
-/// insets of its own keeps them.
+/// note a footnote under it, apart from the rows' words, and its rows at
+/// our insets (`SharedStyle.Row`) on every platform: a plain `Section`
+/// leaves the Mac's words against the card's edge and the phone's rows
+/// taller than the app's compact ones. A row with insets of its own keeps them.
 struct SharedSection<Header: View, Content: View, Footer: View>: View {
     private let header: Header
     private let content: Content
@@ -24,11 +24,7 @@ struct SharedSection<Header: View, Content: View, Footer: View>: View {
 
     var body: some View {
         Section {
-            if SharedStyle.isMac {
-                content.listRowInsets(SharedStyle.Row.insets)
-            } else {
-                content
-            }
+            content.listRowInsets(SharedStyle.Row.insets)
         } header: {
             header
                 .font(SharedStyle.Fonts.sectionTitle)

@@ -263,6 +263,8 @@ enum SharedStyle {
         /// a row with these and a plain one start at one line.
         static let side: CGFloat = isMac ? Space.x16 : Space.x20
         static let insets = EdgeInsets(top: vertical, leading: side, bottom: vertical, trailing: side)
+        /// the shortest row: the touch target the guidelines ask for, no more
+        static let minHeight: CGFloat = 44
     }
 
     /// Words on a ground of their own: room over and under them, so they

@@ -73,14 +73,26 @@ extension TackyAPI {
         _ = try await backend.request(TackyWire.Mux.destroy(acc: acc, room: room, reason: reason.flatMap { $0.isEmpty ? nil : $0 }))
     }
 
-    /// Change the room's name, description, listing or join model.
+    /// Change the room's name, description, listing, join model or guests.
     func muc2UpdateRoom(
         _ acc: String, room: String, name: String? = nil, description: String? = nil,
-        isPublic: Bool? = nil, joinModel: String? = nil
+        isPublic: Bool? = nil, joinModel: String? = nil, guests: Bool? = nil
     ) async throws {
         _ = try await backend.request(TackyWire.Mux.updateRoom(
-            acc: acc, room: room, description: description, joinModel: joinModel, name: name, public: isPublic
+            acc: acc, room: room, description: description, guests: guests, joinModel: joinModel, name: name, public: isPublic
         ))
+    }
+
+    /// The room's rules of default notifications, with the list's version.
+    func muc2DefaultRules(_ acc: String, room: String) async throws -> TackyTypes.MuxDefaultSubscriptions {
+        try await backend.call(TackyWire.Mux.defaultSubscriptions(acc: acc, room: room))
+    }
+
+    /// Replace the room's rules; answers the new list. A stale version is refused.
+    func muc2SetDefaultRules(
+        _ acc: String, room: String, rules: [TackyTypes.MuxDefaultRule], version: String
+    ) async throws -> TackyTypes.MuxDefaultSubscriptions {
+        try await backend.call(TackyWire.Mux.setDefaultSubscriptions(acc: acc, room: room, rules: rules, version: version.isEmpty ? nil : version))
     }
 
     /// Make a channel (`kind` text, voice or feed); answers the room and the channel made.

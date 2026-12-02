@@ -38,6 +38,11 @@ struct AccountSettingsScreen: View {
                 visibilitySection
                 accountSection(account)
                 serverSection(account)
+                HistorySyncSection(sync: env.historySync, account: account.bareJID) {
+                    router.showScreen(.push) { _ in
+                        AccountSecurityScreen(account: account.bareJID, isEnabled: account.enabled)
+                    }
+                }
                 dangerSection(account)
             } else {
                 ContentUnavailableView(
@@ -51,6 +56,7 @@ struct AccountSettingsScreen: View {
         .task(id: env.accountsRevision) {
             await viewModel.activate()
             if let account = viewModel.account {
+                await env.historySync.load(account.bareJID)
                 await avatars.watch(account.bareJID, account: account.bareJID)
             }
         }

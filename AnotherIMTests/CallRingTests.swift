@@ -395,3 +395,20 @@ extension CallRingTests {
         XCTAssertEqual(transport.last("calls", "set_mute")?.args["on"], 0)
     }
 }
+
+extension CallRingTests {
+    func testAStoreThatIsGoneLeavesNoCallersOnTheDevice() async throws {
+        let (runtime, _) = try await makeRuntime()
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+            .appendingPathComponent("callers.json")
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        var mirror = CallerMirror()
+        mirror.set(account: account.rawValue, rows: [roster(contact.rawValue, name: "Ann")])
+        try mirror.save(to: url)
+
+        let model = CallsModel(runtime: runtime, logger: AppLogger(), callKit: CallKitController(), callersURL: url)
+        model.forgetCallers()
+        XCTAssertEqual(CallerMirror.load(from: url), CallerMirror())
+    }
+}

@@ -460,6 +460,8 @@ private extension ChatScreen {
 
         case .unreadableRun(let run):
             ChatScreenRowViewUnreadableRun(run: run)
+                // messages this device cannot read on screen: the account's other devices are asked for this chat first
+                .onAppear { env.historySync.askChat(viewModel.owner, chat: viewModel.chatJID) }
 
         case .notice(let notice):
             let pinned = ChatPinsModel.pinnedTimestamp(of: notice.message)

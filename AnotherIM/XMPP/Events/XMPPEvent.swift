@@ -130,6 +130,10 @@ enum XMPPEventKind: Equatable, Sendable {
     /// encrypt to until the user decides (blind trust off, or a device of
     /// that JID verified); `own` for one of our own account's.
     case omemoNewDevice(TackyTypes.OmemoNewDeviceEvent)
+    /// A verified device of the account asks to fetch encrypted history from this one (libtacky `history`).
+    case historyAsked(TackyTypes.HistoryAskedEvent)
+    /// The history's asking moved on: `Progress` (chats `done` of `total`), `Pulled`, `Waiting`, `Received`.
+    case historyChanged(name: String, done: Int, total: Int)
     /// A message OMEMO could not open. The event's `reason` is a code word
     /// (not_for_us, crypto, payload, malformed, untrusted, downgrade, sce,
     /// unknown_sender) and its `text` the placeholder; nothing here reads
@@ -361,6 +365,13 @@ struct XMPPEvent: Equatable, Sendable {
 
         case ("omemo", "NewDevice"):
             return event.decode(TackyTypes.OmemoNewDeviceEvent.self).map(XMPPEventKind.omemoNewDevice) ?? .other
+
+        case ("history", "Asked"):
+            return event.decode(TackyTypes.HistoryAskedEvent.self).map(XMPPEventKind.historyAsked) ?? .other
+
+        case ("history", "Progress"), ("history", "Pulled"), ("history", "Waiting"), ("history", "Received"):
+            return .historyChanged(name: event.name.trimmingCharacters(in: CharacterSet(charactersIn: "<>")),
+                                   done: args["done"].intValue, total: args["total"].intValue)
 
         case ("omemo", "DecryptFailed"): return .omemoDecryptFailed(jid: jid, device: args["device"].intValue)
 

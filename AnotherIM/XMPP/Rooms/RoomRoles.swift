@@ -44,10 +44,6 @@ struct RoomSelf: Equatable, Sendable {
     var affiliation: String = ""
     var occupantID: String = ""
 
-    var rank: RoomRank {
-        RoomRank(affiliation: affiliation, role: role)
-    }
-
     var isOwner: Bool { affiliation.lowercased() == "owner" }
     var isAdminOrOwner: Bool { ["owner", "admin"].contains(affiliation.lowercased()) }
     var isModerator: Bool { role.lowercased() == "moderator" }

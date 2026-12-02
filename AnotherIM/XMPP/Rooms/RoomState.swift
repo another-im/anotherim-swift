@@ -173,11 +173,6 @@ struct RoomState: Equatable, Sendable {
             .map(\.key)
     }
 
-    /// The occupant whose messages carry `nick`, when present.
-    func occupant(nick: String) -> TackyTypes.Occupant? {
-        occupants[nick]
-    }
-
     /// Everyone the `@` autocomplete can offer.
     var mentionCandidates: [MentionCandidate] {
         var out = occupants.values.map {

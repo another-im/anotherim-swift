@@ -199,10 +199,6 @@ struct RosterContactSnapshot: Comparable, Equatable, Identifiable, Sendable {
 struct RosterSnapshot: Equatable, Sendable {
     let items: [RosterContactSnapshot]
 
-    init(items: [RosterContactSnapshot]) {
-        self.items = items
-    }
-
     init(_ rows: [RosterItem]) {
         items = rows.compactMap(RosterContactSnapshot.init).sorted()
     }
@@ -278,41 +274,6 @@ struct PresenceContactSnapshot: Equatable, Identifiable, Sendable {
         self.status = status
         self.priority = priority
         self.resources = resources
-    }
-
-    /// `resources` as `presence resources` answers it: keyed by the
-    /// **resource name** (presencemod.tcl), not the full JID; a key that
-    /// already carries the bare JID is taken as a full JID.
-    init(jid: BareJID, best: TackyPresence, resources: [String: TackyPresence]) {
-        let list = resources
-            .filter { $0.value.isOnline }
-            .map { key, presence -> PresenceResourceSnapshot in
-                let resource: String
-                let fullJID: String
-                if let slash = key.firstIndex(of: "/"), key.hasPrefix(jid.rawValue) {
-                    resource = String(key[key.index(after: slash)...])
-                    fullJID = key
-                } else {
-                    resource = key
-                    fullJID = key.isEmpty ? jid.rawValue : "\(jid.rawValue)/\(key)"
-                }
-                return PresenceResourceSnapshot(
-                    fullJID: fullJID,
-                    resource: resource,
-                    show: PresenceShow(wire: presence.show),
-                    status: presence.status.isEmpty ? nil : presence.status,
-                    priority: presence.priority
-                )
-            }
-            .sorted { $0.priority > $1.priority }
-        self.init(
-            jid: jid,
-            selectedFullJID: list.first?.fullJID,
-            show: PresenceShow(wire: best.show),
-            status: best.status.isEmpty ? nil : best.status,
-            priority: best.priority,
-            resources: best.isOnline ? list : []
-        )
     }
 }
 

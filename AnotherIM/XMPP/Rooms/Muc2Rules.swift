@@ -10,10 +10,6 @@ import Foundation
 // Written blind on 2026-11-23 (TACKY-MIGRATION.md §10).
 
 enum Muc2Rules {
-    static let namespace = "https://ns.another.im/mux/0"
-    static let voiceNamespace = "https://ns.another.im/mux/voice/0"
-    static let joinModels = ["open", "knock", "invite", "closed"]
-    static let templates = ["private-group", "team", "community"]
     /// The longest slug a service takes when its policy does not say (muc2-0 §5.1).
     static let slugMax = 32
 

@@ -67,16 +67,6 @@ actor AttachmentStore {
         return FileManager.default.fileExists(atPath: url.path) ? url : nil
     }
 
-    func metadata(key: String, account: BareJID) -> Metadata? {
-        let url = directoryURL(key: key, account: account).appendingPathComponent("meta.json", isDirectory: false)
-        guard let data = try? Data(contentsOf: url) else { return nil }
-        return try? JSONDecoder().decode(Metadata.self, from: data)
-    }
-
-    func contains(key: String, account: BareJID) -> Bool {
-        fileURL(key: key, account: account) != nil
-    }
-
     // MARK: - Writing
 
     /// A fresh `.part` path in the account's directory for a download in flight.
@@ -112,19 +102,6 @@ actor AttachmentStore {
         return destinationURL
     }
 
-    /// The same, from bytes in memory.
-    @discardableResult
-    func install(data: Data, key: String, account: BareJID, url: String, name: String, mediaType: String) throws -> URL {
-        let temporary = try temporaryURL(account: account)
-        try data.write(to: temporary, options: .atomic)
-        do {
-            return try install(fileAt: temporary, key: key, account: account, url: url, name: name, mediaType: mediaType)
-        } catch {
-            removeTemporary(temporary)
-            throw error
-        }
-    }
-
     @discardableResult
     func installPreview(_ data: Data, key: String, account: BareJID) throws -> URL {
         let directory = directoryURL(key: key, account: account)
@@ -158,23 +135,6 @@ actor AttachmentStore {
         for url in urls where url.pathExtension == "part" {
             try? FileManager.default.removeItem(at: url)
         }
-    }
-
-    /// Bytes on disk under this account, for a settings row.
-    func byteCount(account: BareJID) -> Int64 {
-        guard let enumerator = FileManager.default.enumerator(
-            at: accountDirectoryURL(account),
-            includingPropertiesForKeys: [.fileSizeKey],
-            options: [.skipsHiddenFiles]
-        ) else {
-            return 0
-        }
-        var total: Int64 = 0
-        for case let url as URL in enumerator {
-            let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
-            total += Int64(size)
-        }
-        return total
     }
 
     // MARK: - Paths

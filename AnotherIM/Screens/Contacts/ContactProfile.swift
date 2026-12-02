@@ -224,11 +224,6 @@ struct ContactLocalTime: Equatable, Sendable {
         clockOffset = TimeInterval(reply.offsetMs) / 1000
     }
 
-    init(zoneOffset: Int, clockOffset: TimeInterval = 0) {
-        self.zoneOffset = zoneOffset
-        self.clockOffset = clockOffset
-    }
-
     /// "Z", "+03:00", "-05:30" as seconds east of UTC.
     static func seconds(tzo: String) -> Int? {
         let text = tzo.trimmingCharacters(in: .whitespaces)
@@ -246,11 +241,6 @@ struct ContactLocalTime: Equatable, Sendable {
         style.timeZone = TimeZone(secondsFromGMT: zoneOffset) ?? .gmt
         let time = now.addingTimeInterval(clockOffset).formatted(style)
         return String(localized: "ContactInfo.localTime.there", defaultValue: "\(time) there")
-    }
-
-    /// Whether it is another time there than here, worth saying.
-    func differs(from zone: TimeZone = .current, now: Date = Date()) -> Bool {
-        zone.secondsFromGMT(for: now) != zoneOffset
     }
 }
 

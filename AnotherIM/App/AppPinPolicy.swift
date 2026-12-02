@@ -9,7 +9,6 @@ import Foundation
 /// The keyring has no attempt counter of its own, so the wait is the app's:
 /// kept in the app's defaults, which go with the app, as the store does.
 enum AppPinPolicy {
-    static let length = 6
     static let freeAttempts = 3
     static let firstWait: TimeInterval = 30
     static let maxWait: TimeInterval = 15 * 60

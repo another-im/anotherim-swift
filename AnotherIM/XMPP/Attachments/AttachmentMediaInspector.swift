@@ -94,11 +94,6 @@ enum AttachmentMediaInspector {
         return nil
     }
 
-    static func wireThumbnail(for data: Data, mediaType: String) -> AttachmentThumbnail? {
-        guard mediaType.hasPrefix("image/") else { return nil }
-        return wireThumbnail(source: CGImageSourceCreateWithData(data as CFData, nil))
-    }
-
     /// The pixel size of a picture, orientation applied.
     static func imageDimensions(forFileAt url: URL) -> (width: Int, height: Int)? {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }

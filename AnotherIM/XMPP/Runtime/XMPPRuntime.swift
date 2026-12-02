@@ -259,11 +259,6 @@ actor XMPPRuntime {
         return out.sorted { $0.bareJID < $1.bareJID }
     }
 
-    func account(_ jid: BareJID) async throws -> AccountRecord? {
-        guard try await api.accountExists(jid.rawValue) else { return nil }
-        return AccountRecord(try await api.accountGet(jid.rawValue))
-    }
-
     func containsAccount(_ jid: BareJID) async throws -> Bool {
         try await api.accountExists(jid.rawValue)
     }

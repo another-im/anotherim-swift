@@ -484,24 +484,6 @@ private extension XMPPConnectionState {
         default: return SharedStyle.Colors.Status.orange
         }
     }
-
-    func tint(enabled: Bool) -> Color {
-        guard enabled else { return SharedStyle.Colors.Text.sub }
-
-        switch self {
-        case .ready:
-            return .green
-
-        case .failed:
-            return .red
-
-        case .stopped, .suspended:
-            return SharedStyle.Colors.Text.sub
-
-        default:
-            return .orange
-        }
-    }
 }
 
 private struct WideSectionHeader: ViewModifier {

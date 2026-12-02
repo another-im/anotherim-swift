@@ -35,21 +35,6 @@ enum AttachmentState: Equatable, Sendable {
         if case .loaded = self { return true }
         return false
     }
-
-    var isLoading: Bool {
-        if case .loading = self { return true }
-        return false
-    }
-
-    var fileURL: URL? {
-        if case .loaded(let fileURL, _) = self { return fileURL }
-        return nil
-    }
-
-    var previewURL: URL? {
-        if case .loaded(_, let previewURL) = self { return previewURL }
-        return nil
-    }
 }
 
 /// An upload this client is carrying for a chat: asked for through
@@ -199,17 +184,6 @@ struct PickedAttachment: Identifiable, Equatable, Sendable {
     var isImage: Bool {
         mime.hasPrefix("image/")
     }
-
-    var isVideo: Bool {
-        mime.hasPrefix("video/")
-    }
-}
-
-/// The bytes of a loaded attachment with the name and type a share sheet needs.
-struct AttachmentContent: Sendable {
-    let data: Data
-    let name: String
-    let mediaType: String
 }
 
 /// What the XEP-0454 fragment of an `aesgcm://` URL carries.

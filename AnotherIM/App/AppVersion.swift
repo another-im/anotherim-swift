@@ -16,10 +16,6 @@ enum AppVersion {
         return "libtacky version: \(version)"
     }
 
-    static var name: String {
-        Bundle.main.bundleIdentifier ?? "another.im"
-    }
-
     // about.html and source.html were never published (404):
     // the site's front page and the forge stand in. The privacy policy is
     // PRIVACY.md in this repository, the address App Store Connect names too.

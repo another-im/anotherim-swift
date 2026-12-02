@@ -401,13 +401,6 @@ extension CallsModel {
             showNotice(ErrorText.message(error))
         }
     }
-
-    /// What `ContactInfoScreen` calls.
-    func startOutgoing(owner: BareJID, peer: BareJID, name _: String, media: CallMedia) {
-        Task { [weak self] in
-            await self?.startCall(to: peer, account: owner, video: media.isVideo)
-        }
-    }
 }
 
 // MARK: - In-call controls

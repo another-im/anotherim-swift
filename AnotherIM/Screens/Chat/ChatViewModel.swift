@@ -225,27 +225,8 @@ final class ChatViewModel: ObservableObject {
     /// A message the screen lands on when it opens, a search hit's (the
     /// chat list's message search); 0 opens on the newest page. Taken once.
     var landingTimestamp: Int64 = 0
-    /// The row the new messages line stands over, for this visit.
-    private var firstUnread: Int64?
-    private var readPoint: Int64?
-    /// The read point this visit opened with, kept once the line is
-    /// placed: a catch-up that covered the opening may bring unread rows
-    /// from under the line (`refilled`).
-    private var visitReadPoint: Int64?
-    private var soughtReadPoint = false
-    // a jump the reader asked for this visit: the read point coming after it moves nobody
-    private var jumpedThisVisit = false
-    private var holdsReading = false
-    /// Reading waits for the catch-up the opening was drawn under: marking
-    /// the newest row read would read the rows its holes still hide.
-    private var readingHeldForCatchup = false
-    /// A window-drawing page (`init`, a jump's) was asked or answered while
-    /// a catch-up covered the chat: libtacky drew it over the holes the run
-    /// had yet to fill, so it is read again at the run's `<CatchupDone>`
-    /// (HANDBOOK, `message history`).
-    private var drawnUnderCatchup = false
-    /// That read (`fresh`) is out: the line is placed again when it lands.
-    private var refilling = false
+    /// The read point, the new messages line and what reading waits for, this visit (ChatReading.swift).
+    private var reading = ChatReading()
     // a read again for the window's own span: what is newer is the tail's check (`reconcile`)
     private var refillCeiling: Int64?
     /// The row the catch-up page out was asked after: a row vouched live
@@ -452,11 +433,6 @@ final class ChatViewModel: ObservableObject {
 
     var canAttach: Bool {
         !isBlocked && (try? appEnv.attachmentService()) != nil
-    }
-
-    /// Whether the jump-to-latest button has somewhere to go.
-    var isAwayFromLatest: Bool {
-        !atTail || !isAtBottom
     }
 
     // MARK: - Lifecycle
@@ -731,15 +707,7 @@ final class ChatViewModel: ObservableObject {
         olderExhausted = false
         historyError = nil
         visit &+= 1
-        firstUnread = nil
-        readPoint = nil
-        visitReadPoint = nil
-        soughtReadPoint = false
-        jumpedThisVisit = false
-        holdsReading = false
-        readingHeldForCatchup = false
-        drawnUnderCatchup = false
-        refilling = false
+        reading = ChatReading()
         mentions = ChatMentions()
         shownRows = []
         rebuildItems()
@@ -778,13 +746,7 @@ final class ChatViewModel: ObservableObject {
     /// Back to the newest page, after a jump left the tail behind.
     func resetToBottom() {
         cancelAll()
-        // The newest rows asked for: the visit's line takes the reader
-        // nowhere now, and reading waits for no catch-up's read again.
-        visitReadPoint = nil
-        if readingHeldForCatchup {
-            readingHeldForCatchup = false
-            holdsReading = false
-        }
+        reading.backToNewest()
         messages = []
         synced = 0
         atTail = false
@@ -796,8 +758,7 @@ final class ChatViewModel: ObservableObject {
     /// Land on the message a row answers; a row with no `reply_id` goes nowhere.
     func gotoReply(_ message: TackyMessage) {
         guard !message.replyID.isEmpty else { return }
-        visitReadPoint = nil
-        jumpedThisVisit = true
+        reading.jump()
         // A quoted row already in the window needs no page.
         if message.replyToTimestamp > 0, ChatScreenLayout.index(of: message.replyToTimestamp, in: messages) != nil {
             announce(anchor: message.replyToTimestamp)
@@ -846,8 +807,7 @@ final class ChatViewModel: ObservableObject {
     /// nothing; the chat would be left empty otherwise.
     func goto(timestamp: Int64, newestOnMiss: Bool = false) {
         guard timestamp > 0 else { return }
-        visitReadPoint = nil
-        jumpedThisVisit = true
+        reading.jump()
         if ChatScreenLayout.index(of: timestamp, in: messages) != nil {
             announce(anchor: timestamp)
             return
@@ -1022,7 +982,7 @@ final class ChatViewModel: ObservableObject {
             settleCatchupHold()
             return
         }
-        drawnUnderCatchup = true
+        reading.drawnUnder()
         if !catchupBusy { refill(more: 0) }
     }
 
@@ -1030,12 +990,12 @@ final class ChatViewModel: ObservableObject {
     /// due: the one a jump put off is asked now, and reading held for one
     /// that was cancelled counts with the window as it is.
     private func settleCatchupHold() {
-        guard !catchupBusy, !refilling, inflight[.goto] == nil else { return }
-        if drawnUnderCatchup, !messages.isEmpty {
+        guard !catchupBusy, !reading.refilling, inflight[.goto] == nil else { return }
+        if reading.drawnUnderCatchup, !messages.isEmpty {
             refill(more: 0)
             return
         }
-        drawnUnderCatchup = false
+        reading.drawnRead()
         releaseHeldReading()
     }
 
@@ -1045,13 +1005,13 @@ final class ChatViewModel: ObservableObject {
     /// the drawing spanned. Not while a jump is out: its landing asks again.
     private func refill(more: Int, upTo ceiling: Int64? = nil) {
         guard inflight[.goto] == nil else { return }
-        drawnUnderCatchup = false
+        reading.drawnRead()
         guard !messages.isEmpty else {
             refilled()
             return
         }
         cancel(.fresh)
-        refilling = true
+        reading.refillStarted()
         refillCeiling = ceiling
         freshExtra = more
         issue(.fresh)
@@ -1065,18 +1025,17 @@ final class ChatViewModel: ObservableObject {
     /// it. Then reading counts, and the tail is checked as after any
     /// catch-up.
     private func refilled() {
-        refilling = false
+        reading.refillEnded()
         refillCeiling = nil
-        if let point = visitReadPoint, inflight[.goto] == nil,
-           let first = ChatScreenLayout.firstUnread(in: messages, after: point), first != firstUnread {
+        if let point = reading.visitReadPoint, inflight[.goto] == nil,
+           let first = ChatScreenLayout.firstUnread(in: messages, after: point), first != reading.firstUnread {
             let unmoved = readerIsWhereTheOpeningPutThem
-            firstUnread = first
+            reading.moveLine(to: first)
             rebuildItems()
             if unmoved { landOnNewMessages() }
         }
         reconcile()
-        if readingHeldForCatchup {
-            readingHeldForCatchup = false
+        if reading.takeCatchupHold() {
             settleReading()
         } else {
             // Reading was not held: the rows the read brought to the tail
@@ -1091,7 +1050,7 @@ final class ChatViewModel: ObservableObject {
     private var readerIsWhereTheOpeningPutThem: Bool {
         guard !isAtBottom, let place = readerPlace else { return true }
         if place.id == ChatScreenItem.newMessagesID { return true }
-        return firstUnread.map { place.id == ChatScreenItem.messageID($0) } ?? false
+        return reading.firstUnread.map { place.id == ChatScreenItem.messageID($0) } ?? false
     }
 
     /// Whether a catch-up covers the chat as it opens: the runtime's word
@@ -1144,7 +1103,7 @@ final class ChatViewModel: ObservableObject {
         }
         syncLoading()
         // The read again failed: the line and reading go on with the window as it is.
-        if direction == .fresh, refilling { refilled() }
+        if direction == .fresh, reading.refilling { refilled() }
     }
 
     private func clearFailure(_ direction: HistoryDirection) {
@@ -1163,7 +1122,7 @@ final class ChatViewModel: ObservableObject {
         inflightTasks.removeValue(forKey: direction)?.cancel()
         inflight[direction] = nil
         if direction == .fresh {
-            refilling = false
+            reading.refillEnded()
             refillCeiling = nil
         }
         clearFailure(direction)
@@ -1173,12 +1132,7 @@ final class ChatViewModel: ObservableObject {
         for direction in HistoryDirection.allCases {
             cancel(direction)
         }
-        // the page around the read point was cancelled with the rest: no line this visit
-        if soughtReadPoint, readPoint != nil {
-            readPoint = nil
-            visitReadPoint = nil
-            holdsReading = false
-        }
+        reading.cancelled()
         syncLoading()
     }
 
@@ -1230,7 +1184,7 @@ final class ChatViewModel: ObservableObject {
             if inflight[.fresh] != nil { landedDuringFresh.insert(message.timestamp) }
             var rows = items
             if ChatScreenLayout.appendLast(
-                of: messages, to: &rows, isGroupChat: isGroupChat, highlightedTimestamp: highlightedTimestamp, firstUnread: firstUnread
+                of: messages, to: &rows, isGroupChat: isGroupChat, highlightedTimestamp: highlightedTimestamp, firstUnread: reading.firstUnread
             ) {
                 items = rows
             } else {
@@ -1350,7 +1304,7 @@ final class ChatViewModel: ObservableObject {
         catchupEvents &+= 1
         endCatchup()
         seekMentions()
-        if drawnUnderCatchup {
+        if reading.drawnUnderCatchup {
             refill(more: count)
         } else if ownRun, count > 0, !messages.isEmpty, inflight[.goto] == nil {
             // a room's walk fills the span under its peek in a bracket of its own, after the window may have been drawn
@@ -1363,8 +1317,7 @@ final class ChatViewModel: ObservableObject {
     /// Reading held for a catch-up that a drop cut off: nothing fills the
     /// holes this session, so the chat is read as it is drawn.
     private func releaseHeldReading() {
-        guard readingHeldForCatchup else { return }
-        readingHeldForCatchup = false
+        guard reading.takeCatchupHold() else { return }
         releaseReading()
     }
 
@@ -1408,7 +1361,7 @@ final class ChatViewModel: ObservableObject {
         }
         var rows = items
         rows[itemIndex] = ChatScreenLayout.item(
-            at: index, in: messages, isGroupChat: isGroupChat, highlightedTimestamp: highlightedTimestamp, firstUnread: firstUnread
+            at: index, in: messages, isGroupChat: isGroupChat, highlightedTimestamp: highlightedTimestamp, firstUnread: reading.firstUnread
         )
         items = rows
         return true
@@ -1467,7 +1420,7 @@ final class ChatViewModel: ObservableObject {
         let lines = pins.lines(among: messages)
         let rows = ChatScreenLayout.buildItems(
             lines.isEmpty ? messages : (messages + lines).sorted { $0.timestamp < $1.timestamp },
-            isGroupChat: isGroupChat, highlightedTimestamp: highlightedTimestamp, firstUnread: firstUnread
+            isGroupChat: isGroupChat, highlightedTimestamp: highlightedTimestamp, firstUnread: reading.firstUnread
         )
         if rows != items { items = rows }
     }
@@ -1481,7 +1434,7 @@ final class ChatViewModel: ObservableObject {
     /// whole before the reader is taken up to the line.
     private func askReadPoint() {
         guard let api = try? appEnv.api() else { return }
-        holdsReading = true
+        reading.asking()
         let visit = visit
         let acc = owner.rawValue
         let chat = chatJID
@@ -1492,8 +1445,7 @@ final class ChatViewModel: ObservableObject {
                 releaseReading()
                 return
             }
-            readPoint = point.timestamp
-            visitReadPoint = point.timestamp
+            reading.pointKnown(point.timestamp)
             placeNewMessages()
         }
     }
@@ -1503,27 +1455,27 @@ final class ChatViewModel: ObservableObject {
     /// once; if that brings nothing, the oldest unread row in the window
     /// is the first.
     private func placeNewMessages() {
-        guard let readPoint, firstUnread == nil, inflight[.initial] == nil else { return }
-        if jumpedThisVisit {
-            self.readPoint = nil
+        guard inflight[.initial] == nil else { return }
+        let messages = messages
+        let placement = reading.place(oldest: messages.first?.timestamp, olderExhausted: olderExhausted) {
+            ChatScreenLayout.firstUnread(in: messages, after: $0)
+        }
+        switch placement {
+        case nil:
+            return
+
+        case .seek(let point):
+            jump(to: point, newestOnMiss: true) { [weak self] _ in self?.placeNewMessages() }
+            reading.sought()
+
+        case .release:
             releaseReading()
-            return
+
+        case .line:
+            rebuildItems()
+            landOnNewMessages()
+            settleReading()
         }
-        let reaches = messages.first.map { $0.timestamp <= readPoint } ?? true
-        if !reaches, !olderExhausted, !soughtReadPoint {
-            jump(to: readPoint, newestOnMiss: true) { [weak self] _ in self?.placeNewMessages() }
-            soughtReadPoint = true
-            return
-        }
-        self.readPoint = nil
-        guard let first = ChatScreenLayout.firstUnread(in: messages, after: readPoint) else {
-            releaseReading()
-            return
-        }
-        firstUnread = first
-        rebuildItems()
-        landOnNewMessages()
-        settleReading()
     }
 
     /// The list to the line, its top under the top edge.
@@ -1545,11 +1497,7 @@ final class ChatViewModel: ObservableObject {
     /// Unless the window was drawn under a catch-up still running: then
     /// reading waits for the window's read again (`refilled`).
     private func releaseReading() {
-        if (catchupBusy && drawnUnderCatchup) || refilling {
-            readingHeldForCatchup = true
-            return
-        }
-        holdsReading = false
+        guard reading.release(catchupBusy: catchupBusy) else { return }
         dropShownMentions()
         markShownRead()
         markReadIfReading()
@@ -1557,9 +1505,7 @@ final class ChatViewModel: ObservableObject {
 
     /// The line goes with the visit: the chat read and left, or answered.
     private func dropNewMessages() {
-        visitReadPoint = nil
-        guard firstUnread != nil else { return }
-        firstUnread = nil
+        guard reading.dropLine() else { return }
         rebuildItems()
     }
 
@@ -1605,7 +1551,7 @@ final class ChatViewModel: ObservableObject {
         messages = window
         synced = rows.isEmpty ? 0 : top
         rebuildItems()
-        if refilling {
+        if reading.refilling {
             refilled()
             return
         }
@@ -1659,7 +1605,7 @@ final class ChatViewModel: ObservableObject {
 
     /// A mention the list shows is seen; not while the list is still landing.
     private func dropShownMentions() {
-        guard !holdsReading else { return }
+        guard !reading.isHeld else { return }
         mentions.dropShown(shownRows)
     }
 
@@ -1713,7 +1659,7 @@ final class ChatViewModel: ObservableObject {
     private func markRead(upTo newest: TackyMessage) {
         let timestamp = newest.timestamp
         let id = newest.rowID
-        guard isVisible, isAppActive, !isBlocked, !holdsReading else { return }
+        guard isVisible, isAppActive, !isBlocked, !reading.isHeld else { return }
         guard timestamp > 0, timestamp > markedRead, let api = try? appEnv.api() else { return }
         // The methods name a row by its id since libtacky 1.3: the newest row
         // at or under the read stamp, which the window holds (both callers
@@ -2077,13 +2023,6 @@ final class ChatViewModel: ObservableObject {
         Task { await api.messageRetract(owner.rawValue, chat: chatJID, id: message.rowID) }
     }
 
-    /// Gone from this device only (`message delete`): the others keep it,
-    /// nothing is sent. The view confirms first; `message Deleted` takes the
-    /// row out.
-    func deleteForMe(_ message: TackyMessage) {
-        deleteForMe([message])
-    }
-
     /// Several picked rows go in one `message delete` with all their ids.
     func deleteForMe(_ messages: [TackyMessage]) {
         guard !messages.isEmpty, messages.allSatisfy(canDeleteForMe), let api = try? appEnv.api() else { return }
@@ -2119,11 +2058,6 @@ final class ChatViewModel: ObservableObject {
     func sendUnencrypted(_ message: TackyMessage) {
         guard allowsPlaintextFallback(message), let api = try? appEnv.api() else { return }
         Task { await api.messageResend(owner.rawValue, chat: chatJID, id: message.rowID, plaintext: true) }
-    }
-
-    /// Forward from the backend's own row; the copy arrives as a `New` in `to`.
-    func forward(_ message: TackyMessage, to targets: [String]) {
-        forward([message], to: targets)
     }
 
     /// Several messages go oldest first to each chat in turn, from one task
@@ -2248,7 +2182,6 @@ final class ChatViewModel: ObservableObject {
         ChatAuthorNames(owner: owner, peer: peer, title: title, isGroupChat: isGroupChat, authors: authors, room: room)
     }
 
-    func authorName(_ from: String, nick: String = "") -> String { names.author(from, nick: nick) }
     func replyAuthorName(for message: TackyMessage) -> String { names.replyAuthor(for: message) }
     func replyBarName(for message: TackyMessage) -> String { names.replyBar(for: message) }
     func reactorName(_ reactor: String) -> String { names.reactor(reactor) }

@@ -240,22 +240,6 @@ final class ChatsListViewModel: ObservableObject {
         } while refreshRequested && !Task.isCancelled
     }
 
-    func stop() {
-        eventsTask?.cancel()
-        eventsTask = nil
-        if let draftListener {
-            appEnv.sync.forget(draftListener)
-            self.draftListener = nil
-        }
-        flushChanges()
-        for task in reloadTasks.values {
-            task.cancel()
-        }
-        reloadTasks.removeAll()
-        synchronizingOwners.removeAll()
-        updateSynchronizingState()
-    }
-
     // MARK: - Row actions
 
     func block(_ item: ChatListItem) async {

@@ -79,12 +79,6 @@ final class SyncStore: ObservableObject {
         return data[owner]?[key]
     }
 
-    /// every key of the account under `prefix`, with its value
-    func entries(_ owner: BareJID, prefix: String) -> [String: SyncValue] {
-        loadIfNeeded(owner)
-        return data[owner]?.filter { $0.key.hasPrefix(prefix) } ?? [:]
-    }
-
     /// hear every change of a key under `prefix`, written here or elsewhere, until the answered token is given to `forget`
     func listen(prefix: String, _ tell: @escaping @MainActor (Change) -> Void) -> UUID {
         startEventsIfNeeded()

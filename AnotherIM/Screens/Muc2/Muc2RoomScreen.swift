@@ -27,6 +27,7 @@ struct Muc2RoomScreen: View {
     @State private var showsNewChannel = false
     @State private var showsLeave = false
     @State private var showsDestroy = false
+    @State private var showsHats = false
     @State private var invite: TackyTypes.MuxInvite?
     @State private var watched: Set<String> = []
 
@@ -81,6 +82,9 @@ struct Muc2RoomScreen: View {
             }
         } message: {
             Text(String(localized: "Muc2.room.leave.message", defaultValue: "Leave \(name) and all its channels?"))
+        }
+        .sheet(isPresented: $showsHats) {
+            RoomHatsSheet(api: try? env.api(), owner: owner, room: room)
         }
         .alert(String(localized: "Muc2.room.destroy", defaultValue: "Delete room"), isPresented: $showsDestroy) {
             Button(.globalCancel, role: .cancel) {}
@@ -236,6 +240,9 @@ private extension Muc2RoomScreen {
                     makeInvite()
                 }
                 .disabled(busy)
+            }
+            if can("manage-hats") {
+                Button(String(localized: "Rooms.hats.menu", defaultValue: "Hats…"), systemImage: "crown") { showsHats = true }
             }
             if store.isOwner(owner, room) {
                 Button(String(localized: "Muc2.room.destroy.menu", defaultValue: "Delete room…"), systemImage: "xmark.bin", role: .destructive) {

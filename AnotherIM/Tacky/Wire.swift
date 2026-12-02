@@ -597,6 +597,12 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
 
     /// A file (or album) whose words are a caption under it, set with
     /// `message set_caption`; a sticker has none.
+    /// Words someone said and still stand: not a tombstone, not a logged call. What a reply, a reaction,
+    /// an edit, a forward, a pin or a moderation can act on.
+    var isLiveWords: Bool {
+        !retracted && call == nil
+    }
+
     var isCaptioned: Bool {
         content?.type == .media && !attachments.isEmpty && !attachments.contains(where: \.isSticker)
     }

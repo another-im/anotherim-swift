@@ -61,7 +61,7 @@ struct ReportTarget: Identifiable, Equatable {
     /// a message they took back (web `reportIds`).
     static func recentIDs(_ messages: [TackyMessage]) -> [String] {
         let ids = messages.lazy
-            .filter { !$0.isOutgoing && !$0.retracted && !$0.serverID.isEmpty && $0.call == nil && !$0.isNotice }
+            .filter { !$0.isOutgoing && $0.isLiveWords && !$0.serverID.isEmpty && !$0.isNotice }
             .map(\.serverID)
         return Array(Array(ids).suffix(maxMessageIDs))
     }

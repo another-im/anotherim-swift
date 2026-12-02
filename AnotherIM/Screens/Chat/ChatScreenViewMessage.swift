@@ -368,7 +368,7 @@ private extension ChatScreenViewMessage {
     /// already on screen (a cell is configured once, §0 p. 2).
     var offersModeration: Bool {
         guard isGroupChat else { return canModerate }
-        return authors.canModerate && !isOwn && !message.retracted && message.call == nil
+        return authors.canModerate && !isOwn && message.isLiveWords
     }
 
     var offersPrivateMessage: Bool {

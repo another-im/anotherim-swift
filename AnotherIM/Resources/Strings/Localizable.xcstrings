@@ -11409,17 +11409,6 @@
         }
       }
     },
-    "Omemo.sync.setupFailed" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Encryption setup failed"
-          }
-        }
-      }
-    },
     "Omemo.sync.stateLoading" : {
       "extractionState" : "manual",
       "localizations" : {

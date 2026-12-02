@@ -1817,14 +1817,7 @@ final class ChatViewModel: ObservableObject {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let body = isGroupChat ? RoomMentions.xmlSafe(trimmed) : trimmed
         guard !body.isEmpty else { return false }
-        guard canSend else {
-            lastError = isBlocked ? String(localized: "Chat.Error.blocked") : String(localized: .omemoSyncSetupFailed)
-            return false
-        }
-        if let room, !room.canSend {
-            lastError = String(localized: "Rooms.send.notAllowed", defaultValue: "You cannot write in this group right now")
-            return false
-        }
+        guard mayWrite() else { return false }
         guard let api = try? appEnv.api() else { return false }
         typingTask?.cancel()
         typingTask = nil
@@ -1920,14 +1913,7 @@ final class ChatViewModel: ObservableObject {
     func sendTray(_ text: String, replyTo: TackyMessage? = nil) async -> Bool {
         guard !tray.isEmpty else { return await sendMessage(text, replyTo: replyTo) }
         // Refused as `sendMessage` refuses words, the tray kept for later.
-        guard canSend else {
-            lastError = isBlocked ? String(localized: "Chat.Error.blocked") : String(localized: .omemoSyncSetupFailed)
-            return false
-        }
-        if let room, !room.canSend {
-            lastError = String(localized: "Rooms.send.notAllowed", defaultValue: "You cannot write in this group right now")
-            return false
-        }
+        guard mayWrite() else { return false }
         let outgoing = ComposerTray.outgoing(words: text, items: tray.take())
         draftText = ""
         draftSync.onSent(acc: owner.rawValue, jid: chatJID)
@@ -1945,7 +1931,7 @@ final class ChatViewModel: ObservableObject {
     /// more; one with its own caption. To `chatJID`, as text goes: a room's
     /// bare JID would be a 1:1 chat with the room (BUG_86).
     func sendAttachments(_ picked: [PickedAttachment], albumCaption: String? = nil, replyTo: String? = nil) async {
-        guard !picked.isEmpty else { return }
+        guard !picked.isEmpty, mayWrite() else { return }
         guard let service = try? appEnv.attachmentService() else {
             lastError = XMPPError.notRunning.message
             return
@@ -2012,6 +1998,10 @@ final class ChatViewModel: ObservableObject {
     }
 
     func sendVoiceNote(fileURL: URL, durationMilliseconds: Int64) async {
+        guard mayWrite() else {
+            try? FileManager.default.removeItem(at: fileURL)
+            return
+        }
         guard let service = try? appEnv.attachmentService() else {
             // No service to keep it as a failed upload: the recording goes.
             try? FileManager.default.removeItem(at: fileURL)
@@ -2040,14 +2030,7 @@ final class ChatViewModel: ObservableObject {
     /// work"); answers whether it went, so the composer drops its banner.
     @discardableResult
     func sendSticker(_ item: PackSticker, replyTo: TackyMessage? = nil) async -> Bool {
-        guard canSend else {
-            lastError = isBlocked ? String(localized: "Chat.Error.blocked") : String(localized: .omemoSyncSetupFailed)
-            return false
-        }
-        if let room, !room.canSend {
-            lastError = String(localized: "Rooms.send.notAllowed", defaultValue: "You cannot write in this group right now")
-            return false
-        }
+        guard mayWrite() else { return false }
         do {
             try await stickerLibrary.send(item, to: chatJID, replyToID: replyTo.flatMap { TackyMessageKey($0)?.id })
             return true
@@ -2184,7 +2167,7 @@ final class ChatViewModel: ObservableObject {
     /// The pending forward sent from the composer: its words first, when
     /// there are any, then the messages, oldest first.
     func sendPendingForward(comment: String, silent: Bool) async -> Bool {
-        guard let pending = pendingForward, let api = try? appEnv.api() else { return false }
+        guard let pending = pendingForward, mayWrite(), let api = try? appEnv.api() else { return false }
         if !comment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             guard await sendMessage(comment, silent: silent) else { return false }
         }
@@ -2228,18 +2211,32 @@ final class ChatViewModel: ObservableObject {
         message.isOutgoing && message.isFailed && !message.retracted && !isBlocked
     }
 
+    /// Whether anything we write goes out here; when not, the screen is told why. Read from what
+    /// `canSend` is made of, so a send before the chat opened (a forward handed in) is judged too.
+    private func mayWrite() -> Bool {
+        guard !isBlocked else {
+            lastError = String(localized: "Chat.Error.blocked")
+            return false
+        }
+        if let room, !room.canSend {
+            lastError = String(localized: "Rooms.send.notAllowed", defaultValue: "You cannot write in this group right now")
+            return false
+        }
+        return true
+    }
+
     func canReply(_ message: TackyMessage) -> Bool {
-        canSend && !message.retracted && message.call == nil
+        canSend && message.isLiveWords
     }
 
     func canReact(_ message: TackyMessage) -> Bool {
-        canSend && !message.retracted && message.call == nil
+        canSend && message.isLiveWords
     }
 
     /// Our own words, or the caption under our own file. A kind this app
     /// does not draw (a place, a poll) is no words to correct.
     func canEdit(_ message: TackyMessage) -> Bool {
-        guard canSend, message.isOutgoing, !message.retracted, message.call == nil else { return false }
+        guard canSend, message.isOutgoing, message.isLiveWords else { return false }
         if message.isCaptioned { return true }
         guard message.content?.type == .text, message.attachments.isEmpty else { return false }
         return !message.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -2248,7 +2245,7 @@ final class ChatViewModel: ObservableObject {
     /// In a room a retraction names the room's stanza-id, which our own row
     /// has only once the room's echo came back; before that libtacky refuses it.
     func canRetract(_ message: TackyMessage) -> Bool {
-        !isBlocked && message.isOutgoing && !message.retracted && message.call == nil
+        !isBlocked && message.isOutgoing && message.isLiveWords
             && (!isGroupChat || !message.serverID.isEmpty)
     }
 
@@ -2258,7 +2255,7 @@ final class ChatViewModel: ObservableObject {
     }
 
     func canForward(_ message: TackyMessage) -> Bool {
-        !message.retracted && message.call == nil && (!message.body.isEmpty || !message.attachments.isEmpty)
+        message.isLiveWords && (!message.body.isEmpty || !message.attachments.isEmpty)
     }
 
     func allowsPlaintextFallback(_ message: TackyMessage) -> Bool {
@@ -2268,7 +2265,7 @@ final class ChatViewModel: ObservableObject {
 
     /// A room moderator may retract someone else's message (XEP-0425).
     func canModerate(_ message: TackyMessage) -> Bool {
-        guard let room, !message.isOutgoing, !message.retracted, message.call == nil else { return false }
+        guard let room, !message.isOutgoing, message.isLiveWords else { return false }
         return room.abilities.canModerateMessages
     }
 

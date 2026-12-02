@@ -908,7 +908,7 @@ private extension ChatScreen {
             let everyone = RoomMentions.everyoneMatches(query.text, label: MentionSuggestionsView.everyoneLabel)
             if !candidates.isEmpty || everyone {
                 MentionSuggestionsView(candidates: candidates, offersEveryone: everyone, colorOf: room.authors.color(forNick:)) { nick in
-                    viewModel.setDraftText(RoomMentions.complete(viewModel.draftText, query: query, nick: nick))
+                    viewModel.pickMention(nick, for: query)
                 }
                 .padding(.horizontal, SharedStyle.Space.x16)
                 .padding(.bottom, inputHeight + SharedStyle.Space.x8)
@@ -986,10 +986,17 @@ private extension ChatScreen {
     var mentionsButton: some View {
         Button(action: viewModel.gotoNextMention) {
             jumpFace("at")
-                .overlay(alignment: .top) {
-                    SharedUnreadBadge(count: UInt64(viewModel.unreadMentions.count))
-                        .alignmentGuide(.top) { $0[VerticalAlignment.center] }
-                }
+        }
+        .contextMenu {
+            Button(String(localized: "Chat.mentions.markRead", defaultValue: "Mark all mentions as read"), systemImage: "checkmark.circle") {
+                viewModel.markMentionsRead()
+            }
+        }
+        // over the menu's button, not in it: the menu lifts the button alone and cut the count off
+        .overlay(alignment: .top) {
+            SharedUnreadBadge(count: UInt64(viewModel.unreadMentions.count))
+                .alignmentGuide(.top) { $0[VerticalAlignment.center] }
+                .allowsHitTesting(false)
         }
         .accessibilityLabel(String(localized: "Chat.nextMention", defaultValue: "Next mention"))
         .accessibilityValue(String(viewModel.unreadMentions.count))

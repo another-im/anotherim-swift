@@ -52,24 +52,20 @@ enum RoomMentions {
         return String(String.UnicodeScalarView(scalars))
     }
 
-    /// The `xmpp:` URI of an occupant: `xmpp:room@service/nick`, the nick
-    /// percent-encoded as RFC 5122 asks of a resource.
+    /// The `xmpp:` URI of an occupant, `xmpp:room@service/nick`, the nick as
+    /// it is: libtacky takes a mention's uri unencoded and writes the
+    /// RFC 5122 form itself (message.tcl `MentionUriWire`, since 1.2.0), so
+    /// one encoded here named nobody for a nick with a space in it.
     static func uri(room: String, nick: String) -> String {
-        "xmpp:\(RoomAddress.room(room))/\(nick.addingPercentEncoding(withAllowedCharacters: resourceAllowed) ?? nick)"
+        "xmpp:\(RoomAddress.room(room))/\(nick)"
     }
-
-    private static let resourceAllowed: CharacterSet = {
-        var set = CharacterSet.alphanumerics
-        set.insert(charactersIn: "-._~!$'()*+,:@")
-        return set
-    }()
 
     /// The nick an `xmpp:room@service/nick` URI names, when it is about `room`.
     static func nick(fromURI uri: String, room: String) -> String? {
         guard uri.lowercased().hasPrefix("xmpp:") else { return nil }
         let rest = String(uri.dropFirst("xmpp:".count))
         guard RoomAddress.room(rest) == RoomAddress.room(room), let nick = RoomAddress.nick(ofOccupant: rest) else { return nil }
-        return nick.removingPercentEncoding ?? nick
+        return nick
     }
 
     /// The word that names the whole room: what the picker's "Everyone" types
@@ -84,30 +80,35 @@ enum RoomMentions {
     }
 
     /// Every `@nick` in `body` naming one of `nicks`, at the start of a word
-    /// and ending at one; the longest nick wins where several match
-    /// ("@Anna Smith" over "@Anna"). The range covers the nick, not the `@`.
-    /// With `everyone`, an `@all` naming nobody of `nicks` is the whole
-    /// room (XEP-0513 `everyone`, the room's own URI), as anotherim-js's
-    /// picker sends it.
-    static func mentions(in body: String, room: String, nicks: [String], everyone: Bool = false) -> [TackyTypes.Mention] {
+    /// and ending at one, never inside code or an address; the longest nick
+    /// wins where several match ("@Anna Smith" over "@Anna"). The range
+    /// covers the nick, not the `@`. Of nicks of one length the one written
+    /// case and all, else the only one written in another case: two that
+    /// differ only in case name nobody (anotherim-js state/mentions.ts
+    /// `typedAt`). With `everyone`, an `@all` naming nobody of `nicks` is the
+    /// whole room (XEP-0513 `everyone`, the room's own URI). A nick of
+    /// `absent` is named by the address there, not as `room/nick`, which
+    /// would be nobody, or whoever takes the nick later.
+    static func mentions(
+        in body: String,
+        room: String,
+        nicks: [String],
+        everyone: Bool = false,
+        absent: [String: String] = [:]
+    ) -> [TackyTypes.Mention] {
         var named = Set(nicks.filter { !$0.isEmpty })
         // A nick of the room's own named "all" is that person.
         let allIsEveryone = everyone && !named.contains { $0.compare(everyoneToken, options: .caseInsensitive) == .orderedSame }
         if allIsEveryone { named.insert(everyoneToken) }
         let candidates = named.sorted { $0.count > $1.count }
-        guard !candidates.isEmpty else { return [] }
+        guard !candidates.isEmpty, body.contains("@") else { return [] }
+        let closed = closedRanges(in: body)
         var found: [TackyTypes.Mention] = []
         var index = body.startIndex
         while index < body.endIndex, let at = body[index...].firstIndex(of: "@") {
             let afterAt = body.index(after: at)
-            let rest = body[afterAt...]
-            let restCount = rest.count
-            let nick = isWordStart(at, in: body) ? candidates.first { candidate in
-                guard restCount >= candidate.count else { return false }
-                return rest.prefix(candidate.count).compare(candidate, options: .caseInsensitive) == .orderedSame
-                    && endsWord(rest, length: candidate.count)
-            } : nil
-            guard let nick else {
+            let open = isWordStart(at, in: body) && !closed.contains { $0.contains(at) }
+            guard open, let nick = written(body[afterAt...], of: candidates) else {
                 index = afterAt
                 continue
             }
@@ -115,12 +116,67 @@ enum RoomMentions {
             let offsets = codePoints(of: afterAt ..< end, in: body)
             if allIsEveryone, nick == everyoneToken {
                 found.append(TackyTypes.Mention(begin: offsets.begin, end: offsets.end, kind: .everyone, uri: "xmpp:\(RoomAddress.room(room))"))
+            } else if let jid = absent[nick], !jid.isEmpty {
+                found.append(TackyTypes.Mention(begin: offsets.begin, end: offsets.end, jid: jid, uri: "xmpp:\(jid)"))
             } else {
                 found.append(TackyTypes.Mention(begin: offsets.begin, end: offsets.end, uri: uri(room: room, nick: nick)))
             }
             index = end
         }
         return found
+    }
+
+    /// the nick `rest` opens with, of `candidates` longest first
+    private static func written(_ rest: Substring, of candidates: [String]) -> String? {
+        let restCount = rest.count
+        var start = 0
+        while start < candidates.count {
+            let length = candidates[start].count
+            var end = start
+            while end < candidates.count, candidates[end].count == length { end += 1 }
+            defer { start = end }
+            guard restCount >= length, endsWord(rest, length: length) else { continue }
+            let typed = rest.prefix(length)
+            let same = candidates[start ..< end]
+            if let exact = same.first(where: { typed == $0 }) { return exact }
+            let caseless = same.filter { typed.compare($0, options: .caseInsensitive) == .orderedSame }
+            if caseless.count == 1 { return caseless[0] }
+            if caseless.count > 1 { return nil }
+        }
+        return nil
+    }
+
+    /// Where an `@` names nobody: inside code (a fenced block, a span in
+    /// backticks on one line) and inside an address.
+    static func closedRanges(in body: String) -> [Range<String.Index>] {
+        var out = BodyLinks.addresses(in: body).map(\.range)
+        guard body.contains("`") else { return out }
+        var fenceStart: String.Index?
+        var line = body.startIndex
+        while line < body.endIndex {
+            let lineEnd = body[line...].firstIndex(where: \.isNewline) ?? body.endIndex
+            let text = body[line ..< lineEnd]
+            if text.hasPrefix("```") {
+                if let start = fenceStart {
+                    out.append(start ..< lineEnd)
+                    fenceStart = nil
+                } else {
+                    fenceStart = line
+                }
+            } else if fenceStart == nil {
+                var search = line
+                while let open = body[search ..< lineEnd].firstIndex(of: "`") {
+                    let inside = body.index(after: open)
+                    guard let close = body[inside ..< lineEnd].firstIndex(of: "`") else { break }
+                    out.append(open ..< body.index(after: close))
+                    search = body.index(after: close)
+                }
+            }
+            line = lineEnd < body.endIndex ? body.index(after: lineEnd) : lineEnd
+        }
+        // a fence never closed runs to the end
+        if let start = fenceStart { out.append(start ..< body.endIndex) }
+        return out
     }
 
     private static func isWordStart(_ at: String.Index, in text: String) -> Bool {

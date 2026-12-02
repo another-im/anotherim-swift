@@ -17289,6 +17289,17 @@
         }
       }
     },
+    "Chat.mentions.markRead" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mark all mentions as read"
+          }
+        }
+      }
+    },
     "Chat.drop.unreadable" : {
       "extractionState" : "manual",
       "localizations" : {

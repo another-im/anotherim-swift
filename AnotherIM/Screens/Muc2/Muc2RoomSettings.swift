@@ -2,31 +2,16 @@ import SwiftUI
 
 /// A rule list's words and edits: who a hat is, what a level reads, one rule in place of another.
 enum Muc2DefaultRules {
-    static let hatPrefix = "https://ns.another.im/mux/hat/"
-    static let everyone = hatPrefix + "everyone"
     /// The built-in hats a rule may name, in the order offered; the room's own follow.
-    static let builtIn = ["everyone", "member", "moderator", "admin"].map { hatPrefix + $0 }
+    static let builtIn = [Muc2Hat.everyone, Muc2Hat.member, Muc2Hat.moderator, Muc2Hat.admin]
     static let levels = ["all", "mentions", "none"]
     static let joinModels = ["open", "knock", "invite", "closed"]
-    /// The room says it keeps rules (mux-0 default subscriptions).
-    static let feature = "https://ns.another.im/mux/0#default-subscriptions"
 
     static func level(_ level: String) -> String {
         switch level {
         case "all": String(localized: "Muc2.defaults.all", defaultValue: "All messages")
         case "mentions": String(localized: "Muc2.defaults.mentions", defaultValue: "Mentions")
         default: String(localized: "Muc2.defaults.none", defaultValue: "Nothing")
-        }
-    }
-
-    static func hat(_ uri: String, own: [TackyTypes.Hat]) -> String {
-        switch uri {
-        case hatPrefix + "everyone": String(localized: "Muc2.defaults.everyone", defaultValue: "Everyone")
-        case hatPrefix + "member": String(localized: "Muc2.defaults.members", defaultValue: "Members")
-        case hatPrefix + "moderator": String(localized: "Muc2.defaults.moderators", defaultValue: "Moderators")
-        case hatPrefix + "admin": String(localized: "Muc2.defaults.admins", defaultValue: "Admins")
-        case hatPrefix + "owner": String(localized: "Muc2.defaults.owners", defaultValue: "Owners")
-        default: own.first(where: { $0.uri == uri })?.title ?? uri
         }
     }
 
@@ -64,20 +49,18 @@ struct Muc2RoomSettingsSheet: View {
     @State private var guests = false
     @State private var saving = false
     @State private var rules: TackyTypes.MuxDefaultSubscriptions?
-    @State private var newHat = Muc2DefaultRules.everyone
+    @State private var newHat = Muc2Hat.everyone
     @State private var newCategory = ""
     @State private var newLevel = "all"
     @State private var busy = false
     @State private var error: String?
 
     private var info: TackyTypes.MuxRoom? { store.room(owner, room) }
-    private func can(_ permission: String) -> Bool { store.can(owner, room, permission) == true }
-    private var roomFields: Bool { can("manage-room") }
-    private var hasDefaults: Bool {
-        (info?.features ?? []).contains(Muc2DefaultRules.feature) && (roomFields || can("manage-channels"))
-    }
+    private var abilities: Muc2Abilities { store.abilities(owner, room) }
+    private var roomFields: Bool { abilities.can("manage-room") }
+    private var hasDefaults: Bool { abilities.editsDefaults }
     private var ownHats: [TackyTypes.Hat] {
-        (info?.hats ?? []).filter { !$0.uri.hasPrefix(Muc2DefaultRules.hatPrefix) }
+        (info?.hats ?? []).filter { !Muc2Hat.isBuiltIn($0.uri) }
     }
     private var guestsAllowed: Bool {
         let domain = JIDText.domain(room)
@@ -172,7 +155,7 @@ struct Muc2RoomSettingsSheet: View {
         }
         SharedSection(String(localized: "Muc2.defaults.new", defaultValue: "New rule")) {
             Picker(String(localized: "Muc2.defaults.who", defaultValue: "Who"), selection: $newHat) {
-                ForEach(Muc2DefaultRules.builtIn + ownHats.map(\.uri), id: \.self) { Text(Muc2DefaultRules.hat($0, own: ownHats)).tag($0) }
+                ForEach(Muc2DefaultRules.builtIn + ownHats.map(\.uri), id: \.self) { Text(Muc2Hat.title($0, own: ownHats)).tag($0) }
             }
             Picker(String(localized: "Muc2.defaults.where", defaultValue: "Channels"), selection: $newCategory) {
                 Text(String(localized: "Muc2.defaults.allChannels", defaultValue: "All channels")).tag("")
@@ -194,7 +177,7 @@ struct Muc2RoomSettingsSheet: View {
         let channels = (rule.category ?? "").isEmpty
             ? String(localized: "Muc2.defaults.allChannels", defaultValue: "All channels")
             : rule.category ?? ""
-        return "\(Muc2DefaultRules.hat(rule.hat, own: ownHats)) · \(channels)"
+        return "\(Muc2Hat.title(rule.hat, own: ownHats)) · \(channels)"
     }
 
     private func fill() {

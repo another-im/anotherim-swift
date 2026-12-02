@@ -20152,17 +20152,6 @@
         }
       }
     },
-    "Muc2.defaults.admins" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Admins"
-          }
-        }
-      }
-    },
     "Muc2.defaults.all" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -20196,17 +20185,6 @@
         }
       }
     },
-    "Muc2.defaults.everyone" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Everyone"
-          }
-        }
-      }
-    },
     "Muc2.defaults.level" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -20218,17 +20196,6 @@
         }
       }
     },
-    "Muc2.defaults.members" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Members"
-          }
-        }
-      }
-    },
     "Muc2.defaults.mentions" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -20236,17 +20203,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mentions"
-          }
-        }
-      }
-    },
-    "Muc2.defaults.moderators" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Moderators"
           }
         }
       }
@@ -20269,17 +20225,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nothing"
-          }
-        }
-      }
-    },
-    "Muc2.defaults.owners" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Owners"
           }
         }
       }

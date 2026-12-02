@@ -198,7 +198,7 @@ struct ChatScreen: View {
             if let room = channelNotifyRoom {
                 Muc2ChannelNotifySheet(
                     api: try? env.api(), owner: viewModel.owner, room: room, channel: RoomAddress.room(viewModel.chatJID),
-                    roomHasDefaults: env.muc2.room(viewModel.owner, room)?.features?.contains(Muc2ChannelNotifySheet.defaultsFeature) == true
+                    roomHasDefaults: env.muc2.room(viewModel.owner, room)?.features?.contains(Muc2Abilities.defaultsFeature) == true
                 )
             }
         }

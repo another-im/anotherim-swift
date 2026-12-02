@@ -19,8 +19,6 @@ struct Muc2ChannelNotifySheet: View {
     @State private var error: String?
 
     static let levels = ["all", "mentions", "none"]
-    static let hatPrefix = "https://ns.another.im/mux/hat/"
-    static let defaultsFeature = "https://ns.another.im/mux/0#default-subscriptions"
 
     var body: some View {
         NavigationStack {
@@ -67,7 +65,7 @@ struct Muc2ChannelNotifySheet: View {
         guard loaded else { return String(localized: "Muc2.notify.loading", defaultValue: "Loading…") }
         guard let row, row.origin == "explicit" else {
             if let hat = row?.hat, !hat.isEmpty {
-                return String(localized: "Muc2.notify.defaultFor", defaultValue: "Default for \(Self.hatTitle(hat))")
+                return String(localized: "Muc2.notify.defaultFor", defaultValue: "Default for \(Muc2Hat.title(hat))")
             }
             return String(localized: "Muc2.notify.default", defaultValue: "Default")
         }
@@ -90,18 +88,6 @@ struct Muc2ChannelNotifySheet: View {
         case "all": String(localized: "Muc2.notify.all", defaultValue: "All messages")
         case "mentions": String(localized: "Muc2.notify.mentions", defaultValue: "Mentions")
         default: String(localized: "Muc2.notify.none", defaultValue: "Nothing")
-        }
-    }
-
-    /// The built-in hats in words; a room's own by the end of its URI.
-    static func hatTitle(_ uri: String) -> String {
-        switch uri {
-        case hatPrefix + "everyone": String(localized: "Muc2.hat.everyone", defaultValue: "Everyone")
-        case hatPrefix + "member": String(localized: "Muc2.hat.member", defaultValue: "Members")
-        case hatPrefix + "moderator": String(localized: "Muc2.hat.moderator", defaultValue: "Moderators")
-        case hatPrefix + "admin": String(localized: "Muc2.hat.admin", defaultValue: "Admins")
-        case hatPrefix + "owner": String(localized: "Muc2.hat.owner", defaultValue: "Owners")
-        default: uri.split(whereSeparator: { "/#:".contains($0) }).last.map(String.init) ?? uri
         }
     }
 

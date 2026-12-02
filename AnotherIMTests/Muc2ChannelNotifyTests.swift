@@ -6,7 +6,7 @@ final class Muc2ChannelNotifyTests: XCTestCase {
         XCTAssertEqual(Muc2ChannelNotifySheet.shown("presence"), "all")
         XCTAssertEqual(Muc2ChannelNotifySheet.shown("mentions"), "mentions")
         XCTAssertEqual(Muc2ChannelNotifySheet.shown(nil), "none")
-        XCTAssertEqual(Muc2ChannelNotifySheet.hatTitle("https://ns.another.im/mux/hat/everyone"), "Everyone")
-        XCTAssertEqual(Muc2ChannelNotifySheet.hatTitle("https://club.example/hats#editors"), "editors")
+        XCTAssertEqual(Muc2Hat.title("https://ns.another.im/mux/hat/everyone"), "Everyone")
+        XCTAssertEqual(Muc2Hat.title("https://club.example/hats#editors"), "editors")
     }
 }

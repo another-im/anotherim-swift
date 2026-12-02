@@ -253,12 +253,7 @@ final class ChatViewModel: ObservableObject {
     private var catchupAfter: Int64 = 0
     /// The rows the next `fresh` read asks beyond the window's own.
     private var freshExtra = 0
-    /// Rows past the read point that name us and have not been on screen
-    /// this visit, oldest first: the mentions button's count and its jumps.
-    @Published private(set) var unreadMentions: [Int64] = []
-    private var seenMentions: Set<Int64> = []
-    /// the rows of the mentions found, by their stamps: the read point is moved by a row's id
-    private var mentionRows: [Int64: String] = [:]
+    @Published private var mentions = ChatMentions()
     /// The nicks picked from the `@` list (or by a long press on an author)
     /// for the message being written: a member who is out, and the whole
     /// room, are named only when picked (anotherim-js state/mentions.ts).
@@ -745,9 +740,7 @@ final class ChatViewModel: ObservableObject {
         readingHeldForCatchup = false
         drawnUnderCatchup = false
         refilling = false
-        unreadMentions = []
-        seenMentions = []
-        mentionRows = [:]
+        mentions = ChatMentions()
         shownRows = []
         rebuildItems()
         guard let api = try? appEnv.api() else { return }
@@ -1311,7 +1304,7 @@ final class ChatViewModel: ObservableObject {
     /// A row gone with no tombstone (`message Removed`), and from the selection.
     private func removeRow(_ timestamp: Int64) {
         selection.drop { $0.timestamp == timestamp }
-        unreadMentions.removeAll { $0 == timestamp }
+        mentions.remove(timestamp)
         guard let at = ChatScreenLayout.index(of: timestamp, in: messages) else { return }
         messages.remove(at: at)
         rebuildItems()
@@ -1649,11 +1642,12 @@ final class ChatViewModel: ObservableObject {
         }
     }
 
+    var unreadMentions: [Int64] {
+        mentions.unread
+    }
+
     private func addMentions(_ rows: [(Int64, String)]) {
-        let fresh = rows.map(\.0).filter { $0 > markedRead && !seenMentions.contains($0) && !unreadMentions.contains($0) }
-        guard !fresh.isEmpty else { return }
-        for (timestamp, id) in rows where !id.isEmpty { mentionRows[timestamp] = id }
-        unreadMentions = (unreadMentions + fresh).sorted()
+        guard mentions.add(rows, after: markedRead) else { return }
         dropShownMentions()
     }
 
@@ -1665,18 +1659,13 @@ final class ChatViewModel: ObservableObject {
 
     /// A mention the list shows is seen; not while the list is still landing.
     private func dropShownMentions() {
-        guard !unreadMentions.isEmpty, !holdsReading else { return }
-        let seen = unreadMentions.filter { shownRows.contains(ChatScreenItem.messageID($0)) }
-        guard !seen.isEmpty else { return }
-        seenMentions.formUnion(seen)
-        unreadMentions.removeAll { seen.contains($0) }
+        guard !holdsReading else { return }
+        mentions.dropShown(shownRows)
     }
 
     /// To the oldest mention not seen yet.
     func gotoNextMention() {
-        guard let next = unreadMentions.first else { return }
-        seenMentions.insert(next)
-        unreadMentions.removeFirst()
+        guard let next = mentions.next() else { return }
         goto(timestamp: next)
     }
 
@@ -1684,9 +1673,7 @@ final class ChatViewModel: ObservableObject {
     /// chat has one read point, so what came before it is read with them
     /// and what came after stays unread (anotherim-js `markMentionsRead`).
     func markMentionsRead() {
-        guard let newest = unreadMentions.last, let rowID = mentionRows[newest], let api = try? appEnv.api() else { return }
-        seenMentions.formUnion(unreadMentions)
-        unreadMentions = []
+        guard let api = try? appEnv.api(), let (newest, rowID) = mentions.readAll() else { return }
         guard newest > markedRead else { return }
         markedRead = newest
         let acc = owner.rawValue
@@ -1734,7 +1721,7 @@ final class ChatViewModel: ObservableObject {
         guard let rowID = messages.last(where: { $0.timestamp <= timestamp && !$0.rowID.isEmpty })?.rowID else { return }
         let checksStored = markedRead == 0
         markedRead = timestamp
-        unreadMentions.removeAll { $0 <= timestamp }
+        mentions.read(upTo: timestamp)
         let acc = owner.rawValue
         let chat = chatJID
         Task {
@@ -2862,7 +2849,7 @@ final class ChatViewModel: ObservableObject {
         case .messageOwnRead(let jid, let timestamp):
             guard isThisChat(jid) else { return }
             markedRead = max(markedRead, timestamp)
-            unreadMentions.removeAll { $0 <= markedRead }
+            mentions.read(upTo: markedRead)
 
         case .chatListItem(let row):
             guard isThisChat(row.jid) else { return }

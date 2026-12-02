@@ -1371,10 +1371,8 @@ private extension CallsModel {
     /// its propose, should the backend get it, is declined (`handleIncoming`).
     func refuseStrangerPush(sid: String, video: Bool) async {
         log("incoming push from a stranger refused", sid: sid)
-        let callID = UUID()
         do {
-            try await callKit.reportIncoming(callID: callID, name: "another.im", video: video)
-            callKit.reportEnded(callID: callID, reason: .unanswered)
+            try await callKit.ringOut(video: video, reason: .unanswered)
         } catch {
             log("refused push CallKit report failed", sid: sid, error: error)
         }

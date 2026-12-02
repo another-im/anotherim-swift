@@ -129,6 +129,14 @@ final class CallKitController: NSObject, CXProviderDelegate, @unchecked Sendable
         provider.reportCall(with: callID, endedAt: Date(), reason: reason)
     }
 
+    /// PushKit wants every VoIP push reported as a call: one that must not ring is reported and
+    /// ended at once.
+    func ringOut(name: String = "another.im", video: Bool = false, reason: CXCallEndedReason) async throws {
+        let callID = UUID()
+        try await reportIncoming(callID: callID, name: name, video: video)
+        reportEnded(callID: callID, reason: reason)
+    }
+
     func complete(_ actionID: UUID, success: Bool) {
         let action = takeAction(actionID)
         if success {

@@ -124,7 +124,7 @@ enum Muc2Rules {
 
 // MARK: - The chat list's grouping
 
-/// A MUC2 room's head row in the chat list, over its channels (`Muc2Head`).
+/// A MUC2 room's one row in the chat list, its channels rolled up onto it (`Muc2Head`).
 struct Muc2Head: Equatable, Identifiable, Sendable {
     let owner: BareJID
     /// The room's JID, lower case.
@@ -135,40 +135,23 @@ struct Muc2Head: Equatable, Identifiable, Sendable {
     let mentions: Int
     /// Unread in the muted channels: drawn muted when nothing else is.
     let mutedUnread: Int
-    /// The room's channel count when known, else the rows grouped.
-    let channels: Int
-    let lastActivity: Int64
-    let collapsed: Bool
+    /// The channel row whose message is the newest: the preview's.
+    let newest: ChatListItem
+    /// That channel's name, before the preview; "" for the lobby.
+    let from: String
 
     var id: String { "\(owner.rawValue)|muc2|\(room)" }
 }
 
-/// A channel of a room we are in that the list has no row for (never
-/// joined, or a voice channel): drawn dimmed under its room (`Muc2Ghost`).
-struct Muc2Ghost: Equatable, Identifiable, Sendable {
-    let owner: BareJID
-    let room: String
-    /// The channel's JID, lower case.
-    let jid: String
-    let name: String
-    /// `text`, `voice`, `feed`, or a kind this version does not know.
-    let kind: String
-
-    var id: String { "\(owner.rawValue)|ghost|\(jid)" }
-}
-
 /// One line of the chat list once rooms are grouped.
 enum Muc2ListItem: Equatable, Identifiable, Sendable {
-    /// A chat row; `inRoom` for a channel drawn under its room's head.
-    case row(ChatListItem, inRoom: Bool)
+    case row(ChatListItem)
     case head(Muc2Head)
-    case ghost(Muc2Ghost)
 
     var id: String {
         switch self {
-        case .row(let item, _): return item.id
+        case .row(let item): return item.id
         case .head(let head): return head.id
-        case .ghost(let ghost): return ghost.id
         }
     }
 }
@@ -177,33 +160,21 @@ extension Muc2Rules {
     /// What the list asks of the rooms it groups, all keyed by the room's
     /// lower-case JID (Muc2Store answers it).
     struct GroupingSource {
-        var collapsed: @MainActor (String) -> Bool = { _ in false }
         var name: @MainActor (String, [ChatListItem]) -> String = { room, _ in room }
-        /// The channel JIDs in the room's order, lower case; nil while unread.
-        var order: @MainActor (String) -> [String]? = { _ in nil }
         var muted: @MainActor (ChatListItem) -> Bool = { _ in false }
-        var total: @MainActor (String) -> Int? = { _ in nil }
-        /// The room's channels when read and we are a member, for the ghosts.
+        /// The room's channels when read.
         var channels: @MainActor (String) -> [TackyTypes.MuxChannel]? = { _ in nil }
     }
 
-    /// A line of a room's group with where it goes.
-    private struct Placed {
-        let place: Int
-        let index: Int
-        let line: Muc2ListItem
-    }
-
-    /// Whether a row goes under its room: a MUC2 channel that is not
+    /// Whether a row goes onto its room's: a MUC2 channel that is not
     /// pinned (a pin keeps its own place) (`grouped`).
     static func isGrouped(_ item: ChatListItem) -> Bool {
         item.entry.isMuc2 && item.entry.pinned == 0
     }
 
-    /// One account's rows with each MUC2 room's channels under one head,
-    /// where the room's first row (the most recent) stood: the head, then
-    /// the lobby and the channels in the room's order, the ones not in the
-    /// list among them as ghosts, unless collapsed (`groupRooms`).
+    /// One account's rows with each MUC2 room one row where the room's
+    /// first (the most recent) stood: the newest message across its
+    /// channels, from which channel, and their unread (`roomRows`).
     @MainActor
     static func group(_ rows: [ChatListItem], owner: BareJID, source: GroupingSource) -> [Muc2ListItem] {
         let roomOf = { (item: ChatListItem) in RoomAddress.room(item.entry.muc2Room) }
@@ -211,63 +182,42 @@ extension Muc2Rules {
         for row in rows where isGrouped(row) {
             groups[roomOf(row), default: []].append(row)
         }
-        guard !groups.isEmpty else { return rows.map { .row($0, inRoom: false) } }
+        guard !groups.isEmpty else { return rows.map { .row($0) } }
         var out: [Muc2ListItem] = []
         var done: Set<String> = []
         for row in rows {
             guard isGrouped(row) else {
-                out.append(.row(row, inRoom: false))
+                out.append(.row(row))
                 continue
             }
             let room = roomOf(row)
             guard done.insert(room).inserted, let members = groups[room] else { continue }
-            let order = source.order(room)
-            let place = { (jid: String) -> Int in
-                if jid == room { return -1 }
-                return order?.firstIndex(of: jid) ?? Int.max
-            }
-            let sorted = members.enumerated().sorted { lhs, rhs in
-                let leftPlace = place(lhs.element.entry.bareJID.lowercased())
-                let rightPlace = place(rhs.element.entry.bareJID.lowercased())
-                if leftPlace != rightPlace { return leftPlace < rightPlace }
-                let (leftName, rightName) = (lhs.element.displayName, rhs.element.displayName)
-                if leftName != rightName { return leftName.localizedCompare(rightName) == .orderedAscending }
-                return lhs.offset < rhs.offset
-            }.map(\.element)
+            let newest = members.max { $0.entry.lastActivity < $1.entry.lastActivity } ?? row
             let loud = members.filter { !source.muted($0) }
-            let collapsed = source.collapsed(room)
+            let name = source.name(room, members)
             out.append(.head(Muc2Head(
                 owner: owner,
                 room: room,
-                name: source.name(room, members),
+                name: name,
                 unread: loud.reduce(0) { $0 + $1.entry.unread },
                 mentions: loud.reduce(0) { $0 + $1.entry.unreadMentions },
                 mutedUnread: members.filter { source.muted($0) }.reduce(0) { $0 + $1.entry.unread },
-                channels: source.total(room) ?? members.count,
-                lastActivity: members.map(\.entry.lastActivity).max() ?? 0,
-                collapsed: collapsed
+                newest: newest,
+                from: channelName(newest, room: room, roomName: name, channels: source.channels(room))
             )))
-            if collapsed { continue }
-            let listed = Set(members.map { $0.entry.bareJID.lowercased() })
-            let ghosts = (source.channels(room) ?? [])
-                .filter { !listed.contains(RoomAddress.room($0.jid)) }
-                .map { channel in
-                    Muc2Ghost(
-                        owner: owner, room: room, jid: RoomAddress.room(channel.jid),
-                        name: (channel.name ?? "").isEmpty ? String(RoomAddress.room(channel.jid).split(separator: "@").first ?? "") : channel.name ?? "",
-                        kind: channel.kind.isEmpty ? "text" : channel.kind
-                    )
-                }
-            if ghosts.isEmpty {
-                out.append(contentsOf: sorted.map { .row($0, inRoom: true) })
-                continue
-            }
-            // The lobby first, then every channel in the room's order, the ones not joined among them.
-            let lines = sorted.enumerated().map { Placed(place: place($0.element.entry.bareJID.lowercased()), index: $0.offset, line: .row($0.element, inRoom: true)) }
-                + ghosts.enumerated().map { Placed(place: place($0.element.jid), index: sorted.count + $0.offset, line: .ghost($0.element)) }
-            out.append(contentsOf: lines.sorted { ($0.place, $0.index) < ($1.place, $1.index) }.map(\.line))
         }
         return out
+    }
+
+    /// A channel's name for the room's row: the room's list's, else its
+    /// row's name past "Room · "; "" for the lobby.
+    static func channelName(_ item: ChatListItem, room: String, roomName: String, channels: [TackyTypes.MuxChannel]?) -> String {
+        let jid = item.entry.bareJID.lowercased()
+        guard jid != room else { return "" }
+        if let name = channels?.first(where: { RoomAddress.room($0.jid) == jid })?.name, !name.isEmpty { return name }
+        let shown = item.displayName
+        if shown.hasPrefix(roomName + " · ") { return String(shown.dropFirst(roomName.count + 3)) }
+        return shown.components(separatedBy: " · ").last ?? shown
     }
 }
 

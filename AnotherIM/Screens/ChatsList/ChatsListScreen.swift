@@ -128,14 +128,14 @@ struct ChatsListScreen: View {
                 if viewModel.chats.count > 1 {
                     SharedSectionTitle(text: owner.rawValue)
                 }
-                // A MUC2 room's channels under its head (Muc2ListRows.swift).
+                // A MUC2 room one row, its page on a tap (Muc2ListRows.swift).
                 Muc2GroupedRows(
                     store: env.muc2,
+                    avatars: env.avatars,
                     owner: owner,
                     items: viewModel.chats[owner] ?? [],
                     grouping: viewModel.searchString.isEmpty,
-                    onOpenRoom: openMuc2Room,
-                    onOpenGhost: openMuc2Ghost
+                    onOpenRoom: openMuc2Room
                 ) { item in
                     ChatListRow(
                         avatars: env.avatars,
@@ -326,23 +326,10 @@ struct ChatsListScreen: View {
 
 // MARK: - The wide window's list, and what both lists share
 private extension ChatsListScreen {
-    /// A MUC2 room's page, from its head in the list.
+    /// A MUC2 room's page, from its row in the list.
     func openMuc2Room(owner: BareJID, room: String) {
         router.showScreen(.push) { [env] _ in
             Muc2RoomScreen(env: env, owner: owner, room: room)
-        }
-    }
-
-    /// A channel the list has no row for: a text one is joined and opened,
-    /// any other kind opens its room's page, where a voice channel joins.
-    func openMuc2Ghost(_ ghost: Muc2Ghost) {
-        guard ghost.kind == "text", let peer = try? BareJID(ghost.jid) else {
-            openMuc2Room(owner: ghost.owner, room: ghost.room)
-            return
-        }
-        Task {
-            await env.muc2.openChannel(ghost.owner, channel: ghost.jid)
-            openRoom(owner: ghost.owner, room: peer)
         }
     }
 

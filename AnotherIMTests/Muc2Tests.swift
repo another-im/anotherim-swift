@@ -258,40 +258,41 @@ final class Muc2Tests: XCTestCase {
     }
 
     @MainActor
-    func testARoomsChannelsGoUnderOneHeadWithTheGhostsInOrder() async throws {
+    func testARoomIsOneRowWithItsNewestChannelsMessageAndALoudChannelsUnread() async throws {
         let owner = try BareJID(account)
-        func item(_ jid: String, room: String = "team@muc2.example", unread: Int = 0, pinned: Int = 0) -> ChatListItem {
-            ChatListItem(owner: owner, entry: entry([
+        func item(_ jid: String, room: String = "team@muc2.example", at: Int, unread: Int = 0, pinned: Int = 0, muted: Bool = false) -> ChatListItem {
+            var fields: [String: JSONValue] = [
                 "jid": .string("\(jid)?join"), "kind": "muc", "groupchat": true, "mux_room": .string(room),
-                "unread": .number(Double(unread)), "pinned": .number(Double(pinned)), "name": .string(jid)
-            ]))
+                "last_activity": .number(Double(at)), "unread": .number(Double(unread)), "pinned": .number(Double(pinned)), "name": .string(jid)
+            ]
+            if muted { fields["muted"] = true; fields["muted_until"] = "never" }
+            return ChatListItem(owner: owner, entry: entry(fields))
         }
         let other = ChatListItem(owner: owner, entry: entry(["jid": "ann@example.org", "kind": "chat"]))
-        let rows = [item("dev.team@muc2.example", unread: 2), other, item("team@muc2.example", unread: 1), item("pin.team@muc2.example", pinned: 1)]
+        let rows = [
+            item("dev.team@muc2.example", at: 30, unread: 2), other, item("team@muc2.example", at: 10, unread: 1),
+            item("noise.team@muc2.example", at: 20, unread: 5, muted: true), item("pin.team@muc2.example", at: 40, pinned: 1)
+        ]
         var source = Muc2Rules.GroupingSource()
         source.name = { _, _ in "Team" }
-        source.order = { _ in ["team@muc2.example", "voice.team@muc2.example", "dev.team@muc2.example"] }
+        source.muted = { $0.entry.isMuted() }
         source.channels = { _ in [
             self.channel("team@muc2.example", "general", position: 0),
-            self.channel("voice.team@muc2.example", "lounge", kind: "voice", position: 1),
-            self.channel("dev.team@muc2.example", "dev", position: 2)
+            self.channel("dev.team@muc2.example", "dev", position: 1)
         ] }
         let lines = Muc2Rules.group(rows, owner: owner, source: source)
         XCTAssertEqual(lines.map(\.id), [
             "\(account)|muc2|team@muc2.example",
-            "\(account)|team@muc2.example?join",
-            "\(account)|ghost|voice.team@muc2.example",
-            "\(account)|dev.team@muc2.example?join",
             "\(account)|ann@example.org",
             "\(account)|pin.team@muc2.example?join"
-        ], "the head where the room's newest row stood, a pinned channel in its own place")
+        ], "the room where its newest row stood, a pinned channel in its own place")
         guard case .head(let head) = lines[0] else { return XCTFail("no head") }
-        XCTAssertEqual(head.unread, 3)
         XCTAssertEqual(head.name, "Team")
-        XCTAssertEqual(head.channels, 2, "the rows grouped, the room's count unknown")
-
-        source.collapsed = { _ in true }
-        XCTAssertEqual(Muc2Rules.group(rows, owner: owner, source: source).count, 3, "folded: the head alone, then the others")
+        XCTAssertEqual(head.newest.id, "\(account)|dev.team@muc2.example?join")
+        XCTAssertEqual(head.from, "dev", "by the room's list")
+        XCTAssertEqual(head.unread, 3)
+        XCTAssertEqual(head.mutedUnread, 5)
+        XCTAssertEqual(Muc2Rules.channelName(rows[2], room: "team@muc2.example", roomName: "Team", channels: nil), "", "the lobby")
     }
 
     // MARK: - Stores

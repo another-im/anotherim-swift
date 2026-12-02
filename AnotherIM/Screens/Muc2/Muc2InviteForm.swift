@@ -98,9 +98,7 @@ struct Muc2InviteForm: View {
                 TextField(String(localized: "Muc2.invite.labelField", defaultValue: "Label (optional)"), text: $label)
             }
             if let error {
-                Text(error)
-                    .font(SharedStyle.Fonts.caption)
-                    .foregroundStyle(SharedStyle.Colors.Status.red)
+                SharedFormError(text: error)
             }
             if let links, !links.isEmpty {
                 SharedSection(String(localized: "Muc2.invite.active", defaultValue: "Active links")) {

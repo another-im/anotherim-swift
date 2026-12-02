@@ -40,52 +40,45 @@ struct Muc2JoinSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Picker("", selection: $mode) {
-                    Text(String(localized: "Muc2.join.byLink", defaultValue: "Join by link")).tag(Mode.join)
-                    Text(String(localized: "Muc2.create.title", defaultValue: "Create")).tag(Mode.create)
-                }
-                .pickerStyle(.segmented)
-                .listRowBackground(Color.clear)
-                if accounts.count > 1 {
-                    Picker(String(localized: "Rooms.account", defaultValue: "Account"), selection: Binding(get: { owner ?? accounts[0] }, set: { owner = $0 })) {
-                        ForEach(accounts, id: \.self) { Text($0.rawValue).tag($0) }
-                    }
-                }
-                switch mode {
-                case .join: joinForm
-                case .create: createForm
-                }
-                if let error {
-                    Text(error)
-                        .font(SharedStyle.Fonts.caption)
-                        .foregroundStyle(SharedStyle.Colors.Status.red)
+        SharedFormSheet(
+            title: String(localized: "Muc2.sheet.title", defaultValue: "Room with channels"),
+            confirm: confirm,
+            error: error
+        ) {
+            Picker("", selection: $mode) {
+                Text(String(localized: "Muc2.join.byLink", defaultValue: "Join by link")).tag(Mode.join)
+                Text(String(localized: "Muc2.create.title", defaultValue: "Create")).tag(Mode.create)
+            }
+            .pickerStyle(.segmented)
+            .listRowBackground(Color.clear)
+            if accounts.count > 1 {
+                Picker(String(localized: "Rooms.account", defaultValue: "Account"), selection: Binding(get: { owner ?? accounts[0] }, set: { owner = $0 })) {
+                    ForEach(accounts, id: \.self) { Text($0.rawValue).tag($0) }
                 }
             }
-            .navigationTitle(String(localized: "Muc2.sheet.title", defaultValue: "Room with channels"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(String(localized: .globalCancel)) { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    switch mode {
-                    case .join:
-                        Button(String(localized: "Muc2.room.join", defaultValue: "Join")) { join() }
-                            .disabled(busy || parsed == nil || owner == nil || knocked)
-
-                    case .create:
-                        Button(String(localized: "Muc2.create", defaultValue: "Create")) { create() }
-                            .disabled(busy || service.isEmpty || owner == nil || name.trimmingCharacters(in: .whitespaces).isEmpty)
-                    }
-                }
+            switch mode {
+            case .join: joinForm
+            case .create: createForm
             }
         }
         .task { await load() }
         .onChange(of: link) { _, _ in readPreview() }
         .onChange(of: owner) { _, _ in pickService() }
         .onChange(of: store.revision) { _, _ in pickService() }
+    }
+
+    private var confirm: SharedFormConfirm {
+        switch mode {
+        case .join:
+            SharedFormConfirm(title: String(localized: "Muc2.room.join", defaultValue: "Join"), isEnabled: !(busy || parsed == nil || owner == nil || knocked), action: join)
+
+        case .create:
+            SharedFormConfirm(
+                title: String(localized: "Muc2.create", defaultValue: "Create"),
+                isEnabled: !(busy || service.isEmpty || owner == nil || name.trimmingCharacters(in: .whitespaces).isEmpty),
+                action: create
+            )
+        }
     }
 
     @ViewBuilder private var joinForm: some View {

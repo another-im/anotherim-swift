@@ -288,38 +288,28 @@ struct RoomHatEditSheet: View {
     @State private var error: String?
 
     var body: some View {
-        NavigationStack {
-            Form {
-                SharedSection(String(localized: "Rooms.hats.name", defaultValue: "Name")) {
-                    TextField(String(localized: "Rooms.hats.name", defaultValue: "Name"), text: $name)
-                }
-                SharedSection(String(localized: "Rooms.hats.colour", defaultValue: "Colour")) {
-                    HStack(spacing: 0) {
-                        swatch(nil)
-                        ForEach(HatColor.hues, id: \.self) { swatch($0) }
-                    }
-                    HatPill(title: trimmed.isEmpty ? String(localized: "Rooms.hats.hat", defaultValue: "Hat") : trimmed, angle: picked ?? auto)
-                }
-                if let error {
-                    Text(error)
-                        .font(SharedStyle.Fonts.caption)
-                        .foregroundStyle(SharedStyle.Colors.Status.red)
-                }
-            }
-            .navigationTitle(draft.isNew
+        SharedFormSheet(
+            title: draft.isNew
                 ? String(localized: "Rooms.hats.newTitle", defaultValue: "New hat")
-                : String(localized: "Rooms.hats.editTitle", defaultValue: "Edit hat"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(.globalCancel) { dismiss() }
+                : String(localized: "Rooms.hats.editTitle", defaultValue: "Edit hat"),
+            confirm: SharedFormConfirm(
+                title: draft.isNew
+                    ? String(localized: "Rooms.hats.create", defaultValue: "Create")
+                    : String(localized: "Rooms.hats.save", defaultValue: "Save"),
+                isEnabled: !(saving || trimmed.isEmpty),
+                action: submit
+            ),
+            error: error
+        ) {
+            SharedSection(String(localized: "Rooms.hats.name", defaultValue: "Name")) {
+                TextField(String(localized: "Rooms.hats.name", defaultValue: "Name"), text: $name)
+            }
+            SharedSection(String(localized: "Rooms.hats.colour", defaultValue: "Colour")) {
+                HStack(spacing: 0) {
+                    swatch(nil)
+                    ForEach(HatColor.hues, id: \.self) { swatch($0) }
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(draft.isNew
-                        ? String(localized: "Rooms.hats.create", defaultValue: "Create")
-                        : String(localized: "Rooms.hats.save", defaultValue: "Save")) { submit() }
-                        .disabled(saving || trimmed.isEmpty)
-                }
+                HatPill(title: trimmed.isEmpty ? String(localized: "Rooms.hats.hat", defaultValue: "Hat") : trimmed, angle: picked ?? auto)
             }
         }
         .onAppear {

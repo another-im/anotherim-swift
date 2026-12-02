@@ -220,14 +220,21 @@ struct ChatListRow: View {
     /// sealed. A file is its kind's glyph and its word or caption, as
     /// anotherim-js draws it, never its picture.
     private var previewLine: some View {
-        HStack(alignment: .firstTextBaseline, spacing: SharedStyle.Space.x6) {
-            encryptionStatusView
-            previewWords
+        // the mark stands over the first line's indent, so the next line starts under the mark
+        ZStack(alignment: Alignment(horizontal: .leading, vertical: .firstTextBaseline)) {
+            (hasLeadingMark ? Text(markIndent) + previewWords : previewWords)
                 .foregroundStyle(isContactRequest ? (isOpenInPane ? .white : SharedStyle.Colors.Elements.active) : subColor)
                 .font(SharedStyle.Fonts.rowPreview)
                 .lineLimit(previewLines, reservesSpace: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityLabel(previewText)
+            encryptionStatusView
         }
+    }
+
+    /// blank room for the leading mark and the gap after it, as wide as the name's after the group's mark
+    private var markIndent: Image {
+        Image(size: CGSize(width: markSlot + SharedStyle.Space.x6, height: 1)) { _ in }
     }
 
     private var hasUnread: Bool {
@@ -383,6 +390,12 @@ private extension ChatListRow {
         entry.lastMessage?.content?.type == .subscriptionRequest
     }
 
+    var hasLeadingMark: Bool {
+        if isContactRequest { return true }
+        guard let last = entry.lastMessage else { return false }
+        return !last.retracted && last.call == nil && !last.isEncrypted
+    }
+
     /// before the words: a request's mark, or an open lock on the one message that went unencrypted
     @ViewBuilder var encryptionStatusView: some View {
         if isContactRequest {
@@ -391,7 +404,7 @@ private extension ChatListRow {
                 .foregroundStyle(isOpenInPane ? .white : SharedStyle.Colors.Elements.active)
                 .frame(width: markSlot)
                 .accessibilityHidden(true)
-        } else if let last = entry.lastMessage, !last.retracted, last.call == nil, !last.isEncrypted {
+        } else if hasLeadingMark {
             Image(systemName: "lock.open")
                 .font(SharedStyle.Fonts.rowDate)
                 .foregroundStyle(isOpenInPane ? subColor : SharedStyle.Colors.Elements.inactive)

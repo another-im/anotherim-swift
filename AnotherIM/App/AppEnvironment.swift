@@ -61,8 +61,13 @@ final class AppEnvironment: ObservableObject {
     let logger: AppLogger
     private var bootstrapTask: Task<Void, Never>?
     private var runtimeEventTask: Task<Void, Never>?
-    private var regularPushTokenHex: String?
-    private var voIPPushTokenHex: String?
+    /// This device's push tokens and their targets on the accounts' servers.
+    private(set) lazy var pushTargets = PushTargets(
+        logger: logger,
+        backend: { [weak self] in self?.runtime },
+        isStoreOpen: { [weak self] in self?.storageStatus?.isOpen == true },
+        enabledAccounts: { [weak self] in self?.enabledAccounts ?? [] }
+    )
 
     private let runtime: XMPPRuntime?
     private let callKit: CallKitController
@@ -951,7 +956,7 @@ extension AppEnvironment {
         // listening: libtacky tells each once as it comes, and again only
         // when pulled.
         await pullOMEMOPrompts(enabledAccounts)
-        await syncPushRegistrations()
+        await pushTargets.sync()
     }
 
     /// Lock now: the backend drops every session and the key.
@@ -1210,7 +1215,7 @@ extension AppEnvironment {
     private func accountsDidChange(_ bareJID: BareJID) async {
         await attachments?.resumeAccount(bareJID)
         await publishAccountsChange()
-        await syncPushRegistration(for: bareJID)
+        await pushTargets.declare(for: bareJID)
     }
 
     func updateAccountPassword(_ password: String, for bareJID: BareJID) async throws {
@@ -1228,7 +1233,7 @@ extension AppEnvironment {
             if calls?.activeAccount == bareJID {
                 await calls?.terminateActiveCall()
             }
-            await disablePushRegistration(for: bareJID)
+            await pushTargets.disable(for: bareJID)
             await runtime.setAccountEnabled(false, for: bareJID)
             await attachments?.suspendAccount(bareJID)
         }
@@ -1241,7 +1246,7 @@ extension AppEnvironment {
         if calls?.activeAccount == account.bareJID {
             await calls?.terminateActiveCall()
         }
-        await disablePushRegistration(for: account.bareJID)
+        await pushTargets.disable(for: account.bareJID)
         await attachments?.suspendAccount(account.bareJID)
         await runtime.removeAccount(account.bareJID)
         await attachments?.removeAccount(account.bareJID)
@@ -1291,39 +1296,15 @@ extension AppEnvironment {
     }
 
     func registerPushToken(_ token: Data) async {
-        let tokenHex = token.lowerHexString
-        if tokenHex == regularPushTokenHex {
-            return
-        }
-        logger.log("[push]", .trace, "APNs token changed", ["token": tokenHex])
-        #if DEBUG
-            AppPushDiagnosticsStore.clearRegistration(.regular)
-        #endif
-        regularPushTokenHex = tokenHex
-        await syncPushRegistrations()
+        await pushTargets.setRegular(token)
     }
 
     func registerVoIPPushToken(_ token: Data) async {
-        let tokenHex = token.lowerHexString
-        if tokenHex == voIPPushTokenHex {
-            return
-        }
-        logger.log("[push]", .trace, "VoIP token changed", ["token": tokenHex])
-        #if DEBUG
-            AppPushDiagnosticsStore.clearRegistration(.voIP)
-        #endif
-        voIPPushTokenHex = tokenHex
-        await syncPushRegistrations()
+        await pushTargets.setVoIP(token)
     }
 
     func invalidateVoIPPushToken() async {
-        guard let voIPPushTokenHex else { return }
-        logger.log("[push]", .warn, "VoIP token invalidated", ["token": voIPPushTokenHex])
-        #if DEBUG
-            AppPushDiagnosticsStore.clearRegistration(.voIP)
-        #endif
-        self.voIPPushTokenHex = nil
-        await removePushTarget(voIPPushTokenHex)
+        await pushTargets.invalidateVoIP()
     }
 
     func handleIncomingVoIPPush(_ encryptedEnvelope: String?) async {
@@ -1482,104 +1463,6 @@ extension AppEnvironment {
     }
 
     /// The push module lives in the per-account stores: not in `call`.
-    private func removePushTarget(_ node: String) async {
-        guard let runtime, storageStatus?.isOpen == true else { return }
-        for account in accounts where account.enabled {
-            await runtime.api.pushRemoveTarget(account.bareJID.rawValue, serviceJID: AppPushConfiguration.serviceJID, node: node)
-        }
-    }
-
-    private func syncPushRegistrations() async {
-        guard runtime != nil, storageStatus?.isOpen == true else {
-            logger.log("[push]", .trace, "push sync skipped: store not open")
-            return
-        }
-        await removeReplacedPushTarget(current: regularPushTokenHex, key: "push.declaredToken.regular")
-        await removeReplacedPushTarget(current: voIPPushTokenHex, key: "push.declaredToken.voIP")
-        for account in accounts where account.enabled {
-            await syncPushRegistration(for: account.bareJID)
-        }
-    }
-
-    /// Removes the target of the token declared before this one, in this
-    /// launch or an earlier one (iOS issued a new token, or this build was
-    /// installed over one signed for the other APNs environment). libtacky
-    /// keeps a declared target and enables it again on every fresh session,
-    /// so a dead one stays registered: APNs answers it BadDeviceToken and
-    /// the server drops the registration. A token declared by a build
-    /// without this is not known here; deleting the app clears it.
-    private func removeReplacedPushTarget(current: String?, key: String) async {
-        guard let current else { return }
-        let defaults = UserDefaults.standard
-        if let previous = defaults.string(forKey: key), previous != current {
-            logger.log("[push]", .trace, "replaced push token removed", ["token": previous])
-            await removePushTarget(previous)
-        }
-        defaults.set(current, forKey: key)
-    }
-
-    /// Declare both targets (APNs, PushKit) to the backend's push module,
-    /// which persists the intent and re-sends them together on every fresh
-    /// session so the server correlates them (push.tcl, D7: the app's own
-    /// X25519 key rides along and the extension keeps decrypting). Each
-    /// target names its own apushd module (`AppPushConfiguration`): the
-    /// PushKit token can only be delivered through a `voip` module, and
-    /// mod_apush sends it calls only (`apushCalls: only`).
-    private func syncPushRegistration(for account: BareJID) async {
-        guard let runtime else { return }
-        var registrations: [(token: String, isVoIP: Bool)] = []
-        if let regularPushTokenHex {
-            registrations.append((regularPushTokenHex, false))
-        }
-        if let voIPPushTokenHex {
-            registrations.append((voIPPushTokenHex, true))
-        }
-        guard !registrations.isEmpty else { return }
-
-        let publicKey: String
-        do {
-            publicKey = try AppPushEncryption.publicKeyBase64()
-        } catch {
-            logger.log("[push]", .error, "push registration key failed", ["jid": account.rawValue, "error": error.localizedDescription])
-            return
-        }
-
-        for registration in registrations {
-            let options = AppPushConfiguration.registrationOptions(voIP: registration.isVoIP, encryptionPublicKey: publicKey)
-            await runtime.api.pushSetTarget(
-                account.rawValue,
-                serviceJID: AppPushConfiguration.serviceJID,
-                node: registration.token,
-                options: options
-            )
-            #if DEBUG
-                AppPushDiagnosticsStore.recordRegistration(registration.isVoIP ? .voIP : .regular, account: account.rawValue, success: true)
-            #endif
-            logger.log(
-                "[push]",
-                .trace,
-                "push target declared",
-                [
-                    "call_push": registration.isVoIP ? "exclusive" : "<none>",
-                    "jid": account.rawValue,
-                    "push_module": AppPushConfiguration.module(voIP: registration.isVoIP),
-                    "token": registration.token
-                ]
-            )
-        }
-    }
-
-    private func disablePushRegistration(for account: BareJID) async {
-        guard let runtime else { return }
-        for node in [regularPushTokenHex, voIPPushTokenHex].compactMap({ $0 }) {
-            await runtime.api.pushRemoveTarget(account.rawValue, serviceJID: AppPushConfiguration.serviceJID, node: node)
-        }
-        #if DEBUG
-            AppPushDiagnosticsStore.clearRegistration(.regular)
-            AppPushDiagnosticsStore.clearRegistration(.voIP)
-        #endif
-    }
-
     #if DEBUG
         func pushDiagnosticsSnapshot() async -> AppPushDiagnosticsSnapshot {
             let settings = await UNUserNotificationCenter.current().notificationSettings()
@@ -1589,8 +1472,8 @@ extension AppEnvironment {
                 authorization: Self.authorizationLabel(settings.authorizationStatus),
                 alerts: Self.notificationSettingLabel(settings.alertSetting),
                 sounds: Self.notificationSettingLabel(settings.soundSetting),
-                regularToken: Self.shortPushToken(regularPushTokenHex),
-                voIPToken: Self.shortPushToken(voIPPushTokenHex),
+                regularToken: Self.shortPushToken(pushTargets.regularToken),
+                voIPToken: Self.shortPushToken(pushTargets.voIPToken),
                 serviceJID: AppPushConfiguration.serviceJID,
                 pushModule: AppPushConfiguration.pushModule,
                 voipPushModule: AppPushConfiguration.voipPushModule,

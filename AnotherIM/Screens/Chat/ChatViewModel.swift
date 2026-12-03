@@ -132,6 +132,8 @@ final class ChatViewModel: ObservableObject {
     /// Their contact request, answered in the chat (ChatRequestBar.swift).
     let contactRequest: ChatContactRequest
     private var contactRequestChange: AnyCancellable?
+    let sendAs: ChatSendAs
+    private var sendAsChange: AnyCancellable?
 
     // MARK: Private state
 
@@ -276,6 +278,7 @@ final class ChatViewModel: ObservableObject {
         disappearing = ChatDisappearing(owner: owner, chat: chatJID, api: { try? appEnv.api() })
         tray = appEnv.composerTrays.tray(account: owner, chat: chatJID)
         contactRequest = ChatContactRequest(owner: owner, peer: peer)
+        sendAs = ChatSendAs(owner: owner, chatJID: chatJID) { [weak appEnv] in (try? await appEnv?.enabledAccounts()) ?? [] }
         peerPresence = ChatPeerPresence(acc: owner.rawValue, jid: peer.rawValue, isSelf: !isGroupChat && (peer == owner || entry?.selfChat == true), entry: entry)
         self.entry = entry
         initialDisplayName = displayName
@@ -331,6 +334,9 @@ final class ChatViewModel: ObservableObject {
         disappearing.onError = { [weak self] text in self?.lastError = text }
         // The header's menu and the Send button's read the schedule: its changes redraw them.
         scheduleChange = schedule.objectWillChange.sink { [weak self] _ in
+            self?.objectWillChange.send()
+        }
+        sendAsChange = sendAs.objectWillChange.sink { [weak self] _ in
             self?.objectWillChange.send()
         }
         // The header and its menu read the timer.
@@ -474,6 +480,7 @@ final class ChatViewModel: ObservableObject {
             if !isGroupChat, !isSelfChat, !chatJID.contains("/") {
                 Task { [weak self] in await self?.contactRequest.start(runtime: runtime) }
             }
+            Task { [weak self] in await self?.sendAs.start(runtime: runtime) }
 
             let owner = owner
             let chatJID = chatJID
@@ -619,6 +626,7 @@ final class ChatViewModel: ObservableObject {
         schedule.stop()
         disappearing.stop()
         contactRequest.stop()
+        sendAs.stop()
         isActive = false
         cancelAll()
         // Nobody is listening for the chat state that would end it.

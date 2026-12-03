@@ -50,12 +50,16 @@ struct ChatScreenInputBox: View {
     var onCancelForwarding: @MainActor () -> Void = {}
     /// files dropped on the field, sent where the chat sends files dropped on it
     var onDropFiles: (([NSItemProvider]) -> Void)?
+    /// the sending account's picture inside the field; nil with one account
+    var sendAsFace: ChatSendAsFace?
 
     @State private var editText = ""
     @State private var isSending = false
     @State private var composerGeneration: UInt64 = 0
     @State private var showsScheduleSheet = false
     @State private var showsStickers = false
+    /// how far the words are scrolled under the sender's picture
+    @State private var fieldScroll: CGFloat = 0
     /// The iPhone's SwiftUI field's focus, kept in step with `isFocused`.
     @FocusState private var textFieldFocused: Bool
     @StateObject private var recorder = VoiceRecorder()
@@ -189,8 +193,10 @@ private extension ChatScreenInputBox {
             textField
             .padding(.horizontal, SharedStyle.Space.x12)
             .padding(.vertical, SharedStyle.Composer.fieldPadding)
-            .materialBackground()
+            .padding(.top, faceLift)
             .disabled(!isEnabled)
+            .overlay { senderFace }
+            .materialBackground()
             .opacity(recorder.isRecording ? 0 : (isEnabled ? 1 : 0.45))
             .overlay {
                 if recorder.isRecording {
@@ -217,7 +223,8 @@ private extension ChatScreenInputBox {
     /// a picture or a file attaches it.
     @ViewBuilder
     var textField: some View {
-        if Self.usesKeyboardField {
+        // the first line alone gives way to the sender's picture, which SwiftUI's field cannot do
+        if Self.usesKeyboardField || sendAsFace != nil {
             keyboardField
         } else {
             TextField(
@@ -258,16 +265,53 @@ private extension ChatScreenInputBox {
             isEnabled: isEnabled,
             onSubmit: { sendMessage() },
             onPasteAttachments: canOpenAttachmentPicker ? { pasteAttachments($0) } : nil,
-            onDropFiles: canOpenAttachmentPicker ? onDropFiles : nil
+            onDropFiles: canOpenAttachmentPicker ? onDropFiles : nil,
+            firstLineIndent: faceIndent,
+            onScroll: sendAsFace == nil ? nil : { if fieldScroll != $0 { fieldScroll = $0 } }
         )
         .overlay(alignment: .topLeading) {
             if isEmpty {
                 Text(String(localized: .chatTextfieldPrompt))
                     .font(SharedStyle.Fonts.composer)
                     .foregroundStyle(SharedStyle.Colors.Text.placeholder)
+                    .lineLimit(1)
+                    .padding(.leading, faceIndent)
                     .allowsHitTesting(false)
             }
         }
+    }
+
+    /// the sender's picture standing on the first line's baseline as a capital does, clear of the line under it,
+    /// going up with the words when they scroll
+    @ViewBuilder
+    var senderFace: some View {
+        if let sendAsFace {
+            sendAsFace
+                .padding(.leading, SharedStyle.Composer.faceInset)
+                .padding(.top, SharedStyle.Composer.fieldPadding + faceLift + faceRise)
+                .offset(y: -fieldScroll)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .clipped()
+        }
+    }
+
+    static var faceSide: CGFloat {
+        SharedStyle.Fonts.element(SharedListRowIconSize.extraSmall.size)
+    }
+
+    /// the picture's top from the first line's: above it where the picture is taller than the letters
+    var faceRise: CGFloat {
+        ChatComposerField.font.ascender - Self.faceSide
+    }
+
+    /// the words moved down for a picture that would stand out of the field
+    var faceLift: CGFloat {
+        sendAsFace == nil ? 0 : max(0, SharedStyle.Space.x2 - SharedStyle.Composer.fieldPadding - faceRise)
+    }
+
+    /// the first line's start past the picture, measured from the words' own edge
+    var faceIndent: CGFloat {
+        sendAsFace == nil ? 0 : Self.faceSide + 2 * SharedStyle.Composer.faceInset - SharedStyle.Space.x12
     }
 
     /// A pasted picture or file goes into the tray as a picked one does;

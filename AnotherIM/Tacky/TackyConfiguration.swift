@@ -25,12 +25,24 @@ import UIKit
 /// so the app does not depend on that, since it has no HTTP client left.
 enum TackyConfiguration {
     static let appName = "another-im-ios"
+    /// The name the caps, the OMEMO device label and other clients show; the
+    /// Mac Catalyst build says it is the Mac's. Only the name: `appName`,
+    /// and with it the profile's directory, is the same on both.
+    #if targetEnvironment(macCatalyst)
+    static let clientName = "another.im (macOS)"
+    #else
     static let clientName = "another.im (iOS)"
+    #endif
 
-    /// The XEP-0030 identity type the caps advertise: `phone` or `tablet`.
+    /// The XEP-0030 identity type the caps advertise: `pc` for the Mac
+    /// Catalyst build, else `phone` or `tablet`.
     @MainActor
     static var clientForm: String {
+        #if targetEnvironment(macCatalyst)
+        "pc"
+        #else
         UIDevice.current.userInterfaceIdiom == .pad ? "tablet" : "phone"
+        #endif
     }
 
     struct Directories: Sendable {

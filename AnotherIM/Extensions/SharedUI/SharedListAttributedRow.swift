@@ -63,9 +63,9 @@ struct SharedSettingsItemSystemIcon: View {
         let side = SharedStyle.Fonts.element(26)
         Image(systemName: icon.symbol)
             .font(.system(size: side * 0.56, weight: .medium))
-            .foregroundStyle(color)
+            .foregroundStyle(color.opacity(0.75))
             .frame(width: side, height: side)
-            .background(color.opacity(0.15), in: RoundedRectangle(cornerRadius: side * 0.26, style: .continuous))
+            .background(color.opacity(0.1), in: RoundedRectangle(cornerRadius: side * 0.26, style: .continuous))
             .accessibilityHidden(true)
     }
 }

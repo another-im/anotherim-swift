@@ -6,7 +6,8 @@ struct AnotherIMApp: App {
     @Environment(\.scenePhase) private var scenePhase
 
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    @AppStorage("AppAppearance") private var appearance: AppAppearance = .system
+    @AppStorage(AppAppearance.defaultsKey) private var appearance: AppAppearance = .system
+    @AppStorage(AppAccent.defaultsKey) private var accent: AppAccent = .blue
 
     init() {
         UINavigationBar.appearance().prefersLargeTitles = true
@@ -19,6 +20,8 @@ struct AnotherIMApp: App {
                 .environmentObject(appDelegate.env)
                 .environmentObject(appDelegate.env.avatars)
                 .preferredColorScheme(appearance.colorScheme)
+                .environment(\.appAccent, accent)
+                .tint(SharedStyle.Colors.Elements.active)
                 .modifier(MacIdiomControls())
                 .modifier(TextScaleBody())
                 .onChange(of: scenePhase) { _, phase in

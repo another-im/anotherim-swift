@@ -131,6 +131,7 @@ struct SettingsIcon {
         "character.cursor.ibeam": ("character.cursor.ibeam", Color(.systemIndigo)),
         "textformat": ("bold.italic.underline", Color(.systemIndigo)),
         "menubar.rectangle": ("menubar.rectangle", Color(.systemIndigo)),
+        "paintbrush": ("paintbrush", Color(.systemIndigo)),
         // data and storage
         "square.and.arrow.down.on.square": ("square.and.arrow.down", Color(.systemGreen)),
         "folder": ("folder", Color(.systemBlue)),

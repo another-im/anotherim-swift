@@ -259,13 +259,14 @@ enum SharedStyle {
     /// The Mac's own rows are drawn for its small type and leave ours at
     /// the card's edge; the iPhone's keep their height, so less is added.
     enum Row {
-        static let vertical: CGFloat = isMac ? Space.x12 : Space.x8
+        /// on the mac a row as compact as the system settings' own, on the phone the system's
+        static let vertical: CGFloat = isMac ? Space.x6 : Space.x8
         /// Beside the words: the system's own row's on each platform, so
         /// a row with these and a plain one start at one line.
         static let side: CGFloat = isMac ? Space.x16 : Space.x20
         static let insets = EdgeInsets(top: vertical, leading: side, bottom: vertical, trailing: side)
-        /// the shortest row: the touch target the guidelines ask for, no more
-        static let minHeight: CGFloat = 44
+        /// the shortest row: the touch target the guidelines ask for on the phone, a pointer's on the mac
+        static let minHeight: CGFloat = isMac ? 32 : 44
     }
 
     /// Words on a ground of their own: room over and under them, so they

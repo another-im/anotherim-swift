@@ -125,23 +125,23 @@ private extension InterfaceSettingsScreen {
         }
     }
 
-    /// A message in an incoming bubble, at the size picked.
+    /// A message in our own bubble, at the size picked and in the accent picked.
     var textSizePreview: some View {
         VStack(alignment: .leading, spacing: SharedStyle.Space.x4) {
             Text(.preferencesInterfaceTextSizePreview)
                 .font(SharedStyle.Fonts.body)
-                .foregroundStyle(SharedStyle.Colors.Text.main)
+                .foregroundStyle(SharedStyle.Colors.Chat.outboundAttr)
             Text(Date.now, style: .time)
                 .font(SharedStyle.Fonts.caption2)
-                .foregroundStyle(SharedStyle.Colors.Text.sub)
+                .foregroundStyle(SharedStyle.Colors.Chat.outboundAttr.opacity(0.7))
         }
         .padding(.horizontal, SharedStyle.Space.x12)
         .padding(.vertical, SharedStyle.Space.x8)
         .background(
-            SharedStyle.Colors.Chat.inbound,
+            SharedStyle.Colors.Chat.outboundStartGradient,
             in: RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default, style: .continuous)
         )
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .trailing)
         .padding(.vertical, SharedStyle.Space.x4)
         .listRowBackground(SharedStyle.Colors.ChatBackground.base)
         .accessibilityElement(children: .combine)

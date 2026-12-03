@@ -167,6 +167,10 @@ struct ChatComposerField: UIViewRepresentable {
     let onPasteAttachments: (([PickedAttachment]) -> Void)?
     /// files dropped on the field, as on the rest of the chat; nil where it takes none
     var onDropFiles: (([NSItemProvider]) -> Void)?
+    /// room kept clear at the start of the first line alone, for the sender's picture; the lines under it run the whole width
+    var firstLineIndent: CGFloat = 0
+    /// how far the words are scrolled, for what is drawn over the first line
+    var onScroll: ((CGFloat) -> Void)?
 
     /// SharedStyle.Fonts.composer for UIKit, which the phone's field and
     /// the prompt over this one are drawn in, at the reader's text size.
@@ -207,6 +211,11 @@ struct ChatComposerField: UIViewRepresentable {
         view.onStepChat = context.environment.stepChat
         if view.text != text {
             view.text = text
+            view.keepFirstLineClear()
+        }
+        if view.firstLineIndent != firstLineIndent {
+            view.firstLineIndent = firstLineIndent
+            view.invalidateIntrinsicContentSize()
         }
         view.isEditable = isEnabled
         view.isSelectable = isEnabled
@@ -264,7 +273,12 @@ struct ChatComposerField: UIViewRepresentable {
             if parent.text != textView.text {
                 parent.text = textView.text
             }
+            (textView as? ComposerTextView)?.keepFirstLineClear()
             textView.invalidateIntrinsicContentSize()
+        }
+
+        func scrollViewDidScroll(_ scrollView: UIScrollView) {
+            parent.onScroll?(max(0, scrollView.contentOffset.y))
         }
 
         func textViewDidBeginEditing(_: UITextView) {
@@ -298,6 +312,25 @@ final class ComposerTextView: UITextView {
     private var taken: Set<UIPress> = []
     /// Asked for the keys before it was in a window: taken on arrival.
     var focusesInWindow = false
+    var firstLineIndent: CGFloat = 0 {
+        didSet { keepFirstLineClear() }
+    }
+
+    /// the first line starts past `firstLineIndent`, the lines under it at the edge. an empty view's caret
+    /// minds no exclusion path, so while empty the whole text is moved in instead
+    func keepFirstLineClear() {
+        let isEmpty = text.isEmpty
+        let inset = isEmpty ? firstLineIndent : 0
+        if textContainerInset.left != inset {
+            textContainerInset.left = inset
+        }
+        let clear = isEmpty || firstLineIndent <= 0
+            ? []
+            : [UIBezierPath(rect: CGRect(x: 0, y: 0, width: firstLineIndent, height: 1))]
+        if textContainer.exclusionPaths.map(\.bounds) != clear.map(\.bounds) {
+            textContainer.exclusionPaths = clear
+        }
+    }
 
     override func didMoveToWindow() {
         super.didMoveToWindow()

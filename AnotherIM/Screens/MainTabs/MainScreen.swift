@@ -325,6 +325,18 @@ private struct ChatPaneView: View {
     }
 }
 
+/// A pushed chat that another can take the place of (the same chat on another account, ChatSendAs.swift):
+/// back then leaves both, where a second push left the first under it.
+private struct PushedChat: View {
+    @State var chat: ChatViewModel
+
+    var body: some View {
+        ChatScreen(viewModel: chat)
+            .id(ObjectIdentifier(chat))
+            .environment(\.replaceChat) { chat = $0 }
+    }
+}
+
 /// The info panel where the window has no room for it beside the chat:
 /// laid over the chat's right side, ruled off and shadowed, as a drawer.
 /// Every page about the open chat goes to the window's right, wide or
@@ -497,7 +509,7 @@ extension AnyRouter {
             pane.show(chat())
         } else {
             showScreen(.push) { _ in
-                ChatScreen(viewModel: chat())
+                PushedChat(chat: chat())
             }
         }
     }

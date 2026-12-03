@@ -5,9 +5,19 @@ enum SettingsPage: Hashable {
     case account(BareJID)
     case privacy
     case security
+    case notifications
     case interface
     case attachments
     case debug
+}
+
+/// the settings' categories by name, as anotherim-js names them: the row and its page say the same
+enum SettingsTitle {
+    static var privacy: String { String(localized: "Settings.category.privacy", defaultValue: "Privacy") }
+    static var security: String { String(localized: "Settings.category.security", defaultValue: "Security") }
+    static var notifications: String { String(localized: "Settings.category.notifications", defaultValue: "Notifications") }
+    static var appearance: String { String(localized: "Settings.category.appearance", defaultValue: "Appearance") }
+    static var storage: String { String(localized: "Settings.category.storage", defaultValue: "Data and storage") }
 }
 
 @MainActor
@@ -33,7 +43,15 @@ final class SettingsPane {
 }
 
 struct SettingsPaneView: View {
+    /// a page's column no wider than the eye takes in at once; the rest of the pane its margins
+    static let readableWidth: CGFloat = 640
+
     let pane: SettingsPane
+    @State private var width: CGFloat = 0
+
+    private var margin: CGFloat {
+        max(SharedStyle.Space.x16, (width - Self.readableWidth) / 2)
+    }
 
     var body: some View {
         RouterView { _ in
@@ -46,7 +64,10 @@ struct SettingsPaneView: View {
                     .background(SharedStyle.Colors.Background.light)
             }
         }
+        // on the stack, so the pages pushed inside the pane (keys, sessions, history) keep the column too
+        .contentMargins(.horizontal, margin, for: .scrollContent)
         .id(pane.page)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     }
 }
 

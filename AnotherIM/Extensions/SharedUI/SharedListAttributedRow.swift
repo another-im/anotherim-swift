@@ -50,18 +50,99 @@ struct SharedListAttributedRow<LeadingItem: View, TrailingItem: View>: View {
     }
 }
 
+/// a settings row's icon: an outline symbol in its colour on a pale square of the same colour (`SettingsIcon`),
+/// small enough that the row keeps the system's height; a destructive row's colour is red
 struct SharedSettingsItemSystemIcon: View {
     @Environment(\.settingsRowRole) private var role
 
     let iconName: String
 
     var body: some View {
-        Image(systemName: iconName)
-            .font(SharedStyle.Fonts.title3.weight(.semibold))
-            .foregroundStyle(role.iconColor)
-            .symbolRenderingMode(.hierarchical)
-            .frame(width: SharedStyle.Fonts.element(24), height: SharedStyle.Fonts.element(24), alignment: .center)
+        let icon = SettingsIcon(iconName)
+        let color = role == .destructive ? Color(.systemRed) : icon.color
+        let side = SharedStyle.Fonts.element(26)
+        Image(systemName: icon.symbol)
+            .font(.system(size: side * 0.56, weight: .medium))
+            .foregroundStyle(color.opacity(0.75))
+            .frame(width: side, height: side)
+            .background(color.opacity(0.1), in: RoundedRectangle(cornerRadius: side * 0.26, style: .continuous))
+            .accessibilityHidden(true)
     }
+}
+
+/// each settings symbol's outline form and colour, the system settings' colours for the same kinds of thing
+struct SettingsIcon {
+    let symbol: String
+    let color: Color
+
+    init(_ name: String) {
+        let entry = Self.table[name]
+        symbol = entry?.0 ?? name
+        color = entry?.1 ?? Color(.systemGray)
+    }
+
+    private static let table: [String: (String, Color)] = [
+        // the categories
+        "hand.raised": ("hand.raised", Color(.systemBlue)),
+        "lock": ("hand.raised", Color(.systemBlue)),
+        "lock.shield": ("lock", Color(.systemGreen)),
+        "bell": ("bell.badge", Color(.systemRed)),
+        "paintpalette": ("paintpalette", Color(.systemIndigo)),
+        "externaldrive": ("externaldrive", Color(.systemGray)),
+        "ladybug": ("ladybug", Color(.systemGray)),
+        "wrench.and.screwdriver": ("wrench.and.screwdriver", Color(.systemGray)),
+        "apple.logo": ("gearshape", Color(.systemGray)),
+        "star": ("star", Color(.systemYellow)),
+        "ellipsis.curlybraces": ("chevron.left.forwardslash.chevron.right", Color(.systemGray)),
+        "person.badge.plus": ("person.badge.plus", Color(.systemBlue)),
+        // an account
+        "power": ("power", Color(.systemGreen)),
+        "network": ("network", Color(.systemBlue)),
+        "key": ("key", Color(.systemGray)),
+        "key.horizontal": ("key.horizontal", Color(.systemGray)),
+        "qrcode": ("qrcode", Color(.systemBlue)),
+        "checkmark.shield": ("checkmark.shield", Color(.systemGreen)),
+        "laptopcomputer.and.iphone": ("laptopcomputer.and.iphone", Color(.systemBlue)),
+        "clock.arrow.2.circlepath": ("clock.arrow.2.circlepath", Color(.systemTeal)),
+        "person.crop.circle.badge.xmark": ("person.crop.circle.badge.xmark", Color(.systemRed)),
+        "arrow.left.arrow.right": ("arrow.left.arrow.right", Color(.systemPurple)),
+        "trash": ("trash", Color(.systemRed)),
+        "person.badge.minus": ("person.badge.minus", Color(.systemRed)),
+        "person.fill.xmark": ("person.crop.circle.badge.xmark", Color(.systemRed)),
+        // privacy
+        "checkmark.bubble": ("checkmark.bubble", Color(.systemBlue)),
+        "person.3": ("person.3", Color(.systemBlue)),
+        "ellipsis.bubble": ("ellipsis.bubble", Color(.systemBlue)),
+        "clock": ("clock", Color(.systemBlue)),
+        "questionmark.bubble": ("questionmark.bubble", Color(.systemOrange)),
+        "questionmark.video": ("questionmark.video", Color(.systemOrange)),
+        "person.badge.clock": ("person.badge.clock", Color(.systemOrange)),
+        "link": ("link", Color(.systemTeal)),
+        "doc.badge.ellipsis": ("doc", Color(.systemTeal)),
+        "network.badge.shield.half.filled": ("network.badge.shield.half.filled", Color(.systemTeal)),
+        "clock.arrow.circlepath": ("clock.arrow.circlepath", Color(.systemGray)),
+        "server.rack": ("server.rack", Color(.systemGray)),
+        // security
+        "timer": ("timer", Color(.systemGreen)),
+        "lock.fill": ("lock", Color(.systemGreen)),
+        // appearance
+        "swirl.circle.righthalf.filled": ("circle.lefthalf.filled", Color(.systemIndigo)),
+        "textformat.size": ("textformat.size", Color(.systemIndigo)),
+        "character.cursor.ibeam": ("character.cursor.ibeam", Color(.systemIndigo)),
+        "textformat": ("bold.italic.underline", Color(.systemIndigo)),
+        "menubar.rectangle": ("menubar.rectangle", Color(.systemIndigo)),
+        "paintbrush": ("paintbrush", Color(.systemIndigo)),
+        // data and storage
+        "square.and.arrow.down.on.square": ("square.and.arrow.down", Color(.systemGreen)),
+        "folder": ("folder", Color(.systemBlue)),
+        "wifi": ("wifi", Color(.systemBlue)),
+        "antenna.radiowaves.left.and.right": ("antenna.radiowaves.left.and.right", Color(.systemGreen)),
+        // debug and networks
+        "square.and.arrow.up": ("square.and.arrow.up", Color(.systemGray)),
+        "terminal": ("apple.terminal", Color(.systemGray)),
+        "personalhotspot": ("personalhotspot", Color(.systemGreen)),
+        "personalhotspot.slash": ("personalhotspot.slash", Color(.systemGray))
+    ]
 }
 
 struct SharedSettingsAccessoryItem: View {
@@ -131,16 +212,6 @@ enum SharedListAtributedRowRole {
         switch self {
         case .normal:
             SharedStyle.Colors.Text.main
-
-        case .destructive:
-            SharedStyle.Colors.Status.red
-        }
-    }
-
-    var iconColor: Color {
-        switch self {
-        case .normal:
-            SharedStyle.Colors.Shape.black
 
         case .destructive:
             SharedStyle.Colors.Status.red

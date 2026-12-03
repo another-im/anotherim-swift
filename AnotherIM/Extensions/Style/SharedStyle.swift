@@ -63,31 +63,32 @@ enum SharedStyle {
             static let inbound = Color(.Material.Chat.inbound)
             static let inboundAttr = Color(.Material.Chat.inboundAttr)
             static let outboundAttr = Color(.Material.Chat.outboundAttr)
-            static let outboundEndGradient = Color(.Material.Chat.outboundEndGradient)
-            static let outboundStartGradient = Color(.Material.Chat.outboundStartGradient)
+            /// our own bubble, from the accent in force (`AppAccent`)
+            static var outboundEndGradient: Color { AppAccent.color(light: \.lightBubble, dark: \.darkFill) }
+            static var outboundStartGradient: Color { AppAccent.color(light: \.lightBubble, dark: \.darkFill) }
             static let systemText = Color(.Material.Chat.systemText)
             /// The reply quote on our own bubble: its bar, name and wash, deep blue on the light bubble, white on the dark.
-            static let outboundQuote = Color(.Material.Chat.outboundQuote)
+            static var outboundQuote: Color { AppAccent.color(light: \.light, dark: .white) }
             /// Behind the words a search matched, the text over it black.
             static let searchMatch = Color(.Material.Chat.searchMatch)
         }
 
         enum ChatBackground {
-            static let base = Color(.Material.Chat.Background.base)
-            static let gradient1 = Color(.Material.Chat.Background.gradient1)
-            static let gradient2 = Color(.Material.Chat.Background.gradient2)
-            static let gradient3 = Color(.Material.Chat.Background.gradient3)
-            static let gradient4 = Color(.Material.Chat.Background.gradient4)
-            static let gradient5 = Color(.Material.Chat.Background.gradient5)
+            static var base: Color { AppAccent.color(light: \.lightGround, darkHex: 0x242424) }
+            static var gradient1: Color { AppAccent.color(light: \.lightGround, darkHex: 0x242424) }
+            static var gradient2: Color { AppAccent.color(light: \.lightGround, darkHex: 0x242424) }
+            static var gradient3: Color { AppAccent.color(light: \.lightGround, darkHex: 0x242424) }
+            static var gradient4: Color { AppAccent.color(light: \.lightGround, darkHex: 0x242424) }
+            static var gradient5: Color { AppAccent.color(light: \.lightGround, darkHex: 0x242424) }
             static let overlay = Color(.Material.Chat.Background.overlay)
         }
 
         enum Elements {
             /// anotherim-js's `--accent`: the accent as words, icons and edges.
-            static let active = Color(.Material.Elements.active)
+            static var active: Color { AppAccent.color(light: \.light, dark: \.dark) }
             /// Its `--accent-fill`: the accent under white words (a button,
             /// a badge, the open chat's row), deeper than `active` in Night.
-            static let activeFill = Color(.Material.Elements.activeFill)
+            static var activeFill: Color { AppAccent.color(light: \.light, dark: \.darkFill) }
             static let inactive = Color(.Material.Elements.inactive)
         }
 
@@ -258,11 +259,14 @@ enum SharedStyle {
     /// The Mac's own rows are drawn for its small type and leave ours at
     /// the card's edge; the iPhone's keep their height, so less is added.
     enum Row {
-        static let vertical: CGFloat = isMac ? Space.x12 : Space.x8
+        /// on the mac a row as compact as the system settings' own, on the phone the system's
+        static let vertical: CGFloat = isMac ? Space.x6 : Space.x8
         /// Beside the words: the system's own row's on each platform, so
         /// a row with these and a plain one start at one line.
         static let side: CGFloat = isMac ? Space.x16 : Space.x20
         static let insets = EdgeInsets(top: vertical, leading: side, bottom: vertical, trailing: side)
+        /// the shortest row: the touch target the guidelines ask for on the phone, a pointer's on the mac
+        static let minHeight: CGFloat = isMac ? 32 : 44
     }
 
     /// Words on a ground of their own: room over and under them, so they

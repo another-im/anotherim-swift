@@ -106,7 +106,7 @@ final class TextSizeLiveUITests: XCTestCase {
         }
         guard settings.waitForExistence(timeout: 5) else { return }
         settings.tap()
-        let interface = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Interface")).firstMatch
+        let interface = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Appearance")).firstMatch
         if !interface.waitForExistence(timeout: 5) {
             app.swipeUp()
         }

@@ -7496,6 +7496,17 @@
         }
       }
     },
+    "Chat.sendAs.label" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sending as %@"
+          }
+        }
+      }
+    },
     "Chat.status.active" : {
       "extractionState" : "manual",
       "localizations" : {

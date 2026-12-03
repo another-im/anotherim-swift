@@ -15,6 +15,7 @@ struct ChatScreen: View {
     @Environment(\.router) private var router
     @Environment(\.chatPane) private var chatPane
     @Environment(\.isChatPaneRoot) private var isChatPaneRoot
+    @Environment(\.replaceChat) private var replaceChat
     @Environment(\.isChatPaneCovered) private var isChatPaneCovered
     @Environment(\.isWideWindow) private var isWideWindow
     @EnvironmentObject private var env: AppEnvironment
@@ -572,7 +573,10 @@ private extension ChatScreen {
                         stickers: ComposerStickers(library: viewModel.stickerLibrary, send: viewModel.sendSticker),
                         forwarding: viewModel.pendingForward,
                         onCancelForwarding: { viewModel.pendingForward = nil },
-                        onDropFiles: takeDropped
+                        onDropFiles: takeDropped,
+                        sendAsFace: viewModel.sendAs.others.isEmpty
+                            ? nil
+                            : ChatSendAsFace(sendAs: viewModel.sendAs, avatars: env.avatars, onPick: sendAs)
                     )
                     .environment(\.composerLinkPreviews, viewModel.linkPreviews)
                 }
@@ -1291,6 +1295,17 @@ private extension ChatScreen {
                     viewModel.forward(messages, to: targets.map(\.jid), comment: comment)
                 }
             }
+        }
+    }
+
+    /// this same chat on another of the user's accounts
+    func sendAs(_ account: BareJID) {
+        guard account != viewModel.owner else { return }
+        let chat = ChatViewModel(appEnv: env, owner: account, peer: viewModel.peer, isRoom: viewModel.isGroupChat)
+        if chatPane == nil, let replaceChat {
+            replaceChat(chat)
+        } else {
+            router.showChat(in: chatPane, chat)
         }
     }
 

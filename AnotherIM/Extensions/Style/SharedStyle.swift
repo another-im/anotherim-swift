@@ -377,6 +377,10 @@ extension SharedStyle {
         /// The square a button's glyph stands in, whichever glyph it is.
         static let glyphSide: CGFloat = isMac ? 20 : 24
         static let gapAbove: CGFloat = 8
+        /// From the field's edge to the sender's picture in it, and from the picture to the first line's words.
+        static let faceInset: CGFloat = 6
+        /// the list of accounts to send as; an address longer than it fades out at its edge
+        static let accountsWidth: CGFloat = 260
         /// The bar in the composer's place while the chat is searched: one line, no field.
         static let searchHeight: CGFloat = 40
     }

@@ -233,6 +233,9 @@ final class ContactAttachmentsViewModel: ObservableObject {
                 hasMore: rows.count >= Self.pageSize
             )
             await refreshStates(for: incoming)
+        } catch is CancellationError {
+            // the row that asked went off screen; the next one to show asks again
+            return
         } catch {
             pages[tab]?.hasMore = false
             errorMessage = ErrorText.message(error)

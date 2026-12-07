@@ -26,6 +26,7 @@ struct KitTabs<ID: Hashable>: View {
                 .padding(.horizontal, SharedStyle.Space.x16)
                 .padding(.vertical, SharedStyle.Space.x6)
             }
+            .wheelScrollsSideways()
             .onChange(of: selection) { _, id in
                 withAnimation(SharedStyle.Motion.bar) { reader.scrollTo(id, anchor: .center) }
             }

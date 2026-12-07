@@ -20,9 +20,10 @@ final class GatewayLinkModel: ObservableObject {
     /// The pause before a stage only waited on (a QR code) is sent again.
     static let waitRound: Duration = .milliseconds(1500)
 
-    /// The FORM_TYPEs of a gateway's login stages (tackygram's docs/linking.md).
+    /// The FORM_TYPEs of a gateway's login stages (tackygram's docs/linking.md);
+    /// the retired urn:tacky and urn:tackygram names are not taken.
     private static let loginForms: Set<String> = [
-        "jabber:iq:register", "https://ns.another.im/gateway-login/1", "urn:tacky:gateway-login:1", "urn:tackygram:login:1"
+        "jabber:iq:register", "https://ns.another.im/gateway-login/1"
     ]
 
     @Published private(set) var phase: Phase = .asking

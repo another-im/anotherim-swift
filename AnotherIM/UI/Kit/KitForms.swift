@@ -189,11 +189,21 @@ extension View {
         peer: KitPagePeer? = nil,
         @ViewBuilder trailing: @escaping () -> Trailing = { EmptyView() }
     ) -> some View {
-        modifier(KitPageChrome(title: title, subtitle: subtitle, peer: peer, trailing: trailing))
+        modifier(KitPageChrome(title: title, subtitle: subtitle, peer: peer, trailing: trailing, strip: { EmptyView() }))
+    }
+
+    /// The same bar with a strip under it: a page's search field, its tabs.
+    func kitPageChrome<Trailing: View, Strip: View>(
+        _ title: String,
+        subtitle: String? = nil,
+        @ViewBuilder trailing: @escaping () -> Trailing = { EmptyView() },
+        @ViewBuilder strip: @escaping () -> Strip
+    ) -> some View {
+        modifier(KitPageChrome(title: title, subtitle: subtitle, peer: nil, trailing: trailing, strip: strip))
     }
 }
 
-private struct KitPageChrome<Trailing: View>: ViewModifier {
+private struct KitPageChrome<Trailing: View, Strip: View>: ViewModifier {
     @Environment(\.router) private var router
     @Environment(\.sharedModal) private var modal
     @Environment(\.isModalRoot) private var isModalRoot
@@ -203,6 +213,7 @@ private struct KitPageChrome<Trailing: View>: ViewModifier {
     let subtitle: String?
     let peer: KitPagePeer?
     let trailing: () -> Trailing
+    let strip: () -> Strip
     @State private var showsPeer = false
 
     func body(content: Content) -> some View {
@@ -237,7 +248,8 @@ private struct KitPageChrome<Trailing: View>: ViewModifier {
                     if modal == nil, isInfoPanelRoot {
                         KitCloseButton { chatPane?.closeInfo() }
                     }
-                }
+                },
+                strip: strip
             )
     }
 }

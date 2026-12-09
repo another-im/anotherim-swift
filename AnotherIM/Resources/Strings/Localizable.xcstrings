@@ -20698,6 +20698,17 @@
           }
         }
       }
+    },
+    "Rooms.subscribers.none" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nobody follows this group"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

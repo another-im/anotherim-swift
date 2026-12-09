@@ -1,54 +1,26 @@
-import SwiftfulRouting
 import SwiftUI
 import XCTest
 @testable import AnotherIM
 
-/// Group info, the members page and a member's card drawn into PNGs, for
-/// the eye: the info panel's width beside a Mac's chat (`MainScreen.infoWidth`),
-/// the modal's for the members, and a phone's. A group like the one the
-/// user saw: seven people, a long Cyrillic nick of ours under the owner's
-/// crown, Moderator and Owner on us, a long address. Only with
-/// GROUP_INFO_SHOTS_DIR set (TEST_RUNNER_GROUP_INFO_SHOTS_DIR for
-/// xcodebuild); a simulator launched with `MacMeasure` in its defaults
-/// draws the Mac's measure and type.
-@MainActor
-final class GroupInfoShotsTests: XCTestCase {
-    private var dir: URL!
+/// The rebuilt group pages drawn from a fake room (`RebuildShotsCase`): seven people, a long Cyrillic nick of ours
+/// under the owner's crown, Moderator and Owner on us, a long address.
+final class RoomsShotsTests: RebuildShotsCase {
+    override var area: String { "rooms" }
     private let roomJID = "discuss@conference.another.im"
-
-    override func setUpWithError() throws {
-        let path = try XCTUnwrap(ProcessInfo.processInfo.environment["GROUP_INFO_SHOTS_DIR"], "no GROUP_INFO_SHOTS_DIR")
-        dir = URL(fileURLWithPath: path)
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-    }
-
-    override class var defaultTestSuite: XCTestSuite {
-        ProcessInfo.processInfo.environment["GROUP_INFO_SHOTS_DIR"] == nil ? XCTestSuite(name: "GroupInfoShotsTests (off)") : super.defaultTestSuite
-    }
-
-    func testGroupInfo() async throws {
-        let (env, room) = try await makeRoom()
-        let width: CGFloat = SharedStyle.isMac ? MainScreen.infoWidth : 393
-        try shoot("group-info", env: env, size: CGSize(width: width, height: 1720)) { RoomInfoScreen(room: room) }
-    }
 
     func testMembers() async throws {
         let (env, room) = try await makeRoom()
-        let width: CGFloat = SharedStyle.isMac ? SharedModalSize.list.width : 393
-        try shoot("members", env: env, size: CGSize(width: width, height: 760)) { RoomMembersScreen(room: room, env: env, onMention: { _ in }) }
-        try shoot("members-panel", env: env, size: CGSize(width: SharedStyle.isMac ? MainScreen.infoWidth : 320, height: 760)) {
-            RoomMembersScreen(room: room, env: env, onMention: { _ in })
-        }
+        try shootAll("members", env: env) { NavigationStack { RoomMembersScreen(room: room, env: env, onMention: { _ in }) } }
+        try shootAll("banned", env: env, large: false) { NavigationStack { RoomBanListScreen(room: room) } }
     }
 
     func testMemberCard() async throws {
         let (env, room) = try await makeRoom()
-        let width: CGFloat = SharedStyle.isMac ? SharedModalSize.page.width : 393
-        try shoot("member-card-self", env: env, size: CGSize(width: width, height: 640)) {
-            NavigationStack { RoomMemberCard(room: room, nick: Self.ownNick, onMention: { _ in }) }
-        }
-        try shoot("member-card", env: env, size: CGSize(width: width, height: 640)) {
+        try shootAll("member-card", env: env) {
             NavigationStack { RoomMemberCard(room: room, nick: "tlasol", onMention: { _ in }) }
+        }
+        try shootAll("member-card-self", env: env, large: false) {
+            NavigationStack { RoomMemberCard(room: room, nick: Self.ownNick, onMention: { _ in }) }
         }
     }
 
@@ -79,7 +51,8 @@ final class GroupInfoShotsTests: XCTestCase {
             case ("muc", "my_role"): transport.answer(token, "moderator")
             case ("muc", "my_affiliation"): transport.answer(token, "owner")
             case ("muc", "room_info"): transport.answer(token, ["jid": .string(room), "fetched": true, "members_only": false, "name": "another.im discussion"])
-            case ("muc", "get_subject"): transport.answer(token, "")
+            case ("muc", "get_subject"): transport.answer(token, "Пятничный созвон в 19:00, повестка в закрепе")
+            case ("muc", "get_list"): transport.answer(token, [["jid": "spam@bad.example", "affiliation": "outcast", "reason": "реклама казино в три часа ночи"]])
             case ("muc", "occupants"): transport.answer(token, .array(Self.occupants))
 
             case ("muc", "members"): transport.answer(token, [
@@ -116,24 +89,5 @@ final class GroupInfoShotsTests: XCTestCase {
         await model.loadMembers()
         try await Task.sleep(for: .milliseconds(500))
         return (env, model)
-    }
-
-    private func shoot(_ name: String, env: AppEnvironment, size: CGSize, @ViewBuilder _ screen: @escaping () -> some View) throws {
-        let root = RouterView { _ in screen() }
-            .environmentObject(env)
-            .environmentObject(env.avatars)
-            .modifier(TextScaleBody())
-        let host = UIHostingController(rootView: root)
-        host.overrideUserInterfaceStyle = .dark
-        let window = UIWindow(frame: CGRect(origin: .zero, size: size))
-        window.windowScene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
-        window.rootViewController = host
-        window.makeKeyAndVisible()
-        RunLoop.main.run(until: Date().addingTimeInterval(1.5))
-        defer { window.isHidden = true }
-        let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
-            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
-        }
-        try XCTUnwrap(image.pngData()).write(to: dir.appendingPathComponent("\(name).png"))
     }
 }

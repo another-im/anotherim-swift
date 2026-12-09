@@ -896,12 +896,6 @@ private extension ChatsListViewModel {
         }
     }
 
-    /// The rows drawn for an account with a room's channels as one row (`Muc2ListItem`): its newest
-    /// message from any channel, the unread of the channels not muted (anotherim-js chat-list rows).
-    func listItems(_ owner: BareJID) -> [Muc2ListItem] {
-        Muc2Rules.group(chats[owner] ?? [], owner: owner, source: appEnv.muc2.groupingSource(owner))
-    }
-
     private func listInput(folder: String, search: String) -> ChatListView.Input {
         ChatListView.Input(
             rows: allChats, search: search, folder: folder, workspaces: workspaces,
@@ -1110,5 +1104,13 @@ enum ChatNotificationWithdrawal {
             guard !withdrawn.isEmpty else { return }
             UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: withdrawn)
         }
+    }
+}
+
+extension ChatsListViewModel {
+    /// The rows drawn for an account with a room's channels as one row (`Muc2ListItem`): its newest
+    /// message from any channel, the unread of the channels not muted (anotherim-js chat-list rows).
+    func listItems(_ owner: BareJID) -> [Muc2ListItem] {
+        Muc2Rules.group(chats[owner] ?? [], owner: owner, source: appEnv.muc2.groupingSource(owner))
     }
 }

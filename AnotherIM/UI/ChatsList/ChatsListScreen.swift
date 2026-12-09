@@ -24,6 +24,8 @@ struct ChatsListScreen: View {
     /// the row held for its menu
     @State private var rowMenu: ChatListRowMenuTarget?
     @State private var rowFrames = ChatListRowFrames()
+    /// the accounts whose strangers' notices all show
+    @State var strangersExpanded: Set<BareJID> = []
     /// a row whose menu stays open where the row stands, for the pictures
     private let initialMenuRowID: String?
 
@@ -205,19 +207,6 @@ struct ChatsListScreen: View {
         }
     }
 
-    /// one flat run of rows, the accounts' titles among them, so the lazy stack keeps every row's place
-    private var lines: [ChatListLine] {
-        let owners = viewModel.chats.keys.sorted()
-        var lines: [ChatListLine] = []
-        for owner in owners {
-            if owners.count > 1 {
-                lines.append(.account(owner))
-            }
-            lines += (viewModel.chats[owner] ?? []).map(ChatListLine.chat)
-        }
-        return lines
-    }
-
     private var rows: some View {
         let openChat = chatPane?.chat.map { (owner: $0.owner, peer: $0.peer) }
         return LazyVStack(spacing: 0) {
@@ -225,6 +214,23 @@ struct ChatsListScreen: View {
                 switch line {
                 case .account(let owner):
                     sectionTitle(owner.rawValue)
+
+                case .stranger(let owner, let jid):
+                    ChatListStrangerNotice(
+                        name: viewModel.strangerName(jid, owner: owner),
+                        onAdd: { ChatCardActions.chat(router: router, chatPane: chatPane, env: env, owner: owner).addContact(jid.rawValue, "") },
+                        onDismiss: { withAnimation(SharedStyle.Motion.bar) { viewModel.dismissStranger(jid, owner: owner) } }
+                    )
+
+                case .strangersMore(let owner):
+                    ChatListStrangersMore(isExpanded: strangersExpanded.contains(owner)) {
+                        withAnimation(SharedStyle.Motion.bar) {
+                            if strangersExpanded.contains(owner) { strangersExpanded.remove(owner) } else { strangersExpanded.insert(owner) }
+                        }
+                    }
+
+                case .room(let head):
+                    ChatListRoomRow(avatars: env.avatars, head: head) { openRoomPage(head) }
 
                 case .chat(let item):
                     ChatListRow(
@@ -334,14 +340,46 @@ struct ChatsListScreen: View {
     }
 }
 
-private enum ChatListLine: Identifiable {
+extension ChatsListScreen {
+    /// one flat run of rows, the accounts' titles among them, so the lazy stack keeps every row's place
+    private var lines: [ChatListLine] {
+        let owners = viewModel.chats.keys.sorted()
+        var lines: [ChatListLine] = []
+        for owner in owners {
+            if owners.count > 1 {
+                lines.append(.account(owner))
+            }
+            let strangers = viewModel.blockedStrangers.rows(owner)
+            let expanded = strangersExpanded.contains(owner)
+            lines += strangers.prefix(expanded ? strangers.count : BlockedStrangers.shown).map { ChatListLine.stranger(owner, $0.jid) }
+            if strangers.count > BlockedStrangers.shown {
+                lines.append(.strangersMore(owner))
+            }
+            lines += viewModel.listItems(owner).map { item in
+                switch item {
+                case .row(let chat): ChatListLine.chat(chat)
+                case .head(let head): ChatListLine.room(head)
+                }
+            }
+        }
+        return lines
+    }
+}
+
+enum ChatListLine: Identifiable {
     case account(BareJID)
+    case stranger(BareJID, BareJID)
+    case strangersMore(BareJID)
     case chat(ChatListItem)
+    case room(Muc2Head)
 
     var id: String {
         switch self {
         case .account(let owner): "account|" + owner.rawValue
+        case .stranger(let owner, let jid): "stranger|\(owner.rawValue)|\(jid.rawValue)"
+        case .strangersMore(let owner): "strangers|" + owner.rawValue
         case .chat(let item): item.id
+        case .room(let head): head.id
         }
     }
 }

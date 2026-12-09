@@ -157,7 +157,7 @@ private extension AccountSettingsScreen {
                     router.showStatusToast(.normal(iconName: "document.on.document", title: String(localized: .settingsProfileCopyJidConfirmation)))
                 },
                 picture: {
-                    SharedEditableAvatarView(
+                    KitEditableAvatar(
                         iconType: avatars.iconType(for: account.bareJID, account: account.bareJID),
                         hasAvatar: avatars.hasAvatar(for: account.bareJID, account: account.bareJID),
                         isEnabled: viewModel.canEditProfile,

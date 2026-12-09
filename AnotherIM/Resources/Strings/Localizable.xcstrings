@@ -17497,17 +17497,6 @@
         }
       }
     },
-    "Main.info.close" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Close"
-          }
-        }
-      }
-    },
     "Rooms.modernOnly.subtitle" : {
       "extractionState" : "manual",
       "localizations" : {

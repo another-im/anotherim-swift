@@ -1,7 +1,7 @@
 import PhotosUI
 import SwiftUI
 
-struct SharedEditableAvatarView: View {
+struct KitEditableAvatar: View {
     let iconType: SharedListRowIconType
     let iconSize: SharedListRowIconSize
     let letterSource: String?
@@ -45,7 +45,7 @@ struct SharedEditableAvatarView: View {
     }
 }
 
-private extension SharedEditableAvatarView {
+private extension KitEditableAvatar {
     @ViewBuilder
     var avatarControl: some View {
         if hasAvatar {

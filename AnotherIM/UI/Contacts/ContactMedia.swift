@@ -41,41 +41,6 @@ struct ContactMediaSection: View {
     }
 }
 
-/// "Media, files and links" as a page of its own, for a group's card: the tabs under the bar, the same rows.
-struct ContactAttachmentsScreen: View {
-    @StateObject private var viewModel: ContactAttachmentsViewModel
-    @State private var viewerURL: URL?
-
-    init(viewModel: ContactAttachmentsViewModel) {
-        _viewModel = StateObject(wrappedValue: viewModel)
-    }
-
-    var body: some View {
-        Form {
-            ContactMediaRows(viewModel: viewModel, viewerURL: $viewerURL)
-        }
-        .scrollContentBackground(.hidden)
-        .background(Color(.systemGroupedBackground).ignoresSafeArea())
-        .kitBar(
-            leading: { KitPageBack() },
-            title: { KitBarTitle(title: String(localized: .contactAttachmentsTitle), subtitle: viewModel.peerJID.rawValue) },
-            strip: { ContactMediaTabs(viewModel: viewModel) }
-        )
-        .task { await viewModel.activate() }
-        .onChange(of: viewModel.tab) { _, _ in
-            Task { await viewModel.loadFirstPageIfNeeded() }
-        }
-        .onDisappear { viewModel.stop() }
-        // presented by QuickLook itself, with its Done and its swipe to close
-        .quickLookPreview($viewerURL)
-        .alert(.globalError, isPresented: Binding(get: { viewModel.errorMessage != nil }, set: { if !$0 { viewModel.errorMessage = nil } })) {
-            Button(.globalOk, role: .cancel) {}
-        } message: {
-            Text(viewModel.errorMessage ?? "")
-        }
-    }
-}
-
 /// The four tabs as the kit's segments, a tab's count after its name.
 struct ContactMediaTabs: View {
     @ObservedObject var viewModel: ContactAttachmentsViewModel

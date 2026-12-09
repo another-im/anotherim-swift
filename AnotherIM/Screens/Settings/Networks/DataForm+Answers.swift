@@ -25,7 +25,7 @@ extension DataForm {
     func images(_ media: [String: Data]) -> [String: UIImage] {
         var out: [String: UIImage] = [:]
         for field in fields where !field.mediaCID.isEmpty {
-            if let data = media[field.variable], let image = UIImage(data: data) {
+            if let data = media[field.variable], let image = PeerImageDecoder.image(from: data, maxPixelSize: 600, limit: .small) {
                 out[field.mediaCID] = image
             }
         }

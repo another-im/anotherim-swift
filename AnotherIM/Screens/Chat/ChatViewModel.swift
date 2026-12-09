@@ -464,7 +464,8 @@ final class ChatViewModel: ObservableObject {
             eventsTask = task
             observeLifecycle()
             await observeUploads()
-            await pins.start(api: runtime.api, runtime: runtime)
+            pins.isSecret = { [weak self] in self?.isSecretChat ?? false }
+            await pins.start(api: runtime.api, sync: appEnv.sync, runtime: runtime)
             observeDraft()
             await readers.start(api: runtime.api, runtime: runtime)
             if let room {

@@ -1,23 +1,10 @@
 import Foundation
 
 // A row of a chat as the methods name it, by the row's own id as
-// anotherim-js names every row since libtacky 1.2 (protocol/message-key.ts).
+// anotherim-js names every row since libtacky 1.2 (protocol/message-key.ts),
+// and the reads the account's own pinned messages need (`ChatPinStore`).
 // Since libtacky 1.3 every method takes `-id` alone (`-timestamp` is gone);
 // the stamp case below stays for a key's local identity only.
-
-/// One of the account's own pins of a chat and the row it names on this
-/// device. libtacky 1.3 dropped `chats pin_message` and `pinned_messages`
-/// for its sync store, which nothing here reads yet: no pin is kept.
-struct ChatPin: Equatable, Sendable {
-    /// when it was pinned
-    var at: Int64
-    /// the id every device of the account finds the message by
-    var id: String
-    /// the stored message's own id on this device; empty while not stored here
-    var messageId: String?
-    /// the stored message's stamp on this device; 0 while not stored here
-    var timestamp: Int64
-}
 
 /// A row of a chat: libtacky's `Message.id`, which never changes while the
 /// row lives, else its stamp for a row the backend gave no id (anotherim-js
@@ -59,6 +46,16 @@ enum TackyMessageKey: Hashable, Sendable {
 }
 
 extension TackyAPI {
+    /// The stored row an id names (a stanza-id, an origin-id, our own send
+    /// id): `message goto_reply` by the id, one row; nil while the message is
+    /// not stored here (anotherim-js state/pins.ts `#lookUp`).
+    func messageStoredRow(_ acc: String, chat: String, id: String) async -> (timestamp: Int64, rowID: String)? {
+        guard let reply = try? await backend.request(TackyWire.Message.gotoReply(acc: acc, chat: chat, replyId: id, limit: 1)) else { return nil }
+        let found = GotoResult(reply)
+        guard found.anchor > 0 else { return nil }
+        return (found.anchor, found.messages.first { $0.timestamp == found.anchor }?.rowID ?? "")
+    }
+
     /// The one stored row at `timestamp`, for a pin whose row the chat's
     /// window does not hold: `message goto` from the store alone, nothing
     /// either side, never the archive (anotherim-js state/pins.ts `row`).

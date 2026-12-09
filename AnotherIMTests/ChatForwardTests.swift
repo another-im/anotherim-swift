@@ -127,7 +127,7 @@ final class ChatForwardTests: XCTestCase {
         transport.answerRequests { frame in
             switch "\(frame.module) \(frame.method)" {
             case "account list": return [.string(account)]
-            case "blocking list", "chats pinned_messages": return []
+            case "blocking list": return []
             case "message send": return 1
             default: return .null
             }

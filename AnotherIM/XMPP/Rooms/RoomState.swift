@@ -366,7 +366,7 @@ struct RoomState: Equatable, Sendable {
             call.unencrypted = args.phase != "ended" && (args.unencrypted ?? false)
             call.legs = Dictionary(args.participants.map { ($0.nick, $0.leg) }, uniquingKeysWith: { _, last in last })
 
-        case .invited, .peerJoined, .peerLeft, .videoPreview, .state:
+        case .invited, .peerJoined, .peerLeft, .videoPreview, .state, .streamWatch, .screenShare:
             break
         }
         return self != before

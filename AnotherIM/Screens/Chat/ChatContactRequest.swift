@@ -8,6 +8,8 @@ import Foundation
 final class ChatContactRequest: ObservableObject {
     /// The request still unanswered; nil when there is none.
     @Published private(set) var asking: Asking?
+    /// A gateway the account's server lists, asking once linked: it says it is that gateway, not a stranger.
+    @Published private(set) var gateway: GatewayEntry?
 
     struct Asking: Equatable {
         /// What they call themselves, '' when nothing.
@@ -68,11 +70,34 @@ final class ChatContactRequest: ObservableObject {
         }
         let found = Asking(nick: nick, line: await runtime.subscriptionRequestLine(peer, account: owner))
         if asking != found { asking = found }
+        findGateway(api: runtime.api)
+    }
+
+    /// The gateways are read once per account, apart from the bar, which shows meanwhile.
+    private func findGateway(api: TackyAPI) {
+        let gateways = GatewayList.shared
+        let owner = owner
+        let peer = peer.rawValue.lowercased()
+        let match = { [weak self] in
+            self?.gateway = gateways.gateways(of: owner).first { $0.jid == peer }
+        }
+        if gateways.isLoaded(owner) {
+            match()
+        } else {
+            Task {
+                await gateways.load(owner, api: api)
+                match()
+            }
+        }
     }
 
     func accept() async {
         guard let runtime else { return }
         asking = nil
+        // no name a stranger chose is saved; a gateway's goes in as its name
+        if let gateway {
+            await runtime.api.rosterRename(owner.rawValue, jid: peer.rawValue, name: gateway.title)
+        }
         await ContactActions.approve(runtime, owner: owner, jid: peer)
     }
 
@@ -84,6 +109,10 @@ final class ChatContactRequest: ObservableObject {
 
     /// Who asks: their own name always with their address, "Mom" alone could be anybody.
     func who(chatName: String) -> String {
+        if let gateway {
+            let network = gateway.network.name
+            return String(localized: "Chat.request.gateway", defaultValue: "The \(network) gateway you linked")
+        }
         let claimed = asking?.nick.isEmpty == false ? asking?.nick ?? "" : chatName
         let address = peer.rawValue
         return claimed.isEmpty || claimed == address ? address : "\(claimed) · \(address)"
@@ -94,12 +123,19 @@ final class ChatContactRequest: ObservableObject {
     func who(chatName: String, headerAddress: String?) -> String? {
         let line = who(chatName: chatName)
         let header = headerAddress.map { "\(chatName) · \($0)" } ?? chatName
-        return line == header ? nil : line
+        return gateway == nil && line == header ? nil : line
     }
 
     // the bar's words
 
     static var line: String { String(localized: "Chat.request.line", defaultValue: "Wants to be your contact") }
+    static var gatewayLine: String { String(localized: "Chat.request.gatewayLine", defaultValue: "Asks to see your status") }
+
+    /// the line under who asks: a gateway's, else the words that came, else the request's own
+    var lineText: String {
+        if gateway != nil { return Self.gatewayLine }
+        return asking.map { $0.line.isEmpty ? Self.line : $0.line } ?? Self.line
+    }
     static var acceptTitle: String { String(localized: "Chat.request.accept", defaultValue: "Accept") }
     static var declineTitle: String { String(localized: "Chat.request.decline", defaultValue: "Decline") }
     static var declineQuestion: String { String(localized: "Chat.request.declineTitle", defaultValue: "Decline the contact request?") }

@@ -53,15 +53,19 @@ enum AttachmentThumbCache {
         return decode(attachment, key: key)
     }
 
-    /// The thumbnails of the rows given that are not decoded yet, decoded
-    /// off the main actor.
-    static func prewarm(_ messages: [TackyMessage]) {
-        let missing = messages.lazy.filter { !$0.retracted }.flatMap(\.attachments).filter { attachment in
+    /// At most this many thumbnails are decoded ahead per change: well under the cache's 256, so a
+    /// window of many pictures does not push out the ones on screen.
+    static let prewarmLimit = 48
+
+    /// The thumbnails of the rows given that are not decoded yet, the newest `prewarmLimit` of them,
+    /// decoded off the main actor.
+    static func prewarm(_ messages: some BidirectionalCollection<TackyMessage>) {
+        let missing = messages.reversed().lazy.filter { !$0.retracted }.flatMap(\.attachments).filter { attachment in
             guard !attachment.thumb.isEmpty else { return false }
             let key = key(attachment)
             return thumbs.object(forKey: key) == nil && unreadable.object(forKey: key) == nil
         }
-        let attachments = Array(missing)
+        let attachments = Array(missing.prefix(prewarmLimit))
         guard !attachments.isEmpty else { return }
         Task.detached(priority: .utility) {
             for attachment in attachments {
@@ -81,6 +85,30 @@ enum AttachmentThumbCache {
         }
         thumbs.setObject(image, forKey: key, cost: PeerImageDecoder.cost(of: image))
         return image
+    }
+
+    nonisolated(unsafe) private static let previews: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.countLimit = 128
+        cache.totalCostLimit = 48 * 1024 * 1024
+        return cache
+    }()
+
+    /// A stored file's preview (or a sticker's own file) decoded once, not each time its bubble is
+    /// drawn again: a cell scrolled away and back finds it here. Decoded small, as the sender's.
+    static func preview(at url: URL, sticker: Bool) async -> UIImage? {
+        let key = "\(sticker ? "s" : "p")|\(url.path)" as NSString
+        if let image = previews.object(forKey: key) { return image }
+        let image = sticker
+            ? await StickerDecoder.image(at: url)
+            : await PeerImageDecoder.image(at: url, maxPixelSize: maximumPixelSize, limit: .small)
+        if let image { previews.setObject(image, forKey: key, cost: PeerImageDecoder.cost(of: image)) }
+        return image
+    }
+
+    /// Whether a preview is decoded already, for a cell to draw it in its first frame.
+    static func cachedPreview(at url: URL, sticker: Bool) -> UIImage? {
+        previews.object(forKey: "\(sticker ? "s" : "p")|\(url.path)" as NSString)
     }
 
     /// A picture's width over its height, as its decoded preview showed it.

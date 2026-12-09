@@ -52,10 +52,10 @@ actor AttachmentStore {
     /// The plaintext file, when the store has it.
     func fileURL(key: String, account: BareJID) -> URL? {
         let contentURL = directoryURL(key: key, account: account).appendingPathComponent("content", isDirectory: true)
+        // hidden files too: the folder holds the one file, and a share named `.env` is that file
         guard let entries = try? FileManager.default.contentsOfDirectory(
             at: contentURL,
-            includingPropertiesForKeys: [.isRegularFileKey],
-            options: [.skipsHiddenFiles]
+            includingPropertiesForKeys: [.isRegularFileKey]
         ) else {
             return nil
         }

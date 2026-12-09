@@ -83,6 +83,8 @@ final class ChatsListViewModel: ObservableObject {
     @Published private(set) var workspaceUnreadCounts: [String: Int] = [:]
     /// Messages the search found (`message search`, local), newest first.
     @Published private(set) var messageHits: [ChatListMessageHit] = []
+    /// Strangers whose messages were dropped, a notice each over the chats (BlockedStrangers.swift).
+    @Published private(set) var blockedStrangers = BlockedStrangers()
 
     /// How long a burst of rows gathers before it lands: one frame (web's
     /// batch.ts `BATCH_MS`).
@@ -182,6 +184,16 @@ final class ChatsListViewModel: ObservableObject {
         item.displayName
     }
 
+    func dismissStranger(_ jid: BareJID, owner: BareJID) {
+        blockedStrangers.dismiss(jid, account: owner)
+    }
+
+    /// What a stranger's notice calls them: the name a chat of ours gives them, else their address.
+    func strangerName(_ jid: BareJID, owner: BareJID) -> String {
+        let name = entry(owner: owner, jid: jid.rawValue)?.name ?? ""
+        return name.isEmpty ? jid.rawValue : name
+    }
+
     func isBlocked(_ item: ChatListItem) -> Bool {
         isBlocked(item.entry.bareJID, owner: item.owner)
     }
@@ -274,6 +286,12 @@ final class ChatsListViewModel: ObservableObject {
     func unblock(_ item: ChatListItem) async {
         guard let api = try? appEnv.api() else { return }
         try? await api.unblock(item.owner.rawValue, jids: [item.entry.bareJID])
+    }
+
+    /// A row's level from its Notifications menu (`ChatNotifyLevel(entry:)` says the one in force).
+    func setNotify(_ item: ChatListItem, _ choice: ChatNotifyChoice) async {
+        guard let api = try? appEnv.api() else { return }
+        await MuteActions.apply(choice, api: api, owner: item.owner, jid: item.entry.jid)
     }
 
     func mute(_ item: ChatListItem, choice: MuteChoice) async {
@@ -575,6 +593,15 @@ extension ChatsListViewModel {
         case .settingChanged, .chatListItem, .chatListRemove, .chatListChanged, .messageCleared, .blockingChanged, .connectionState, .messageOwnRead:
             return true
 
+        case .messageBlocked(_, let reason):
+            return reason == "stranger"
+
+        case .rosterChanged(let action, let jid):
+            return action != "remove" && !jid.isEmpty
+
+        case .accountRemoved, .accountDisabled:
+            return true
+
         case .messageCatchupStarted(let jid), .messageCatchupDone(let jid, _):
             return jid.isEmpty
 
@@ -608,6 +635,18 @@ private extension ChatsListViewModel {
         switch event.kind {
         case .chatListItem(let entry):
             enqueue(.item(entry), for: owner)
+
+        case .messageBlocked(let from, let reason):
+            guard reason == "stranger", let jid = try? BareJID(from) else { return }
+            blockedStrangers.add(jid, account: owner)
+
+        case .rosterChanged(let action, let jid):
+            // added to the roster some other way: their notice is settled
+            guard action != "remove", let jid = try? BareJID(jid) else { return }
+            blockedStrangers.dismiss(jid, account: owner)
+
+        case .accountRemoved, .accountDisabled:
+            blockedStrangers.drop(owner)
 
         case .chatListRemove(let jid):
             enqueue(.remove(jid: jid), for: owner)
@@ -850,7 +889,17 @@ private extension ChatsListViewModel {
         }
         if chats != view.chats {
             chats = view.chats
+            // a room with channels knows its channels' rows from the list's
+            for (owner, items) in view.chats {
+                appEnv.muc2.setRows(items.map(\.entry), owner: owner)
+            }
         }
+    }
+
+    /// The rows drawn for an account with a room's channels as one row (`Muc2ListItem`): its newest
+    /// message from any channel, the unread of the channels not muted (anotherim-js chat-list rows).
+    func listItems(_ owner: BareJID) -> [Muc2ListItem] {
+        Muc2Rules.group(chats[owner] ?? [], owner: owner, source: appEnv.muc2.groupingSource(owner))
     }
 
     private func listInput(folder: String, search: String) -> ChatListView.Input {
@@ -1023,12 +1072,34 @@ enum ChatNotificationWithdrawal {
         delivered.filter { threads.contains($0.thread) }.map(\.identifier)
     }
 
+    @MainActor
     static func withdraw(account: BareJID, chat: String) {
         withdraw(threads: [Self.thread(account: account, chat: chat)])
     }
 
+    /// How long a thread looked up stays clear: a chat read message by message asks the
+    /// notification centre once in that time, not at every message. A return to the app forgets it.
+    static let quiet: TimeInterval = 30
+    @MainActor private static var cleared: [String: Date] = [:]
+
+    /// The threads worth a lookup now, those cleared lately left out; they count as cleared from `now`.
+    @MainActor
+    static func due(_ threads: Set<String>, at now: Date = Date()) -> Set<String> {
+        let due = threads.filter { cleared[$0].map { now.timeIntervalSince($0) >= quiet } ?? true }
+        for thread in due { cleared[thread] = now }
+        return due
+    }
+
+    /// The app came back: notices may have been delivered while it was away.
+    @MainActor
+    static func forget() {
+        cleared.removeAll()
+    }
+
     /// The delivered notices in any of `threads`, looked up once for them all.
+    @MainActor
     static func withdraw(threads: Set<String>) {
+        let threads = due(threads)
         guard !threads.isEmpty else { return }
         let center = UNUserNotificationCenter.current()
         center.getDeliveredNotifications { delivered in

@@ -169,6 +169,12 @@ enum XMPPEventKind: Equatable, Sendable {
     case room(RoomEvent)
     /// Every `groupcall` event.
     case groupCall(GroupCallEvent)
+    /// Every `mux` and `muxvoice` event (libtacky 1.3, rooms with channels).
+    case muc2(Muc2Event)
+    /// A verified device of the account asks to fetch encrypted history from this one (libtacky `history`).
+    case historyAsked(TackyTypes.HistoryAskedEvent)
+    /// The history's asking moved on: `Progress` (chats `done` of `total`), `Pulled`, `Waiting`, `Received`.
+    case historyChanged(name: String, done: Int, total: Int)
     /// `author Changed {chat, from, name}`, or `{chat, authors}` for several at
     /// once (since 1.1.0: an archive page, a catch-up): author JID to name.
     case authorChanged(chat: String, names: [String: String])
@@ -394,6 +400,15 @@ struct XMPPEvent: Equatable, Sendable {
 
         case ("groupcall", _):
             return GroupCallEvent.from(event).map(XMPPEventKind.groupCall) ?? .other
+
+        case ("history", "Asked"):
+            return event.decode(TackyTypes.HistoryAskedEvent.self).map(XMPPEventKind.historyAsked) ?? .other
+
+        case ("history", "Progress"), ("history", "Pulled"), ("history", "Waiting"), ("history", "Received"):
+            return .historyChanged(name: event.name, done: args["done"].intValue, total: args["total"].intValue)
+
+        case ("mux", _), ("muxvoice", _):
+            return Muc2Event.from(event).map(XMPPEventKind.muc2) ?? .other
 
         case ("author", "Changed"):
             var names = args["authors"].objectValue.mapValues(\.stringValue)

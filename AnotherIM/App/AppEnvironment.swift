@@ -147,7 +147,7 @@ final class AppEnvironment: ObservableObject {
         let callKit = CallKitController()
         self.callKit = callKit
         avatars = AvatarService(runtime: runtime, logger: logger)
-        privacySettings = AppPrivacySettings.load()
+        privacySettings = AppPrivacySettings()
         interfaceSettings = AppInterfaceSettings.load()
         let attachmentSettings = AppAttachmentSettings.load()
         self.attachmentSettings = attachmentSettings
@@ -287,27 +287,22 @@ final class AppEnvironment: ObservableObject {
 
 // MARK: - Privacy settings
 extension AppEnvironment {
-    /// XEP-0184 and XEP-0333: the backend sends receipts and markers while
-    /// `send_chat_markers` is on (unset is on).
-    func setDeliveryReceiptsEnabled(_ enabled: Bool) async {
-        privacySettings.deliveryReceipts = enabled
-        privacySettings.save()
-        await runtime?.api.settingSet("send_chat_markers", value: enabled ? "1" : "0")
-    }
-
-    /// XEP-0085: the backend sends chat states while `send_chat_states` is on.
-    func setTypingStatusEnabled(_ enabled: Bool) async {
-        privacySettings.typingStatus = enabled
-        privacySettings.save()
-        await runtime?.api.settingSet("send_chat_states", value: enabled ? "1" : "0")
-    }
-
     /// One of the switches libtacky's setting table holds (`PrivacySwitch`),
     /// written as anotherim-js's Preferences writes it: the backend keeps
     /// it, so no copy goes to the defaults and nothing writes it again at
     /// the next start. Turning `preserve_history` off purges what was kept;
     /// the screen asks first. With no backend to take it nothing is written,
     /// and the switch goes back to what it was.
+    /// The legacy privacy page's switches, now libtacky's `send_chat_markers` and `send_chat_states`
+    /// (`setPrivacySwitch`), kept for the screens that still call them.
+    func setDeliveryReceiptsEnabled(_ enabled: Bool) async {
+        await setPrivacySwitch(.sendChatMarkers, on: enabled)
+    }
+
+    func setTypingStatusEnabled(_ enabled: Bool) async {
+        await setPrivacySwitch(.sendChatStates, on: enabled)
+    }
+
     func setPrivacySwitch(_ setting: PrivacySwitch, on: Bool) async {
         guard let runtime, await runtime.isBackendRunning else {
             objectWillChange.send()
@@ -316,6 +311,25 @@ extension AppEnvironment {
         await runtime.api.settingSet(setting.key, value: setting.stored(on: on))
         privacySettings.set(setting, on: on)
         calls?.setCallsFromUnknownEnabled(privacySettings.isOn(.callsFromStrangers))
+    }
+
+    /// "Format text": the bubbles read the word from this device as they draw, so it is kept here as
+    /// written to libtacky.
+    func setMessageStyling(_ on: Bool) async {
+        let value = on ? "1" : "0"
+        MessageStyling.keep(value)
+        await runtime?.api.settingSet(MessageStyling.settingKey, value: value)
+    }
+
+    /// libtacky's `message_styling` at each store open. Never written there yet, the word this device
+    /// kept before it lived in libtacky goes there once.
+    func readMessageStyling() async {
+        guard let runtime, let value = try? await runtime.api.settingGet(MessageStyling.settingKey) else { return }
+        if value.isEmpty, !MessageStyling.isOn() {
+            await runtime.api.settingSet(MessageStyling.settingKey, value: "0")
+            return
+        }
+        MessageStyling.keep(value)
     }
 
     /// Read those switches from the backend in one request: at each store
@@ -485,10 +499,9 @@ extension AppEnvironment {
             await runtime.api.logSetLevel("debug")
             await runtime.api.logSetEnabled(true)
         #endif
-        await runtime.api.settingSet("send_chat_states", value: privacySettings.typingStatus ? "1" : "0")
-        await runtime.api.settingSet("send_chat_markers", value: privacySettings.deliveryReceipts ? "1" : "0")
         // The switches the backend keeps are read, not written.
         await reloadPrivacySwitches()
+        await readMessageStyling()
         // A room's pin also lives in its bookmark, for the account's other clients.
         await RoomPinMirror.shared.attach(runtime)
         // libtacky's OTR secret chats (1.1.0) are on unless turned off, and
@@ -1705,6 +1718,9 @@ extension AppEnvironment {
         case .historyAsked, .historyChanged:
             return true
 
+        case .settingChanged(let key, _):
+            return key == MessageStyling.settingKey
+
         case .room(.destroyed), .room(.gone), .room(.joined):
             return true
 
@@ -1795,6 +1811,9 @@ extension AppEnvironment {
             if let account = event.account {
                 noteMute(account: account, entry: entry)
             }
+
+        case .settingChanged(let key, let value) where key == MessageStyling.settingKey && event.account == nil:
+            MessageStyling.keep(value)
 
         case .notifySettings(let jid, let muted, let mentions, let until):
             if let account = event.account {

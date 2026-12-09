@@ -228,14 +228,21 @@ struct KitSystemMenu: View {
         .disabled(!item.isEnabled))
     }
 
+    /// a second line of words is the system menu's subtitle
     @ViewBuilder
     private static func label(_ item: KitMenuItem) -> some View {
-        if item.isChecked {
-            Label(item.title, systemImage: "checkmark")
-        } else if let image = item.systemImage {
-            Label(item.title, systemImage: image)
-        } else {
+        let words = VStack {
             Text(item.title)
+            if let subtitle = item.subtitle, !subtitle.isEmpty {
+                Text(subtitle)
+            }
+        }
+        if item.isChecked {
+            Label { words } icon: { Image(systemName: "checkmark") }
+        } else if let image = item.systemImage {
+            Label { words } icon: { Image(systemName: image) }
+        } else {
+            words
         }
     }
 }

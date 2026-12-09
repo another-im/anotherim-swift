@@ -16,8 +16,9 @@ struct ChatsListScreen: View {
     @State var showsNewGroup = false
     @State var showsJoinGroup = false
     @State var showsInvite = false
+    @State var workspaceEditor: ChatWorkspaceEditing?
     /// the row whose swipe is open on its buttons, and on which side: one at a time
-    @State private var swipedRow: KitSwipe.Open?
+    @State var swipedRow: KitSwipe.Open?
     /// the open folder tapped again so far
     @State private var folderTopRequests = 0
     /// the row held for its menu
@@ -43,6 +44,12 @@ struct ChatsListScreen: View {
                 listContent
             }
             .scrollDismissesKeyboard(.immediately)
+            .kitPageSwipe(
+                pages: viewModel.folders.map(\.id),
+                selection: viewModel.activeFolderID,
+                isEnabled: swipesTabs && swipedRow == nil,
+                onSelect: { viewModel.selectFolder($0) }
+            )
             .onScrollPhaseChange(closeSwipeOnScroll)
             .refreshable {
                 await viewModel.refresh()
@@ -55,7 +62,7 @@ struct ChatsListScreen: View {
             background: isWideWindow ? .color(SharedStyle.Colors.Background.light) : .bar,
             titleLeads: isWideWindow,
             title: {
-                ChatListTitle(title: title, subtitle: subtitle)
+                ChatListTitle(title: title, subtitle: subtitle, workspace: activeWorkspace, workspaces: workspaceMenu)
             },
             trailing: {
                 newChatMenu
@@ -77,15 +84,18 @@ struct ChatsListScreen: View {
         .sheet(isPresented: $showsInvite) {
             InviteContactSheet(env: env)
         }
+        .sheet(item: $workspaceEditor) { editor in
+            ChatWorkspaceEditor(model: editor.model) { id in viewModel.selectWorkspace(id) }
+        }
     }
 
     // MARK: - Bar
 
-    /// "Chats", or in the wide window the folder the rail opened
+    /// the workspace in front ("Chats" for everything), or in the wide window the folder the rail opened
     private var title: String {
         guard isWideWindow, viewModel.activeFolderID != ChatListFolder.allID,
               let folder = viewModel.folders.first(where: { $0.id == viewModel.activeFolderID })
-        else { return String(localized: .chatsListTitle) }
+        else { return activeWorkspace.title }
         return folder.title
     }
 
@@ -116,6 +126,11 @@ struct ChatsListScreen: View {
         KitSearchField(prompt: String(localized: .globalSearch), text: $viewModel.searchString, focusRequests: searchRequests)
             .padding(.horizontal, SharedStyle.Space.x16)
             .padding(.vertical, SharedStyle.Space.x6)
+    }
+
+    /// the tabs under the bar are swiped through on the list (style guide 4в0); the wide window's are the rail's
+    private var swipesTabs: Bool {
+        !isWideWindow && viewModel.hasAnyChats && viewModel.searchString.isEmpty && viewModel.folders.count > 1
     }
 
     private var strip: some View {
@@ -220,6 +235,7 @@ struct ChatsListScreen: View {
                             draft: viewModel.draft(for: item)
                         ),
                         swipeEdge: swipedRow?.rowID == item.id ? swipedRow?.edge : nil,
+                        swipesFromEdges: swipesTabs,
                         onSwipeOpenChange: { edge in
                             swipedRow = edge.map { KitSwipe.Open(rowID: item.id, edge: $0) }
                         },
@@ -329,11 +345,12 @@ private enum ChatListLine: Identifiable {
     }
 }
 
-/// The list's title. The workspaces' place is kept: given their menu it is the name with ▾ that opens it
-/// (style guide 4в13); with none, the plain title.
+/// The list's title: given the workspaces' menu it is the workspace in front, its square and name with ▾ that
+/// opens the menu (style guide 4в13); with none, the plain title.
 struct ChatListTitle: View {
     let title: String
     var subtitle: String?
+    var workspace: ChatWorkspace?
     var workspaces: [KitMenuEntry] = []
 
     var body: some View {
@@ -343,7 +360,10 @@ struct ChatListTitle: View {
             Menu {
                 KitSystemMenu(entries: workspaces)
             } label: {
-                HStack(spacing: SharedStyle.Space.x4) {
+                HStack(spacing: SharedStyle.Space.x6) {
+                    if let workspace, !workspace.isEverything {
+                        ChatWorkspaceSquare(workspace: workspace)
+                    }
                     KitBarTitle(title: title, subtitle: subtitle)
                     Image(systemName: "chevron.down")
                         .font(SharedStyle.Fonts.caption.weight(.semibold))

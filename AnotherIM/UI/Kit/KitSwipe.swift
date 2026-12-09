@@ -54,6 +54,8 @@ struct KitSwipeRow<Content: View>: View {
     let leading: [KitSwipeAction]
     let trailing: [KitSwipeAction]
     let openEdge: KitSwipe.Edge?
+    /// pages swipe across the list: a closed row moves only from the edges (`KitSwipe.edgeShare`)
+    var edgesOnly = false
     let onOpenChange: (KitSwipe.Edge?) -> Void
     @ViewBuilder let content: Content
 
@@ -75,6 +77,7 @@ struct KitSwipeRow<Content: View>: View {
                     hasLeading: !leading.isEmpty,
                     hasTrailing: !trailing.isEmpty,
                     isOpen: openEdge != nil,
+                    edgesOnly: edgesOnly,
                     onBegan: began,
                     onChanged: { dragOffset = clamped($0) },
                     onEnded: ended
@@ -260,6 +263,7 @@ private struct KitSwipeGesture: UIGestureRecognizerRepresentable {
         var hasLeading: Bool
         var hasTrailing: Bool
         var isOpen: Bool
+        var edgesOnly = false
 
         init(converter: UIGestureRecognizerRepresentableCoordinateSpaceConverter, hasLeading: Bool, hasTrailing: Bool, isOpen: Bool) {
             self.converter = converter
@@ -268,11 +272,15 @@ private struct KitSwipeGesture: UIGestureRecognizerRepresentable {
             self.isOpen = isOpen
         }
 
-        func gestureRecognizerShouldBegin(_: UIGestureRecognizer) -> Bool {
+        func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
             guard hasLeading || hasTrailing else { return false }
             let translation = converter.localTranslation ?? .zero
             let motion = translation == .zero ? (converter.localVelocity ?? .zero) : translation
             guard motion.x != 0, abs(motion.x) >= KitSwipe.axisRatio * abs(motion.y) else { return false }
+            if edgesOnly, !isOpen, !SharedStyle.isMac, let view = recognizer.view {
+                let start = recognizer.location(in: view).x - translation.x
+                guard KitSwipe.isAtEdge(start, width: view.bounds.width) else { return false }
+            }
             return isOpen || (motion.x < 0 ? hasTrailing : hasLeading)
         }
 
@@ -284,12 +292,15 @@ private struct KitSwipeGesture: UIGestureRecognizerRepresentable {
     let hasLeading: Bool
     let hasTrailing: Bool
     let isOpen: Bool
+    let edgesOnly: Bool
     let onBegan: () -> Void
     let onChanged: (CGFloat) -> Void
     let onEnded: (_ translation: CGFloat, _ velocity: CGFloat, _ cancelled: Bool) -> Void
 
     func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator {
-        Coordinator(converter: converter, hasLeading: hasLeading, hasTrailing: hasTrailing, isOpen: isOpen)
+        let coordinator = Coordinator(converter: converter, hasLeading: hasLeading, hasTrailing: hasTrailing, isOpen: isOpen)
+        coordinator.edgesOnly = edgesOnly
+        return coordinator
     }
 
     func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
@@ -303,6 +314,7 @@ private struct KitSwipeGesture: UIGestureRecognizerRepresentable {
         context.coordinator.hasLeading = hasLeading
         context.coordinator.hasTrailing = hasTrailing
         context.coordinator.isOpen = isOpen
+        context.coordinator.edgesOnly = edgesOnly
     }
 
     func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context: Context) {

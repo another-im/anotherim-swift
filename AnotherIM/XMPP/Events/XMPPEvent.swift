@@ -96,6 +96,8 @@ enum XMPPEventKind: Equatable, Sendable {
     case fileUpdate(JSONValue)
     /// `schedule Changed {chat, count}`: the chat's scheduled messages changed, here or elsewhere.
     case scheduleChanged(chat: String, count: Int)
+    /// A chat's disappearing-messages timer, set here, on another of our devices, by the peer or a room's moderator.
+    case ephemeralTimerChanged(jid: String, seconds: Int)
 
     // -- people --
     /// `roster Changed {action: add|update|remove|clear, jid?}`.
@@ -322,6 +324,7 @@ struct XMPPEvent: Equatable, Sendable {
         case ("message", "Blocked"): return .messageBlocked(from: args["from"].stringValue, reason: args["reason"].stringValue)
         case ("file", "Update"): return .fileUpdate(args)
         case ("schedule", "Changed"): return .scheduleChanged(chat: args["chat"].stringValue, count: args["count"].intValue)
+        case ("ephemeral", "TimerChanged"): return .ephemeralTimerChanged(jid: jid, seconds: max(0, args["seconds"].intValue))
 
         case ("roster", "Changed"): return .rosterChanged(action: args["action"].stringValue, jid: jid)
 

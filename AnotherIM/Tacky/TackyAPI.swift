@@ -795,6 +795,16 @@ extension TackyAPI {
     /// Whether a chat's archive can search text, so a "Server" leg is worth
     /// offering. A refused form request throws the server's words, and is
     /// asked again next time (it answered false before libtacky 1.0.0-beta4).
+    /// A chat's disappearing-messages timer in seconds, 0 when off; "not implemented" from a libtacky without it.
+    func ephemeralTimer(_ acc: String, jid: String) async throws -> Int {
+        try await backend.request(TackyWire.Ephemeral.getTimer(acc: acc, jid: jid)).intValue
+    }
+
+    /// Set a chat's disappearing-messages timer for both sides; 0 turns it off.
+    func ephemeralSetTimer(_ acc: String, jid: String, seconds: Int) async throws {
+        _ = try await backend.request(TackyWire.Ephemeral.setTimer(acc: acc, jid: jid, seconds: seconds))
+    }
+
     func mamFulltextSupported(_ acc: String, chat: String) async throws -> Bool {
         try await backend.request(TackyWire.Mam.fulltextSupported(acc: acc, chat: chat)).boolValue
     }

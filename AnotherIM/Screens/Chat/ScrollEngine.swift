@@ -140,6 +140,8 @@ extension EnvironmentValues {
     /// Where a list made with its rows opens; nil is the newest row.
     var readerPlace: ScrollEngineReaderPlace<Item.ID>?
     var onReaderPlaceChanged: (ScrollEngineReaderPlace<Item.ID>?) -> Void = { _ in }
+    /// The rows in view, measured ones only, told with the reader's place when they changed.
+    var onRowsShown: ([Item.ID]) -> Void = { _ in }
 
     func makeCoordinator() -> ScrollEngineCoordinator<Item, CellContent> {
         .init(parent: self)
@@ -190,6 +192,7 @@ extension EnvironmentValues {
     private var lastPublishedAtBottom: Bool?
     private var isViewportPublicationScheduled = false
     private var lastPublishedPlace: ScrollEngineReaderPlace<Item.ID>??
+    private var lastShownRows: [Item.ID] = []
     private var isPlacePublicationScheduled = false
 
     private let reuseIdentifier = "ScrollEngineHostingCell"
@@ -702,10 +705,21 @@ private extension ScrollEngineCoordinator {
                let row = rendered[safe: index] {
                 place = ScrollEngineReaderPlace(id: row.id, offset: offset)
             }
+            publishRowsShown(layout)
             guard lastPublishedPlace != .some(place) else { return }
             lastPublishedPlace = .some(place)
             parent.onReaderPlaceChanged(place)
         }
+    }
+
+    /// a row still at its estimate may stand where it will not: the rows from the first such one are left out
+    private func publishRowsShown(_ layout: ScrollEngineLayout) {
+        let viewport = layout.viewport
+        let inView = layout.rows.indices(in: CGRect(x: 0, y: viewport.visibleTop, width: 1, height: viewport.visibleHeight), viewport: viewport)
+        let shown = inView.prefix { layout.rows.measured[safe: $0] == true }.compactMap { rendered[safe: $0]?.id }
+        guard shown != lastShownRows else { return }
+        lastShownRows = shown
+        parent.onRowsShown(shown)
     }
 
     func publishViewportSignals() {

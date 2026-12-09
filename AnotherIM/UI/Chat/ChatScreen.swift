@@ -164,7 +164,8 @@ struct ChatScreen: View {
                 viewModel.setAtBottom(atBottom)
             },
             readerPlace: viewModel.readerPlace,
-            onReaderPlaceChanged: { viewModel.readerPlace = $0 }
+            onReaderPlaceChanged: { viewModel.readerPlace = $0 },
+            onRowsShown: viewModel.rowsShown
         )
         .ignoresSafeArea(.container, edges: [.top, .bottom])
     }
@@ -226,10 +227,27 @@ extension ChatScreen {
             if isSearching {
                 ChatSearchSteps(search: viewModel.search)
             }
+            mentionButton
             jumpButton
         }
         .padding(.trailing, SharedStyle.Space.x12)
         .padding(.bottom, composerHeight + SharedStyle.Space.x12)
+    }
+
+    /// over the jump to the latest (style guide 4в3): the mentions of us not seen yet in a group, a tap the oldest,
+    /// held Mark all mentions as read
+    @ViewBuilder
+    private var mentionButton: some View {
+        let count = viewModel.unreadMentions.count
+        if viewModel.isGroupChat, count > 0, !isSearching {
+            KitFloatingButton(systemImage: "at", label: ChatMentions.nextTitle, badge: UInt64(count), action: viewModel.gotoNextMention)
+                .contextMenu {
+                    Button(ChatMentions.markReadTitle, systemImage: "checkmark.circle", action: viewModel.markMentionsRead)
+                }
+                .accessibilityAction(named: ChatMentions.markReadTitle, viewModel.markMentionsRead)
+                .accessibilityIdentifier("chat.nextMention")
+                .transition(.scale.combined(with: .opacity))
+        }
     }
 
     @ViewBuilder

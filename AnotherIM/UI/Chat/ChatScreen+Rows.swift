@@ -201,7 +201,11 @@ extension ChatScreen {
     }
 
     private func endEntries(_ message: TackyMessage, isOwn: Bool) -> [KitMenuEntry] {
-        var entries: [KitMenuEntry] = []
+        var entries: [KitMenuEntry] = [
+            item("xml", String(localized: "Chat.message.actions.viewXML", defaultValue: "View XML"), "chevron.left.forwardslash.chevron.right") {
+                later { xmlMessage = message }
+            }
+        ]
         if viewModel.canRetract(message) || viewModel.canDeleteForMe(message) {
             entries.append(.separator("delete"))
             entries.append(item("delete", String(localized: "Chat.message.actions.delete", defaultValue: "Delete"), "trash", role: .destructive) {

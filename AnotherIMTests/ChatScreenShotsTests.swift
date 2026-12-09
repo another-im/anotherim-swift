@@ -118,6 +118,16 @@ final class ChatScreenShotsTests: XCTestCase {
         model.stop()
     }
 
+    func testTheXML() async throws {
+        let (env, _) = try await makeModel()
+        let stanza = #"<message xmlns="jabber:client" from="ann@example.org/phone" to="me@example.org" type="chat" id="r6"><body>Bahnhofstraße 12, second floor</body><active xmlns="http://jabber.org/protocol/chatstates"/><origin-id xmlns="urn:xmpp:sid:0" id="5f1c"/></message>"#
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            try await shoot("xml-\(style == .dark ? "dark" : "light")", env: env, style: style, size: CGSize(width: 393, height: 600)) {
+                ChatXMLSheet(load: { stanza })
+            }
+        }
+    }
+
     func testTheComposer() async throws {
         let env = AppEnvironment.makeForTesting(transport: FakeTransport())
         let quoted = TackyMessage(row(1, body: "Shall we meet at the station at nine, or is that too early for you?"))

@@ -44,6 +44,8 @@ struct ChatScreen: View {
     @State var menuTarget: ChatMenuTarget?
     /// a pin for both or for everyone to be taken away, asked first
     @State var asksUnpinShared: TackyMessage?
+    /// the message whose stored stanza is shown
+    @State var xmlMessage: TackyMessage?
     /// "Format text": turned over, every styled row is another height
     @AppStorage(MessageStyling.defaultsKey) var stylingOn = true
 

@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// The questions and sheets the chat's later features put over it: taking away a pin for both or for everyone.
+/// The questions and sheets the chat's later features put over it: taking away a pin for both or for everyone,
+/// a message's stored stanza.
 struct ChatFeatureAsks: ViewModifier {
     let screen: ChatScreen
 
@@ -17,6 +18,11 @@ struct ChatFeatureAsks: ViewModifier {
                 Button(String(localized: "ChatsList.actions.unpin", defaultValue: "Unpin"), role: .destructive) {
                     viewModel.pins.unpinShared(message)
                 }
+            }
+            .sheet(item: screen.$xmlMessage) { message in
+                ChatXMLSheet(load: { try await viewModel.rawXML(of: message) })
+                    .presentationDetents([.medium, .large])
+                    .presentationDragIndicator(.visible)
             }
     }
 

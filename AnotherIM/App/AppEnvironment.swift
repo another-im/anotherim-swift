@@ -1355,19 +1355,28 @@ extension AppEnvironment {
 
     /// A call-end push on PushKit (mod_apush sends it there to a device it
     /// pushed the call to and whose session is not up): the ring stops at
-    /// once. PushKit wants every VoIP push reported as a call unless the
-    /// app has one in CallKit already (`endRingFromPush` says whether it
-    /// had); without one, a call is reported under a fresh UUID and ended
-    /// at once, as for any push that rings nothing, so iOS neither ends the
-    /// app nor stops its VoIP pushes. The backend is not brought up for it.
+    /// once. Apple's rule (PKPushRegistryDelegate, iOS 13+): every VoIP
+    /// push is reported to CallKit as a call before its handler completes,
+    /// or iOS terminates the app and, if it keeps failing, stops delivering
+    /// its VoIP pushes. The one exemption is DTS guidance, not documented:
+    /// while the app has an active call, a further push need not be
+    /// reported. So the state is read after the ring was ended
+    /// (`endRingFromPush`): when no call is left in CallKit -- the ring
+    /// this push ended was the only one, or nothing rang -- a placeholder
+    /// is reported under a fresh UUID and ended at once, the documented
+    /// path. It is named after the caller, as it leaves a Recents entry.
+    /// The backend is not brought up for it.
     private func handleCallEndVoIPPush(_ end: AppCallEndPush, calls: CallsModel) async {
-        let hadCall = await calls.endRingFromPush(end)
+        let held = await calls.endRingFromPush(end)
         #if DEBUG
-            AppPushDiagnosticsStore.recordVoIPCallKit("callend id=\(end.sessionID) reason=\(end.reason.rawValue) held=\(hadCall)")
+            AppPushDiagnosticsStore.recordVoIPCallKit("callend id=\(end.sessionID) reason=\(end.reason.rawValue) held=\(held)")
         #endif
-        logger.log("[push]", .trace, "VoIP call-end push", ["id": end.sessionID, "reason": end.reason.rawValue, "held": String(hadCall)])
-        guard !hadCall else { return }
-        await reportFailedIncomingVoIPPush(reason: end.reason == .retracted ? .unanswered : .answeredElsewhere)
+        logger.log("[push]", .trace, "VoIP call-end push", ["id": end.sessionID, "reason": end.reason.rawValue, "held": String(held)])
+        guard !held else { return }
+        await reportFailedIncomingVoIPPush(
+            name: calls.callEndName(end),
+            reason: end.reason == .retracted ? .unanswered : .answeredElsewhere
+        )
     }
 
     /// A call-end push on the APNs token (a background push): the ring

@@ -501,9 +501,3 @@ struct ChatBubbleWidth: Layout {
         }
     }
 }
-
-extension View {
-    func chatBubbleWidth(isOwn: Bool) -> some View {
-        ChatBubbleWidth(isOwn: isOwn) { self }
-    }
-}

@@ -14,9 +14,9 @@ import SwiftUI
 ///
 /// Opened with `AnyRouter.showModal(in:size:_:)`; a page already in a modal
 /// opens the next one in it, pushed. Each page draws its bar with
-/// `sharedPageBar(...)`: Back where it was pushed, the cross at the root
-/// of a modal (or of the wide window's info panel), and a find field under
-/// the title when it has one. A page that leaves for the
+/// `kitPageChrome(...)`: Back where it was pushed, the cross at the root
+/// of a modal (or of the wide window's info panel), and with
+/// `kitPageChromeStrip(...)` a find field under the title. A page that leaves for the
 /// window -- a chat opened, a nick mentioned in the composer -- closes the
 /// modal first (`AnyRouter.leaveModal`), and what it asked for is done on
 /// the opener's router once the modal is down: done while it was going,

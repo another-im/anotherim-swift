@@ -18663,6 +18663,61 @@
           }
         }
       }
+    },
+    "Chat.notice.membership.joined" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ joined"
+          }
+        }
+      }
+    },
+    "Chat.notice.membership.left" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ left"
+          }
+        }
+      }
+    },
+    "Chat.notice.membership.removed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ was removed"
+          }
+        }
+      }
+    },
+    "Chat.notice.membership.banned" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ was banned"
+          }
+        }
+      }
+    },
+    "Chat.notice.membership.renamed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ is now %2$@"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

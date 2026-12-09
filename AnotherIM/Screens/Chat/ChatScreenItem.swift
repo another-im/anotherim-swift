@@ -113,13 +113,51 @@ struct ChatUnreadableRunItem: Equatable, Sendable {
 // MARK: - Notice
 /// A notice libtacky wrote into the chat, a fact about it rather than
 /// something said: `omemo_session` (libtacky 1.0.0-beta4), an OMEMO 0.3
-/// session started with a device where OMEMO 2 was possible, and since
-/// libtacky 1.2.23 a contact request and its answer (`subscription_*`).
+/// session started with a device where OMEMO 2 was possible; since
+/// libtacky 1.2.23 a contact request and its answer (`subscription_*`);
+/// since 1.3.0 a members-only room's change in who belongs
+/// (`muc_membership`); and any notice of a kind this app does not know
+/// (`TackyMessage.isUnknownNotice`), in libtacky's words.
 struct ChatNoticeItem: Equatable, Sendable {
     let message: TackyMessage
 
-    /// libtacky's line for it, in English.
-    var text: String { message.content?.body ?? "" }
+    /// The line: a membership change in the app's words, naming the person
+    /// as libtacky does (`TackyMembership.person`); any other notice
+    /// libtacky's own line, in English.
+    var text: String {
+        if let membership = message.membership, let line = Self.membershipLine(membership) {
+            return line
+        }
+        return message.content?.body ?? ""
+    }
+
+    /// A membership change on one line (anotherim-js `membershipText`, one
+    /// person a row); nil for a kind a later libtacky adds, whose row's body
+    /// says it instead, never a bare name.
+    static func membershipLine(_ membership: TackyMembership) -> String? {
+        let name = membership.person
+        guard !name.isEmpty else { return nil }
+        switch membership.kind {
+        case "joined":
+            return String(localized: "Chat.notice.membership.joined", defaultValue: "\(name) joined")
+
+        case "left":
+            return String(localized: "Chat.notice.membership.left", defaultValue: "\(name) left")
+
+        case "removed":
+            return String(localized: "Chat.notice.membership.removed", defaultValue: "\(name) was removed")
+
+        case "banned":
+            return String(localized: "Chat.notice.membership.banned", defaultValue: "\(name) was banned")
+
+        case "renamed" where !membership.newNick.isEmpty:
+            let newNick = membership.newNick
+            return String(localized: "Chat.notice.membership.renamed", defaultValue: "\(name) is now \(newNick)")
+
+        default:
+            return nil
+        }
+    }
 }
 
 // MARK: - Day separator

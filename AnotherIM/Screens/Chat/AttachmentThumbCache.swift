@@ -87,6 +87,30 @@ enum AttachmentThumbCache {
         return image
     }
 
+    nonisolated(unsafe) private static let previews: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.countLimit = 128
+        cache.totalCostLimit = 48 * 1024 * 1024
+        return cache
+    }()
+
+    /// A stored file's preview (or a sticker's own file) decoded once, not each time its bubble is
+    /// drawn again: a cell scrolled away and back finds it here. Decoded small, as the sender's.
+    static func preview(at url: URL, sticker: Bool) async -> UIImage? {
+        let key = "\(sticker ? "s" : "p")|\(url.path)" as NSString
+        if let image = previews.object(forKey: key) { return image }
+        let image = sticker
+            ? await StickerDecoder.image(at: url)
+            : await PeerImageDecoder.image(at: url, maxPixelSize: maximumPixelSize, limit: .small)
+        if let image { previews.setObject(image, forKey: key, cost: PeerImageDecoder.cost(of: image)) }
+        return image
+    }
+
+    /// Whether a preview is decoded already, for a cell to draw it in its first frame.
+    static func cachedPreview(at url: URL, sticker: Bool) -> UIImage? {
+        previews.object(forKey: "\(sticker ? "s" : "p")|\(url.path)" as NSString)
+    }
+
     /// A picture's width over its height, as its decoded preview showed it.
     static func previewAspect(url: String) -> CGFloat? {
         aspects.object(forKey: url as NSString).map { CGFloat($0.doubleValue) }

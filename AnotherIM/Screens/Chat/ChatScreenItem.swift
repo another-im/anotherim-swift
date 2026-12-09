@@ -91,6 +91,8 @@ struct ChatMessageContainerItem: Equatable, Sendable {
         /// Who read this row of ours, in a room or a 1:1 chat: its read
         /// pair's words and its menu's views (`ChatRowMarks`, ChatReaders.swift).
         var readBy: ChatReadBy = .none
+        /// Where the chat's search matched this row's words (`ChatRowMarks`, ChatSearch.swift).
+        var searchMatches: [Range<Int>] = []
     }
 
     let message: TackyMessage

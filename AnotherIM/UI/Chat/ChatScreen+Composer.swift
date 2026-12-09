@@ -47,9 +47,9 @@ extension ChatScreen {
             )
         } else {
             VStack(spacing: SharedStyle.Space.x4) {
-                ScheduledMessagesChip(schedule: viewModel.schedule, action: showScheduledMessages)
+                ChatScheduledPill(schedule: viewModel.schedule, action: showScheduledMessages)
                 if !viewModel.pendingUploads.isEmpty {
-                    ChatPendingUploadsView(
+                    ChatPendingUploads(
                         uploads: viewModel.pendingUploads,
                         onRetry: { upload in Task { await viewModel.retryUpload(upload) } },
                         onDismiss: { upload in Task { await viewModel.dismissUpload(upload) } }

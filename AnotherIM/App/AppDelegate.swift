@@ -119,11 +119,18 @@ extension AppDelegate: @preconcurrency PKPushRegistryDelegate {
 /// Takes a chat's delivered notices off the lock screen on a read push, by
 /// the thread the notification service extension filed them under
 /// (`AppPushThread`), as ChatNotificationWithdrawal does when the chat's
-/// read point moves in the app.
+/// read point moves in the app; the chat's count leaves the unread mirror
+/// and the icon with them.
 enum AppPushReadWithdrawal {
     static func withdraw(account: String, chat: String) async {
         let thread = AppPushThread.identifier(account: account, chat: chat)
         let center = UNUserNotificationCenter.current()
+        var unread = AppUnreadMirror.load()
+        if unread.chats[thread] != nil {
+            unread.set(thread, 0)
+            try? unread.save()
+            try? await center.setBadgeCount(unread.total)
+        }
         let withdrawn = await center.deliveredNotifications()
             .filter { $0.request.content.threadIdentifier == thread }
             .map(\.request.identifier)

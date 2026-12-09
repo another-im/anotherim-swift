@@ -193,13 +193,12 @@ extension View {
     }
 
     /// The same bar with a strip under it: a page's search field, its tabs.
-    func kitPageChrome<Trailing: View, Strip: View>(
+    func kitPageChromeStrip<Strip: View>(
         _ title: String,
         subtitle: String? = nil,
-        @ViewBuilder trailing: @escaping () -> Trailing = { EmptyView() },
         @ViewBuilder strip: @escaping () -> Strip
     ) -> some View {
-        modifier(KitPageChrome(title: title, subtitle: subtitle, peer: nil, trailing: trailing, strip: strip))
+        modifier(KitPageChrome(title: title, subtitle: subtitle, peer: nil, trailing: { EmptyView() }, strip: strip))
     }
 }
 

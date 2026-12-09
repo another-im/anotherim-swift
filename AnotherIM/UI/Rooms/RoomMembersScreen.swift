@@ -65,7 +65,7 @@ struct RoomMembersScreen: View {
         .scrollContentBackground(.hidden)
         .background(Color(.systemGroupedBackground).ignoresSafeArea())
         .scrollDismissesKeyboard(.immediately)
-        .kitPageChrome(String(localized: "Rooms.members.title", defaultValue: "Members"), subtitle: total > 0 ? total.formatted() : nil, strip: {
+        .kitPageChromeStrip(String(localized: "Rooms.members.title", defaultValue: "Members"), subtitle: total > 0 ? total.formatted() : nil, strip: {
             VStack(spacing: SharedStyle.Space.x4) {
                 KitSearchField(prompt: String(localized: "Rooms.people.find", defaultValue: "Find someone"), text: $query)
                 if !query.isEmpty {

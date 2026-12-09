@@ -13,6 +13,23 @@ final class RoomsShotsTests: RebuildShotsCase {
         try await shootAllAwaiting("group-info", env: env, height: 2700) { NavigationStack { RoomInfoScreen(room: room) } }
     }
 
+    func testSettingsAndCaptcha() async throws {
+        let (env, room) = try await makeRoom()
+        try await shootAllAwaiting("settings", env: env, height: 1200) { NavigationStack { RoomEditScreen(room: room) } }
+        let challenge = TackyTypes.CaptchaChallengeEvent(fromWire: [
+            "acc": "ann@another.im", "from": "discuss@conference.another.im", "id": "c1", "known": true,
+            "text": "Ответьте, чтобы войти в группу",
+            "form": ["fields": [
+                ["var": "FORM_TYPE", "type": "hidden", "value": ["urn:xmpp:captcha"]],
+                ["var": "ocr", "type": "text-single", "label": "Введите буквы с картинки"],
+                ["var": "remember", "type": "boolean", "label": "Не спрашивать на этом устройстве"]
+            ]]
+        ])
+        try shootAll("captcha", env: env) {
+            RoomCaptchaSheet(challenge: challenge, onAnswer: { _ in }, onCancel: {})
+        }
+    }
+
     func testMembers() async throws {
         let (env, room) = try await makeRoom()
         try shootAll("members", env: env) { NavigationStack { RoomMembersScreen(room: room, env: env, onMention: { _ in }) } }
@@ -104,6 +121,24 @@ final class RoomsShotsTests: RebuildShotsCase {
             ])
 
             case ("bookmarks", "get_notification"): transport.answer(token, "on-mention")
+
+            case ("muc", "get_config"): transport.answer(token, ["fields": [
+                ["var": "FORM_TYPE", "type": "hidden", "value": ["http://jabber.org/protocol/muc#roomconfig"]],
+                ["var": "muc#roomconfig_roomname", "type": "text-single", "label": "Name", "value": ["another.im discussion"]],
+                ["var": "muc#roomconfig_roomdesc", "type": "text-single", "label": "Description", "value": ["О клиенте и сервере"]],
+                ["var": "muc#roomconfig_membersonly", "type": "boolean", "value": ["0"]],
+                ["var": "muc#roomconfig_publicroom", "type": "boolean", "value": ["1"]],
+                ["var": "muc#roomconfig_persistentroom", "type": "boolean", "value": ["1"]],
+                ["var": "muc#roomconfig_passwordprotectedroom", "type": "boolean", "value": ["0"]],
+                ["var": "muc#roomconfig_roomsecret", "type": "text-private", "value": [""]],
+                ["var": "muc#roomconfig_whois", "type": "list-single", "value": ["moderators"], "options": [
+                    ["label": "Moderators", "value": "moderators"], ["label": "Anyone", "value": "anyone"]
+                ]],
+                ["var": "muc#roomconfig_allowinvites", "type": "boolean", "value": ["0"]],
+                ["var": "muc#roomconfig_mam", "type": "boolean", "value": ["1"]],
+                ["var": "muc#roomconfig_lang", "type": "text-single", "label": "Language", "value": ["ru"]]
+            ]])
+
             case ("message", "media_counts"): transport.answer(token, ["media": 2, "file": 2, "audio": 0, "link": 1])
             case ("message", "media"): transport.answer(token, .array(Self.media(room: room)))
             default: transport.answer(token, "")

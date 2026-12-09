@@ -1,0 +1,401 @@
+import SwiftfulRouting
+import SwiftUI
+
+/// A room with channels: its picture, name, words and head count; for one not joined, Join, Ask to join or why
+/// it cannot be joined; for a member, the channels under their headings and what the permissions allow.
+struct Muc2RoomPage: View {
+    enum Sheet: Identifiable {
+        case newChannel
+        case invite
+        case settings
+        case access(TackyTypes.MuxChannel)
+        case notify(TackyTypes.MuxChannel)
+
+        var id: String {
+            switch self {
+            case .newChannel: "new"
+            case .invite: "invite"
+            case .settings: "settings"
+            case .access(let channel): "access \(channel.jid)"
+            case .notify(let channel): "notify \(channel.jid)"
+            }
+        }
+    }
+
+    enum Question: String, Identifiable {
+        case leave
+        case destroy
+
+        var id: String { rawValue }
+    }
+
+    @Environment(\.router) var router
+    @Environment(\.chatPane) var chatPane
+    @EnvironmentObject var env: AppEnvironment
+    @ObservedObject var store: Muc2Store
+    @ObservedObject var voice: Muc2VoiceStore
+    let owner: BareJID
+    let room: String
+
+    @State private var isJoining = false
+    @State var sheet: Sheet?
+    @State private var question: Question?
+    @State private var watched: Set<String> = []
+
+    init(env: AppEnvironment, owner: BareJID, room: String) {
+        _store = ObservedObject(wrappedValue: env.muc2)
+        _voice = ObservedObject(wrappedValue: env.muc2Voice)
+        self.owner = owner
+        self.room = RoomAddress.room(room)
+    }
+
+    private var info: TackyTypes.MuxRoom? { store.room(owner, room) }
+    private var isMember: Bool { store.isMember(owner, room) }
+    var name: String { store.roomName(owner, room) }
+    var abilities: Muc2Abilities { store.abilities(owner, room) }
+
+    var body: some View {
+        Form {
+            head
+            if isMember {
+                channels
+                actions
+            } else {
+                joining
+            }
+        }
+        .listSectionSpacing(.compact)
+        .kitBar(String(localized: "Muc2.room.title", defaultValue: "Room"), leading: { KitBackButton { router.dismissScreen() } })
+        .onAppear(perform: watchVoice)
+        .onChange(of: store.revision) { watchVoice() }
+        .onDisappear(perform: unwatchVoice)
+        .onChange(of: voice.notice) { _, notice in
+            guard let notice else { return }
+            router.showStatusToast(.warning(title: notice))
+            voice.notice = nil
+        }
+        .sheet(item: $sheet, content: sheetBody)
+        .alert(questionTitle, isPresented: Binding(get: { question != nil }, set: { if !$0 { question = nil } }), presenting: question) { asked in
+            Button(String(localized: .globalCancel), role: .cancel) {}
+            switch asked {
+            case .leave:
+                Button(String(localized: "Muc2.room.leave.confirm", defaultValue: "Leave"), role: .destructive) {
+                    Task { say(await store.leave(owner, room: room)) }
+                }
+
+            case .destroy:
+                Button(String(localized: "Muc2.room.destroy.confirm", defaultValue: "Delete"), role: .destructive) {
+                    Task {
+                        let why = await store.destroy(owner, room: room)
+                        say(why)
+                        if why == nil { router.dismissScreen() }
+                    }
+                }
+            }
+        } message: { asked in
+            switch asked {
+            case .leave: Text(String(localized: "Muc2.room.leave.message", defaultValue: "Leave \(name) and all its channels?"))
+            case .destroy: Text(String(localized: "Muc2.room.destroy.message", defaultValue: "Delete \(name) and all its channels for everyone?"))
+            }
+        }
+    }
+
+    private var questionTitle: String {
+        question == .destroy
+            ? String(localized: "Muc2.room.destroy", defaultValue: "Delete room")
+            : String(localized: "Muc2.room.leave", defaultValue: "Leave room")
+    }
+
+    func say(_ why: String?) {
+        guard let why else { return }
+        router.showStatusToast(.warning(title: why))
+    }
+
+    @ViewBuilder
+    private func sheetBody(_ sheet: Sheet) -> some View {
+        let api: @MainActor () -> TackyAPI? = { [env] in try? env.api() }
+        switch sheet {
+        case .newChannel:
+            Muc2NewChannelSheet { name, kind, category in
+                try await store.createChannel(owner, room: room, name: name, kind: kind, category: category)
+            }
+
+        case .invite:
+            Muc2InviteSheet(model: Muc2InviteFormModel(store: store, owner: owner, room: room))
+
+        case .settings:
+            Muc2RoomSettingsSheet(model: Muc2RoomSettingsModel(store: store, owner: owner, room: room, api: api))
+
+        case .access(let channel):
+            Muc2ChannelAccessSheet(
+                model: Muc2ChannelAccessModel(owner: owner, room: room, channel: RoomAddress.room(channel.jid), api: api),
+                channelName: Muc2ChannelRow.title(channel)
+            )
+
+        case .notify(let channel):
+            Muc2ChannelNotifySheet(
+                model: Muc2ChannelNotifyModel(owner: owner, room: room, channel: RoomAddress.room(channel.jid), api: api),
+                channelName: Muc2ChannelRow.title(channel)
+            )
+        }
+    }
+}
+
+// MARK: - Sections
+
+private extension Muc2RoomPage {
+    var head: some View {
+        Section {
+            VStack(spacing: SharedStyle.Space.x4) {
+                if let jid = try? BareJID(room) {
+                    KitAvatar(avatars: env.avatars, jid: jid, account: owner, size: .large, name: name, isRoom: true)
+                        .padding(.bottom, SharedStyle.Space.x4)
+                }
+                Text(name)
+                    .font(SharedStyle.Fonts.title3.weight(.semibold))
+                    .foregroundStyle(SharedStyle.Colors.Text.main)
+                    .multilineTextAlignment(.center)
+                    .accessibilityAddTraits(.isHeader)
+                if let description = info?.description, !description.isEmpty {
+                    Text(description)
+                        .font(SharedStyle.Fonts.subheadline)
+                        .foregroundStyle(SharedStyle.Colors.Text.main)
+                        .multilineTextAlignment(.center)
+                }
+                if let line = countLine {
+                    Text(line)
+                        .font(SharedStyle.Fonts.subheadline)
+                        .foregroundStyle(SharedStyle.Colors.Text.sub)
+                        .multilineTextAlignment(.center)
+                }
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .listRowBackground(Color.clear)
+    }
+
+    var countLine: String? {
+        guard let info else { return nil }
+        var parts: [String] = []
+        if let members = info.members {
+            parts.append(String(localized: "Muc2.room.members", defaultValue: "\(members) members"))
+        }
+        if let online = info.online, online > 0 {
+            parts.append(String(localized: "Muc2.room.online", defaultValue: "\(online) online"))
+        }
+        parts.append(info.public == true
+            ? String(localized: "Muc2.room.public", defaultValue: "Public")
+            : String(localized: "Muc2.room.unlisted", defaultValue: "Not listed"))
+        return parts.joined(separator: " · ")
+    }
+
+    @ViewBuilder var joining: some View {
+        Section {
+            if store.isKnocked(owner, room) {
+                Label(String(localized: "Muc2.room.knockSent", defaultValue: "Request sent"), systemImage: "clock")
+                    .font(SharedStyle.Fonts.body)
+                    .foregroundStyle(SharedStyle.Colors.Text.sub)
+            } else if let model = info?.joinModel, model == "invite" || model == "closed" {
+                Text(model == "closed"
+                    ? String(localized: "Muc2.room.closed", defaultValue: "This room takes no new members")
+                    : String(localized: "Muc2.room.inviteOnly", defaultValue: "This room is joined by invitation"))
+                    .font(SharedStyle.Fonts.body)
+                    .foregroundStyle(SharedStyle.Colors.Text.sub)
+            } else if let info {
+                Button(info.joinModel == "knock"
+                    ? String(localized: "Muc2.room.askToJoin", defaultValue: "Ask to join")
+                    : String(localized: "Muc2.room.join", defaultValue: "Join"), action: join)
+                    .buttonStyle(.kitPrimary)
+                    .disabled(isJoining)
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+            } else {
+                ProgressView()
+                    .frame(maxWidth: .infinity)
+            }
+        }
+    }
+
+    @ViewBuilder var channels: some View {
+        if let list = store.channels(owner, room) {
+            ForEach(Muc2Rules.sections(list), id: \.category) { section in
+                KitSection(title: section.category.isEmpty ? String(localized: "Muc2.room.channels", defaultValue: "Channels") : section.category) {
+                    ForEach(section.channels, id: \.jid) { channel in
+                        row(channel)
+                    }
+                }
+            }
+        } else {
+            Section {
+                ProgressView()
+                    .frame(maxWidth: .infinity)
+            }
+        }
+    }
+
+    @ViewBuilder
+    func row(_ channel: TackyTypes.MuxChannel) -> some View {
+        let jid = RoomAddress.room(channel.jid)
+        switch channel.kind {
+        case "voice":
+            Muc2VoiceChannelRows(
+                voice: voice, owner: owner, jid: jid, title: Muc2ChannelRow.title(channel),
+                mayModerate: store.can(owner, jid, "mute-members") == true,
+                onOpen: { openVoice(jid) },
+                onOpenChat: { openChannel(jid) }
+            )
+
+        case "feed":
+            Muc2ChannelRow(title: Muc2ChannelRow.title(channel), systemImage: "newspaper", isDimmed: true)
+
+        default:
+            let entry = store.rowsOf(owner, room).first { $0.bareJID.lowercased() == jid }
+            Muc2ChannelRow(
+                title: Muc2ChannelRow.title(channel), systemImage: "number",
+                unread: UInt64(max(entry?.unread ?? 0, 0)), isMuted: entry?.isMuted() ?? false,
+                menu: channelMenu(channel), action: { openChannel(jid) }
+            )
+        }
+    }
+
+    func channelMenu(_ channel: TackyTypes.MuxChannel) -> [KitMenuEntry] {
+        var entries = [KitMenuEntry.item(KitMenuItem(
+            id: "notify", title: String(localized: "Muc2.notify.title", defaultValue: "Notifications"), systemImage: "bell"
+        ) { sheet = .notify(channel) })]
+        if abilities.can("manage-channels") {
+            entries.append(.item(KitMenuItem(
+                id: "access", title: String(localized: "Muc2.access.who", defaultValue: "Who can see and write"), systemImage: "lock"
+            ) { sheet = .access(channel) }))
+        }
+        return entries
+    }
+
+    @ViewBuilder var actions: some View {
+        Section {
+            if abilities.can("manage-channels") {
+                action(String(localized: "Muc2.room.newChannel", defaultValue: "New channel…"), "plus") { sheet = .newChannel }
+            }
+            if abilities.can("invite") {
+                action(String(localized: "Muc2.room.inviteLink", defaultValue: "Invite link…"), "link") { sheet = .invite }
+            }
+            if abilities.opensSettings {
+                action(String(localized: "Muc2.settings.menu", defaultValue: "Room settings…"), "gearshape") { sheet = .settings }
+            }
+        }
+        Section {
+            if abilities.isOwner {
+                action(String(localized: "Muc2.room.destroy.menu", defaultValue: "Delete room…"), "trash", isDestructive: true) { question = .destroy }
+            } else {
+                action(String(localized: "Muc2.room.leave", defaultValue: "Leave room"), "rectangle.portrait.and.arrow.right", isDestructive: true) { question = .leave }
+            }
+        }
+    }
+
+    func action(_ title: String, _ systemImage: String, isDestructive: Bool = false, perform: @escaping () -> Void) -> some View {
+        let tint = isDestructive ? SharedStyle.Colors.Status.red : SharedStyle.Colors.Elements.active
+        return Button(action: perform) {
+            Label(title, systemImage: systemImage)
+                .font(SharedStyle.Fonts.body)
+                .foregroundStyle(tint)
+        }
+    }
+}
+
+// MARK: - Acting
+
+private extension Muc2RoomPage {
+    func join() {
+        isJoining = true
+        Task {
+            if case .refused(let why) = await store.join(owner, room: room) { say(why) }
+            isJoining = false
+        }
+    }
+
+    /// a text channel's chat, joined through its bookmark first; a voice channel's chat the same way
+    func openChannel(_ jid: String) {
+        Task {
+            await store.openChannel(owner, channel: jid)
+            guard let peer = try? BareJID(jid) else { return }
+            let entry = store.rowsOf(owner, room).first { $0.bareJID.lowercased() == jid }
+            router.showChat(in: chatPane, owner: owner, peer: peer, ChatViewModel(appEnv: env, owner: owner, peer: peer, entry: entry, isRoom: true))
+        }
+    }
+
+    /// a voice channel's call, joined first when we are not in it
+    func openVoice(_ jid: String) {
+        Task {
+            if !voice.isInCall(owner, jid) {
+                guard await voice.join(owner, jid) else { return }
+            }
+            let title = store.channel(owner, room: room, jid: jid).map(Muc2ChannelRow.title) ?? name
+            router.showScreen(.fullScreenCover) { [env, owner] _ in
+                Muc2VoiceCallScreen(env: env, owner: owner, channel: jid, title: title, onOpenChat: { openChannel(jid) })
+            }
+        }
+    }
+
+    /// the page follows its voice channels while it is open
+    func watchVoice() {
+        guard isMember, let list = store.channels(owner, room) else { return }
+        let voiceJIDs = Set(list.filter { $0.kind == "voice" }.map { RoomAddress.room($0.jid) })
+        for jid in voiceJIDs.subtracting(watched) { voice.watch(owner, jid) }
+        for jid in watched.subtracting(voiceJIDs) { voice.unwatch(owner, jid) }
+        watched = voiceJIDs
+    }
+
+    func unwatchVoice() {
+        for jid in watched { voice.unwatch(owner, jid) }
+        watched = []
+    }
+}
+
+// MARK: - New channel
+
+/// A channel made from its name, text or voice, under an optional heading.
+struct Muc2NewChannelSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let create: (String, String, String) async throws -> String
+
+    @State private var name = ""
+    @State private var kind = "text"
+    @State private var category = ""
+    @State private var isWorking = false
+    @State private var error: String?
+
+    var body: some View {
+        KitFormSheet(
+            title: String(localized: "Muc2.channel.new", defaultValue: "New channel"),
+            confirmTitle: String(localized: "Muc2.create", defaultValue: "Create"),
+            canConfirm: !name.trimmingCharacters(in: .whitespaces).isEmpty,
+            isWorking: isWorking,
+            error: error,
+            onCancel: { dismiss() },
+            onConfirm: submit,
+            content: {
+                Section {
+                    TextField(String(localized: "Muc2.channel.name", defaultValue: "Name"), text: $name)
+                    Picker(String(localized: "Muc2.channel.kind", defaultValue: "Kind"), selection: $kind) {
+                        Text(String(localized: "Muc2.channel.kind.text", defaultValue: "Text")).tag("text")
+                        Text(String(localized: "Muc2.channel.kind.voice", defaultValue: "Voice")).tag("voice")
+                    }
+                    .pickerStyle(.segmented)
+                    TextField(String(localized: "Muc2.channel.category", defaultValue: "Category (optional)"), text: $category)
+                }
+            }
+        )
+    }
+
+    private func submit() {
+        isWorking = true
+        Task {
+            do {
+                _ = try await create(name.trimmingCharacters(in: .whitespacesAndNewlines), kind, category.trimmingCharacters(in: .whitespacesAndNewlines))
+                dismiss()
+            } catch {
+                self.error = ErrorText.message(error)
+            }
+            isWorking = false
+        }
+    }
+}

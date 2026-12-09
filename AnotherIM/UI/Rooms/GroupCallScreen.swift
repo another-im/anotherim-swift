@@ -1,11 +1,10 @@
 import SwiftfulRouting
 import SwiftUI
 
-/// A group call (GROUPCHATS-SPEC.md §3.7): who is in it and how each leg
-/// stands, mute, speaker, camera, leave. The legs' media runs through the
-/// same `media HostCommand`s as a 1:1 call; the audio session follows the
-/// call's `groupcall Joined`/`Left` in `CallsModel`. Video tiles are not drawn yet: the renderer
-/// registry holds one remote track (a 1:1 call's).
+/// A group call (GROUPCHATS-SPEC.md §3.7) over the whole window, on the group's colour as a call is on the peer's:
+/// the group's picture, its name and how the call stands; who is in it, each with how their leg stands and a camera
+/// mark; Mute, Speaker, Camera and Leave as the call screen's round buttons with their words. The legs' media runs
+/// through the same `media HostCommand`s as a one-to-one call; no video tiles yet (one remote track is registered).
 struct GroupCallScreen: View {
     @Environment(\.router) private var router
     @EnvironmentObject private var env: AppEnvironment
@@ -17,35 +16,45 @@ struct GroupCallScreen: View {
 
     var body: some View {
         VStack(spacing: SharedStyle.Space.x16) {
-            VStack(spacing: SharedStyle.Space.x4) {
+            VStack(spacing: SharedStyle.Space.x8) {
+                KitAvatar(avatars: env.avatars, jid: room.room, account: room.owner, size: .large, name: room.title, isRoom: true)
                 Text(room.title)
-                    .font(SharedStyle.Fonts.title3.weight(.semibold))
+                    .font(SharedStyle.Fonts.title2.weight(.semibold))
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
                 Text(statusLine)
                     .font(SharedStyle.Fonts.subheadline)
-                    .foregroundStyle(SharedStyle.Colors.Text.sub)
+                    .foregroundStyle(SharedStyle.Colors.Text.main.opacity(0.62))
             }
-            .padding(.top, SharedStyle.Space.x16)
+            .foregroundStyle(SharedStyle.Colors.Text.main)
+            .padding(.top, SharedStyle.Space.x32)
+            .padding(.horizontal, SharedStyle.Space.x24)
+            .accessibilityElement(children: .combine)
 
             List(participants, id: \.nick) { participant in
-                HStack {
-                    Text(participant.nick)
-                    Spacer()
-                    if participant.video {
-                        Image(systemName: "video.fill").accessibilityLabel(String(localized: "Rooms.call.video", defaultValue: "Camera on"))
+                KitRow(title: participant.nick, subtitle: legText(participant)) {
+                    if let key = room.authors.letterKey(forNick: participant.nick) {
+                        SharedAvatarView(iconType: .charCircle(key), iconSize: .small, letterSource: participant.nick)
+                            .accessibilityHidden(true)
                     }
-                    Text(legText(participant))
-                        .font(SharedStyle.Fonts.caption)
-                        .foregroundStyle(SharedStyle.Colors.Text.sub)
+                } trailing: {
+                    if participant.video {
+                        Image(systemName: "video.fill")
+                            .foregroundStyle(SharedStyle.Colors.Text.sub)
+                            .accessibilityLabel(String(localized: "Rooms.call.video", defaultValue: "Camera on"))
+                    }
                 }
+                .listRowBackground(Color(.secondarySystemGroupedBackground).opacity(0.7))
             }
-            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .listSectionSpacing(.compact)
 
             if let calls = env.calls {
                 GroupCallControls(calls: calls, videoOn: videoOn, onVideo: toggleVideo, onLeave: leave)
+                    .padding(.bottom, SharedStyle.Space.x24)
             }
         }
-        .padding(.bottom, SharedStyle.Space.x16)
-        .background(SharedStyle.Colors.Background.light)
+        .background(SharedStyle.Avatar.style(for: room.room.rawValue).callBackground.ignoresSafeArea())
         .task {
             await room.start()
             await refresh()
@@ -137,40 +146,40 @@ private struct GroupCallControls: View {
     let onLeave: () -> Void
 
     var body: some View {
-        HStack(spacing: SharedStyle.Space.x16) {
+        HStack(alignment: .top, spacing: SharedStyle.Space.x20) {
             control(
                 calls.isGroupCallMuted ? "mic.slash.fill" : "mic.fill",
                 calls.isGroupCallMuted ? String(localized: "Rooms.call.unmute", defaultValue: "Unmute") : String(localized: "Rooms.call.mute", defaultValue: "Mute"),
+                selected: calls.isGroupCallMuted,
                 action: calls.toggleGroupCallMute
             )
             control(
                 calls.isGroupCallSpeakerOn ? "speaker.wave.3.fill" : "speaker.fill",
                 String(localized: "Rooms.call.speaker", defaultValue: "Speaker"),
+                selected: calls.isGroupCallSpeakerOn,
                 action: calls.toggleGroupCallSpeaker
             )
-            control(
-                videoOn ? "video.fill" : "video.slash.fill",
-                String(localized: "Rooms.call.camera", defaultValue: "Camera"),
-                action: onVideo
+            control(videoOn ? "video.fill" : "video.slash.fill", String(localized: "Rooms.call.camera", defaultValue: "Camera"), selected: videoOn, action: onVideo)
+            CallRoundButton(
+                systemImage: "phone.down.fill",
+                title: String(localized: "Rooms.call.leave", defaultValue: "Leave the call"),
+                fill: SharedStyle.Colors.Status.red,
+                ink: SharedStyle.Colors.Shape.white,
+                caption: SharedStyle.Colors.Text.main.opacity(0.7),
+                action: onLeave
             )
-            Button(action: onLeave) {
-                Image(systemName: "phone.down.fill")
-                    .font(SharedStyle.Fonts.title2)
-                    .foregroundStyle(.white)
-                    .frame(width: 60, height: 60)
-                    .background(SharedStyle.Colors.Status.red, in: Circle())
-            }
-            .accessibilityLabel(String(localized: "Rooms.call.leave", defaultValue: "Leave the call"))
         }
     }
 
-    private func control(_ icon: String, _ label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: icon)
-                .font(SharedStyle.Fonts.title2)
-                .frame(width: 60, height: 60)
-                .background(SharedStyle.Colors.Elements.inactive.opacity(0.15), in: Circle())
-        }
-        .accessibilityLabel(label)
+    private func control(_ systemImage: String, _ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        CallRoundButton(
+            systemImage: systemImage,
+            title: title,
+            fill: SharedStyle.Colors.Shape.white.opacity(0.16),
+            ink: SharedStyle.Colors.Text.main.opacity(selected ? 0.9 : 0.55),
+            caption: SharedStyle.Colors.Text.main.opacity(0.7),
+            action: action
+        )
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

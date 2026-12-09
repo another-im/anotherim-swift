@@ -36,6 +36,11 @@ final class RoomsShotsTests: RebuildShotsCase {
         try await shootAllAwaiting("join", env: env) { JoinRoomSheet(initialAddress: "discuss@conference.another.im", onJoined: { _, _ in }) }
     }
 
+    func testGroupCall() async throws {
+        let (env, room) = try await makeRoom()
+        try await shootAllAwaiting("group-call", env: env) { GroupCallScreen(room: room) }
+    }
+
     func testMembers() async throws {
         let (env, room) = try await makeRoom()
         try shootAll("members", env: env) { NavigationStack { RoomMembersScreen(room: room, env: env, onMention: { _ in }) } }
@@ -117,7 +122,14 @@ final class RoomsShotsTests: RebuildShotsCase {
                 "member_list": "complete", "profile": "v2", "reasons": ["not_members_only"], "unreachable": []
             ])
 
-            case ("groupcall", "status"): transport.answer(token, ["active": false, "count": 0, "joined": false, "mode": "mesh"])
+            case ("groupcall", "status"): transport.answer(token, ["active": true, "count": 3, "joined": true, "mode": "mesh", "room": .string(room)])
+
+            case ("groupcall", "participants"): transport.answer(token, [
+                ["nick": "owl", "state": "active", "video": true, "jid": "owl@another.im/a"],
+                ["nick": "asx", "state": "connecting", "jid": "asx@another.im/b"],
+                ["nick": "rmabnd", "state": "", "preparing": true]
+            ])
+
             case ("mucsub", "subscribed"): transport.answer(token, true)
             case ("mucsub", "supported"): transport.answer(token, true)
 

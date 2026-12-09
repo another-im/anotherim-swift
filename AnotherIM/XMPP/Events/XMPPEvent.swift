@@ -32,8 +32,8 @@ enum XMPPEventKind: Equatable, Sendable {
     case accountDisabled
     /// `conn State`, already folded into the app's state enum.
     case connectionState(XMPPConnectionState)
-    /// `conn AuthError {message}`: a bad password or a refused token.
-    case authError(String)
+    /// `conn AuthError {message, code, relink, replaced}`: sign-in refused.
+    case authError(AuthFailure)
     /// `conn ConnError {message}`: a failure being retried.
     case connError(String)
     /// `conn Disconnected {message}`: a final one.
@@ -248,7 +248,7 @@ struct XMPPEvent: Equatable, Sendable {
                 attempt: args["attempt"].intValue
             ))
 
-        case ("conn", "AuthError"): return .authError(args["message"].stringValue)
+        case ("conn", "AuthError"): return .authError(AuthFailure(args))
         case ("conn", "ConnError"): return .connError(args["message"].stringValue)
         case ("conn", "Disconnected"): return .disconnected(args["message"].stringValue)
         case ("conn", "Features"): return .features(args["features"].stringArray)

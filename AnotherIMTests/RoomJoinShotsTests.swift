@@ -93,14 +93,6 @@ final class RoomJoinShotsTests: XCTestCase {
         }
     }
 
-    func testTheGroupPicture() async throws {
-        let env = try await environment()
-        let room = try room(env)
-        try await UIShots.shoot("rooms/picture", env: env, size: CGSize(width: 393, height: 520)) {
-            RoomPictureSheet(room: room)
-        }
-    }
-
     func testTheKeysWindow() async throws {
         let env = try await environment()
         let room = try room(env)

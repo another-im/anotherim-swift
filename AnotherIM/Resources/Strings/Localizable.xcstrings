@@ -8762,28 +8762,6 @@
         }
       }
     },
-    "Contacts.Add.nameLabel" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Name (optional)"
-          }
-        }
-      }
-    },
-    "Contacts.Add.namePrompt" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "How you want to see them"
-          }
-        }
-      }
-    },
     "Contacts.Add.newContactLabel" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -19698,28 +19676,6 @@
         }
       }
     },
-    "Settings.version.copied" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Copied"
-          }
-        }
-      }
-    },
-    "Settings.version.copyHint" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Copies the version"
-          }
-        }
-      }
-    },
     "Settings.opensOutside" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -20871,17 +20827,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Accent"
-          }
-        }
-      }
-    },
-    "Rooms.subscribers.none" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nobody follows this group"
           }
         }
       }
@@ -22334,72 +22279,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Colour %lld"
-          }
-        }
-      }
-    },
-    "Rooms.picture.choose" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Choose a photo…"
-          }
-        }
-      }
-    },
-    "Rooms.picture.remove" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Remove picture"
-          }
-        }
-      }
-    },
-    "Rooms.picture.title" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Group picture"
-          }
-        }
-      }
-    },
-    "Rooms.picture.remove.title" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Remove the group's picture?"
-          }
-        }
-      }
-    },
-    "Rooms.picture.remove.confirm" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Remove"
-          }
-        }
-      }
-    },
-    "Rooms.picture.unreadable" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "That photo could not be read"
           }
         }
       }

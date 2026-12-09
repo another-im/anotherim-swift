@@ -86,25 +86,25 @@ struct OMEMOVerifyKeysScreen: View {
     @ViewBuilder private var scanner: some View {
         ZStack {
             RoundedRectangle(cornerRadius: SharedStyle.Radius.medium, style: .continuous)
-                .fill(SharedStyle.Colors.Shape.black)
+                .fill(Color.black)
             switch camera {
             case .authorized:
                 QRScannerView(session: session, isPaused: false) { verify($0) }
                     .clipShape(RoundedRectangle(cornerRadius: SharedStyle.Radius.medium, style: .continuous))
                 RoundedRectangle(cornerRadius: SharedStyle.Radius.medium, style: .continuous)
-                    .stroke(SharedStyle.Colors.Shape.white.opacity(0.8), lineWidth: 2)
+                    .stroke(Color.white.opacity(0.8), lineWidth: 2)
                     .padding(SharedStyle.Space.x32)
 
             case .asking:
                 ProgressView()
-                    .tint(SharedStyle.Colors.Text.white)
+                    .tint(Color.white)
 
             case .denied, .unavailable:
                 Text(camera == .denied
                     ? String(localized: "Omemo.verify.denied", defaultValue: "Camera access is off for another.im. Allow it in Settings, or paste the code below")
                     : String(localized: "Omemo.verify.noCamera", defaultValue: "No camera here. Paste the code instead"))
                     .font(SharedStyle.Fonts.subheadline)
-                    .foregroundStyle(SharedStyle.Colors.Text.white)
+                    .foregroundStyle(Color.white)
                     .multilineTextAlignment(.center)
                     .padding(SharedStyle.Space.x16)
             }

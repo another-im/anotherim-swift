@@ -70,6 +70,11 @@ final class AppEnvironment: ObservableObject {
     /// chat list's grouping and the room page read the same.
     private(set) lazy var muc2 = Muc2Store(runtime: runtime)
     private(set) lazy var muc2Voice = Muc2VoiceStore(runtime: runtime)
+    /// Encrypted history between the account's devices: the switch, the line, the question (HistorySync.swift).
+    private(set) lazy var historySync = HistorySync(
+        api: { [weak self] in try? self?.api() },
+        confirm: { [weak self] name in await self?.confirmPersonForHistory(name) ?? false }
+    )
     /// A store found plaintext at start, and the accounts' stores at their one-time work after an upgrade.
     let storageNotices = StorageNotices()
     /// The files queued over each chat's composer, for the session, each
@@ -1697,6 +1702,9 @@ extension AppEnvironment {
         case .omemoNewDevice, .omemoFingerprintChanged, .omemoTrustChanged:
             return true
 
+        case .historyAsked, .historyChanged:
+            return true
+
         case .room(.destroyed), .room(.gone), .room(.joined):
             return true
 
@@ -1705,7 +1713,21 @@ extension AppEnvironment {
         }
     }
 
+    /// Before this device hands its history to another of the account's: whoever holds it unlocked
+    /// could otherwise hand the history to a device of their own. Face ID, Touch ID or the passcode;
+    /// a device with neither cannot be asked, and says no.
+    func confirmPersonForHistory(_ deviceName: String) async -> Bool {
+        let reason = String(localized: "History.ask.reason", defaultValue: "Let \(deviceName) fetch your encrypted history")
+        do {
+            try await presence.authenticate(LAContext(), .deviceOwnerAuthentication, reason)
+            return true
+        } catch {
+            return false
+        }
+    }
+
     private func handleRuntimeEvent(_ event: XMPPEvent) async {
+        if HistorySync.wants(event) { historySync.handle(event) }
         switch event.kind {
         case .room(let roomEvent):
             if let account = event.account { destroyedRooms.apply(roomEvent, account: account.rawValue) }

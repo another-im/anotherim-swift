@@ -19950,6 +19950,39 @@
           }
         }
       }
+    },
+    "History.ask.reason" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Let %@ fetch your encrypted history"
+          }
+        }
+      }
+    },
+    "History.ask.notConfirmed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It was not confirmed that it is you"
+          }
+        }
+      }
+    },
+    "History.device" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Device %lld"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

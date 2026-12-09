@@ -72,6 +72,9 @@ struct ChatBubble: View, @MainActor Equatable {
     private var message: TackyMessage { model.message }
     private var isOwn: Bool { model.isOwn }
     private var config: ChatMessageContainerItem.Config { model.container.config }
+    private var shape: ChatBubbleShape {
+        ChatBubbleShape(isOwn: isOwn, joinsAbove: config.joinsAbove, joinsBelow: config.joinsBelow)
+    }
 
     var body: some View {
         ChatBubbleColumn {
@@ -101,8 +104,8 @@ struct ChatBubble: View, @MainActor Equatable {
             }
         }
         .background(model.isSticker ? AnyShapeStyle(Color.clear) : ground)
-        .clipShape(ChatBubbleShape())
-        .contentShape(ChatBubbleShape())
+        .clipShape(shape)
+        .contentShape(shape)
         .accessibilityElement(children: .combine)
     }
 
@@ -302,10 +305,20 @@ private extension ChatBubble {
 
 // MARK: - Shape and layout
 
-/// The bubble: every corner rounded alike, the guide's 12, nothing that changes along a run.
+/// The bubble: rounded 17, its corners on the author's side 6 where the author's bubble above or below joins it.
 struct ChatBubbleShape: Shape {
+    var isOwn = false
+    var joinsAbove = false
+    var joinsBelow = false
+
     func path(in rect: CGRect) -> Path {
-        RoundedRectangle(cornerRadius: SharedStyle.Radius.bubble, style: .continuous).path(in: rect)
+        let round = SharedStyle.Radius.bubble
+        let top = joinsAbove ? SharedStyle.Radius.bubbleJoined : round
+        let bottom = joinsBelow ? SharedStyle.Radius.bubbleJoined : round
+        let radii = isOwn
+            ? RectangleCornerRadii(topLeading: round, bottomLeading: round, bottomTrailing: bottom, topTrailing: top)
+            : RectangleCornerRadii(topLeading: top, bottomLeading: bottom, bottomTrailing: round, topTrailing: round)
+        return UnevenRoundedRectangle(cornerRadii: radii, style: .continuous).path(in: rect)
     }
 }
 

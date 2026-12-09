@@ -84,6 +84,9 @@ struct ChatMessageContainerItem: Equatable, Sendable {
         let reservesAvatarSpace: Bool
         /// The row a jump landed on, tinted until the fade.
         let isHighlighted: Bool
+        /// The author's bubble above and below in one run: the bubble's corners on its side are small there.
+        var joinsAbove = false
+        var joinsBelow = false
         /// Pinned for this account (`ChatRowMarks`, ChatPins.swift).
         var isPinned = false
         /// The check circle of selection mode (`ChatRowMarks`, ChatSelection.swift).

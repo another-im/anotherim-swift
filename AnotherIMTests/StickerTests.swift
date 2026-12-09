@@ -63,10 +63,10 @@ final class StickerTests: XCTestCase {
     /// A quoted sticker says its emoji and "Sticker", in a bubble's quote
     /// (libtacky's `reply_kind`) and in the composer's banner alike.
     func testAQuotedStickerIsItsEmojiAndSticker() {
-        XCTAssertEqual(ChatReplyPreview.stickerQuote("😺"), "😺 Sticker")
-        XCTAssertEqual(ChatReplyPreview.stickerQuote(" 👋🏽 "), "👋🏽 Sticker")
-        XCTAssertEqual(ChatReplyPreview.stickerQuote("cat"), "Sticker")
-        XCTAssertEqual(ChatReplyPreview.stickerQuote(""), "Sticker")
+        XCTAssertEqual(ChatQuote.stickerQuote("😺"), "😺 Sticker")
+        XCTAssertEqual(ChatQuote.stickerQuote(" 👋🏽 "), "👋🏽 Sticker")
+        XCTAssertEqual(ChatQuote.stickerQuote("cat"), "Sticker")
+        XCTAssertEqual(ChatQuote.stickerQuote(""), "Sticker")
     }
 
     func testPacksAndCatalogueReadAsPacks() async throws {

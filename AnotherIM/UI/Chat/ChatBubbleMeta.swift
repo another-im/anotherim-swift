@@ -1,0 +1,202 @@
+import SwiftUI
+
+/// The bubble's marks in one line: the time, edited, pinned, the padlock and the ticks (style guide 4а).
+struct ChatBubbleMeta: View {
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    let message: TackyMessage
+    let isPinned: Bool
+    let readBy: ChatReadBy
+    let tint: Color
+
+    var body: some View {
+        HStack(spacing: SharedStyle.Space.x4) {
+            Text(ChatDateFormatting.timeOfDayFormatter.string(from: message.date))
+                .foregroundStyle(tint.opacity(0.7))
+            // a live location's moves are corrections, not edits
+            if message.edited && !message.retracted && message.location == nil {
+                Text(String(localized: .chatMessageEdited))
+                    .foregroundStyle(tint.opacity(0.7))
+            }
+            if isPinned {
+                ChatPinGlyph(color: tint)
+            }
+            if message.isEncrypted && !message.retracted {
+                Image(systemName: "lock.fill")
+                    .foregroundStyle(tint)
+                    .accessibilityLabel(String(localized: "Chat.message.encrypted", defaultValue: "Encrypted"))
+            }
+            if let delivery = MessageDelivery.of(message) {
+                SharedMessageDeliveryIndicator(
+                    delivery: delivery,
+                    color: tint.opacity(SharedMessageDeliveryIndicator.unreadOpacity(contrast)),
+                    readColor: tint,
+                    readBy: readBy
+                )
+            }
+        }
+        .font(SharedStyle.Fonts.messageMeta)
+        .lineLimit(1)
+        .fixedSize()
+    }
+}
+
+/// One kind of reaction on a row: its emoji, how many gave it, whether we did, and who.
+struct ChatReactionKind: Equatable {
+    let emoji: String
+    let count: Int
+    let mine: Bool
+    var reactors: [String] = []
+
+    /// most given first, an even count by the emoji
+    static func kinds(_ reactions: [String: TackyReaction]) -> [ChatReactionKind] {
+        reactions
+            .filter { !$0.value.reactors.isEmpty || $0.value.mine }
+            .map {
+                ChatReactionKind(
+                    emoji: $0.key,
+                    count: max($0.value.reactors.count, $0.value.mine ? 1 : 0),
+                    mine: $0.value.mine,
+                    reactors: $0.value.reactors
+                )
+            }
+            .sorted { $0.count != $1.count ? $0.count > $1.count : $0.emoji < $1.emoji }
+    }
+}
+
+/// The reactions on the bubble's foot: each kind its emoji and count, ours tinted, a tap toggling ours; three
+/// kinds stand side by side and the rest fold into "+N", whose tap lists them all. Who gave a kind shows on
+/// hover where there is a pointer, and in its menu.
+struct ChatReactions: View {
+    static let shownKinds = 3
+
+    let kinds: [ChatReactionKind]
+    let canReact: Bool
+    let tint: Color
+    let onReact: (String) -> Void
+    var reactorName: (String) -> String = { $0 }
+
+    var body: some View {
+        let shown = kinds.prefix(kinds.count > Self.shownKinds ? Self.shownKinds - 1 : Self.shownKinds)
+        let folded = kinds.dropFirst(shown.count)
+        HStack(spacing: SharedStyle.Space.x4) {
+            ForEach(Array(shown), id: \.emoji) { kind in
+                Button {
+                    if canReact { onReact(kind.emoji) }
+                } label: {
+                    chip(mine: kind.mine) {
+                        Text(kind.emoji)
+                            .font(SharedStyle.Fonts.subheadline)
+                        Text(kind.count.formatted())
+                            .font(SharedStyle.Fonts.caption2)
+                            .monospacedDigit()
+                            .foregroundStyle(kind.mine ? tint : SharedStyle.Colors.Text.sub)
+                    }
+                }
+                .buttonStyle(.plain)
+                .help(names(kind))
+                .contextMenu {
+                    Section(names(kind)) {
+                        if canReact {
+                            Button(kind.mine
+                                ? String(localized: "Chat.reaction.remove", defaultValue: "Take back \(kind.emoji)")
+                                : String(localized: "Chat.reaction.add", defaultValue: "React \(kind.emoji) too")) {
+                                onReact(kind.emoji)
+                            }
+                        }
+                    }
+                }
+                .accessibilityLabel("\(kind.emoji) \(kind.count)")
+                .accessibilityHint(names(kind))
+                .accessibilityAddTraits(kind.mine ? .isSelected : [])
+            }
+            if !folded.isEmpty {
+                Menu {
+                    ForEach(kinds, id: \.emoji) { kind in
+                        Button {
+                            onReact(kind.emoji)
+                        } label: {
+                            if kind.mine {
+                                Label("\(kind.emoji) \(names(kind))", systemImage: "checkmark")
+                            } else {
+                                Text("\(kind.emoji) \(names(kind))")
+                            }
+                        }
+                        .disabled(!canReact)
+                    }
+                } label: {
+                    chip(mine: folded.contains(where: \.mine)) {
+                        Text(verbatim: "+\(folded.count)")
+                            .font(SharedStyle.Fonts.caption2)
+                            .monospacedDigit()
+                            .foregroundStyle(folded.contains(where: \.mine) ? tint : SharedStyle.Colors.Text.sub)
+                    }
+                }
+                .menuStyle(.button)
+                .buttonStyle(.plain)
+                .accessibilityLabel(String(localized: "Chat.reactions.more", defaultValue: "\(folded.count) more reactions"))
+            }
+        }
+    }
+
+    /// "You, Ann, Reed"
+    private func names(_ kind: ChatReactionKind) -> String {
+        var names = kind.reactors.map(reactorName)
+        let you = String(localized: .chatMessageYou)
+        names.removeAll { $0 == you }
+        if kind.mine { names.insert(you, at: 0) }
+        return names.joined(separator: ", ")
+    }
+
+    private func chip(mine: Bool, @ViewBuilder _ content: () -> some View) -> some View {
+        HStack(spacing: SharedStyle.Space.x2) {
+            content()
+        }
+        .padding(SharedStyle.Label.badge)
+        .background(mine ? tint.opacity(0.14) : SharedStyle.Colors.Elements.inactive.opacity(0.08), in: Capsule())
+        .contentShape(Capsule())
+    }
+}
+
+/// A send that did not get out: why, in libtacky's words or the reason's, and Retry beside it.
+struct ChatFailedLine: View {
+    let message: TackyMessage
+    let canRetry: Bool
+    let onRetry: () -> Void
+
+    var body: some View {
+        HStack(spacing: SharedStyle.Space.x6) {
+            Text(Self.reason(message))
+                .font(SharedStyle.Fonts.caption)
+                .foregroundStyle(SharedStyle.Colors.Status.red)
+                .multilineTextAlignment(.trailing)
+            if canRetry {
+                Button(action: onRetry) {
+                    Text(String(localized: .chatMessageActionsRetry))
+                        .font(SharedStyle.Fonts.caption.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .padding(SharedStyle.Label.pill)
+                        .background(SharedStyle.Colors.Status.red, in: Capsule())
+                        .frame(minHeight: SharedStyle.Size.hitTarget)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("chat.message.retry")
+            }
+        }
+        .padding(.horizontal, SharedStyle.Space.x6)
+    }
+
+    static func reason(_ message: TackyMessage) -> String {
+        if !message.error.isEmpty { return message.error }
+        switch message.failReason {
+        case "upload": return String(localized: "Chat.message.failed.upload", defaultValue: "Upload failed")
+        case "encrypt": return String(localized: "Chat.message.failed.encrypt", defaultValue: "Could not encrypt")
+        case "policy-violation": return String(localized: "Chat.message.failed.refused", defaultValue: "The server refused it")
+        case "too-large": return String(localized: "Chat.message.failed.tooLarge", defaultValue: "Too long for your server")
+        case "delivery": return String(localized: "Chat.message.failed.delivery", defaultValue: "Could not deliver")
+        case "declined": return String(localized: "Chat.message.failed.declined", defaultValue: "Declined by the contact")
+        default: return String(localized: "Chat.message.failed.notSent", defaultValue: "Not sent")
+        }
+    }
+}

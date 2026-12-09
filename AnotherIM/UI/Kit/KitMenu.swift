@@ -61,6 +61,7 @@ struct KitMenuPanel: View {
                 }
             }
             .padding(.vertical, SharedStyle.Space.x8)
+            .environment(\.kitMenuDismiss, KitMenuDismiss(onDismiss))
         }
         .scrollBounceBehavior(.basedOnSize)
         .frame(width: min(width, SharedStyle.Size.menuWidth * 1.6))
@@ -153,6 +154,66 @@ private struct KitMenuRowStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .background(configuration.isPressed ? Color(.systemFill) : .clear)
+    }
+}
+
+/// What closes the menu a line is in: a custom line (the reactions) calls it after its own act.
+struct KitMenuDismiss {
+    private let action: () -> Void
+
+    init(_ action: @escaping () -> Void = {}) {
+        self.action = action
+    }
+
+    func callAsFunction() {
+        action()
+    }
+}
+
+extension EnvironmentValues {
+    @Entry var kitMenuDismiss = KitMenuDismiss()
+}
+
+/// The same lines as the system's menu, for a right click on the mac and wherever the system draws the menu:
+/// a submenu a `Menu`, a separator a `Divider`; a custom line has no system form and is left out.
+struct KitSystemMenu: View {
+    let entries: [KitMenuEntry]
+
+    var body: some View {
+        ForEach(entries) { entry in
+            switch entry {
+            case .item(let item): Self.item(item)
+            case .separator: Divider()
+            case .custom: EmptyView()
+            }
+        }
+    }
+
+    private static func item(_ item: KitMenuItem) -> AnyView {
+        if !item.children.isEmpty {
+            return AnyView(Menu {
+                KitSystemMenu(entries: item.children)
+            } label: {
+                label(item)
+            })
+        }
+        return AnyView(Button(role: item.role == .destructive ? .destructive : nil) {
+            item.action?()
+        } label: {
+            label(item)
+        }
+        .disabled(!item.isEnabled))
+    }
+
+    @ViewBuilder
+    private static func label(_ item: KitMenuItem) -> some View {
+        if item.isChecked {
+            Label(item.title, systemImage: "checkmark")
+        } else if let image = item.systemImage {
+            Label(item.title, systemImage: image)
+        } else {
+            Text(item.title)
+        }
     }
 }
 

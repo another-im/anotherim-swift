@@ -206,12 +206,16 @@ final class ScrollEngineRowCostTests: XCTestCase {
             add(XCTAttachment(string: line))
         }
 
-        measure("ChatScreenViewMessage") { container in
-            AnyView(ChatScreenViewMessage(
-                avatars: env.avatars, owner: owner, chat: peer, container: container,
-                canRetry: false, canReply: true, canReact: true, canEdit: false, canRetract: false, canForward: false,
-                allowsPlaintextFallback: false, replyAuthor: "", onRetry: {}, onReply: {}, onOpenReply: {}, onReact: { _ in },
-                onMoreReactions: {}, onEdit: {}, onForward: {}, onDelete: {}, onPlaintextFallback: {}, onCopy: {}
+        measure("ChatMessageRow") { container in
+            AnyView(ChatMessageRow(
+                container: container,
+                context: ChatRowContext(
+                    avatars: env.avatars,
+                    owner: owner,
+                    chat: peer,
+                    canReply: { _ in true },
+                    canReact: { _ in true }
+                )
             ))
         }
         measure("plain Text") { container in

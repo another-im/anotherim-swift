@@ -78,8 +78,8 @@ struct ChatCallLogRow: View {
         }
         .padding(.init(top: SharedStyle.Bubble.top, leading: SharedStyle.Bubble.side, bottom: SharedStyle.Bubble.bottom, trailing: SharedStyle.Bubble.side))
         .background(background)
-        .clipShape(ChatMessageBubble())
-        .contentShape(ChatMessageBubble())
+        .clipShape(ChatBubbleShape())
+        .contentShape(ChatBubbleShape())
         .contextMenu {
             if !isSelecting {
                 Button(String(localized: .chatMessageActionsCopy), systemImage: "document.on.document") {
@@ -94,7 +94,7 @@ struct ChatCallLogRow: View {
         .accessibilityAction(named: call.callBackLabel) {
             if callBack.isShown { callBack.ring(video: call.video) }
         }
-        .modifier(ChatBubbleWidth(isOwn: call.outgoing))
+        .chatBubbleWidth(isOwn: call.outgoing)
     }
 
     /// A room's centred line: the glyph, the title, the time; red when the call did not happen.

@@ -12,6 +12,8 @@ struct ChatScreen: View {
     @Environment(\.isChatPaneRoot) var isChatPaneRoot
     @Environment(\.isChatPaneCovered) var isChatPaneCovered
     @Environment(\.isWideWindow) var isWideWindow
+    @Environment(\.displayScale) var displayScale
+    @Environment(\.colorScheme) var colorScheme
     @EnvironmentObject var env: AppEnvironment
     @StateObject var viewModel: ChatViewModel
     @StateObject var hold: ChatScreenHold
@@ -37,6 +39,8 @@ struct ChatScreen: View {
     @State var rejoinText = ""
     @State var reportRequest: ReportRequest?
     @State var confirmingEncryptionOff = false
+    /// the message lifted with its menu
+    @State var menuTarget: ChatMenuTarget?
     /// "Format text": turned over, every styled row is another height
     @AppStorage(MessageStyling.defaultsKey) var stylingOn = true
 
@@ -79,6 +83,8 @@ struct ChatScreen: View {
                 strip: { barStrips },
                 onHeight: { barHeight = $0 }
             )
+            .overlay { messageMenu }
+            .sensoryFeedback(.impact(weight: .medium), trigger: menuTarget) { _, now in now != nil }
             .onChange(of: viewModel.scrollRequest) { _, request in
                 guard let request else { return }
                 scroll(.scrollToItem(id: request.id, position: request.position, animated: request.animated))

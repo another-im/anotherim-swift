@@ -59,11 +59,15 @@ final class StylingShotsTests: XCTestCase {
         let items = ChatScreenLayout.buildItems(Self.messages(), isGroupChat: false, highlightedTimestamp: nil)
         let list = ScrollEngineListView(items: items, cellContent: { (item: ChatScreenItem) -> AnyView in
             guard case .message(let container) = item else { return AnyView(Color.clear.frame(height: 20)) }
-            return AnyView(ChatScreenViewMessage(
-                avatars: env.avatars, owner: owner, chat: peer, container: container,
-                canRetry: false, canReply: true, canReact: false, canEdit: false, canRetract: false, canForward: false,
-                allowsPlaintextFallback: false, replyAuthor: "Pavel", onRetry: {}, onReply: {}, onOpenReply: {}, onReact: { _ in },
-                onMoreReactions: {}, onEdit: {}, onForward: {}, onDelete: {}, onPlaintextFallback: {}, onCopy: {}
+            return AnyView(ChatMessageRow(
+                container: container,
+                context: ChatRowContext(
+                    avatars: env.avatars,
+                    owner: owner,
+                    chat: peer,
+                    canReply: { _ in true },
+                    replyAuthor: { message in "Pavel" }
+                )
             ))
         })
         let host = UIHostingController(rootView: list.background(SharedStyle.Colors.ChatBackground.base))

@@ -18454,6 +18454,39 @@
           }
         }
       }
+    },
+    "Chat.message.menu" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actions"
+          }
+        }
+      }
+    },
+    "Chat.reactions.more" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld more reactions"
+          }
+        }
+      }
+    },
+    "Chat.message.reply.open" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shows the message it answers"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

@@ -1,0 +1,384 @@
+import SwiftUI
+import UIKit
+
+/// What a bubble reads off its row at a cost, worked out once when the cell is configured, never again at a
+/// redraw (a reply swipe redraws its row at every frame): sticker or not, the reaction kinds, the words with
+/// the mentions marked and in their styled pieces, the forward's date.
+struct ChatBubbleModel: Equatable {
+    let container: ChatMessageContainerItem
+    let isSticker: Bool
+    let reactionKinds: [ChatReactionKind]
+    let bodyText: AttributedString
+    let styledBody: [StyledPiece]?
+    let forwardWhen: String?
+
+    var message: TackyMessage { container.message }
+    var isOwn: Bool { message.call.map(\.outgoing) ?? message.isOutgoing }
+
+    init(_ container: ChatMessageContainerItem) {
+        self.container = container
+        let message = container.message
+        let words = message.isOutgoing ? SharedStyle.Colors.Chat.outboundAttr : SharedStyle.Colors.Chat.inboundAttr
+        // our own bubble is the accent in the dark: a mention on it in the words' colour
+        let mentionTint = message.isOutgoing ? SharedStyle.Colors.Chat.outboundAttr : SharedStyle.Colors.Elements.active
+        isSticker = !message.retracted && message.attachments.contains(where: \.isSticker)
+        reactionKinds = message.retracted ? [] : ChatReactionKind.kinds(message.reactions)
+        bodyText = message.mentions.isEmpty
+            ? AttributedString(message.body)
+            : MentionText.attributed(message.body, mentions: message.mentions, tint: mentionTint)
+        styledBody = MessageStyling.blocks(of: message).map { blocks in
+            MessageStyling.pieces(
+                blocks,
+                mentions: MessageStyling.mentionWords(message.body, mentions: message.mentions),
+                ink: StyledInk(marker: words.opacity(0.55), mention: mentionTint),
+                lead: message.raw["me"].boolValue ? "/me " : ""
+            )
+        }
+        forwardWhen = message.isForward && message.forwardDate > 0
+            ? Date(timeIntervalSince1970: TimeInterval(message.forwardDate)).formatted(date: .abbreviated, time: .shortened)
+            : nil
+    }
+
+    static func == (lhs: ChatBubbleModel, rhs: ChatBubbleModel) -> Bool {
+        lhs.container == rhs.container
+    }
+}
+
+/// A message's bubble: the sender's name in a group, the forward's line, the quote, the content (the words, the
+/// files, a card), and the foot with the marks and the reactions. A sticker has no bubble: its marks on a pill
+/// over its corner. Drawn in the list and, lifted, over the menu.
+struct ChatBubble: View, @MainActor Equatable {
+    let model: ChatBubbleModel
+    let canReact: Bool
+    let replyAuthor: String
+    let replyTarget: TackyMessage?
+    let context: ChatRowContext
+    @ObservedObject var authors: RoomAuthorsModel
+
+    init(model: ChatBubbleModel, context: ChatRowContext) {
+        self.model = model
+        self.context = context
+        canReact = context.canReact(model.message)
+        replyAuthor = context.replyAuthor(model.message)
+        replyTarget = Self.hasReply(model.message) && !model.message.replyKind.isEmpty ? context.replyTarget(model.message) : nil
+        authors = context.authors
+    }
+
+    static func == (lhs: ChatBubble, rhs: ChatBubble) -> Bool {
+        lhs.model == rhs.model && lhs.canReact == rhs.canReact && lhs.replyAuthor == rhs.replyAuthor
+            && lhs.replyTarget?.timestamp == rhs.replyTarget?.timestamp
+    }
+
+    private var message: TackyMessage { model.message }
+    private var isOwn: Bool { model.isOwn }
+    private var config: ChatMessageContainerItem.Config { model.container.config }
+
+    var body: some View {
+        ChatBubbleColumn {
+            senderName
+            ChatBubbleColumn(spacing: SharedStyle.Space.x4) {
+                if message.isForward && !message.retracted {
+                    forwardLine
+                }
+                if Self.hasReply(message) && !message.retracted {
+                    quote
+                        .layoutValue(key: ChatBubbleSpans.self, value: true)
+                }
+                content
+            }
+            .padding(contentPadding)
+            .overlay(alignment: .bottomTrailing) {
+                if model.isSticker {
+                    meta(tint: SharedStyle.Colors.Text.white)
+                        .padding(SharedStyle.Label.badge)
+                        .background(SharedStyle.Colors.Elements.activeFill.opacity(0.9), in: Capsule())
+                        .padding(SharedStyle.Space.x6)
+                }
+            }
+            if !model.isSticker || !model.reactionKinds.isEmpty {
+                foot
+                    .layoutValue(key: ChatBubbleSpans.self, value: true)
+            }
+        }
+        .background(model.isSticker ? AnyShapeStyle(Color.clear) : ground)
+        .clipShape(ChatBubbleShape())
+        .contentShape(ChatBubbleShape())
+        .accessibilityElement(children: .combine)
+    }
+
+    static func hasReply(_ message: TackyMessage) -> Bool {
+        !message.replyID.isEmpty || !message.replyBody.isEmpty || message.replyToTimestamp > 0
+    }
+}
+
+// MARK: - Parts
+
+private extension ChatBubble {
+    @ViewBuilder
+    var senderName: some View {
+        if config.showsSenderName && !isOwn {
+            Text(context.isGroupChat ? authors.name(for: message, fallback: config.senderDisplayName) : config.senderDisplayName)
+                .font(SharedStyle.Fonts.messageSender)
+                .foregroundStyle(authors.color(forNick: message.nick) ?? SharedStyle.Colors.Chat.inboundAttr.opacity(0.7))
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .padding(.horizontal, SharedStyle.Bubble.side)
+                .padding(.top, SharedStyle.Bubble.top)
+        }
+    }
+
+    var forwardLine: some View {
+        HStack(spacing: SharedStyle.Space.x4) {
+            Image(systemName: "arrowshape.turn.up.right")
+                .accessibilityHidden(true)
+            Text(forwardText)
+                .lineLimit(2)
+        }
+        .font(SharedStyle.Fonts.messageMeta)
+        .foregroundStyle(words)
+    }
+
+    var forwardText: String {
+        let author: String
+        if !message.forwardAuthor.isEmpty {
+            author = message.forwardAuthor
+        } else {
+            let from = message.forwardFrom
+            let bare = String(from.split(separator: "/", maxSplits: 1).first ?? Substring(from)).lowercased()
+            author = bare == context.owner.rawValue ? String(localized: .chatMessageYou) : (bare.split(separator: "@").first.map(String.init) ?? from)
+        }
+        if let when = model.forwardWhen {
+            return String(localized: "Chat.message.forwardedFromWithDate", defaultValue: "Forwarded from \(author), \(when)")
+        }
+        return String(localized: "Chat.message.forwardedFrom", defaultValue: "Forwarded from \(author)")
+    }
+
+    /// the quote keeps its thumbnail's square either way, so the row stays the height it was measured at
+    @ViewBuilder
+    var quote: some View {
+        let view = ChatQuote(
+            author: replyAuthor,
+            text: message.replyBody,
+            attachments: replyTarget?.attachments ?? [],
+            kind: message.replyKind,
+            tint: quoteTint,
+            textColor: words
+        )
+        if message.replyID.isEmpty {
+            view
+        } else {
+            Button { context.onOpenReply(message) } label: { view }
+                .buttonStyle(.plain)
+                .accessibilityHint(String(localized: "Chat.message.reply.open", defaultValue: "Shows the message it answers"))
+        }
+    }
+
+    /// ours on our bubble, else the quoted room-mate's colour, else the accent
+    var quoteTint: Color {
+        if isOwn { return SharedStyle.Colors.Chat.outboundQuote }
+        if context.isGroupChat, let nick = RoomAddress.nick(ofOccupant: message.replyAuthorJID), let color = authors.color(forNick: nick) {
+            return color
+        }
+        return SharedStyle.Colors.Elements.active
+    }
+
+    @ViewBuilder
+    var content: some View {
+        if message.retracted {
+            HStack(alignment: .firstTextBaseline, spacing: SharedStyle.Space.x4) {
+                Image(systemName: "trash")
+                    .font(SharedStyle.Fonts.caption)
+                    .accessibilityHidden(true)
+                Text(tombstone)
+                    .font(SharedStyle.Fonts.subheadline)
+            }
+            .foregroundStyle(SharedStyle.Colors.Chat.systemText)
+        } else if let invite = message.invite {
+            RoomInviteCard(invite: invite, isOwn: isOwn, onAccept: { context.onAcceptInvite(message) }, onDecline: { context.onDeclineInvite(message) })
+        } else if let callInvite = message.callInvite {
+            RoomCallInviteCard(invite: callInvite, isOwn: isOwn, onJoin: { context.onJoinCall(message, $0) }, onDecline: { context.onDeclineCall(message) })
+        } else if let location = message.location {
+            ChatLocationCard(location: location, updated: message.editedTimestamp > 0 ? dateFromMicroseconds(message.editedTimestamp) : message.date)
+        } else if let card = message.contactCard {
+            ChatContactCard(avatars: context.avatars, card: card, owner: context.owner)
+        } else {
+            if !message.attachments.isEmpty {
+                VStack(alignment: .leading, spacing: SharedStyle.Space.x4) {
+                    ForEach(Array(message.attachments.enumerated()), id: \.offset) { _, attachment in
+                        AttachmentBubbleView(attachment: attachment, message: message, owner: context.owner, chat: context.chat)
+                    }
+                }
+            }
+            // a sticker's words are its name, not a body
+            if !message.body.isEmpty && !model.isSticker {
+                ChatBodyText(plain: model.bodyText, styled: model.styledBody, color: words, rule: rule)
+            } else if message.attachments.isEmpty {
+                Text(fallbackText)
+                    .font(SharedStyle.Fonts.messageText)
+                    .foregroundStyle(SharedStyle.Colors.Chat.systemText)
+            }
+            ForEach(message.linkPreviews, id: \.url) { preview in
+                ChatLinkPreviewCard(preview: preview, accent: words)
+            }
+        }
+    }
+
+    /// "Message deleted", or who moderated it and why
+    var tombstone: String {
+        let moderator = message.moderatedBy
+        guard !moderator.isEmpty else { return String(localized: .chatMessageDeleted) }
+        let who = RoomAddress.nick(ofOccupant: moderator) ?? moderator
+        let base = String(localized: "Rooms.message.moderated", defaultValue: "Deleted by moderator \(who)")
+        return message.moderationReason.isEmpty ? base : "\(base): \(message.moderationReason)"
+    }
+
+    /// a row with neither words nor file: the backend's word for why, or nothing
+    var fallbackText: String {
+        if !message.error.isEmpty { return message.error }
+        if message.failReason == "decrypt" { return String(localized: .chatsListLastMsgDecryptionFailed) }
+        return "…"
+    }
+
+    /// the marks at the bubble's trailing edge for ours, its leading edge for theirs, the reactions at the other
+    var foot: some View {
+        HStack(spacing: SharedStyle.Space.x4) {
+            if isOwn {
+                reactions
+                Spacer(minLength: 0)
+                if !model.isSticker { meta(tint: words) }
+            } else {
+                if !model.isSticker { meta(tint: words) }
+                Spacer(minLength: 0)
+                reactions
+            }
+        }
+        .padding(.init(top: 0, leading: SharedStyle.Bubble.side, bottom: SharedStyle.Bubble.bottom, trailing: SharedStyle.Bubble.side))
+    }
+
+    @ViewBuilder
+    var reactions: some View {
+        if !model.reactionKinds.isEmpty {
+            ChatReactions(
+                kinds: model.reactionKinds,
+                canReact: canReact,
+                tint: words,
+                onReact: { context.onReact($0, message) },
+                reactorName: context.reactorName
+            )
+        }
+    }
+
+    func meta(tint: Color) -> some View {
+        ChatBubbleMeta(message: message, isPinned: config.isPinned, readBy: config.readBy, tint: tint)
+    }
+
+    var words: Color {
+        isOwn ? SharedStyle.Colors.Chat.outboundAttr : SharedStyle.Colors.Chat.inboundAttr
+    }
+
+    var rule: Color {
+        isOwn ? SharedStyle.Colors.Chat.outboundAttr : SharedStyle.Colors.Elements.active
+    }
+
+    var ground: AnyShapeStyle {
+        guard isOwn else { return AnyShapeStyle(SharedStyle.Colors.Chat.inbound) }
+        return AnyShapeStyle(LinearGradient(
+            colors: [SharedStyle.Colors.Chat.outboundStartGradient, SharedStyle.Colors.Chat.outboundEndGradient],
+            startPoint: .top,
+            endPoint: .bottom
+        ))
+    }
+
+    var contentPadding: EdgeInsets {
+        if model.isSticker { return EdgeInsets() }
+        return .init(
+            top: config.showsSenderName ? SharedStyle.Bubble.topUnderName : SharedStyle.Bubble.top,
+            leading: SharedStyle.Bubble.side,
+            bottom: SharedStyle.Bubble.gap,
+            trailing: SharedStyle.Bubble.side
+        )
+    }
+}
+
+// MARK: - Shape and layout
+
+/// The bubble: every corner rounded alike, the guide's 12, nothing that changes along a run.
+struct ChatBubbleShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        RoundedRectangle(cornerRadius: SharedStyle.Radius.bubble, style: .continuous).path(in: rect)
+    }
+}
+
+/// A part laid across the bubble's whole width (the foot, the quote), adding only its own width to it.
+struct ChatBubbleSpans: LayoutValueKey {
+    static let defaultValue = false
+}
+
+/// The inside of a bubble, top to bottom: each part at the leading edge in its own width, the bubble as wide as
+/// the widest; a spanning part counts its natural width, then spans the whole, so a short bubble is not widened
+/// to the column's limit.
+struct ChatBubbleColumn: Layout {
+    var spacing: CGFloat = 0
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout Void) -> CGSize {
+        let width = columnWidth(proposal, subviews)
+        let inner = ProposedViewSize(width: width, height: nil)
+        let height = subviews.reduce(CGFloat.zero) { $0 + $1.sizeThatFits(inner).height }
+        return CGSize(width: width, height: height + spacing * CGFloat(max(subviews.count - 1, 0)))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout Void) {
+        let inner = ProposedViewSize(width: bounds.width, height: nil)
+        var top = bounds.minY
+        for subview in subviews {
+            let size = subview.sizeThatFits(inner)
+            let width = subview[ChatBubbleSpans.self] ? bounds.width : min(size.width, bounds.width)
+            subview.place(at: CGPoint(x: bounds.minX, y: top), anchor: .topLeading, proposal: ProposedViewSize(width: width, height: size.height))
+            top += size.height + spacing
+        }
+    }
+
+    private func columnWidth(_ proposal: ProposedViewSize, _ subviews: Subviews) -> CGFloat {
+        let limit = proposal.width
+        var width = CGFloat.zero
+        for subview in subviews {
+            if subview[ChatBubbleSpans.self] {
+                let natural = subview.sizeThatFits(.unspecified).width
+                width = max(width, limit.map { min(natural, $0) } ?? natural)
+            } else {
+                width = max(width, subview.sizeThatFits(ProposedViewSize(width: limit, height: nil)).width)
+            }
+        }
+        return width
+    }
+}
+
+/// The bubble's column: at most the guide's share of the width the row leaves it (the list's width, not the
+/// screen's: a resized window), at its own side.
+struct ChatBubbleWidth: Layout {
+    let isOwn: Bool
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout Void) -> CGSize {
+        guard let subview = subviews.first else { return .zero }
+        guard let width = proposal.width, width.isFinite else { return subview.sizeThatFits(proposal) }
+        let widest = width * SharedStyle.Size.bubbleShare
+        let size = subview.sizeThatFits(ProposedViewSize(width: widest, height: proposal.height))
+        return CGSize(width: max(widest, size.width), height: size.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout Void) {
+        guard let subview = subviews.first else { return }
+        let proposal = ProposedViewSize(width: bounds.width, height: bounds.height)
+        if isOwn {
+            subview.place(at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing, proposal: proposal)
+        } else {
+            subview.place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading, proposal: proposal)
+        }
+    }
+}
+
+extension View {
+    func chatBubbleWidth(isOwn: Bool) -> some View {
+        ChatBubbleWidth(isOwn: isOwn) { self }
+    }
+}

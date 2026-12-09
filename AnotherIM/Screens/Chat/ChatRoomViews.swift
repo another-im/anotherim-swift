@@ -2,35 +2,7 @@ import SwiftfulRouting
 import SwiftUI
 import UIKit
 
-// MARK: - The views line
-/// Who read our message, Telegram's way (anotherim-js
-/// views/room-views.ts; the user, 2026-11-18: "Let it work like
-/// Telegram"): one check sent, the pair once a reader's read point
-/// reached it, and the message's menu headed by "N views" and a
-/// few readers' faces; a tap on that line lists them (`ChatReadersPage`).
-/// With no reader the line is absent, rather than saying "0 views". The
-/// same in a room and in a 1:1 chat, whose one reader is the peer: no eye
-/// in either.
-struct ChatViewsMenuHead: View {
-    let readBy: ChatReadBy
-    /// The faces, drawn into one picture (`ChatReaderFaces`):
-    /// a menu's item shows a picture, not a view.
-    let picture: UIImage
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Label {
-                Text(readBy.views)
-            } icon: {
-                Image(uiImage: picture)
-                    .renderingMode(.original)
-            }
-        }
-        .accessibilityLabel(readBy.title)
-    }
-}
-
+// MARK: - Readers' faces
 /// One face of a reader: their picture where the room shows their real JID
 /// and it is at hand, else their letters, keyed as the chat keys an
 /// author's (`RoomAuthorsModel.letterKey`).

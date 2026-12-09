@@ -1,125 +1,15 @@
 import SwiftUI
 
-/// The list's rows.
+/// The list's rows and a message's menu.
 extension ChatScreen {
     @ViewBuilder
     func cellContent(_ item: ChatScreenItem) -> some View {
         switch item {
         case .message(let container):
-            let message = container.message
-            ChatScreenViewMessage(
-                avatars: env.avatars,
-                owner: viewModel.owner,
-                chat: viewModel.peer,
-                container: container,
-                canRetry: viewModel.canRetry(message),
-                canReply: viewModel.canReply(message),
-                canReact: viewModel.canReact(message),
-                canEdit: viewModel.canEdit(message),
-                canRetract: viewModel.canRetract(message),
-                canForward: viewModel.canForward(message),
-                allowsPlaintextFallback: viewModel.allowsPlaintextFallback(message),
-                replyAuthor: viewModel.replyAuthorName(for: message),
-                onRetry: {
-                    viewModel.retry(message)
-                },
-                onReply: {
-                    editingMessage = nil
-                    replyingToMessage = message
-                    isInputFocused = true
-                },
-                onOpenReply: {
-                    viewModel.gotoReply(message)
-                },
-                onReact: { emoji in
-                    viewModel.react(emoji, on: message)
-                },
-                onMoreReactions: {
-                    Task { @MainActor in
-                        await Task.yield()
-                        reactionPickerMessage = message
-                    }
-                },
-                onEdit: {
-                    replyingToMessage = nil
-                    editingMessage = message
-                },
-                onForward: {
-                    Task { @MainActor in
-                        await Task.yield()
-                        showForward([message])
-                    }
-                },
-                onDelete: {
-                    confirmDelete([message])
-                },
-                onPlaintextFallback: {
-                    confirmSendUnencrypted(message)
-                },
-                onCopy: {
-                    viewModel.copyBody(message)
-                },
-                authors: viewModel.room?.authors ?? RoomAuthorsModel.none,
-                isGroupChat: viewModel.isGroupChat,
-                canModerate: viewModel.canModerate(message),
-                canDeleteForMe: viewModel.canDeleteForMe(message),
-                canMessagePrivately: viewModel.room?.authors.realJID(forNick: message.nick) != nil,
-                onMention: {
-                    viewModel.mention(message.nick)
-                    isInputFocused = true
-                },
-                reactorName: viewModel.reactorName,
-                onMessagePrivately: {
-                    if let jid = viewModel.room?.authors.realJID(forNick: message.nick) {
-                        openPrivateChat(jid)
-                    }
-                },
-                onModerate: {
-                    moderatingMessage = message
-                },
-                onOpenAuthor: {
-                    guard viewModel.isGroupChat, !message.nick.isEmpty else { return }
-                    showMemberCard(message.nick)
-                },
-                onShowReaders: { showReaders(container.config.readBy) },
-                onAcceptInvite: {
-                    viewModel.acceptInvite(message)
-                },
-                onDeclineInvite: {
-                    viewModel.declineInvite(message)
-                },
-                onJoinCall: { video in
-                    if viewModel.joinCall(from: message, video: video) {
-                        showGroupCall()
-                    }
-                },
-                onDeclineCall: {
-                    viewModel.declineCall(message)
-                },
-                callBack: viewModel.callBack,
-                onShowHistory: {
-                    Task { @MainActor in
-                        await Task.yield()
-                        historyMessage = message
-                    }
-                },
-                canPin: ChatPinsModel.canPin(message),
-                onTogglePin: {
-                    if container.config.isPinned { viewModel.pins.unpin(message) } else { viewModel.pins.pin(message) }
-                },
-                onToggleSelection: {
-                    isInputFocused = false
-                    viewModel.selection.toggle(message)
-                },
-                canReport: ReportRequest.offers(message, chat: viewModel.peer, account: viewModel.owner, isRoom: viewModel.isGroupChat),
-                onReport: {
-                    report(message)
-                },
-                replyTarget: viewModel.replyTarget(for: message)
-            )
-            // A cell's hosting configuration starts from an environment of its own.
-            .environment(\.chatCardActions, .chat(router: router, chatPane: chatPane, env: env, owner: viewModel.owner))
-            .environment(\.attachmentStates, viewModel.attachmentStates)
+            ChatMessageRow(container: container, context: rowContext)
+                // a cell's hosting configuration starts from an environment of its own
+                .environment(\.chatCardActions, .chat(router: router, chatPane: chatPane, env: env, owner: viewModel.owner))
+                .environment(\.attachmentStates, viewModel.attachmentStates)
 
         case .unreadableRun(let run):
             ChatUnreadableRunRow(run: run)
@@ -132,6 +22,213 @@ extension ChatScreen {
 
         case .newMessages:
             ChatNewMessagesRow()
+        }
+    }
+
+    var rowContext: ChatRowContext {
+        ChatRowContext(
+            avatars: env.avatars,
+            owner: viewModel.owner,
+            chat: viewModel.peer,
+            isGroupChat: viewModel.isGroupChat,
+            authors: viewModel.room?.authors ?? .none,
+            callBack: viewModel.callBack,
+            canReply: viewModel.canReply,
+            canReact: viewModel.canReact,
+            canRetry: viewModel.canRetry,
+            replyAuthor: viewModel.replyAuthorName(for:),
+            replyTarget: viewModel.replyTarget(for:),
+            reactorName: viewModel.reactorName,
+            onReply: reply,
+            onOpenReply: { viewModel.gotoReply($0) },
+            onReact: { viewModel.react($0, on: $1) },
+            onRetry: { viewModel.retry($0) },
+            onOpenAuthor: { message in
+                guard viewModel.isGroupChat, !message.nick.isEmpty else { return }
+                showMemberCard(message.nick)
+            },
+            onToggleSelection: { message in
+                isInputFocused = false
+                viewModel.selection.toggle(message)
+            },
+            onMenu: { container, frame in
+                menuTarget = ChatMenuTarget(container: container, frame: frame)
+            },
+            menuEntries: menuEntries,
+            onAcceptInvite: { viewModel.acceptInvite($0) },
+            onDeclineInvite: { viewModel.declineInvite($0) },
+            onJoinCall: { message, video in
+                if viewModel.joinCall(from: message, video: video) { showGroupCall() }
+            },
+            onDeclineCall: { viewModel.declineCall($0) }
+        )
+    }
+
+    func reply(_ message: TackyMessage) {
+        editingMessage = nil
+        replyingToMessage = message
+        isInputFocused = true
+    }
+
+    /// the lifted bubble and its menu, over everything
+    @ViewBuilder
+    var messageMenu: some View {
+        if let target = menuTarget {
+            ChatMessageMenuOverlay(target: target, context: rowContext, entries: menuEntries(target.container)) {
+                menuTarget = nil
+            }
+        }
+    }
+}
+
+// MARK: - The menu's lines
+
+extension ChatScreen {
+    /// A message's menu, in the order the old menu had it: the reactions, who read ours, Reply, a group's
+    /// author lines, Retry, Edit and its history, Copy, Forward…, Select, Pin, then Delete, Delete for
+    /// everyone and Report… each after a rule.
+    func menuEntries(_ container: ChatMessageContainerItem) -> [KitMenuEntry] {
+        let message = container.message
+        let isOwn = message.call.map(\.outgoing) ?? message.isOutgoing
+        var entries: [KitMenuEntry] = []
+        if viewModel.canReact(message) {
+            let mine = Set(message.reactions.filter { $0.value.mine }.map(\.key))
+            entries.append(.custom("reactions", AnyView(ChatMenuReactions(
+                mine: mine,
+                onReact: { viewModel.react($0, on: message) },
+                onMore: { later { reactionPickerMessage = message } }
+            ))))
+            entries.append(.separator("reactions"))
+        }
+        if isOwn, !container.config.readBy.isEmpty {
+            let readBy = container.config.readBy
+            entries.append(.custom("views", AnyView(ChatMenuViews(readBy: readBy, picture: viewsPicture(readBy)) { showReaders(readBy) })))
+            entries.append(.separator("views"))
+        }
+        if viewModel.canReply(message) {
+            entries.append(item("reply", String(localized: .chatMessageActionsReply), "arrowshape.turn.up.left") { reply(message) })
+        }
+        entries += authorEntries(message, isOwn: isOwn)
+        if viewModel.canRetry(message) {
+            if !message.error.isEmpty { entries.append(.custom("error", AnyView(ChatMenuNote(text: message.error)))) }
+            entries.append(item("retry", String(localized: .chatMessageActionsRetry), "paperplane.fill") { viewModel.retry(message) })
+        }
+        if viewModel.allowsPlaintextFallback(message) {
+            entries.append(item("plaintext", String(localized: "Chat.message.actions.sendUnencrypted", defaultValue: "Send without encryption"), "lock.open") {
+                confirmSendUnencrypted(message)
+            })
+        }
+        if viewModel.canEdit(message) {
+            entries.append(item("edit", editTitle(message), "pencil") {
+                replyingToMessage = nil
+                editingMessage = message
+            })
+        }
+        if message.hasHistory {
+            entries.append(item("history", String(localized: "Chat.message.actions.history", defaultValue: "Edit history"), "clock.arrow.circlepath") {
+                later { historyMessage = message }
+            })
+        }
+        if !message.retracted, !message.body.isEmpty {
+            entries.append(item("copy", String(localized: .chatMessageActionsCopy), "document.on.document") { viewModel.copyBody(message) })
+        }
+        if viewModel.canForward(message) {
+            entries.append(item("forward", String(localized: "Chat.message.actions.forward", defaultValue: "Forward…"), "arrowshape.turn.up.right") {
+                later { showForward([message]) }
+            })
+        }
+        entries += markEntries(container)
+        entries += endEntries(message, isOwn: isOwn)
+        return entries
+    }
+
+    private func authorEntries(_ message: TackyMessage, isOwn: Bool) -> [KitMenuEntry] {
+        guard viewModel.isGroupChat, !isOwn, !message.nick.isEmpty, let room = viewModel.room else { return [] }
+        var entries = [item("mention", String(localized: "Rooms.message.mention", defaultValue: "Mention"), "at") { mention(message.nick) }]
+        if let jid = room.authors.realJID(forNick: message.nick) {
+            entries.append(item("private", String(localized: "Rooms.message.private", defaultValue: "Message privately"), "bubble.left") { openPrivateChat(jid) })
+        }
+        entries.append(item("author", String(localized: "Rooms.message.author", defaultValue: "About \(message.nick)"), "person.crop.circle") {
+            showMemberCard(message.nick)
+        })
+        return entries
+    }
+
+    private func markEntries(_ container: ChatMessageContainerItem) -> [KitMenuEntry] {
+        let message = container.message
+        var entries: [KitMenuEntry] = []
+        if ChatSelectionModel.isSelectable(message) {
+            entries.append(item("select", String(localized: "Chat.message.actions.select", defaultValue: "Select"), "checkmark.circle") {
+                isInputFocused = false
+                viewModel.selection.toggle(message)
+            })
+        }
+        if ChatPinsModel.canPin(message) {
+            let pinned = container.config.isPinned
+            entries.append(item(
+                "pin",
+                pinned ? String(localized: "ChatsList.actions.unpin", defaultValue: "Unpin") : String(localized: "ChatsList.actions.pin", defaultValue: "Pin"),
+                pinned ? "pin.slash" : "pin"
+            ) {
+                if pinned { viewModel.pins.unpin(message) } else { viewModel.pins.pin(message) }
+            })
+        }
+        return entries
+    }
+
+    private func endEntries(_ message: TackyMessage, isOwn: Bool) -> [KitMenuEntry] {
+        var entries: [KitMenuEntry] = []
+        if viewModel.canRetract(message) || viewModel.canDeleteForMe(message) {
+            entries.append(.separator("delete"))
+            entries.append(item("delete", String(localized: "Chat.message.actions.delete", defaultValue: "Delete"), "trash", role: .destructive) {
+                confirmDelete([message])
+            })
+        }
+        let moderates = viewModel.isGroupChat
+            ? (viewModel.room?.authors.canModerate ?? false) && !isOwn && !message.retracted && message.call == nil
+            : viewModel.canModerate(message)
+        if moderates {
+            entries.append(.separator("moderate"))
+            entries.append(item("moderate", String(localized: "Rooms.message.moderate", defaultValue: "Delete for everyone"), "trash.slash", role: .destructive) {
+                moderatingMessage = message
+            })
+        }
+        if ReportRequest.offers(message, chat: viewModel.peer, account: viewModel.owner, isRoom: viewModel.isGroupChat) {
+            entries.append(.separator("report"))
+            entries.append(item("report", String(localized: "Report.action", defaultValue: "Report…"), "exclamationmark.bubble") { report(message) })
+        }
+        return entries
+    }
+
+    private func item(
+        _ id: String,
+        _ title: String,
+        _ systemImage: String,
+        role: KitMenuItem.Role = .normal,
+        action: @escaping () -> Void
+    ) -> KitMenuEntry {
+        .item(KitMenuItem(id: id, title: title, systemImage: systemImage, role: role, action: action))
+    }
+
+    /// a file's words are its caption
+    private func editTitle(_ message: TackyMessage) -> String {
+        guard message.isCaptioned else { return String(localized: .chatMessageActionsEdit) }
+        return message.body.isEmpty
+            ? String(localized: "Chat.message.actions.addCaption", defaultValue: "Add caption")
+            : String(localized: "Chat.message.actions.editCaption", defaultValue: "Edit caption")
+    }
+
+    private func viewsPicture(_ readBy: ChatReadBy) -> UIImage {
+        let authors = viewModel.room?.authors ?? .none
+        let faces = readBy.faces.compactMap { ChatReaderFace.of($0, authors: authors, avatars: env.avatars, owner: viewModel.owner) }
+        return ChatReaderFaces.image(faces, side: SharedStyle.Fonts.element(ChatReaderFaces.side), scale: displayScale, colorScheme: colorScheme)
+    }
+
+    /// after the menu is down, so a sheet or a window opens over the chat and not over the closing menu
+    private func later(_ action: @escaping @MainActor () -> Void) {
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(200))
+            action()
         }
     }
 }

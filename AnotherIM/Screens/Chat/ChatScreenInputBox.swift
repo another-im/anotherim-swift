@@ -65,24 +65,14 @@ struct ChatScreenInputBox: View {
             if editingMessage != nil {
                 editingHeader
             } else if let forwarding {
-                ChatReplyPreview(
-                    author: forwarding.author,
-                    quotedBody: forwarding.body,
-                    retracted: false,
-                    attachments: forwarding.attachments,
-                    leadingIcon: "arrowshape.turn.up.right",
-                    accentColor: SharedStyle.Colors.Elements.active,
-                    action: nil
-                )
+                ChatQuote(author: forwarding.author, text: forwarding.body, attachments: forwarding.attachments, tint: SharedStyle.Colors.Elements.active)
             } else if let replyingToMessage {
-                ChatReplyPreview(
+                ChatQuote(
                     author: replyingToMessage.isOutgoing ? String(localized: .chatMessageYou) : replyAuthorName(replyingToMessage),
-                    quotedBody: replyingToMessage.body,
-                    retracted: replyingToMessage.retracted,
+                    text: replyingToMessage.body,
+                    isRetracted: replyingToMessage.retracted,
                     attachments: replyingToMessage.attachments,
-                    leadingIcon: "arrowshape.turn.up.left",
-                    accentColor: SharedStyle.Colors.Elements.active,
-                    action: nil
+                    tint: SharedStyle.Colors.Elements.active
                 )
             }
             ComposerLinkPreviewChip(isEditing: editingMessage != nil)

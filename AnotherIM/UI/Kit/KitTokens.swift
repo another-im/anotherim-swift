@@ -1,0 +1,62 @@
+import SwiftUI
+
+/// The kit's measures beside `SharedStyle`'s: radii, element sizes and motion, one name per place,
+/// so a screen writes no number of its own (style guide 3, 3a, 5).
+extension SharedStyle {
+    enum Radius {
+        /// a thumbnail, a small tile
+        static let small: CGFloat = 8
+        /// a card, a field, a wide button
+        static let medium: CGFloat = 12
+        /// a message's bubble
+        static let bubble: CGFloat = 17
+        /// a bubble's side where it joins the author's next one
+        static let bubbleJoined: CGFloat = 6
+        /// a sheet's or a floating panel's
+        static let panel: CGFloat = 24
+        /// the own menu's (style guide 4в8)
+        static let menu: CGFloat = 32
+    }
+
+    enum Size {
+        /// the least side of anything pressed (hig: 44, the Mac's toolbar item 28)
+        static let hitTarget: CGFloat = isMac ? 28 : 44
+        /// a round floating button: jump to the latest, to a mention
+        static let floatingButton: CGFloat = 44
+        /// a settings row's tile (style guide, settings icons)
+        static let tile: CGFloat = 26
+        /// a count's least side
+        static let badge: CGFloat = 18
+        /// a presence dot on a list's avatar
+        static let presenceDot: CGFloat = 14
+        /// the own menu's width (style guide 4в8)
+        static let menuWidth: CGFloat = 250
+        /// the own menu's row (style guide 4в8)
+        static let menuRow: CGFloat = 42
+        /// a bubble's widest share of its row
+        static let bubbleShare: CGFloat = 0.78
+        /// a hairline
+        static let hairline: CGFloat = 1
+    }
+
+    enum Motion {
+        /// a bar, a strip or a banner coming and going
+        static let bar = Animation.spring(response: 0.32, dampingFraction: 0.9)
+        /// the own menu lifting a row and closing
+        static let menu = Animation.spring(response: 0.3, dampingFraction: 0.86)
+        /// a fade
+        static let fade = Animation.easeInOut(duration: 0.2)
+    }
+
+    enum Dim {
+        /// the ground under the own menu
+        static let menu: Double = 0.25
+        /// a muted count, a disabled control
+        static let muted: Double = 0.45
+    }
+}
+
+extension EnvironmentValues {
+    /// how many times the selected tab was tapped again: a list sends itself to the top on a change
+    @Entry var listTopRequests = 0
+}

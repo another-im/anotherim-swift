@@ -1,0 +1,83 @@
+import SwiftUI
+
+/// Words on a capsule floating over a list: a day over its messages, a notice in a chat, "Loading…".
+struct KitPill: View {
+    let text: String
+    var systemImage: String?
+
+    var body: some View {
+        HStack(spacing: SharedStyle.Space.x4) {
+            if let systemImage {
+                Image(systemName: systemImage)
+                    .accessibilityHidden(true)
+            }
+            Text(text)
+                .multilineTextAlignment(.center)
+        }
+        .font(SharedStyle.Fonts.footnote.weight(.medium))
+        .foregroundStyle(SharedStyle.Colors.Chat.systemText)
+        .padding(SharedStyle.Label.pill)
+        .kitGlass(in: Capsule())
+    }
+}
+
+/// A field to search a list: a magnifier, the words, a cross that clears them; it grows with the text.
+struct KitSearchField: View {
+    let prompt: String
+    @Binding var text: String
+    var onSubmit: () -> Void = {}
+
+    var body: some View {
+        HStack(spacing: SharedStyle.Space.x6) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(SharedStyle.Colors.Text.sub)
+                .accessibilityHidden(true)
+            TextField(prompt, text: $text)
+                .font(SharedStyle.Fonts.body)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .submitLabel(.search)
+                .onSubmit(onSubmit)
+            if !text.isEmpty {
+                Button {
+                    text = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(SharedStyle.Colors.Text.sub)
+                        .frame(minWidth: SharedStyle.Size.hitTarget - SharedStyle.Space.x12, minHeight: SharedStyle.Size.hitTarget - SharedStyle.Space.x12)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(String(localized: "Kit.search.clear", defaultValue: "Clear"))
+            }
+        }
+        .padding(.horizontal, SharedStyle.Space.x12)
+        .padding(.vertical, SharedStyle.Space.x8)
+        .frame(minHeight: SharedStyle.SearchBar.fieldHeight - SharedStyle.Space.x8)
+        .background(.fill.tertiary, in: Capsule())
+    }
+}
+
+/// A screen with nothing to show yet: the system's own empty state, its glyph, title and line.
+struct KitEmptyState<Actions: View>: View {
+    let title: String
+    var systemImage: String
+    var message: String?
+    @ViewBuilder var actions: () -> Actions
+
+    var body: some View {
+        ContentUnavailableView {
+            Label(title, systemImage: systemImage)
+        } description: {
+            if let message { Text(message) }
+        } actions: {
+            actions()
+        }
+    }
+}
+
+extension KitEmptyState where Actions == EmptyView {
+    init(title: String, systemImage: String, message: String? = nil) {
+        self.init(title: title, systemImage: systemImage, message: message, actions: { EmptyView() })
+    }
+}

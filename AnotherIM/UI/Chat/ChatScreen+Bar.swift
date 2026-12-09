@@ -217,6 +217,7 @@ extension ChatScreen {
         )
         disappearingItem
         Button(String(localized: .omemoSecurityTitle), systemImage: "key", action: showEncryptionDetails)
+        clearHistoryItem
         Divider()
         Button(String(localized: "Rooms.leave", defaultValue: "Leave group"), systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
             confirmLeave(room)
@@ -243,6 +244,9 @@ extension ChatScreen {
             if viewModel.supportsOMEMO {
                 Button(String(localized: .omemoSecurityTitle), systemImage: "key", action: showEncryptionDetails)
             }
+        }
+        clearHistoryItem
+        if !viewModel.isSelfChat {
             // not a domain's chat: its block would take everyone on it
             if ReportTarget.isReportable(viewModel.peer, account: viewModel.owner) {
                 Divider()

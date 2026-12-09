@@ -159,15 +159,28 @@ struct ChatsListScreen: View {
         }
     }
 
+    /// one flat run of rows, the accounts' titles among them, so the lazy stack keeps every row's place
+    private var lines: [ChatListLine] {
+        let owners = viewModel.chats.keys.sorted()
+        var lines: [ChatListLine] = []
+        for owner in owners {
+            if owners.count > 1 {
+                lines.append(.account(owner))
+            }
+            lines += (viewModel.chats[owner] ?? []).map(ChatListLine.chat)
+        }
+        return lines
+    }
+
     private var rows: some View {
         let openChat = chatPane?.chat.map { (owner: $0.owner, peer: $0.peer) }
-        let owners = viewModel.chats.keys.sorted()
         return LazyVStack(spacing: 0) {
-            ForEach(owners, id: \.self) { owner in
-                if owners.count > 1 {
+            ForEach(lines) { line in
+                switch line {
+                case .account(let owner):
                     sectionTitle(owner.rawValue)
-                }
-                ForEach(viewModel.chats[owner] ?? []) { item in
+
+                case .chat(let item):
                     ChatListRow(
                         avatars: env.avatars,
                         model: ChatListRowModel(
@@ -231,6 +244,18 @@ struct ChatsListScreen: View {
     private func closeSwipeOnScroll(_: ScrollPhase, _ phase: ScrollPhase) {
         guard swipedRow != nil, phase == .tracking || phase == .interacting else { return }
         withAnimation(KitSwipe.settle) { swipedRow = nil }
+    }
+}
+
+private enum ChatListLine: Identifiable {
+    case account(BareJID)
+    case chat(ChatListItem)
+
+    var id: String {
+        switch self {
+        case .account(let owner): "account|" + owner.rawValue
+        case .chat(let item): item.id
+        }
     }
 }
 

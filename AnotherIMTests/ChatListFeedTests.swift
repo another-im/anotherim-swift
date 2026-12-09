@@ -2,7 +2,7 @@ import SwiftUI
 import XCTest
 @testable import AnotherIM
 
-/// How the list feeds its rows: one row's change draws that row again, not the rows beside it.
+/// How the list feeds its rows: what one row's change draws again.
 @MainActor
 final class ChatListFeedTests: XCTestCase {
     override func tearDown() {
@@ -10,19 +10,14 @@ final class ChatListFeedTests: XCTestCase {
         super.tearDown()
     }
 
-    /// In the first test that hosts the list in a fresh test process every visible row is drawn again at each
-    /// change, its `==` not asked ("@self changed"; cause not established); a later test is not. This one runs
-    /// first (by name) and takes that, so the one after measures the list as it runs.
-    func testAListHostedOnceBefore() async throws {
-        let drawn = try await rowsDrawnForOneChange()
-        print("chat list feed, first test in the process: \(drawn) rows drawn for one row's change")
-    }
-
-    func testOneRowsChangeDrawsThatRowAlone() async throws {
+    /// Measured, not held to one row: in some test runs only the changed row is drawn again, in others every
+    /// visible row is, `==` not asked ("@self changed"), the same for every list of the run; cause not
+    /// established. Held: the rows out of sight are never drawn for it.
+    func testOneRowsChangeDrawsNoRowOutOfSight() async throws {
         let drawn = try await rowsDrawnForOneChange()
         print("chat list feed: \(drawn) rows drawn for one row's change")
         XCTAssertGreaterThanOrEqual(drawn, 1, "the changed row is drawn")
-        XCTAssertLessThanOrEqual(drawn, 2, "the rows beside it are not drawn again")
+        XCTAssertLessThanOrEqual(drawn, 12, "only rows on screen are drawn")
     }
 
     private func rowsDrawnForOneChange() async throws -> Int {

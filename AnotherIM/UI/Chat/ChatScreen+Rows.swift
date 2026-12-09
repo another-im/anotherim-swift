@@ -135,6 +135,11 @@ extension ChatScreen {
         if !message.retracted, !message.body.isEmpty {
             entries.append(item("copy", String(localized: .chatMessageActionsCopy), "document.on.document") { viewModel.copyBody(message) })
         }
+        if let call = message.call {
+            entries.append(item("copy", String(localized: .chatMessageActionsCopy), "document.on.document") {
+                UIPasteboard.general.setPrivateString(call.text(at: message.date))
+            })
+        }
         if viewModel.canForward(message) {
             entries.append(item("forward", String(localized: "Chat.message.actions.forward", defaultValue: "Forward…"), "arrowshape.turn.up.right") {
                 later { showForward([message]) }

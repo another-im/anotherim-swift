@@ -89,4 +89,37 @@ extension ChatScreenShotsTests {
             }
         }
     }
+
+    func cardRows() -> [JSONValue] {
+        let call = { (minutes: Int64, outgoing: Bool, state: String, duration: Int, video: Bool) -> JSONValue in
+            self.row(minutes, body: "", extra: ["content": [
+                "type": "call", "direction": .string(outgoing ? "out" : "in"), "state": .string(state), "duration_ms": .number(Double(duration)), "video": .bool(video)
+            ]])
+        }
+        return [
+            row(0, body: "", extra: ["content": [
+                "type": "location", "lat": 47.3779, "lon": 8.5403, "accuracy": 12, "name": "Zürich HB", "address": "Bahnhofplatz, 8001 Zürich"
+            ]]),
+            row(1, outgoing: true, body: "", extra: ["content": ["type": "contact", "jid": "sam@example.org", "name": "Sam Rivera", "tel": ["+41 44 123 45 67"]]]),
+            row(2, body: "", extra: ["content": ["type": "invite", "room": "bookclub@rooms.example.org", "reason": "Thursday's reading", "state": "pending"]]),
+            call(3, true, "ended", 252_000, false),
+            call(4, false, "missed", 0, true),
+            row(5, body: "The timetable: https://trains.example.org/zurich-milan", extra: ["link_metadata": [[
+                "url": "https://trains.example.org/zurich-milan", "title": "Zurich – Milan, every two hours",
+                "description": "EuroCity trains through the Gotthard base tunnel, 3 h 17 min, seats from 29 CHF", "site": "Trains"
+            ]]])
+        ]
+    }
+
+    func testTheCards() async throws {
+        let cards = cardRows()
+        let (env, model) = try await makeModel(rows: cards)
+        await waitUntil { await MainActor.run { model.messages.count == cards.count } }
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            try await shoot("cards-\(style == .dark ? "dark" : "light")", env: env, style: style, size: CGSize(width: 393, height: 1100)) {
+                NavigationStack { ChatScreen(viewModel: model) }
+            }
+        }
+        model.stop()
+    }
 }

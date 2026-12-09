@@ -78,11 +78,15 @@ private extension ChatMessageRow {
     @ViewBuilder
     var column: some View {
         VStack(alignment: isOwn ? .trailing : .leading, spacing: SharedStyle.Space.x2) {
-            if let call = message.call {
-                ChatCallLogRow(call: call, date: message.date, isRoom: context.isGroupChat, isSelecting: isSelecting, callBack: context.callBack)
+            if let call = message.call, context.isGroupChat {
+                ChatCallLogLine(call: call, date: message.date)
+            } else if let call = message.call {
+                ChatBubbleWidth(isOwn: isOwn) {
+                    pressable(ChatCallLogBubble(call: call, date: message.date, joinsAbove: config.joinsAbove, joinsBelow: config.joinsBelow, callBack: context.callBack))
+                }
             } else {
                 ChatBubbleWidth(isOwn: isOwn) {
-                    pressableBubble
+                    pressable(ChatBubble(model: model, context: context).equatable())
                 }
                 if isOwn && message.isFailed && !message.retracted {
                     ChatFailedLine(message: message, canRetry: canRetry) { context.onRetry(message) }
@@ -91,9 +95,9 @@ private extension ChatMessageRow {
         }
     }
 
-    var pressableBubble: some View {
-        ChatBubble(model: model, context: context)
-            .equatable()
+    /// the long press lifts it with its menu; the mac's right click opens the system's
+    func pressable(_ bubble: some View) -> some View {
+        bubble
             .onGeometryChange(for: CGSize.self) { $0.size } action: { [bubbleSize] in bubbleSize.size = $0 }
             .gesture(ChatLongPressGesture(
                 isEnabled: !isSelecting,

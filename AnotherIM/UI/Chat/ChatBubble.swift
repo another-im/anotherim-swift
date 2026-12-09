@@ -262,13 +262,13 @@ private extension ChatBubble {
             }
             .foregroundStyle(SharedStyle.Colors.Chat.systemText)
         } else if let invite = message.invite {
-            RoomInviteCard(invite: invite, isOwn: isOwn, onAccept: { context.onAcceptInvite(message) }, onDecline: { context.onDeclineInvite(message) })
+            ChatRoomInviteCard(invite: invite, isOwn: isOwn, onAccept: { context.onAcceptInvite(message) }, onDecline: { context.onDeclineInvite(message) })
         } else if let callInvite = message.callInvite {
-            RoomCallInviteCard(invite: callInvite, isOwn: isOwn, onJoin: { context.onJoinCall(message, $0) }, onDecline: { context.onDeclineCall(message) })
+            ChatCallInviteCard(invite: callInvite, isOwn: isOwn, onJoin: { context.onJoinCall(message, $0) }, onDecline: { context.onDeclineCall(message) })
         } else if let location = message.location {
-            ChatLocationCard(location: location, updated: message.editedTimestamp > 0 ? dateFromMicroseconds(message.editedTimestamp) : message.date)
+            ChatLocationCardView(location: location, updated: message.editedTimestamp > 0 ? dateFromMicroseconds(message.editedTimestamp) : message.date, isOwnBubble: isOwn)
         } else if let card = message.contactCard {
-            ChatContactCard(avatars: context.avatars, card: card, owner: context.owner)
+            ChatContactCardView(avatars: context.avatars, card: card, owner: context.owner, isOwnBubble: isOwn)
         } else {
             if model.mediaPlace == .framed {
                 ChatMediaGroup(attachments: message.attachments, message: message, owner: context.owner, chat: context.chat, corners: .framed)
@@ -288,7 +288,7 @@ private extension ChatBubble {
                     .foregroundStyle(SharedStyle.Colors.Chat.systemText)
             }
             ForEach(message.linkPreviews, id: \.url) { preview in
-                ChatLinkPreviewCard(preview: preview, accent: words)
+                ChatLinkCard(preview: preview, accent: rule, ink: words)
             }
         }
     }

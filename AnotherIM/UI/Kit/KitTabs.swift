@@ -103,3 +103,66 @@ struct KitSegments<ID: Hashable>: View {
         }
     }
 }
+
+/// Sections as pictures in a row that scrolls sideways: an emoji group, a sticker pack, the clock for the recent.
+/// The open one stands on the accent's wash; the others are muted until open.
+struct KitPictureTabs<ID: Hashable, Picture: View>: View {
+    let tabs: [KitPictureTab<ID>]
+    /// nil while none is open (a search shows)
+    let selection: ID?
+    let onSelect: (ID) -> Void
+    @ViewBuilder var picture: (ID) -> Picture
+    var menu: ((ID) -> AnyView)?
+
+    @ScaledMetric(relativeTo: .title3) private var side: CGFloat = 28
+
+    var body: some View {
+        ScrollViewReader { reader in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: SharedStyle.Space.x4) {
+                    ForEach(tabs) { tab in
+                        button(tab)
+                            .id(tab.id)
+                    }
+                }
+                .padding(.horizontal, SharedStyle.Space.x12)
+                .padding(.vertical, SharedStyle.Space.x4)
+            }
+            .onChange(of: selection) { _, id in
+                guard let id else { return }
+                withAnimation(SharedStyle.Motion.bar) { reader.scrollTo(id, anchor: .center) }
+            }
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    @ViewBuilder private func button(_ tab: KitPictureTab<ID>) -> some View {
+        let isSelected = tab.id == selection
+        let face = Button { onSelect(tab.id) } label: {
+            picture(tab.id)
+                .frame(width: side, height: side)
+                .grayscale(isSelected ? 0 : 1)
+                .opacity(isSelected ? 1 : 0.6)
+                .padding(SharedStyle.Space.x8)
+                .background {
+                    if isSelected { Circle().fill(SharedStyle.Colors.Elements.active.opacity(0.14)) }
+                }
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .help(tab.label)
+        .accessibilityLabel(tab.label)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        if let menu {
+            face.contextMenu { menu(tab.id) }
+        } else {
+            face
+        }
+    }
+}
+
+/// One of the picture tabs: its id and the words VoiceOver and the pointer's tip say.
+struct KitPictureTab<ID: Hashable>: Identifiable {
+    let id: ID
+    let label: String
+}

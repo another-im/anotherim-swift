@@ -48,6 +48,9 @@ struct ChatFeatureAsks: ViewModifier {
             } message: {
                 Text(GroupCallClear.askMessage)
             }
+            .sheet(item: screen.$shareFile) { item in
+                KitActivitySheet(items: [item.url])
+            }
             .sheet(item: screen.$xmlMessage) { message in
                 ChatXMLSheet(load: { try await viewModel.rawXML(of: message) })
                     .presentationDetents([.medium, .large])

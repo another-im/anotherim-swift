@@ -27,11 +27,11 @@ extension ChatListRow {
         let pinned = entry.pinned > 0
         entries.append(.item(KitMenuItem(id: "pin", title: pinTitle, systemImage: pinned ? "pin.slash" : "pin") { onAction(.pin(!pinned)) }))
         if !item.isSelfChat {
-            entries += ChatMuteMenu.entries(
-                isMuted: isSilenced,
-                roomLevel: roomLevel,
-                onMute: { onAction(.mute($0)) },
-                onUnmute: { onAction(.unmute) }
+            entries += ChatNotifyMenu.entries(
+                level: ChatNotifyLevel(entry: entry),
+                isRoom: entry.isRoom,
+                end: entry.muteEnd,
+                onChoose: { onAction(.notify($0)) }
             )
         }
         // a room's leave is its close, below

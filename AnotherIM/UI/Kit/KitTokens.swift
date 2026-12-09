@@ -12,6 +12,8 @@ extension SharedStyle {
         static let bubble: CGFloat = 17
         /// a bubble's corners on the author's side where the author's bubble above or below joins it
         static let bubbleJoined: CGFloat = 6
+        /// a picture's corners where it meets the words or another picture inside a bubble (Telegram's 0)
+        static let mediaInner: CGFloat = 0
         /// a composer's field, rounded as a single line's capsule and kept so as it grows
         static let field: CGFloat = 18
         /// a sheet's or a floating panel's
@@ -60,7 +62,16 @@ extension SharedStyle {
         static let menu: Double = 0.25
         /// a muted count, a disabled control
         static let muted: Double = 0.45
+        /// the dark round and capsule over a picture
+        static let overMedia: Double = 0.45
     }
+}
+
+extension SharedStyle.Bubble {
+    /// a picture at the bubble's edge stands this far in (Telegram's 2)
+    static let mediaInset: CGFloat = SharedStyle.Space.x2
+    /// between pictures in one bubble
+    static let mediaGap: CGFloat = SharedStyle.Space.x2
 }
 
 extension SharedStyle {

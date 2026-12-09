@@ -171,3 +171,53 @@ struct KitRowSeparator: View {
             .accessibilityHidden(true)
     }
 }
+
+/// A row picked among many (who to forward to, whom to invite): the picture, the name and a line under it, the
+/// round tick at the trailing edge filled with the accent once picked; the whole row pressed.
+struct KitPickRow<Picture: View, Line: View>: View {
+    let title: String
+    let isPicked: Bool
+    let onTap: () -> Void
+    @ViewBuilder var picture: () -> Picture
+    @ViewBuilder var line: () -> Line
+
+    var body: some View {
+        Button(action: onTap) {
+            HStack(spacing: SharedStyle.Space.x12) {
+                picture()
+                VStack(alignment: .leading, spacing: SharedStyle.Space.x2) {
+                    Text(title)
+                        .font(SharedStyle.Fonts.body)
+                        .foregroundStyle(SharedStyle.Colors.Text.main)
+                    line()
+                        .font(SharedStyle.Fonts.subheadline)
+                        .foregroundStyle(SharedStyle.Colors.Text.sub)
+                }
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                KitPickMark(isPicked: isPicked)
+            }
+            .padding(.horizontal, SharedStyle.Space.x16)
+            .padding(.vertical, SharedStyle.Space.x6)
+            .frame(minHeight: SharedStyle.Size.hitTarget)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(KitRowButtonStyle())
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(isPicked ? [.isButton, .isSelected] : .isButton)
+    }
+}
+
+/// The round tick of a picked row, as the chat's selection draws it.
+struct KitPickMark: View {
+    let isPicked: Bool
+
+    var body: some View {
+        let side = SharedStyle.Fonts.element(SharedStyle.Space.x24)
+        Image(systemName: isPicked ? "checkmark.circle.fill" : "circle")
+            .resizable()
+            .foregroundStyle(isPicked ? SharedStyle.Colors.Elements.active : SharedStyle.Colors.Elements.inactive)
+            .frame(width: side, height: side)
+            .accessibilityHidden(true)
+    }
+}

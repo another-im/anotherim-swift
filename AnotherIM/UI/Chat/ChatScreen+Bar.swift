@@ -65,6 +65,8 @@ extension ChatScreen {
         } else {
             let presence = viewModel.peerPresence
             line = .contact(presence: presence.line, isTyping: presence.isTyping, isBlocked: viewModel.isBlocked)
+            // a name nobody vouched for goes with its address (style guide 4в16)
+            line.address = viewModel.entry?.strangerAddress
         }
         if viewModel.disappearing.isSupported {
             line.timer = viewModel.disappearing.seconds
@@ -142,6 +144,7 @@ extension ChatScreen {
             onGotoPin: { viewModel.goto(timestamp: $0) },
             request: viewModel.contactRequest,
             chatName: viewModel.title,
+            headerAddress: viewModel.entry?.strangerAddress,
             onDeclineRequest: { confirmingDecline = true }
         )
     }
@@ -212,12 +215,7 @@ extension ChatScreen {
             Button(String(localized: "Rooms.call.open", defaultValue: "Return to the call"), systemImage: "phone.arrow.up.right", action: showGroupCall)
         }
         chatPinItem
-        MuteMenuContent(
-            isMuted: viewModel.isMuted,
-            roomLevel: viewModel.roomNotificationMode,
-            onMute: { choice in Task { await viewModel.mute(choice) } },
-            onUnmute: { Task { await viewModel.unmute() } }
-        )
+        notifyItem
         disappearingItem
         Button(String(localized: .omemoSecurityTitle), systemImage: "key", action: showEncryptionDetails)
         clearHistoryItem
@@ -225,6 +223,16 @@ extension ChatScreen {
         Button(String(localized: "Rooms.leave", defaultValue: "Leave group"), systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
             confirmLeave(room)
         }
+    }
+
+    /// Notifications and its levels (style guide 4в25)
+    var notifyItem: some View {
+        KitSystemMenu(entries: ChatNotifyMenu.entries(
+            level: viewModel.notifyLevel,
+            isRoom: viewModel.isGroupChat,
+            end: viewModel.entry?.muteEnd,
+            onChoose: { choice in Task { await viewModel.setNotify(choice) } }
+        ))
     }
 
     @ViewBuilder
@@ -238,11 +246,7 @@ extension ChatScreen {
         scheduledMessagesItem
         chatPinItem
         if !viewModel.isSelfChat {
-            MuteMenuContent(
-                isMuted: viewModel.isMuted,
-                onMute: { choice in Task { await viewModel.mute(choice) } },
-                onUnmute: { Task { await viewModel.unmute() } }
-            )
+            notifyItem
             disappearingItem
             if viewModel.supportsOMEMO {
                 Button(String(localized: .omemoSecurityTitle), systemImage: "key", action: showEncryptionDetails)

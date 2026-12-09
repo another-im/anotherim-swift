@@ -8,6 +8,7 @@ import SwiftUI
 /// no main window up -- the lock screen, the welcome card -- they are off.
 struct MainCommands: Commands {
     @FocusedValue(\.mainActions) private var actions
+    @FocusedValue(\.openChatSearch) private var openChatSearch
 
     var body: some Commands {
         CommandGroup(replacing: .appSettings) {
@@ -27,11 +28,12 @@ struct MainCommands: Commands {
             .keyboardShortcut("n")
             .disabled(actions == nil)
 
+            // a chat in front searches itself
             Button(String(localized: "Main.command.search", defaultValue: "Search Chats")) {
-                actions?.searchChats()
+                if let openChatSearch { openChatSearch() } else { actions?.searchChats() }
             }
             .keyboardShortcut("f")
-            .disabled(actions == nil)
+            .disabled(actions == nil && openChatSearch == nil)
         }
         // Off in a narrow window, whose list and chat are not side by side.
         CommandGroup(before: .windowArrangement) {
@@ -64,6 +66,8 @@ struct MainActions {
 
 extension FocusedValues {
     @Entry var mainActions: MainActions?
+    /// the chat in front's own search, for ⌘F
+    @Entry var openChatSearch: (@MainActor () -> Void)?
 }
 
 extension EnvironmentValues {

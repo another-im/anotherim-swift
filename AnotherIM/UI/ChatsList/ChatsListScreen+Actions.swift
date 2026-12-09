@@ -11,6 +11,7 @@ extension ChatsListScreen {
         case .pin(let pinned): Task { await viewModel.setPinned(item, pinned: pinned) }
         case .mute(let choice): Task { await viewModel.mute(item, choice: choice) }
         case .unmute: Task { await viewModel.unmute(item) }
+        case .notify(let choice): Task { await viewModel.setNotify(item, choice) }
         case .block: confirmBlock(item)
         case .unblock: Task { await viewModel.unblock(item) }
         case .close: close(item)
@@ -36,6 +37,12 @@ extension ChatsListScreen {
         let chat = ChatViewModel(appEnv: env, owner: hit.owner, peer: peer, entry: entry, displayName: name, isRoom: isRoom)
         chat.landingTimestamp = hit.message.timestamp
         router.showChat(in: chatPane, chat)
+    }
+
+    /// A room with channels' one row (style guide 4в31): the room's page is drawn on another branch; until it
+    /// lands here this entry point opens the channel whose message the row shows.
+    func openRoomPage(_ head: Muc2Head) {
+        open(head.newest)
     }
 
     /// a room just made or joined: straight into its chat

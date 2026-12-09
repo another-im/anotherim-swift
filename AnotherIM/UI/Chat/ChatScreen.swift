@@ -46,6 +46,8 @@ struct ChatScreen: View {
     @State var asksUnpinShared: TackyMessage?
     /// the message whose stored stanza is shown
     @State var xmlMessage: TackyMessage?
+    /// a file from the message menu, in the share sheet
+    @State var shareFile: AttachmentFileItem?
     /// a contact request's Decline, asked with Decline and Report…
     @State var confirmingDecline = false
     /// "Format text": turned over, every styled row is another height
@@ -84,6 +86,7 @@ struct ChatScreen: View {
                 }
             }
             .background { escapeKey }
+            .focusedSceneValue(\.openChatSearch, isOnTop ? viewModel.search.open : nil)
             .kitBar(
                 titleLeads: true,
                 leading: { barLeading },
@@ -95,6 +98,9 @@ struct ChatScreen: View {
             .overlay { messageMenu }
             .sensoryFeedback(.impact(weight: .medium), trigger: menuTarget) { _, now in now != nil }
             .modifier(ChatFeatureAsks(screen: self))
+            .onChange(of: chatPane?.latestRequests) { _, _ in
+                if isChatPaneRoot { jumpToLatest() }
+            }
             .onChange(of: viewModel.scrollRequest) { _, request in
                 guard let request else { return }
                 scroll(.scrollToItem(id: request.id, position: request.position, animated: request.animated))

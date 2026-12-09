@@ -46,20 +46,22 @@ struct ChatComposer: View {
     @State private var editText = ""
     @State private var isSending = false
     @State private var generation: UInt64 = 0
-    @State private var showsPicker = false
-    @State private var picked: [PickedAttachment] = []
     @State private var showsSchedule = false
     @State private var showsStickers = false
     @StateObject private var recorder = VoiceRecorder()
     @Environment(\.isWideWindow) private var isWideWindow
+    @Environment(\.composerLinkPreviews) private var linkPreviews
     @ScaledMetric(relativeTo: .body) private var column = SharedStyle.Size.hitTarget
 
     var body: some View {
         VStack(alignment: .leading, spacing: SharedStyle.Space.x6) {
             banner
-            ComposerLinkPreviewChip(isEditing: editingMessage != nil)
+            if let linkPreviews, editingMessage == nil {
+                ChatComposerLinkPreview(model: linkPreviews, column: column)
+            }
             if !tray.isEmpty {
-                ComposerTrayView(tray: tray)
+                ChatComposerTray(tray: tray)
+                    .padding(.leading, column + SharedStyle.Space.x6)
             }
             if let notice = recorder.notice {
                 Text(notice)
@@ -73,21 +75,9 @@ struct ChatComposer: View {
             row
         }
         .sheet(isPresented: $showsSchedule) {
-            ScheduleMessageSheet(mode: .send, horizon: schedule?.horizon ?? 0) { at, silent in
+            ChatScheduleSheet(mode: .send, horizon: schedule?.horizon ?? 0) { at, silent in
                 send(silent: silent, at: at)
             }
-        }
-        .sheet(isPresented: $showsPicker, onDismiss: commitPicked) {
-            ChatAttachmentPicker(
-                selection: $picked,
-                selectionLimit: attachmentLimit,
-                existingSelectionCount: tray.items.count,
-                allowsFiles: allowsFileAttachments,
-                allowsCaption: false,
-                onError: onPickerError
-            )
-            .presentationDetents([.fraction(2.0 / 3.0), .large])
-            .presentationDragIndicator(.visible)
         }
         .onAppear(perform: connectRecorder)
         .onDisappear(perform: recorder.dismiss)
@@ -185,11 +175,11 @@ private extension ChatComposer {
                 .opacity(recorder.isRecording ? 0 : 1)
                 .overlay {
                     if recorder.isRecording {
-                        VoiceRecordingBar(recorder: recorder)
+                        ChatVoiceBar(recorder: recorder)
                     }
                 }
             if showsMic {
-                VoiceRecordButton(recorder: recorder, isEnabled: isEnabled)
+                ChatVoiceButton(recorder: recorder, isEnabled: isEnabled, column: column)
             } else {
                 sendButton
             }
@@ -202,10 +192,23 @@ private extension ChatComposer {
         if recorder.isLocked {
             glyphButton("trash", tint: SharedStyle.Colors.Status.red, label: String(localized: "Chat.voice.cancel", defaultValue: "Delete the voice message"), action: recorder.cancel)
         } else {
-            glyphButton("paperclip", tint: SharedStyle.Colors.Elements.active, label: String(localized: "Chat.Attachments.attach", defaultValue: "Attach"), action: openPicker)
-                .disabled(!canOpenPicker)
-                .opacity(canOpenPicker ? 1 : SharedStyle.Dim.muted)
-                .accessibilityIdentifier("chat.composer.attach")
+            ChatAttachMenu(
+                allowsFiles: allowsFileAttachments,
+                remaining: attachmentLimit - tray.items.count,
+                onPick: { tray.add($0, allowsFiles: allowsFileAttachments, limit: attachmentLimit) },
+                onError: onPickerError,
+                face: {
+                    Image(systemName: "paperclip")
+                        .font(SharedStyle.Fonts.glyph)
+                        .foregroundStyle(SharedStyle.Colors.Elements.active)
+                        .frame(width: column, height: column)
+                        .contentShape(Rectangle())
+                }
+            )
+            .accessibilityLabel(String(localized: "Chat.Attachments.attach", defaultValue: "Attach"))
+            .disabled(!canOpenPicker)
+            .opacity(canOpenPicker ? 1 : SharedStyle.Dim.muted)
+            .accessibilityIdentifier("chat.composer.attach")
         }
     }
 
@@ -322,7 +325,7 @@ private extension ChatComposer {
         .disabled(!isEnabled || recorder.isRecording)
         .accessibilityLabel(String(localized: "Stickers.title", defaultValue: "Stickers"))
         .popover(isPresented: $showsStickers, arrowEdge: .bottom) {
-            StickerPickerView(library: stickers.library) { item in
+            StickerPicker(library: stickers.library) { item in
                 // the reply over the field goes with the sticker
                 let reply = replyingToMessage
                 Task { @MainActor in
@@ -406,18 +409,6 @@ private extension ChatComposer {
         recorder.onRecorded = { url, milliseconds in
             Task { @MainActor in await voiceNotes.send(url, milliseconds) }
         }
-    }
-
-    func openPicker() {
-        guard canOpenPicker else { return }
-        picked = []
-        showsPicker = true
-    }
-
-    func commitPicked() {
-        let chosen = picked
-        picked = []
-        tray.add(chosen, allowsFiles: allowsFileAttachments, limit: attachmentLimit)
     }
 
     func send(silent: Bool = false, at: Int64? = nil) {

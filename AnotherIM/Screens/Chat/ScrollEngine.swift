@@ -367,6 +367,8 @@ private extension ScrollEngineCoordinator {
     /// place under the one and over the other.
     func applyInsetsIfNeeded(to controller: ScrollEngineController) {
         let collectionView = controller.collectionView
+        // the dismiss starts where the finger meets the composer, which rides on the keyboard
+        collectionView.keyboardLayoutGuide.keyboardDismissPadding = parent.contentInsets.bottom
         let newInsets = parent.contentInsets
         guard collectionView.contentInset != newInsets else { return }
         let layout = controller.layout

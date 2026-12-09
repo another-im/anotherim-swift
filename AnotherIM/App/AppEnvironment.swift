@@ -64,6 +64,8 @@ final class AppEnvironment: ObservableObject {
     private(set) var calls: CallsModel?
     /// The rooms destroyed or found gone this session, whose chats offer no Join.
     let destroyedRooms = DestroyedRooms()
+    /// The accounts' sync stores: drafts and pinned messages, shared with the user's other clients.
+    private(set) lazy var sync = SyncStore(runtime: runtime)
     /// The files queued over each chat's composer, for the session, each
     /// uploaded as it is added (ComposerTray.swift).
     private(set) lazy var composerTrays = ComposerTrays { [weak self] in try? self?.attachmentService() }

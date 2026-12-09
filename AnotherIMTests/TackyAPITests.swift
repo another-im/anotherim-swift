@@ -220,6 +220,34 @@ final class TackyAPITests: XCTestCase {
         await api.chatUnmute("ann@example.org", jid: "reed@example.org")
         XCTAssertEqual(transport.last("chats", "unmute")?.args, ["acc": "ann@example.org", "jid": "reed@example.org"])
     }
+
+    func testTheSyncStoresSharedKeysAreWrittenDeletedAndListed() async throws {
+        let (api, transport) = try await makeAPI()
+        transport.answerRequests { frame in
+            switch frame.method {
+            case "list":
+                return ["entries": [["exists": true, "key": "draft/reed@example.org", "ns": "shared", "ts": 7, "value": "{}"]], "more": true, "last": "draft/reed@example.org"]
+
+            default:
+                return ["exists": .bool(frame.method == "set"), "key": frame.args["key"], "ns": "shared", "ts": 9]
+            }
+        }
+        let written = try await api.syncSet("ann@example.org", key: "draft/reed@example.org", value: #"{"text":"hi"}"#)
+        XCTAssertEqual(written.ts, 9)
+        XCTAssertEqual(
+            transport.last("sync", "set")?.args,
+            ["acc": "ann@example.org", "ns": "shared", "key": "draft/reed@example.org", "value": #"{"text":"hi"}"#]
+        )
+
+        try await api.syncDelete("ann@example.org", key: "draft/reed@example.org")
+        XCTAssertEqual(transport.last("sync", "delete")?.args, ["acc": "ann@example.org", "ns": "shared", "key": "draft/reed@example.org"])
+
+        let page = try await api.syncList("ann@example.org", after: "draft/a", max: 500)
+        XCTAssertEqual(transport.last("sync", "list")?.args, ["acc": "ann@example.org", "ns": "shared", "after": "draft/a", "max": 500])
+        XCTAssertEqual(page.entries.map(\.key), ["draft/reed@example.org"])
+        XCTAssertTrue(page.more)
+        XCTAssertEqual(page.last, "draft/reed@example.org")
+    }
 }
 
 // MARK: - Storage

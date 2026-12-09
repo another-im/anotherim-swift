@@ -107,6 +107,7 @@ final class ChatsListViewModel: ObservableObject {
     private var readyOwners: Set<BareJID> = []
     private var synchronizingOwners: Set<BareJID> = []
     private var eventsTask: Task<Void, Never>?
+    private var draftListener: UUID?
     private var reloadTasks: [BareJID: Task<Void, Never>] = [:]
     private var refreshRequested = false
     private var accountScopeGeneration: UInt64 = 0
@@ -161,7 +162,7 @@ final class ChatsListViewModel: ObservableObject {
 
     var hasAnyChats: Bool {
         allChats.contains { owner, rows in
-            rows.values.contains { ChatsListViewModel.isListed($0.entry) && !isBlocked($0.entry.bareJID, owner: owner) }
+            rows.values.contains { ChatsListViewModel.isListed($0.entry, draft: draftWords($0)) && !isBlocked($0.entry.bareJID, owner: owner) }
         }
     }
 
@@ -188,6 +189,16 @@ final class ChatsListViewModel: ObservableObject {
         await refresh()
     }
 
+    /// the chat's draft as the account's sync store holds it, for the row's "Draft:" line
+    func draft(for item: ChatListItem) -> SyncValue? {
+        appEnv.sync.value(item.owner, ChatDrafts.key(item.entry.jid))
+    }
+
+    /// its words: a chat with nothing but a draft is a conversation
+    private func draftWords(_ item: ChatListItem) -> String {
+        ChatDrafts.words(draft(for: item))
+    }
+
     func accountsDidChange() async {
         accountScopeGeneration &+= 1
         await refresh()
@@ -206,6 +217,12 @@ final class ChatsListViewModel: ObservableObject {
             do {
                 let runtime = try appEnv.xmppRuntime()
                 await startEventsIfNeeded(runtime: runtime)
+                if draftListener == nil {
+                    draftListener = appEnv.sync.listen(prefix: ChatDrafts.prefix) { [weak self] _ in
+                        self?.objectWillChange.send()
+                        self?.applyFilter()
+                    }
+                }
                 try await loadAll(runtime: runtime)
                 loadError = nil
                 hasLoaded = true
@@ -224,6 +241,10 @@ final class ChatsListViewModel: ObservableObject {
     func stop() {
         eventsTask?.cancel()
         eventsTask = nil
+        if let draftListener {
+            appEnv.sync.forget(draftListener)
+            self.draftListener = nil
+        }
         flushChanges()
         for task in reloadTasks.values {
             task.cancel()
@@ -343,8 +364,8 @@ extension ChatsListViewModel {
     /// user closed (`chatlist close`, as web's "Leave and close"); it comes
     /// back with its next message. The forward picker lists a conversation
     /// by the same rule. Applied when drawing only: the rows stay kept.
-    nonisolated static func isListed(_ entry: ChatEntry) -> Bool {
-        RoomPresentation.isListed(entry)
+    nonisolated static func isListed(_ entry: ChatEntry, draft: String = "") -> Bool {
+        RoomPresentation.isListed(entry, draft: draft)
     }
 
     /// The list's order of two rows (`sorted`), for a list of chats elsewhere
@@ -802,7 +823,7 @@ private extension ChatsListViewModel {
         var result: [BareJID: [ChatListItem]] = [:]
         for (owner, rows) in allChats {
             let items = rows.values
-                .filter { ChatsListViewModel.isShown($0.entry, searching: !query.isEmpty) && !isBlocked($0.entry.bareJID, owner: owner) }
+                .filter { ChatsListViewModel.isShown($0.entry, draft: draftWords($0), searching: !query.isEmpty) && !isBlocked($0.entry.bareJID, owner: owner) }
             for item in items where ChatsListViewModel.alertsUnread(item.entry, at: now) {
                 for candidate in folders where ChatsListViewModel.folder(candidate.id, shows: item, filter: folderFilters[candidate.id], at: now) {
                     counts[candidate.id, default: 0] += 1

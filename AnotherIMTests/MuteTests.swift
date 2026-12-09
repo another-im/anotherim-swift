@@ -66,12 +66,9 @@ final class MuteTests: XCTestCase {
     }
 
     func testTheRowKeepsTheWireFields() {
-        let row = entry(["muted": 1, "muted_until": .string(future), "draft": "half", "draft_ts": "2026-09-25T10:00:00Z", "unread": "3"])
+        let row = entry(["muted": 1, "muted_until": .string(future), "unread": "3"])
         XCTAssertTrue(row.muted)
         XCTAssertEqual(row.mutedUntil, future)
-        XCTAssertEqual(row.draft, "half")
-        XCTAssertEqual(row.draftStamp, "2026-09-25T10:00:00Z")
-        XCTAssertEqual(row.draftDate, Date(timeIntervalSince1970: 1_790_330_400))
         XCTAssertEqual(row.unread, 3)
         XCTAssertEqual(row.kind, "chat")
     }

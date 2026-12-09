@@ -508,7 +508,7 @@ extension XMPPRuntimeTests {
         let (runtime, transport) = try await makeRuntime()
         let stream = await runtime.events()
         transport.emit("conn", "State", accArgs(["state": "connected"]))
-        transport.emit("chats", "<Draft>", accArgs(["jid": "reed@example.org", "text": "hi", "ts": "2026-09-25T10:00:00Z"]))
+        transport.emit("sync", "<Synced>", accArgs())
         transport.emit("notify", "Settings", accArgs(["jid": "reed@example.org", "muted": "1", "mentions": 0, "until": "never"]))
         transport.emit("storage", "Locked", ["reason": "manual"])
 
@@ -520,8 +520,8 @@ extension XMPPRuntimeTests {
 
         XCTAssertEqual(seen[0].account, jid)
         XCTAssertEqual(seen[0].kind, .connectionState(.ready))
-        XCTAssertEqual(seen[1].kind, .draft(jid: "reed@example.org", text: "hi", stamp: "2026-09-25T10:00:00Z"))
-        XCTAssertEqual(seen[1].raw.name, "Draft")
+        XCTAssertEqual(seen[1].kind, .syncSynced)
+        XCTAssertEqual(seen[1].raw.name, "Synced")
         XCTAssertEqual(seen[2].kind, .notifySettings(jid: "reed@example.org", muted: true, mentions: false, until: "never"))
         XCTAssertNil(seen[3].account)
         XCTAssertEqual(seen[3].kind, .storageLocked(reason: "manual"))

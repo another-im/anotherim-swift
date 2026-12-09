@@ -112,6 +112,7 @@ struct ChatsListScreen: View {
                     ChatListRow(
                         avatars: env.avatars,
                         item: item,
+                        draft: viewModel.draft(for: item),
                         displayName: viewModel.displayName(for: item),
                         isBlocked: viewModel.isBlocked(item),
                         onMute: { choice in

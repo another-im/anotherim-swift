@@ -14,6 +14,8 @@ struct ChatListRow: View {
     let avatars: AvatarService
 
     let item: ChatListItem
+    /// the chat's draft as the account's sync store holds it
+    var draft: SyncValue?
     let displayName: String
     let isBlocked: Bool
     let onMute: (MuteChoice) -> Void
@@ -314,15 +316,6 @@ struct ChatListRow: View {
         .lineLimit(SharedStyle.ChatList.previewLines)
     }
 
-    private var hasDraft: Bool {
-        Self.showsDraft(entry.draft, at: entry.draftDate, lastMessage: entry.lastMessage?.timestamp ?? 0, unread: entry.unread)
-    }
-
-    private var firstDraftLine: String {
-        let trimmed = entry.draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        return String(trimmed.split(whereSeparator: \.isNewline).first ?? Substring(trimmed))
-    }
-
     /// A room's join state on its name, as web colours it: refused red,
     /// cut off orange, not (yet) in grey.
     private var nameColor: Color {
@@ -514,7 +507,7 @@ extension ChatListRow: @MainActor Equatable {
     /// closures of an equal row act on the same chat. A stored property
     /// added to the row that changes what it draws belongs here too.
     static func == (lhs: ChatListRow, rhs: ChatListRow) -> Bool {
-        lhs.item == rhs.item && lhs.displayName == rhs.displayName && lhs.isBlocked == rhs.isBlocked
+        lhs.item == rhs.item && lhs.draft == rhs.draft && lhs.displayName == rhs.displayName && lhs.isBlocked == rhs.isBlocked
             && lhs.swipeOpenEdge == rhs.swipeOpenEdge && lhs.isAnySwipeOpen == rhs.isAnySwipeOpen
             && lhs.avatars === rhs.avatars
             && (lhs.onBlock == nil) == (rhs.onBlock == nil) && (lhs.onUnblock == nil) == (rhs.onUnblock == nil)
@@ -755,6 +748,19 @@ enum ChatMessagePreview {
 }
 
 extension ChatListRow {
+    private var hasDraft: Bool {
+        Self.showsDraft(draftWords, at: draft.flatMap { DraftSync.date(fromStamp: String($0.stamp)) }, lastMessage: entry.lastMessage?.timestamp ?? 0, unread: entry.unread)
+    }
+
+    private var draftWords: String {
+        ChatDrafts.words(draft)
+    }
+
+    private var firstDraftLine: String {
+        let trimmed = draftWords.trimmingCharacters(in: .whitespacesAndNewlines)
+        return String(trimmed.split(whereSeparator: \.isNewline).first ?? Substring(trimmed))
+    }
+
     /// Whether the row shows its draft (anotherim-js state/drafts.ts
     /// `draftShown`): there are words, newer than the last message (in
     /// microseconds, 0 for none) -- one that came after the draft is the

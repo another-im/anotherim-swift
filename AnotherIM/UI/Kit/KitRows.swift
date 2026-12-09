@@ -41,14 +41,14 @@ struct KitRow<Leading: View, Trailing: View>: View {
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .layoutPriority(1)
+            Spacer(minLength: 0)
             if let value, !value.isEmpty {
                 Text(value)
                     .font(SharedStyle.Fonts.body)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                    .layoutPriority(-1)
             }
             trailing()
             if showsChevron {

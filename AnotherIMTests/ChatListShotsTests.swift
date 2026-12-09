@@ -191,6 +191,23 @@ final class ChatListShotsTests: XCTestCase {
         model.stop()
     }
 
+    func testTheStorageUpgrade() async throws {
+        let fed = try await ChatListFixture.model(rows: ChatListFixture.rows())
+        let model = fed.model
+        let count = ChatListFixture.rows().count
+        await waitUntil { await MainActor.run { (model.chats.values.first ?? []).count == count } }
+        let args: [String: JSONValue] = ["acc": .string(ChatListFixture.account), "done": 3, "total": 8, "step": "index"]
+        fed.env.storageNotices.handle(XMPPEvent(TackyEvent(module: "storage", name: "Upgrading", args: .object(args))))
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            try shoot("upgrade-\(name(style))", env: fed.env, style: style, size: CGSize(width: 393, height: 600)) {
+                NavigationStack {
+                    ChatsListScreen(viewModel: model, onNewChat: {})
+                }
+            }
+        }
+        model.stop()
+    }
+
     func testTheRows() async throws {
         let fed = try await ChatListFixture.model(rows: ChatListFixture.rows())
         let env = fed.env

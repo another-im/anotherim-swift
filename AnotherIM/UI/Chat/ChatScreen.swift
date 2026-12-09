@@ -1,0 +1,262 @@
+import SwiftfulRouting
+import SwiftUI
+import UIKit
+
+/// The chat: the history (`ScrollEngineListView` over the view model's rows) under the own bar and its strips,
+/// the composer or a gate under it, the floating buttons, and what opens over it. Its parts live beside it:
+/// the bar (ChatScreen+Bar), the rows (ChatScreen+Rows), the composer (ChatScreen+Composer), the acts
+/// (ChatScreen+Actions). Their state is the screen's, so it is not private.
+struct ChatScreen: View {
+    @Environment(\.router) var router
+    @Environment(\.chatPane) var chatPane
+    @Environment(\.isChatPaneRoot) var isChatPaneRoot
+    @Environment(\.isChatPaneCovered) var isChatPaneCovered
+    @Environment(\.isWideWindow) var isWideWindow
+    @EnvironmentObject var env: AppEnvironment
+    @StateObject var viewModel: ChatViewModel
+    @StateObject var hold: ChatScreenHold
+    /// whether the composer has the keys; plain state, as the field is a UIKit view focus does not reach
+    @State var isInputFocused = false
+    /// no page pushed over it in the pane: Esc is this screen's
+    @State var isOnTop = false
+    @State var hasAppeared = false
+
+    @State var barHeight: CGFloat = 0
+    @State var composerHeight: CGFloat = 0
+    @State var scrollCommand: ScrollEngineScrollCommand<ChatScreenItem.ID> = .none
+    @State var scrollCommandToken: UInt64 = 0
+    @State var isAtBottom = true
+
+    @State var editingMessage: TackyMessage?
+    @State var replyingToMessage: TackyMessage?
+    @State var reactionPickerMessage: TackyMessage?
+    @State var historyMessage: TackyMessage?
+    @State var moderatingMessage: TackyMessage?
+    @State var moderationReason = ""
+    @State var rejoinPrompt: RoomJoinError?
+    @State var rejoinText = ""
+    @State var reportRequest: ReportRequest?
+    @State var confirmingEncryptionOff = false
+    /// "Format text": turned over, every styled row is another height
+    @AppStorage(MessageStyling.defaultsKey) var stylingOn = true
+
+    init(viewModel: ChatViewModel) {
+        _viewModel = StateObject(wrappedValue: viewModel)
+        _hold = StateObject(wrappedValue: ChatScreenHold(chat: viewModel))
+    }
+
+    var body: some View {
+        roomPresentation(chat)
+    }
+
+    private var chat: some View {
+        list
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                composerArea
+            }
+            .gradientBackground()
+            .overlay(alignment: .top) {
+                historyPill
+                    .padding(.top, barHeight + SharedStyle.Space.x8)
+            }
+            .overlay(alignment: .bottomTrailing) {
+                floatingButtons
+            }
+            .overlay(alignment: .bottom) {
+                mentionSuggestions
+            }
+            .overlay {
+                if viewModel.isInitialLoading && viewModel.items.isEmpty {
+                    ProgressView()
+                }
+            }
+            .background { escapeKey }
+            .kitBar(
+                titleLeads: true,
+                leading: { barLeading },
+                title: { barTitle },
+                trailing: { if !isSelecting { barTrailing } },
+                strip: { barStrips },
+                onHeight: { barHeight = $0 }
+            )
+            .onChange(of: viewModel.scrollRequest) { _, request in
+                guard let request else { return }
+                scroll(.scrollToItem(id: request.id, position: request.position, animated: request.animated))
+            }
+            .onChange(of: viewModel.lastError) { _, error in
+                guard let error else { return }
+                router.showStatusToast(.warning(title: error))
+                viewModel.clearLastError()
+            }
+            .onChange(of: viewModel.isBlocked) { _, blocked in
+                guard blocked else { return }
+                editingMessage = nil
+                replyingToMessage = nil
+                isInputFocused = false
+            }
+            .sheet(item: $reactionPickerMessage) { message in
+                ChatReactionPicker(
+                    preferences: EmojiPreferences.for(environment: env),
+                    selectedReactions: Set(message.reactions.filter { $0.value.mine }.map(\.key)),
+                    onSelect: { viewModel.react($0, on: message) }
+                )
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+            }
+            .sheet(item: $historyMessage) { message in
+                MessageHistorySheet(load: { try await viewModel.revisions(of: message) })
+                    .presentationDetents([.medium, .large])
+                    .presentationDragIndicator(.visible)
+            }
+            .onAppear {
+                hasAppeared = true
+                showOrCover()
+            }
+            .task {
+                await env.avatars.watch(viewModel.peer, account: viewModel.owner)
+            }
+            .onDisappear {
+                hasAppeared = false
+                showOrCover()
+            }
+            .onChange(of: isChatPaneCovered) {
+                showOrCover()
+            }
+    }
+
+    /// The history under the bar and over the composer: the collection view adds the device's safe area itself,
+    /// the bar's and the composer's heights are its insets, so the list runs under both.
+    private var list: some View {
+        ScrollEngineListView(
+            items: viewModel.markedItems,
+            cellContent: cellContent,
+            isLoadingOlder: viewModel.isLoadingOlder,
+            contentInsets: .init(top: barHeight, left: 0, bottom: composerHeight + SharedStyle.Composer.gapAbove, right: 0),
+            scrollCommand: scrollCommand,
+            scrollCommandToken: scrollCommandToken,
+            measureToken: stylingOn ? 1 : 0,
+            onReachedTop: viewModel.loadOlder,
+            onIsAtBottomChanged: { atBottom in
+                isAtBottom = atBottom
+                viewModel.setAtBottom(atBottom)
+            },
+            readerPlace: viewModel.readerPlace,
+            onReaderPlaceChanged: { viewModel.readerPlace = $0 }
+        )
+        .ignoresSafeArea(.container, edges: [.top, .bottom])
+    }
+
+    func scroll(_ command: ScrollEngineScrollCommand<ChatScreenItem.ID>) {
+        scrollCommand = command
+        scrollCommandToken &+= 1
+    }
+
+    private func showOrCover() {
+        let shown = hasAppeared && !isChatPaneCovered
+        if shown {
+            hold.appeared()
+        } else {
+            hold.disappeared()
+            if isChatPaneCovered { isInputFocused = false }
+        }
+        isOnTop = shown
+    }
+}
+
+// MARK: - Over the list
+
+extension ChatScreen {
+    /// Older history: loading, or why it did not come with Retry.
+    @ViewBuilder
+    var historyPill: some View {
+        if let error = viewModel.historyError {
+            HStack(spacing: SharedStyle.Space.x8) {
+                Image(systemName: "exclamationmark.triangle")
+                    .accessibilityHidden(true)
+                Text(error)
+                    .lineLimit(2)
+                Button(String(localized: .globalRetry), action: viewModel.retry)
+                    .font(SharedStyle.Fonts.footnote.weight(.semibold))
+                    .foregroundStyle(SharedStyle.Colors.Elements.active)
+                    .frame(minHeight: SharedStyle.Size.hitTarget)
+            }
+            .font(SharedStyle.Fonts.footnote)
+            .foregroundStyle(SharedStyle.Colors.Text.main)
+            .padding(.horizontal, SharedStyle.Space.x12)
+            .kitGlass(in: Capsule())
+            .padding(.horizontal, SharedStyle.Space.x16)
+        } else if viewModel.isLoadingOlder, !viewModel.items.isEmpty {
+            ProgressView()
+                .controlSize(.small)
+                .padding(SharedStyle.Space.x8)
+                .kitGlass(in: Circle())
+        }
+    }
+
+    var showsJumpButton: Bool {
+        !isAtBottom || !viewModel.atTail
+    }
+
+    /// To the latest message: a scroll while the window holds the tail, else the newest page read again.
+    @ViewBuilder
+    var floatingButtons: some View {
+        if showsJumpButton {
+            KitFloatingButton(
+                systemImage: "chevron.down",
+                label: String(localized: "Chat.jumpToLatest", defaultValue: "Go to the latest message"),
+                action: jumpToLatest
+            )
+            .accessibilityIdentifier("chat.jumpToLatest")
+            .padding(.trailing, SharedStyle.Space.x12)
+            .padding(.bottom, composerHeight + SharedStyle.Space.x12)
+            .transition(.scale.combined(with: .opacity))
+        }
+    }
+
+    func jumpToLatest() {
+        if viewModel.atTail {
+            scroll(.scrollToBottom(animated: true))
+        } else {
+            viewModel.resetToBottom()
+            scroll(.scrollToBottom(animated: false))
+        }
+    }
+
+    /// Esc at the root of the wide window's pane and on top: one step back at a time.
+    @ViewBuilder
+    var escapeKey: some View {
+        if isChatPaneRoot, isOnTop {
+            Button(String(localized: "Kit.back", defaultValue: "Back"), action: escape)
+                .keyboardShortcut(.cancelAction)
+                .opacity(0)
+                .accessibilityHidden(true)
+        }
+    }
+
+    func escape() {
+        guard !Self.isWindowCovered else { return }
+        if isSelecting {
+            viewModel.selection.clear()
+        } else if editingMessage != nil || replyingToMessage != nil {
+            editingMessage = nil
+            replyingToMessage = nil
+        } else if viewModel.pendingForward != nil {
+            viewModel.pendingForward = nil
+        } else if isInfoPanelOpen {
+            chatPane?.closeInfo()
+        } else {
+            close()
+        }
+    }
+
+    /// A sheet, a modal or the call over the key window: a key it does not take is not the chat's to act on
+    /// behind it (Esc, and `MainScreen`'s Next and Previous Chat).
+    static var isWindowCovered: Bool {
+        UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows)
+            .first(where: \.isKeyWindow)?
+            .rootViewController?
+            .presentedViewController != nil
+    }
+}

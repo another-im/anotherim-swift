@@ -1,9 +1,11 @@
 import SwiftUI
 
-/// Words on a capsule floating over a list: a day over its messages, a notice in a chat, "Loading…".
+/// Words on a capsule over a list: a day over its messages, a notice in a chat, "Loading…". Floating over the
+/// list it is glass; in a list's row, `inRow`, a plain wash, which costs nothing while the list scrolls.
 struct KitPill: View {
     let text: String
     var systemImage: String?
+    var inRow = false
 
     var body: some View {
         HStack(spacing: SharedStyle.Space.x4) {
@@ -17,7 +19,24 @@ struct KitPill: View {
         .font(SharedStyle.Fonts.footnote.weight(.medium))
         .foregroundStyle(SharedStyle.Colors.Chat.systemText)
         .padding(SharedStyle.Label.pill)
-        .kitGlass(in: Capsule())
+        .background {
+            if inRow {
+                Capsule().fill(Color(.secondarySystemFill))
+            }
+        }
+        .modifier(KitPillGlass(isOn: !inRow))
+    }
+}
+
+private struct KitPillGlass: ViewModifier {
+    let isOn: Bool
+
+    func body(content: Content) -> some View {
+        if isOn {
+            content.kitGlass(in: Capsule())
+        } else {
+            content
+        }
     }
 }
 

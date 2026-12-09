@@ -2,28 +2,20 @@ import SwiftUI
 
 // MARK: - Line
 
-/// The chat header's line under the name (anotherim-js views/chat-view.ts
-/// `#header`, its `.under` box): who is typing, else what the chat is --
-/// a contact's presence line (`PersonLine`), a room's subtitle
-/// (`RoomPresentation.subtitle`), Blocked -- one line that the two take
-/// turns in, the typing in the accent as Telegram has it. And the presence
-/// dot that goes on the name line (chat-view.ts `presenceDot`, the user,
-/// 2026-10-31: "moved upstairs, to the nick line"), which stays while the
-/// contact types, as the web reads it for the dot then too.
+/// The line under the chat's name: who is typing, else what the chat is (a contact's presence, a room's
+/// subtitle, Blocked), one line the two take turns in; and the presence dot after the name.
 struct ChatHeaderLine: Equatable {
     enum Style: Equatable {
         case plain
         case typing
-        /// Blocked: the line in the negative colour.
         case alert
     }
 
     let text: String
     let style: Style
-    /// `PersonLine.tone` for the dot after the name; nil for none (a room, a blocked contact).
+    /// `PersonLine.tone` for the dot after the name; nil for none
     let dotTone: String?
 
-    /// A 1:1 chat's (or the chat with ourselves): blocked, else typing, else the presence line.
     static func contact(presence: PersonLine, isTyping: Bool, isBlocked: Bool) -> ChatHeaderLine {
         if isBlocked {
             return ChatHeaderLine(text: String(localized: "Chat.status.blocked"), style: .alert, dotTone: nil)
@@ -35,8 +27,7 @@ struct ChatHeaderLine: Equatable {
         return ChatHeaderLine(text: presence.text, style: .plain, dotTone: dot)
     }
 
-    /// A room's: its subtitle, which names the typists while anyone types
-    /// (`RoomPresentation.subtitle`), in the accent then.
+    /// a room's subtitle names the typists while anyone types
     static func room(subtitle: String, typists: [String]) -> ChatHeaderLine {
         ChatHeaderLine(text: subtitle, style: typists.isEmpty ? .plain : .typing, dotTone: nil)
     }
@@ -44,18 +35,14 @@ struct ChatHeaderLine: Equatable {
 
 // MARK: - Padlock
 
-/// The header's padlock (anotherim-js chat-view.ts `#lockButton`): drawn
-/// once the chat's encryption is known, closed while its messages are
-/// encrypted, open -- in the warning -- when they are not; a 1:1's says
-/// too when keys wait for review or the contact has no device to encrypt
-/// to, as the line under the header does (`ChatSecurityState`).
+/// The header's padlock: closed while the chat is encrypted, open in the warning colour when it is not, and
+/// for a 1:1 chat the keys to review or no device to encrypt to.
 enum ChatHeaderPadlock: Equatable {
     case encrypted
     case review
     case noDevices
     case off
 
-    /// A 1:1's, from the line under the header; none while it loads or where OMEMO is not offered.
     init?(security: ChatSecurityState?) {
         switch security {
         case .encrypted: self = .encrypted
@@ -66,7 +53,6 @@ enum ChatHeaderPadlock: Equatable {
         }
     }
 
-    /// A room's, from its switch (`ChatViewModel.encryptionSwitch`); none where the room cannot use OMEMO.
     init?(roomSwitch: Bool?) {
         guard let roomSwitch else { return nil }
         self = roomSwitch ? .encrypted : .off
@@ -81,7 +67,7 @@ enum ChatHeaderPadlock: Equatable {
         }
     }
 
-    /// Nil for the bar's own colour: only what gives something up stands out.
+    /// nil for the bar's own colour: only what gives something up stands out
     var tint: Color? {
         switch self {
         case .encrypted: nil
@@ -101,15 +87,10 @@ enum ChatHeaderPadlock: Equatable {
 
 // MARK: - Identity
 
-/// The header's middle (anotherim-js chat-view.ts `.who-button`, Signal's
-/// header): the picture, the name with the presence dot after it, and the
-/// line under it, as one button that opens the chat's info and takes the
-/// bar up to the tools (the user, 2026-10-12: "let to open contact info
-/// not only with clicking on exact chat name but in whole header").
+/// The bar's title: the picture, the name and the line under it, one button to the chat's info.
 struct ChatHeaderIdentity<Avatar: View>: View {
     let name: String
     let line: ChatHeaderLine
-    /// What the button opens, for VoiceOver ("Contact info", "Group info").
     let infoLabel: String
     let action: () -> Void
     @ViewBuilder let avatar: () -> Avatar
@@ -125,48 +106,41 @@ struct ChatHeaderIdentity<Avatar: View>: View {
     }
 }
 
-/// The identity's face, which a page about the same peer wears in its own
-/// bar once its big picture has scrolled away (`SharedPagePeer`).
+/// The identity's face, worn too by a page about the same peer once its big picture scrolled away.
 struct ChatHeaderIdentityLabel<Avatar: View>: View {
-    @Environment(\.isWideWindow) private var isWideWindow
     let name: String
     let line: ChatHeaderLine
-    /// Drawn in the middle of a bar whose title is centred (a modal's page):
-    /// as wide as it needs, not across the whole row from its leading edge.
+    /// in the middle of a centred bar: as wide as it needs
     var centred = false
     @ViewBuilder let avatar: () -> Avatar
 
     var body: some View {
-        HStack(spacing: SharedStyle.Space.x12) {
+        HStack(spacing: SharedStyle.Space.x8) {
             avatar()
                 .accessibilityHidden(true)
-
-            VStack(alignment: .leading, spacing: SharedStyle.Space.x2) {
+            VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: SharedStyle.Space.x6) {
                     Text(name)
-                        .font(SharedStyle.Fonts.rowTitle)
+                        .font(SharedStyle.Fonts.screenTitle)
                         .foregroundStyle(SharedStyle.Colors.Text.main)
                         .lineLimit(1)
-
+                        .truncationMode(.middle)
                     if let tone = line.dotTone, let color = ContactInfoHeader<EmptyView>.toneColor(tone) {
                         Circle()
                             .fill(color)
-                            .frame(width: 8, height: 8)
+                            .frame(width: SharedStyle.Fonts.element(SharedStyle.Space.x8), height: SharedStyle.Fonts.element(SharedStyle.Space.x8))
                             .accessibilityHidden(true)
                     }
                 }
-
                 ChatHeaderLineView(line: line)
             }
             .frame(maxWidth: centred ? nil : .infinity, alignment: .leading)
         }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
     }
 }
 
-/// The line under the name: one box, one line high, that the typing line
-/// and the line it stands for take turns in (chat-view.ts `.under`, the
-/// user, 2026-10-29: "The typing notification is still sometime overlaps
-/// the status").
 private struct ChatHeaderLineView: View {
     let line: ChatHeaderLine
 
@@ -178,11 +152,12 @@ private struct ChatHeaderLineView: View {
             }
             Text(line.text)
                 .lineLimit(1)
+                .truncationMode(.middle)
                 .contentTransition(.opacity)
         }
         .font(SharedStyle.Fonts.caption)
         .foregroundStyle(color)
-        .animation(.easeInOut(duration: 0.2), value: line)
+        .animation(SharedStyle.Motion.fade, value: line)
         .accessibilityAddTraits(line.style == .typing ? .updatesFrequently : [])
     }
 
@@ -195,8 +170,7 @@ private struct ChatHeaderLineView: View {
     }
 }
 
-/// The three dots before "typing" (anotherim-js `typingDots()`), one lit at a
-/// time; still under Reduce Motion.
+/// three dots before "typing", one lit at a time; still under reduce motion
 private struct ChatTypingDots: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -216,10 +190,11 @@ private struct ChatTypingDots: View {
     }
 
     private func dots(lit: Int?) -> some View {
-        HStack(spacing: SharedStyle.Space.x2) {
-            ForEach(0..<3, id: \.self) { index in
+        let side = SharedStyle.Fonts.element(SharedStyle.Space.x4)
+        return HStack(spacing: SharedStyle.Space.x2) {
+            ForEach(0 ..< 3, id: \.self) { index in
                 Circle()
-                    .frame(width: 4, height: 4)
+                    .frame(width: side, height: side)
                     .opacity(lit == nil || lit == index ? 1 : 0.35)
             }
         }

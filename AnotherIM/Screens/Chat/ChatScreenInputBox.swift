@@ -523,25 +523,3 @@ struct ComposerStickers {
     let library: StickerLibrary
     let send: @MainActor (PackSticker, TackyMessage?) async -> Bool
 }
-
-/// NOTIFY.md §4: a blocked contact's composer is replaced by a line and an Unblock button.
-struct ChatBlockedGate: View {
-    let onUnblock: () -> Void
-
-    var body: some View {
-        HStack(spacing: SharedStyle.Space.x6) {
-            Image(systemName: "hand.raised.fill")
-                .foregroundStyle(SharedStyle.Colors.Text.sub)
-            Text(String(localized: "Chat.Error.blocked"))
-                .font(SharedStyle.Fonts.callout)
-                .foregroundStyle(SharedStyle.Colors.Text.sub)
-            Spacer()
-            Button(String(localized: "ChatsList.actions.unblock", defaultValue: "Unblock contact"), action: onUnblock)
-                .buttonStyle(.borderedProminent)
-                .controlSize(.small)
-        }
-        .padding(.horizontal, SharedStyle.Space.x12)
-        .padding(.vertical, SharedStyle.Space.x8)
-        .materialBackground()
-    }
-}

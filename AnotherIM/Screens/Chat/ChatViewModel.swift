@@ -96,6 +96,10 @@ final class ChatViewModel: ObservableObject {
     }
     /// The composer's link preview chip (ComposerLinkPreviewChip.swift).
     private(set) lazy var linkPreviews = ComposerLinkPreviews(appEnv: appEnv, acc: owner.rawValue)
+    /// The chat's sounds, one at a time, each handing over to the next newer one (ChatAudioPlayer.swift);
+    /// a bubble's play button goes through it.
+    private(set) lazy var audio = makeAudio()
+
     /// The bubbles' files' states, one subscription for the chat (AttachmentStateHub.swift).
     private(set) lazy var attachmentStates = AttachmentStateHub(account: owner) { [weak appEnv] in
         try? appEnv?.attachmentService()
@@ -598,6 +602,7 @@ final class ChatViewModel: ObservableObject {
         }
         readers.stop()
         sendAs.stop()
+        audio.stop()
         selection.clear()
         schedule.stop()
         disappearing.stop()
@@ -2141,6 +2146,24 @@ final class ChatViewModel: ObservableObject {
         } catch {
             setError(error, operation: "message.clearHistory")
         }
+    }
+
+    private func makeAudio() -> ChatAudioPlayer {
+        let audio = ChatAudioPlayer()
+        let owner = owner
+        let chat = peer
+        audio.upcoming = { [weak self] url in
+            self.flatMap { ChatAudioPlayer.next(after: url, in: $0.messages) }
+        }
+        audio.stateOf = { [weak appEnv] attachment in
+            guard let service = try? appEnv?.attachmentService() else { return .notLoaded }
+            return await service.state(of: attachment, account: owner)
+        }
+        audio.states = { [weak self] url in self?.attachmentStates.states(of: url) }
+        audio.fetch = { [weak appEnv] attachment in
+            await (try? appEnv?.attachmentService())?.fetch(attachment, account: owner, chat: chat, automatic: false)
+        }
+        return audio
     }
 
     /// The stanza libtacky stored for the message (`message raw_xml`), laid out by `MessageXML.formatted`.

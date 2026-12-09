@@ -113,6 +113,8 @@ final class ChatPane {
     private(set) var chat: ChatViewModel?
     /// Kept from chat to chat, as Telegram for macOS keeps its panel open.
     private(set) var isInfoOpen = false
+    /// counted up each time the open chat's row is tapped again: the chat goes to its latest messages
+    private(set) var latestRequests = 0
 
     /// The chat put in the pane. The same chat opened again keeps the one
     /// there, its place in the history with it, unless it is to land on a
@@ -155,6 +157,10 @@ final class ChatPane {
     func showMembers() {
         isInfoOpen = true
         asked = .members
+    }
+
+    func requestLatest() {
+        latestRequests &+= 1
     }
 
     func isShowing(owner: BareJID, peer: BareJID) -> Bool {
@@ -204,7 +210,8 @@ extension AnyRouter {
     /// thrown away (`ChatPane.show` keeps the one there).
     @MainActor
     func showChat(in pane: ChatPane?, owner: BareJID, peer: BareJID, _ chat: @escaping @autoclosure () -> ChatViewModel) {
-        if let pane, pane.isShowing(owner: owner, peer: peer) { return }
+        // the open chat tapped again goes to its latest messages (style guide 4в2)
+        if let pane, pane.isShowing(owner: owner, peer: peer) { return pane.requestLatest() }
         showChat(in: pane, chat())
     }
 }

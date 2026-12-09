@@ -98,6 +98,9 @@ struct ChatScreen: View {
             .overlay { messageMenu }
             .sensoryFeedback(.impact(weight: .medium), trigger: menuTarget) { _, now in now != nil }
             .modifier(ChatFeatureAsks(screen: self))
+            .onChange(of: chatPane?.latestRequests) { _, _ in
+                if isChatPaneRoot { jumpToLatest() }
+            }
             .onChange(of: viewModel.scrollRequest) { _, request in
                 guard let request else { return }
                 scroll(.scrollToItem(id: request.id, position: request.position, animated: request.animated))

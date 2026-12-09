@@ -394,3 +394,14 @@ final class Muc2InviteFormModel: ObservableObject {
         return text
     }
 }
+
+/// A voice channel's own chat (mux-voice-0 §12), for a channel whose #info says `chat`: its JID is a
+/// room too, opened as a text channel's (`Muc2Store.openChannel`), in the call or not.
+enum Muc2VoiceChat {
+    static func offered(_ info: TackyTypes.MuxVoiceInfo?) -> Bool {
+        info?.chat == true
+    }
+
+    static var title: String { String(localized: "Muc2.voice.chat", defaultValue: "Chat") }
+    static var hint: String { String(localized: "Muc2.voice.chat.hint", defaultValue: "Opens the voice channel's chat") }
+}

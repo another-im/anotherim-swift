@@ -19378,6 +19378,17 @@
           }
         }
       }
+    },
+    "PinCode.dots" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld of 6 digits"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

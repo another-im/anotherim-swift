@@ -3,15 +3,16 @@ import SwiftfulRouting
 import SwiftUI
 import UIKit
 
-/// A chat's media at the foot of its card (style guide 4в14): the tabs Media, Files, Voice and Links with their counts,
+/// A chat's media at the foot of a contact's or a group's card (style guide 4в14): the tabs Media, Files, Voice and Links with their counts,
 /// then the tab's months, newest first: the pictures in a grid of three, the files and voice notes as they are drawn
 /// in a bubble, the links as rows. The next page comes by itself at the foot. A chat with nothing has no tabs.
 struct ContactMediaSection: View {
     @StateObject private var viewModel: ContactAttachmentsViewModel
     @State private var viewerURL: URL?
 
-    init(env: AppEnvironment, owner: BareJID, peer: BareJID) {
-        _viewModel = StateObject(wrappedValue: ContactAttachmentsViewModel(appEnv: env, owner: owner, peerJID: peer))
+    /// `chatJID`: a group's chat, where it is not the peer's address
+    init(env: AppEnvironment, owner: BareJID, peer: BareJID, chatJID: String? = nil) {
+        _viewModel = StateObject(wrappedValue: ContactAttachmentsViewModel(appEnv: env, owner: owner, peerJID: peer, chatJID: chatJID))
     }
 
     var body: some View {
@@ -22,6 +23,13 @@ struct ContactMediaSection: View {
                         .listRowInsets(EdgeInsets())
                 }
                 ContactMediaRows(viewModel: viewModel, viewerURL: $viewerURL)
+            } else {
+                // a form drops an empty group and its task with it: a clear line carries the task until counts come
+                Color.clear
+                    .frame(height: 0)
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+                    .accessibilityHidden(true)
             }
         }
         .task { await viewModel.activate() }
@@ -30,41 +38,6 @@ struct ContactMediaSection: View {
         }
         .onDisappear { viewModel.stop() }
         .quickLookPreview($viewerURL)
-    }
-}
-
-/// "Media, files and links" as a page of its own, for a group's card: the tabs under the bar, the same rows.
-struct ContactAttachmentsScreen: View {
-    @StateObject private var viewModel: ContactAttachmentsViewModel
-    @State private var viewerURL: URL?
-
-    init(viewModel: ContactAttachmentsViewModel) {
-        _viewModel = StateObject(wrappedValue: viewModel)
-    }
-
-    var body: some View {
-        Form {
-            ContactMediaRows(viewModel: viewModel, viewerURL: $viewerURL)
-        }
-        .scrollContentBackground(.hidden)
-        .background(Color(.systemGroupedBackground).ignoresSafeArea())
-        .kitBar(
-            leading: { KitPageBack() },
-            title: { KitBarTitle(title: String(localized: .contactAttachmentsTitle), subtitle: viewModel.peerJID.rawValue) },
-            strip: { ContactMediaTabs(viewModel: viewModel) }
-        )
-        .task { await viewModel.activate() }
-        .onChange(of: viewModel.tab) { _, _ in
-            Task { await viewModel.loadFirstPageIfNeeded() }
-        }
-        .onDisappear { viewModel.stop() }
-        // presented by QuickLook itself, with its Done and its swipe to close
-        .quickLookPreview($viewerURL)
-        .alert(.globalError, isPresented: Binding(get: { viewModel.errorMessage != nil }, set: { if !$0 { viewModel.errorMessage = nil } })) {
-            Button(.globalOk, role: .cancel) {}
-        } message: {
-            Text(viewModel.errorMessage ?? "")
-        }
     }
 }
 

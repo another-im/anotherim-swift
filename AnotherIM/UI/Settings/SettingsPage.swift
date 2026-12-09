@@ -118,7 +118,7 @@ enum SettingsIcon {
     case receipts, roomReceipts, typing, lastActive, strangerMessages, strangerCalls, contactsFirst
     case linkPreviews, fileMetadata, hideIP, preserveHistory, serverHistory
     case autolock, lockNow, biometry(String), muteAll(Bool), systemSettings
-    case theme, textSize, autofocus, styling, autodownload, files, wifi, cellular
+    case theme, accent, textSize, autofocus, styling, autodownload, files, wifi, cellular
     case website, privacyPolicy, openSource, rate, logs, deleteLogs, server
 
     var symbol: String {
@@ -164,6 +164,7 @@ enum SettingsIcon {
         case .muteAll(let muted): muted ? "bell.slash" : "bell"
         case .systemSettings: "gear"
         case .theme: "circle.lefthalf.filled"
+        case .accent: "paintbrush"
         case .textSize: "textformat.size"
         case .autofocus: "character.cursor.ibeam"
         case .styling: "textformat"
@@ -192,7 +193,7 @@ enum SettingsIcon {
         case .notifications, .muteAll:
             Color(.systemRed)
 
-        case .appearance, .theme, .textSize, .autofocus, .styling:
+        case .appearance, .theme, .accent, .textSize, .autofocus, .styling:
             Color(.systemIndigo)
 
         case .strangerMessages, .strangerCalls, .contactsFirst, .blocked:

@@ -324,7 +324,7 @@ struct AccountSecurityScreen: View {
     var body: some View {
         Form {
             if isEnabled {
-                SharedOMEMOOwnDevicesView(env: env, owner: account)
+                OMEMOOwnDevicesView(env: env, owner: account)
             } else {
                 Section {
                     SettingsQuietRow(text: String(localized: .securityDevicesAccountDisabled))

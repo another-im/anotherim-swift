@@ -2,6 +2,7 @@ import PhotosUI
 import SwiftUI
 import UIKit
 
+/// The roster with the system's search and a tick a row; the people ticked as removable capsules on top.
 struct ContactPickerList: View {
     @EnvironmentObject private var env: AppEnvironment
     let owner: BareJID
@@ -16,65 +17,37 @@ struct ContactPickerList: View {
     var body: some View {
         List {
             if let note {
-                SharedSection {
-                    Text(note)
-                        .font(SharedStyle.Fonts.caption)
-                        .foregroundStyle(SharedStyle.Colors.Text.sub)
+                Section {
+                    KitSectionNote(text: note)
                 }
             }
             if !selected.isEmpty {
-                SharedSection {
+                Section {
                     ScrollView(.horizontal, showsIndicators: false) {
-                        HStack {
+                        HStack(spacing: SharedStyle.Space.x6) {
                             ForEach(Array(selected).sorted(), id: \.self) { jid in
-                                Button {
-                                    selected.remove(jid)
-                                } label: {
-                                    HStack(spacing: SharedStyle.Space.x4) {
-                                        Text(name(of: jid))
-                                        Image(systemName: "xmark.circle.fill")
-                                    }
-                                    .font(SharedStyle.Fonts.subheadline)
-                                    .padding(.horizontal, SharedStyle.Space.x8)
-                                    .padding(.vertical, SharedStyle.Space.x4)
-                                    .background(SharedStyle.Colors.Elements.active.opacity(0.12), in: Capsule())
-                                }
-                                .buttonStyle(.plain)
+                                chosen(jid)
                             }
                         }
                     }
+                    .listRowInsets(EdgeInsets(top: SharedStyle.Space.x8, leading: SharedStyle.Space.x16, bottom: SharedStyle.Space.x8, trailing: SharedStyle.Space.x16))
                 }
             }
-            if isLoading {
-                ProgressView()
-            } else if filtered.isEmpty {
-                Text(String(localized: "Rooms.contacts.none", defaultValue: "No contacts to pick"))
-                    .foregroundStyle(SharedStyle.Colors.Text.sub)
-            }
-            ForEach(filtered) { contact in
-                Button {
-                    if selected.contains(contact.jid) {
-                        selected.remove(contact.jid)
-                    } else {
-                        selected.insert(contact.jid)
-                    }
-                } label: {
-                    HStack {
-                        VStack(alignment: .leading) {
-                            Text(name(of: contact.jid))
-                                .foregroundStyle(SharedStyle.Colors.Text.main)
-                            Text(contact.jid)
-                                .font(SharedStyle.Fonts.caption)
-                                .foregroundStyle(SharedStyle.Colors.Text.sub)
-                        }
-                        Spacer()
-                        Image(systemName: selected.contains(contact.jid) ? "checkmark.circle.fill" : "circle")
-                            .foregroundStyle(selected.contains(contact.jid) ? SharedStyle.Colors.Elements.active : SharedStyle.Colors.Elements.inactive)
-                    }
+            Section {
+                if isLoading {
+                    ProgressView()
+                        .frame(maxWidth: .infinity)
+                } else if filtered.isEmpty {
+                    SettingsQuietRow(text: String(localized: "Rooms.contacts.none", defaultValue: "No contacts to pick"))
                 }
-                .accessibilityAddTraits(selected.contains(contact.jid) ? .isSelected : [])
+                ForEach(filtered) { contact in
+                    row(contact)
+                }
             }
         }
+        .listSectionSpacing(.compact)
+        .scrollContentBackground(.hidden)
+        .background(Color(.systemGroupedBackground).ignoresSafeArea())
         .searchable(text: $query)
         .task {
             guard let api = try? env.api() else { return }
@@ -84,6 +57,48 @@ struct ContactPickerList: View {
                 .sorted { name(of: $0.jid, in: roster).localizedCaseInsensitiveCompare(name(of: $1.jid, in: roster)) == .orderedAscending }
             isLoading = false
         }
+    }
+
+    private func chosen(_ jid: String) -> some View {
+        Button {
+            selected.remove(jid)
+        } label: {
+            HStack(spacing: SharedStyle.Space.x4) {
+                Text(name(of: jid))
+                    .lineLimit(1)
+                Image(systemName: "xmark.circle.fill")
+                    .accessibilityHidden(true)
+            }
+            .font(SharedStyle.Fonts.subheadline)
+            .foregroundStyle(SharedStyle.Colors.Elements.active)
+            .padding(SharedStyle.Label.pill)
+            .background(SharedStyle.Colors.Elements.active.opacity(0.12), in: Capsule())
+        }
+        .buttonStyle(.borderless)
+        .accessibilityHint(String(localized: "Rooms.contacts.untick", defaultValue: "Removes them from the people picked"))
+    }
+
+    private func row(_ contact: RosterItem) -> some View {
+        let isOn = selected.contains(contact.jid)
+        return KitNavigationRow {
+            if isOn {
+                selected.remove(contact.jid)
+            } else {
+                selected.insert(contact.jid)
+            }
+        } label: {
+            KitRow(title: name(of: contact.jid), subtitle: contact.jid) {
+                if let jid = try? BareJID(contact.jid) {
+                    KitAvatar(avatars: env.avatars, jid: jid, account: owner, size: .small, name: name(of: contact.jid))
+                }
+            } trailing: {
+                Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
+                    .font(SharedStyle.Fonts.title3)
+                    .foregroundStyle(isOn ? SharedStyle.Colors.Elements.active : Color(.tertiaryLabel))
+                    .accessibilityHidden(true)
+            }
+        }
+        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 
     private var filtered: [RosterItem] {
@@ -102,13 +117,13 @@ struct ContactPickerList: View {
     }
 }
 
-/// "New group" (§5.2): people first, then the name, the kind, the details;
-/// the creation runs `RoomCreator` with its steps on screen.
+/// New group (GROUPCHATS-SPEC.md §5.2) as a form sheet in two steps: the people first (Skip or Next), then the
+/// picture and the name, the kind, the details; Create runs `RoomCreator`, its step on a card over the form.
 struct NewGroupSheet: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var env: AppEnvironment
 
-    /// Called with the account and the new room's JID once it exists.
+    /// with the account and the new group's address once it exists
     let onCreated: (BareJID, BareJID) -> Void
 
     @State private var accounts: [BareJID] = []
@@ -141,34 +156,18 @@ struct NewGroupSheet: View {
             }
             .navigationTitle(String(localized: "Rooms.new.title", defaultValue: "New group"))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    if step == 0 {
-                        Button(String(localized: .globalCancel)) { dismiss() }
-                    } else {
-                        Button(String(localized: "Rooms.new.back", defaultValue: "Back")) { step = 0 }
-                            .disabled(progress != nil)
-                    }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    if step == 0 {
-                        Button(invitees.isEmpty ? String(localized: "Rooms.new.skip", defaultValue: "Skip") : String(localized: "Rooms.new.next", defaultValue: "Next")) { step = 1 }
-                            .disabled(owner == nil)
-                    } else {
-                        Button(String(localized: "Rooms.new.create", defaultValue: "Create")) { create() }
-                            .disabled(!canCreate)
-                    }
-                }
-            }
+            .toolbar { toolbar }
             .overlay {
                 if let progress {
                     VStack(spacing: SharedStyle.Space.x12) {
                         ProgressView()
                         Text(text(of: progress))
                             .font(SharedStyle.Fonts.subheadline)
+                            .multilineTextAlignment(.center)
                     }
-                    .padding(SharedStyle.Space.x16)
-                    .materialBackground(cornerRadius: SharedStyle.CornerRadius.default)
+                    .padding(SharedStyle.Space.x20)
+                    .kitGlass(in: RoundedRectangle(cornerRadius: SharedStyle.Radius.panel, style: .continuous))
+                    .accessibilityElement(children: .combine)
                 }
             }
             .alert(String(localized: .globalError), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
@@ -182,6 +181,7 @@ struct NewGroupSheet: View {
                 Text(report ?? "")
             }
         }
+        .tint(SharedStyle.Colors.Elements.active)
         .interactiveDismissDisabled(progress != nil)
         .onChange(of: steps.step) { _, step in
             if progress != nil, let step { progress = step }
@@ -191,8 +191,31 @@ struct NewGroupSheet: View {
             guard let item else { return }
             Task {
                 if let data = try? await item.loadTransferable(type: Data.self) {
-                    avatar = RoomAvatarEncoding.png(from: data)
+                    avatar = RoomPicture.png(from: data)
                 }
+            }
+        }
+    }
+
+    @ToolbarContentBuilder
+    private var toolbar: some ToolbarContent {
+        ToolbarItem(placement: .cancellationAction) {
+            if step == 0 {
+                Button(String(localized: .globalCancel)) { dismiss() }
+            } else {
+                Button(String(localized: "Rooms.new.back", defaultValue: "Back")) { step = 0 }
+                    .disabled(progress != nil)
+            }
+        }
+        ToolbarItem(placement: .confirmationAction) {
+            if step == 0 {
+                Button(invitees.isEmpty ? String(localized: "Rooms.new.skip", defaultValue: "Skip") : String(localized: "Rooms.new.next", defaultValue: "Next")) { step = 1 }
+                    .fontWeight(.semibold)
+                    .disabled(owner == nil)
+            } else {
+                Button(String(localized: "Rooms.new.create", defaultValue: "Create")) { create() }
+                    .fontWeight(.semibold)
+                    .disabled(!canCreate)
             }
         }
     }
@@ -200,13 +223,12 @@ struct NewGroupSheet: View {
     private var detailsForm: some View {
         Form {
             if accounts.count > 1 {
-                Picker(String(localized: "Rooms.account", defaultValue: "Account"), selection: Binding(get: { owner ?? accounts[0] }, set: { owner = $0 })) {
-                    ForEach(accounts, id: \.self) { Text($0.rawValue).tag($0) }
+                Section {
+                    accountPicker
                 }
             }
-            SharedSection {
-                // Made here: the picker's label is drawn off the main actor,
-                // where the sheet's state cannot be read.
+            Section {
+                // made here: the picker's label is drawn off the main actor, where the sheet's state cannot be read
                 let preview = avatar.flatMap { AvatarService.sourceImage($0) }.map { Image(uiImage: $0) }
                 HStack(spacing: SharedStyle.Space.x12) {
                     PhotosPicker(selection: $avatarItem, matching: .images) {
@@ -214,48 +236,64 @@ struct NewGroupSheet: View {
                             if let preview {
                                 preview.resizable().scaledToFill()
                             } else {
-                                Image(systemName: "camera.circle.fill").resizable()
-                                    .foregroundStyle(SharedStyle.Colors.Elements.inactive)
+                                KitGlyphAvatar(systemImage: "camera", size: .medium)
                             }
                         }
-                        .frame(width: 56, height: 56)
+                        .frame(width: SharedStyle.Fonts.element(SharedListRowIconSize.medium.size), height: SharedStyle.Fonts.element(SharedListRowIconSize.medium.size))
                         .clipShape(Circle())
                     }
+                    .buttonStyle(.borderless)
                     .accessibilityLabel(String(localized: "Rooms.avatar.change", defaultValue: "Change the group's picture"))
                     TextField(String(localized: "Rooms.new.name", defaultValue: "Group name"), text: $name)
+                        .font(SharedStyle.Fonts.body)
                 }
                 TextField(String(localized: "Rooms.new.description", defaultValue: "Description (optional)"), text: $details, axis: .vertical)
+                    .font(SharedStyle.Fonts.body)
             }
-            SharedSection {
-                Picker(String(localized: "Rooms.new.kind", defaultValue: "Kind"), selection: $preset) {
-                    Text(String(localized: "Rooms.new.private", defaultValue: "Private group")).tag(RoomPreset.privateGroup)
-                    Text(String(localized: "Rooms.new.channel", defaultValue: "Public channel")).tag(RoomPreset.publicChannel)
-                }
-                .pickerStyle(.segmented)
+            KitSection(note: preset == .privateGroup
+                ? String(localized: "Rooms.new.private.footer", defaultValue: "Invite only. End-to-end encrypted; members see each other’s addresses")
+                : String(localized: "Rooms.new.channel.footer", defaultValue: "Anyone can find and join. No end-to-end encryption; only moderators see addresses")) {
+                KitSegments(items: [
+                    (id: RoomPreset.privateGroup, title: String(localized: "Rooms.new.private", defaultValue: "Private group")),
+                    (id: RoomPreset.publicChannel, title: String(localized: "Rooms.new.channel", defaultValue: "Public channel"))
+                ], selection: $preset)
+                .accessibilityLabel(String(localized: "Rooms.new.kind", defaultValue: "Kind"))
                 if preset == .publicChannel {
                     TextField(String(localized: "Rooms.new.address", defaultValue: "Address, e.g. news"), text: $localpart)
+                        .font(SharedStyle.Fonts.body)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                 }
-            } footer: {
-                Text(preset == .privateGroup
-                    ? String(localized: "Rooms.new.private.footer", defaultValue: "Invite only. End-to-end encrypted; members see each other’s addresses")
-                    : String(localized: "Rooms.new.channel.footer", defaultValue: "Anyone can find and join. No end-to-end encryption; only moderators see addresses"))
             }
-            SharedSection(String(localized: "Rooms.new.advanced", defaultValue: "Advanced")) {
+            KitSection(title: String(localized: "Rooms.new.advanced", defaultValue: "Advanced")) {
                 TextField(String(localized: "Rooms.new.service", defaultValue: "Service (found automatically)"), text: $service)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                 TextField(String(localized: "Rooms.nick.placeholder", defaultValue: "Nickname"), text: $nick)
                 SecureField(String(localized: "Rooms.new.password", defaultValue: "Password (optional)"), text: $password)
             }
+            .font(SharedStyle.Fonts.body)
             if !invitees.isEmpty {
-                SharedSection {
-                    Text(String(localized: "Rooms.new.inviting", defaultValue: "\(invitees.count) people will be invited"))
+                Section {
+                    SettingsQuietRow(text: String(localized: "Rooms.new.inviting", defaultValue: "\(invitees.count) people will be invited"))
                 }
             }
         }
+        .listSectionSpacing(.compact)
         .disabled(progress != nil)
+    }
+
+    private var accountPicker: some View {
+        let current = owner ?? accounts[0]
+        return KitPickerRow(
+            title: String(localized: "Rooms.account", defaultValue: "Account"),
+            value: current.rawValue,
+            selection: Binding(get: { current }, set: { owner = $0 }),
+            leading: { KitAvatar(avatars: env.avatars, jid: current, account: current, size: .extraSmall) },
+            options: {
+                ForEach(accounts, id: \.self) { Text($0.rawValue).tag($0) }
+            }
+        )
     }
 
     private var canCreate: Bool {
@@ -290,7 +328,7 @@ struct NewGroupSheet: View {
             avatar: avatar,
             invitees: Array(invitees).sorted()
         )
-        // The creator waits for its room's `muc Created` alone.
+        // the creator waits for its room's `muc Created` alone
         let creator = RoomCreator(api: api, events: {
             await runtime.events { event in
                 if case .room(.created) = event.kind { return true }
@@ -333,23 +371,24 @@ struct NewGroupSheet: View {
 
     private func text(of step: RoomCreationStep) -> String {
         switch step {
-        case .findingService: return String(localized: "Rooms.new.step.service", defaultValue: "Finding the group service…")
-        case .creating: return String(localized: "Rooms.new.step.creating", defaultValue: "Creating the group…")
-        case .configuring: return String(localized: "Rooms.new.step.configuring", defaultValue: "Setting it up…")
-        case .saving: return String(localized: "Rooms.new.step.saving", defaultValue: "Saving it to your devices…")
-        case .inviting(let done, let total): return String(localized: "Rooms.new.step.inviting", defaultValue: "Inviting (\(done) of \(total))…")
+        case .findingService: String(localized: "Rooms.new.step.service", defaultValue: "Finding the group service…")
+        case .creating: String(localized: "Rooms.new.step.creating", defaultValue: "Creating the group…")
+        case .configuring: String(localized: "Rooms.new.step.configuring", defaultValue: "Setting it up…")
+        case .saving: String(localized: "Rooms.new.step.saving", defaultValue: "Saving it to your devices…")
+        case .inviting(let done, let total): String(localized: "Rooms.new.step.inviting", defaultValue: "Inviting (\(done) of \(total))…")
         }
     }
 }
 
-/// "Join a group" (§5.3): an address or `xmpp:` link, a preview of what the
-/// room says it is, the nick and password, and the service's directory.
+/// Join a group (§5.3) as a form sheet: an address or `xmpp:` link, what the group says it is, the nick and the
+/// password, and a service's directory to pick from. The join of a plain group as it was; the rooms-with-channels
+/// side asks the group first and says its refusal (`RoomJoin`).
 struct JoinRoomSheet: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var env: AppEnvironment
 
     var initialAddress = ""
-    /// A link's: its password, and the account it acts from (`XMPPLinkPresenter`).
+    /// a link's: its password, and the account it acts from (`XMPPLinkPresenter`)
     var initialPassword: String?
     var initialOwner: BareJID?
     let onJoined: (BareJID, BareJID) -> Void
@@ -367,96 +406,103 @@ struct JoinRoomSheet: View {
     @State private var isBrowsing = false
 
     var body: some View {
-        NavigationStack {
-            Form {
-                if accounts.count > 1 {
-                    Picker(String(localized: "Rooms.account", defaultValue: "Account"), selection: Binding(get: { owner ?? accounts[0] }, set: { owner = $0 })) {
+        KitFormSheet(
+            title: String(localized: "Rooms.join.title", defaultValue: "Join a group"),
+            confirmTitle: String(localized: "Rooms.gate.join", defaultValue: "Join"),
+            canConfirm: parsed != nil && owner != nil && !nick.trimmingCharacters(in: .whitespaces).isEmpty,
+            onCancel: { dismiss() },
+            onConfirm: join,
+            content: { formContent }
+        )
+        .task { await load() }
+        .onChange(of: address) { _, _ in schedulePreview() }
+    }
+
+    @ViewBuilder
+    private var formContent: some View {
+        if accounts.count > 1 {
+            Section {
+                let current = owner ?? accounts[0]
+                KitPickerRow(
+                    title: String(localized: "Rooms.account", defaultValue: "Account"),
+                    value: current.rawValue,
+                    selection: Binding(get: { current }, set: { owner = $0 }),
+                    leading: { KitAvatar(avatars: env.avatars, jid: current, account: current, size: .extraSmall) },
+                    options: {
                         ForEach(accounts, id: \.self) { Text($0.rawValue).tag($0) }
                     }
+                )
+            }
+        }
+        Section {
+            TextField(String(localized: "Rooms.join.address", defaultValue: "room@conference.example.org or xmpp: link"), text: $address)
+                .font(SharedStyle.Fonts.body)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .keyboardType(.emailAddress)
+            if !address.isEmpty, parsed == nil {
+                KitFormError(text: String(localized: "Rooms.join.invalid", defaultValue: "That is not a group address"))
+            }
+        }
+        if let preview {
+            Section {
+                VStack(alignment: .leading, spacing: SharedStyle.Space.x4) {
+                    Text(preview.name?.isEmpty == false ? preview.name ?? "" : preview.jid)
+                        .font(SharedStyle.Fonts.headline)
+                    if let description = preview.description, !description.isEmpty {
+                        Text(description)
+                            .font(SharedStyle.Fonts.subheadline)
+                    }
+                    Text(flags(of: preview))
+                        .font(SharedStyle.Fonts.caption)
+                        .foregroundStyle(SharedStyle.Colors.Text.sub)
                 }
-                SharedSection {
-                    TextField(String(localized: "Rooms.join.address", defaultValue: "room@conference.example.org or xmpp: link"), text: $address)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .keyboardType(.emailAddress)
-                    if !address.isEmpty, parsed == nil {
-                        Text(String(localized: "Rooms.join.invalid", defaultValue: "That is not a group address"))
-                            .font(SharedStyle.Fonts.caption)
-                            .foregroundStyle(SharedStyle.Colors.Status.red)
-                    }
-                }
-                if let preview {
-                    SharedSection {
-                        VStack(alignment: .leading, spacing: SharedStyle.Space.x4) {
-                            Text(preview.name?.isEmpty == false ? preview.name ?? "" : preview.jid)
-                                .font(SharedStyle.Fonts.headline)
-                            if let description = preview.description, !description.isEmpty {
-                                Text(description).font(SharedStyle.Fonts.subheadline)
-                            }
-                            Text(flags(of: preview))
-                                .font(SharedStyle.Fonts.caption)
-                                .foregroundStyle(SharedStyle.Colors.Text.sub)
-                        }
-                    }
-                }
-                SharedSection {
-                    TextField(String(localized: "Rooms.nick.placeholder", defaultValue: "Nickname"), text: $nick)
-                    if preview?.passwordProtected == true || parsed?.password != nil || !password.isEmpty {
-                        SecureField(String(localized: "Rooms.join.password", defaultValue: "Password"), text: $password)
-                    }
-                }
-                SharedSection(String(localized: "Rooms.directory", defaultValue: "Directory")) {
-                    HStack {
-                        TextField(String(localized: "Rooms.new.service", defaultValue: "Service"), text: $service)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                        Button(String(localized: "Rooms.directory.browse", defaultValue: "Browse")) { browse() }
-                            .disabled(service.isEmpty || isBrowsing)
-                    }
-                    if isBrowsing {
-                        ProgressView()
-                    }
-                    if let directoryNote {
-                        Text(directoryNote)
-                            .font(SharedStyle.Fonts.caption)
-                            .foregroundStyle(SharedStyle.Colors.Text.sub)
-                    }
-                    ForEach(directory ?? []) { room in
-                        Button {
-                            address = room.jid
-                        } label: {
-                            HStack {
-                                VStack(alignment: .leading) {
-                                    Text(room.name.isEmpty ? room.jid : room.name)
-                                        .foregroundStyle(SharedStyle.Colors.Text.main)
-                                    Text(room.jid)
-                                        .font(SharedStyle.Fonts.caption)
-                                        .foregroundStyle(SharedStyle.Colors.Text.sub)
-                                }
-                                Spacer()
-                                if let count = room.occupants {
-                                    Text("\(count)")
-                                        .foregroundStyle(SharedStyle.Colors.Text.sub)
-                                }
-                            }
-                        }
-                    }
+                .accessibilityElement(children: .combine)
+            }
+        }
+        Section {
+            TextField(String(localized: "Rooms.nick.placeholder", defaultValue: "Nickname"), text: $nick)
+            if preview?.passwordProtected == true || parsed?.password != nil || !password.isEmpty {
+                SecureField(String(localized: "Rooms.join.password", defaultValue: "Password"), text: $password)
+            }
+        }
+        .font(SharedStyle.Fonts.body)
+        directorySection
+    }
+
+    private var directorySection: some View {
+        KitSection(title: String(localized: "Rooms.directory", defaultValue: "Directory"), note: directoryNote) {
+            HStack(spacing: SharedStyle.Space.x8) {
+                TextField(String(localized: "Rooms.new.service", defaultValue: "Service"), text: $service)
+                    .font(SharedStyle.Fonts.body)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                if isBrowsing {
+                    ProgressView()
+                } else {
+                    Button(String(localized: "Rooms.directory.browse", defaultValue: "Browse"), action: browse)
+                        .buttonStyle(.borderless)
+                        .font(SharedStyle.Fonts.body.weight(.semibold))
+                        .foregroundStyle(SharedStyle.Colors.Elements.active)
+                        .disabled(service.isEmpty)
                 }
             }
-            .navigationTitle(String(localized: "Rooms.join.title", defaultValue: "Join a group"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(String(localized: .globalCancel)) { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(String(localized: "Rooms.gate.join", defaultValue: "Join")) { join() }
-                        .disabled(parsed == nil || owner == nil || nick.trimmingCharacters(in: .whitespaces).isEmpty)
+            ForEach(directory ?? []) { room in
+                KitNavigationRow {
+                    address = room.jid
+                } label: {
+                    KitRow(
+                        title: room.name.isEmpty ? room.jid : room.name,
+                        subtitle: room.name.isEmpty ? nil : room.jid,
+                        value: room.occupants.map { String($0) }
+                    ) {
+                        KitGlyphAvatar(systemImage: "person.2", seed: room.jid, size: .small)
+                    } trailing: {
+                        EmptyView()
+                    }
                 }
             }
         }
-        .task { await load() }
-        .onChange(of: address) { _, _ in schedulePreview() }
     }
 
     private var parsed: RoomAddress.Parsed? {
@@ -488,7 +534,7 @@ struct JoinRoomSheet: View {
         if let password = parsed?.password { self.password = password }
     }
 
-    /// The room's own description, asked 400 ms after the typing stops.
+    /// the group's own description, asked 400 ms after the typing stops
     private func schedulePreview() {
         previewTask?.cancel()
         preview = nil
@@ -535,8 +581,8 @@ struct JoinRoomSheet: View {
     }
 }
 
-/// The step `RoomCreator` reports, held by a main-actor object the creator's
-/// `@MainActor @Sendable` callback may capture (a view's state may not be).
+/// The step `RoomCreator` reports, held by a main-actor object the creator's `@MainActor @Sendable` callback may
+/// capture (a view's state may not be).
 @MainActor
 final class CreationSteps: ObservableObject {
     @Published var step: RoomCreationStep?

@@ -2,24 +2,19 @@ import SwiftfulRouting
 import SwiftUI
 import UIKit
 
-/// The member list (GROUPCHATS-SPEC.md §5.6), laid out after anotherim-js
-/// muc-details.ts's people page: a slim field to find someone under the
-/// title, Invite… first, voice requests, then owners, admins, moderators,
-/// participants and visitors with their counts, the members who are out,
-/// and the people this account blocks under Ignored, dimmed. A row is the
-/// picture with its presence dot, the nick in its colour with "(you)" and
-/// the rank's mark, and the real JID under it; a tap opens the member's
-/// card, the "…" (or a long press) their menu. Shown in the modal
-/// (`SharedModal`), which a chat opened or a Mention from here closes.
+/// A group's members (web's muc-details.ts people page) on the kit: the bar with the count and a field to find
+/// someone under it; Invite… first, the voice requests, then owners, admins, moderators, participants and visitors,
+/// the members who are out, and the people this account blocks under Ignored, dimmed. A tap opens the member's
+/// card as the next page; the "…" and a long press their menu. A Mention or a chat opened leaves the page.
 struct RoomMembersScreen: View {
     @Environment(\.router) private var router
     @Environment(\.chatPane) private var chatPane
     @Environment(\.sharedModal) private var modal
     @EnvironmentObject private var env: AppEnvironment
     @ObservedObject var room: RoomViewModel
-    /// The nicks' colours and letters: the rows are drawn from values.
+    /// the nicks' colours and letters: the rows are drawn from values
     @ObservedObject private var authors: RoomAuthorsModel
-    /// "@nick" into the chat's field; `nil` where the page was not opened from the chat.
+    /// "@nick" into the chat's field; nil where the page was not opened from the chat
     var onMention: ((String) -> Void)?
 
     @StateObject private var blocking: BlockingStore
@@ -43,44 +38,45 @@ struct RoomMembersScreen: View {
         let shown = sections.reduce(0) { $0 + $1.rows.count }
         List {
             if room.abilities.canInvite, query.isEmpty {
-                SharedSection {
-                    InfoLinkRow.accent(String(localized: "Rooms.people.invite", defaultValue: "Invite…"), systemImage: "person.badge.plus") {
+                Section {
+                    KitActionRow(title: String(localized: "Rooms.people.invite", defaultValue: "Invite…"), systemImage: "person.badge.plus") {
                         showsInvite = true
                     }
-                    .listRowInsets(Self.rowInsets)
                 }
             }
             if !room.state.voiceRequests.isEmpty, room.abilities.canAnswerVoiceRequests {
                 voiceRequestsSection
             }
             ForEach(sections, id: \.section) { group in
-                SharedSection {
+                Section {
                     ForEach(group.rows) { row in
                         memberRow(row, isIgnored: group.section == .ignored)
                     }
                 } header: {
-                    RoomPeopleSectionHeader(section: group.section, count: group.rows.count)
+                    RoomPeopleSection.header(group.section, count: group.rows.count)
                 }
             }
             if sections.isEmpty {
-                Text(RoomPeople.emptyText(room.state, filtering: !query.isEmpty))
-                    .font(SharedStyle.Fonts.subheadline)
-                    .foregroundStyle(SharedStyle.Colors.Text.sub)
+                KitSectionNote(text: RoomPeople.emptyText(room.state, filtering: !query.isEmpty))
                     .listRowBackground(Color.clear)
             }
         }
         .listSectionSpacing(.compact)
-        .background(SharedStyle.Colors.Background.light)
+        .scrollContentBackground(.hidden)
+        .background(Color(.systemGroupedBackground).ignoresSafeArea())
         .scrollDismissesKeyboard(.immediately)
-        .sharedPageBar(
-            title: String(localized: "Rooms.members.title", defaultValue: "Members"),
-            subtitle: total > 0 ? total.formatted() : nil,
-            search: SharedPageSearch(
-                text: $query,
-                prompt: String(localized: "Rooms.people.find", defaultValue: "Find someone"),
-                count: query.isEmpty ? nil : RoomPeople.filterCount(shown: shown, total: total)
-            )
-        )
+        .kitPageChromeStrip(String(localized: "Rooms.members.title", defaultValue: "Members"), subtitle: total > 0 ? total.formatted() : nil, strip: {
+            VStack(spacing: SharedStyle.Space.x4) {
+                KitSearchField(prompt: String(localized: "Rooms.people.find", defaultValue: "Find someone"), text: $query)
+                if !query.isEmpty {
+                    Text(RoomPeople.filterCount(shown: shown, total: total))
+                        .font(SharedStyle.Fonts.caption)
+                        .foregroundStyle(SharedStyle.Colors.Text.sub)
+                }
+            }
+            .padding(.horizontal, SharedStyle.Space.x16)
+            .padding(.vertical, SharedStyle.Space.x6)
+        })
         .task {
             await room.start()
             await room.loadMembers()
@@ -105,14 +101,7 @@ struct RoomMembersScreen: View {
             }
             .environmentObject(env)
         }
-        .alert(
-            String(localized: "Rooms.invite.failed", defaultValue: "Not invited"),
-            isPresented: Binding(get: { !inviteFailures.isEmpty }, set: { if !$0 { inviteFailures = [:] } })
-        ) {
-            Button(.globalOk, role: .cancel) {}
-        } message: {
-            Text(inviteFailures.sorted { $0.key < $1.key }.map { "\($0.key): \($0.value)" }.joined(separator: "\n"))
-        }
+        .roomInviteFailures($inviteFailures)
         .occupantActionConfirmation($pending, room: room)
         .onChange(of: room.lastError) { _, error in
             guard let error else { return }
@@ -121,26 +110,29 @@ struct RoomMembersScreen: View {
         }
     }
 
+    /// who asks to write: the nick, Deny and Allow in words at the row's end
     private var voiceRequestsSection: some View {
-        SharedSection {
+        Section {
             ForEach(room.state.voiceRequests) { request in
-                HStack {
-                    Text(request.nick)
-                        .font(SharedStyle.Fonts.callout.weight(.semibold))
-                        .lineLimit(1)
-                    Spacer()
-                    Button(String(localized: "Rooms.voice.allow", defaultValue: "Allow")) {
-                        Task { await room.answer(request, allow: true) }
+                KitRow(title: request.nick, leading: { EmptyView() }, trailing: {
+                    HStack(spacing: SharedStyle.Space.x4) {
+                        Button(String(localized: "Rooms.voice.deny", defaultValue: "Deny")) {
+                            Task { await room.answer(request, allow: false) }
+                        }
+                        .foregroundStyle(SharedStyle.Colors.Status.red)
+                        Button(String(localized: "Rooms.voice.allow", defaultValue: "Allow")) {
+                            Task { await room.answer(request, allow: true) }
+                        }
+                        .fontWeight(.semibold)
+                        .foregroundStyle(SharedStyle.Colors.Elements.active)
                     }
-                    .buttonStyle(.borderedProminent)
-                    Button(String(localized: "Rooms.voice.deny", defaultValue: "Deny"), role: .destructive) {
-                        Task { await room.answer(request, allow: false) }
-                    }
-                    .buttonStyle(.bordered)
-                }
+                    .buttonStyle(.borderless)
+                    .font(SharedStyle.Fonts.body)
+                })
+                .accessibilityElement(children: .contain)
             }
         } header: {
-            InfoSectionHeader(title: String(localized: "Rooms.voice.requests", defaultValue: "Asking to write"), systemImage: "hand.raised", count: room.state.voiceRequests.count)
+            KitSectionHeader(title: String(localized: "Rooms.voice.requests", defaultValue: "Asking to write"), systemImage: "hand.raised", count: room.state.voiceRequests.count)
         }
     }
 
@@ -152,16 +144,8 @@ struct RoomMembersScreen: View {
             onSelect: { select($0, on: row) }
         )
         .equatable()
-        .listRowInsets(Self.rowInsets)
+        .listRowInsets(EdgeInsets(top: SharedStyle.Space.x4, leading: SharedStyle.Space.x16, bottom: SharedStyle.Space.x4, trailing: SharedStyle.Space.x4))
     }
-
-    /// A row's: the "…" closer to the edge than the pictures are.
-    private static let rowInsets = EdgeInsets(
-        top: SharedStyle.Row.vertical,
-        leading: SharedStyle.Space.x16,
-        bottom: SharedStyle.Row.vertical,
-        trailing: SharedStyle.Space.x8
-    )
 
     private func select(_ item: RoomPeople.Item, on row: RoomPresentation.MemberRow) {
         switch item {
@@ -185,14 +169,14 @@ struct RoomMembersScreen: View {
         }
     }
 
-    /// A chat on the window: the modal goes first.
+    /// a chat on the window: the modal goes first
     private func openChat(_ jid: BareJID) {
         router.leaveModal(modal) { [env, room, chatPane] router in
             router.showChat(in: chatPane, ChatViewModel(appEnv: env, owner: room.owner, peer: jid))
         }
     }
 
-    /// "@nick" into the chat's field, the page gone first.
+    /// "@nick" into the chat's field, the page gone first
     private func mention(_ nick: String) {
         router.leaveModal(modal) { [onMention] router in
             onMention?(nick)
@@ -201,9 +185,8 @@ struct RoomMembersScreen: View {
     }
 }
 
-/// A row of the members page: the member, a tap for their card, the "…"
-/// and a long press for their menu. Equal while the member and the menu
-/// are, so a presence redraws only the rows it changed, menus and all.
+/// A row of the members page: the member, pressed for their card, the "…" and a long press for their menu. Equal
+/// while the member and the menu are, so a presence redraws only the rows it changed.
 private struct RoomMemberListRow: View {
     let member: RoomMemberRowView
     let items: [RoomPeople.Item]
@@ -211,7 +194,7 @@ private struct RoomMemberListRow: View {
     let onSelect: (RoomPeople.Item) -> Void
 
     var body: some View {
-        HStack(spacing: SharedStyle.Space.x4) {
+        HStack(spacing: 0) {
             Button(action: onOpen) {
                 member
             }
@@ -220,12 +203,9 @@ private struct RoomMemberListRow: View {
                 Menu {
                     RoomMemberMenuContent(items: items, onSelect: onSelect)
                 } label: {
-                    Image(systemName: "ellipsis")
-                        .font(SharedStyle.Fonts.callout)
-                        .foregroundStyle(SharedStyle.Colors.Text.sub)
-                        .frame(width: 32, height: 32)
-                        .contentShape(Rectangle())
+                    KitBarGlyph(systemImage: "ellipsis", tint: SharedStyle.Colors.Text.sub)
                 }
+                .buttonStyle(.borderless)
                 .accessibilityLabel(String(localized: "Rooms.people.actions", defaultValue: "Actions for this person"))
             }
         }
@@ -238,13 +218,12 @@ private struct RoomMemberListRow: View {
 }
 
 extension RoomMemberListRow: @MainActor Equatable {
-    /// What the row draws; its actions act on the same member while it is.
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.member == rhs.member && lhs.items == rhs.items
     }
 }
 
-/// The ban list, for admins: who is banned and why, and Lift.
+/// Who is banned, for admins: the address, the reason quoted, Lift at the row's end.
 struct RoomBanListScreen: View {
     @Environment(\.router) private var router
     @ObservedObject var room: RoomViewModel
@@ -253,17 +232,15 @@ struct RoomBanListScreen: View {
         List {
             if let list = room.state.outcasts {
                 if list.isEmpty {
-                    Text(String(localized: "Rooms.banned.none", defaultValue: "Nobody is banned"))
-                        .font(SharedStyle.Fonts.subheadline)
-                        .foregroundStyle(SharedStyle.Colors.Text.sub)
+                    KitSectionNote(text: String(localized: "Rooms.banned.none", defaultValue: "Nobody is banned"))
                         .listRowBackground(Color.clear)
                 } else {
-                    SharedSection {
+                    Section {
                         ForEach(list) { item in
                             banRow(item)
                         }
                     } header: {
-                        InfoSectionHeader(title: String(localized: "Rooms.banned", defaultValue: "Banned"), systemImage: "nosign", count: list.count)
+                        KitSectionHeader(title: String(localized: "Rooms.banned", defaultValue: "Banned"), systemImage: "nosign", count: list.count)
                     }
                 }
             } else {
@@ -273,15 +250,10 @@ struct RoomBanListScreen: View {
             }
         }
         .listSectionSpacing(.compact)
-        .background(SharedStyle.Colors.Background.light)
-        .sharedTopBar(
-            title: String(localized: "Rooms.banned", defaultValue: "Banned"),
-            leading: {
-                SharedTopBarButton(image: Image(systemName: "chevron.left")) { router.dismissScreen() }
-            }
-        )
-        // Listening while up: a Lift is shown by its AffiliationChanged, and
-        // Group info under this screen has stopped listening on leaving.
+        .scrollContentBackground(.hidden)
+        .background(Color(.systemGroupedBackground).ignoresSafeArea())
+        .kitPageChrome(String(localized: "Rooms.banned", defaultValue: "Banned"))
+        // listening while up: a Lift is shown by its AffiliationChanged, and the page under this one stopped on leaving
         .task {
             await room.start()
             await room.loadOutcasts()
@@ -295,56 +267,43 @@ struct RoomBanListScreen: View {
     }
 
     private func banRow(_ item: RoomListItem) -> some View {
-        HStack(spacing: SharedStyle.Space.x12) {
+        KitRow(title: item.jid, subtitle: item.reason.isEmpty ? nil : "“\(item.reason)”") {
             if let jid = try? BareJID(item.jid) {
                 SharedAvatarView(iconType: .charCircle(jid), iconSize: .small, letterSource: item.jid)
                     .accessibilityHidden(true)
             }
-            VStack(alignment: .leading, spacing: SharedStyle.Space.x2) {
-                Text(item.jid)
-                    .font(SharedStyle.Fonts.callout.weight(.semibold))
-                    .foregroundStyle(SharedStyle.Colors.Text.main)
-                    .lineLimit(1)
-                if !item.reason.isEmpty {
-                    Text("“\(item.reason)”")
-                        .font(SharedStyle.Fonts.subheadline)
-                        .foregroundStyle(SharedStyle.Colors.Text.sub)
-                        .lineLimit(2)
-                }
-            }
-            Spacer(minLength: 0)
+        } trailing: {
             Button(String(localized: "Rooms.banned.lift", defaultValue: "Lift")) {
                 Task { await room.unban(item.jid) }
             }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
+            .buttonStyle(.borderless)
+            .font(SharedStyle.Fonts.body)
+            .foregroundStyle(SharedStyle.Colors.Elements.active)
         }
+        .accessibilityElement(children: .contain)
     }
 }
 
-/// Who follows the room on MUC/Sub (ejabberd), for admins.
+/// Who follows the group on MUC/Sub (ejabberd), for admins: their nick and address.
 struct RoomSubscribersScreen: View {
-    @Environment(\.router) private var router
     @ObservedObject var room: RoomViewModel
 
     var body: some View {
         List {
             if let subscribers = room.subscribers {
+                if subscribers.isEmpty {
+                    KitSectionNote(text: String(localized: "Rooms.subscribers.none", defaultValue: "Nobody follows this group"))
+                        .listRowBackground(Color.clear)
+                }
                 ForEach(subscribers, id: \.jid) { subscriber in
-                    HStack(spacing: SharedStyle.Space.x12) {
+                    let name = subscriber.nick.isEmpty ? subscriber.jid : subscriber.nick
+                    KitRow(title: name, subtitle: subscriber.nick.isEmpty ? nil : subscriber.jid) {
                         if let jid = try? BareJID(subscriber.jid) {
-                            SharedAvatarView(iconType: .charCircle(jid), iconSize: .small, letterSource: subscriber.nick.isEmpty ? subscriber.jid : subscriber.nick)
+                            SharedAvatarView(iconType: .charCircle(jid), iconSize: .small, letterSource: name)
                                 .accessibilityHidden(true)
                         }
-                        VStack(alignment: .leading, spacing: SharedStyle.Space.x2) {
-                            Text(subscriber.nick.isEmpty ? subscriber.jid : subscriber.nick)
-                                .font(SharedStyle.Fonts.callout.weight(.semibold))
-                                .lineLimit(1)
-                            Text(subscriber.jid)
-                                .font(SharedStyle.Fonts.subheadline)
-                                .foregroundStyle(SharedStyle.Colors.Text.sub)
-                                .lineLimit(1)
-                        }
+                    } trailing: {
+                        EmptyView()
                     }
                 }
             } else {
@@ -353,13 +312,9 @@ struct RoomSubscribersScreen: View {
                     .listRowBackground(Color.clear)
             }
         }
-        .background(SharedStyle.Colors.Background.light)
-        .sharedTopBar(
-            title: String(localized: "Rooms.subscribers", defaultValue: "Subscribers"),
-            leading: {
-                SharedTopBarButton(image: Image(systemName: "chevron.left")) { router.dismissScreen() }
-            }
-        )
+        .scrollContentBackground(.hidden)
+        .background(Color(.systemGroupedBackground).ignoresSafeArea())
+        .kitPageChrome(String(localized: "Rooms.subscribers", defaultValue: "Subscribers"))
         .task { await room.loadSubscribers() }
     }
 }

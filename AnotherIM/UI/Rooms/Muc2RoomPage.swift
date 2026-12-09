@@ -195,6 +195,27 @@ private extension Muc2RoomPage {
     }
 
     @ViewBuilder var joining: some View {
+        if info != nil, !store.isKnocked(owner, room), !["invite", "closed"].contains(info?.joinModel ?? "") {
+            joinButton
+        } else {
+            joiningWords
+        }
+    }
+
+    /// the wide button stands outside a row: a row's shape would clip its corners
+    private var joinButton: some View {
+        Section {} header: {
+            Button(info?.joinModel == "knock"
+                ? String(localized: "Muc2.room.askToJoin", defaultValue: "Ask to join")
+                : String(localized: "Muc2.room.join", defaultValue: "Join"), action: join)
+                .buttonStyle(.kitPrimary)
+                .disabled(isJoining)
+                .textCase(nil)
+                .listRowInsets(EdgeInsets())
+        }
+    }
+
+    private var joiningWords: some View {
         Section {
             if store.isKnocked(owner, room) {
                 Label(String(localized: "Muc2.room.knockSent", defaultValue: "Request sent"), systemImage: "clock")
@@ -206,14 +227,6 @@ private extension Muc2RoomPage {
                     : String(localized: "Muc2.room.inviteOnly", defaultValue: "This room is joined by invitation"))
                     .font(SharedStyle.Fonts.body)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
-            } else if let info {
-                Button(info.joinModel == "knock"
-                    ? String(localized: "Muc2.room.askToJoin", defaultValue: "Ask to join")
-                    : String(localized: "Muc2.room.join", defaultValue: "Join"), action: join)
-                    .buttonStyle(.kitPrimary)
-                    .disabled(isJoining)
-                    .listRowInsets(EdgeInsets())
-                    .listRowBackground(Color.clear)
             } else {
                 ProgressView()
                     .frame(maxWidth: .infinity)

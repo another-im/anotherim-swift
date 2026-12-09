@@ -901,6 +901,12 @@ extension TackyAPI {
         try await backend.request(TackyWire.Roster.get(acc: acc)).arrayValue.map(RosterItem.init)
     }
 
+    /// What an address is before it is added or followed: a person, a gateway's user, a room, a
+    /// service, an unreachable server or no address (`roster identify`, asked through our server).
+    func rosterIdentify(_ acc: String, address: String) async throws -> TackyTypes.AddressIdentity {
+        try await backend.call(TackyWire.Roster.identify(acc: acc, address: address))
+    }
+
     /// Add and ask for their presence; leave `name` out when empty.
     func rosterAdd(_ acc: String, jid: String, name: String? = nil) async {
         await backend.notify(TackyWire.Roster.add(acc: acc, jid: jid, name: name.flatMap { $0.isEmpty ? nil : $0 }))

@@ -19851,6 +19851,83 @@
           }
         }
       }
+    },
+    "Contacts.Add.check.invalid" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not a valid address."
+          }
+        }
+      }
+    },
+    "Contacts.Add.check.mix" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This app cannot join MIX channels."
+          }
+        }
+      }
+    },
+    "Contacts.Add.check.noAnswer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ does not answer."
+          }
+        }
+      }
+    },
+    "Contacts.Add.check.notFound" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ was not found."
+          }
+        }
+      }
+    },
+    "Contacts.Add.check.roomService" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This is a room service, not a person."
+          }
+        }
+      }
+    },
+    "Networks.link.nothing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The network asks nothing to link"
+          }
+        }
+      }
+    },
+    "Networks.link.web" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This network links on the web: %@"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

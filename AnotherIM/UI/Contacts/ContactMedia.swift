@@ -224,7 +224,7 @@ struct ContactMediaRows: View {
         .buttonStyle(.plain)
         .contextMenu {
             Button(.chatMessageActionsCopy, systemImage: "doc.on.doc") {
-                UIPasteboard.general.string = item.link
+                UIPasteboard.general.setPrivateString(item.link)
             }
         }
     }

@@ -42,7 +42,7 @@ struct Muc2InviteSheet: View {
                 }
             }
             Button {
-                UIPasteboard.general.string = link
+                UIPasteboard.general.setPrivateString(link)
                 didCopy = true
             } label: {
                 Label(

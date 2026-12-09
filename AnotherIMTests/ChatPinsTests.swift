@@ -135,6 +135,8 @@ final class ChatPinsTests: XCTestCase {
 
         model.pin(row)
         await eventually { model.isPinned(row) }
+        // the store takes the change before it sends it
+        await waitUntil { transport.last("sync", "set") != nil }
         let written = try XCTUnwrap(transport.last("sync", "set"))
         XCTAssertEqual(written.args["acc"], .string(account))
         XCTAssertEqual(written.args["ns"], "shared")
@@ -148,6 +150,7 @@ final class ChatPinsTests: XCTestCase {
 
         model.unpin(row)
         await eventually { !model.isPinned(row) }
+        await waitUntil { transport.last("sync", "delete") != nil }
         XCTAssertEqual(transport.last("sync", "delete")?.args, ["acc": .string(account), "ns": "shared", "key": .string(pinsKey)])
     }
 

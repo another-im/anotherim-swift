@@ -19,6 +19,7 @@ struct AttachmentBubbleView: View {
     @EnvironmentObject private var env: AppEnvironment
     @Environment(\.attachmentStates) private var hub
     @Environment(\.scrollEngineRowResized) private var rowResized
+    @Environment(\.chatAudio) private var chatAudio
     @State private var state: AttachmentState = .notLoaded
     @State private var preview: UIImage?
     /// The preview's decode, which must not outlive the bubble.
@@ -98,8 +99,18 @@ struct AttachmentBubbleView: View {
     private var content: some View {
         if attachment.isSticker {
             stickerView
-        } else if attachment.isVoiceNote {
-            AttachmentVoiceNoteView(
+        } else if attachment.isAudio, let chatAudio {
+            ChatAudioBubble(
+                attachment: attachment,
+                state: state,
+                isOutgoing: message.isOutgoing,
+                player: chatAudio,
+                onLoad: { Task { await fetch() } },
+                onCancel: { Task { await cancel() } }
+            )
+            .contextMenu { menu }
+        } else if attachment.isAudio {
+            ChatAudioBubbleAlone(
                 attachment: attachment,
                 state: state,
                 isOutgoing: message.isOutgoing,

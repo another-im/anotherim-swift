@@ -10,12 +10,12 @@ import XCTest
 final class ChatScreenShotsTests: XCTestCase {
     private var dir = URL(fileURLWithPath: NSTemporaryDirectory())
     private var suffix = ""
-    private let owner = try! BareJID("me@example.org") // swiftlint:disable:this force_try
-    private let peer = try! BareJID("ann@example.org") // swiftlint:disable:this force_try
-    private let base: Int64 = 1_780_000_000_000_000
-    private let minute: Int64 = 60_000_000
+    let owner = try! BareJID("me@example.org") // swiftlint:disable:this force_try
+    let peer = try! BareJID("ann@example.org") // swiftlint:disable:this force_try
+    let base: Int64 = 1_780_000_000_000_000
+    let minute: Int64 = 60_000_000
     /// the fake server of the chat made last
-    private var transport = FakeTransport()
+    var transport = FakeTransport()
 
     override func setUpWithError() throws {
         let path = try XCTUnwrap(ProcessInfo.processInfo.environment["CHAT_SHOTS_DIR"], "no CHAT_SHOTS_DIR")
@@ -43,106 +43,6 @@ final class ChatScreenShotsTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(300))
         for style in [UIUserInterfaceStyle.light, .dark] {
             try await shoot("selection-\(style == .dark ? "dark" : "light")", env: env, style: style, size: CGSize(width: 393, height: 852)) {
-                NavigationStack { ChatScreen(viewModel: model) }
-            }
-        }
-        model.stop()
-    }
-
-    func testThePins() async throws {
-        let (env, model) = try await makeModel()
-        let count = rows().count
-        await waitUntil { await MainActor.run { model.messages.count == count } }
-        try await Task.sleep(for: .milliseconds(500))
-        let stamp = { (minutes: Int64) in self.base + minutes * self.minute }
-        model.pins.set([ChatPin(at: (stamp(9) + minute) / 1_000_000, id: "r9", messageId: "r9", timestamp: stamp(9))])
-        model.pins.setShared([ChatPin(at: (stamp(6) + minute / 2) / 1_000_000, id: "r6", messageId: "r6", timestamp: stamp(6), by: "ann@example.org")])
-        try await Task.sleep(for: .milliseconds(300))
-        for style in [UIUserInterfaceStyle.light, .dark] {
-            try await shoot("pins-\(style == .dark ? "dark" : "light")", env: env, style: style, size: CGSize(width: 393, height: 852)) {
-                NavigationStack { ChatScreen(viewModel: model) }
-            }
-            try await shoot("pins-list-\(style == .dark ? "dark" : "light")", env: env, style: style, size: CGSize(width: 393, height: 500)) {
-                ChatPinnedList(pins: model.pins, window: model.pinnedRows, onGoto: { _ in })
-            }
-        }
-        model.stop()
-    }
-
-    func testTheSearch() async throws {
-        let (env, model) = try await makeModel()
-        let count = rows().count
-        await waitUntil { await MainActor.run { model.messages.count == count } }
-        model.search.open()
-        model.search.query = "train"
-        model.search.run()
-        await waitUntil { await MainActor.run { model.search.index >= 0 } }
-        try await Task.sleep(for: .milliseconds(300))
-        for style in [UIUserInterfaceStyle.light, .dark] {
-            try await shoot("search-\(style == .dark ? "dark" : "light")", env: env, style: style, size: CGSize(width: 393, height: 852)) {
-                NavigationStack { ChatScreen(viewModel: model) }
-            }
-        }
-        model.stop()
-    }
-
-    /// the rows whose words hold `query`, newest first, each with where it matched in code points
-    private nonisolated static func searchPage(_ rows: [JSONValue], query: String) -> JSONValue {
-        let hits = rows.reversed().compactMap { row -> JSONValue? in
-            let body = row["content"]["body"].stringValue
-            guard let found = body.range(of: query, options: .caseInsensitive) else { return nil }
-            let offset = body.unicodeScalars.distance(from: body.unicodeScalars.startIndex, to: found.lowerBound)
-            var fields = row.objectValue
-            var content = row["content"].objectValue
-            content["matches"] = [["offset": .number(Double(offset)), "length": .number(Double(query.unicodeScalars.count))]]
-            fields["content"] = .object(content)
-            return .object(fields)
-        }
-        return ["messages": .array(hits), "complete": true, "last": 0]
-    }
-
-    func testTheTimer() async throws {
-        let day: JSONValue = 86400
-        let timed = rows().enumerated().map { index, row -> JSONValue in
-            guard index >= 6 else { return row }
-            var fields = row.objectValue
-            fields["ttl"] = day
-            if index == 7 { fields["expires_at"] = .number(Double(Int64(Date().timeIntervalSince1970 + 30000) * 1_000_000)) }
-            return .object(fields)
-        }
-        let (env, model) = try await makeModel(rows: timed, answers: ["ephemeral get_timer": day])
-        await waitUntil { await MainActor.run { model.messages.count == timed.count && model.disappearing.seconds > 0 } }
-        for style in [UIUserInterfaceStyle.light, .dark] {
-            try await shoot("timer-\(style == .dark ? "dark" : "light")", env: env, style: style, size: CGSize(width: 393, height: 852)) {
-                NavigationStack { ChatScreen(viewModel: model) }
-            }
-        }
-        model.stop()
-    }
-
-    func testTheXML() async throws {
-        let (env, _) = try await makeModel()
-        let stanza = #"<message xmlns="jabber:client" from="ann@example.org/phone" to="me@example.org" type="chat" id="r6">"#
-            + #"<body>Bahnhofstraße 12, second floor</body><active xmlns="http://jabber.org/protocol/chatstates"/>"#
-            + #"<origin-id xmlns="urn:xmpp:sid:0" id="5f1c"/></message>"#
-        for style in [UIUserInterfaceStyle.light, .dark] {
-            try await shoot("xml-\(style == .dark ? "dark" : "light")", env: env, style: style, size: CGSize(width: 393, height: 600)) {
-                ChatXMLSheet(load: { stanza })
-            }
-        }
-    }
-
-    func testTheRequest() async throws {
-        let (env, model) = try await makeModel()
-        let count = rows().count
-        await waitUntil { await MainActor.run { model.messages.count == count } }
-        transport.emit("roster", "Subscribe", [
-            "acc": .string(owner.rawValue), "jid": .string(peer.rawValue), "type": "subscribe", "nick": "Ann Lee",
-            "status": "Hi, it's Ann from the book club"
-        ])
-        await waitUntil { await MainActor.run { model.contactRequest.asking != nil } }
-        for style in [UIUserInterfaceStyle.light, .dark] {
-            try await shoot("request-\(style == .dark ? "dark" : "light")", env: env, style: style, size: CGSize(width: 393, height: 852)) {
                 NavigationStack { ChatScreen(viewModel: model) }
             }
         }
@@ -253,7 +153,7 @@ final class ChatScreenShotsTests: XCTestCase {
         .background(.bar)
     }
 
-    private func row(_ minutes: Int64, outgoing: Bool = false, body: String, extra: [String: JSONValue] = [:]) -> JSONValue {
+    func row(_ minutes: Int64, outgoing: Bool = false, body: String, extra: [String: JSONValue] = [:]) -> JSONValue {
         var fields: [String: JSONValue] = [
             "timestamp": .number(Double(base + minutes * minute)), "is_outgoing": .bool(outgoing), "jid": "ann@example.org",
             "from_jid": outgoing ? "me@example.org" : "ann@example.org", "id": .string("r\(minutes)"),
@@ -263,7 +163,7 @@ final class ChatScreenShotsTests: XCTestCase {
         return .object(fields)
     }
 
-    private func rows() -> [JSONValue] {
+    func rows() -> [JSONValue] {
         [
             row(0, body: "Morning! Did the tickets come through?"),
             row(1, body: "I think the train leaves at 9:40, platform 4"),
@@ -281,7 +181,7 @@ final class ChatScreenShotsTests: XCTestCase {
     }
 
     /// `answers` by "module method" go before the chat's own
-    private func makeModel(rows given: [JSONValue]? = nil, answers: [String: JSONValue] = [:]) async throws -> (AppEnvironment, ChatViewModel) {
+    func makeModel(rows given: [JSONValue]? = nil, answers: [String: JSONValue] = [:]) async throws -> (AppEnvironment, ChatViewModel) {
         let transport = FakeTransport()
         self.transport = transport
         let env = AppEnvironment.makeForTesting(transport: transport)
@@ -294,7 +194,7 @@ final class ChatScreenShotsTests: XCTestCase {
 
             case ("blocking", _): .array([])
 
-            case ("message", "search"): Self.searchPage(all, query: "train")
+            case ("message", "search"): ChatScreenShotsTests.searchPage(all, query: "train")
 
             // a chat encrypted to one trusted device, so the line under the bar says nothing
             case ("omemo", "is_enabled"): true
@@ -311,7 +211,7 @@ final class ChatScreenShotsTests: XCTestCase {
 
     /// the main actor is let go while the screen settles, so the work it starts (a page asked at the top) lands
     /// before the picture, as it would in the app
-    private func shoot(_ name: String, env: AppEnvironment, style: UIUserInterfaceStyle, size: CGSize, @ViewBuilder _ screen: @escaping () -> some View) async throws {
+    func shoot(_ name: String, env: AppEnvironment, style: UIUserInterfaceStyle, size: CGSize, @ViewBuilder _ screen: @escaping () -> some View) async throws {
         let root = RouterView { _ in screen() }
             .environmentObject(env)
             .environmentObject(env.avatars)

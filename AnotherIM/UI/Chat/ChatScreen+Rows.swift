@@ -11,6 +11,7 @@ extension ChatScreen {
                 .environment(\.chatCardActions, .chat(router: router, chatPane: chatPane, env: env, owner: viewModel.owner))
                 .environment(\.attachmentStates, viewModel.attachmentStates)
                 .environment(\.openURL, OpenURLAction(handler: openBodyLink))
+                .environment(\.chatAudio, viewModel.audio)
 
         case .unreadableRun(let run):
             ChatUnreadableRunRow(run: run)

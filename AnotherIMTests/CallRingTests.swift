@@ -454,3 +454,16 @@ extension CallRingTests {
         XCTAssertFalse(model.hasCallKitCall)
     }
 }
+
+extension CallRingTests {
+    /// callers.json stays readable for a lock-screen call but goes into no device backup
+    func testTheCallerCopyIsKeptOutOfBackups() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true).appendingPathComponent("callers.json")
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        var mirror = CallerMirror()
+        mirror.set(account: account.rawValue, rows: [roster(contact.rawValue, name: "Ann")])
+        try mirror.save(to: url)
+        XCTAssertEqual(try url.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup, true)
+        XCTAssertEqual(CallerMirror.load(from: url), mirror)
+    }
+}

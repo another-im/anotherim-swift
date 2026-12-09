@@ -8,7 +8,7 @@ import XCTest
 @MainActor
 class RebuildShotsCase: XCTestCase {
     var area: String { "" }
-    private var dir: URL!
+    private var dir = URL(fileURLWithPath: NSTemporaryDirectory())
 
     override func setUpWithError() throws {
         let path = try XCTUnwrap(ProcessInfo.processInfo.environment["REBUILD_SHOTS_DIR"], "no REBUILD_SHOTS_DIR")

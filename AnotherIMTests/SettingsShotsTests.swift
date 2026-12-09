@@ -15,15 +15,20 @@ final class SettingsShotsTests: RebuildShotsCase {
             switch "\(frame.module) \(frame.method)" {
             case "account list":
                 return JSONValue.array(accounts.map { JSONValue.string($0) })
+
             case "account get":
                 let jid = frame.args["acc"].stringValue.isEmpty ? frame.args["jid"].stringValue : frame.args["acc"].stringValue
                 return ["jid": .string(jid.isEmpty ? accounts[0] : jid), "enabled": .bool(jid != accounts[1])]
+
             case "nick get":
                 return "Ann"
+
             case "blocking list":
                 return ["spam@example.net", "bot@example.com"]
+
             case "blocking supported":
                 return true
+
             default:
                 return .null
             }

@@ -1,68 +1,76 @@
 import SwiftfulRouting
 import SwiftUI
 
+/// Contacts on the kit: the own bar with the title, Refresh and the add menu (Add contact as a form sheet, Invite a
+/// contact), the search field under it; each account's requests first, then its roster groups, each a heading that
+/// folds, counts and in a named group's menu renames or deletes it, then the rows. One subscriber, the list's model;
+/// the tab tapped again sends the list to the top.
 struct ContactsListScreen: View {
     @Environment(\.router) private var router
     @Environment(\.chatPane) private var chatPane
     @Environment(\.isWideWindow) private var isWideWindow
+    @Environment(\.listTopRequests) private var listTopRequests
     @EnvironmentObject private var env: AppEnvironment
     @ObservedObject private var viewModel: ContactsListViewModel
     @State private var showsInvite = false
-    /// Folded group sections, by account and group.
+    @State private var showsAddContact = false
+    /// folded group sections, by account and group
     @State private var folded: Set<ContactListFoldKey> = []
     @State private var groupPrompt: ContactGroupPrompt?
     @State private var groupName = ""
+    /// the row whose swipe is open on its buttons: one at a time
+    @State private var swipedRow: KitSwipe.Open?
+
+    private static let topID = "contacts.top"
 
     init(viewModel: ContactsListViewModel) {
         self.viewModel = viewModel
     }
 
     var body: some View {
-        Group {
-            if isWideWindow {
-                ScrollView {
-                    listContent
+        ScrollViewReader { proxy in
+            ScrollView {
+                Color.clear
+                    .frame(height: 0)
+                    .id(Self.topID)
+                listContent
+            }
+            .scrollDismissesKeyboard(.immediately)
+            .onScrollPhaseChange { _, phase in
+                if phase != .idle, swipedRow != nil {
+                    withAnimation(KitSwipe.settle) { swipedRow = nil }
                 }
-            } else {
-                SharedRevealScrollView(
-                    revealHeight: SharedStyle.SearchBar.height,
-                    canKeepRevealPresented: {
-                        !viewModel.searchString.isEmpty
-                    },
-                    reveal: {
-                        SharedSearchBar(text: $viewModel.searchString)
-                    },
-                    content: {
-                        listContent
-                    }
-                )
+            }
+            .refreshable {
+                await viewModel.requestRosters()
+            }
+            .onChange(of: listTopRequests) {
+                withAnimation(SharedStyle.Motion.bar) { proxy.scrollTo(Self.topID, anchor: .top) }
             }
         }
-        .sharedTopBar(
-            title: String(localized: .contactsTitle),
-            subtitle: nil,
+        .background(SharedStyle.Colors.Background.light)
+        .kitBar(
+            background: isWideWindow ? .color(SharedStyle.Colors.Background.light) : .bar,
+            titleLeads: isWideWindow,
+            title: { KitBarTitle(title: String(localized: .contactsTitle)) },
             trailing: {
-                HStack(spacing: SharedStyle.Space.x12) {
-                    SharedTopBarButton(
-                        image: Image(systemName: "arrow.clockwise"),
-                        action: {
-                            Task {
-                                await viewModel.requestRosters()
-                            }
-                        }
-                    )
-                    addMenu
+                KitBarButton(systemImage: "arrow.clockwise", label: String(localized: "Contacts.refresh", defaultValue: "Refresh")) {
+                    Task { await viewModel.requestRosters() }
                 }
+                addMenu
             },
-            expandable: { _ in
-                if isWideWindow {
-                    SharedSearchBar(text: $viewModel.searchString)
-                }
+            strip: {
+                KitSearchField(prompt: String(localized: .globalSearch), text: $viewModel.searchString)
+                    .padding(.horizontal, SharedStyle.Space.x16)
+                    .padding(.vertical, SharedStyle.Space.x6)
             }
         )
-        .background(SharedStyle.Colors.Background.light)
         .sheet(isPresented: $showsInvite) {
             InviteContactSheet(env: env)
+        }
+        .sheet(isPresented: $showsAddContact) {
+            AddContactScreen(viewModel: .init(appEnv: env), onOpenSelfChat: openSelfChat)
+                .environmentObject(env)
         }
         .alert(
             groupPrompt?.title ?? "",
@@ -90,48 +98,59 @@ struct ContactsListScreen: View {
         }
     }
 
-    /// The "+": add a contact by address, or invite one with a code.
     private var addMenu: some View {
         Menu {
             Button(String(localized: .contactsAddTitle), systemImage: "person.badge.plus") {
-                router.showScreen(.fullScreenCover) { _ in
-                    AddContactScreen(
-                        viewModel: .init(appEnv: env),
-                        onOpenSelfChat: openSelfChat
-                    )
-                }
+                showsAddContact = true
             }
             Button(String(localized: "Invite.menu", defaultValue: "Invite a contact…"), systemImage: "qrcode") {
                 showsInvite = true
             }
         } label: {
-            Image(systemName: "plus")
-                .font(SharedStyle.Fonts.glyph)
-                .foregroundStyle(SharedStyle.Colors.Elements.active)
-                .frame(width: SharedStyle.TopBar.actionsHeight, height: SharedStyle.TopBar.actionsHeight)
-                .background {
-                    Circle()
-                        .fill(SharedStyle.Colors.Background.light)
-                        .shadow(color: .black.opacity(0.08), radius: 10, x: 0, y: 4)
-                }
+            KitBarGlyph(systemImage: "plus")
         }
         .accessibilityLabel(String(localized: .contactsAddTitle))
     }
 
-    private var contactsView: some View {
+    @ViewBuilder
+    private var listContent: some View {
+        if !viewModel.hasLoaded {
+            ProgressView()
+                .containerRelativeFrame([.horizontal, .vertical])
+        } else if !viewModel.hasVisibleRows {
+            Group {
+                if viewModel.searchString.isEmpty {
+                    KitEmptyState(
+                        title: String(localized: .contactsEmptyTitle),
+                        systemImage: "person.crop.circle.badge.questionmark",
+                        message: String(localized: .contactsEmptySubtitle)
+                    )
+                } else {
+                    KitEmptyState(
+                        title: String(localized: .contactsSearchEmptyTitle),
+                        systemImage: "magnifyingglass",
+                        message: String(localized: .contactsSearchEmptySubtitle)
+                    )
+                }
+            }
+            .containerRelativeFrame([.horizontal, .vertical])
+        } else {
+            rows
+        }
+    }
+
+    /// one flat run, the accounts' titles and the groups' headings among the rows, so the lazy stack keeps every
+    /// row's place; a contact's id names its section, one in two groups is drawn in both
+    private var rows: some View {
         LazyVStack(spacing: 0) {
             ForEach(viewModel.visibleOwners, id: \.self) { owner in
                 if viewModel.visibleOwners.count > 1 {
-                    SharedSectionTitle(text: owner.rawValue)
+                    KitSectionTitle(text: owner.rawValue)
+                        .padding(.horizontal, SharedStyle.Space.x16)
+                        .padding(.top, SharedStyle.Space.x16)
+                        .padding(.bottom, SharedStyle.Space.x4)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
-
-                // One ForEach: a lazy stack keys its rows by ID across
-                // sibling ForEach, so a request approved into the roster
-                // moved down with its old content, grey and still offering
-                // Approve, until the app restarted (BUG_84
-                // contacts_list_stale_after_approve). The group headings are
-                // rows of it too, and a contact's ID names its section: one
-                // in two groups is drawn in both.
                 ForEach(entries(for: owner)) { entry in
                     switch entry.kind {
                     case .header(let section, let hasGroups):
@@ -140,16 +159,14 @@ struct ContactsListScreen: View {
                         }
 
                     case .row(let jid, let item, let section):
-                        contactRow(owner: owner, jid: jid, item: item, section: section)
+                        contactRow(owner: owner, jid: jid, item: item, section: section, rowID: entry.id.description)
                     }
                 }
             }
         }
-        .background(SharedStyle.Colors.Background.light)
     }
 
-    /// The account's rows: the requests from people not in the roster, then
-    /// each group's heading and, unless folded, its contacts.
+    /// the requests from people not in the roster, then each group's heading and, unless folded, its contacts
     private func entries(for owner: BareJID) -> [ContactListEntry] {
         var entries = viewModel.requestOnlyJIDs(for: owner).map { jid in
             ContactListEntry(owner: owner, kind: .row(jid: jid, item: nil, section: nil))
@@ -185,18 +202,14 @@ struct ContactsListScreen: View {
             },
             onRename: {
                 guard let group = section.group else { return }
-                ask(.rename(owner: owner, group: group))
+                groupName = group
+                groupPrompt = .rename(owner: owner, group: group)
             },
             onDelete: {
                 guard let group = section.group else { return }
                 confirmDelete(group, owner: owner)
             }
         )
-    }
-
-    private func ask(_ prompt: ContactGroupPrompt) {
-        groupName = prompt.initialName
-        groupPrompt = prompt
     }
 
     private func submit(_ prompt: ContactGroupPrompt, name: String) {
@@ -217,16 +230,11 @@ struct ContactsListScreen: View {
         router.showAlert(
             .alert,
             title: String(localized: "Contacts.groups.deleteTitle", defaultValue: "Delete group"),
-            subtitle: String(
-                localized: "Contacts.groups.deleteMessage",
-                defaultValue: "Delete the group \(group)? Its contacts stay"
-            )
+            subtitle: String(localized: "Contacts.groups.deleteMessage", defaultValue: "Delete the group \(group)? Its contacts stay")
         ) {
             Button(String(localized: .globalCancel), role: .cancel) {}
             Button(String(localized: "Contacts.groups.deleteConfirm", defaultValue: "Delete"), role: .destructive) {
-                Task {
-                    await viewModel.deleteGroup(group, owner: owner)
-                }
+                Task { await viewModel.deleteGroup(group, owner: owner) }
             }
         }
     }
@@ -241,17 +249,16 @@ struct ContactsListScreen: View {
             current: item.groups,
             section: sectionGroup,
             onChange: { change in
-                Task {
-                    await viewModel.changeGroups(change, owner: owner, jids: [jid])
-                }
+                Task { await viewModel.changeGroups(change, owner: owner, jids: [jid]) }
             },
             onNewGroup: { mode in
-                ask(.newGroup(owner: owner, jid: jid, mode: mode))
+                groupName = ""
+                groupPrompt = .newGroup(owner: owner, jid: jid, mode: mode)
             }
         )
     }
 
-    private func contactRow(owner: BareJID, jid: BareJID, item: RosterContactSnapshot?, section: ContactGroups.Section.Key?) -> some View {
+    private func contactRow(owner: BareJID, jid: BareJID, item: RosterContactSnapshot?, section: ContactGroups.Section.Key?, rowID: String) -> some View {
         ContactsListRow(
             avatars: env.avatars,
             owner: owner,
@@ -262,84 +269,47 @@ struct ContactsListScreen: View {
             hasIncomingRequest: viewModel.subscriptionRequests[owner]?.contains(jid) == true,
             isBlocked: viewModel.isBlocked(jid, owner: owner),
             blockingSupported: viewModel.isBlockingSupported(owner: owner),
-            onRequest: {
-                Task {
-                    await viewModel.requestSubscription(owner: owner, jid: jid)
-                }
+            swipeEdge: swipedRow?.rowID == rowID ? swipedRow?.edge : nil,
+            onSwipeOpenChange: { edge in
+                swipedRow = edge.map { KitSwipe.Open(rowID: rowID, edge: $0) }
             },
-            onUnsubscribe: {
-                Task {
-                    await viewModel.unsubscribe(owner: owner, jid: jid)
-                }
-            },
-            onApprove: {
-                Task {
-                    await viewModel.approveSubscription(owner: owner, jid: jid)
-                }
-            },
-            onReject: {
-                Task {
-                    await viewModel.rejectSubscription(owner: owner, jid: jid)
-                }
-            },
+            onRequest: { Task { await viewModel.requestSubscription(owner: owner, jid: jid) } },
+            onUnsubscribe: { Task { await viewModel.unsubscribe(owner: owner, jid: jid) } },
+            onApprove: { Task { await viewModel.approveSubscription(owner: owner, jid: jid) } },
+            onReject: { Task { await viewModel.rejectSubscription(owner: owner, jid: jid) } },
             onDelete: {
                 guard item != nil else { return }
-                Task {
-                    await viewModel.removeContact(owner: owner, jid: jid)
-                }
+                Task { await viewModel.removeContact(owner: owner, jid: jid) }
             },
-            onBlock: {
-                Task {
-                    await viewModel.block(owner: owner, jid: jid)
-                }
-            },
-            onUnblock: {
-                Task {
-                    await viewModel.unblock(owner: owner, jid: jid)
-                }
-            },
+            onBlock: { Task { await viewModel.block(owner: owner, jid: jid) } },
+            onUnblock: { Task { await viewModel.unblock(owner: owner, jid: jid) } },
             groupMenu: item.map { groupMenu(owner: owner, jid: jid, item: $0, section: section) }
         )
     }
 
     private func openSelfChat(owner: BareJID) {
-        router.showChat(in: chatPane, owner: owner, peer: owner, .init(
-            appEnv: env,
-            owner: owner,
-            peer: owner
-        ))
-    }
-
-    private var emptyContactsView: some View {
-        ContentUnavailableView {
-            Label(.contactsEmptyTitle, systemImage: "person.crop.circle.badge.questionmark")
-        } description: {
-            Text(.contactsEmptySubtitle)
-        }
-        .containerRelativeFrame([.horizontal, .vertical])
-    }
-
-    private var emptySearchResultsView: some View {
-        ContentUnavailableView {
-            Label(.contactsSearchEmptyTitle, systemImage: "magnifyingglass")
-        } description: {
-            Text(.contactsSearchEmptySubtitle)
-        }
-        .containerRelativeFrame([.horizontal, .vertical])
+        router.showChat(in: chatPane, owner: owner, peer: owner, .init(appEnv: env, owner: owner, peer: owner))
     }
 }
 
-/// One row of an account's part of the list: a group's heading or a contact.
+/// One line of an account's part of the list: a group's heading or a contact.
 private struct ContactListEntry: Identifiable {
     enum Kind {
         case header(ContactGroups.Section, hasGroups: Bool)
-        /// `section` is `nil` for a request from someone not in the roster.
+        /// `section` is nil for a request from someone not in the roster
         case row(jid: BareJID, item: RosterContactSnapshot?, section: ContactGroups.Section.Key?)
     }
 
-    enum RowID: Hashable {
+    enum RowID: Hashable, CustomStringConvertible {
         case header(owner: BareJID, section: ContactGroups.Section.Key)
         case row(owner: BareJID, jid: BareJID, section: ContactGroups.Section.Key?)
+
+        var description: String {
+            switch self {
+            case .header(let owner, let section): "h \(owner.rawValue) \(section)"
+            case .row(let owner, let jid, let section): "r \(owner.rawValue) \(jid.rawValue) \(String(describing: section))"
+            }
+        }
     }
 
     let owner: BareJID
@@ -359,22 +329,4 @@ private struct ContactListEntry: Identifiable {
 private struct ContactListFoldKey: Hashable {
     let owner: BareJID
     let section: ContactGroups.Section.Key
-}
-
-private extension ContactsListScreen {
-    @ViewBuilder
-    var listContent: some View {
-        if !viewModel.hasLoaded {
-            ProgressView()
-                .containerRelativeFrame([.horizontal, .vertical])
-        } else if !viewModel.hasVisibleRows {
-            if viewModel.searchString.isEmpty {
-                emptyContactsView
-            } else {
-                emptySearchResultsView
-            }
-        } else {
-            contactsView
-        }
-    }
 }

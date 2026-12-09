@@ -168,3 +168,146 @@ struct KitActivitySheet: UIViewControllerRepresentable {
 
     func updateUIViewController(_: UIActivityViewController, context _: Context) {}
 }
+
+/// Who a page is about, for its bar once the page's own head has scrolled away under it.
+struct KitPagePeer {
+    let name: String
+    let line: ChatHeaderLine
+    let avatar: AnyView
+
+    /// how far the page scrolls before the bar takes the peer: the large picture and the name under it
+    static let revealOffset: CGFloat = SharedListRowIconSize.large.size + SharedStyle.Space.x48
+}
+
+extension View {
+    /// A page's own bar wherever the page stands: pushed, Back; at a modal's root the cross that closes it at the
+    /// leading edge (Esc); at the root of the wide window's info panel the cross that shuts the panel at the trailing
+    /// edge. With `peer`, the title gives way to who the page is about once its head has scrolled away.
+    func kitPageChrome<Trailing: View>(
+        _ title: String,
+        subtitle: String? = nil,
+        peer: KitPagePeer? = nil,
+        @ViewBuilder trailing: @escaping () -> Trailing = { EmptyView() }
+    ) -> some View {
+        modifier(KitPageChrome(title: title, subtitle: subtitle, peer: peer, trailing: trailing))
+    }
+}
+
+private struct KitPageChrome<Trailing: View>: ViewModifier {
+    @Environment(\.router) private var router
+    @Environment(\.sharedModal) private var modal
+    @Environment(\.isModalRoot) private var isModalRoot
+    @Environment(\.isInfoPanelRoot) private var isInfoPanelRoot
+    @Environment(\.chatPane) private var chatPane
+    let title: String
+    let subtitle: String?
+    let peer: KitPagePeer?
+    let trailing: () -> Trailing
+    @State private var showsPeer = false
+
+    func body(content: Content) -> some View {
+        content
+            .onScrollGeometryChange(for: Bool.self) { geometry in
+                geometry.contentOffset.y + geometry.contentInsets.top > KitPagePeer.revealOffset
+            } action: { _, scrolledPast in
+                guard peer != nil, scrolledPast != showsPeer else { return }
+                withAnimation(SharedStyle.Motion.fade) { showsPeer = scrolledPast }
+            }
+            .kitBar(
+                leading: {
+                    KitPageBack()
+                    if let modal, isModalRoot {
+                        KitCloseButton { modal.close(from: router) }
+                            .keyboardShortcut(.cancelAction)
+                    }
+                },
+                title: {
+                    ZStack {
+                        if showsPeer, let peer {
+                            ChatHeaderIdentityLabel(name: peer.name, line: peer.line, centred: true) { peer.avatar }
+                                .transition(.opacity)
+                        } else {
+                            KitBarTitle(title: title, subtitle: subtitle)
+                                .transition(.opacity)
+                        }
+                    }
+                },
+                trailing: {
+                    trailing()
+                    if modal == nil, isInfoPanelRoot {
+                        KitCloseButton { chatPane?.closeInfo() }
+                    }
+                }
+            )
+    }
+}
+
+/// The face of a round action under a page's picture, for a `Menu`'s label beside `KitActionButton`s.
+struct KitActionFace: View {
+    let systemImage: String
+    let title: String
+    var tint: Color = SharedStyle.Colors.Elements.active
+
+    var body: some View {
+        VStack(spacing: SharedStyle.Space.x4) {
+            Image(systemName: systemImage)
+                .font(SharedStyle.Fonts.glyph)
+                .frame(minHeight: SharedStyle.Size.hitTarget - SharedStyle.Space.x12)
+            Text(title)
+                .font(SharedStyle.Fonts.caption)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .foregroundStyle(tint)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, SharedStyle.Space.x8)
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: SharedStyle.Radius.medium, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: SharedStyle.Radius.medium, style: .continuous))
+    }
+}
+
+/// A fact on a card: the caption over the value (a link opens), copied from its menu; an address keeps to one line,
+/// cut in the middle; an action at the trailing edge when there is one.
+struct KitFactRow<Trailing: View>: View {
+    let caption: String
+    let value: String
+    var link: URL?
+    var isAddress = false
+    let onCopy: () -> Void
+    @ViewBuilder var trailing: () -> Trailing
+
+    var body: some View {
+        HStack(spacing: SharedStyle.Space.x12) {
+            VStack(alignment: .leading, spacing: SharedStyle.Space.x2) {
+                Text(caption)
+                    .font(SharedStyle.Fonts.subheadline)
+                    .foregroundStyle(SharedStyle.Colors.Text.sub)
+                Group {
+                    if let link {
+                        Link(value, destination: link)
+                            .foregroundStyle(SharedStyle.Colors.Elements.active)
+                    } else {
+                        Text(value)
+                            .foregroundStyle(SharedStyle.Colors.Text.main)
+                    }
+                }
+                .font(SharedStyle.Fonts.body)
+                .lineLimit(isAddress ? 1 : nil)
+                .truncationMode(.middle)
+                .help(isAddress ? value : "")
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            trailing()
+        }
+        .contextMenu {
+            Button(String(localized: .chatMessageActionsCopy), systemImage: "document.on.document", action: onCopy)
+        }
+    }
+}
+
+extension KitFactRow where Trailing == EmptyView {
+    init(caption: String, value: String, link: URL? = nil, onCopy: @escaping () -> Void) {
+        self.init(caption: caption, value: value, link: link, onCopy: onCopy, trailing: { EmptyView() })
+    }
+}

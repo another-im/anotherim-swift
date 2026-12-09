@@ -286,32 +286,6 @@ struct SettingsActionRow: View {
     }
 }
 
-/// A settings row whose value is picked from the system's menu: the tile, the title, the value at the trailing edge
-/// with the up-down chevron; the words wrap rather than push the value under them.
-struct SettingsPickerRow<Value: Hashable, Options: View>: View {
-    let icon: SettingsIcon
-    let title: String
-    let value: String
-    @Binding var selection: Value
-    @ViewBuilder var options: () -> Options
-
-    var body: some View {
-        Menu {
-            Picker(title, selection: $selection, content: options)
-                .pickerStyle(.inline)
-        } label: {
-            KitRow(title: title, value: value, leading: { icon.tile }, trailing: {
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(SharedStyle.Fonts.footnote.weight(.semibold))
-                    .foregroundStyle(Color(.tertiaryLabel))
-                    .accessibilityHidden(true)
-            })
-        }
-        .buttonStyle(.plain)
-        .accessibilityValue(value)
-    }
-}
-
 /// An empty or waiting line in a section: grey words, or a spinner.
 struct SettingsQuietRow: View {
     let text: String

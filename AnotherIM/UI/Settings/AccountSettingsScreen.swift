@@ -183,19 +183,20 @@ private extension AccountSettingsScreen {
     var statusSection: some View {
         KitSection(note: String(localized: "Settings.Account.visibility.footer", defaultValue: "Contacts always see everything")) {
             OwnStatusRow(model: viewModel.ownStatus, isEnabled: viewModel.account?.enabled == true)
-            SettingsPickerRow(
-                icon: .visibility,
+            KitPickerRow(
                 title: String(localized: "Settings.Account.visibility", defaultValue: "Who can see my profile"),
                 value: (viewModel.visibility ?? .contacts).title,
                 selection: Binding(
                     get: { viewModel.visibility ?? .contacts },
                     set: { level in Task { await viewModel.setVisibility(level) } }
-                )
-            ) {
-                ForEach(ProfileVisibility.allCases) { level in
-                    Text(level.title).tag(level)
+                ),
+                leading: { SettingsIcon.visibility.tile },
+                options: {
+                    ForEach(ProfileVisibility.allCases) { level in
+                        Text(level.title).tag(level)
+                    }
                 }
-            }
+            )
             .disabled(viewModel.visibility == nil || !viewModel.canEditProfile || viewModel.isWorking)
         }
     }

@@ -7,7 +7,7 @@ extension ChatScreen {
         VStack(spacing: 0) {
             composerContent
                 .padding(.horizontal, SharedStyle.Space.x8)
-                .padding(.vertical, SharedStyle.Composer.barPadding)
+                .padding(.vertical, isSearching ? 0 : SharedStyle.Composer.barPadding)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { composerHeight = $0 }
             Color.clear
                 .frame(height: openingKeyboard.reserve)
@@ -26,6 +26,8 @@ extension ChatScreen {
     private var composerContent: some View {
         if isSelecting {
             selectionBar
+        } else if isSearching {
+            ChatSearchPanel(search: viewModel.search)
         } else if viewModel.isBlocked {
             ChatBlockedGate { Task { await viewModel.unblock() } }
         } else if presenceGate != .open {

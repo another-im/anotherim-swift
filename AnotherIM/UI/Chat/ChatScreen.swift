@@ -84,7 +84,7 @@ struct ChatScreen: View {
                 titleLeads: true,
                 leading: { barLeading },
                 title: { barTitle },
-                trailing: { if !isSelecting { barTrailing } },
+                trailing: { if !isSelecting && !isSearching { barTrailing } },
                 strip: { barStrips },
                 onHeight: { barHeight = $0 }
             )
@@ -217,8 +217,19 @@ extension ChatScreen {
     }
 
     /// To the latest message: a scroll while the window holds the tail, else the newest page read again.
-    @ViewBuilder
     var floatingButtons: some View {
+        VStack(spacing: SharedStyle.Space.x12) {
+            if isSearching {
+                ChatSearchSteps(search: viewModel.search)
+            }
+            jumpButton
+        }
+        .padding(.trailing, SharedStyle.Space.x12)
+        .padding(.bottom, composerHeight + SharedStyle.Space.x12)
+    }
+
+    @ViewBuilder
+    private var jumpButton: some View {
         if showsJumpButton {
             KitFloatingButton(
                 systemImage: "chevron.down",
@@ -226,8 +237,6 @@ extension ChatScreen {
                 action: jumpToLatest
             )
             .accessibilityIdentifier("chat.jumpToLatest")
-            .padding(.trailing, SharedStyle.Space.x12)
-            .padding(.bottom, composerHeight + SharedStyle.Space.x12)
             .transition(.scale.combined(with: .opacity))
         }
     }
@@ -254,7 +263,9 @@ extension ChatScreen {
 
     func escape() {
         guard !Self.isWindowCovered else { return }
-        if isSelecting {
+        if isSearching {
+            viewModel.search.close()
+        } else if isSelecting {
             viewModel.selection.clear()
         } else if editingMessage != nil || replyingToMessage != nil {
             editingMessage = nil

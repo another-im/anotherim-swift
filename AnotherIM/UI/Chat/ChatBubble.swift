@@ -26,15 +26,18 @@ struct ChatBubbleModel: Equatable {
         // a member's @nick written as words counts as a mention; an address on our own bubble is underlined
         let mentions = message.mentions + container.config.nickMentions
         let ink = StyledInk(marker: words.opacity(0.55), mention: mentionTint, underlinesLinks: message.isOutgoing)
-        bodyText = BodyLinks.plain(message.body, mentions: mentions, ink: ink)
-        styledBody = MessageStyling.blocks(of: message).map { blocks in
+        // a search hit's words are marked on its plain text, as the styled pieces carry no ranges
+        let matches = container.config.searchMatches
+        let plain = BodyLinks.plain(message.body, mentions: mentions, ink: ink)
+        bodyText = matches.isEmpty ? plain : BodyLinks.marked(plain, body: message.body, ranges: matches)
+        styledBody = matches.isEmpty ? MessageStyling.blocks(of: message).map { blocks in
             MessageStyling.pieces(
                 blocks,
                 mentions: MessageStyling.mentionWords(message.body, mentions: mentions),
                 ink: ink,
                 lead: message.raw["me"].boolValue ? "/me " : ""
             )
-        }
+        } : nil
         forwardWhen = message.isForward && message.forwardDate > 0
             ? Date(timeIntervalSince1970: TimeInterval(message.forwardDate)).formatted(date: .abbreviated, time: .shortened)
             : nil

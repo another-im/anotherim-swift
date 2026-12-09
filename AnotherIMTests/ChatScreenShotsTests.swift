@@ -67,6 +67,38 @@ final class ChatScreenShotsTests: XCTestCase {
         model.stop()
     }
 
+    func testTheSearch() async throws {
+        let (env, model) = try await makeModel()
+        let count = rows().count
+        await waitUntil { await MainActor.run { model.messages.count == count } }
+        model.search.open()
+        model.search.query = "train"
+        model.search.run()
+        await waitUntil { await MainActor.run { model.search.index >= 0 } }
+        try await Task.sleep(for: .milliseconds(300))
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            try await shoot("search-\(style == .dark ? "dark" : "light")", env: env, style: style, size: CGSize(width: 393, height: 852)) {
+                NavigationStack { ChatScreen(viewModel: model) }
+            }
+        }
+        model.stop()
+    }
+
+    /// the rows whose words hold `query`, newest first, each with where it matched in code points
+    private nonisolated static func searchPage(_ rows: [JSONValue], query: String) -> JSONValue {
+        let hits = rows.reversed().compactMap { row -> JSONValue? in
+            let body = row["content"]["body"].stringValue
+            guard let found = body.range(of: query, options: .caseInsensitive) else { return nil }
+            let offset = body.unicodeScalars.distance(from: body.unicodeScalars.startIndex, to: found.lowerBound)
+            var fields = row.objectValue
+            var content = row["content"].objectValue
+            content["matches"] = [["offset": .number(Double(offset)), "length": .number(Double(query.unicodeScalars.count))]]
+            fields["content"] = .object(content)
+            return .object(fields)
+        }
+        return ["messages": .array(hits), "complete": true, "last": 0]
+    }
+
     func testTheComposer() async throws {
         let env = AppEnvironment.makeForTesting(transport: FakeTransport())
         let quoted = TackyMessage(row(1, body: "Shall we meet at the station at nine, or is that too early for you?"))
@@ -198,6 +230,8 @@ final class ChatScreenShotsTests: XCTestCase {
             case ("message", "history"): .array(all)
 
             case ("blocking", _): .array([])
+
+            case ("message", "search"): Self.searchPage(all, query: "train")
 
             // a chat encrypted to one trusted device, so the line under the bar says nothing
             case ("omemo", "is_enabled"): true

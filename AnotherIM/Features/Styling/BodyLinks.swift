@@ -49,6 +49,20 @@ enum BodyLinks {
         return text
     }
 
+    /// The words a search matched, behind them the highlight and over it black (`ranges` in code points of
+    /// `body`).
+    static func marked(_ text: AttributedString, body: String, ranges: [Range<Int>]) -> AttributedString {
+        var text = text
+        for range in ranges {
+            guard let found = RoomMentions.range(begin: range.lowerBound, end: range.upperBound, in: body),
+                  let marked = Range<AttributedString.Index>(found, in: text)
+            else { continue }
+            text[marked].backgroundColor = SharedStyle.Colors.Chat.searchMatch
+            text[marked].foregroundColor = .black
+        }
+        return text
+    }
+
     // MARK: Addresses
 
     struct Address: Equatable {

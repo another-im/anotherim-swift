@@ -13,9 +13,15 @@ extension ChatScreen {
 
     /// Back, none at the root of the wide window's pane; in selection mode the cross that ends it, at the
     /// leading edge (style guide 4в12).
+    var isSearching: Bool {
+        viewModel.search.isOpen && !isSelecting
+    }
+
     @ViewBuilder
     var barLeading: some View {
-        if isSelecting {
+        if isSearching {
+            EmptyView()
+        } else if isSelecting {
             KitBarButton(systemImage: "xmark", label: String(localized: "Chat.selection.clear", defaultValue: "Clear selection")) {
                 viewModel.selection.clear()
             }
@@ -27,7 +33,9 @@ extension ChatScreen {
 
     @ViewBuilder
     var barTitle: some View {
-        if isSelecting {
+        if isSearching {
+            ChatSearchField(search: viewModel.search)
+        } else if isSelecting {
             KitBarTitle(title: String(localized: "Chat.selection.count", defaultValue: "\(viewModel.selection.count) selected"))
         } else {
             ChatHeaderIdentity(
@@ -189,6 +197,7 @@ extension ChatScreen {
         Button(String(localized: "Rooms.members.title", defaultValue: "Members"), systemImage: "person.3") {
             showMembers(room)
         }
+        searchItem
         scheduledMessagesItem
         if room.state.call.joined {
             Button(String(localized: "Rooms.call.open", defaultValue: "Return to the call"), systemImage: "phone.arrow.up.right", action: showGroupCall)
@@ -214,6 +223,7 @@ extension ChatScreen {
             systemImage: "person.crop.circle",
             action: showConversationInfo
         )
+        searchItem
         scheduledMessagesItem
         chatPinItem
         if !viewModel.isSelfChat {
@@ -238,6 +248,10 @@ extension ChatScreen {
                 Button(String(localized: "ChatsList.actions.block"), systemImage: "hand.raised.fill", role: .destructive, action: confirmBlock)
             }
         }
+    }
+
+    var searchItem: some View {
+        Button(String(localized: "Chat.search.menu", defaultValue: "Search"), systemImage: "magnifyingglass", action: viewModel.search.open)
     }
 
     /// the chat's own pin in the chat list, not a message's

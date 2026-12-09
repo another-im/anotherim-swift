@@ -65,6 +65,8 @@ struct RoomAbilities: Equatable, Sendable {
     var canInvite = false
     var canChangeSubject = false
     var canModerateMessages = false
+    /// a pin for everyone (https://ns.another.im/pin/0): libtacky's own rule, a moderator, an admin or an owner
+    var canPinForEveryone = false
     var canAnswerVoiceRequests = false
     var canManageMembers = false
     var canSeeBanList = false
@@ -94,6 +96,7 @@ struct RoomAbilities: Equatable, Sendable {
         let subjectFlag = RoomInfoFlags.flag(info, ["muc#roominfo_changesubject", "muc#roomconfig_changesubject"]) == true
         canChangeSubject = present && (adminOrOwner || me.isModerator || subjectFlag)
         canModerateMessages = me.isModerator && (info?.moderation ?? false)
+        canPinForEveryone = present && (me.isModerator || adminOrOwner)
         canAnswerVoiceRequests = me.isModerator
         canManageMembers = adminOrOwner
         canSeeBanList = adminOrOwner

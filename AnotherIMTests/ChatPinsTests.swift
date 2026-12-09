@@ -250,11 +250,14 @@ final class ChatPinsTests: XCTestCase {
         model.advance()
         XCTAssertEqual(model.current?.id, "c")
 
-        // A new pin keeps the one shown; unpinning it starts again from the newest.
+        // A new pin is the one shown; another going keeps it; the shown one going starts again from the newest.
         model.advance()
         model.set([pin("a", row: "r1", timestamp: 1), pin("c", row: "r3", timestamp: 3), pin("d", row: "r4", timestamp: 4)])
-        XCTAssertEqual(model.current?.id, "a")
+        XCTAssertEqual(model.current?.id, "d")
+        model.advance()
         model.set([pin("c", row: "r3", timestamp: 3), pin("d", row: "r4", timestamp: 4)])
+        XCTAssertEqual(model.current?.id, "c")
+        model.set([pin("d", row: "r4", timestamp: 4)])
         XCTAssertEqual(model.current?.id, "d")
         model.set([])
         XCTAssertNil(model.current)

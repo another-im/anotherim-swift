@@ -377,10 +377,9 @@ private extension ChatScreen {
                         historyMessage = message
                     }
                 },
-                canPin: ChatPinsModel.canPin(message),
-                onTogglePin: {
-                    if container.config.isPinned { viewModel.pins.unpin(message) } else { viewModel.pins.pin(message) }
-                },
+                pins: viewModel.pinMenu(message),
+                onPin: { shared in shared ? viewModel.pins.pinShared(message) : viewModel.pins.pin(message) },
+                onUnpin: { shared in shared ? viewModel.pins.unpinShared(message) : viewModel.pins.unpin(message) },
                 onToggleSelection: {
                     isInputFocused = false
                     viewModel.selection.toggle(message)

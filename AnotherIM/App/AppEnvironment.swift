@@ -66,6 +66,8 @@ final class AppEnvironment: ObservableObject {
     let destroyedRooms = DestroyedRooms()
     /// The accounts' sync stores: drafts and pinned messages, shared with the user's other clients.
     private(set) lazy var sync = SyncStore(runtime: runtime)
+    /// A store found plaintext at start, and the accounts' stores at their one-time work after an upgrade.
+    let storageNotices = StorageNotices()
     /// The files queued over each chat's composer, for the session, each
     /// uploaded as it is added (ComposerTray.swift).
     private(set) lazy var composerTrays = ComposerTrays { [weak self] in try? self?.attachmentService() }
@@ -510,7 +512,12 @@ extension AppEnvironment {
         case .plaintext:
             // A fresh install: the store is encrypted with this device's
             // keys first (`setupDeviceLock`), behind the system's own lock.
+            // A store found plaintext beside its keyrings goes the same way,
+            // the person told (`StorageNotices`).
             lockInfo = nil
+            if let info = try? await runtime.api.storageLockInfo() {
+                storageNotices.take(info)
+            }
             return .setupLock
 
         case .locked:
@@ -619,6 +626,7 @@ extension AppEnvironment {
             }
             try? await runtime.api.storageSetAutolock(seconds: 0)
             pinGatePassed = true
+            storageNotices.plaintextHandled()
             await onUnlocked()
             return nil
         } catch let declined as PresenceDeclined {
@@ -1617,6 +1625,7 @@ extension AppEnvironment {
 extension AppEnvironment {
     private func startRuntimeEventConsumer(runtime: XMPPRuntime) {
         guard runtimeEventTask == nil else { return }
+        storageNotices.start(runtime: runtime)
         runtimeEventTask = Task { @MainActor [weak self] in
             let events = await runtime.events(where: AppEnvironment.handlesRuntimeEvent)
             for await event in events {

@@ -154,6 +154,9 @@ struct StorageLockInfo: Equatable, Sendable {
     let mainSlots: [String]
     /// The main slots that also need the device's 32 bytes (K2).
     let mainHardware: [String]
+    /// This start found accounts.db plaintext beside its keyrings, which libtacky moved aside
+    /// (libtacky 1.3.5, `storage <FoundPlaintext>`)
+    let foundPlaintext: Bool
 
     init(_ value: JSONValue) {
         slots = value["slots"].stringArray
@@ -164,6 +167,7 @@ struct StorageLockInfo: Equatable, Sendable {
         tier = value["tier"].stringValue
         mainSlots = value["mainSlots"].isNull ? value["slots"].stringArray : value["mainSlots"].stringArray
         mainHardware = value["mainHardware"].isNull ? value["hardware"].stringArray : value["mainHardware"].stringArray
+        foundPlaintext = value["foundPlaintext"].boolValue
     }
 
     var hasPin: Bool { slots.contains("pin") }

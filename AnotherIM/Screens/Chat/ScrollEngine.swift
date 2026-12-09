@@ -444,11 +444,14 @@ private extension ScrollEngineCoordinator {
         }
         isApplyingUpdate = false
 
-        // A page that did not fill the room above: the next one.
-        if let topRow, let index = items.firstIndex(where: { $0.id == topRow.id }), index > topRow.index,
-           !parent.isLoadingOlder, isInTopTriggerZone(collectionView) {
-            hasTriggeredTopLoad = true
-            parent.onReachedTop()
+        // A page that did not fill the room above: the next one. One that did: the next visit to the top asks again
+        if let topRow, let index = items.firstIndex(where: { $0.id == topRow.id }), index > topRow.index, !parent.isLoadingOlder {
+            if isInTopTriggerZone(collectionView) {
+                hasTriggeredTopLoad = true
+                parent.onReachedTop()
+            } else {
+                hasTriggeredTopLoad = false
+            }
         }
     }
 

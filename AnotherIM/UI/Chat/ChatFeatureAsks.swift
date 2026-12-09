@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The questions and sheets the chat's later features put over it: taking away a pin for both or for everyone,
-/// a message's stored stanza.
+/// a message's stored stanza, a contact request's Decline.
 struct ChatFeatureAsks: ViewModifier {
     let screen: ChatScreen
 
@@ -17,6 +17,17 @@ struct ChatFeatureAsks: ViewModifier {
                 Button(String(localized: .globalCancel), role: .cancel) {}
                 Button(String(localized: "ChatsList.actions.unpin", defaultValue: "Unpin"), role: .destructive) {
                     viewModel.pins.unpinShared(message)
+                }
+            }
+            .confirmationDialog(ChatContactRequest.declineQuestion, isPresented: screen.$confirmingDecline, titleVisibility: .visible) {
+                Button(ChatContactRequest.declineTitle, role: .destructive) {
+                    Task { await viewModel.contactRequest.decline() }
+                }
+                if ReportTarget.isReportable(viewModel.peer, account: viewModel.owner) {
+                    Button(ChatContactRequest.declineAndReport, role: .destructive) {
+                        Task { await viewModel.contactRequest.decline() }
+                        screen.reportChat()
+                    }
                 }
             }
             .sheet(item: screen.$xmlMessage) { message in

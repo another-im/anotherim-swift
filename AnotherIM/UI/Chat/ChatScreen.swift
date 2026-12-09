@@ -46,6 +46,8 @@ struct ChatScreen: View {
     @State var asksUnpinShared: TackyMessage?
     /// the message whose stored stanza is shown
     @State var xmlMessage: TackyMessage?
+    /// a contact request's Decline, asked with Decline and Report…
+    @State var confirmingDecline = false
     /// "Format text": turned over, every styled row is another height
     @AppStorage(MessageStyling.defaultsKey) var stylingOn = true
 

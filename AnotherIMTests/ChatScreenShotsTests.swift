@@ -14,6 +14,8 @@ final class ChatScreenShotsTests: XCTestCase {
     private let peer = try! BareJID("ann@example.org") // swiftlint:disable:this force_try
     private let base: Int64 = 1_780_000_000_000_000
     private let minute: Int64 = 60_000_000
+    /// the fake server of the chat made last
+    private var transport = FakeTransport()
 
     override func setUpWithError() throws {
         let path = try XCTUnwrap(ProcessInfo.processInfo.environment["CHAT_SHOTS_DIR"], "no CHAT_SHOTS_DIR")
@@ -120,12 +122,31 @@ final class ChatScreenShotsTests: XCTestCase {
 
     func testTheXML() async throws {
         let (env, _) = try await makeModel()
-        let stanza = #"<message xmlns="jabber:client" from="ann@example.org/phone" to="me@example.org" type="chat" id="r6"><body>Bahnhofstraße 12, second floor</body><active xmlns="http://jabber.org/protocol/chatstates"/><origin-id xmlns="urn:xmpp:sid:0" id="5f1c"/></message>"#
+        let stanza = #"<message xmlns="jabber:client" from="ann@example.org/phone" to="me@example.org" type="chat" id="r6">"#
+            + #"<body>Bahnhofstraße 12, second floor</body><active xmlns="http://jabber.org/protocol/chatstates"/>"#
+            + #"<origin-id xmlns="urn:xmpp:sid:0" id="5f1c"/></message>"#
         for style in [UIUserInterfaceStyle.light, .dark] {
             try await shoot("xml-\(style == .dark ? "dark" : "light")", env: env, style: style, size: CGSize(width: 393, height: 600)) {
                 ChatXMLSheet(load: { stanza })
             }
         }
+    }
+
+    func testTheRequest() async throws {
+        let (env, model) = try await makeModel()
+        let count = rows().count
+        await waitUntil { await MainActor.run { model.messages.count == count } }
+        transport.emit("roster", "Subscribe", [
+            "acc": .string(owner.rawValue), "jid": .string(peer.rawValue), "type": "subscribe", "nick": "Ann Lee",
+            "status": "Hi, it's Ann from the book club"
+        ])
+        await waitUntil { await MainActor.run { model.contactRequest.asking != nil } }
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            try await shoot("request-\(style == .dark ? "dark" : "light")", env: env, style: style, size: CGSize(width: 393, height: 852)) {
+                NavigationStack { ChatScreen(viewModel: model) }
+            }
+        }
+        model.stop()
     }
 
     func testTheComposer() async throws {
@@ -252,6 +273,7 @@ final class ChatScreenShotsTests: XCTestCase {
     /// `answers` by "module method" go before the chat's own
     private func makeModel(rows given: [JSONValue]? = nil, answers: [String: JSONValue] = [:]) async throws -> (AppEnvironment, ChatViewModel) {
         let transport = FakeTransport()
+        self.transport = transport
         let env = AppEnvironment.makeForTesting(transport: transport)
         try await env.xmppRuntime().start()
         let all = given ?? rows()

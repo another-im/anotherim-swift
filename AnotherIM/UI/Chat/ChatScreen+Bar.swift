@@ -139,7 +139,10 @@ extension ChatScreen {
             onJoinCall: { room in
                 Task { if await room.joinCall(video: false) { showGroupCall() } }
             },
-            onGotoPin: { viewModel.goto(timestamp: $0) }
+            onGotoPin: { viewModel.goto(timestamp: $0) },
+            request: viewModel.contactRequest,
+            chatName: viewModel.title,
+            onDeclineRequest: { confirmingDecline = true }
         )
     }
 }

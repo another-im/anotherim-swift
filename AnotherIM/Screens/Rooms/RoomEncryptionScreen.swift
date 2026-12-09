@@ -132,7 +132,7 @@ struct RoomEncryptionScreen: View {
                     member: member,
                     name: room.displayName(ofJID: member.jid),
                     onVerify: { model in
-                        router.showModal(in: modal) { OMEMOVerifyKeysScreen(model: model) }
+                        router.showModal(in: modal) { OMEMOVerifyKeysPage(model: model) }
                     },
                     onError: { router.showStatusToast(.warning(title: $0)) }
                 )

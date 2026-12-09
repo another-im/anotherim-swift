@@ -2,17 +2,15 @@ import AVFoundation
 import SwiftUI
 import UIKit
 
-/// Keys checked by QR code, as Conversations does (anotherim-js
-/// verify-keys.ts): this device's key as a code for them to scan, and
-/// theirs read off the camera, or pasted where there is none. A scanned
-/// key that matches one of the contact's devices is set Verified; nothing
+/// Keys checked by QR code: this device's key as a code for them to scan, and theirs read off the camera, or
+/// pasted where there is none. A scanned key that matches one of the contact's devices is set Verified; nothing
 /// else is touched. The next page of the keys' modal.
-struct OMEMOVerifyKeysScreen: View {
+struct OMEMOVerifyKeysPage: View {
     @ObservedObject var model: OMEMODevicesModel
     @State private var camera: Camera = .asking
     @State private var pasted = ""
     @State private var result: String?
-    /// Made once with the page, not with each redraw.
+    /// made once with the page, not with each redraw
     @State private var session = QRScannerSession()
 
     enum Camera {
@@ -24,20 +22,18 @@ struct OMEMOVerifyKeysScreen: View {
 
     var body: some View {
         Form {
-            SharedSection {
+            KitSection(
+                title: String(localized: "Omemo.verify.show", defaultValue: "Show this to them"),
+                note: String(localized: "Omemo.verify.showNote", defaultValue: "Scanning it on their device marks this device trusted there")
+            ) {
                 ownCode
-            } header: {
-                Text(String(localized: "Omemo.verify.show", defaultValue: "Show this to them"))
-            } footer: {
-                Text(String(localized: "Omemo.verify.showNote", defaultValue: "Scanning it on their device marks this device trusted there"))
             }
-
-            SharedSection {
+            KitSection(title: String(localized: "Omemo.verify.scan", defaultValue: "Scan theirs"), note: result) {
                 scanner
                     .frame(maxWidth: .infinity)
                     .frame(height: 260)
                     .listRowInsets(EdgeInsets())
-                HStack {
+                HStack(spacing: SharedStyle.Space.x8) {
                     TextField(text: $pasted, prompt: Text(verbatim: "xmpp:…?omemo-sid-…")) {
                         Text(String(localized: "Omemo.verify.paste", defaultValue: "The code as text"))
                     }
@@ -48,15 +44,10 @@ struct OMEMOVerifyKeysScreen: View {
                         .buttonStyle(.borderless)
                         .disabled(pasted.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
-            } header: {
-                Text(String(localized: "Omemo.verify.scan", defaultValue: "Scan theirs"))
-            } footer: {
-                if let result {
-                    Text(result)
-                }
             }
         }
-        .sharedPageBar(title: String(localized: "Omemo.verify.title", defaultValue: "Verify keys"))
+        .tint(SharedStyle.Colors.Elements.active)
+        .kitPageBar(String(localized: "Omemo.verify.title", defaultValue: "Verify keys"))
         .task { await requestCamera() }
         .onDisappear { session.stop() }
     }
@@ -69,36 +60,37 @@ struct OMEMOVerifyKeysScreen: View {
                 .resizable()
                 .scaledToFit()
                 .padding(SharedStyle.Space.x16)
-                .background(Color.white, in: RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default))
+                .background(Color.white, in: RoundedRectangle(cornerRadius: SharedStyle.Radius.medium, style: .continuous))
                 .frame(maxWidth: 240)
                 .frame(maxWidth: .infinity)
                 .accessibilityLabel(String(localized: "Omemo.verify.show", defaultValue: "Show this to them"))
         } else {
             Text(String(localized: "Omemo.devices.ownPending", defaultValue: "Gets its key once the account connects"))
+                .font(SharedStyle.Fonts.body)
                 .foregroundStyle(SharedStyle.Colors.Text.sub)
         }
     }
 
     @ViewBuilder private var scanner: some View {
         ZStack {
-            SharedStyle.Colors.Shape.black
+            Color.black
             switch camera {
             case .authorized:
                 QRScannerView(session: session, isPaused: false) { verify($0) }
-                RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default)
-                    .stroke(SharedStyle.Colors.Shape.white.opacity(0.8), lineWidth: 2)
+                RoundedRectangle(cornerRadius: SharedStyle.Radius.medium, style: .continuous)
+                    .stroke(Color.white.opacity(0.8), lineWidth: 2)
                     .padding(SharedStyle.Space.x32)
 
             case .asking:
                 ProgressView()
-                    .tint(SharedStyle.Colors.Text.white)
+                    .tint(.white)
 
             case .denied, .unavailable:
                 Text(camera == .denied
                     ? String(localized: "Omemo.verify.denied", defaultValue: "Camera access is off for another.im. Allow it in Settings, or paste the code below")
                     : String(localized: "Omemo.verify.noCamera", defaultValue: "No camera here. Paste the code instead"))
                     .font(SharedStyle.Fonts.subheadline)
-                    .foregroundStyle(SharedStyle.Colors.Text.white)
+                    .foregroundStyle(.white)
                     .multilineTextAlignment(.center)
                     .padding(SharedStyle.Space.x16)
             }
@@ -119,7 +111,7 @@ struct OMEMOVerifyKeysScreen: View {
         if camera == .authorized { session.start() }
     }
 
-    /// A code's keys set Verified on the contact's matching devices (verify-keys.ts `verifyScanned`).
+    /// a code's keys set verified on the contact's matching devices
     private func verify(_ text: String) {
         guard let matched = OMEMOKeyCode.matches(text, contact: model.peer.rawValue, devices: model.devices) else {
             result = String(localized: "Omemo.verify.someoneElse", defaultValue: "That code belongs to someone else")
@@ -135,8 +127,9 @@ struct OMEMOVerifyKeysScreen: View {
             }
         }
         UINotificationFeedbackGenerator().notificationOccurred(.success)
-        result = matched.count == 1
+        let count = matched.count
+        result = count == 1
             ? String(localized: "Omemo.verify.oneDone", defaultValue: "1 key verified")
-            : String(localized: "Omemo.verify.done", defaultValue: "\(matched.count) keys verified.")
+            : String(localized: "Omemo.verify.done", defaultValue: "\(count) keys verified.")
     }
 }

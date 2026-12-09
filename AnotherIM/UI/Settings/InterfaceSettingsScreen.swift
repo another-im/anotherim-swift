@@ -1,12 +1,13 @@
 import SwiftfulRouting
 import SwiftUI
 
-/// Appearance (once Interface): the theme, the text size on a slider of steps with our own message drawn at it on
-/// the chat's ground, the keys in a chat as it opens, and text formatting in bubbles. The accents and Send with a
-/// Double Enter (plan items 48, 54) have no setting on this base yet.
+/// Appearance (once Interface): the theme and the accent, the text size on a slider of steps with our own message
+/// drawn at it on the chat's ground, the keys in a chat as it opens, and text formatting in bubbles. Send with a Double
+/// Enter (plan item 54) has no setting on this base yet.
 struct InterfaceSettingsScreen: View {
     @EnvironmentObject private var env: AppEnvironment
     @AppStorage("AppAppearance") private var appearance: AppAppearance = .system
+    @AppStorage(AppAccent.defaultsKey) private var accent: AppAccent = .blue
     /// XEP-0393 styling drawn in the bubbles (`MessageStyling`), on by default
     @AppStorage(MessageStyling.defaultsKey) private var messageStyling = true
 
@@ -18,6 +19,7 @@ struct InterfaceSettingsScreen: View {
                         Text(option.title).tag(option)
                     }
                 }
+                accentRow
             }
             textSizeSection
             KitSection(note: String(localized: .preferencesInterfaceAutofocusFooter)) {
@@ -36,6 +38,22 @@ struct InterfaceSettingsScreen: View {
 }
 
 private extension InterfaceSettingsScreen {
+    /// the seven presets as swatches in their tone for this theme under the row, the one in force ringed
+    /// (accent presets note, 2026-12-02)
+    var accentRow: some View {
+        VStack(alignment: .leading, spacing: SharedStyle.Space.x4) {
+            KitRow(title: String(localized: "Settings.accent", defaultValue: "Accent"), value: accent.title, leading: { SettingsIcon.accent.tile }, trailing: { EmptyView() })
+            HStack(spacing: 0) {
+                ForEach(AppAccent.allCases) { preset in
+                    AccentSwatch(preset: preset, isSelected: preset == accent) {
+                        accent = preset
+                    }
+                }
+            }
+        }
+        .accessibilityElement(children: .contain)
+    }
+
     /// a few steps between a small and a big letter, the value, and our own message drawn at it
     var textSizeSection: some View {
         KitSection(note: String(localized: .preferencesInterfaceTextSizeFooter)) {
@@ -105,6 +123,33 @@ private extension InterfaceSettingsScreen {
                 env.setTextSize(TextScale.steps[position])
             }
         )
+    }
+}
+
+/// One accent's swatch: a disc in the preset's tone for the theme in force, ringed while it is the one picked; the
+/// whole column of the row pressed.
+private struct AccentSwatch: View {
+    let preset: AppAccent
+    let isSelected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        let side = SharedStyle.Fonts.element(22)
+        Button(action: action) {
+            Circle()
+                .fill(SharedStyle.Colors.Elements.active)
+                .environment(\.appAccent, preset)
+                .frame(width: side, height: side)
+                .padding(SharedStyle.Space.x4)
+                .overlay {
+                    Circle().strokeBorder(isSelected ? SharedStyle.Colors.Text.main : .clear, lineWidth: 2)
+                }
+                .frame(maxWidth: .infinity, minHeight: SharedStyle.Size.hitTarget)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .accessibilityLabel(preset.title)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 

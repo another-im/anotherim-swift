@@ -58,6 +58,12 @@ final class SettingsShotsTests: RebuildShotsCase {
         try shootAll("appearance", env: env) {
             NavigationStack { InterfaceSettingsScreen() }
         }
+        UserDefaults.standard.set(AppAccent.pink.rawValue, forKey: AppAccent.defaultsKey)
+        defer { UserDefaults.standard.removeObject(forKey: AppAccent.defaultsKey) }
+        try shootAll("appearance-pink", env: env, large: false) {
+            NavigationStack { InterfaceSettingsScreen() }
+                .environment(\.appAccent, .pink)
+        }
         try shootAll("storage", env: env, large: false) {
             NavigationStack { AttachmentsSettingsScreen() }
         }

@@ -39,9 +39,12 @@ enum KitMenuEntry: Identifiable {
 struct KitMenuPanel: View {
     let entries: [KitMenuEntry]
     var maxHeight: CGFloat = .infinity
+    /// the panel's whole size, before `maxHeight` cuts it, for placing it
+    var onNaturalSize: (CGSize) -> Void = { _ in }
     let onDismiss: () -> Void
 
     @State private var path: [KitMenuItem] = []
+    @State private var contentHeight: CGFloat = 0
     @ScaledMetric(relativeTo: .body) private var width = SharedStyle.Size.menuWidth
 
     var body: some View {
@@ -62,16 +65,22 @@ struct KitMenuPanel: View {
             }
             .padding(.vertical, SharedStyle.Space.x8)
             .environment(\.kitMenuDismiss, KitMenuDismiss(onDismiss))
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                contentHeight = height
+                onNaturalSize(CGSize(width: panelWidth, height: height))
+            }
         }
         .scrollBounceBehavior(.basedOnSize)
-        .frame(width: min(width, SharedStyle.Size.menuWidth * 1.6))
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxHeight: maxHeight)
+        .frame(width: panelWidth, height: min(contentHeight, maxHeight))
         .kitGlass(in: RoundedRectangle(cornerRadius: SharedStyle.Radius.menu, style: .continuous))
         .clipShape(RoundedRectangle(cornerRadius: SharedStyle.Radius.menu, style: .continuous))
         .animation(SharedStyle.Motion.menu, value: path.count)
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
+    }
+
+    private var panelWidth: CGFloat {
+        min(width, SharedStyle.Size.menuWidth * 1.6)
     }
 
     private var separator: some View {
@@ -279,8 +288,7 @@ struct KitLiftOverlay<Lifted: View>: View {
                     .frame(width: source.width, height: source.height)
                     .offset(x: source.minX, y: source.minY + (isShown ? place.sourceShift : 0))
                     .allowsHitTesting(true)
-                KitMenuPanel(entries: entries, maxHeight: place.panelMaxHeight, onDismiss: close)
-                    .onGeometryChange(for: CGSize.self) { $0.size } action: { panelSize = $0 }
+                KitMenuPanel(entries: entries, maxHeight: place.panelMaxHeight, onNaturalSize: { panelSize = $0 }, onDismiss: close)
                     .scaleEffect(isShown ? 1 : 0.6, anchor: trailing ? .topTrailing : .topLeading)
                     .opacity(isShown && panelSize != .zero ? 1 : 0)
                     .offset(x: place.panelOrigin.x, y: place.panelOrigin.y)

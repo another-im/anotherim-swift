@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 @testable import AnotherIM
 
-/// What the chat's menus ask of libtacky beside the rows: View XML.
+/// What the chat's menus ask of libtacky beside the rows: Clear history… and View XML.
 @MainActor
 final class ChatMenuActionsTests: XCTestCase {
     private let owner = try! BareJID("me@example.org") // swiftlint:disable:this force_try
@@ -20,6 +20,15 @@ final class ChatMenuActionsTests: XCTestCase {
         }
         let entry = ChatEntry(["jid": .string(jid), "kind": "chat"])
         return (ChatViewModel(appEnv: env, owner: owner, peer: try BareJID(jid), entry: entry), transport)
+    }
+
+    func testClearHistoryClearsTheChatAndIsNotOfferedInASecretOne() async throws {
+        let (model, transport) = try await model()
+        XCTAssertTrue(model.canClearHistory)
+        await model.clearHistory()
+        XCTAssertEqual(transport.last("message", "clear_history")?.args, ["acc": "me@example.org", "chat": "ann@example.org"])
+        let (secret, _) = try await self.model(jid: "42+e2e-7@telegram.example.org")
+        XCTAssertFalse(secret.canClearHistory)
     }
 
     func testViewXMLReadsTheStoredStanzaByTheRowsID() async throws {

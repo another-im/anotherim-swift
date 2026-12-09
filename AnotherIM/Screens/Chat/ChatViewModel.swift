@@ -2095,6 +2095,25 @@ final class ChatViewModel: ObservableObject {
         }
     }
 
+    /// "Clear history…" (ClearHistory.swift): any chat but a secret one, whose history has its own verbs
+    var canClearHistory: Bool {
+        !isSecretChat
+    }
+
+    /// whether the cleared rows stay in this device's archive (`preserve_history`), for the question's words
+    var keepsClearedHistory: Bool {
+        appEnv.privacySettings.isOn(.preserveHistory)
+    }
+
+    func clearHistory() async {
+        guard let api = try? appEnv.api() else { return }
+        do {
+            try await api.messageClearHistory(owner.rawValue, chat: chatJID)
+        } catch {
+            setError(error, operation: "message.clearHistory")
+        }
+    }
+
     /// The stanza libtacky stored for the message (`message raw_xml`), laid out by `MessageXML.formatted`.
     func rawXML(of message: TackyMessage) async throws -> String {
         try await appEnv.api().messageRawXML(owner.rawValue, chat: chatJID, id: message.rowID)

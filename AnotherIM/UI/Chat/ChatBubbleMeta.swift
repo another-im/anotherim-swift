@@ -120,9 +120,9 @@ struct ChatReactions: View {
                             onReact(kind.emoji)
                         } label: {
                             if kind.mine {
-                                Label("\(kind.emoji) \(names(kind))", systemImage: "checkmark")
+                                Label { Text(verbatim: "\(kind.emoji) \(names(kind))") } icon: { Image(systemName: "checkmark") }
                             } else {
-                                Text("\(kind.emoji) \(names(kind))")
+                                Text(verbatim: "\(kind.emoji) \(names(kind))")
                             }
                         }
                         .disabled(!canReact)

@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import XCTest
 @testable import AnotherIM
 
@@ -48,5 +49,13 @@ final class ChatMenuActionsTests: XCTestCase {
         XCTAssertEqual(model.linkTarget(try XCTUnwrap(URL(string: "xmpp:room@conf.example.org?join"))), .xmpp("xmpp:room@conf.example.org?join"))
         XCTAssertEqual(model.linkTarget(try XCTUnwrap(URL(string: "https://example.org"))), .system)
         XCTAssertEqual(model.nickMentions(in: "@ann hi"), [], "no room, no nicks")
+    }
+
+    /// Copy stays on this device, for a while (audit S8)
+    func testCopyIsLocalOnly() async throws {
+        let (model, _) = try await model()
+        model.copyBody(TackyMessage(["id": "r1", "timestamp": 5, "content": ["type": "text", "body": "secret words"]]))
+        XCTAssertEqual(UIPasteboard.general.string, "secret words")
+        XCTAssertEqual(UIPasteboard.general.items.count, 1)
     }
 }

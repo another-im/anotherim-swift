@@ -2033,10 +2033,12 @@ final class ChatViewModel: ObservableObject {
         return try? await api.omemoIsEnabled(owner.rawValue, jid: chat.rawValue)
     }
 
+    /// Copy: this device only and for a while, as the selection's copy goes (`setPrivateString`),
+    /// never to the other devices' universal clipboard.
     func copyBody(_ message: TackyMessage) {
         let body = message.body
         guard !body.isEmpty else { return }
-        UIPasteboard.general.string = body
+        UIPasteboard.general.setPrivateString(body)
     }
 
     // MARK: - Permissions

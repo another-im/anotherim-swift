@@ -86,6 +86,7 @@ struct ChatScreen: View {
                 }
             }
             .background { escapeKey }
+            .focusedSceneValue(\.openChatSearch, isOnTop ? viewModel.search.open : nil)
             .kitBar(
                 titleLeads: true,
                 leading: { barLeading },

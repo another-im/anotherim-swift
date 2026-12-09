@@ -47,6 +47,26 @@ final class ChatScreenShotsTests: XCTestCase {
         model.stop()
     }
 
+    func testThePins() async throws {
+        let (env, model) = try await makeModel()
+        let count = rows().count
+        await waitUntil { await MainActor.run { model.messages.count == count } }
+        try await Task.sleep(for: .milliseconds(500))
+        let stamp = { (minutes: Int64) in self.base + minutes * self.minute }
+        model.pins.set([ChatPin(at: (stamp(9) + minute) / 1_000_000, id: "r9", messageId: "r9", timestamp: stamp(9))])
+        model.pins.setShared([ChatPin(at: (stamp(6) + minute / 2) / 1_000_000, id: "r6", messageId: "r6", timestamp: stamp(6), by: "ann@example.org")])
+        try await Task.sleep(for: .milliseconds(300))
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            try await shoot("pins-\(style == .dark ? "dark" : "light")", env: env, style: style, size: CGSize(width: 393, height: 852)) {
+                NavigationStack { ChatScreen(viewModel: model) }
+            }
+            try await shoot("pins-list-\(style == .dark ? "dark" : "light")", env: env, style: style, size: CGSize(width: 393, height: 500)) {
+                ChatPinnedList(pins: model.pins, window: model.pinnedRows, onGoto: { _ in })
+            }
+        }
+        model.stop()
+    }
+
     func testTheComposer() async throws {
         let env = AppEnvironment.makeForTesting(transport: FakeTransport())
         let quoted = TackyMessage(row(1, body: "Shall we meet at the station at nine, or is that too early for you?"))

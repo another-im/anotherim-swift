@@ -42,6 +42,8 @@ struct ChatScreen: View {
     @State var confirmingEncryptionOff = false
     /// the message lifted with its menu
     @State var menuTarget: ChatMenuTarget?
+    /// a pin for both or for everyone to be taken away, asked first
+    @State var asksUnpinShared: TackyMessage?
     /// "Format text": turned over, every styled row is another height
     @AppStorage(MessageStyling.defaultsKey) var stylingOn = true
 
@@ -88,6 +90,7 @@ struct ChatScreen: View {
             )
             .overlay { messageMenu }
             .sensoryFeedback(.impact(weight: .medium), trigger: menuTarget) { _, now in now != nil }
+            .modifier(ChatFeatureAsks(screen: self))
             .onChange(of: viewModel.scrollRequest) { _, request in
                 guard let request else { return }
                 scroll(.scrollToItem(id: request.id, position: request.position, animated: request.animated))

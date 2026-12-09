@@ -15,7 +15,8 @@ extension ChatScreen {
             ChatUnreadableRunRow(run: run)
 
         case .notice(let notice):
-            ChatNoticeRow(notice: notice)
+            let pinned = ChatPinsModel.pinnedTimestamp(of: notice.message)
+            ChatNoticeRow(text: notice.text(peerName: viewModel.title), onTap: pinned > 0 ? { viewModel.goto(timestamp: pinned) } : nil)
 
         case .daySeparator(let separator):
             ChatDayRow(title: separator.title)
@@ -172,7 +173,7 @@ extension ChatScreen {
         let pins = viewModel.pinMenu(message)
         guard pins.canPin else { return [] }
         let pin = { (shared: Bool) in shared ? viewModel.pins.pinShared(message) : viewModel.pins.pin(message) }
-        let unpin = { (shared: Bool) in shared ? viewModel.pins.unpinShared(message) : viewModel.pins.unpin(message) }
+        let unpin = { (shared: Bool) in shared ? asksUnpinShared = message : viewModel.pins.unpin(message) }
         var entries: [KitMenuEntry] = []
         let pinTitle = String(localized: "ChatsList.actions.pin", defaultValue: "Pin")
         if !pins.mine, !pins.shared, pins.canShare {

@@ -64,6 +64,20 @@ extension RoomViewModelTests {
         XCTAssertEqual(model.displayName(ofJID: "ann@example.org"), "ann", "gone, still a member under the nick")
     }
 
+    func testTheMentionCandidatesFollowAnOccupantJoiningAndLeaving() async throws {
+        let (model, transport, _) = try await makeModel()
+        await model.start()
+        await settle()
+        XCTAssertEqual(Set(model.mentionNicks), Set(model.state.mentionCandidates.map(\.nick)))
+        XCTAssertFalse(model.mentionNicks.contains("zed"))
+        transport.emit("muc", "Presence", args(["nick": "zed", "occupant": ["nick": "zed", "role": "participant"]]))
+        await eventually { model.mentionNicks.contains("zed") }
+        XCTAssertEqual(Set(model.mentionNicks), Set(model.state.mentionCandidates.map(\.nick)), "the kept list is the room's own")
+        XCTAssertEqual(model.mentionCandidates.map(\.nick), model.mentionNicks)
+        transport.emit("muc", "Unavailable", args(["occupant": ["nick": "zed"]]))
+        await eventually { !model.mentionNicks.contains("zed") }
+    }
+
     func testABubblesAuthorValuesFollowANameAndAColourButNotAnAddress() {
         let authors = RoomAuthorsModel(room: "team@conf.example.org")
         let message = TackyMessage([

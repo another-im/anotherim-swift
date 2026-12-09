@@ -1,6 +1,8 @@
 import Combine
 import Foundation
 
+// swiftlint:disable file_length
+
 /// What a room's model needs from the app, injected so the model runs (and
 /// is tested) over any runtime: the app builds it from `AppEnvironment`
 /// (`RoomViewModel+App.swift`), the tests from a fake transport.
@@ -33,7 +35,10 @@ final class RoomViewModel: ObservableObject {
     /// reads. Published by hand (`set`): a burst of other people's presences
     /// lands as one redraw, not one per presence (`publishWait`).
     private(set) var state: RoomState {
-        didSet { jidNames = nil }
+        didSet {
+            jidNames = nil
+            if state.occupants != oldValue.occupants || state.members != oldValue.members { mentions = nil }
+        }
     }
     /// Ticks while someone is typing, so a stale `composing` falls away.
     @Published private(set) var now = Date()
@@ -79,6 +84,9 @@ final class RoomViewModel: ObservableObject {
     /// bare JID → nick for `displayName(ofJID:)`, worked out when first
     /// asked after a change: the readers' names ask per marker.
     private var jidNames: [String: String]?
+    /// the `@` autocomplete's candidates and their nicks, worked out when first asked after the occupants or the
+    /// members change: the composer asks per keystroke and the history per row with an `@`
+    private var mentions: (candidates: [MentionCandidate], nicks: [String])?
     private struct SectionsKey: Hashable {
         let query: String
         let blocked: Set<String>
@@ -423,6 +431,21 @@ extension RoomViewModel {
         }
         jidNames = names
         return names[bare] ?? jid
+    }
+}
+
+extension RoomViewModel {
+    /// everyone the `@` autocomplete can offer (`RoomState.mentionCandidates`)
+    var mentionCandidates: [MentionCandidate] { mentionLists().candidates }
+
+    var mentionNicks: [String] { mentionLists().nicks }
+
+    private func mentionLists() -> (candidates: [MentionCandidate], nicks: [String]) {
+        if let mentions { return mentions }
+        let candidates = state.mentionCandidates
+        let lists = (candidates: candidates, nicks: candidates.map(\.nick))
+        mentions = lists
+        return lists
     }
 }
 

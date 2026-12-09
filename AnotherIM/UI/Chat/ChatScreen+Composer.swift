@@ -157,7 +157,7 @@ extension ChatScreen {
     @ViewBuilder
     var mentionSuggestions: some View {
         if let room = viewModel.room, room.gate == nil, let query = RoomMentions.activeQuery(in: viewModel.draftText) {
-            let candidates = RoomMentions.suggestions(for: query.text, candidates: room.state.mentionCandidates, excluding: room.state.me.nick, limit: 6)
+            let candidates = RoomMentions.suggestions(for: query.text, candidates: room.mentionCandidates, excluding: room.state.me.nick, limit: 6)
             let everyone = RoomMentions.everyoneMatches(query.text, label: ChatMentionSuggestions.everyoneLabel)
             if !candidates.isEmpty || everyone {
                 ChatMentionSuggestions(candidates: candidates, offersEveryone: everyone, colorOf: room.authors.color(forNick:)) { nick in

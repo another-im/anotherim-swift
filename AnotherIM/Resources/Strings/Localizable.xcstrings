@@ -20775,6 +20775,17 @@
           }
         }
       }
+    },
+    "Chat.contactPicker.unpick" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove %@"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

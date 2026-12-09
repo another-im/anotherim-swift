@@ -137,4 +137,56 @@ extension ChatScreenShotsTests {
         }
         model.stop()
     }
+
+    func testThePages() async throws {
+        let now = Double(Int64(Date().timeIntervalSince1970) * 1_000_000)
+        let hour = 3_600_000_000.0
+        let scheduled: JSONValue = [
+            ["timestamp": .number(now), "scheduled_at": .number(now + 2 * hour), "server_status": "scheduled", "is_outgoing": true,
+             "content": ["type": "text", "body": "Don't forget the printouts for the station"]],
+            ["timestamp": .number(now + 1), "scheduled_at": .number(now + 26 * hour), "server_status": "scheduled", "silent": true, "is_outgoing": true,
+             "content": ["type": "text", "body": "Good morning! Train at 9:40, platform 4"]],
+            ["timestamp": .number(now + 2), "scheduled_at": .number(now + 27 * hour), "server_status": "failed", "error": "The server refused it",
+             "is_outgoing": true, "content": ["type": "text", "body": "Coffee first?"]]
+        ]
+        let roster: JSONValue = [
+            ["jid": "sam@example.org", "name": "Sam Rivera"], ["jid": "maya@example.org", "name": "Maya Chen"],
+            ["jid": "jonas@example.org", "name": "Jonas Weber"]
+        ]
+        let (env, model) = try await makeModel(answers: ["schedule list": scheduled, "roster get": roster])
+        let readers = ChatReadBy(readers: [
+            ChatRoomReader(reader: "jid:ann", name: "Ann Lee", timestamp: 1, realJid: "ann@example.org", readAt: Int64(now - hour)),
+            ChatRoomReader(reader: "jid:sam", name: "Sam Rivera", timestamp: 1, realJid: "sam@example.org", readAt: Int64(now - 30 * hour))
+        ])
+        let targets = [
+            ForwardTarget(jid: owner.rawValue, name: "Saved messages", isRoom: false, isSelf: true, section: .chats),
+            ForwardTarget(jid: "sam@example.org", name: "Sam Rivera", isRoom: false, isSelf: false, section: .chats),
+            ForwardTarget(jid: "bookclub@rooms.example.org", name: "Book Club", isRoom: true, isSelf: false, section: .chats),
+            ForwardTarget(jid: "jonas@example.org", name: "Jonas Weber", isRoom: false, isSelf: false, section: .contacts)
+        ]
+        let owner = owner
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            let name = style == .dark ? "dark" : "light"
+            let size = CGSize(width: 393, height: 700)
+            try await shoot("schedule-\(name)", env: env, style: style, size: size) {
+                ChatScheduleSheet(mode: .send, horizon: 0) { _, _ in }
+            }
+            try await shoot("scheduled-\(name)", env: env, style: style, size: size) {
+                ChatScheduledPage(schedule: model.schedule, chatName: "Ann")
+            }
+            try await shoot("readers-\(name)", env: env, style: style, size: CGSize(width: 393, height: 400)) {
+                NavigationStack { ChatReadersPage(room: nil, owner: owner, readBy: readers) }
+            }
+            try await shoot("forward-\(name)", env: env, style: style, size: size) {
+                ChatForwardPicker(owner: owner, loadTargets: { targets }, isEncrypted: { $0 == "bookclub@rooms.example.org" ? false : true }, onForward: { _, _ in })
+            }
+            try await shoot("invite-\(name)", env: env, style: style, size: CGSize(width: 393, height: 500)) {
+                ContactPickerSheet(owner: owner, title: "Invite", note: "New members cannot read encrypted messages sent before they joined") { _ in }
+            }
+            try await shoot("unreadable-\(name)", env: env, style: style, size: CGSize(width: 393, height: 600)) {
+                ChatUnreadableRunSheet(crypto: 2)
+            }
+        }
+        model.stop()
+    }
 }

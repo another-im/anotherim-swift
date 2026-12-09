@@ -2,40 +2,6 @@ import PhotosUI
 import SwiftUI
 import UIKit
 
-/// The account's contacts, ticked to invite (GROUPCHATS-SPEC.md §5.2, §3.3).
-struct ContactPickerSheet: View {
-    @Environment(\.dismiss) private var dismiss
-
-    let owner: BareJID
-    let title: String
-    var excluded: Set<String> = []
-    var note: String?
-    let onDone: ([String]) -> Void
-
-    var body: some View {
-        NavigationStack {
-            ContactPickerList(owner: owner, excluded: excluded, selected: $selected, note: note)
-                .navigationTitle(title)
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button(String(localized: .globalCancel)) { dismiss() }
-                    }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button(String(localized: "Rooms.invite.send", defaultValue: "Invite")) {
-                            onDone(Array(selected).sorted())
-                            dismiss()
-                        }
-                        .disabled(selected.isEmpty)
-                    }
-                }
-        }
-    }
-
-    @State private var selected: Set<String> = []
-}
-
-/// The roster with a search and ticks; chips of the chosen ones on top.
 struct ContactPickerList: View {
     @EnvironmentObject private var env: AppEnvironment
     let owner: BareJID

@@ -1,9 +1,9 @@
 import SwiftUI
 
-/// The four tabs. On a phone (and a narrow window) on the system's tab bar;
-/// in the wide window the rail (`MainRail`) picks the tab and this shows it
-/// alone in the list column. The models are `MainScreen`'s, which also
-/// follows their events.
+/// The four tabs. On a phone and in a narrow window, the system's tab bar (the user, 2026-11-10: the drawn one
+/// "looks ugly"); in the wide window the rail picks the tab and the list column shows it. Each tab is built the
+/// first time it is shown and kept, so its list stays where it was left; the selected tab tapped again sends
+/// its own list to the top (style guide 4в2). The models are `MainScreen`'s.
 struct MainTabScreen: View {
     @Environment(\.isWideWindow) private var isWideWindow
     @Binding var selectedTab: MainTab
@@ -11,21 +11,45 @@ struct MainTabScreen: View {
     @ObservedObject var chats: ChatsListViewModel
     @ObservedObject var calls: CallsListViewModel
     let settings: SettingsViewModel
+    /// the selected tab tapped again so far, per tab: each list hears its own alone
+    var listTopRequests: [MainTab: Int] = [:]
+    var onReselect: (MainTab) -> Void = { _ in }
+
+    /// the wide window's tabs shown so far, kept after
+    @State private var shown: Set<MainTab> = []
 
     var body: some View {
         if isWideWindow {
-            screen(for: selectedTab)
+            wideTabs
         } else {
             tabBar
         }
     }
 
-    /// The system's tab bar (the user, 2026-11-10: the drawn one "looks
-    /// ugly"), in Telegram's order: Liquid Glass on iOS 26, the classic bar
-    /// before it, badges and VoiceOver its own. The tabs are built the first
-    /// time they are shown and kept.
+    private var wideTabs: some View {
+        ZStack {
+            ForEach(MainTab.allCases.filter { shown.contains($0) || $0 == selectedTab }, id: \.self) { tab in
+                let isSelected = tab == selectedTab
+                screen(for: tab)
+                    .opacity(isSelected ? 1 : 0)
+                    .allowsHitTesting(isSelected)
+                    .accessibilityHidden(!isSelected)
+            }
+        }
+        .onChange(of: selectedTab, initial: true) { _, tab in
+            shown.insert(tab)
+        }
+    }
+
+    /// Telegram's order, Liquid Glass on iOS 26, the classic bar before it; badges and VoiceOver the system's.
     private var tabBar: some View {
-        TabView(selection: $selectedTab) {
+        TabView(selection: Binding(
+            get: { selectedTab },
+            set: { tab in
+                if tab == selectedTab { onReselect(tab) }
+                selectedTab = tab
+            }
+        )) {
             Tab(MainTab.contacts.title, systemImage: MainTab.contacts.icon, value: MainTab.contacts) {
                 screen(for: .contacts)
             }
@@ -44,12 +68,16 @@ struct MainTabScreen: View {
                 screen(for: .settings)
             }
         }
-        // Our accent, not the system's blue, on the selected tab and the badges' bar.
         .tint(SharedStyle.Colors.Elements.active)
     }
 
-    @ViewBuilder
     private func screen(for tab: MainTab) -> some View {
+        content(for: tab)
+            .environment(\.listTopRequests, listTopRequests[tab] ?? 0)
+    }
+
+    @ViewBuilder
+    private func content(for tab: MainTab) -> some View {
         switch tab {
         case .contacts:
             ContactsListScreen(viewModel: contacts)
@@ -66,27 +94,33 @@ struct MainTabScreen: View {
     }
 }
 
-/// The wide window's rail, as Telegram for macOS has it: the chat folders
-/// with their unread counts, then the contacts and the calls, the settings
-/// at the foot.
+/// The wide window's rail: the chat folders with their counts, then the contacts and the calls, the settings at
+/// the foot. The item already open clicked again sends its list to the top (style guide 4в2). The workspaces'
+/// place (style guide 4в13) is the folders' until workspaces exist.
 struct MainRail: View {
     @Binding var selectedTab: MainTab
     @ObservedObject var chats: ChatsListViewModel
     @ObservedObject var calls: CallsListViewModel
-    /// Left free at the top for the Mac's traffic lights (MainScreen).
+    /// left free at the top for the Mac's traffic lights
     var topRoom: CGFloat = 0
+    var onReselect: (MainTab) -> Void = { _ in }
 
     var body: some View {
         VStack(spacing: SharedStyle.Space.x4) {
             ForEach(chats.folders) { folder in
+                let isSelected = selectedTab == .chats && chats.activeFolderID == folder.id
                 item(
                     title: folder.title,
                     icon: Self.icon(of: folder),
                     badge: chats.folderUnreadCounts[folder.id] ?? 0,
-                    isSelected: selectedTab == .chats && chats.activeFolderID == folder.id
+                    isSelected: isSelected
                 ) {
-                    selectedTab = .chats
-                    chats.selectFolder(folder.id)
+                    if isSelected {
+                        onReselect(.chats)
+                    } else {
+                        selectedTab = .chats
+                        chats.selectFolder(folder.id)
+                    }
                 }
             }
             item(tab: .contacts)
@@ -103,7 +137,11 @@ struct MainRail: View {
 
     private func item(tab: MainTab, badge: Int = 0) -> some View {
         item(title: tab.title, icon: tab.icon, badge: badge, isSelected: selectedTab == tab) {
-            selectedTab = tab
+            if selectedTab == tab {
+                onReselect(tab)
+            } else {
+                selectedTab = tab
+            }
         }
     }
 
@@ -111,12 +149,13 @@ struct MainRail: View {
         Button(action: action) {
             VStack(spacing: SharedStyle.Rail.titleSpacing) {
                 Image(systemName: icon)
-                    .font(.system(size: SharedStyle.Rail.iconSize))
-                    .frame(height: SharedStyle.Rail.iconHeight)
+                    .font(SharedStyle.Fonts.title3)
+                    .frame(minHeight: SharedStyle.Fonts.element(SharedStyle.Rail.iconHeight))
                     .overlay(alignment: .topTrailing) {
                         if badge > 0 {
-                            SharedUnreadBadge(count: UInt64(badge))
-                                .offset(x: 12, y: -6)
+                            KitCountBadge(count: UInt64(badge))
+                                .alignmentGuide(.trailing) { $0[HorizontalAlignment.center] }
+                                .alignmentGuide(.top) { $0[VerticalAlignment.center] }
                         }
                     }
                 Text(title)
@@ -129,13 +168,15 @@ struct MainRail: View {
             .padding(.vertical, SharedStyle.Rail.itemPadding)
             .background {
                 if isSelected {
-                    RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default)
+                    RoundedRectangle(cornerRadius: SharedStyle.Radius.medium, style: .continuous)
                         .fill(SharedStyle.Colors.Elements.active.opacity(0.12))
                 }
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityValue(badge > 0 ? String(localized: "ChatsList.folder.unreadCount", defaultValue: "\(badge) unread") : "")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
@@ -149,7 +190,7 @@ struct MainRail: View {
     }
 }
 
-enum MainTab: Hashable {
+enum MainTab: Hashable, CaseIterable {
     case chats
     case calls
     case contacts
@@ -157,33 +198,19 @@ enum MainTab: Hashable {
 
     var title: String {
         switch self {
-        case .chats:
-            return String(localized: .tabsNameConversations)
-
-        case .calls:
-            return String(localized: .tabsNameCalls)
-
-        case .contacts:
-            return String(localized: .tabsNameContacts)
-
-        case .settings:
-            return String(localized: .tabsNameSettings)
+        case .chats: String(localized: .tabsNameConversations)
+        case .calls: String(localized: .tabsNameCalls)
+        case .contacts: String(localized: .tabsNameContacts)
+        case .settings: String(localized: .tabsNameSettings)
         }
     }
 
     var icon: String {
         switch self {
-        case .chats:
-            return "bubble.left.and.bubble.right"
-
-        case .calls:
-            return "phone"
-
-        case .contacts:
-            return "person.crop.circle"
-
-        case .settings:
-            return "gearshape"
+        case .chats: "bubble.left.and.bubble.right"
+        case .calls: "phone"
+        case .contacts: "person.crop.circle"
+        case .settings: "gearshape"
         }
     }
 }

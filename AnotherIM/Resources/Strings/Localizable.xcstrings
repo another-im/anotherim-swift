@@ -20731,6 +20731,28 @@
           }
         }
       }
+    },
+    "Call.notice.dismiss" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hides the notice"
+          }
+        }
+      }
+    },
+    "Call.video.swap" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Swap the videos"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

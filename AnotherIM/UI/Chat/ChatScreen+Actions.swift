@@ -112,7 +112,7 @@ extension ChatScreen {
 
     func showScheduledMessages() {
         router.showScreen(.sheet) { _ in
-            ScheduledMessagesScreen(schedule: viewModel.schedule, chatName: viewModel.title)
+            ChatScheduledPage(schedule: viewModel.schedule, chatName: viewModel.title)
         }
     }
 

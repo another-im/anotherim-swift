@@ -20764,6 +20764,17 @@
           }
         }
       }
+    },
+    "Chat.scheduled.heading" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scheduled messages"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

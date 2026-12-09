@@ -75,7 +75,7 @@ struct ChatComposer: View {
             row
         }
         .sheet(isPresented: $showsSchedule) {
-            ScheduleMessageSheet(mode: .send, horizon: schedule?.horizon ?? 0) { at, silent in
+            ChatScheduleSheet(mode: .send, horizon: schedule?.horizon ?? 0) { at, silent in
                 send(silent: silent, at: at)
             }
         }

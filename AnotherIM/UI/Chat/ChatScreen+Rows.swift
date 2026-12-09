@@ -6,10 +6,11 @@ extension ChatScreen {
     func cellContent(_ item: ChatScreenItem) -> some View {
         switch item {
         case .message(let container):
-            ChatMessageRow(container: container, context: rowContext)
+            ChatMessageRow(container: withNickMentions(container), context: rowContext)
                 // a cell's hosting configuration starts from an environment of its own
                 .environment(\.chatCardActions, .chat(router: router, chatPane: chatPane, env: env, owner: viewModel.owner))
                 .environment(\.attachmentStates, viewModel.attachmentStates)
+                .environment(\.openURL, OpenURLAction(handler: openBodyLink))
 
         case .unreadableRun(let run):
             ChatUnreadableRunRow(run: run)
@@ -253,5 +254,44 @@ extension ChatScreen {
             try? await Task.sleep(for: .milliseconds(200))
             action()
         }
+    }
+
+    /// a room member's `@nick` the sender's app sent as words only, marked as a mention (style guide 4в4)
+    func withNickMentions(_ container: ChatMessageContainerItem) -> ChatMessageContainerItem {
+        let mentions = viewModel.nickMentions(in: container.message.body)
+        guard !mentions.isEmpty else { return container }
+        var config = container.config
+        config.nickMentions = mentions
+        return ChatMessageContainerItem(message: container.message, config: config)
+    }
+
+    /// a link in a bubble's words: a mention opens the person, an `xmpp:` address the app's own links, the rest
+    /// the system
+    func openBodyLink(_ url: URL) -> OpenURLAction.Result {
+        switch viewModel.linkTarget(url) {
+        case .member(let nick):
+            showMemberCard(nick)
+
+        case .memberAddress(let jid):
+            guard let room = viewModel.room, let member = room.state.mentionCandidates.first(where: { $0.jid == jid }) else { break }
+            router.showModal {
+                RoomMemberCard(room: room, nick: member.isPresent ? member.nick : "", memberJID: member.jid, onMention: { mention($0) })
+            }
+
+        case .contact(let jid):
+            router.showScreen(.push) { _ in
+                ContactInfoScreen(viewModel: .init(appEnv: env, owner: viewModel.owner, peerJID: jid))
+            }
+
+        case .xmpp(let link):
+            env.links.receive(text: link)
+
+        case .system:
+            return .systemAction
+
+        case .nothing:
+            break
+        }
+        return .handled
     }
 }

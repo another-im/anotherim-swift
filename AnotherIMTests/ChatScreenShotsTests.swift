@@ -179,11 +179,11 @@ final class ChatScreenShotsTests: XCTestCase {
             row(3, outgoing: true, body: "See you there", extra: ["reactions": ["❤️": ["reactors": ["ann@example.org"], "mine": false]]]),
             row(5, body: "Perfect. Here's the address for later:", extra: ["edited": true]),
             row(6, body: "Bahnhofstraße 12, second floor"),
-            row(8, outgoing: true, body: "Got it", extra: [
+            row(8, outgoing: true, body: "Got it, the map: https://maps.example.org/bhf12", extra: [
                 "reply_id": "r6", "reply_to_ts": .number(Double(base + 6 * minute)), "reply_body": "Bahnhofstraße 12, second floor",
                 "reply_author_jid": "ann@example.org"
             ]),
-            row(9, body: "`ticket-4711` is the booking code, if they ask"),
+            row(9, body: "`ticket-4711` is the booking code, if they ask. More on example.org/trains"),
             row(10, outgoing: true, body: "👍")
         ]
     }

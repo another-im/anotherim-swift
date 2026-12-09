@@ -23,12 +23,15 @@ struct ChatBubbleModel: Equatable {
         let mentionTint = message.isOutgoing ? SharedStyle.Colors.Chat.outboundAttr : SharedStyle.Colors.Elements.active
         isSticker = !message.retracted && message.attachments.contains(where: \.isSticker)
         reactionKinds = message.retracted ? [] : ChatReactionKind.kinds(message.reactions)
-        bodyText = BodyLinks.plain(message.body, mentions: message.mentions, ink: StyledInk(marker: mentionTint, mention: mentionTint))
+        // a member's @nick written as words counts as a mention; an address on our own bubble is underlined
+        let mentions = message.mentions + container.config.nickMentions
+        let ink = StyledInk(marker: words.opacity(0.55), mention: mentionTint, underlinesLinks: message.isOutgoing)
+        bodyText = BodyLinks.plain(message.body, mentions: mentions, ink: ink)
         styledBody = MessageStyling.blocks(of: message).map { blocks in
             MessageStyling.pieces(
                 blocks,
-                mentions: MessageStyling.mentionWords(message.body, mentions: message.mentions),
-                ink: StyledInk(marker: words.opacity(0.55), mention: mentionTint),
+                mentions: MessageStyling.mentionWords(message.body, mentions: mentions),
+                ink: ink,
                 lead: message.raw["me"].boolValue ? "/me " : ""
             )
         }

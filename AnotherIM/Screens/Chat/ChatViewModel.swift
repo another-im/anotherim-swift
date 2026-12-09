@@ -517,11 +517,18 @@ final class ChatViewModel: ObservableObject {
             }
             eventsTask = task
             observeLifecycle()
-            await observeUploads()
             pins.isSecret = { [weak self] in self?.isSecretChat ?? false }
             pins.canShare = { [weak self] in self?.canPinShared ?? false }
-            await pins.start(api: runtime.api, sync: appEnv.sync, runtime: runtime)
             observeDraft()
+            await refreshBlocking()
+            // the first page goes before the rest is asked: each of those waits for its own answer
+            open()
+            if landingTimestamp > 0 {
+                goto(timestamp: landingTimestamp, newestOnMiss: true)
+                landingTimestamp = 0
+            }
+            await observeUploads()
+            await pins.start(api: runtime.api, sync: appEnv.sync, runtime: runtime)
             await readers.start(api: runtime.api, runtime: runtime)
             Task { [weak self] in await self?.sendAs.start(runtime: runtime) }
             if !isGroupChat, !isSelfChat, !chatJID.contains("/") {
@@ -547,12 +554,6 @@ final class ChatViewModel: ObservableObject {
                 await disappearing.start(runtime: runtime)
             }
 
-            await refreshBlocking()
-            open()
-            if landingTimestamp > 0 {
-                goto(timestamp: landingTimestamp, newestOnMiss: true)
-                landingTimestamp = 0
-            }
             await learnCatchup(runtime)
             await refreshEntryIfNeeded()
             await reopenIfClosed()

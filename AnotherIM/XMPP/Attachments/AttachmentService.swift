@@ -228,14 +228,29 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
         let attachments = message.attachments.filter {
             $0.isFetchable && (!$0.isSticker || StickerRules.isStill(mime: $0.mime, url: $0.url))
         }
-        guard !attachments.isEmpty else { return }
-        if !message.isOutgoing {
-            guard policy.enabled, isContact else { return }
-        }
+        guard !attachments.isEmpty, admits(message, isContact: isContact) else { return }
         let sender = Self.sender(of: message, account: account, chat: chat)
         for attachment in attachments {
             _ = await startFetch(attachment, account: account, automatic: true, sender: sender)
         }
+    }
+
+    /// One file of a message the reader did not ask for (the next voice note) under the same rule, awaited.
+    func autoFetch(_ attachment: TackyAttachment, of message: TackyMessage, account: BareJID, chat: BareJID, isContact: Bool) async {
+        guard admits(message, isContact: isContact) else { return }
+        let sender = Self.sender(of: message, account: account, chat: chat)
+        guard let task = await startFetch(attachment, account: account, automatic: true, sender: sender) else { return }
+        await task.value
+    }
+
+    /// Waits for the file's download in flight, if any; starts none.
+    func join(_ attachment: TackyAttachment, account: BareJID) async {
+        let key = Key(account: account, storeKey: AttachmentStore.key(for: attachment.url))
+        await downloads[key]?.task.value
+    }
+
+    private func admits(_ message: TackyMessage, isContact: Bool) -> Bool {
+        message.isOutgoing || (policy.enabled && isContact)
     }
 
     func cancel(_ attachment: TackyAttachment, account: BareJID) async {

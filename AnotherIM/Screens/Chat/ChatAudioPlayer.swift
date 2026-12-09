@@ -15,7 +15,7 @@ protocol ChatAudioEngine: AnyObject {
 
 /// One chat's sounds, one at a time: starting a note stops the one that
 /// plays, and a note that ends hands over to the next sound newer than it in
-/// the chat (`upcoming`), loading it first when it is not here.
+/// the chat (`upcoming`), loading it first when the autofetch rule lets it.
 @MainActor
 final class ChatAudioPlayer: ObservableObject {
     /// The file playing, paused or waited for; nil when none.
@@ -26,7 +26,8 @@ final class ChatAudioPlayer: ObservableObject {
 
     /// The next sound after the one at this URL, newer in the chat; nil at the end.
     var upcoming: @MainActor (String) -> TackyAttachment? = { _ in nil }
-    /// A file's state now and as it changes, and its download, for a sound no bubble asked for.
+    /// A file's state now and as it changes, and its download under the autofetch rule, for a sound no bubble
+    /// asked for.
     var stateOf: @MainActor (TackyAttachment) async -> AttachmentState = { _ in .notLoaded }
     var states: @MainActor (String) -> AsyncStream<AttachmentState>? = { _ in nil }
     var fetch: @MainActor (TackyAttachment) async -> Void = { _ in }
@@ -87,7 +88,26 @@ final class ChatAudioPlayer: ObservableObject {
         let states = states(url)
         waiting = Task { [weak self] in
             guard let self else { return }
-            if let load { load() } else { await fetch(attachment) }
+            if let load {
+                load()
+            } else {
+                await fetch(attachment)
+                let state = await stateOf(attachment)
+                guard !Task.isCancelled, current == url else { return }
+                switch state {
+                case .loaded(let fileURL, _):
+                    waiting = nil
+                    play(fileURL)
+                    return
+
+                case .notLoaded, .failed:
+                    reset()
+                    return
+
+                case .loading:
+                    break
+                }
+            }
             guard let states else { return }
             for await state in states {
                 guard !Task.isCancelled, current == url else { return }

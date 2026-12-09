@@ -6,7 +6,8 @@ struct PhotoViewerPicture {
     var fileURL: URL?
 }
 
-typealias PhotoViewerLoader = @MainActor (PhotoViewerItem) async -> PhotoViewerPicture?
+/// reads a picture for the viewer; `asked` is a reader's tap on it, else only a file here or on its way is read
+typealias PhotoViewerLoader = @MainActor (_ item: PhotoViewerItem, _ asked: Bool) async -> PhotoViewerPicture?
 
 /// The app's own photo viewer: a chat's pictures on black, the older to the left with a gap between them; who
 /// sent the one on screen and when over it, its words and what can be done with it under it. A tap hides all
@@ -209,12 +210,16 @@ struct PhotoViewerScreen: View {
 }
 
 extension PhotoViewerScreen {
-    /// the chat's own pictures: the file from the attachment store, fetched when it is not there yet
+    /// the chat's own pictures: the file from the attachment store, fetched only when the reader asks for it
     static func loader(attachments: AttachmentService, owner: BareJID, chat: BareJID) -> PhotoViewerLoader {
-        { item in
+        { item, asked in
             var state = await attachments.state(of: item.attachment, account: owner)
             if !state.isLoaded {
-                await attachments.fetch(item.attachment, account: owner, chat: chat, automatic: false)
+                if asked {
+                    await attachments.fetch(item.attachment, account: owner, chat: chat, automatic: false)
+                } else {
+                    await attachments.join(item.attachment, account: owner)
+                }
                 state = await attachments.state(of: item.attachment, account: owner)
             }
             guard case .loaded(let fileURL, _) = state else { return nil }
@@ -240,6 +245,7 @@ struct PhotoViewerPage: View {
 
     @State private var image: UIImage?
     @State private var didFail = false
+    @State private var asked = false
     @State private var scale: CGFloat = 1
     @State private var steadyScale: CGFloat = 1
     @State private var offset: CGSize = .zero
@@ -260,9 +266,12 @@ struct PhotoViewerPage: View {
                         .gesture(zoom(shown: shown, room: room))
                         .simultaneousGesture(drag(shown: shown, room: room))
                 } else if didFail {
-                    Button(String(localized: "Gallery.retry", defaultValue: "Try again")) { Task { await read() } }
-                        .buttonStyle(.kitSecondary)
-                        .fixedSize()
+                    Button(asked ? String(localized: "Gallery.retry", defaultValue: "Try again") : String(localized: "Chat.Attachments.download", defaultValue: "Download")) {
+                        asked = true
+                        Task { await read() }
+                    }
+                    .buttonStyle(.kitSecondary)
+                    .fixedSize()
                 } else {
                     ProgressView()
                         .tint(.white)
@@ -299,7 +308,7 @@ struct PhotoViewerPage: View {
 
     private func read() async {
         didFail = false
-        guard let picture = await load(item) else {
+        guard let picture = await load(item, asked) else {
             didFail = true
             return
         }

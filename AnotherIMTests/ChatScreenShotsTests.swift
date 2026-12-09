@@ -99,6 +99,25 @@ final class ChatScreenShotsTests: XCTestCase {
         return ["messages": .array(hits), "complete": true, "last": 0]
     }
 
+    func testTheTimer() async throws {
+        let day: JSONValue = 86400
+        let timed = rows().enumerated().map { index, row -> JSONValue in
+            guard index >= 6 else { return row }
+            var fields = row.objectValue
+            fields["ttl"] = day
+            if index == 7 { fields["expires_at"] = .number(Double(Int64(Date().timeIntervalSince1970 + 30000) * 1_000_000)) }
+            return .object(fields)
+        }
+        let (env, model) = try await makeModel(rows: timed, answers: ["ephemeral get_timer": day])
+        await waitUntil { await MainActor.run { model.messages.count == timed.count && model.disappearing.seconds > 0 } }
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            try await shoot("timer-\(style == .dark ? "dark" : "light")", env: env, style: style, size: CGSize(width: 393, height: 852)) {
+                NavigationStack { ChatScreen(viewModel: model) }
+            }
+        }
+        model.stop()
+    }
+
     func testTheComposer() async throws {
         let env = AppEnvironment.makeForTesting(transport: FakeTransport())
         let quoted = TackyMessage(row(1, body: "Shall we meet at the station at nine, or is that too early for you?"))
@@ -220,13 +239,15 @@ final class ChatScreenShotsTests: XCTestCase {
         ]
     }
 
-    private func makeModel() async throws -> (AppEnvironment, ChatViewModel) {
+    /// `answers` by "module method" go before the chat's own
+    private func makeModel(rows given: [JSONValue]? = nil, answers: [String: JSONValue] = [:]) async throws -> (AppEnvironment, ChatViewModel) {
         let transport = FakeTransport()
         let env = AppEnvironment.makeForTesting(transport: transport)
         try await env.xmppRuntime().start()
-        let all = rows()
-        transport.answerRequests { frame in
-            switch (frame.module, frame.method) {
+        let all = given ?? rows()
+        transport.answerRequests { frame -> JSONValue in
+            if let answer = answers["\(frame.module) \(frame.method)"] { return answer }
+            return switch (frame.module, frame.method) {
             case ("message", "history"): .array(all)
 
             case ("blocking", _): .array([])

@@ -59,11 +59,17 @@ extension ChatScreen {
     }
 
     var headerLine: ChatHeaderLine {
+        var line: ChatHeaderLine
         if let room = viewModel.room {
-            return .room(subtitle: room.subtitle, typists: room.state.typingNicks(now: room.now))
+            line = .room(subtitle: room.subtitle, typists: room.state.typingNicks(now: room.now))
+        } else {
+            let presence = viewModel.peerPresence
+            line = .contact(presence: presence.line, isTyping: presence.isTyping, isBlocked: viewModel.isBlocked)
         }
-        let presence = viewModel.peerPresence
-        return .contact(presence: presence.line, isTyping: presence.isTyping, isBlocked: viewModel.isBlocked)
+        if viewModel.disappearing.isSupported {
+            line.timer = viewModel.disappearing.seconds
+        }
+        return line
     }
 
     /// The padlock (a tap the keys, a long press or a right click the encryption), a group's people and call,
@@ -209,6 +215,7 @@ extension ChatScreen {
             onMute: { choice in Task { await viewModel.mute(choice) } },
             onUnmute: { Task { await viewModel.unmute() } }
         )
+        disappearingItem
         Button(String(localized: .omemoSecurityTitle), systemImage: "key", action: showEncryptionDetails)
         Divider()
         Button(String(localized: "Rooms.leave", defaultValue: "Leave group"), systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
@@ -232,6 +239,7 @@ extension ChatScreen {
                 onMute: { choice in Task { await viewModel.mute(choice) } },
                 onUnmute: { Task { await viewModel.unmute() } }
             )
+            disappearingItem
             if viewModel.supportsOMEMO {
                 Button(String(localized: .omemoSecurityTitle), systemImage: "key", action: showEncryptionDetails)
             }
@@ -247,6 +255,13 @@ extension ChatScreen {
             } else {
                 Button(String(localized: "ChatsList.actions.block"), systemImage: "hand.raised.fill", role: .destructive, action: confirmBlock)
             }
+        }
+    }
+
+    @ViewBuilder
+    var disappearingItem: some View {
+        if viewModel.canSetDisappearing {
+            ChatDisappearingMenu(disappearing: viewModel.disappearing, isRoom: viewModel.room != nil, keepsHistory: viewModel.keepsClearedHistory)
         }
     }
 

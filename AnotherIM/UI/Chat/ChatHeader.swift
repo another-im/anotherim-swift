@@ -15,6 +15,8 @@ struct ChatHeaderLine: Equatable {
     let style: Style
     /// `PersonLine.tone` for the dot after the name; nil for none
     let dotTone: String?
+    /// the disappearing-messages timer in force, in seconds: its mark leads the line
+    var timer = 0
 
     static func contact(presence: PersonLine, isTyping: Bool, isBlocked: Bool) -> ChatHeaderLine {
         if isBlocked {
@@ -146,6 +148,11 @@ private struct ChatHeaderLineView: View {
 
     var body: some View {
         HStack(spacing: SharedStyle.Space.x4) {
+            if line.timer > 0 {
+                ChatHeaderTimerMark(seconds: line.timer)
+                Text(verbatim: "·")
+                    .accessibilityHidden(true)
+            }
             if line.style == .typing {
                 ChatTypingDots()
                     .transition(.opacity)

@@ -1956,6 +1956,7 @@ extension AppEnvironment {
     /// the window, and the server still hears we are not on screen.
     private func cameBack(onScreen: Bool = true) async {
         isForeground = true
+        ChatNotificationWithdrawal.forget()
         calls?.setForeground(true)
         if onScreen {
             await autolockIfAway()

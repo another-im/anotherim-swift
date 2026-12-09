@@ -1023,12 +1023,34 @@ enum ChatNotificationWithdrawal {
         delivered.filter { threads.contains($0.thread) }.map(\.identifier)
     }
 
+    @MainActor
     static func withdraw(account: BareJID, chat: String) {
         withdraw(threads: [Self.thread(account: account, chat: chat)])
     }
 
+    /// How long a thread looked up stays clear: a chat read message by message asks the
+    /// notification centre once in that time, not at every message. A return to the app forgets it.
+    static let quiet: TimeInterval = 30
+    @MainActor private static var cleared: [String: Date] = [:]
+
+    /// The threads worth a lookup now, those cleared lately left out; they count as cleared from `now`.
+    @MainActor
+    static func due(_ threads: Set<String>, at now: Date = Date()) -> Set<String> {
+        let due = threads.filter { cleared[$0].map { now.timeIntervalSince($0) >= quiet } ?? true }
+        for thread in due { cleared[thread] = now }
+        return due
+    }
+
+    /// The app came back: notices may have been delivered while it was away.
+    @MainActor
+    static func forget() {
+        cleared.removeAll()
+    }
+
     /// The delivered notices in any of `threads`, looked up once for them all.
+    @MainActor
     static func withdraw(threads: Set<String>) {
+        let threads = due(threads)
         guard !threads.isEmpty else { return }
         let center = UNUserNotificationCenter.current()
         center.getDeliveredNotifications { delivered in

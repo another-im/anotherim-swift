@@ -186,7 +186,8 @@ struct ChatsListScreen: View {
                         model: ChatListRowModel(
                             item: item,
                             isBlocked: viewModel.isBlocked(item),
-                            isOpen: openChat.map { $0.owner == item.owner && $0.peer == item.peer } ?? false
+                            isOpen: openChat.map { $0.owner == item.owner && $0.peer == item.peer } ?? false,
+                            draft: viewModel.draft(for: item)
                         ),
                         swipeEdge: swipedRow?.rowID == item.id ? swipedRow?.edge : nil,
                         onSwipeOpenChange: { edge in

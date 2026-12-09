@@ -613,8 +613,9 @@ extension TackyAPI {
         try await backend.call(TackyWire.Message.send(acc: acc, body: body, chat: chat, mentions: mentions.isEmpty ? nil : mentions, replyToId: replyToID, silent: silent ? true : nil))
     }
 
-    func messageEdit(_ acc: String, chat: String, id: String, body: String) async {
-        await backend.tell(TackyWire.Message.edit(acc: acc, body: body, chat: chat, id: id))
+    /// A request: since libtacky 1.2.9 a correction that cannot go is an error, thrown in the backend's words.
+    func messageEdit(_ acc: String, chat: String, id: String, body: String) async throws {
+        _ = try await backend.request(TackyWire.Message.edit(acc: acc, body: body, chat: chat, id: id))
     }
 
     /// Set, change or remove (`""`) the caption of one of our media rows
@@ -665,8 +666,8 @@ extension TackyAPI {
     /// uploads or a url already uploaded, the caption with them. Into an
     /// encrypted chat the backend sends them one by one and the caption
     /// after; either way every row comes back as `message New`.
-    func messageSendAlbum(_ acc: String, chat: String, files: [TackyTypes.AlbumFile], caption: String = "") async {
-        await backend.tell(TackyWire.Message.sendAlbum(acc: acc, chat: chat, files: files, caption: caption))
+    func messageSendAlbum(_ acc: String, chat: String, files: [TackyTypes.AlbumFile], caption: String = "", replyToID: String? = nil) async {
+        await backend.tell(TackyWire.Message.sendAlbum(acc: acc, chat: chat, files: files, caption: caption, replyToId: replyToID))
     }
 
     /// Delete rows from this device only, by their row ids (since 1.2.0):
@@ -738,7 +739,8 @@ extension TackyAPI {
         kind: String? = nil,
         durationMilliseconds: Int64 = 0,
         hash: String? = nil,
-        caption: String = ""
+        caption: String = "",
+        replyToID: String? = nil
     ) async {
         await backend.tell(TackyWire.Message.sendFile(
             acc: acc,
@@ -749,6 +751,7 @@ extension TackyAPI {
             kind: kind,
             mime: mime,
             name: name,
+            replyToId: replyToID,
             size: size.map { JSONValue.number(Double($0)) } ?? JSONValue.string(""),
             thumb: thumb,
             thumbHeight: thumbHeight,
@@ -795,6 +798,16 @@ extension TackyAPI {
     /// Whether a chat's archive can search text, so a "Server" leg is worth
     /// offering. A refused form request throws the server's words, and is
     /// asked again next time (it answered false before libtacky 1.0.0-beta4).
+    /// A chat's disappearing-messages timer in seconds, 0 when off; "not implemented" from a libtacky without it.
+    func ephemeralTimer(_ acc: String, jid: String) async throws -> Int {
+        try await backend.request(TackyWire.Ephemeral.getTimer(acc: acc, jid: jid)).intValue
+    }
+
+    /// Set a chat's disappearing-messages timer for both sides; 0 turns it off.
+    func ephemeralSetTimer(_ acc: String, jid: String, seconds: Int) async throws {
+        _ = try await backend.request(TackyWire.Ephemeral.setTimer(acc: acc, jid: jid, seconds: seconds))
+    }
+
     func mamFulltextSupported(_ acc: String, chat: String) async throws -> Bool {
         try await backend.request(TackyWire.Mam.fulltextSupported(acc: acc, chat: chat)).boolValue
     }
@@ -1336,6 +1349,12 @@ extension TackyAPI {
 
     func callsAccept(_ acc: String, sid: String) async {
         await backend.tell(TackyWire.Calls.accept(acc: acc, sid: sid))
+    }
+
+    /// XEP-0167 `<mute/>` or `<unmute/>` for the call's audio: the peer's screen can say we are muted.
+    /// Needs the Jingle session, so a call still ringing is refused; nothing is made of the refusal.
+    func callsSetMute(_ acc: String, sid: String, muted: Bool) async {
+        _ = try? await backend.request(TackyWire.Calls.setMute(acc: acc, on: muted, sid: sid, media: "audio"))
     }
 
     func callsReject(_ acc: String, sid: String, reason: String = "decline") async {

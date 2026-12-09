@@ -17,6 +17,12 @@ enum XMPPEventKind: Equatable, Sendable {
     case storageUnlocked(tier: String)
     case storageLocked(reason: String)
     case storageDestroyed
+    /// `storage FoundPlaintext {keyrings}`: accounts.db opened plaintext beside its keyrings, moved aside
+    case storageFoundPlaintext(keyrings: [String])
+    /// `storage Upgrading {acc, done, total, step}`: an account's store doing its one-time work before it starts
+    case storageUpgrading(done: Int, total: Int, step: String)
+    /// `storage Upgraded {acc, step}`: that work is over
+    case storageUpgraded
     case settingChanged(key: String, value: String)
 
     // -- accounts and connection --
@@ -26,8 +32,8 @@ enum XMPPEventKind: Equatable, Sendable {
     case accountDisabled
     /// `conn State`, already folded into the app's state enum.
     case connectionState(XMPPConnectionState)
-    /// `conn AuthError {message}`: a bad password or a refused token.
-    case authError(String)
+    /// `conn AuthError {message, code, relink, replaced}`: sign-in refused.
+    case authError(AuthFailure)
     /// `conn ConnError {message}`: a failure being retried.
     case connError(String)
     /// `conn Disconnected {message}`: a final one.
@@ -47,8 +53,12 @@ enum XMPPEventKind: Equatable, Sendable {
     case chatListChanged
     /// `chats Updated {jid}`: a genuinely new message arrived in the chat.
     case chatUpdated(jid: String)
-    /// `chats Draft {jid, text, ts}` (NOTIFY.md §3); `text` empty when the draft went.
-    case draft(jid: String, text: String, stamp: String)
+    /// `chats SharedPins`: the chat's pins for both or for everyone, every one of them, after a change.
+    case chatSharedPins(TackyTypes.ChatsSharedPinsEvent)
+    /// `sync Changed`: a key of the account's sync store written or deleted, here or on another of our devices.
+    case syncChanged(TackyTypes.SyncChangedEvent)
+    /// `sync Synced`: this session's first read of the account's sync store is done.
+    case syncSynced
     /// `notify Settings {jid, muted, mentions, until}` (NOTIFY.md §2).
     case notifySettings(jid: String, muted: Bool, mentions: Bool, until: String)
     /// `notify Notify {jid, timestamp, nick, body, unread, mention}`: a message worth an alert.
@@ -88,6 +98,8 @@ enum XMPPEventKind: Equatable, Sendable {
     case fileUpdate(JSONValue)
     /// `schedule Changed {chat, count}`: the chat's scheduled messages changed, here or elsewhere.
     case scheduleChanged(chat: String, count: Int)
+    /// A chat's disappearing-messages timer, set here, on another of our devices, by the peer or a room's moderator.
+    case ephemeralTimerChanged(jid: String, seconds: Int)
 
     // -- people --
     /// `roster Changed {action: add|update|remove|clear, jid?}`.
@@ -216,6 +228,15 @@ struct XMPPEvent: Equatable, Sendable {
         case ("storage", "Destroyed"):
             return .storageDestroyed
 
+        case ("storage", "FoundPlaintext"):
+            return .storageFoundPlaintext(keyrings: args["keyrings"].stringArray)
+
+        case ("storage", "Upgrading"):
+            return .storageUpgrading(done: args["done"].intValue, total: args["total"].intValue, step: args["step"].stringValue)
+
+        case ("storage", "Upgraded"):
+            return .storageUpgraded
+
         case ("setting", "Changed"):
             return .settingChanged(key: args["key"].stringValue, value: args["value"].stringValue)
 
@@ -231,7 +252,7 @@ struct XMPPEvent: Equatable, Sendable {
                 attempt: args["attempt"].intValue
             ))
 
-        case ("conn", "AuthError"): return .authError(args["message"].stringValue)
+        case ("conn", "AuthError"): return .authError(AuthFailure(args))
         case ("conn", "ConnError"): return .connError(args["message"].stringValue)
         case ("conn", "Disconnected"): return .disconnected(args["message"].stringValue)
         case ("conn", "Features"): return .features(args["features"].stringArray)
@@ -242,9 +263,10 @@ struct XMPPEvent: Equatable, Sendable {
         case ("chatlist", "Remove"): return .chatListRemove(jid: jid)
         case ("chatlist", "Changed"): return .chatListChanged
         case ("chats", "Updated"): return .chatUpdated(jid: jid)
+        case ("chats", "SharedPins"): return event.decode(TackyTypes.ChatsSharedPinsEvent.self).map(XMPPEventKind.chatSharedPins) ?? .other
 
-        case ("chats", "Draft"):
-            return .draft(jid: jid, text: args["text"].stringValue, stamp: args["ts"].stringValue)
+        case ("sync", "Changed"): return event.decode(TackyTypes.SyncChangedEvent.self).map(XMPPEventKind.syncChanged) ?? .other
+        case ("sync", "Synced"): return .syncSynced
 
         case ("notify", "Settings"):
             return .notifySettings(jid: jid, muted: args["muted"].boolValue, mentions: args["mentions"].boolValue, until: args["until"].stringValue)
@@ -305,6 +327,7 @@ struct XMPPEvent: Equatable, Sendable {
         case ("message", "Blocked"): return .messageBlocked(from: args["from"].stringValue, reason: args["reason"].stringValue)
         case ("file", "Update"): return .fileUpdate(args)
         case ("schedule", "Changed"): return .scheduleChanged(chat: args["chat"].stringValue, count: args["count"].intValue)
+        case ("ephemeral", "TimerChanged"): return .ephemeralTimerChanged(jid: jid, seconds: max(0, args["seconds"].intValue))
 
         case ("roster", "Changed"): return .rosterChanged(action: args["action"].stringValue, jid: jid)
 

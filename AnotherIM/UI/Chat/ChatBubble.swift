@@ -23,9 +23,7 @@ struct ChatBubbleModel: Equatable {
         let mentionTint = message.isOutgoing ? SharedStyle.Colors.Chat.outboundAttr : SharedStyle.Colors.Elements.active
         isSticker = !message.retracted && message.attachments.contains(where: \.isSticker)
         reactionKinds = message.retracted ? [] : ChatReactionKind.kinds(message.reactions)
-        bodyText = message.mentions.isEmpty
-            ? AttributedString(message.body)
-            : MentionText.attributed(message.body, mentions: message.mentions, tint: mentionTint)
+        bodyText = BodyLinks.plain(message.body, mentions: message.mentions, ink: StyledInk(marker: mentionTint, mention: mentionTint))
         styledBody = MessageStyling.blocks(of: message).map { blocks in
             MessageStyling.pieces(
                 blocks,

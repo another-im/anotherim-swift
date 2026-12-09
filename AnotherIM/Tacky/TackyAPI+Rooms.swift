@@ -242,18 +242,28 @@ extension TackyAPI {
 
 extension TackyAPI {
     /// Start a call from a chat (a room of its own is made for it); joins an existing one instead.
-    func groupcallStart(_ acc: String, chat: String, video: Bool) async throws {
-        _ = try await backend.request(TackyWire.Groupcall.start(acc: acc, chat: chat, video: video))
+    /// `allowClear` only after the user said yes to a call without encryption: a call libtacky can
+    /// tell would not be encrypted is refused without it (`GroupCallClear`).
+    func groupcallStart(_ acc: String, chat: String, video: Bool, allowClear: Bool = false) async throws {
+        _ = try await backend.request(TackyWire.Groupcall.start(acc: acc, chat: chat, allowClear: allowClear ? true : nil, video: video))
     }
 
-    /// Join the call held in `room`.
-    func groupcallJoin(_ acc: String, room: String, video: Bool) async throws {
-        _ = try await backend.request(TackyWire.Groupcall.join(acc: acc, jid: room, video: video))
+    /// Join the call held in `room`; `allowClear` as for `groupcallStart`.
+    func groupcallJoin(_ acc: String, room: String, video: Bool, allowClear: Bool = false) async throws {
+        _ = try await backend.request(TackyWire.Groupcall.join(acc: acc, allowClear: allowClear ? true : nil, jid: room, video: video))
     }
 
-    /// Join the call a stored `call_invite` row points at, which also settles the row.
-    func groupcallJoin(_ acc: String, chat: String, id: String, video: Bool) async throws {
-        _ = try await backend.request(TackyWire.Groupcall.join(acc: acc, chat: chat, messageId: id, video: video))
+    /// Join the call a stored `call_invite` row points at, which also settles the row; `allowClear`
+    /// as for `groupcallStart`.
+    func groupcallJoin(_ acc: String, chat: String, id: String, video: Bool, allowClear: Bool = false) async throws {
+        _ = try await backend.request(TackyWire.Groupcall.join(acc: acc, allowClear: allowClear ? true : nil, chat: chat, messageId: id, video: video))
+    }
+
+    /// The user's yes in the call we are in after a `<Warning>` code `unsealed`: every leg refused for
+    /// want of encryption is dialled again unencrypted. `in_call` makes a yes that raced the call's
+    /// end a refusal rather than a new join (libtacky 1.3.0).
+    func groupcallAllowClear(_ acc: String, room: String) async throws {
+        _ = try await backend.request(TackyWire.Groupcall.join(acc: acc, allowClear: true, inCall: true, jid: room))
     }
 
     func groupcallDecline(_ acc: String, chat: String, id: String) async throws {

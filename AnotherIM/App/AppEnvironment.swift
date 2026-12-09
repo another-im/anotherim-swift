@@ -64,6 +64,10 @@ final class AppEnvironment: ObservableObject {
     private(set) var calls: CallsModel?
     /// The rooms destroyed or found gone this session, whose chats offer no Join.
     let destroyedRooms = DestroyedRooms()
+    /// The accounts' sync stores: drafts and pinned messages, shared with the user's other clients.
+    private(set) lazy var sync = SyncStore(runtime: runtime)
+    /// A store found plaintext at start, and the accounts' stores at their one-time work after an upgrade.
+    let storageNotices = StorageNotices()
     /// The files queued over each chat's composer, for the session, each
     /// uploaded as it is added (ComposerTray.swift).
     private(set) lazy var composerTrays = ComposerTrays { [weak self] in try? self?.attachmentService() }
@@ -508,7 +512,12 @@ extension AppEnvironment {
         case .plaintext:
             // A fresh install: the store is encrypted with this device's
             // keys first (`setupDeviceLock`), behind the system's own lock.
+            // A store found plaintext beside its keyrings goes the same way,
+            // the person told (`StorageNotices`).
             lockInfo = nil
+            if let info = try? await runtime.api.storageLockInfo() {
+                storageNotices.take(info)
+            }
             return .setupLock
 
         case .locked:
@@ -617,6 +626,7 @@ extension AppEnvironment {
             }
             try? await runtime.api.storageSetAutolock(seconds: 0)
             pinGatePassed = true
+            storageNotices.plaintextHandled()
             await onUnlocked()
             return nil
         } catch let declined as PresenceDeclined {
@@ -953,6 +963,20 @@ extension AppEnvironment {
     /// was kept out of backups (review 2026-09-29, M3); `storage destroy`
     /// had no caller. Returns the error text, or nil.
     @discardableResult
+    /// What the app keeps of the store's beside it, which a start over must not leave behind: the
+    /// downloaded files, the avatar cache, the stickers' pictures and the callers' copy.
+    nonisolated static func eraseLocalCopies() {
+        let fileManager = FileManager.default
+        var places: [URL] = []
+        if let attachments = try? AppSharedPaths.attachmentsRootURL() { places.append(attachments) }
+        if let support = try? AppSharedPaths.applicationSupportURL() { places.append(support.appendingPathComponent("avatars", isDirectory: true)) }
+        places.append(fileManager.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("Stickers", isDirectory: true))
+        if let callers = CallerMirror.defaultURL() { places.append(callers) }
+        for place in places where fileManager.fileExists(atPath: place.path) {
+            try? fileManager.removeItem(at: place)
+        }
+    }
+
     func resetStore() async -> String? {
         do {
             let runtime = try xmppRuntime()
@@ -968,6 +992,8 @@ extension AppEnvironment {
             avatars.removeAll()
             muteMirror = AppMuteMirror()
             try? muteMirror.save()
+            showUnread([:])
+            Self.eraseLocalCopies()
             clientScopeRevision &+= 1
             accountsRevision &+= 1
             await refreshAppState()
@@ -1211,7 +1237,7 @@ extension AppEnvironment {
         await runtime.removeAccount(account.bareJID)
         await attachments?.removeAccount(account.bareJID)
         avatars.removeAccount(account.bareJID)
-        muteMirror.accounts[account.bareJID.rawValue] = nil
+        muteMirror.clear(account: account.bareJID.rawValue)
         try? muteMirror.save()
         await publishAccountsChange()
     }
@@ -1243,6 +1269,16 @@ extension AppEnvironment {
         }
         UIApplication.shared.registerForRemoteNotifications()
         logger.log("[push]", .trace, "APNs registration requested")
+    }
+
+    func showUnread(_ byThread: [String: Int]) {
+        let mirror = AppUnreadMirror(chats: byThread)
+        do {
+            try mirror.save()
+        } catch {
+            logger.log("[notify]", .error, "unread mirror save failed", ["error": error.localizedDescription])
+        }
+        UNUserNotificationCenter.current().setBadgeCount(mirror.total)
     }
 
     func registerPushToken(_ token: Data) async {
@@ -1345,19 +1381,28 @@ extension AppEnvironment {
 
     /// A call-end push on PushKit (mod_apush sends it there to a device it
     /// pushed the call to and whose session is not up): the ring stops at
-    /// once. PushKit wants every VoIP push reported as a call unless the
-    /// app has one in CallKit already (`endRingFromPush` says whether it
-    /// had); without one, a call is reported under a fresh UUID and ended
-    /// at once, as for any push that rings nothing, so iOS neither ends the
-    /// app nor stops its VoIP pushes. The backend is not brought up for it.
+    /// once. Apple's rule (PKPushRegistryDelegate, iOS 13+): every VoIP
+    /// push is reported to CallKit as a call before its handler completes,
+    /// or iOS terminates the app and, if it keeps failing, stops delivering
+    /// its VoIP pushes. The one exemption is DTS guidance, not documented:
+    /// while the app has an active call, a further push need not be
+    /// reported. So the state is read after the ring was ended
+    /// (`endRingFromPush`): when no call is left in CallKit -- the ring
+    /// this push ended was the only one, or nothing rang -- a placeholder
+    /// is reported under a fresh UUID and ended at once, the documented
+    /// path. It is named after the caller, as it leaves a Recents entry.
+    /// The backend is not brought up for it.
     private func handleCallEndVoIPPush(_ end: AppCallEndPush, calls: CallsModel) async {
-        let hadCall = await calls.endRingFromPush(end)
+        let held = await calls.endRingFromPush(end)
         #if DEBUG
-            AppPushDiagnosticsStore.recordVoIPCallKit("callend id=\(end.sessionID) reason=\(end.reason.rawValue) held=\(hadCall)")
+            AppPushDiagnosticsStore.recordVoIPCallKit("callend id=\(end.sessionID) reason=\(end.reason.rawValue) held=\(held)")
         #endif
-        logger.log("[push]", .trace, "VoIP call-end push", ["id": end.sessionID, "reason": end.reason.rawValue, "held": String(hadCall)])
-        guard !hadCall else { return }
-        await reportFailedIncomingVoIPPush(reason: end.reason == .retracted ? .unanswered : .answeredElsewhere)
+        logger.log("[push]", .trace, "VoIP call-end push", ["id": end.sessionID, "reason": end.reason.rawValue, "held": String(held)])
+        guard !held else { return }
+        await reportFailedIncomingVoIPPush(
+            name: calls.callEndName(end),
+            reason: end.reason == .retracted ? .unanswered : .answeredElsewhere
+        )
     }
 
     /// A call-end push on the APNs token (a background push): the ring
@@ -1615,6 +1660,7 @@ extension AppEnvironment {
 extension AppEnvironment {
     private func startRuntimeEventConsumer(runtime: XMPPRuntime) {
         guard runtimeEventTask == nil else { return }
+        storageNotices.start(runtime: runtime)
         runtimeEventTask = Task { @MainActor [weak self] in
             let events = await runtime.events(where: AppEnvironment.handlesRuntimeEvent)
             for await event in events {
@@ -1713,10 +1759,10 @@ extension AppEnvironment {
                 noteMute(account: account, entry: entry)
             }
 
-        case .notifySettings(let jid, let muted, _, let until):
+        case .notifySettings(let jid, let muted, let mentions, let until):
             if let account = event.account {
                 var mirror = muteMirror
-                mirror.set(account: account.rawValue, jid: ChatEntry.stripJoin(jid), until: muted ? until : nil)
+                mirror.set(account: account.rawValue, jid: ChatEntry.stripJoin(jid), until: muted ? until : nil, mentions: mentions)
                 saveMuteMirror(mirror)
             }
 
@@ -1740,16 +1786,16 @@ extension AppEnvironment {
         // Most rows change nothing here: the copy and compare are skipped.
         guard entry.isMuted() || muteMirror.accounts[account.rawValue.lowercased()]?[entry.bareJID.lowercased()] != nil else { return }
         var mirror = muteMirror
-        mirror.set(account: account.rawValue, jid: entry.bareJID, until: entry.isMuted() ? entry.mutedUntil : nil)
+        mirror.set(account: account.rawValue, jid: entry.bareJID, until: entry.isMuted() ? entry.mutedUntil : nil, mentions: entry.letsMentionsThrough)
         saveMuteMirror(mirror)
     }
 
     /// Feed the mirror from a whole chat list (the list screen calls this after `chatlist get`).
     func noteMutes(account: BareJID, entries: [ChatEntry]) {
         var mirror = muteMirror
-        mirror.accounts[account.rawValue.lowercased()] = nil
+        mirror.clear(account: account.rawValue)
         for entry in entries where entry.isMuted() {
-            mirror.set(account: account.rawValue, jid: entry.bareJID, until: entry.mutedUntil)
+            mirror.set(account: account.rawValue, jid: entry.bareJID, until: entry.mutedUntil, mentions: entry.letsMentionsThrough)
         }
         mirror.setRooms(account: account.rawValue, entries.filter(\.isRoom).map(\.bareJID))
         saveMuteMirror(mirror)

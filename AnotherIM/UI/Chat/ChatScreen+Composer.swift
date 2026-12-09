@@ -128,7 +128,7 @@ extension ChatScreen {
             let everyone = RoomMentions.everyoneMatches(query.text, label: ChatMentionSuggestions.everyoneLabel)
             if !candidates.isEmpty || everyone {
                 ChatMentionSuggestions(candidates: candidates, offersEveryone: everyone, colorOf: room.authors.color(forNick:)) { nick in
-                    viewModel.setDraftText(RoomMentions.complete(viewModel.draftText, query: query, nick: nick))
+                    viewModel.pickMention(nick, for: query)
                 }
                 .padding(.horizontal, SharedStyle.Space.x16)
                 .padding(.bottom, composerHeight + SharedStyle.Space.x8)

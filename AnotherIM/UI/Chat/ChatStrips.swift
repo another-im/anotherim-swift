@@ -30,9 +30,7 @@ struct ChatStrips: View {
                     onShowInfo: onShowInfo
                 )
             }
-            if ChatPinsModel.isAvailable {
-                ChatPinStrip(pins: pins, window: pinnedRows, onGoto: onGotoPin)
-            }
+            ChatPinStrip(pins: pins, window: pinnedRows, onGoto: onGotoPin)
         }
         .animation(SharedStyle.Motion.bar, value: security?.isShown)
         .animation(SharedStyle.Motion.bar, value: roomBanner)

@@ -158,6 +158,7 @@ final class TackyAPITests: XCTestCase {
         XCTAssertNil(frame.args.objectValue["thumb_width"])
         XCTAssertNil(frame.args.objectValue["kind"])
         XCTAssertNil(frame.args.objectValue["duration"])
+        XCTAssertNil(frame.args.objectValue["reply_to_ts"])
 
         await api.messageSendFile("ann@example.org", chat: "reed@example.org", url: "https://x/v.ogg", kind: "voice", durationMilliseconds: 1500)
         let voice = try XCTUnwrap(transport.last("message", "send_file"))
@@ -165,6 +166,36 @@ final class TackyAPITests: XCTestCase {
         XCTAssertEqual(voice.args["duration"], 1500)
         XCTAssertEqual(voice.args["size"], "")
         XCTAssertEqual(voice.args["thumb-width"], 0)
+    }
+
+    /// a correction the backend refuses is an error, not a quiet nothing; one refused while the keys are fetched waits
+    func testARefusedEditIsThrown() async throws {
+        let (api, transport) = try await makeAPI()
+        transport.onSend = { [weak transport] frame in
+            guard let token = frame.token, frame.module == "message", frame.method == "edit" else { return }
+            transport?.fail(token, "fetching keys for reed@example.org")
+        }
+
+        do {
+            try await api.messageEdit("ann@example.org", chat: "reed@example.org", id: "r1", body: "fixed")
+            XCTFail("the refusal was not thrown")
+        } catch {
+            XCTAssertTrue(ChatViewModel.waitsForKeys(error))
+        }
+        XCTAssertEqual(transport.last("message", "edit")?.args, ["acc": "ann@example.org", "chat": "reed@example.org", "id": "r1", "body": "fixed"])
+        XCTAssertFalse(ChatViewModel.waitsForKeys(TackyError.backend("TACKY_MESSAGE EDIT NOT_OURS")))
+    }
+
+    func testAFileAndAnAlbumGoAsAReply() async throws {
+        let (api, transport) = try await makeAPI()
+        await api.messageSendFile("ann@example.org", chat: "reed@example.org", url: "https://x/a.pdf", caption: "this one", replyToID: "r1")
+        let file = try XCTUnwrap(transport.last("message", "send_file"))
+        XCTAssertEqual(file.args["reply_to_id"], "r1")
+        XCTAssertEqual(file.args["caption"], "this one")
+
+        await api.messageSendAlbum("ann@example.org", chat: "reed@example.org", files: [], caption: "these", replyToID: "r2")
+        let album = try XCTUnwrap(transport.last("message", "send_album"))
+        XCTAssertEqual(album.args["reply_to_id"], "r2")
     }
 
     func testMessageHistoryLeavesTheWindowBoundsOutWhenNil() async throws {
@@ -219,6 +250,34 @@ final class TackyAPITests: XCTestCase {
 
         await api.chatUnmute("ann@example.org", jid: "reed@example.org")
         XCTAssertEqual(transport.last("chats", "unmute")?.args, ["acc": "ann@example.org", "jid": "reed@example.org"])
+    }
+
+    func testTheSyncStoresSharedKeysAreWrittenDeletedAndListed() async throws {
+        let (api, transport) = try await makeAPI()
+        transport.answerRequests { frame in
+            switch frame.method {
+            case "list":
+                return ["entries": [["exists": true, "key": "draft/reed@example.org", "ns": "shared", "ts": 7, "value": "{}"]], "more": true, "last": "draft/reed@example.org"]
+
+            default:
+                return ["exists": .bool(frame.method == "set"), "key": frame.args["key"], "ns": "shared", "ts": 9]
+            }
+        }
+        let written = try await api.syncSet("ann@example.org", key: "draft/reed@example.org", value: #"{"text":"hi"}"#)
+        XCTAssertEqual(written.ts, 9)
+        XCTAssertEqual(
+            transport.last("sync", "set")?.args,
+            ["acc": "ann@example.org", "ns": "shared", "key": "draft/reed@example.org", "value": #"{"text":"hi"}"#]
+        )
+
+        try await api.syncDelete("ann@example.org", key: "draft/reed@example.org")
+        XCTAssertEqual(transport.last("sync", "delete")?.args, ["acc": "ann@example.org", "ns": "shared", "key": "draft/reed@example.org"])
+
+        let page = try await api.syncList("ann@example.org", after: "draft/a", max: 500)
+        XCTAssertEqual(transport.last("sync", "list")?.args, ["acc": "ann@example.org", "ns": "shared", "after": "draft/a", "max": 500])
+        XCTAssertEqual(page.entries.map(\.key), ["draft/reed@example.org"])
+        XCTAssertTrue(page.more)
+        XCTAssertEqual(page.last, "draft/reed@example.org")
     }
 }
 

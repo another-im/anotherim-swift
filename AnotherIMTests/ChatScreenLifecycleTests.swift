@@ -185,27 +185,38 @@ final class ChatScreenLifecycleTests: XCTestCase {
 
     // MARK: Drafts
 
-    // web's draft-sync.ts: a row's draft only when the key is there.
-    func testARowWithoutADraftLeavesTheComposer() async throws {
+    // web's draft-sync.ts: the draft is the account's sync store's, a row says nothing of it.
+    func testADraftComesFromTheSyncStore() async throws {
         let (env, transport) = try await makeEnvironment(rows: [row(base)])
-        let model = ChatViewModel(appEnv: env, owner: owner, peer: peer, entry: entry(["draft": "half a thought"]))
+        let model = ChatViewModel(appEnv: env, owner: owner, peer: peer, entry: entry())
         await model.start()
-        XCTAssertEqual(model.draftText, "half a thought")
+        await settle()
+        XCTAssertEqual(model.draftText, "")
+
+        let key: TackyArgs = ["acc": "me@example.org", "ns": "shared", "key": "draft/ann@example.org", "remote": true]
+        transport.emit("sync", "Changed", key.merging(["value": #"{"text":"half a thought"}"#, "ts": 1_764_417_787_512_077]) { $1 })
+        await waitUntil { await MainActor.run { model.draftText == "half a thought" } }
 
         transport.emit("chatlist", "Item", ["acc": "me@example.org", "jid": "ann@example.org", "item": ["jid": "ann@example.org", "kind": "chat", "unread": 1]])
         await waitUntil { await MainActor.run { model.entry?.unread == 1 } }
         XCTAssertEqual(model.draftText, "half a thought")
 
-        // An empty one is the draft taken back (sent from another device).
-        transport.emit("chatlist", "Item", ["acc": "me@example.org", "jid": "ann@example.org", "item": ["jid": "ann@example.org", "kind": "chat", "draft": ""]])
+        // Deleted on another device: sent from there.
+        transport.emit("sync", "Changed", key.merging(["deleted": true]) { $1 })
         await waitUntil { await MainActor.run { model.draftText.isEmpty } }
         model.stop()
     }
 
-    func testCarriesDraftTellsAMissingKeyFromAnEmptyOne() {
-        XCTAssertFalse(entry().carriesDraft)
-        XCTAssertTrue(entry(["draft": ""]).carriesDraft)
-        XCTAssertEqual(entry().draft, "")
+    func testADraftKeptBeforeTheChatOpensIsInTheComposer() async throws {
+        let (env, transport) = try await makeEnvironment(rows: [row(base)])
+        transport.emit("sync", "Changed", ["acc": "me@example.org", "ns": "shared", "key": "draft/ann@example.org", "value": #"{"text":"left here"}"#, "ts": 5])
+        _ = env.sync.value(owner, "draft/ann@example.org")
+        let owner = owner
+        await waitUntil { await MainActor.run { env.sync.isLoaded(owner) } }
+        let model = ChatViewModel(appEnv: env, owner: owner, peer: peer, entry: entry())
+        await model.start()
+        await waitUntil { await MainActor.run { model.draftText == "left here" } }
+        model.stop()
     }
 
     // MARK: Held ticks

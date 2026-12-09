@@ -163,15 +163,37 @@ extension ChatScreen {
                 viewModel.selection.toggle(message)
             })
         }
-        if ChatPinsModel.canPin(message) {
-            let pinned = container.config.isPinned
-            entries.append(item(
-                "pin",
-                pinned ? String(localized: "ChatsList.actions.unpin", defaultValue: "Unpin") : String(localized: "ChatsList.actions.pin", defaultValue: "Pin"),
-                pinned ? "pin.slash" : "pin"
-            ) {
-                if pinned { viewModel.pins.unpin(message) } else { viewModel.pins.pin(message) }
-            })
+        entries += pinEntries(message)
+        return entries
+    }
+
+    /// pin for this account, and for both or everyone where we may: a choice under Pin when both are open
+    private func pinEntries(_ message: TackyMessage) -> [KitMenuEntry] {
+        let pins = viewModel.pinMenu(message)
+        guard pins.canPin else { return [] }
+        let pin = { (shared: Bool) in shared ? viewModel.pins.pinShared(message) : viewModel.pins.pin(message) }
+        let unpin = { (shared: Bool) in shared ? viewModel.pins.unpinShared(message) : viewModel.pins.unpin(message) }
+        var entries: [KitMenuEntry] = []
+        let pinTitle = String(localized: "ChatsList.actions.pin", defaultValue: "Pin")
+        if !pins.mine, !pins.shared, pins.canShare {
+            entries.append(.item(KitMenuItem(id: "pin", title: pinTitle, systemImage: "pin", children: [
+                item("pin.mine", String(localized: "Chat.pins.pinForMe", defaultValue: "Pin for me"), "pin") { pin(false) },
+                item("pin.shared", ChatPinWords.pinShared(forEveryone: pins.forEveryone), "pin") { pin(true) }
+            ])))
+        } else if !pins.mine, !pins.shared {
+            entries.append(item("pin", pinTitle, "pin") { pin(false) })
+        }
+        if pins.mine {
+            let title = pins.shared || pins.canShare
+                ? String(localized: "Chat.pins.unpinForMe", defaultValue: "Unpin for me")
+                : String(localized: "ChatsList.actions.unpin", defaultValue: "Unpin")
+            entries.append(item("unpin.mine", title, "pin.slash") { unpin(false) })
+        }
+        if pins.shared, pins.canShare {
+            entries.append(item("unpin.shared", ChatPinWords.unpinShared(forEveryone: pins.forEveryone), "pin.slash") { unpin(true) })
+        }
+        if pins.mine, !pins.shared, pins.canShare {
+            entries.append(item("pin.shared", ChatPinWords.pinShared(forEveryone: pins.forEveryone), "pin") { pin(true) })
         }
         return entries
     }

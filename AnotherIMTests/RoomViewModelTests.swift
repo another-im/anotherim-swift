@@ -592,6 +592,36 @@ extension RoomViewModelTests {
         XCTAssertEqual(failing.lastError, "offline")
     }
 
+    func testACallThatCannotBeEncryptedAsksAndGoesUnencryptedOnlyOnTheYes() async throws {
+        let refusal = "the contact's client cannot encrypt a call, and it does not go unencrypted unless you allow it"
+        let (model, transport, _) = try await makeModel(refuse: ["groupcall.start": refusal])
+        await model.start()
+        let started = await model.startCall(video: true)
+        XCTAssertFalse(started)
+        XCTAssertNil(model.lastError, "a question, not an error")
+        XCTAssertEqual(model.clearCallAsk, .start(video: true))
+        XCTAssertEqual(transport.last("groupcall", "start")?.args["allow_clear"], .null)
+        await model.callWithoutEncryption()
+        XCTAssertEqual(transport.last("groupcall", "start")?.args["allow_clear"], 1)
+        XCTAssertNil(model.clearCallAsk)
+    }
+
+    func testAnUnsealedLegInACallOfThreeAsksAndTheYesDialsItAgain() async throws {
+        let (model, transport, _) = try await makeModel()
+        await model.start()
+        transport.emit("groupcall", "Joined", ["acc": "me@example.org", "jid": "call@conf.example.org", "chat": "team@conf.example.org"])
+        transport.emit("groupcall", "Changed", ["acc": "me@example.org", "jid": "call@conf.example.org", "chat": "team@conf.example.org", "active": true, "count": 3, "joined": true])
+        await eventually { model.state.call.count == 3 }
+        transport.emit("groupcall", "Warning", ["acc": "me@example.org", "jid": "call@conf.example.org", "reason": "unsealed", "code": "unsealed", "nick": "dino"])
+        await eventually { model.clearLegAsk == "dino" }
+        await model.allowClearInCall()
+        let join = try XCTUnwrap(transport.last("groupcall", "join"))
+        XCTAssertEqual(join.args["jid"], "call@conf.example.org")
+        XCTAssertEqual(join.args["allow_clear"], 1)
+        XCTAssertEqual(join.args["in_call"], 1)
+        XCTAssertNil(model.clearLegAsk)
+    }
+
     func testALiveOneToOneCallHoldsTheLine() async throws {
         let (model, transport, audio) = try await makeModel()
         await model.start()

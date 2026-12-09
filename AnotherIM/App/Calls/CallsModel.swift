@@ -57,7 +57,7 @@ final class CallsModel: ObservableObject {
     let logger: AppLogger
 
     private let runtime: XMPPRuntime
-    private let callKit: CallKitController
+    private let callKit: any CallKitReporting
     private let rtc: WebRTCWrapper
     private var runtimeTask: Task<Void, Never>?
     private var callKitTask: Task<Void, Never>?
@@ -105,7 +105,7 @@ final class CallsModel: ObservableObject {
     init(
         runtime: XMPPRuntime,
         logger: AppLogger,
-        callKit: CallKitController,
+        callKit: any CallKitReporting,
         now: @escaping () -> ContinuousClock.Instant = { ContinuousClock.now },
         callersURL: URL? = CallerMirror.defaultURL()
     ) {
@@ -409,13 +409,15 @@ extension CallsModel {
     /// is remembered, so a late call push or `Incoming` for it rings
     /// nothing.
     ///
-    /// True when CallKit held a call as the push came (this one or another):
-    /// PushKit then needs no new report (Apple DTS: while the app has an
-    /// active call, it is not required to report further VoIP pushes as
-    /// calls). False when the caller must report one and end it at once.
+    /// True when CallKit still holds a call once the ring is ended (another
+    /// call, or this one answered here): PushKit then needs no new report
+    /// (Apple DTS: while the app has an active call, it is not required to
+    /// report further VoIP pushes as calls). False when the caller must
+    /// report one and end it at once -- also when the ring this push ended
+    /// was the only call: whether a call ended during the push's handling
+    /// still counts is not documented, so it is not relied on.
     func endRingFromPush(_ end: AppCallEndPush) async -> Bool {
         let sid = end.sessionID
-        let hadCall = hasCallKitCall
         let outcome: CallOutcome = end.reason == .retracted ? .missed : .otherDevice
         log("call-end push", sid: sid, message: end.reason.rawValue)
         if var pending = pendingVoIPPushes.removeValue(forKey: sid) {
@@ -424,7 +426,7 @@ extension CallsModel {
             ringWatch.endedElsewhere(sid, at: now())
             dropPendingVoIPPush(pending, reason: Self.callKitReason(outcome, direction: .incoming))
             ringEnded(sid)
-            return hadCall
+            return hasCallKitCall
         }
         ringWatch.endedElsewhere(sid, at: now())
         if let call = activeCall, call.id == sid, call.isIncomingRinging {
@@ -432,7 +434,20 @@ extension CallsModel {
         } else {
             ringEnded(sid)
         }
-        return hadCall
+        return hasCallKitCall
+    }
+
+    /// The name a call-end push's placeholder call is reported under, for
+    /// the Recents entry it leaves: the roster's (the mirror's, as the
+    /// backend may be down), else the caller's bare JID.
+    func callEndName(_ end: AppCallEndPush) -> String {
+        Self.callEndName(end, callers: callers)
+    }
+
+    nonisolated static func callEndName(_ end: AppCallEndPush, callers: CallerMirror) -> String {
+        let caller = end.caller.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !caller.isEmpty else { return "another.im" }
+        return callers.name(caller, account: end.account) ?? caller
     }
 
     /// A call CallKit is showing: a ring a push reported, or the call in
@@ -506,9 +521,18 @@ extension CallsModel {
         Task { [rtc] in
             await rtc.setMuted(muted)
         }
+        tellMuted(call)
         if call.isKnownToCallKit {
             callKit.requestMute(call, muted: muted)
         }
+    }
+
+    /// The peer is told what our mute is (anotherim-js `tellMuted`): once the
+    /// call has its session, so one muted while it rang is told at `Active`.
+    func tellMuted(_ call: ActiveCall) {
+        guard call.state == .connected || call.state == .connecting else { return }
+        let muted = call.isMuted
+        Task { [api] in await api.callsSetMute(call.account.rawValue, sid: call.id, muted: muted) }
     }
 
     func toggleSpeaker() {
@@ -600,6 +624,12 @@ private extension CallsModel {
     }
 
     func handleCallEvent(_ name: String, sid: String, args: JSONValue, account: BareJID) async {
+        // a call between two accounts of this device has one sid on both sides: what the other
+        // account hears of it (answered on another device of its own) is not this call's
+        if let call = activeCall, call.id == sid, call.account != account {
+            log("call event of another account's side", account: account, sid: sid, message: name)
+            return
+        }
         switch name {
         case "Outgoing":
             let to = args["to"].stringValue
@@ -632,6 +662,7 @@ private extension CallsModel {
             if let call = activeCall, call.id == sid, call.isKnownToCallKit {
                 callKit.reportConnected(call)
             }
+            if let call = activeCall, call.id == sid, call.isMuted { tellMuted(call) }
 
         case "Ended":
             // `Ended` names no reason: the record's (stale, busy, proxy,
@@ -690,7 +721,9 @@ private extension CallsModel {
 
     /// `calls Incoming {sid, from, video}`: the backend has answered the
     /// JMI propose with `ringing`; here the call is refused (unknown
-    /// caller, busy, background without a push) or handed to CallKit.
+    /// caller, busy) or handed to CallKit, in the background too: a push
+    /// that woke the app leaves its session up, and the server pushes no
+    /// further call to a session that is up.
     func handleIncoming(sid: String, account: BareJID, from: String, video: Bool) async {
         guard let peer = bareJID(from) else { return }
         if activeCall?.id == sid { return }
@@ -741,9 +774,8 @@ private extension CallsModel {
                 return
             }
         }
-        if hasLiveCall || (!acceptsIncomingCalls && !reportedByPush) {
-            let why = hasLiveCall ? "a call is live: \(activeCall?.id ?? "a pushed or outgoing one")" : "in the background with no push for it"
-            log("incoming call turned away as busy", account: account, sid: sid, message: why)
+        if hasLiveCall {
+            log("incoming call turned away as busy", account: account, sid: sid, message: "a call is live: \(activeCall?.id ?? "a pushed or outgoing one")")
             await api.callsReject(account.rawValue, sid: sid, reason: "busy")
             dropPendingVoIPPush(pending, reason: .unanswered)
             ringEnded(sid)
@@ -1015,6 +1047,8 @@ private extension CallsModel {
             }
             await rtc.setMuted(muted)
             update(call.id) { $0.isMuted = muted }
+            // one CallKit made itself (the lock screen's button): our own toggle has told already
+            if call.isMuted != muted, let now = activeCall { tellMuted(now) }
             complete(actionID, success: true)
 
         case .transactionFailed(let kind, let callID, let message):

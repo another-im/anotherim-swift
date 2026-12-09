@@ -72,28 +72,21 @@ final class ComposerTrayTests: XCTestCase {
 
     func testOneFileTakesTheWordsAsItsCaption() {
         let file = document()
-        let out = ComposerTray.outgoing(words: "  the minutes \n", items: [file], replying: false)
+        let out = ComposerTray.outgoing(words: "  the minutes \n", items: [file])
         XCTAssertFalse(out.isAlbum)
         XCTAssertEqual(out.files.map(\.id), [file.id])
         XCTAssertEqual(out.files.map(\.caption), ["the minutes"])
         XCTAssertNil(out.caption)
-        XCTAssertNil(out.words)
     }
 
     func testTwoOrMoreGoAsOneAlbumWithOneCaptionUnderIt() {
         let items = [picture("1.png"), document(), picture("2.png")]
-        let out = ComposerTray.outgoing(words: "holiday", items: items, replying: false)
+        let out = ComposerTray.outgoing(words: "holiday", items: items)
         XCTAssertTrue(out.isAlbum, "any files, not pictures alone")
         XCTAssertEqual(out.files.map(\.id), items.map(\.id))
         XCTAssertEqual(out.files.map(\.caption), [nil, nil, nil])
         XCTAssertEqual(out.caption, "holiday")
-        XCTAssertNil(ComposerTray.outgoing(words: " ", items: items, replying: false).caption, "no words, no caption")
-    }
-
-    func testWithAReplyUpTheWordsGoAsTheReplyAndTheFilesBare() {
-        let out = ComposerTray.outgoing(words: "this one", items: [picture()], replying: true)
-        XCTAssertEqual(out.words, "this one")
-        XCTAssertEqual(out.files.map(\.caption), [nil])
+        XCTAssertNil(ComposerTray.outgoing(words: " ", items: items).caption, "no words, no caption")
     }
 
     // MARK: - Uploads ahead of Send
@@ -215,7 +208,7 @@ final class ComposerTrayTests: XCTestCase {
         XCTAssertEqual(tray.items.map(\.name), ["Pasted image.png"])
         XCTAssertEqual(sent, 0, "a paste sends nothing")
         XCTAssertEqual(view.text, "look")
-        let out = ComposerTray.outgoing(words: view.text, items: tray.take(), replying: false)
+        let out = ComposerTray.outgoing(words: view.text, items: tray.take())
         XCTAssertEqual(out.files.map(\.caption), ["look"], "Send: the words its caption")
     }
 }

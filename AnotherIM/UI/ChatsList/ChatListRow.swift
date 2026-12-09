@@ -7,9 +7,8 @@ struct ChatListRowModel: Equatable {
     var isBlocked = false
     /// the chat open in the wide window's pane: filled with the accent
     var isOpen = false
-    /// the chat's draft: its place is designed, it stays nil until drafts come from the sync store
-    var draft: String?
-    var draftDate: Date?
+    /// the chat's draft as the account's sync store holds it
+    var draft: SyncValue?
 }
 
 /// What a row asks of its list.
@@ -303,10 +302,14 @@ extension ChatListRow {
     }
 
     private var shownDraft: String? {
-        guard let draft = model.draft,
-              Self.showsDraft(draft, at: model.draftDate, lastMessage: entry.lastMessage?.timestamp ?? 0, unread: entry.unread)
-        else { return nil }
-        let trimmed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        let words = ChatDrafts.words(model.draft)
+        guard Self.showsDraft(
+            words,
+            at: model.draft.flatMap { DraftSync.date(fromStamp: String($0.stamp)) },
+            lastMessage: entry.lastMessage?.timestamp ?? 0,
+            unread: entry.unread
+        ) else { return nil }
+        let trimmed = words.trimmingCharacters(in: .whitespacesAndNewlines)
         return String(trimmed.split(whereSeparator: \.isNewline).first ?? Substring(trimmed))
     }
 

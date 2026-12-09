@@ -55,4 +55,38 @@ extension ChatScreenShotsTests {
         }
         model.stop()
     }
+
+    func testTheComposerExtras() async throws {
+        let env = AppEnvironment.makeForTesting(transport: FakeTransport())
+        let picture = UIGraphicsImageRenderer(size: CGSize(width: 300, height: 200)).image { context in
+            UIColor.systemTeal.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 300, height: 200))
+        }
+        let tray = ComposerTray()
+        let items = tray.add([
+            .data(picture.pngData() ?? Data(), name: "beach.png", declaredMIME: "image/png"),
+            .data(Data("report".utf8), name: "Quarterly report.pdf", declaredMIME: "application/pdf"),
+            .data(picture.pngData() ?? Data(), name: "dunes.png", declaredMIME: "image/png")
+        ])
+        tray.note(PendingUpload(id: items[0].id, chat: "", name: "beach.png", fraction: 0.4, error: nil, finished: false))
+        tray.note(PendingUpload(id: items[2].id, chat: "", name: "dunes.png", fraction: 0, error: "Upload failed", finished: false))
+        let links = ComposerLinkPreviews(setting: .always) { _ in throw CancellationError() }
+        links.typed("Look at https://trains.example.org/zurich-milan")
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            try await shoot("composer-extras-\(style == .dark ? "dark" : "light")", env: env, style: style, size: CGSize(width: 393, height: 300)) {
+                ChatComposer(
+                    isFocused: .constant(false), text: .constant("Look at https://trains.example.org/zurich-milan"), isEnabled: true,
+                    canAttach: true, allowsFileAttachments: true, takesKeysOnEntry: false, attachmentLimit: 8, tray: tray,
+                    editingMessage: nil, replyingToMessage: nil, replyAuthorName: { _ in "" }, onCancelBanner: {}, onPickerError: { _ in },
+                    onEdit: { _, _ in true }, onSend: { _, _, _ in true }
+                )
+                .environment(\.composerLinkPreviews, links)
+                .padding(.horizontal, SharedStyle.Space.x8)
+                .padding(.vertical, SharedStyle.Composer.barPadding)
+                .background(.bar)
+                .frame(maxHeight: .infinity, alignment: .bottom)
+                .background(SharedStyle.Colors.ChatBackground.base)
+            }
+        }
+    }
 }

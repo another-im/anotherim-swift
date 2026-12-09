@@ -50,14 +50,18 @@ struct ChatComposer: View {
     @State private var showsStickers = false
     @StateObject private var recorder = VoiceRecorder()
     @Environment(\.isWideWindow) private var isWideWindow
+    @Environment(\.composerLinkPreviews) private var linkPreviews
     @ScaledMetric(relativeTo: .body) private var column = SharedStyle.Size.hitTarget
 
     var body: some View {
         VStack(alignment: .leading, spacing: SharedStyle.Space.x6) {
             banner
-            ComposerLinkPreviewChip(isEditing: editingMessage != nil)
+            if let linkPreviews, editingMessage == nil {
+                ChatComposerLinkPreview(model: linkPreviews, column: column)
+            }
             if !tray.isEmpty {
-                ComposerTrayView(tray: tray)
+                ChatComposerTray(tray: tray)
+                    .padding(.leading, column + SharedStyle.Space.x6)
             }
             if let notice = recorder.notice {
                 Text(notice)

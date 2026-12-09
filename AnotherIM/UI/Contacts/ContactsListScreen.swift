@@ -69,7 +69,7 @@ struct ContactsListScreen: View {
             InviteContactSheet(env: env)
         }
         .sheet(isPresented: $showsAddContact) {
-            AddContactScreen(viewModel: .init(appEnv: env), onOpenSelfChat: openSelfChat)
+            AddContactSheet(viewModel: .init(appEnv: env), onOpenSelfChat: openSelfChat)
                 .environmentObject(env)
         }
         .alert(

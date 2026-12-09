@@ -62,7 +62,7 @@ final class ContactsShotsTests: RebuildShotsCase {
     func testSheets() async throws {
         let env = try await env()
         try shootAll("add", env: env) {
-            AddContactScreen(viewModel: .init(appEnv: env), onOpenSelfChat: { _ in })
+            AddContactSheet(viewModel: .init(appEnv: env), onOpenSelfChat: { _ in })
         }
         try shootAll("qr", env: env, large: false) {
             ContactAddressQRSheet(name: "Ann Lee", jid: "ann@example.org")

@@ -124,6 +124,8 @@ extension EnvironmentValues {
     var cellContent: (Item) -> CellContent
 
     // optional
+    /// A row's ground across the whole cell, the slack its measure was rounded up by included.
+    var cellGround: (Item) -> Color = { _ in .clear }
     var isLoadingOlder: Bool = false
     /// On top of the device's safe area, which the list adds itself.
     var contentInsets: UIEdgeInsets = .zero
@@ -225,6 +227,7 @@ extension EnvironmentValues {
                 .environment(\.scrollEngineRowResized, resized)
         }
         .margins(.all, 0)
+        .background { parent.cellGround(item) }
         return cell
     }
 

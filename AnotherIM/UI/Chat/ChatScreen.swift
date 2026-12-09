@@ -142,6 +142,10 @@ struct ChatScreen: View {
         ScrollEngineListView(
             items: viewModel.markedItems,
             cellContent: cellContent,
+            cellGround: { item in
+                guard case .message(let container) = item else { return .clear }
+                return ChatMessageRow.wash(container, isGroupChat: viewModel.isGroupChat)
+            },
             isLoadingOlder: viewModel.isLoadingOlder,
             contentInsets: .init(top: barHeight, left: 0, bottom: composerHeight + SharedStyle.Composer.gapAbove, right: 0),
             scrollCommand: scrollCommand,

@@ -167,14 +167,10 @@ struct OMEMOKeyRow: View {
         .lineLimit(1)
         .fixedSize()
         if device.hasTrustMenu {
-            Menu {
-                OMEMOTrustMenu(current: device.level, onPick: onPick)
-            } label: {
+            KitMenuButton(entries: { OMEMOTrustMenu.entries(current: device.level, onPick: onPick) }, label: {
                 label
                     .frame(minHeight: SharedStyle.Size.hitTarget - SharedStyle.Space.x12)
-            }
-            .menuStyle(.button)
-            .buttonStyle(.borderless)
+            })
             .accessibilityLabel(String(localized: "Omemo.trust.for", defaultValue: "Trust for device \(device.id): \(device.trustWord)"))
         } else {
             label
@@ -204,25 +200,18 @@ struct OMEMOKeyRow: View {
 }
 
 /// The trust menu's three entries, the one in force ticked.
-struct OMEMOTrustMenu: View {
-    let current: OMEMOTrustLevel?
-    let onPick: (OMEMOTrustLevel) -> Void
-
-    var body: some View {
-        ForEach(OMEMOTrustLevel.allCases) { level in
-            Toggle(isOn: Binding(
-                get: { current == level },
-                set: { _ in if current != level { onPick(level) } }
-            )) {
-                Label {
-                    Text(level.title)
-                    if let subtitle = level.subtitle {
-                        Text(subtitle)
-                    }
-                } icon: {
-                    Image(systemName: level.systemImage)
-                }
-            }
+enum OMEMOTrustMenu {
+    /// the trust levels as the own menu's lines, the one in force ticked
+    static func entries(current: OMEMOTrustLevel?, onPick: @escaping (OMEMOTrustLevel) -> Void) -> [KitMenuEntry] {
+        OMEMOTrustLevel.allCases.map { level in
+            .item(KitMenuItem(
+                id: "trust.\(level)",
+                title: level.title,
+                subtitle: level.subtitle,
+                systemImage: level.systemImage,
+                isChecked: current == level,
+                action: { if current != level { onPick(level) } }
+            ))
         }
     }
 }
@@ -280,12 +269,9 @@ struct OMEMOTrustList: View {
             }
         }
         if model.devices.filter(\.hasTrustMenu).count >= 2 {
-            Menu {
-                OMEMOTrustMenu(current: model.commonLevel) { setAll = $0 }
-            } label: {
+            KitMenuButton(entries: { OMEMOTrustMenu.entries(current: model.commonLevel) { setAll = $0 } }, label: {
                 KitRow(String(localized: "Omemo.devices.setAllKeys", defaultValue: "Set all keys…"), systemImage: "checkmark.shield", tint: Color(.systemGreen))
-            }
-            .buttonStyle(.plain)
+            })
             .confirmationDialog(setAllTitle, isPresented: setAllShown, titleVisibility: .visible, presenting: setAll) { level in
                 setAllButtons(level)
             } message: { level in

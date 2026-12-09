@@ -1,4 +1,4 @@
-import SwiftUI
+import Foundation
 
 /// One entry of the Mute submenu (NOTIFY.md §2): seconds from now, or forever.
 struct MuteChoice: Identifiable, Equatable, Sendable {
@@ -21,45 +21,6 @@ struct MuteChoice: Identifiable, Equatable, Sendable {
         MuteChoice(id: "1d", untilSeconds: 24 * 3600),
         MuteChoice(id: "forever", untilSeconds: nil)
     ]
-}
-
-/// The Mute submenu, or Unmute when muted: the same entries on the chat row's
-/// context menu and the chat header's menu. `onMute` sends
-/// `chats mute {acc, jid, until}`, `onUnmute` unmutes (MuteActions.unmute).
-/// A room's `roomLevel` adds "Every message" while it is on mentions only,
-/// its default, which is not a mute: Unmute is offered only when silenced.
-struct MuteMenuContent: View {
-    let isMuted: Bool
-    var roomLevel: RoomPresentation.NotificationMode?
-    let onMute: (MuteChoice) -> Void
-    let onUnmute: () -> Void
-
-    var body: some View {
-        if roomLevel == .mentions {
-            Button(
-                String(localized: "Chat.mute.everyMessage", defaultValue: "Every message"),
-                systemImage: "bell",
-                action: onUnmute
-            )
-        }
-        if isMuted {
-            Button(
-                String(localized: "Chat.mute.unmute", defaultValue: "Unmute"),
-                systemImage: "bell",
-                action: onUnmute
-            )
-        } else {
-            Menu {
-                ForEach(MuteChoice.all) { choice in
-                    Button(choice.title) {
-                        onMute(choice)
-                    }
-                }
-            } label: {
-                Label(String(localized: "Chat.mute.title", defaultValue: "Mute"), systemImage: "bell.slash")
-            }
-        }
-    }
 }
 
 /// The wire calls behind the menu, shared by the list and the chat screen.

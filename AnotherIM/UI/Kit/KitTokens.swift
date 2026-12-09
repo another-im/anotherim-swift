@@ -37,6 +37,11 @@ extension SharedStyle {
         static let bubbleShare: CGFloat = 0.78
         /// a hairline
         static let hairline: CGFloat = 1
+        /// a button under a swiped row
+        static let swipeAction: CGFloat = 76
+        /// the width a list line's leading mark stands in, so marks on two lines stand one under the other
+        /// (style guide 4в10)
+        static let markSlot: CGFloat = 18
     }
 
     enum Motion {
@@ -53,6 +58,16 @@ extension SharedStyle {
         static let menu: Double = 0.25
         /// a muted count, a disabled control
         static let muted: Double = 0.45
+    }
+}
+
+extension SharedStyle {
+    /// A measure grown with the text as a scaled metric grows it, read from the app's text size rather than from
+    /// the environment, so a list's row that holds it is still drawn again only when its values change.
+    @MainActor static func scaled(_ value: CGFloat, relativeTo style: UIFont.TextStyle = .body) -> CGFloat {
+        guard !isMac else { return Fonts.element(value) }
+        let traits = UITraitCollection(preferredContentSizeCategory: TextScale.shared.contentSizeCategory)
+        return UIFontMetrics(forTextStyle: style).scaledValue(for: value, compatibleWith: traits).rounded()
     }
 }
 

@@ -1,49 +1,36 @@
 import SwiftUI
 import UIKit
 
-/// A chat list row dragged sideways shows its actions under it, as Mail and
-/// Telegram do (the user, 2026-11-04: "swipe from right to the left should
-/// close the chat just like telegram"). Dragged to the left it shows the
-/// trailing actions (Close, then Mute), to the right the leading ones (Read
-/// while there is something unread, then Pin). Let go past `fullFraction` of
-/// the row's width the outermost action of that side runs (a full swipe);
-/// let go past half the buttons the row stays open on them (tap one); short
-/// of that it springs back. Only a close slides the row out; every other
-/// action, and a close that asks first (a room we are in: "Leave and
-/// close…"), springs the row back as it runs. A button that is a menu
-/// (Mute's spans) is never run by a full swipe: it waits for its tap.
+/// A list's row dragged sideways shows its actions under it, as Mail and Telegram do. Let go past
+/// `fullFraction` of the row's width the outermost action of that side runs (a full swipe); past half the
+/// buttons the row stays open on them; short of that it springs back. Only an action that `removesRow`
+/// slides the row out. A button with choices is a menu and never runs by a full swipe.
 ///
-/// The drag is the swipe only when it is clearly horizontal once the finger
-/// has moved (`axisRatio`, web's `swipeAxis`); one that starts vertical is
-/// the list's scroll, a finger that rests is the row's long press (its
-/// menu), and a tap still opens the chat. The list keeps one row open at a
-/// time (`openEdge`, owned by the screen).
-enum ChatListSwipe {
-    /// Web's `CLOSE_FRACTION`: past this share of the row's width a release runs the outermost action.
+/// The drag is the swipe only when clearly horizontal (`axisRatio`); a vertical one is the list's scroll, a
+/// resting finger the row's long press. The list keeps one row open at a time (`KitSwipe.Open`, the screen's).
+enum KitSwipe {
+    /// past this share of the row's width a release runs the outermost action
     static let fullFraction: CGFloat = 0.38
-    /// Web's `AXIS_RATIO`: the horizontal travel that makes a drag the swipe.
+    /// the horizontal travel over the vertical that makes a drag the swipe
     static let axisRatio: CGFloat = 2
-    /// The width of each button a released row stays open on.
-    static let actionWidth: CGFloat = 76
-    /// A release faster than this (points a second) opens or shuts the row whatever its travel.
+    /// a release faster than this (points a second) opens or shuts the row whatever its travel
     static let flingSpeed: CGFloat = 500
+    static let settle = Animation.spring(response: 0.28, dampingFraction: 0.86)
 
-    /// The side whose actions show: leading under a row dragged to the right.
     enum Edge: Equatable, Sendable {
         case leading
         case trailing
     }
 
-    /// Which row of the list is open, and on which side.
+    /// which row of a list is open, and on which side
     struct Open: Equatable, Sendable {
         let rowID: String
         let edge: Edge
     }
 }
 
-/// One button under a swiped row. `choices` makes it a menu (Mute's spans):
-/// its tap opens them, and a full swipe never picks one.
-struct ChatListSwipeAction: Identifiable {
+/// One button under a swiped row; `choices` make it a menu.
+struct KitSwipeAction: Identifiable {
     struct Choice: Identifiable {
         let id: String
         let title: String
@@ -54,44 +41,68 @@ struct ChatListSwipeAction: Identifiable {
     let title: String
     let systemImage: String
     let tint: Color
-    /// A full swipe or a tap slides the row out of the list before the action runs (a close).
+    /// a full swipe or a tap slides the row out of the list before the action runs (a close)
     var removesRow = false
     var choices: [Choice] = []
     var action: () -> Void = {}
 }
 
-/// A row with its swipe: the row moves over the buttons of the side it is dragged to.
-struct ChatListSwipeRow<Content: View>: View {
-    /// Outermost first: `[0]` sits at the row's edge and is what a full swipe runs.
-    let leading: [ChatListSwipeAction]
-    let trailing: [ChatListSwipeAction]
-    let openEdge: ChatListSwipe.Edge?
-    let onOpenChange: (ChatListSwipe.Edge?) -> Void
+/// A row with its swipe: the row moves over the buttons of the side it is dragged to. The buttons are for the
+/// eye and the finger; the row gives VoiceOver the same acts itself.
+struct KitSwipeRow<Content: View>: View {
+    /// outermost first: `[0]` sits at the row's edge and is what a full swipe runs
+    let leading: [KitSwipeAction]
+    let trailing: [KitSwipeAction]
+    let openEdge: KitSwipe.Edge?
+    let onOpenChange: (KitSwipe.Edge?) -> Void
     @ViewBuilder let content: Content
 
-    /// The row's offset while a finger drags it; nil at rest.
     @State private var dragOffset: CGFloat?
     @State private var width: CGFloat = 0
-    /// Slid out, waiting for the list to drop the row.
     @State private var isGone = false
 
-    private func actions(_ edge: ChatListSwipe.Edge) -> [ChatListSwipeAction] {
+    var body: some View {
+        content
+            .offset(x: offset)
+            .background(alignment: offset > 0 ? .leading : .trailing) {
+                if let edge = shownEdge {
+                    buttons(edge)
+                }
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            .gesture(
+                KitSwipeGesture(
+                    hasLeading: !leading.isEmpty,
+                    hasTrailing: !trailing.isEmpty,
+                    isOpen: openEdge != nil,
+                    onBegan: began,
+                    onChanged: { dragOffset = clamped($0) },
+                    onEnded: ended
+                )
+            )
+            .sensoryFeedback(.impact(weight: .medium), trigger: isArmed) { _, armed in armed }
+            .onChange(of: leading.isEmpty && trailing.isEmpty) { _, none in
+                if none { dragOffset = nil }
+            }
+    }
+
+    private func actions(_ edge: KitSwipe.Edge) -> [KitSwipeAction] {
         edge == .leading ? leading : trailing
     }
 
-    private func revealWidth(_ edge: ChatListSwipe.Edge) -> CGFloat {
-        CGFloat(actions(edge).count) * ChatListSwipe.actionWidth
+    private func revealWidth(_ edge: KitSwipe.Edge) -> CGFloat {
+        CGFloat(actions(edge).count) * buttonWidth
     }
 
-    /// The travel past which a release runs the outermost action: the share
-    /// of the row, but always well beyond the open buttons, so a row resting
-    /// open on two of them (152 points, more than 38 % of a phone's row) is
-    /// not armed and a drag that only opens it does not run anything.
-    private func fullTravel(_ edge: ChatListSwipe.Edge) -> CGFloat {
-        max(ChatListSwipe.fullFraction * width, revealWidth(edge) + ChatListSwipe.actionWidth / 2)
+    private var buttonWidth: CGFloat {
+        min(SharedStyle.scaled(SharedStyle.Size.swipeAction, relativeTo: .caption2), max(width, 1) / 4)
     }
 
-    /// Where the row sits when no finger is on it: open on one side, or home.
+    /// well beyond the open buttons, so a drag that only opens the row never runs anything
+    private func fullTravel(_ edge: KitSwipe.Edge) -> CGFloat {
+        max(KitSwipe.fullFraction * width, revealWidth(edge) + buttonWidth / 2)
+    }
+
     private var restingOffset: CGFloat {
         if isGone { return -width }
         switch openEdge {
@@ -105,12 +116,10 @@ struct ChatListSwipeRow<Content: View>: View {
         dragOffset ?? restingOffset
     }
 
-    /// The side showing at this offset.
-    private var shownEdge: ChatListSwipe.Edge? {
+    private var shownEdge: KitSwipe.Edge? {
         offset > 0 ? .leading : offset < 0 ? .trailing : nil
     }
 
-    /// Dragged far enough that a release runs the outermost action.
     private var isArmed: Bool {
         guard width > 0, !isGone, let edge = shownEdge, let outermost = actions(edge).first, outermost.choices.isEmpty else {
             return false
@@ -118,38 +127,11 @@ struct ChatListSwipeRow<Content: View>: View {
         return abs(offset) >= fullTravel(edge)
     }
 
-    var body: some View {
-        content
-            .offset(x: offset)
-            .background(alignment: offset > 0 ? .leading : .trailing) {
-                if let edge = shownEdge {
-                    buttons(edge)
-                }
-            }
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-            .gesture(
-                ChatListSwipeGesture(
-                    hasLeading: !leading.isEmpty,
-                    hasTrailing: !trailing.isEmpty,
-                    isOpen: openEdge != nil,
-                    onBegan: began,
-                    onChanged: changed,
-                    onEnded: ended
-                )
-            )
-            .sensoryFeedback(.impact(weight: .medium), trigger: isArmed) { _, armed in armed }
-            .onChange(of: leading.isEmpty && trailing.isEmpty) { _, none in
-                if none { dragOffset = nil }
-            }
-    }
-
-    /// The buttons of one side, as wide together as the row has moved: they
-    /// share the width, and once armed the outermost takes all of it.
-    private func buttons(_ edge: ChatListSwipe.Edge) -> some View {
+    /// as wide together as the row has moved; once armed the outermost takes all of it
+    private func buttons(_ edge: KitSwipe.Edge) -> some View {
         let shown = actions(edge)
         let travel = abs(offset)
         let armed = isArmed
-        // Laid out from left to right: the outermost at the row's own edge.
         let ordered = edge == .leading ? shown : shown.reversed()
         return HStack(spacing: 0) {
             ForEach(ordered) { action in
@@ -161,13 +143,12 @@ struct ChatListSwipeRow<Content: View>: View {
             }
         }
         .frame(width: travel, alignment: edge == .leading ? .leading : .trailing)
-        .background(SharedStyle.Colors.Background.light)
         .clipped()
         .animation(.snappy(duration: 0.18), value: armed)
     }
 
     @ViewBuilder
-    private func button(_ action: ChatListSwipeAction, edge: ChatListSwipe.Edge, armed: Bool) -> some View {
+    private func button(_ action: KitSwipeAction, edge: KitSwipe.Edge, armed: Bool) -> some View {
         let label = VStack(spacing: SharedStyle.Space.x4) {
             Image(systemName: action.systemImage)
                 .font(SharedStyle.Fonts.callout)
@@ -177,24 +158,18 @@ struct ChatListSwipeRow<Content: View>: View {
                 .minimumScaleFactor(0.7)
         }
         .foregroundStyle(Color.white)
-        .frame(width: ChatListSwipe.actionWidth)
-        // Armed, the label stays by the row it is pulled from.
+        .frame(width: buttonWidth)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: armed ? (edge == .leading ? .trailing : .leading) : .center)
-        // The app's rounded tiles in its own palette (the user: the
-        // system's full-height blocks were not our style), on the row's
-        // background.
         .background {
-            RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default, style: .continuous)
+            RoundedRectangle(cornerRadius: SharedStyle.Radius.medium, style: .continuous)
                 .fill(action.tint)
                 .padding(SharedStyle.Space.x4)
         }
         .contentShape(Rectangle())
 
-        // The buttons are for the eye and the finger; VoiceOver has the
-        // same actions on the row (`accessibilityActions`).
         if action.choices.isEmpty {
             Button {
-                tapped(action)
+                commit(action)
             } label: {
                 label
             }
@@ -204,7 +179,7 @@ struct ChatListSwipeRow<Content: View>: View {
             Menu {
                 ForEach(action.choices) { choice in
                     Button(choice.title) {
-                        withAnimation(settle) { onOpenChange(nil) }
+                        withAnimation(KitSwipe.settle) { onOpenChange(nil) }
                         choice.action()
                     }
                 }
@@ -216,63 +191,46 @@ struct ChatListSwipeRow<Content: View>: View {
         }
     }
 
-    private var settle: Animation {
-        .spring(response: 0.28, dampingFraction: 0.86)
-    }
-
     private func began() {
-        // Another row open shuts as this one starts to move.
         if openEdge == nil {
-            withAnimation(settle) { onOpenChange(nil) }
+            withAnimation(KitSwipe.settle) { onOpenChange(nil) }
         }
     }
 
-    /// The offset a drag puts the row at: only toward a side that has buttons.
     private func clamped(_ translation: CGFloat) -> CGFloat {
         let low = trailing.isEmpty ? 0 : -width
         let high = leading.isEmpty ? 0 : width
         return max(low, min(high, restingOffset + translation))
     }
 
-    private func changed(_ translation: CGFloat) {
-        dragOffset = clamped(translation)
-    }
-
     private func ended(_ translation: CGFloat, _ velocity: CGFloat, _ cancelled: Bool) {
         let moved = clamped(translation)
-        let edge: ChatListSwipe.Edge? = moved > 0 ? .leading : moved < 0 ? .trailing : nil
+        let edge: KitSwipe.Edge? = moved > 0 ? .leading : moved < 0 ? .trailing : nil
         if !cancelled, let edge, width > 0, abs(moved) >= fullTravel(edge),
            let outermost = actions(edge).first, outermost.choices.isEmpty
         {
             commit(outermost)
             return
         }
-        // A fling decides open or shut; otherwise half the buttons do.
-        let open: ChatListSwipe.Edge?
+        let open: KitSwipe.Edge?
         if cancelled {
             open = openEdge
-        } else if let edge, abs(velocity) > ChatListSwipe.flingSpeed {
-            // Toward the side that shows opens it, back toward home shuts it.
+        } else if let edge, abs(velocity) > KitSwipe.flingSpeed {
             open = (velocity > 0) == (edge == .leading) ? edge : nil
         } else if let edge, abs(moved) >= revealWidth(edge) / 2 {
             open = edge
         } else {
             open = nil
         }
-        withAnimation(settle) {
+        withAnimation(KitSwipe.settle) {
             dragOffset = nil
             onOpenChange(open)
         }
     }
 
-    private func tapped(_ action: ChatListSwipeAction) {
-        commit(action)
-    }
-
-    /// Run an action: a close slides the row out first, anything else springs it back.
-    private func commit(_ action: ChatListSwipeAction) {
+    private func commit(_ action: KitSwipeAction) {
         guard action.removesRow else {
-            withAnimation(settle) {
+            withAnimation(KitSwipe.settle) {
                 dragOffset = nil
                 onOpenChange(nil)
             }
@@ -285,21 +243,18 @@ struct ChatListSwipeRow<Content: View>: View {
         } completion: {
             onOpenChange(nil)
             action.action()
-            // Still here (the close did not take): back in its place.
+            // still here: the act did not take, the row comes back
             Task { @MainActor in
                 try? await Task.sleep(for: .seconds(2))
-                withAnimation(settle) { isGone = false }
+                withAnimation(KitSwipe.settle) { isGone = false }
             }
         }
     }
 }
 
-/// The row's horizontal pan (UIKit, as the message bubble's reply swipe):
-/// it begins only when the movement is clearly horizontal toward a side
-/// that has buttons (either way on an open row), and the list's scroll
-/// waits for it to fail, so a vertical drag scrolls at once and a
-/// horizontal one never scrolls.
-private struct ChatListSwipeGesture: UIGestureRecognizerRepresentable {
+/// The row's horizontal pan: it begins only when clearly horizontal toward a side with buttons (either way on
+/// an open row), and the list's scroll waits for it to fail.
+private struct KitSwipeGesture: UIGestureRecognizerRepresentable {
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         let converter: UIGestureRecognizerRepresentableCoordinateSpaceConverter
         var hasLeading: Bool
@@ -317,7 +272,7 @@ private struct ChatListSwipeGesture: UIGestureRecognizerRepresentable {
             guard hasLeading || hasTrailing else { return false }
             let translation = converter.localTranslation ?? .zero
             let motion = translation == .zero ? (converter.localVelocity ?? .zero) : translation
-            guard motion.x != 0, abs(motion.x) >= ChatListSwipe.axisRatio * abs(motion.y) else { return false }
+            guard motion.x != 0, abs(motion.x) >= KitSwipe.axisRatio * abs(motion.y) else { return false }
             return isOpen || (motion.x < 0 ? hasTrailing : hasLeading)
         }
 

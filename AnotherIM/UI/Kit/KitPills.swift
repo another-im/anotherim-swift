@@ -44,7 +44,11 @@ private struct KitPillGlass: ViewModifier {
 struct KitSearchField: View {
     let prompt: String
     @Binding var text: String
+    /// counted up to put the keys in the field (⌘F)
+    var focusRequests = 0
     var onSubmit: () -> Void = {}
+
+    @FocusState private var isFocused: Bool
 
     var body: some View {
         HStack(spacing: SharedStyle.Space.x6) {
@@ -56,7 +60,9 @@ struct KitSearchField: View {
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .submitLabel(.search)
+                .focused($isFocused)
                 .onSubmit(onSubmit)
+                .onChange(of: focusRequests) { isFocused = true }
             if !text.isEmpty {
                 Button {
                     text = ""

@@ -1,0 +1,262 @@
+import SwiftfulRouting
+import SwiftUI
+
+/// The chat list on the kit: the own bar with the title, the new chat menu, the search field and the folders
+/// as capsules under it (in the wide window the folders are the rail's), the rows, the messages a search found.
+/// One subscriber, the list's model; every row is fed values and drawn again only when they change.
+struct ChatsListScreen: View {
+    @EnvironmentObject var env: AppEnvironment
+    @Environment(\.router) var router
+    @Environment(\.chatPane) var chatPane
+    @Environment(\.isWideWindow) private var isWideWindow
+    @Environment(\.chatSearchRequests) private var searchRequests
+    @Environment(\.listTopRequests) private var listTopRequests
+    @ObservedObject var viewModel: ChatsListViewModel
+    let onNewChat: () -> Void
+    @State var showsNewGroup = false
+    @State var showsJoinGroup = false
+    @State var showsInvite = false
+    /// the row whose swipe is open on its buttons, and on which side: one at a time
+    @State private var swipedRow: KitSwipe.Open?
+    /// the open folder tapped again so far
+    @State private var folderTopRequests = 0
+
+    private static let topID = "chats.top"
+
+    init(viewModel: ChatsListViewModel, onNewChat: @escaping () -> Void) {
+        self.viewModel = viewModel
+        self.onNewChat = onNewChat
+    }
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                Color.clear
+                    .frame(height: 0)
+                    .id(Self.topID)
+                listContent
+            }
+            .scrollDismissesKeyboard(.immediately)
+            .onScrollPhaseChange(closeSwipeOnScroll)
+            .refreshable {
+                await viewModel.refresh()
+            }
+            .onChange(of: listTopRequests) { toTop(proxy) }
+            .onChange(of: folderTopRequests) { toTop(proxy) }
+        }
+        .background(SharedStyle.Colors.Background.light)
+        .kitBar(
+            background: isWideWindow ? .color(SharedStyle.Colors.Background.light) : .bar,
+            titleLeads: isWideWindow,
+            title: {
+                ChatListTitle(title: title, subtitle: subtitle)
+            },
+            trailing: {
+                newChatMenu
+            },
+            strip: {
+                strip
+            }
+        )
+        .sheet(isPresented: $showsNewGroup) {
+            NewGroupSheet(onCreated: openRoom)
+                .environmentObject(env)
+        }
+        .sheet(isPresented: $showsJoinGroup) {
+            JoinRoomSheet(onJoined: openRoom)
+                .environmentObject(env)
+        }
+        .sheet(isPresented: $showsInvite) {
+            InviteContactSheet(env: env)
+        }
+    }
+
+    // MARK: - Bar
+
+    /// "Chats", or in the wide window the folder the rail opened
+    private var title: String {
+        guard isWideWindow, viewModel.activeFolderID != ChatListFolder.allID,
+              let folder = viewModel.folders.first(where: { $0.id == viewModel.activeFolderID })
+        else { return String(localized: .chatsListTitle) }
+        return folder.title
+    }
+
+    private var subtitle: String? {
+        if viewModel.loadError != nil {
+            return String(localized: .chatsListErrorRefreshFailed)
+        }
+        return viewModel.isSynchronizing ? String(localized: .chatsListSyncing) : nil
+    }
+
+    private var strip: some View {
+        VStack(spacing: 0) {
+            KitSearchField(prompt: String(localized: .globalSearch), text: $viewModel.searchString, focusRequests: searchRequests)
+                .padding(.horizontal, SharedStyle.Space.x16)
+                .padding(.vertical, SharedStyle.Space.x6)
+            if !isWideWindow, viewModel.hasAnyChats, viewModel.searchString.isEmpty {
+                KitTabs(
+                    tabs: viewModel.folders.map { folder in
+                        KitTabs.Tab(
+                            id: folder.id,
+                            title: folder.title,
+                            unread: folder.id == ChatListFolder.allID ? 0 : UInt64(viewModel.folderUnreadCounts[folder.id] ?? 0)
+                        )
+                    },
+                    selection: Binding(
+                        get: { viewModel.activeFolderID },
+                        set: { id in
+                            swipedRow = nil
+                            viewModel.selectFolder(id)
+                        }
+                    ),
+                    onReselect: { _ in folderTopRequests += 1 }
+                )
+            }
+        }
+    }
+
+    private var newChatMenu: some View {
+        Menu {
+            Button(String(localized: .chatsListNewChat), systemImage: "person", action: onNewChat)
+            Button(String(localized: "Rooms.new.title", defaultValue: "New group"), systemImage: "person.3") {
+                showsNewGroup = true
+            }
+            Button(String(localized: "Rooms.join.title", defaultValue: "Join a group"), systemImage: "rectangle.portrait.and.arrow.forward") {
+                showsJoinGroup = true
+            }
+            Button(String(localized: "Invite.menu", defaultValue: "Invite a contact…"), systemImage: "qrcode") {
+                showsInvite = true
+            }
+        } label: {
+            KitBarGlyph(systemImage: "square.and.pencil")
+        }
+        .accessibilityLabel(String(localized: .chatsListNewChat))
+    }
+
+    // MARK: - List
+
+    @ViewBuilder private var listContent: some View {
+        if !viewModel.hasLoaded {
+            ProgressView()
+                .containerRelativeFrame([.horizontal, .vertical])
+        } else if viewModel.loadError != nil, !viewModel.hasAnyChats {
+            errorView
+        } else if !viewModel.hasVisibleRows, viewModel.messageHits.isEmpty {
+            if !viewModel.searchString.isEmpty {
+                KitEmptyState(
+                    title: String(localized: .chatsListSearchEmptyTitle),
+                    systemImage: "magnifyingglass",
+                    message: String(localized: .chatsListSearchEmptySubtitle)
+                )
+                .containerRelativeFrame([.horizontal, .vertical])
+            } else if viewModel.hasAnyChats {
+                emptyFolderView
+            } else {
+                emptyChatsView
+            }
+        } else {
+            rows
+        }
+    }
+
+    private var rows: some View {
+        let openChat = chatPane?.chat.map { (owner: $0.owner, peer: $0.peer) }
+        let owners = viewModel.chats.keys.sorted()
+        return LazyVStack(spacing: 0) {
+            ForEach(owners, id: \.self) { owner in
+                if owners.count > 1 {
+                    sectionTitle(owner.rawValue)
+                }
+                ForEach(viewModel.chats[owner] ?? []) { item in
+                    ChatListRow(
+                        avatars: env.avatars,
+                        model: ChatListRowModel(
+                            item: item,
+                            isBlocked: viewModel.isBlocked(item),
+                            isOpen: openChat.map { $0.owner == item.owner && $0.peer == item.peer } ?? false
+                        ),
+                        swipeEdge: swipedRow?.rowID == item.id ? swipedRow?.edge : nil,
+                        onSwipeOpenChange: { edge in
+                            swipedRow = edge.map { KitSwipe.Open(rowID: item.id, edge: $0) }
+                        },
+                        onAction: { action in
+                            if case .tap = action, swipedRow != nil {
+                                withAnimation(KitSwipe.settle) { swipedRow = nil }
+                            } else {
+                                act(action, on: item)
+                            }
+                        }
+                    )
+                    .equatable()
+                }
+            }
+            if !viewModel.messageHits.isEmpty {
+                sectionTitle(String(localized: "ChatsList.search.messages", defaultValue: "Messages"))
+                ForEach(viewModel.messageHits) { hit in
+                    let chat = viewModel.chat(of: hit)
+                    let isRoom = chat.entry?.isRoom ?? hit.chatJID.hasSuffix(RoomAddress.joinSuffix)
+                    ChatListMessageHitRow(
+                        avatars: env.avatars,
+                        hit: hit,
+                        chatName: chat.name,
+                        isRoom: isRoom,
+                        query: viewModel.searchString,
+                        onOpen: { open(hit, entry: chat.entry, name: chat.name, isRoom: isRoom) }
+                    )
+                }
+            }
+        }
+    }
+
+    private func sectionTitle(_ text: String) -> some View {
+        Text(text)
+            .font(SharedStyle.Fonts.sectionTitle)
+            .textCase(.uppercase)
+            .foregroundStyle(SharedStyle.Colors.Text.sub)
+            .lineLimit(1)
+            .truncationMode(.middle)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, SharedStyle.Space.x16)
+            .padding(.top, SharedStyle.Space.x16)
+            .padding(.bottom, SharedStyle.Space.x6)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private func toTop(_ proxy: ScrollViewProxy) {
+        swipedRow = nil
+        withAnimation(SharedStyle.Motion.bar) { proxy.scrollTo(Self.topID, anchor: .top) }
+    }
+
+    /// scrolling the list shuts an open row
+    private func closeSwipeOnScroll(_: ScrollPhase, _ phase: ScrollPhase) {
+        guard swipedRow != nil, phase == .tracking || phase == .interacting else { return }
+        withAnimation(KitSwipe.settle) { swipedRow = nil }
+    }
+}
+
+/// The list's title. The workspaces' place is kept: given their menu it is the name with ▾ that opens it
+/// (style guide 4в13); with none, the plain title.
+struct ChatListTitle: View {
+    let title: String
+    var subtitle: String?
+    var workspaces: [KitMenuEntry] = []
+
+    var body: some View {
+        if workspaces.isEmpty {
+            KitBarTitle(title: title, subtitle: subtitle)
+        } else {
+            Menu {
+                KitSystemMenu(entries: workspaces)
+            } label: {
+                HStack(spacing: SharedStyle.Space.x4) {
+                    KitBarTitle(title: title, subtitle: subtitle)
+                    Image(systemName: "chevron.down")
+                        .font(SharedStyle.Fonts.caption.weight(.semibold))
+                        .foregroundStyle(SharedStyle.Colors.Text.sub)
+                        .accessibilityHidden(true)
+                }
+            }
+            .buttonStyle(.plain)
+        }
+    }
+}

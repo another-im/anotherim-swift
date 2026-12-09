@@ -54,7 +54,11 @@ final class ChatsListViewModel: ObservableObject {
     /// The rows on screen, per account, filtered and sorted.
     @Published private(set) var chats: [BareJID: [ChatListItem]] = [:]
     @Published private(set) var totalUnreadCount: UInt64 = 0
-    @Published private(set) var hasLoaded = false
+    /// the same by chat thread (`AppPushThread`), for the app icon
+    @Published private(set) var unreadByThread: [String: Int] = [:]
+    @Published private(set) var hasLoaded = false {
+        didSet { if hasLoaded, !oldValue { appEnv.showUnread(unreadByThread) } }
+    }
     @Published private(set) var isRefreshing = false
     @Published private(set) var isSynchronizing = false
     @Published private(set) var loadError: String?
@@ -764,6 +768,7 @@ private extension ChatsListViewModel {
     func updateUnreadCount() {
         let now = Date()
         var total: UInt64 = 0
+        var byThread: [String: Int] = [:]
         var soonest: Date?
         for (owner, rows) in allChats {
             for entry in rows.values.lazy.map(\.entry) where entry.muted {
@@ -775,10 +780,16 @@ private extension ChatsListViewModel {
             where entry.unread > 0 && !entry.isMuted(at: now) && ChatsListViewModel.isListed(entry) && !isBlocked(entry.bareJID, owner: owner) {
                 let (value, overflow) = total.addingReportingOverflow(UInt64(entry.unread))
                 total = overflow ? UInt64.max : value
+                byThread[ChatNotificationWithdrawal.thread(account: owner, chat: entry.bareJID), default: 0] += entry.unread
             }
         }
         if totalUnreadCount != total {
             totalUnreadCount = total
+        }
+        if unreadByThread != byThread {
+            unreadByThread = byThread
+            // the app icon and the app group's copy a push counts on from
+            if hasLoaded { appEnv.showUnread(byThread) }
         }
         scheduleMuteExpiry(soonest)
     }

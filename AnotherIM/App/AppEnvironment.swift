@@ -66,6 +66,10 @@ final class AppEnvironment: ObservableObject {
     let destroyedRooms = DestroyedRooms()
     /// The accounts' sync stores: drafts and pinned messages, shared with the user's other clients.
     private(set) lazy var sync = SyncStore(runtime: runtime)
+    /// Rooms with channels and their voice channels (libtacky 1.3 MUX), one of each for the app: the
+    /// chat list's grouping and the room page read the same.
+    private(set) lazy var muc2 = Muc2Store(runtime: runtime)
+    private(set) lazy var muc2Voice = Muc2VoiceStore(runtime: runtime)
     /// A store found plaintext at start, and the accounts' stores at their one-time work after an upgrade.
     let storageNotices = StorageNotices()
     /// The files queued over each chat's composer, for the session, each

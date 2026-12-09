@@ -228,6 +228,11 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
     let notify: String
     /// Every message with no sound unless it mentions us (libtacky 1.3 `quiet`); never with `muted`.
     let quiet: Bool
+    /// A room with channels' room (libtacky 1.3, `mux_room`): the room its channels group under in
+    /// the list, the lobby's being its own JID; "" for every other row.
+    let muc2Room: String
+    /// Beside `muc2Room`: `text`, `voice` or `feed`.
+    let muc2Kind: String
     let raw: JSONValue
     /// Which reading of the wire this is: a copy of the same one has the
     /// same, and every field is a `let`, so equal revisions are equal rows
@@ -268,6 +273,8 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
         closed = value["closed"].boolValue
         notify = value["notify"].stringValue
         quiet = value["quiet"].boolValue
+        muc2Room = value["mux_room"].stringValue
+        muc2Kind = value["mux_kind"].stringValue
         raw = value
     }
 
@@ -336,6 +343,16 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
     /// Mentions only), so the push of a mention there rings.
     var letsMentionsThrough: Bool {
         isRoom && notify == "mentions"
+    }
+
+    /// A channel of a room with channels, the lobby included (anotherim-js `isMuc2`).
+    var isMuc2: Bool {
+        !muc2Room.isEmpty
+    }
+
+    /// The room's lobby: the channel whose JID is the room's.
+    var isMuc2Lobby: Bool {
+        isMuc2 && bareJID.lowercased() == ChatEntry.stripJoin(muc2Room).lowercased()
     }
 
     /// Quiet, and not muted (a mute wins).
@@ -568,7 +585,9 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
     /// A group-call invite (`content.type == "call_invite"`), answered with `groupcall join` / `decline`.
     var callInvite: TackyCallInvite? {
         guard !retracted, let content, content.type == .callInvite else { return nil }
-        return TackyCallInvite(content)
+        var invite = TackyCallInvite(content)
+        invite.voice = raw["content"]["voice"].boolValue
+        return invite
     }
 
     /// A sticker row's file is marked a sticker (`kind`), so whatever draws
@@ -868,6 +887,8 @@ struct TackyCallInvite: Equatable, Sendable {
     let active: Bool
     /// Someone is in the call; `nil` while unknown.
     let live: Bool?
+    /// An invite to a voice channel of a room with channels (libtacky 1.3 `voice`): `room` is the channel.
+    var voice = false
 
     init(_ content: TackyMessageContent) {
         room = content.room

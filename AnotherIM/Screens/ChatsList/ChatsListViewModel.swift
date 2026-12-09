@@ -889,7 +889,17 @@ private extension ChatsListViewModel {
         }
         if chats != view.chats {
             chats = view.chats
+            // a room with channels knows its channels' rows from the list's
+            for (owner, items) in view.chats {
+                appEnv.muc2.setRows(items.map(\.entry), owner: owner)
+            }
         }
+    }
+
+    /// The rows drawn for an account with a room's channels as one row (`Muc2ListItem`): its newest
+    /// message from any channel, the unread of the channels not muted (anotherim-js chat-list rows).
+    func listItems(_ owner: BareJID) -> [Muc2ListItem] {
+        Muc2Rules.group(chats[owner] ?? [], owner: owner, source: appEnv.muc2.groupingSource(owner))
     }
 
     private func listInput(folder: String, search: String) -> ChatListView.Input {

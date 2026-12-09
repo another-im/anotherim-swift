@@ -69,6 +69,8 @@ enum SharedStyle {
             static let systemText = Color(.Material.Chat.systemText)
             /// The reply quote on our own bubble: its bar, name and wash, deep blue on the light bubble, white on the dark.
             static let outboundQuote = Color(.Material.Chat.outboundQuote)
+            /// behind the words a chat's search matched (style guide 4в22)
+            static let searchMatch = Color(.Material.Chat.searchMatch)
         }
 
         enum ChatBackground {
@@ -380,5 +382,7 @@ extension SharedStyle {
         /// The square a button's glyph stands in, whichever glyph it is.
         static let glyphSide: CGFloat = isMac ? 20 : 24
         static let gapAbove: CGFloat = 8
+        /// the least height of the line in the composer's place while a chat is searched (style guide 4в22)
+        static let searchHeight: CGFloat = 40
     }
 }

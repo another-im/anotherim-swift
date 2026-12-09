@@ -9,12 +9,16 @@ struct ChatListRowModel: Equatable {
     var isOpen = false
     /// the chat's draft as the account's sync store holds it
     var draft: SyncValue?
+    /// drawn lifted over the dimmed list for its menu: no rule, no tint
+    var isLifted = false
 }
 
 /// What a row asks of its list.
 enum ChatListRowAction {
     /// the row tapped: opens the chat, or shuts the list's open swipe
     case tap
+    /// held: the list lifts the row with its menu
+    case menu
     case open
     case markRead
     case markUnread
@@ -36,6 +40,8 @@ struct ChatListRow: View {
     let avatars: AvatarService
     let model: ChatListRowModel
     var swipeEdge: KitSwipe.Edge?
+    /// the list's pages swipe across it: the row moves only from its edges
+    var swipesFromEdges = false
     var onSwipeOpenChange: (KitSwipe.Edge?) -> Void = { _ in }
     let onAction: (ChatListRowAction) -> Void
 
@@ -50,6 +56,9 @@ struct ChatListRow: View {
         nonisolated(unsafe) static var onDraw: (() -> Void)?
     #endif
 
+    /// how long a finger rests on the row before its menu lifts it, as on a message
+    static let holdDuration = ChatLongPressGesture.duration
+
     var item: ChatListItem { model.item }
     var entry: ChatEntry { model.item.entry }
 
@@ -62,6 +71,7 @@ struct ChatListRow: View {
             leading: leadingActions,
             trailing: trailingActions,
             openEdge: swipeEdge,
+            edgesOnly: swipesFromEdges,
             onOpenChange: onSwipeOpenChange
         ) {
             Button {
@@ -70,12 +80,16 @@ struct ChatListRow: View {
                 content
             }
             .buttonStyle(KitRowButtonStyle())
-            .contextMenu {
-                if let status = RoomPresentation.rowStatusLine(entry) {
-                    Section(status) {}
+            #if targetEnvironment(macCatalyst)
+                .contextMenu {
+                    if let status = RoomPresentation.rowStatusLine(entry) {
+                        Section(status) {}
+                    }
+                    KitSystemMenu(entries: menuEntries)
                 }
-                KitSystemMenu(entries: menuEntries)
-            }
+            #else
+                .simultaneousGesture(LongPressGesture(minimumDuration: Self.holdDuration).onEnded { _ in onAction(.menu) })
+            #endif
         }
         .accessibilityActions {
             ForEach(accessibilityItems) { item in
@@ -106,7 +120,7 @@ struct ChatListRow: View {
         .padding(.vertical, SharedStyle.ChatList.rowPadding)
         .background(ground)
         .overlay(alignment: .bottom) {
-            if !model.isOpen {
+            if !model.isOpen, !model.isLifted {
                 KitRowSeparator(leadingInset: Self.textInset)
             }
         }
@@ -213,7 +227,7 @@ struct ChatListRow: View {
 /// Drawn again only when what it draws changed: the closures act on the same chat for an equal row.
 extension ChatListRow: Equatable {
     nonisolated static func == (lhs: ChatListRow, rhs: ChatListRow) -> Bool {
-        lhs.model == rhs.model && lhs.swipeEdge == rhs.swipeEdge && lhs.avatars === rhs.avatars
+        lhs.model == rhs.model && lhs.swipeEdge == rhs.swipeEdge && lhs.swipesFromEdges == rhs.swipesFromEdges && lhs.avatars === rhs.avatars
     }
 }
 
@@ -367,6 +381,8 @@ extension ChatListRow {
             RoundedRectangle(cornerRadius: SharedStyle.Radius.medium, style: .continuous)
                 .fill(SharedStyle.Colors.Elements.activeFill)
                 .padding(.horizontal, SharedStyle.Space.x4)
+        } else if model.isLifted {
+            Color(.secondarySystemGroupedBackground)
         } else if entry.pinned > 0 {
             SharedStyle.Colors.Elements.active.opacity(0.06)
         }

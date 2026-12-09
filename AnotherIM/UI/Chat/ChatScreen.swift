@@ -42,6 +42,12 @@ struct ChatScreen: View {
     @State var confirmingEncryptionOff = false
     /// the message lifted with its menu
     @State var menuTarget: ChatMenuTarget?
+    /// a pin for both or for everyone to be taken away, asked first
+    @State var asksUnpinShared: TackyMessage?
+    /// the message whose stored stanza is shown
+    @State var xmlMessage: TackyMessage?
+    /// a contact request's Decline, asked with Decline and Report…
+    @State var confirmingDecline = false
     /// "Format text": turned over, every styled row is another height
     @AppStorage(MessageStyling.defaultsKey) var stylingOn = true
 
@@ -82,12 +88,13 @@ struct ChatScreen: View {
                 titleLeads: true,
                 leading: { barLeading },
                 title: { barTitle },
-                trailing: { if !isSelecting { barTrailing } },
+                trailing: { if !isSelecting && !isSearching { barTrailing } },
                 strip: { barStrips },
                 onHeight: { barHeight = $0 }
             )
             .overlay { messageMenu }
             .sensoryFeedback(.impact(weight: .medium), trigger: menuTarget) { _, now in now != nil }
+            .modifier(ChatFeatureAsks(screen: self))
             .onChange(of: viewModel.scrollRequest) { _, request in
                 guard let request else { return }
                 scroll(.scrollToItem(id: request.id, position: request.position, animated: request.animated))
@@ -113,7 +120,7 @@ struct ChatScreen: View {
                 .presentationDragIndicator(.visible)
             }
             .sheet(item: $historyMessage) { message in
-                MessageHistorySheet(load: { try await viewModel.revisions(of: message) })
+                ChatHistorySheet(load: { try await viewModel.revisions(of: message) })
                     .presentationDetents([.medium, .large])
                     .presentationDragIndicator(.visible)
             }
@@ -142,6 +149,10 @@ struct ChatScreen: View {
         ScrollEngineListView(
             items: viewModel.markedItems,
             cellContent: cellContent,
+            cellGround: { item in
+                guard case .message(let container) = item else { return .clear }
+                return ChatMessageRow.wash(container, isGroupChat: viewModel.isGroupChat)
+            },
             isLoadingOlder: viewModel.isLoadingOlder,
             contentInsets: .init(top: barHeight, left: 0, bottom: composerHeight + SharedStyle.Composer.gapAbove, right: 0),
             scrollCommand: scrollCommand,
@@ -153,7 +164,8 @@ struct ChatScreen: View {
                 viewModel.setAtBottom(atBottom)
             },
             readerPlace: viewModel.readerPlace,
-            onReaderPlaceChanged: { viewModel.readerPlace = $0 }
+            onReaderPlaceChanged: { viewModel.readerPlace = $0 },
+            onRowsShown: viewModel.rowsShown
         )
         .ignoresSafeArea(.container, edges: [.top, .bottom])
     }
@@ -210,8 +222,36 @@ extension ChatScreen {
     }
 
     /// To the latest message: a scroll while the window holds the tail, else the newest page read again.
-    @ViewBuilder
     var floatingButtons: some View {
+        VStack(spacing: SharedStyle.Space.x12) {
+            if isSearching {
+                ChatSearchSteps(search: viewModel.search)
+            }
+            mentionButton
+            jumpButton
+        }
+        .padding(.trailing, SharedStyle.Space.x12)
+        .padding(.bottom, composerHeight + SharedStyle.Space.x12)
+    }
+
+    /// over the jump to the latest (style guide 4в3): the mentions of us not seen yet in a group, a tap the oldest,
+    /// held Mark all mentions as read
+    @ViewBuilder
+    private var mentionButton: some View {
+        let count = viewModel.unreadMentions.count
+        if viewModel.isGroupChat, count > 0, !isSearching {
+            KitFloatingButton(systemImage: "at", label: ChatMentions.nextTitle, badge: UInt64(count), action: viewModel.gotoNextMention)
+                .contextMenu {
+                    Button(ChatMentions.markReadTitle, systemImage: "checkmark.circle", action: viewModel.markMentionsRead)
+                }
+                .accessibilityAction(named: ChatMentions.markReadTitle, viewModel.markMentionsRead)
+                .accessibilityIdentifier("chat.nextMention")
+                .transition(.scale.combined(with: .opacity))
+        }
+    }
+
+    @ViewBuilder
+    private var jumpButton: some View {
         if showsJumpButton {
             KitFloatingButton(
                 systemImage: "chevron.down",
@@ -219,8 +259,6 @@ extension ChatScreen {
                 action: jumpToLatest
             )
             .accessibilityIdentifier("chat.jumpToLatest")
-            .padding(.trailing, SharedStyle.Space.x12)
-            .padding(.bottom, composerHeight + SharedStyle.Space.x12)
             .transition(.scale.combined(with: .opacity))
         }
     }
@@ -247,7 +285,9 @@ extension ChatScreen {
 
     func escape() {
         guard !Self.isWindowCovered else { return }
-        if isSelecting {
+        if isSearching {
+            viewModel.search.close()
+        } else if isSelecting {
             viewModel.selection.clear()
         } else if editingMessage != nil || replyingToMessage != nil {
             editingMessage = nil

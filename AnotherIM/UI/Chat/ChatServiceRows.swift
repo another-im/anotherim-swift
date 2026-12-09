@@ -41,14 +41,29 @@ struct ChatNewMessagesRow: View {
 /// A notice libtacky wrote into the chat (an OMEMO 0.3 session, a contact request and its answer), in its
 /// own English words.
 struct ChatNoticeRow: View {
-    let notice: ChatNoticeItem
+    /// the notice's line, naming the other side as the chat does
+    let text: String
+    /// a pin's line goes to the message it names
+    var onTap: (() -> Void)?
 
     var body: some View {
-        KitPill(text: notice.text, inRow: true)
+        Group {
+            if let onTap {
+                Button(action: onTap) { pill }
+                    .buttonStyle(.plain)
+                    .accessibilityHint(String(localized: "Chat.pins.goto", defaultValue: "Go to the pinned message"))
+            } else {
+                pill
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, SharedStyle.Space.x24)
+        .padding(.vertical, SharedStyle.Space.x4)
+    }
+
+    private var pill: some View {
+        KitPill(text: text, inRow: true)
             .lineLimit(4)
-            .frame(maxWidth: .infinity)
-            .padding(.horizontal, SharedStyle.Space.x24)
-            .padding(.vertical, SharedStyle.Space.x4)
     }
 }
 

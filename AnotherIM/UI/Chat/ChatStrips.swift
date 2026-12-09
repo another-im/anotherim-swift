@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The strips under the chat's bar, in the bar's strip slot: the encryption's state while it is not plainly
-/// on, a group's banner, the pinned message. Their height is part of the bar's, so the list keeps the reader's
+/// The strips under the chat's bar, in the bar's strip slot: a contact request, the encryption's state while it is
+/// not plainly on, a group's banner, the pinned message. Their height is part of the bar's, so the list keeps the reader's
 /// place as one comes or goes.
 struct ChatStrips: View {
     let security: ChatSecurityState?
@@ -14,9 +14,13 @@ struct ChatStrips: View {
     let onRejoin: (RoomViewModel) -> Void
     let onJoinCall: (RoomViewModel) -> Void
     let onGotoPin: (Int64) -> Void
+    let request: ChatContactRequest
+    let chatName: String
+    let onDeclineRequest: () -> Void
 
     var body: some View {
         VStack(spacing: 0) {
+            ChatRequestStrip(request: request, chatName: chatName, onDecline: onDeclineRequest)
             if let security, security.isShown {
                 ChatSecurityStrip(state: security, action: onShowEncryption)
             }
@@ -190,53 +194,6 @@ struct ChatRoomBannerStrip: View {
     }
 }
 
-/// The pinned message's strip: its place under the bar is kept, drawn only while pins are on
-/// (`ChatPinsModel.isAvailable`, off until the sync store is read). A tap goes to the pin shown, the next
-/// tap to the one pinned before; the cross unpins it.
-struct ChatPinStrip: View {
-    @ObservedObject var pins: ChatPinsModel
-    let window: [TackyMessageKey: TackyMessage]
-    let onGoto: (Int64) -> Void
-
-    var body: some View {
-        if let pin = pins.current {
-            let row = pins.row(for: pin, window: window)
-            KitStrip(action: { go(to: pin, row: row) }, content: {
-                KitStripQuote(title: title, text: ChatPinsModel.preview(row))
-                Button {
-                    pins.unpin(pin)
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(SharedStyle.Fonts.subheadline)
-                        .foregroundStyle(SharedStyle.Colors.Text.sub)
-                        .frame(minWidth: SharedStyle.Size.hitTarget, minHeight: SharedStyle.Size.hitTarget)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(String(localized: "ChatsList.actions.unpin", defaultValue: "Unpin"))
-            })
-            .accessibilityHint(String(localized: "Chat.pins.goto", defaultValue: "Go to the pinned message"))
-            .accessibilityIdentifier("chat.pinnedBar")
-            .task(id: pins.rowRead(pin, window: window)) {
-                if pins.needsRow(pin, window: window) { await pins.loadRow(pin) }
-            }
-        }
-    }
-
-    private var title: String {
-        let count = pins.shown.count
-        guard count > 1 else { return String(localized: "Chat.pins.title", defaultValue: "Pinned message") }
-        return String(localized: "Chat.pins.titleOf", defaultValue: "Pinned message \(pins.cursor % count + 1) of \(count)")
-    }
-
-    private func go(to pin: ChatPin, row: ChatPinsModel.Row) {
-        var stamp = pin.timestamp
-        if stamp == 0, case .stored(let message) = row { stamp = message.timestamp }
-        if stamp > 0 { onGoto(stamp) }
-        pins.advance()
-    }
-}
-
 /// The small pin in a pinned message's meta, beside its time.
 struct ChatPinGlyph: View {
     let color: Color
@@ -246,5 +203,51 @@ struct ChatPinGlyph: View {
             .font(SharedStyle.Fonts.messageMeta)
             .foregroundStyle(color)
             .accessibilityLabel(String(localized: "Chat.pins.pinned", defaultValue: "Pinned"))
+    }
+}
+
+/// A contact request answered in the asker's chat (style guide 4в26): under the bar, centred, who asks with their
+/// address unless the bar says it, their words, then Decline and Accept halving the width.
+struct ChatRequestStrip: View {
+    @ObservedObject var request: ChatContactRequest
+    let chatName: String
+    let onDecline: () -> Void
+
+    @Environment(\.displayScale) private var displayScale
+
+    var body: some View {
+        if let asking = request.asking {
+            VStack(spacing: 0) {
+                Rectangle()
+                    .fill(SharedStyle.Colors.Shape.separator)
+                    .frame(height: SharedStyle.Size.hairline / displayScale)
+                VStack(spacing: SharedStyle.Space.x2) {
+                    if let who = request.who(chatName: chatName, headerAddress: nil) {
+                        Text(who)
+                            .font(SharedStyle.Fonts.subheadline.weight(.semibold))
+                            .foregroundStyle(SharedStyle.Colors.Text.main)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                    Text(asking.line.isEmpty ? ChatContactRequest.line : asking.line)
+                        .font(SharedStyle.Fonts.caption)
+                        .foregroundStyle(SharedStyle.Colors.Text.sub)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, SharedStyle.Space.x16)
+                .padding(.top, SharedStyle.Space.x8)
+                .accessibilityElement(children: .combine)
+                KitStripAnswers(
+                    declineTitle: ChatContactRequest.declineTitle,
+                    acceptTitle: ChatContactRequest.acceptTitle,
+                    onDecline: onDecline,
+                    onAccept: { Task { await request.accept() } }
+                )
+            }
+            .transition(.move(edge: .top).combined(with: .opacity))
+            .accessibilityIdentifier("chat.request")
+        }
     }
 }

@@ -16,27 +16,40 @@ struct ChatsListScreen: View {
     @State var showsNewGroup = false
     @State var showsJoinGroup = false
     @State var showsInvite = false
+    @State var workspaceEditor: ChatWorkspaceEditing?
     /// the row whose swipe is open on its buttons, and on which side: one at a time
-    @State private var swipedRow: KitSwipe.Open?
+    @State var swipedRow: KitSwipe.Open?
     /// the open folder tapped again so far
     @State private var folderTopRequests = 0
+    /// the row held for its menu
+    @State private var rowMenu: ChatListRowMenuTarget?
+    @State private var rowFrames = ChatListRowFrames()
+    /// a row whose menu stays open where the row stands, for the pictures
+    private let initialMenuRowID: String?
 
     private static let topID = "chats.top"
 
-    init(viewModel: ChatsListViewModel, onNewChat: @escaping () -> Void) {
+    init(viewModel: ChatsListViewModel, onNewChat: @escaping () -> Void, initialMenuRowID: String? = nil) {
         self.viewModel = viewModel
         self.onNewChat = onNewChat
+        self.initialMenuRowID = initialMenuRowID
     }
 
     var body: some View {
         ScrollViewReader { proxy in
-            ScrollView {
+            scroll {
                 Color.clear
                     .frame(height: 0)
                     .id(Self.topID)
                 listContent
             }
             .scrollDismissesKeyboard(.immediately)
+            .kitPageSwipe(
+                pages: viewModel.folders.map(\.id),
+                selection: viewModel.activeFolderID,
+                isEnabled: swipesTabs && swipedRow == nil,
+                onSelect: { viewModel.selectFolder($0) }
+            )
             .onScrollPhaseChange(closeSwipeOnScroll)
             .refreshable {
                 await viewModel.refresh()
@@ -49,7 +62,7 @@ struct ChatsListScreen: View {
             background: isWideWindow ? .color(SharedStyle.Colors.Background.light) : .bar,
             titleLeads: isWideWindow,
             title: {
-                ChatListTitle(title: title, subtitle: subtitle)
+                ChatListTitle(title: title, subtitle: subtitle, workspace: activeWorkspace, workspaces: workspaceMenu)
             },
             trailing: {
                 newChatMenu
@@ -58,6 +71,8 @@ struct ChatsListScreen: View {
                 strip
             }
         )
+        .overlay { rowMenuOverlay }
+        .sensoryFeedback(.impact(weight: .medium), trigger: rowMenu) { _, now in now != nil }
         .sheet(isPresented: $showsNewGroup) {
             NewGroupSheet(onCreated: openRoom)
                 .environmentObject(env)
@@ -69,15 +84,18 @@ struct ChatsListScreen: View {
         .sheet(isPresented: $showsInvite) {
             InviteContactSheet(env: env)
         }
+        .sheet(item: $workspaceEditor) { editor in
+            ChatWorkspaceEditor(model: editor.model) { id in viewModel.selectWorkspace(id) }
+        }
     }
 
     // MARK: - Bar
 
-    /// "Chats", or in the wide window the folder the rail opened
+    /// the workspace in front ("Chats" for everything), or in the wide window the folder the rail opened
     private var title: String {
         guard isWideWindow, viewModel.activeFolderID != ChatListFolder.allID,
               let folder = viewModel.folders.first(where: { $0.id == viewModel.activeFolderID })
-        else { return String(localized: .chatsListTitle) }
+        else { return activeWorkspace.title }
         return folder.title
     }
 
@@ -88,11 +106,39 @@ struct ChatsListScreen: View {
         return viewModel.isSynchronizing ? String(localized: .chatsListSyncing) : nil
     }
 
+    /// on the phone the search is hidden over the list until it is pulled down (owner's decision 7); in the wide
+    /// window it stands in the bar
+    @ViewBuilder
+    private func scroll(@ViewBuilder _ content: @escaping () -> some View) -> some View {
+        if isWideWindow {
+            ScrollView(content: content)
+        } else {
+            KitRevealScroll(keeps: !viewModel.searchString.isEmpty, revealRequests: searchRequests) {
+                searchField
+                    .background(SharedStyle.Colors.Background.light)
+            } content: {
+                content()
+            }
+        }
+    }
+
+    private var searchField: some View {
+        KitSearchField(prompt: String(localized: .globalSearch), text: $viewModel.searchString, focusRequests: searchRequests)
+            .padding(.horizontal, SharedStyle.Space.x16)
+            .padding(.vertical, SharedStyle.Space.x6)
+    }
+
+    /// the tabs under the bar are swiped through on the list (style guide 4в0); the wide window's are the rail's
+    private var swipesTabs: Bool {
+        !isWideWindow && viewModel.hasAnyChats && viewModel.searchString.isEmpty && viewModel.folders.count > 1
+    }
+
     private var strip: some View {
         VStack(spacing: 0) {
-            KitSearchField(prompt: String(localized: .globalSearch), text: $viewModel.searchString, focusRequests: searchRequests)
-                .padding(.horizontal, SharedStyle.Space.x16)
-                .padding(.vertical, SharedStyle.Space.x6)
+            ChatListStorageStrip(notices: env.storageNotices)
+            if isWideWindow {
+                searchField
+            }
             if !isWideWindow, viewModel.hasAnyChats, viewModel.searchString.isEmpty {
                 KitTabs(
                     tabs: viewModel.folders.map { folder in
@@ -190,18 +236,19 @@ struct ChatsListScreen: View {
                             draft: viewModel.draft(for: item)
                         ),
                         swipeEdge: swipedRow?.rowID == item.id ? swipedRow?.edge : nil,
+                        swipesFromEdges: swipesTabs,
                         onSwipeOpenChange: { edge in
                             swipedRow = edge.map { KitSwipe.Open(rowID: item.id, edge: $0) }
                         },
-                        onAction: { action in
-                            if case .tap = action, swipedRow != nil {
-                                withAnimation(KitSwipe.settle) { swipedRow = nil }
-                            } else {
-                                act(action, on: item)
-                            }
-                        }
+                        onAction: { action in rowAction(action, on: item) }
                     )
                     .equatable()
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+                        rowFrames[item.id] = frame
+                        if item.id == initialMenuRowID {
+                            rowMenu = ChatListRowMenuTarget(item: item, frame: frame)
+                        }
+                    }
                 }
             }
             if !viewModel.messageHits.isEmpty {
@@ -236,6 +283,45 @@ struct ChatsListScreen: View {
             .accessibilityAddTraits(.isHeader)
     }
 
+    private func rowModel(_ item: ChatListItem, isLifted: Bool = false) -> ChatListRowModel {
+        ChatListRowModel(item: item, isBlocked: viewModel.isBlocked(item), draft: viewModel.draft(for: item), isLifted: isLifted)
+    }
+
+    /// a tap while a swipe or the menu is open only shuts it; a hold lifts the row
+    private func rowAction(_ action: ChatListRowAction, on item: ChatListItem) {
+        switch action {
+        case .tap where rowMenu != nil:
+            break
+
+        case .tap where swipedRow != nil:
+            withAnimation(KitSwipe.settle) { swipedRow = nil }
+
+        case .menu:
+            showMenu(on: item)
+
+        default:
+            act(action, on: item)
+        }
+    }
+
+    private func showMenu(on item: ChatListItem) {
+        guard rowMenu == nil, let frame = rowFrames[item.id] else { return }
+        withAnimation(KitSwipe.settle) { swipedRow = nil }
+        rowMenu = ChatListRowMenuTarget(item: item, frame: frame)
+    }
+
+    @ViewBuilder private var rowMenuOverlay: some View {
+        if let target = rowMenu {
+            ChatListRowMenuOverlay(
+                target: target,
+                model: rowModel(target.item, isLifted: true),
+                avatars: env.avatars,
+                onAction: { act($0, on: target.item) },
+                onDismiss: { rowMenu = nil }
+            )
+        }
+    }
+
     private func toTop(_ proxy: ScrollViewProxy) {
         swipedRow = nil
         withAnimation(SharedStyle.Motion.bar) { proxy.scrollTo(Self.topID, anchor: .top) }
@@ -260,11 +346,12 @@ private enum ChatListLine: Identifiable {
     }
 }
 
-/// The list's title. The workspaces' place is kept: given their menu it is the name with ▾ that opens it
-/// (style guide 4в13); with none, the plain title.
+/// The list's title: given the workspaces' menu it is the workspace in front, its square and name with ▾ that
+/// opens the menu (style guide 4в13); with none, the plain title.
 struct ChatListTitle: View {
     let title: String
     var subtitle: String?
+    var workspace: ChatWorkspace?
     var workspaces: [KitMenuEntry] = []
 
     var body: some View {
@@ -274,7 +361,10 @@ struct ChatListTitle: View {
             Menu {
                 KitSystemMenu(entries: workspaces)
             } label: {
-                HStack(spacing: SharedStyle.Space.x4) {
+                HStack(spacing: SharedStyle.Space.x6) {
+                    if let workspace, !workspace.isEverything {
+                        ChatWorkspaceSquare(workspace: workspace)
+                    }
                     KitBarTitle(title: title, subtitle: subtitle)
                     Image(systemName: "chevron.down")
                         .font(SharedStyle.Fonts.caption.weight(.semibold))

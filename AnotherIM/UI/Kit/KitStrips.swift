@@ -92,6 +92,7 @@ struct KitStripAnswers: View {
                     .contentShape(Rectangle())
             }
         }
+        .fixedSize(horizontal: false, vertical: true)
         .buttonStyle(.plain)
         .foregroundStyle(SharedStyle.Colors.Elements.active)
     }

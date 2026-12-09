@@ -116,7 +116,7 @@ private struct ScrollEngineHostView: View {
             ChatNewMessagesRow()
 
         case .notice(let notice):
-            ChatNoticeRow(notice: notice)
+            ChatNoticeRow(text: notice.text)
 
         case .unreadableRun(let run):
             ChatUnreadableRunRow(run: run)

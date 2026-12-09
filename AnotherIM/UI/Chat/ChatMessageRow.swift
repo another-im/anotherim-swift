@@ -50,7 +50,7 @@ struct ChatMessageRow: View {
         .background(alignment: .trailing) {
             if canSwipe { replyArrow }
         }
-        .background(ground)
+        .background(config.isHighlighted ? SharedStyle.Colors.Elements.active.opacity(0.14) : .clear)
         .contentShape(Rectangle())
         .gesture(ChatReplySwipeGesture(isEnabled: canSwipe, onChanged: pulled, onEnded: released))
         .sensoryFeedback(.selection, trigger: isArmed) { was, now in !was && now }
@@ -140,13 +140,6 @@ private extension ChatMessageRow {
             .padding(.trailing, SharedStyle.Space.x8)
             .accessibilityHidden(true)
     }
-
-    var ground: Color {
-        if config.isHighlighted { return SharedStyle.Colors.Elements.active.opacity(0.14) }
-        if config.selection == .picked { return SharedStyle.Colors.Elements.active.opacity(0.1) }
-        if context.isGroupChat && message.mentionsMe { return SharedStyle.Colors.Elements.active.opacity(0.06) }
-        return .clear
-    }
 }
 
 /// A room author's picture where the room shows their address, else their letters by nick; a tap their card.
@@ -235,5 +228,16 @@ struct ChatSelectionTap: ViewModifier {
                     .accessibilityIdentifier("chat.selection.row")
             }
         }
+    }
+}
+
+extension ChatMessageRow {
+    /// The wash across a picked row (or one that mentions us in a group), drawn by the list's cell so it fills the
+    /// cell's whole height: the cell is measured up to the next whole point, and two picked rows meet with no
+    /// line between them.
+    static func wash(_ container: ChatMessageContainerItem, isGroupChat: Bool) -> Color {
+        if container.config.selection == .picked { return SharedStyle.Colors.Elements.active.opacity(0.1) }
+        if isGroupChat && container.message.mentionsMe { return SharedStyle.Colors.Elements.active.opacity(0.06) }
+        return .clear
     }
 }

@@ -8,12 +8,14 @@ import XCTest
 /// for xcodebuild); CHAT_SHOTS_SUFFIX names a run (a text size set on the simulator).
 @MainActor
 final class ChatScreenShotsTests: XCTestCase {
-    private var dir: URL!
+    private var dir = URL(fileURLWithPath: NSTemporaryDirectory())
     private var suffix = ""
-    private let owner = try! BareJID("me@example.org") // swiftlint:disable:this force_try
-    private let peer = try! BareJID("ann@example.org") // swiftlint:disable:this force_try
-    private let base: Int64 = 1_780_000_000_000_000
-    private let minute: Int64 = 60_000_000
+    let owner = try! BareJID("me@example.org") // swiftlint:disable:this force_try
+    let peer = try! BareJID("ann@example.org") // swiftlint:disable:this force_try
+    let base: Int64 = 1_780_000_000_000_000
+    let minute: Int64 = 60_000_000
+    /// the fake server of the chat made last
+    var transport = FakeTransport()
 
     override func setUpWithError() throws {
         let path = try XCTUnwrap(ProcessInfo.processInfo.environment["CHAT_SHOTS_DIR"], "no CHAT_SHOTS_DIR")
@@ -22,7 +24,7 @@ final class ChatScreenShotsTests: XCTestCase {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     }
 
-    override class var defaultTestSuite: XCTestSuite {
+    override static var defaultTestSuite: XCTestSuite {
         ProcessInfo.processInfo.environment["CHAT_SHOTS_DIR"] == nil ? XCTestSuite(name: "ChatScreenShotsTests (off)") : super.defaultTestSuite
     }
 
@@ -31,7 +33,7 @@ final class ChatScreenShotsTests: XCTestCase {
         let count = rows().count
         await waitUntil { await MainActor.run { model.messages.count == count } }
         for style in [UIUserInterfaceStyle.light, .dark] {
-            try shoot("screen-\(style == .dark ? "dark" : "light")", env: env, style: style, size: CGSize(width: 393, height: 852)) {
+            try await shoot("screen-\(style == .dark ? "dark" : "light")", env: env, style: style, size: CGSize(width: 393, height: 852)) {
                 NavigationStack { ChatScreen(viewModel: model) }
             }
         }
@@ -40,14 +42,14 @@ final class ChatScreenShotsTests: XCTestCase {
         }
         try await Task.sleep(for: .milliseconds(300))
         for style in [UIUserInterfaceStyle.light, .dark] {
-            try shoot("selection-\(style == .dark ? "dark" : "light")", env: env, style: style, size: CGSize(width: 393, height: 852)) {
+            try await shoot("selection-\(style == .dark ? "dark" : "light")", env: env, style: style, size: CGSize(width: 393, height: 852)) {
                 NavigationStack { ChatScreen(viewModel: model) }
             }
         }
         model.stop()
     }
 
-    func testTheComposer() throws {
+    func testTheComposer() async throws {
         let env = AppEnvironment.makeForTesting(transport: FakeTransport())
         let quoted = TackyMessage(row(1, body: "Shall we meet at the station at nine, or is that too early for you?"))
         let own = TackyMessage(row(2, outgoing: true, body: "On my way"))
@@ -56,13 +58,14 @@ final class ChatScreenShotsTests: XCTestCase {
             ComposerState(),
             ComposerState(replying: quoted, text: "Nine is fine"),
             ComposerState(editing: own),
-            ComposerState(forwarding: forward)
+            ComposerState(forwarding: forward),
+            ComposerState(text: "A long line that wraps under the account's picture to the field's edge", sendsAs: true)
         ]
         for style in [UIUserInterfaceStyle.light, .dark] {
             let views = states.map { state in
-                composer(env: env, editing: state.editing, replying: state.replying, forwarding: state.forwarding, text: state.text)
+                composer(env: env, editing: state.editing, replying: state.replying, forwarding: state.forwarding, text: state.text, sendsAs: state.sendsAs)
             }
-            try shoot("composer-\(style == .dark ? "dark" : "light")", env: env, style: style, size: CGSize(width: 393, height: 620)) {
+            try await shoot("composer-\(style == .dark ? "dark" : "light")", env: env, style: style, size: CGSize(width: 393, height: 620)) {
                 VStack(spacing: SharedStyle.Space.x16) {
                     ForEach(Array(views.enumerated()), id: \.offset) { _, view in view }
                 }
@@ -72,7 +75,7 @@ final class ChatScreenShotsTests: XCTestCase {
         }
     }
 
-    func testTheMenu() throws {
+    func testTheMenu() async throws {
         let env = AppEnvironment.makeForTesting(transport: FakeTransport())
         var fields = row(3, body: "Shall we meet at the station at nine, or is that too early for you?").objectValue
         fields["reactions"] = ["👍": ["reactors": ["ann@example.org"], "mine": true]]
@@ -93,7 +96,7 @@ final class ChatScreenShotsTests: XCTestCase {
             .item(KitMenuItem(id: "delete", title: "Delete", systemImage: "trash", role: .destructive))
         ]
         for style in [UIUserInterfaceStyle.light, .dark] {
-            try shoot("menu-\(style == .dark ? "dark" : "light")", env: env, style: style, size: CGSize(width: 393, height: 852)) {
+            try await shoot("menu-\(style == .dark ? "dark" : "light")", env: env, style: style, size: CGSize(width: 393, height: 852)) {
                 ZStack {
                     SharedStyle.Colors.ChatBackground.base.ignoresSafeArea()
                     ChatMessageMenuOverlay(
@@ -114,9 +117,17 @@ final class ChatScreenShotsTests: XCTestCase {
         var replying: TackyMessage?
         var forwarding: ChatPendingForward?
         var text = ""
+        var sendsAs = false
     }
 
-    private func composer(env: AppEnvironment, editing: TackyMessage?, replying: TackyMessage?, forwarding: ChatPendingForward?, text: String) -> some View {
+    private func composer(
+        env: AppEnvironment,
+        editing: TackyMessage?,
+        replying: TackyMessage?,
+        forwarding: ChatPendingForward?,
+        text: String,
+        sendsAs: Bool
+    ) -> some View {
         ChatComposer(
             isFocused: .constant(false),
             text: .constant(text),
@@ -134,14 +145,15 @@ final class ChatScreenShotsTests: XCTestCase {
             onPickerError: { _ in },
             onEdit: { _, _ in true },
             onSend: { _, _, _ in true },
-            extras: ComposerVoiceNotesAndStickers(voiceNotes: ComposerVoiceNotes(isInCall: { false }, send: { _, _ in }))
+            extras: ComposerVoiceNotesAndStickers(voiceNotes: ComposerVoiceNotes(isInCall: { false }, send: { _, _ in })),
+            accountFace: sendsAs ? AnyView(KitAvatar(avatars: env.avatars, jid: owner, account: owner, size: .extraSmall)) : nil
         )
         .padding(.horizontal, SharedStyle.Space.x8)
         .padding(.vertical, SharedStyle.Composer.barPadding)
         .background(.bar)
     }
 
-    private func row(_ minutes: Int64, outgoing: Bool = false, body: String, extra: [String: JSONValue] = [:]) -> JSONValue {
+    func row(_ minutes: Int64, outgoing: Bool = false, body: String, extra: [String: JSONValue] = [:]) -> JSONValue {
         var fields: [String: JSONValue] = [
             "timestamp": .number(Double(base + minutes * minute)), "is_outgoing": .bool(outgoing), "jid": "ann@example.org",
             "from_jid": outgoing ? "me@example.org" : "ann@example.org", "id": .string("r\(minutes)"),
@@ -151,7 +163,7 @@ final class ChatScreenShotsTests: XCTestCase {
         return .object(fields)
     }
 
-    private func rows() -> [JSONValue] {
+    func rows() -> [JSONValue] {
         [
             row(0, body: "Morning! Did the tickets come through?"),
             row(1, body: "I think the train leaves at 9:40, platform 4"),
@@ -159,24 +171,36 @@ final class ChatScreenShotsTests: XCTestCase {
             row(3, outgoing: true, body: "See you there", extra: ["reactions": ["❤️": ["reactors": ["ann@example.org"], "mine": false]]]),
             row(5, body: "Perfect. Here's the address for later:", extra: ["edited": true]),
             row(6, body: "Bahnhofstraße 12, second floor"),
-            row(8, outgoing: true, body: "Got it", extra: [
+            row(8, outgoing: true, body: "Got it, the map: https://maps.example.org/bhf12", extra: [
                 "reply_id": "r6", "reply_to_ts": .number(Double(base + 6 * minute)), "reply_body": "Bahnhofstraße 12, second floor",
                 "reply_author_jid": "ann@example.org"
             ]),
-            row(9, body: "`ticket-4711` is the booking code, if they ask"),
+            row(9, body: "`ticket-4711` is the booking code, if they ask. More on example.org/trains"),
             row(10, outgoing: true, body: "👍")
         ]
     }
 
-    private func makeModel() async throws -> (AppEnvironment, ChatViewModel) {
+    /// `answers` by "module method" go before the chat's own
+    func makeModel(rows given: [JSONValue]? = nil, answers: [String: JSONValue] = [:]) async throws -> (AppEnvironment, ChatViewModel) {
         let transport = FakeTransport()
+        self.transport = transport
         let env = AppEnvironment.makeForTesting(transport: transport)
         try await env.xmppRuntime().start()
-        let all = rows()
-        transport.answerRequests { frame in
-            switch (frame.module, frame.method) {
+        let all = given ?? rows()
+        transport.answerRequests { frame -> JSONValue in
+            if let answer = answers["\(frame.module) \(frame.method)"] { return answer }
+            return switch (frame.module, frame.method) {
             case ("message", "history"): .array(all)
+
             case ("blocking", _): .array([])
+
+            case ("message", "search"): ChatScreenShotsTests.searchPage(all, query: "train")
+
+            // a chat encrypted to one trusted device, so the line under the bar says nothing
+            case ("omemo", "is_enabled"): true
+
+            case ("omemo", "trust_list"): [["device": 1, "trust": "trusted", "active": true, "fingerprint": "ab"]]
+
             default: .null
             }
         }
@@ -185,7 +209,9 @@ final class ChatScreenShotsTests: XCTestCase {
         return (env, model)
     }
 
-    private func shoot(_ name: String, env: AppEnvironment, style: UIUserInterfaceStyle, size: CGSize, @ViewBuilder _ screen: @escaping () -> some View) throws {
+    /// the main actor is let go while the screen settles, so the work it starts (a page asked at the top) lands
+    /// before the picture, as it would in the app
+    func shoot(_ name: String, env: AppEnvironment, style: UIUserInterfaceStyle, size: CGSize, @ViewBuilder _ screen: @escaping () -> some View) async throws {
         let root = RouterView { _ in screen() }
             .environmentObject(env)
             .environmentObject(env.avatars)
@@ -197,7 +223,7 @@ final class ChatScreenShotsTests: XCTestCase {
         window.overrideUserInterfaceStyle = style
         window.rootViewController = host
         window.makeKeyAndVisible()
-        RunLoop.main.run(until: Date().addingTimeInterval(2))
+        try await Task.sleep(for: .seconds(2))
         defer { window.isHidden = true }
         let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
             window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)

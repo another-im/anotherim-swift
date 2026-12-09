@@ -5,6 +5,7 @@ extension ChatsListScreen {
     func act(_ action: ChatListRowAction, on item: ChatListItem) {
         switch action {
         case .tap, .open: open(item)
+        case .menu: break
         case .markRead: Task { await viewModel.markRead(item) }
         case .markUnread: Task { await viewModel.markUnread(item) }
         case .pin(let pinned): Task { await viewModel.setPinned(item, pinned: pinned) }

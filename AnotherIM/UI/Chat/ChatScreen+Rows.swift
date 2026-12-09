@@ -6,16 +6,19 @@ extension ChatScreen {
     func cellContent(_ item: ChatScreenItem) -> some View {
         switch item {
         case .message(let container):
-            ChatMessageRow(container: container, context: rowContext)
+            ChatMessageRow(container: withNickMentions(container), context: rowContext)
                 // a cell's hosting configuration starts from an environment of its own
                 .environment(\.chatCardActions, .chat(router: router, chatPane: chatPane, env: env, owner: viewModel.owner))
                 .environment(\.attachmentStates, viewModel.attachmentStates)
+                .environment(\.openURL, OpenURLAction(handler: openBodyLink))
+                .environment(\.chatAudio, viewModel.audio)
 
         case .unreadableRun(let run):
             ChatUnreadableRunRow(run: run)
 
         case .notice(let notice):
-            ChatNoticeRow(notice: notice)
+            let pinned = ChatPinsModel.pinnedTimestamp(of: notice.message)
+            ChatNoticeRow(text: notice.text(peerName: viewModel.title), onTap: pinned > 0 ? { viewModel.goto(timestamp: pinned) } : nil)
 
         case .daySeparator(let separator):
             ChatDayRow(title: separator.title)
@@ -110,7 +113,7 @@ extension ChatScreen {
         }
         entries += authorEntries(message, isOwn: isOwn)
         if viewModel.canRetry(message) {
-            if !message.error.isEmpty { entries.append(.custom("error", AnyView(ChatMenuNote(text: message.error)))) }
+            if !message.error.isEmpty { entries.append(.custom("error", AnyView(KitMenuNote(text: message.error)))) }
             entries.append(item("retry", String(localized: .chatMessageActionsRetry), "paperplane.fill") { viewModel.retry(message) })
         }
         if viewModel.allowsPlaintextFallback(message) {
@@ -172,7 +175,7 @@ extension ChatScreen {
         let pins = viewModel.pinMenu(message)
         guard pins.canPin else { return [] }
         let pin = { (shared: Bool) in shared ? viewModel.pins.pinShared(message) : viewModel.pins.pin(message) }
-        let unpin = { (shared: Bool) in shared ? viewModel.pins.unpinShared(message) : viewModel.pins.unpin(message) }
+        let unpin = { (shared: Bool) in shared ? asksUnpinShared = message : viewModel.pins.unpin(message) }
         var entries: [KitMenuEntry] = []
         let pinTitle = String(localized: "ChatsList.actions.pin", defaultValue: "Pin")
         if !pins.mine, !pins.shared, pins.canShare {
@@ -199,7 +202,11 @@ extension ChatScreen {
     }
 
     private func endEntries(_ message: TackyMessage, isOwn: Bool) -> [KitMenuEntry] {
-        var entries: [KitMenuEntry] = []
+        var entries: [KitMenuEntry] = [
+            item("xml", String(localized: "Chat.message.actions.viewXML", defaultValue: "View XML"), "chevron.left.forwardslash.chevron.right") {
+                later { xmlMessage = message }
+            }
+        ]
         if viewModel.canRetract(message) || viewModel.canDeleteForMe(message) {
             entries.append(.separator("delete"))
             entries.append(item("delete", String(localized: "Chat.message.actions.delete", defaultValue: "Delete"), "trash", role: .destructive) {
@@ -252,5 +259,44 @@ extension ChatScreen {
             try? await Task.sleep(for: .milliseconds(200))
             action()
         }
+    }
+
+    /// a room member's `@nick` the sender's app sent as words only, marked as a mention (style guide 4в4)
+    func withNickMentions(_ container: ChatMessageContainerItem) -> ChatMessageContainerItem {
+        let mentions = viewModel.nickMentions(in: container.message.body)
+        guard !mentions.isEmpty else { return container }
+        var config = container.config
+        config.nickMentions = mentions
+        return ChatMessageContainerItem(message: container.message, config: config)
+    }
+
+    /// a link in a bubble's words: a mention opens the person, an `xmpp:` address the app's own links, the rest
+    /// the system
+    func openBodyLink(_ url: URL) -> OpenURLAction.Result {
+        switch viewModel.linkTarget(url) {
+        case .member(let nick):
+            showMemberCard(nick)
+
+        case .memberAddress(let jid):
+            guard let room = viewModel.room, let member = room.state.mentionCandidates.first(where: { $0.jid == jid }) else { break }
+            router.showModal {
+                RoomMemberCard(room: room, nick: member.isPresent ? member.nick : "", memberJID: member.jid, onMention: { mention($0) })
+            }
+
+        case .contact(let jid):
+            router.showScreen(.push) { _ in
+                ContactInfoScreen(viewModel: .init(appEnv: env, owner: viewModel.owner, peerJID: jid))
+            }
+
+        case .xmpp(let link):
+            env.links.receive(text: link)
+
+        case .system:
+            return .systemAction
+
+        case .nothing:
+            break
+        }
+        return .handled
     }
 }

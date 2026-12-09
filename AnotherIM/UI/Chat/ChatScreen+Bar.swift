@@ -13,9 +13,15 @@ extension ChatScreen {
 
     /// Back, none at the root of the wide window's pane; in selection mode the cross that ends it, at the
     /// leading edge (style guide 4в12).
+    var isSearching: Bool {
+        viewModel.search.isOpen && !isSelecting
+    }
+
     @ViewBuilder
     var barLeading: some View {
-        if isSelecting {
+        if isSearching {
+            EmptyView()
+        } else if isSelecting {
             KitBarButton(systemImage: "xmark", label: String(localized: "Chat.selection.clear", defaultValue: "Clear selection")) {
                 viewModel.selection.clear()
             }
@@ -27,7 +33,9 @@ extension ChatScreen {
 
     @ViewBuilder
     var barTitle: some View {
-        if isSelecting {
+        if isSearching {
+            ChatSearchField(search: viewModel.search)
+        } else if isSelecting {
             KitBarTitle(title: String(localized: "Chat.selection.count", defaultValue: "\(viewModel.selection.count) selected"))
         } else {
             ChatHeaderIdentity(
@@ -51,11 +59,17 @@ extension ChatScreen {
     }
 
     var headerLine: ChatHeaderLine {
+        var line: ChatHeaderLine
         if let room = viewModel.room {
-            return .room(subtitle: room.subtitle, typists: room.state.typingNicks(now: room.now))
+            line = .room(subtitle: room.subtitle, typists: room.state.typingNicks(now: room.now))
+        } else {
+            let presence = viewModel.peerPresence
+            line = .contact(presence: presence.line, isTyping: presence.isTyping, isBlocked: viewModel.isBlocked)
         }
-        let presence = viewModel.peerPresence
-        return .contact(presence: presence.line, isTyping: presence.isTyping, isBlocked: viewModel.isBlocked)
+        if viewModel.disappearing.isSupported {
+            line.timer = viewModel.disappearing.seconds
+        }
+        return line
     }
 
     /// The padlock (a tap the keys, a long press or a right click the encryption), a group's people and call,
@@ -125,7 +139,10 @@ extension ChatScreen {
             onJoinCall: { room in
                 Task { if await room.joinCall(video: false) { showGroupCall() } }
             },
-            onGotoPin: { viewModel.goto(timestamp: $0) }
+            onGotoPin: { viewModel.goto(timestamp: $0) },
+            request: viewModel.contactRequest,
+            chatName: viewModel.title,
+            onDeclineRequest: { confirmingDecline = true }
         )
     }
 }
@@ -189,6 +206,7 @@ extension ChatScreen {
         Button(String(localized: "Rooms.members.title", defaultValue: "Members"), systemImage: "person.3") {
             showMembers(room)
         }
+        searchItem
         scheduledMessagesItem
         if room.state.call.joined {
             Button(String(localized: "Rooms.call.open", defaultValue: "Return to the call"), systemImage: "phone.arrow.up.right", action: showGroupCall)
@@ -200,7 +218,9 @@ extension ChatScreen {
             onMute: { choice in Task { await viewModel.mute(choice) } },
             onUnmute: { Task { await viewModel.unmute() } }
         )
+        disappearingItem
         Button(String(localized: .omemoSecurityTitle), systemImage: "key", action: showEncryptionDetails)
+        clearHistoryItem
         Divider()
         Button(String(localized: "Rooms.leave", defaultValue: "Leave group"), systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
             confirmLeave(room)
@@ -214,6 +234,7 @@ extension ChatScreen {
             systemImage: "person.crop.circle",
             action: showConversationInfo
         )
+        searchItem
         scheduledMessagesItem
         chatPinItem
         if !viewModel.isSelfChat {
@@ -222,9 +243,13 @@ extension ChatScreen {
                 onMute: { choice in Task { await viewModel.mute(choice) } },
                 onUnmute: { Task { await viewModel.unmute() } }
             )
+            disappearingItem
             if viewModel.supportsOMEMO {
                 Button(String(localized: .omemoSecurityTitle), systemImage: "key", action: showEncryptionDetails)
             }
+        }
+        clearHistoryItem
+        if !viewModel.isSelfChat {
             // not a domain's chat: its block would take everyone on it
             if ReportTarget.isReportable(viewModel.peer, account: viewModel.owner) {
                 Divider()
@@ -238,6 +263,17 @@ extension ChatScreen {
                 Button(String(localized: "ChatsList.actions.block"), systemImage: "hand.raised.fill", role: .destructive, action: confirmBlock)
             }
         }
+    }
+
+    @ViewBuilder
+    var disappearingItem: some View {
+        if viewModel.canSetDisappearing {
+            ChatDisappearingMenu(disappearing: viewModel.disappearing, isRoom: viewModel.room != nil, keepsHistory: viewModel.keepsClearedHistory)
+        }
+    }
+
+    var searchItem: some View {
+        Button(String(localized: "Chat.search.menu", defaultValue: "Search"), systemImage: "magnifyingglass", action: viewModel.search.open)
     }
 
     /// the chat's own pin in the chat list, not a message's

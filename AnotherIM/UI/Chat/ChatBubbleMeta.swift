@@ -21,6 +21,9 @@ struct ChatBubbleMeta: View {
             if isPinned {
                 ChatPinGlyph(color: tint)
             }
+            if message.isDisappearing && !message.retracted {
+                ChatTimerPie(ttl: message.ttl, expiresAt: message.expiresAt, color: tint.opacity(0.7))
+            }
             if message.isEncrypted && !message.retracted {
                 Image(systemName: "lock.fill")
                     .foregroundStyle(tint)

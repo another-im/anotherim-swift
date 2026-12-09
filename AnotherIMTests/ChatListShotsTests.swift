@@ -63,8 +63,24 @@ enum ChatListFixture {
         let transport: FakeTransport
     }
 
-    static func model(rows: [JSONValue]) async throws -> Fed {
+    /// a draft newer than its chat's last message, for the row's "Draft:" line
+    static let drafts: JSONValue = [
+        "entries": [[
+            "key": "draft/jonas@example.org", "value": #"{"text":"I'll call you after the meeting, keep the evening free"}"#,
+            "ts": .number(Double(base)), "exists": true
+        ]],
+        "more": false
+    ]
+
+    /// the user's own workspace, Work: people only, in front
+    static let workspaces: JSONValue = [
+        "windows": #"{"value":{"workspaces":[{"id":"w1","name":"Work","filter":{"symbol":"💼","color":"teal","types":["people"]}}]}}"#,
+        "tags_active": "w1"
+    ]
+
+    static func model(rows: [JSONValue], settings: JSONValue = [:]) async throws -> Fed {
         let account = account
+        let drafts = drafts
         let transport = FakeTransport()
         transport.answerRequests { frame in
             switch "\(frame.module) \(frame.method)" {
@@ -73,6 +89,8 @@ enum ChatListFixture {
             case "blocking list": []
             case "chatlist get": .array(rows)
             case "nick get": ""
+            case "sync list": drafts
+            case "setting get_many": settings
             default: .null
             }
         }
@@ -130,11 +148,61 @@ final class ChatListShotsTests: XCTestCase {
                     ChatsListScreen(viewModel: model, onNewChat: {})
                 }
             }
+            let held = (model.chats.values.first ?? [])[1].id
+            try shoot("menu-\(name(style))", env: env, style: style, size: CGSize(width: 393, height: 852)) {
+                NavigationStack {
+                    ChatsListScreen(viewModel: model, onNewChat: {}, initialMenuRowID: held)
+                }
+            }
             try shoot("wide-\(name(style))", env: env, style: style, size: CGSize(width: 320, height: 700)) {
                 NavigationStack {
                     ChatsListScreen(viewModel: model, onNewChat: {})
                 }
                 .environment(\.isWideWindow, true)
+            }
+        }
+        model.searchString = "an"
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            try shoot("search-\(name(style))", env: env, style: style, size: CGSize(width: 393, height: 852)) {
+                NavigationStack {
+                    ChatsListScreen(viewModel: model, onNewChat: {})
+                }
+            }
+        }
+        model.stop()
+    }
+
+    func testTheWorkspaces() async throws {
+        let fed = try await ChatListFixture.model(rows: ChatListFixture.rows(), settings: ChatListFixture.workspaces)
+        let env = fed.env
+        let model = fed.model
+        await waitUntil { await MainActor.run { model.activeWorkspaceID == "w1" && !(model.chats.values.first ?? []).isEmpty } }
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            try shoot("workspace-\(name(style))", env: env, style: style, size: CGSize(width: 393, height: 852)) {
+                NavigationStack {
+                    ChatsListScreen(viewModel: model, onNewChat: {})
+                }
+            }
+            let editor = model.workspaceEditor(for: model.workspaces.first { $0.id == "w1" })
+            try shoot("workspace-editor-\(name(style))", env: env, style: style, size: CGSize(width: 393, height: 852)) {
+                ChatWorkspaceEditor(model: editor, onSaved: { _ in })
+            }
+        }
+        model.stop()
+    }
+
+    func testTheStorageUpgrade() async throws {
+        let fed = try await ChatListFixture.model(rows: ChatListFixture.rows())
+        let model = fed.model
+        let count = ChatListFixture.rows().count
+        await waitUntil { await MainActor.run { (model.chats.values.first ?? []).count == count } }
+        let args: [String: JSONValue] = ["acc": .string(ChatListFixture.account), "done": 3, "total": 8, "step": "index"]
+        fed.env.storageNotices.handle(XMPPEvent(TackyEvent(module: "storage", name: "Upgrading", args: .object(args))))
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            try shoot("upgrade-\(name(style))", env: fed.env, style: style, size: CGSize(width: 393, height: 600)) {
+                NavigationStack {
+                    ChatsListScreen(viewModel: model, onNewChat: {})
+                }
             }
         }
         model.stop()

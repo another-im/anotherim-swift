@@ -6,6 +6,8 @@ struct KitPill: View {
     let text: String
     var systemImage: String?
     var inRow = false
+    /// the words' colour, the chat's service colour when nil
+    var tint: Color?
 
     var body: some View {
         HStack(spacing: SharedStyle.Space.x4) {
@@ -17,7 +19,7 @@ struct KitPill: View {
                 .multilineTextAlignment(.center)
         }
         .font(SharedStyle.Fonts.footnote.weight(.medium))
-        .foregroundStyle(SharedStyle.Colors.Chat.systemText)
+        .foregroundStyle(tint ?? SharedStyle.Colors.Chat.systemText)
         .padding(SharedStyle.Label.pill)
         .background {
             if inRow {

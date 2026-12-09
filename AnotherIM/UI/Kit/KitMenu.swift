@@ -166,6 +166,20 @@ private struct KitMenuRowStyle: ButtonStyle {
     }
 }
 
+/// A line of words the menu only shows: why a send failed, a room's state.
+struct KitMenuNote: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(SharedStyle.Fonts.footnote)
+            .foregroundStyle(SharedStyle.Colors.Text.sub)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, SharedStyle.Space.x20)
+            .padding(.vertical, SharedStyle.Space.x8)
+    }
+}
+
 /// What closes the menu a line is in: a custom line (the reactions) calls it after its own act.
 struct KitMenuDismiss {
     private let action: () -> Void
@@ -214,14 +228,21 @@ struct KitSystemMenu: View {
         .disabled(!item.isEnabled))
     }
 
+    /// a second line of words is the system menu's subtitle
     @ViewBuilder
     private static func label(_ item: KitMenuItem) -> some View {
-        if item.isChecked {
-            Label(item.title, systemImage: "checkmark")
-        } else if let image = item.systemImage {
-            Label(item.title, systemImage: image)
-        } else {
+        let words = VStack {
             Text(item.title)
+            if let subtitle = item.subtitle, !subtitle.isEmpty {
+                Text(subtitle)
+            }
+        }
+        if item.isChecked {
+            Label { words } icon: { Image(systemName: "checkmark") }
+        } else if let image = item.systemImage {
+            Label { words } icon: { Image(systemName: image) }
+        } else {
+            words
         }
     }
 }

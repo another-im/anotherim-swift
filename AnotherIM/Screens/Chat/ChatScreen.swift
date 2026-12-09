@@ -104,6 +104,15 @@ struct ChatScreen: View {
                 jumpButton
             }
         }
+        .overlay(alignment: .bottomTrailing) {
+            if !viewModel.mentions.isEmpty {
+                MentionJumpButton(count: viewModel.mentions.count, action: viewModel.gotoNextMention)
+                    .padding(.trailing, SharedStyle.Space.x12)
+                    // over jump to latest when it shows, else in its place
+                    .padding(.bottom, inputHeight + SharedStyle.Space.x8 + (showsJumpButton ? 44 + SharedStyle.Space.x12 : 0))
+            }
+        }
+        .animation(.default, value: viewModel.mentions.isEmpty)
         .overlay(alignment: .bottom) {
             mentionOverlay
         }

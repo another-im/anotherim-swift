@@ -60,6 +60,8 @@ final class ChatViewModel: ObservableObject {
     }
     /// The chat row, when the list had it or the backend gave it since.
     @Published private(set) var entry: ChatEntry?
+    /// A group's mentions of us past the read point not jumped to yet: the @ button.
+    @Published private(set) var mentions = ChatMentions()
     @Published private(set) var isInitialLoading = false
     @Published private(set) var isLoadingOlder = false
     /// Why an `init` or `old` page failed, for the pill; `nil` otherwise.
@@ -649,12 +651,14 @@ final class ChatViewModel: ObservableObject {
         readingHeldForCatchup = false
         drawnUnderCatchup = false
         refilling = false
+        mentions = ChatMentions()
         rebuildItems()
         guard let api = try? appEnv.api() else { return }
         // Re-fires `conn State`, so a window opened after the account came up learns it is online.
         Task { await api.connPull(owner.rawValue, event: "State") }
         issue(.initial)
         askReadPoint()
+        seekMentions()
     }
 
     /// Page back from the oldest row, unless that direction failed or is out.
@@ -1195,6 +1199,7 @@ final class ChatViewModel: ObservableObject {
     /// A row gone with no tombstone (`message Removed`), and from the selection.
     private func removeRow(_ timestamp: Int64) {
         selection.drop { $0.timestamp == timestamp }
+        mentions.remove(timestamp)
         guard let at = ChatScreenLayout.index(of: timestamp, in: messages) else { return }
         messages.remove(at: at)
         rebuildItems()
@@ -1239,6 +1244,7 @@ final class ChatViewModel: ObservableObject {
     private func catchupDone(count: Int) {
         catchupEvents &+= 1
         endCatchup()
+        seekMentions()
         if drawnUnderCatchup {
             refill(more: count)
         } else {
@@ -1470,6 +1476,34 @@ final class ChatViewModel: ObservableObject {
         markReadIfReading()
     }
 
+    // MARK: - Mentions of us
+
+    /// The rows naming us past the read point, read from the store: the
+    /// chat list counts them (`unread_mentions`) but does not say where
+    /// they are. Asked at the opening and after a catch-up, never per row.
+    private func seekMentions() {
+        let wanted = entry?.unreadMentions
+        guard isGroupChat, wanted != 0, let api = try? appEnv.api() else { return }
+        let visit = visit
+        let acc = owner.rawValue
+        let chat = chatJID
+        let tag = "\(chatJID)/mentions"
+        Task { [weak self] in
+            guard let point = try? await api.messageReadPoint(acc, chat: chat), point.unread > 0 else { return }
+            let found = await ChatMentions.seek(after: point.timestamp, wanted: wanted) { after, limit in
+                try await api.messageHistory(acc, chat: chat, limit: limit, tag: tag, after: after)
+            }
+            guard let self, self.visit == visit, !found.isEmpty else { return }
+            mentions.add(found, after: markedRead)
+        }
+    }
+
+    /// To the oldest mention not jumped to yet.
+    func gotoNextMention() {
+        guard let next = mentions.next() else { return }
+        goto(timestamp: next)
+    }
+
     // MARK: - Read markers (C12)
 
     /// Move the read point to the newest row whenever the chat is being
@@ -1489,6 +1523,7 @@ final class ChatViewModel: ObservableObject {
         guard timestamp > 0, timestamp > markedRead, !newestID.isEmpty, let api = try? appEnv.api() else { return }
         let checksStored = markedRead == 0
         markedRead = timestamp
+        mentions.read(upTo: timestamp)
         let acc = owner.rawValue
         let chat = chatJID
         Task {
@@ -2445,6 +2480,7 @@ final class ChatViewModel: ObservableObject {
             guard isThisChat(jid) else { return }
             if !isGroupChat, !message.isOutgoing { peerPresence.typingLapsed() }
             if message.isOutgoing { dropNewMessages() }
+            if isGroupChat, ChatMentions.counts(message) { mentions.add([message.timestamp], after: markedRead) }
             // Off the tail the row waits in the store for the forward
             // paging: inserting it would leave a gap for ever. An open
             // catch-up bracket is no reason to drop: the row is shown at
@@ -2526,6 +2562,7 @@ final class ChatViewModel: ObservableObject {
         case .messageOwnRead(let jid, let timestamp):
             guard isThisChat(jid) else { return }
             markedRead = max(markedRead, timestamp)
+            mentions.read(upTo: markedRead)
 
         case .chatListItem(let row):
             guard isThisChat(row.jid) else { return }

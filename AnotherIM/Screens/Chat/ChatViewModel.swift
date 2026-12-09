@@ -2095,6 +2095,11 @@ final class ChatViewModel: ObservableObject {
         }
     }
 
+    /// The stanza libtacky stored for the message (`message raw_xml`), laid out by `MessageXML.formatted`.
+    func rawXML(of message: TackyMessage) async throws -> String {
+        try await appEnv.api().messageRawXML(owner.rawValue, chat: chatJID, id: message.rowID)
+    }
+
     /// A call invite's join refused as a call that could not be encrypted, waiting for the user's yes
     /// (`joinCallWithoutEncryption`); nil to dismiss it.
     @Published var clearJoinAsk: ClearJoinAsk?

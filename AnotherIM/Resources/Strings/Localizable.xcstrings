@@ -18553,6 +18553,50 @@
           }
         }
       }
+    },
+    "Chat.xml.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Message XML"
+          }
+        }
+      }
+    },
+    "Chat.xml.empty" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No stanza recorded for this message"
+          }
+        }
+      }
+    },
+    "Chat.xml.note" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The record kept on this device, not what went over the network"
+          }
+        }
+      }
+    },
+    "Chat.message.actions.viewXML" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "View XML"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

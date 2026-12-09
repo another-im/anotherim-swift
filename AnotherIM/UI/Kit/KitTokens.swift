@@ -8,10 +8,8 @@ extension SharedStyle {
         static let small: CGFloat = 8
         /// a card, a field, a wide button
         static let medium: CGFloat = 12
-        /// a message's bubble
-        static let bubble: CGFloat = 17
-        /// a bubble's side where it joins the author's next one
-        static let bubbleJoined: CGFloat = 6
+        /// a message's bubble (style guide 4, current; 17 with 6 joined, as telegram, asked of the owner)
+        static let bubble: CGFloat = 12
         /// a sheet's or a floating panel's
         static let panel: CGFloat = 24
         /// the own menu's (style guide 4в8)

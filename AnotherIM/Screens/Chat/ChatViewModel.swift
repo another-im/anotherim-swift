@@ -124,6 +124,8 @@ final class ChatViewModel: ObservableObject {
     let sendAs: ChatSendAs
     /// Finding a message in this chat (ChatSearch.swift).
     let search: ChatSearchModel
+    /// Their contact request, answered in the chat (ChatContactRequest.swift); observed on its own.
+    let contactRequest: ChatContactRequest
     /// The messages picked out with Select (ChatSelection.swift).
     let selection = ChatSelectionModel()
     /// The chat's scheduled messages and whether it can be scheduled (ChatSchedule.swift).
@@ -266,6 +268,7 @@ final class ChatViewModel: ObservableObject {
         pins = ChatPinsModel(owner: owner, chatJID: chatJID)
         readers = ChatReadersModel(owner: owner, chatJID: chatJID)
         search = ChatSearchModel(owner: owner, chat: chatJID, api: { try? appEnv.api() })
+        contactRequest = ChatContactRequest(owner: owner, peer: peer)
         sendAs = ChatSendAs(
             owner: owner, chatJID: chatJID,
             enabled: { [weak appEnv] in await MainActor.run { appEnv?.accounts.filter(\.enabled).map(\.bareJID) ?? [] } },
@@ -495,6 +498,9 @@ final class ChatViewModel: ObservableObject {
             observeDraft()
             await readers.start(api: runtime.api, runtime: runtime)
             Task { [weak self] in await self?.sendAs.start(runtime: runtime) }
+            if !isGroupChat, !isSelfChat, !chatJID.contains("/") {
+                Task { [weak self] in await self?.contactRequest.start(runtime: runtime) }
+            }
             if let room {
                 // Not once the screen went, nor twice for one stay: a start
                 // landing after `stop` left the room listening for good.
@@ -602,6 +608,7 @@ final class ChatViewModel: ObservableObject {
         }
         readers.stop()
         sendAs.stop()
+        contactRequest.stop()
         audio.stop()
         selection.clear()
         schedule.stop()

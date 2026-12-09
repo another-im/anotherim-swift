@@ -313,16 +313,6 @@ final class AddContactViewModel: ObservableObject {
     }
 }
 
-extension BareJID: UniversalInputSelectionElement {
-    var icon: Image? {
-        nil
-    }
-
-    var text: String? {
-        rawValue
-    }
-}
-
 /// A gateway's user that what was typed names.
 struct GatewayCandidate: Identifiable, Equatable, Sendable {
     let gateway: GatewayEntry

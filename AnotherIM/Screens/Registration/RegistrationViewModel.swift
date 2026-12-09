@@ -484,11 +484,10 @@ private extension RegistrationViewModel {
 }
 
 // MARK: - Supporting types
-struct RegistrationServer: Identifiable, Equatable, Hashable, UniversalInputSelectionElement {
+struct RegistrationServer: Identifiable, Equatable, Hashable {
     let id: String
     let domain: String
     let text: String?
-    let icon: Image? = nil
 
     static let anotherIM = RegistrationServer(id: "another.im", domain: "another.im", text: "another.im")
     static let conversationsIM = RegistrationServer(id: "conversations.im", domain: "conversations.im", text: "conversations.im")
@@ -504,10 +503,9 @@ struct RegistrationServer: Identifiable, Equatable, Hashable, UniversalInputSele
 }
 
 /// One `list-single` option, for the drop-down.
-struct RegistrationOption: Identifiable, Equatable, Hashable, UniversalInputSelectionElement {
+struct RegistrationOption: Identifiable, Equatable, Hashable {
     let id: String
     let text: String?
-    let icon: Image? = nil
 
     init(_ option: DataFormOption) {
         id = option.value

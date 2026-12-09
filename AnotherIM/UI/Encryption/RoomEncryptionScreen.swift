@@ -1,13 +1,11 @@
 import SwiftfulRouting
 import SwiftUI
 
-/// A group's OMEMO keys (anotherim-js encryption-info.ts `#renderRoom`, the
-/// "OMEMO keys" window on a room): the state card -- encrypted, switched
-/// off, or why the room cannot be (it needs to be members-only and
-/// non-anonymous) -- with "Only devices with modern encryption" while it
-/// is encrypted; who stopped the last send that failed; then every
-/// member's keys, each member's own list with the QR check, as a 1:1
-/// chat's. The switch is the padlock's long press, as for a contact.
+/// A group's OMEMO keys (web's encryption-info.ts `#renderRoom`) on the kit: encrypted, off, or why it cannot be
+/// (members-only and non-anonymous are needed), with Only devices with modern encryption while it is encrypted; who
+/// stopped the last send that failed; then every member's keys, each member's own section with the QR check. Every
+/// member's keys are heard while the page is open, not only those whose sections are drawn (`RoomKeysListener`,
+/// plan item 32). The switch is the padlock's long press, as for a contact.
 struct RoomEncryptionScreen: View {
     @Environment(\.router) private var router
     @Environment(\.sharedModal) private var modal
@@ -15,26 +13,34 @@ struct RoomEncryptionScreen: View {
     @ObservedObject var room: RoomViewModel
 
     @State private var mode: TackyTypes.OmemoMode?
-    /// The members in the order the window first showed them, so trusting a
-    /// member's keys does not move their card under the finger (encryption-info.ts `#steadyOrder`).
+    /// the members in the order first shown, so trusting a member's keys does not move their section under the finger
     @State private var order: [String] = []
+    @State private var listener: RoomKeysListener?
 
     var body: some View {
-        List {
+        Form {
             statusSection
             unreachableSection
             membersSection
         }
         .listSectionSpacing(.compact)
-        .background(SharedStyle.Colors.Background.light)
-        .sharedPageBar(title: String(localized: "Omemo.keys.title", defaultValue: "OMEMO keys"), subtitle: room.title)
+        .scrollContentBackground(.hidden)
+        .background(Color(.systemGroupedBackground).ignoresSafeArea())
+        .kitPageChrome(String(localized: "Omemo.keys.title", defaultValue: "OMEMO keys"), subtitle: room.title)
         .task {
             await room.start()
             mode = try? await env.api().omemoMode(room.owner.rawValue, jid: room.roomJID)
         }
-        .onDisappear { room.stop() }
+        .onDisappear {
+            room.stop()
+            listener?.stop()
+            listener = nil
+        }
         .onChange(of: status?.members.map(\.jid) ?? [], initial: true) { _, jids in
             order += jids.filter { !order.contains($0) }
+            let keys = listener ?? RoomKeysListener(env: env, owner: room.owner)
+            listener = keys
+            keys.listen(to: jids)
         }
         .onChange(of: room.lastError) { _, error in
             guard let error else { return }
@@ -48,82 +54,54 @@ struct RoomEncryptionScreen: View {
     }
 
     private var statusSection: some View {
-        SharedSection {
-            HStack(alignment: .top, spacing: SharedStyle.Space.x12) {
-                let on = status?.enabled ?? true
-                Image(systemName: on ? "lock.fill" : "lock.open.fill")
-                    .font(SharedStyle.Fonts.glyph)
-                    .foregroundStyle(on ? SharedStyle.Colors.Status.green : SharedStyle.Colors.Status.orange)
-                    .frame(width: 24)
-                VStack(alignment: .leading, spacing: SharedStyle.Space.x2) {
-                    Text(Self.title(status))
-                        .font(SharedStyle.Fonts.callout.weight(.semibold))
-                        .foregroundStyle(SharedStyle.Colors.Text.main)
-                    Text(RoomPresentation.encryptionSummary(status))
-                        .font(SharedStyle.Fonts.subheadline)
-                        .foregroundStyle(SharedStyle.Colors.Text.sub)
-                }
-            }
-            .padding(.vertical, SharedStyle.Space.x8)
-            .accessibilityElement(children: .combine)
-
+        Section {
+            OMEMOStateRow(isOn: status?.enabled ?? true, title: Self.title(status), reason: RoomPresentation.encryptionSummary(status))
             if status?.enabled == true {
-                Toggle(isOn: Binding(get: { mode == .modern }, set: { on in Task { await setModernOnly(on) } })) {
-                    Text(String(localized: "ContactInfo.modernOnly.title", defaultValue: "Only devices with modern encryption"))
-                    Text(String(localized: "Rooms.modernOnly.subtitle", defaultValue: "Older apps won’t read your messages"))
-                }
-                .tint(SharedStyle.Colors.Elements.active)
+                KitToggleRow(
+                    title: String(localized: "ContactInfo.modernOnly.title", defaultValue: "Only devices with modern encryption"),
+                    subtitle: String(localized: "Rooms.modernOnly.subtitle", defaultValue: "Older apps won’t read your messages"),
+                    systemImage: "lock.shield",
+                    tint: Color(.systemGreen),
+                    isOn: Binding(get: { mode == .modern }, set: { on in Task { await setModernOnly(on) } })
+                )
                 .disabled(mode == nil || !room.isOnline)
             }
         }
     }
 
-    /// Who the last message could not be encrypted to, and whether it went to the rest.
+    /// who the last message could not be encrypted to, and whether it went to the rest
     @ViewBuilder private var unreachableSection: some View {
         if let status, !status.unreachable.isEmpty {
-            SharedSection {
-                ForEach(status.unreachable, id: \.jid) { member in
-                    VStack(alignment: .leading, spacing: SharedStyle.Space.x2) {
-                        Text(room.displayName(ofJID: member.jid))
-                            .font(SharedStyle.Fonts.callout.weight(.semibold))
-                        Text(RoomPresentation.unreachableText(member.reason))
-                            .font(SharedStyle.Fonts.caption)
-                            .foregroundStyle(SharedStyle.Colors.Text.sub)
-                    }
-                }
-            } header: {
-                Text(status.unreachableSent
+            KitSection(
+                title: status.unreachableSent
                     ? String(localized: "Rooms.omemo.partlySent", defaultValue: "The last message did not reach everyone")
-                    : String(localized: "Rooms.omemo.blocked", defaultValue: "The last message was not sent"))
-            } footer: {
-                Text(status.unreachableSent
+                    : String(localized: "Rooms.omemo.blocked", defaultValue: "The last message was not sent"),
+                note: status.unreachableSent
                     ? String(localized: "Rooms.omemo.partlySent.note", defaultValue: "It went to the other members, but could not be encrypted to these")
-                    : String(localized: "Rooms.omemo.blocked.note", defaultValue: "Not sent: it could not be encrypted to every member. Try again later, or turn encryption off"))
+                    : String(localized: "Rooms.omemo.blocked.note", defaultValue: "Not sent: it could not be encrypted to every member. Try again later, or turn encryption off")
+            ) {
+                ForEach(status.unreachable, id: \.jid) { member in
+                    KitRow(room.displayName(ofJID: member.jid), subtitle: RoomPresentation.unreachableText(member.reason))
+                }
             }
         }
     }
 
-    /// "Members' devices": the hint, then a section per member.
+    /// Members' devices: what needs attention, then a section per member
     @ViewBuilder private var membersSection: some View {
         if let status, status.eligible {
-            SharedSection {
+            KitSection(
+                title: String(localized: "Rooms.omemo.membersDevices", defaultValue: "Members' devices"),
+                note: String(localized: "Omemo.keys.hint", defaultValue: "Compare keys before marking one verified. Tap a key to copy")
+            ) {
                 if status.attention > 0 {
                     Text(String(localized: "Rooms.omemo.attention", defaultValue: "Need attention: \(status.attention)"))
-                        .font(SharedStyle.Fonts.subheadline)
+                        .font(SharedStyle.Fonts.body)
                         .foregroundStyle(SharedStyle.Colors.Status.orange)
                 }
                 if status.members.isEmpty {
-                    Text(String(localized: "Rooms.omemo.noMembers", defaultValue: "No other members are known yet"))
-                        .font(SharedStyle.Fonts.subheadline)
-                        .foregroundStyle(SharedStyle.Colors.Text.sub)
+                    SettingsQuietRow(text: String(localized: "Rooms.omemo.noMembers", defaultValue: "No other members are known yet"))
                 }
-            } header: {
-                Text(String(localized: "Rooms.omemo.membersDevices", defaultValue: "Members' devices"))
-            } footer: {
-                Text(String(
-                    localized: "Omemo.keys.hint",
-                    defaultValue: "Compare keys before marking one verified. Tap a key to copy"
-                ))
             }
             ForEach(steady(status.members), id: \.jid) { member in
                 RoomMemberKeysSection(
@@ -140,7 +118,7 @@ struct RoomEncryptionScreen: View {
         }
     }
 
-    /// The members in the order first shown, newcomers at the end.
+    /// the members in the order first shown, newcomers at the end
     private func steady(_ members: [TackyTypes.OmemoMemberKeys]) -> [TackyTypes.OmemoMemberKeys] {
         let known = Set(order)
         let fresh = members.map(\.jid).filter { !known.contains($0) }
@@ -161,7 +139,7 @@ struct RoomEncryptionScreen: View {
         }
     }
 
-    /// The state card's heading (encryption-info.ts `roomEncryptionTitle`).
+    /// the state's heading (web's `roomEncryptionTitle`)
     static func title(_ status: TackyTypes.OmemoRoomStatus?) -> String {
         guard let status else {
             return String(localized: "Omemo.state.checking", defaultValue: "Checking encryption…")
@@ -172,10 +150,8 @@ struct RoomEncryptionScreen: View {
     }
 }
 
-/// One member's keys in a group's window: their name and address with the
-/// QR check, the counts, why they need attention, and their own list, read
-/// through the member's shared `OMEMODevicesModel` (trust is set per device
-/// with the member's JID, as in a 1:1 chat).
+/// One member's keys: their name and address with the QR check in the heading, the counts and why they need
+/// attention, then their own keys, through the member's shared model.
 private struct RoomMemberKeysSection: View {
     @StateObject private var model: OMEMODevicesModel
     let member: TackyTypes.OmemoMemberKeys
@@ -200,39 +176,26 @@ private struct RoomMemberKeysSection: View {
     }
 
     var body: some View {
-        SharedSection {
+        Section {
             VStack(alignment: .leading, spacing: SharedStyle.Space.x2) {
                 Text(String(localized: "Rooms.omemo.keyCounts", defaultValue: "Keys: \(member.keys), trusted: \(member.trusted)"))
-                    .font(SharedStyle.Fonts.caption)
+                    .font(SharedStyle.Fonts.subheadline)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
                 if member.attention {
                     Text(Self.attention(member))
-                        .font(SharedStyle.Fonts.caption)
+                        .font(SharedStyle.Fonts.subheadline)
                         .foregroundStyle(SharedStyle.Colors.Status.orange)
                 }
             }
-            .task { await model.attach(asChat: false) }
-            .onDisappear { model.detach() }
-            SharedOMEMOTrustList(model: model, onError: onError)
+            OMEMOTrustList(model: model, onError: onError)
         } header: {
-            HStack {
-                Text(name == member.jid ? name : "\(name) · \(member.jid)")
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                Spacer()
-                Button {
-                    onVerify(model)
-                } label: {
-                    Image(systemName: "qrcode.viewfinder")
-                        .font(SharedStyle.Fonts.glyph)
-                }
-                .buttonStyle(.borderless)
-                .accessibilityLabel(String(localized: "Omemo.keys.verifyQR", defaultValue: "Verify keys with a QR code"))
+            OMEMOKeysHeader(title: name == member.jid ? name : "\(name) · \(member.jid)") {
+                onVerify(model)
             }
         }
     }
 
-    /// Why a member needs attention (encryption-info.ts `memberAttention`).
+    /// why a member needs attention (web's `memberAttention`)
     static func attention(_ member: TackyTypes.OmemoMemberKeys) -> String {
         if !member.reason.isEmpty { return RoomPresentation.unreachableText(member.reason) }
         if member.compromised > 0 {

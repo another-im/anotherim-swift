@@ -20753,6 +20753,17 @@
           }
         }
       }
+    },
+    "Omemo.fingerprint.damaged" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Damaged fingerprint"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

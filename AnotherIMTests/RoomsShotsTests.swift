@@ -41,6 +41,11 @@ final class RoomsShotsTests: RebuildShotsCase {
         try await shootAllAwaiting("group-call", env: env) { GroupCallScreen(room: room) }
     }
 
+    func testRoomKeys() async throws {
+        let (env, room) = try await makeRoom()
+        try await shootAllAwaiting("room-keys", env: env, large: false) { NavigationStack { RoomEncryptionScreen(room: room) } }
+    }
+
     func testMembers() async throws {
         let (env, room) = try await makeRoom()
         try shootAll("members", env: env) { NavigationStack { RoomMembersScreen(room: room, env: env, onMention: { _ in }) } }

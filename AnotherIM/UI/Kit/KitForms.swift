@@ -1,3 +1,4 @@
+import SwiftfulRouting
 import SwiftUI
 
 /// A section's title in the guide's name, for a `Section` whose header is built by hand (style guide 1а).
@@ -137,4 +138,33 @@ extension View {
             }
             .tint(SharedStyle.Colors.Elements.active)
     }
+}
+
+/// Back on a pushed page; none at the root of a modal, of the info panel or of the settings pane, where there is
+/// nothing under the page. Esc in a modal.
+struct KitPageBack: View {
+    @Environment(\.router) private var router
+    @Environment(\.sharedModal) private var modal
+    @Environment(\.isInfoPanelRoot) private var isInfoPanelRoot
+    @Environment(\.isModalRoot) private var isModalRoot
+    @Environment(\.isSettingsPaneRoot) private var isSettingsPaneRoot
+    var isHidden = false
+
+    var body: some View {
+        if !isInfoPanelRoot, !isModalRoot, !isSettingsPaneRoot, !isHidden {
+            KitBackButton { router.dismissScreen() }
+                .keyboardShortcut(modal != nil ? .cancelAction : nil)
+        }
+    }
+}
+
+/// The system's share sheet for files or words.
+struct KitActivitySheet: UIViewControllerRepresentable {
+    let items: [Any]
+
+    func makeUIViewController(context _: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: items, applicationActivities: nil)
+    }
+
+    func updateUIViewController(_: UIActivityViewController, context _: Context) {}
 }

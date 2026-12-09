@@ -18,8 +18,8 @@ final class SettingsPaneTests: XCTestCase {
 
     func testASectionIsKeptWhateverTheAccounts() {
         let pane = SettingsPane()
-        pane.show(.interface) { EmptyView() }
+        pane.show(.appearance) { EmptyView() }
         pane.forget(accountsBut: [])
-        XCTAssertEqual(pane.page, .interface)
+        XCTAssertEqual(pane.page, .appearance)
     }
 }

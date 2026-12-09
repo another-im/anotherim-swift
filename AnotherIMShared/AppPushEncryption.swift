@@ -129,13 +129,17 @@ enum AppPushPayload: Equatable {
                 self = .read(account: account, chat: chat)
                 return
             }
-            self = .summary(AppPushSummary(
+            var summary = AppPushSummary(
                 account: account,
                 chat: chat,
                 name: name,
                 nick: (object["nick"] as? String).flatMap { $0.isEmpty ? nil : $0 },
                 count: max(count, 1)
-            ))
+            )
+            summary.isMention = Self.flag(object["mention"])
+            summary.isSilent = Self.flag(object["silent"])
+            summary.isQuiet = Self.flag(object["quiet"])
+            self = .summary(summary)
 
         case "call":
             guard let id = object["id"] as? String, !id.isEmpty, !chat.isEmpty else {
@@ -175,6 +179,12 @@ enum AppPushPayload: Equatable {
             throw AppPushEncryptionError.invalidPayload
         }
     }
+
+    /// A summary's flag (`"mention":true`): absent, or anything but true, is false.
+    private static func flag(_ value: Any?) -> Bool {
+        if let bool = value as? Bool { return bool }
+        return (value as? NSNumber)?.boolValue ?? false
+    }
 }
 
 /// A message push: which chat, and how many came since the user last read
@@ -192,6 +202,13 @@ struct AppPushSummary: Equatable {
     var isContactRequest = false
     /// The line the request carried, "" for none.
     var requestLine = ""
+    /// `"mention":true`: a room's message that mentions us, as the server
+    /// could tell (never inside an encrypted message).
+    var isMention = false
+    /// `"silent":true`: sent quietly, or from a chat on Quiet; no sound.
+    var isSilent = false
+    /// `"quiet":true`: from a chat on Quiet (with `silent`).
+    var isQuiet = false
 }
 
 /// A call push: the caller, the Jingle session it proposed, audio or video.

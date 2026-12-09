@@ -666,8 +666,8 @@ extension TackyAPI {
     /// uploads or a url already uploaded, the caption with them. Into an
     /// encrypted chat the backend sends them one by one and the caption
     /// after; either way every row comes back as `message New`.
-    func messageSendAlbum(_ acc: String, chat: String, files: [TackyTypes.AlbumFile], caption: String = "") async {
-        await backend.tell(TackyWire.Message.sendAlbum(acc: acc, chat: chat, files: files, caption: caption))
+    func messageSendAlbum(_ acc: String, chat: String, files: [TackyTypes.AlbumFile], caption: String = "", replyToID: String? = nil) async {
+        await backend.tell(TackyWire.Message.sendAlbum(acc: acc, chat: chat, files: files, caption: caption, replyToId: replyToID))
     }
 
     /// Delete rows from this device only, by their row ids (since 1.2.0):
@@ -739,7 +739,8 @@ extension TackyAPI {
         kind: String? = nil,
         durationMilliseconds: Int64 = 0,
         hash: String? = nil,
-        caption: String = ""
+        caption: String = "",
+        replyToID: String? = nil
     ) async {
         await backend.tell(TackyWire.Message.sendFile(
             acc: acc,
@@ -750,6 +751,7 @@ extension TackyAPI {
             kind: kind,
             mime: mime,
             name: name,
+            replyToId: replyToID,
             size: size.map { JSONValue.number(Double($0)) } ?? JSONValue.string(""),
             thumb: thumb,
             thumbHeight: thumbHeight,

@@ -158,6 +158,7 @@ final class TackyAPITests: XCTestCase {
         XCTAssertNil(frame.args.objectValue["thumb_width"])
         XCTAssertNil(frame.args.objectValue["kind"])
         XCTAssertNil(frame.args.objectValue["duration"])
+        XCTAssertNil(frame.args.objectValue["reply_to_ts"])
 
         await api.messageSendFile("ann@example.org", chat: "reed@example.org", url: "https://x/v.ogg", kind: "voice", durationMilliseconds: 1500)
         let voice = try XCTUnwrap(transport.last("message", "send_file"))
@@ -183,6 +184,18 @@ final class TackyAPITests: XCTestCase {
         }
         XCTAssertEqual(transport.last("message", "edit")?.args, ["acc": "ann@example.org", "chat": "reed@example.org", "id": "r1", "body": "fixed"])
         XCTAssertFalse(ChatViewModel.waitsForKeys(TackyError.backend("TACKY_MESSAGE EDIT NOT_OURS")))
+    }
+
+    func testAFileAndAnAlbumGoAsAReply() async throws {
+        let (api, transport) = try await makeAPI()
+        await api.messageSendFile("ann@example.org", chat: "reed@example.org", url: "https://x/a.pdf", caption: "this one", replyToID: "r1")
+        let file = try XCTUnwrap(transport.last("message", "send_file"))
+        XCTAssertEqual(file.args["reply_to_id"], "r1")
+        XCTAssertEqual(file.args["caption"], "this one")
+
+        await api.messageSendAlbum("ann@example.org", chat: "reed@example.org", files: [], caption: "these", replyToID: "r2")
+        let album = try XCTUnwrap(transport.last("message", "send_album"))
+        XCTAssertEqual(album.args["reply_to_id"], "r2")
     }
 
     func testMessageHistoryLeavesTheWindowBoundsOutWhenNil() async throws {

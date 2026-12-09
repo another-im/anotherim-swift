@@ -273,7 +273,11 @@ final class CallsModel: ObservableObject {
             log("incoming push CallKit report failed", sid: sid, error: error)
             return false
         }
-        pendingVoIPPushes[sid] = pending
+        // taken while CallKit was told: by the backend's propose, the call now ringing, or by a call-end push
+        guard pendingVoIPPushes[sid] != nil else {
+            if activeCall?.id == sid { watchRing(sid, confirmed: true) }
+            return true
+        }
         watchRing(sid, confirmed: false)
         return true
     }

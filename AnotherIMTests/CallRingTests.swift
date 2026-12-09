@@ -434,6 +434,24 @@ extension CallRingTests {
         XCTAssertFalse(transport.sentMethods.contains("calls accept"))
     }
 
+    /// the backend's propose heard while CallKit is told of the push: the push is not parked again, and the answer goes to the call
+    func testAProposeHeardWhileThePushIsReportedIsNotParkedAgain() async throws {
+        let callKit = FakeCallKit()
+        let (model, transport) = try await makeModel(mirror: [contact.rawValue], callKit: callKit)
+        let propose: TackyArgs = ["acc": .string(account.rawValue), "sid": "tk-i", "from": .string(contact.rawValue), "video": false]
+        callKit.whileReporting = {
+            transport.emit("calls", "Incoming", propose)
+            await waitUntil { await MainActor.run { model.activeCall?.id == "tk-i" } }
+        }
+        let rang = await model.reportIncomingVoIPPush(push("tk-i"))
+        callKit.whileReporting = nil
+        XCTAssertTrue(rang)
+        let callID = try XCTUnwrap(model.activeCall?.callKitID)
+        XCTAssertEqual(model.activeCall?.id, "tk-i")
+        callKit.deliver(.action(.answer, callID, UUID()))
+        await waitUntil { transport.sentMethods.contains("calls accept") }
+    }
+
     func testAResetDropsAPushThatRang() async throws {
         let callKit = FakeCallKit()
         let (model, _) = try await makeModel(mirror: [contact.rawValue], callKit: callKit)

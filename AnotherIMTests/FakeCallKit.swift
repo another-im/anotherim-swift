@@ -19,6 +19,8 @@ final class FakeCallKit: CallKitReporting, @unchecked Sendable {
     private var told: [Report] = []
     /// Set to have the next incoming report refused.
     var refusesReports = false
+    /// Run inside an incoming report, before it returns: what lands while CallKit is being told.
+    var whileReporting: (@Sendable () async -> Void)?
 
     init() {
         (events, continuation) = AsyncStream.makeStream()
@@ -71,6 +73,7 @@ final class FakeCallKit: CallKitReporting, @unchecked Sendable {
     func reportIncoming(callID: UUID, name: String, video: Bool) async throws {
         if refusesReports { throw CXErrorCodeIncomingCallError(.unknown) }
         note(.incoming(callID))
+        await whileReporting?()
     }
 
     func updateIncoming(_ call: ActiveCall) {

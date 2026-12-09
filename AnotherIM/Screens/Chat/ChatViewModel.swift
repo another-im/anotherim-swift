@@ -115,6 +115,9 @@ final class ChatViewModel: ObservableObject {
     /// Who read the chat -- a room's occupants, a 1:1 chat's peer -- for each
     /// read row of ours and its menu's views (ChatReaders.swift).
     let readers: ChatReadersModel
+    /// The other accounts this chat can be opened on (ChatSendAs.swift); observed on its own, it does
+    /// not redraw the chat.
+    let sendAs: ChatSendAs
     /// The messages picked out with Select (ChatSelection.swift).
     let selection = ChatSelectionModel()
     /// The chat's scheduled messages and whether it can be scheduled (ChatSchedule.swift).
@@ -253,6 +256,11 @@ final class ChatViewModel: ObservableObject {
         room = isGroupChat ? RoomViewModel(appEnv: appEnv, owner: owner, room: peer, entry: entry) : nil
         pins = ChatPinsModel(owner: owner, chatJID: chatJID)
         readers = ChatReadersModel(owner: owner, chatJID: chatJID)
+        sendAs = ChatSendAs(
+            owner: owner, chatJID: chatJID,
+            enabled: { [weak appEnv] in await MainActor.run { appEnv?.accounts.filter(\.enabled).map(\.bareJID) ?? [] } },
+            holds: { [weak appEnv, chatJID] account in appEnv?.heldChatRow?(account, chatJID).map { !$0.closed } ?? false }
+        )
         marks = ChatRowMarks()
         schedule = ChatSchedule(owner: owner, chat: chatJID, api: { try? appEnv.api() })
         tray = appEnv.composerTrays.tray(account: owner, chat: chatJID)
@@ -468,6 +476,7 @@ final class ChatViewModel: ObservableObject {
             await pins.start(api: runtime.api, sync: appEnv.sync, runtime: runtime)
             observeDraft()
             await readers.start(api: runtime.api, runtime: runtime)
+            Task { [weak self] in await self?.sendAs.start(runtime: runtime) }
             if let room {
                 // Not once the screen went, nor twice for one stay: a start
                 // landing after `stop` left the room listening for good.
@@ -570,6 +579,7 @@ final class ChatViewModel: ObservableObject {
             self.draftListener = nil
         }
         readers.stop()
+        sendAs.stop()
         selection.clear()
         schedule.stop()
         isActive = false

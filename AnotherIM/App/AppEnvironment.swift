@@ -386,6 +386,7 @@ extension AppEnvironment {
             return
         }
         guard rootState == .loading else { return }
+        Self.removeLeftoverRestoreCopies()
 
         let task = Task { @MainActor in
             // A backup staged when the app was last killed (BackupExportSheet).
@@ -1103,6 +1104,16 @@ extension AppEnvironment {
         }
     }
 
+    /// A backup's copy a restore cut short by a kill left in tmp: the whole store, sealed or not, goes.
+    nonisolated static func removeLeftoverRestoreCopies(in directory: URL = FileManager.default.temporaryDirectory) {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
+        for name in names where name.hasPrefix(restorePrefix) {
+            try? FileManager.default.removeItem(at: directory.appendingPathComponent(name))
+        }
+    }
+
+    private nonisolated static let restorePrefix = "restore-"
+
     /// The file the picker gave, copied where the backend can open it (the
     /// picker's URL is security scoped and may be a provider's).
     private static func copyForRestore(_ source: URL) throws -> URL {
@@ -1111,7 +1122,7 @@ extension AppEnvironment {
             if scoped { source.stopAccessingSecurityScopedResource() }
         }
         let suffix = source.pathExtension.isEmpty ? "" : ".\(source.pathExtension)"
-        let copy = FileManager.default.temporaryDirectory.appendingPathComponent("restore-\(UUID().uuidString)\(suffix)")
+        let copy = FileManager.default.temporaryDirectory.appendingPathComponent("\(restorePrefix)\(UUID().uuidString)\(suffix)")
         try FileManager.default.copyItem(at: source, to: copy)
         return copy
     }

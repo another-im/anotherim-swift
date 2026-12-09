@@ -270,11 +270,19 @@ private extension ChatComposer {
         Button { send() } label: {
             Group {
                 if editingMessage != nil {
-                    Image(systemName: "checkmark")
-                        .font(SharedStyle.Fonts.body.weight(.bold))
-                        .foregroundStyle(.white)
-                        .frame(width: column - SharedStyle.Space.x8, height: column - SharedStyle.Space.x8)
-                        .background(SharedStyle.Colors.Elements.activeFill, in: Circle())
+                    // an edit waits up to ten seconds for the peer's keys; refused, it stays open with its words
+                    Group {
+                        if isSending {
+                            ProgressView()
+                                .tint(.white)
+                        } else {
+                            Image(systemName: "checkmark")
+                                .font(SharedStyle.Fonts.body.weight(.bold))
+                                .foregroundStyle(.white)
+                        }
+                    }
+                    .frame(width: column - SharedStyle.Space.x8, height: column - SharedStyle.Space.x8)
+                    .background(SharedStyle.Colors.Elements.activeFill, in: Circle())
                 } else {
                     Image(systemName: hasWords || forwarding != nil || !tray.isEmpty ? "paperplane.fill" : "paperplane")
                         .font(SharedStyle.Fonts.glyph)

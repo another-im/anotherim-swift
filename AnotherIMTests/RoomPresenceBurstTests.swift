@@ -1,5 +1,6 @@
 import Combine
 import Foundation
+import SwiftUI
 import XCTest
 @testable import AnotherIM
 
@@ -61,6 +62,32 @@ extension RoomViewModelTests {
         transport.emit("muc", "Unavailable", args(["occupant": ["nick": "ann"]]))
         await eventually { model.state.occupants["ann"] == nil }
         XCTAssertEqual(model.displayName(ofJID: "ann@example.org"), "ann", "gone, still a member under the nick")
+    }
+
+    func testABubblesAuthorValuesFollowANameAndAColourButNotAnAddress() {
+        let authors = RoomAuthorsModel(room: "team@conf.example.org")
+        let message = TackyMessage([
+            "timestamp": .number(1), "from_jid": "team@conf.example.org/ann", "nick": "ann",
+            "reply_id": "r1", "reply_author_jid": "team@conf.example.org/bob"
+        ])
+        let model = ChatBubbleModel(ChatMessageContainerItem(
+            message: message,
+            config: .init(senderDisplayName: "ann", showsSenderName: true, showsAvatar: true, reservesAvatarSpace: true, isHighlighted: false)
+        ))
+        let author = { ChatBubbleAuthor(model, isGroupChat: true, authors: authors) }
+        let before = author()
+        XCTAssertEqual(before.name, "ann")
+        XCTAssertNil(before.color)
+
+        authors.setRealJIDs(["ann": "ann@example.org", "zed": "zed@example.org"])
+        XCTAssertEqual(author(), before, "a join that shows an address leaves the bubble as it was")
+
+        authors.setName("Anna", for: "team@conf.example.org/ann")
+        authors.mergeColors(["ann": "#112233", "bob": "#445566"])
+        XCTAssertEqual(author().name, "Anna")
+        XCTAssertEqual(author().color, Color(hexString: "#112233"))
+        XCTAssertEqual(author().quoteColor, Color(hexString: "#445566"))
+        XCTAssertNotEqual(author(), before)
     }
 }
 

@@ -70,6 +70,27 @@ struct ChatBubbleModel: Equatable {
     }
 }
 
+/// what a bubble draws of the room's authors, as plain values: a join or a leave that changes none of them redraws
+/// no bubble, and only what it shows is read
+struct ChatBubbleAuthor: Equatable {
+    var name = ""
+    var color: Color?
+    var quoteColor: Color?
+
+    @MainActor
+    init(_ model: ChatBubbleModel, isGroupChat: Bool, authors: RoomAuthorsModel) {
+        let message = model.message
+        let config = model.container.config
+        if config.showsSenderName && !model.isOwn {
+            name = isGroupChat ? authors.name(for: message, fallback: config.senderDisplayName) : config.senderDisplayName
+            color = authors.color(forNick: message.nick)
+        }
+        if isGroupChat, !model.isOwn, ChatBubble.hasReply(message), !message.retracted, let nick = RoomAddress.nick(ofOccupant: message.replyAuthorJID) {
+            quoteColor = authors.color(forNick: nick)
+        }
+    }
+}
+
 /// A message's bubble: the sender's name in a group, the forward's line, the quote, the content (the words, the
 /// files, a card), and the foot with the marks and the reactions. A sticker has no bubble: its marks on a pill
 /// over its corner. Drawn in the list and, lifted, over the menu.
@@ -79,7 +100,7 @@ struct ChatBubble: View, @MainActor Equatable {
     let replyAuthor: String
     let replyTarget: TackyMessage?
     let context: ChatRowContext
-    @ObservedObject var authors: RoomAuthorsModel
+    var author: ChatBubbleAuthor
 
     init(model: ChatBubbleModel, context: ChatRowContext) {
         self.model = model
@@ -87,12 +108,12 @@ struct ChatBubble: View, @MainActor Equatable {
         canReact = context.canReact(model.message)
         replyAuthor = context.replyAuthor(model.message)
         replyTarget = Self.hasReply(model.message) && !model.message.replyKind.isEmpty ? context.replyTarget(model.message) : nil
-        authors = context.authors
+        author = ChatBubbleAuthor(model, isGroupChat: context.isGroupChat, authors: context.authors)
     }
 
     static func == (lhs: ChatBubble, rhs: ChatBubble) -> Bool {
         lhs.model == rhs.model && lhs.canReact == rhs.canReact && lhs.replyAuthor == rhs.replyAuthor
-            && lhs.replyTarget?.timestamp == rhs.replyTarget?.timestamp
+            && lhs.replyTarget?.timestamp == rhs.replyTarget?.timestamp && lhs.author == rhs.author
     }
 
     private var message: TackyMessage { model.message }
@@ -185,9 +206,9 @@ private extension ChatBubble {
     @ViewBuilder
     var senderName: some View {
         if config.showsSenderName && !isOwn {
-            Text(context.isGroupChat ? authors.name(for: message, fallback: config.senderDisplayName) : config.senderDisplayName)
+            Text(author.name)
                 .font(SharedStyle.Fonts.messageSender)
-                .foregroundStyle(authors.color(forNick: message.nick) ?? SharedStyle.Colors.Chat.inboundAttr.opacity(0.7))
+                .foregroundStyle(author.color ?? SharedStyle.Colors.Chat.inboundAttr.opacity(0.7))
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .padding(.horizontal, SharedStyle.Bubble.side)
@@ -244,10 +265,7 @@ private extension ChatBubble {
     /// ours on our bubble, else the quoted room-mate's colour, else the accent
     var quoteTint: Color {
         if isOwn { return SharedStyle.Colors.Chat.outboundQuote }
-        if context.isGroupChat, let nick = RoomAddress.nick(ofOccupant: message.replyAuthorJID), let color = authors.color(forNick: nick) {
-            return color
-        }
-        return SharedStyle.Colors.Elements.active
+        return author.quoteColor ?? SharedStyle.Colors.Elements.active
     }
 
     @ViewBuilder

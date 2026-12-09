@@ -43,7 +43,7 @@ struct RoomBanListScreen: View {
         }
         .listStyle(.insetGrouped)
         .tint(SharedStyle.Colors.Elements.active)
-        .kitPageBar(String(localized: "Rooms.banned", defaultValue: "Banned"), subtitle: countLine)
+        .kitPageChrome(String(localized: "Rooms.banned", defaultValue: "Banned"), subtitle: countLine)
         // listening while up: a lift is shown by its affiliation change, and the group's page under this one has
         // stopped listening on leaving
         .task {

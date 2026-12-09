@@ -2,6 +2,7 @@
 // would make that state module-internal for the sake of a line count.
 // swiftlint:disable file_length
 
+import Combine
 import Foundation
 import SwiftUI
 @preconcurrency import UserNotifications
@@ -84,7 +85,14 @@ final class ChatsListViewModel: ObservableObject {
     /// Messages the search found (`message search`, local), newest first.
     @Published private(set) var messageHits: [ChatListMessageHit] = []
     /// Strangers whose messages were dropped, a notice each over the chats (BlockedStrangers.swift).
-    @Published private(set) var blockedStrangers = BlockedStrangers()
+    @Published private(set) var blockedStrangers = BlockedStrangers() {
+        didSet { rebuildLines() }
+    }
+    /// the accounts whose strangers' notices are all shown, not the first few alone
+    @Published private(set) var strangersExpanded: Set<BareJID> = []
+    /// the list as one flat run of rows, the accounts' titles and the strangers among them, worked out where what
+    /// it shows changes, not on every publish
+    @Published private(set) var lines: [ChatListLine] = []
 
     /// How long a burst of rows gathers before it lands: one frame (web's
     /// batch.ts `BATCH_MS`).
@@ -140,6 +148,8 @@ final class ChatsListViewModel: ObservableObject {
     private var landedRead: [BareJID: (read: Int, at: ContinuousClock.Instant)] = [:]
     /// the other tabs' rows, worked out once per tab until the rows change (`chatsShown`)
     private var neighborChats: [String: [BareJID: [ChatListItem]]] = [:]
+    /// a room's channels change its row's grouping (`listItems`)
+    private var muc2Watch: AnyCancellable?
     /// The chats whose read point moved since the last burst landed, as their
     /// notification threads: withdrawn together when it lands (`flushChanges`).
     private var pendingReadThreads: Set<String> = []
@@ -186,6 +196,11 @@ final class ChatsListViewModel: ObservableObject {
 
     func dismissStranger(_ jid: BareJID, owner: BareJID) {
         blockedStrangers.dismiss(jid, account: owner)
+    }
+
+    func toggleStrangers(_ owner: BareJID) {
+        if strangersExpanded.contains(owner) { strangersExpanded.remove(owner) } else { strangersExpanded.insert(owner) }
+        rebuildLines()
     }
 
     /// What a stranger's notice calls them: the name a chat of ours gives them, else their address.
@@ -893,6 +908,7 @@ private extension ChatsListViewModel {
             for (owner, items) in view.chats {
                 appEnv.muc2.setRows(items.map(\.entry), owner: owner)
             }
+            rebuildLines()
         }
     }
 
@@ -1112,5 +1128,31 @@ extension ChatsListViewModel {
     /// message from any channel, the unread of the channels not muted (anotherim-js chat-list rows).
     func listItems(_ owner: BareJID) -> [Muc2ListItem] {
         Muc2Rules.group(chats[owner] ?? [], owner: owner, source: appEnv.muc2.groupingSource(owner))
+    }
+
+    func rebuildLines() {
+        if muc2Watch == nil {
+            muc2Watch = appEnv.muc2.$revision.dropFirst().receive(on: DispatchQueue.main).sink { [weak self] _ in self?.rebuildLines() }
+        }
+        let owners = chats.keys.sorted()
+        var next: [ChatListLine] = []
+        for owner in owners {
+            if owners.count > 1 {
+                next.append(.account(owner))
+            }
+            let strangers = blockedStrangers.rows(owner)
+            let expanded = strangersExpanded.contains(owner)
+            next += strangers.prefix(expanded ? strangers.count : BlockedStrangers.shown).map { ChatListLine.stranger(owner, $0.jid) }
+            if strangers.count > BlockedStrangers.shown {
+                next.append(.strangersMore(owner))
+            }
+            next += listItems(owner).map { item in
+                switch item {
+                case .row(let chat): ChatListLine.chat(chat)
+                case .head(let head): ChatListLine.room(head)
+                }
+            }
+        }
+        if next != lines { lines = next }
     }
 }

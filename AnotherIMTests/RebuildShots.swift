@@ -8,12 +8,12 @@ import XCTest
 @MainActor
 class RebuildShotsCase: XCTestCase {
     var area: String { "" }
-    private var dir = URL(fileURLWithPath: NSTemporaryDirectory())
+    private(set) var shotsDir = URL(fileURLWithPath: NSTemporaryDirectory())
 
     override func setUpWithError() throws {
         let path = try XCTUnwrap(ProcessInfo.processInfo.environment["REBUILD_SHOTS_DIR"], "no REBUILD_SHOTS_DIR")
-        dir = URL(fileURLWithPath: path).appendingPathComponent(area)
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        shotsDir = URL(fileURLWithPath: path).appendingPathComponent(area)
+        try FileManager.default.createDirectory(at: shotsDir, withIntermediateDirectories: true)
     }
 
     override class var defaultTestSuite: XCTestSuite {
@@ -57,7 +57,50 @@ class RebuildShotsCase: XCTestCase {
         let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
             window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
         }
-        try XCTUnwrap(image.pngData()).write(to: dir.appendingPathComponent("\(name).png"))
+        try XCTUnwrap(image.pngData()).write(to: shotsDir.appendingPathComponent("\(name).png"))
+    }
+}
+
+extension RebuildShotsCase {
+    /// As `shootAll`, the settling awaited rather than run on the run loop, so a screen's own tasks (a section that
+    /// loads in its `.task`) finish before the picture
+    func shootAllAwaiting(_ name: String, env: AppEnvironment, large: Bool = true, height: CGFloat = 852, settle: Duration = .seconds(2), @ViewBuilder _ screen: @escaping () -> some View) async throws {
+        try await shootAwaiting("\(name)-light", env: env, style: .light, height: height, settle: settle, screen)
+        try await shootAwaiting("\(name)-dark", env: env, style: .dark, height: height, settle: settle, screen)
+        if large {
+            try await shootAwaiting("\(name)-xxxl", env: env, style: .light, size: .xxxLarge, height: height, settle: settle, screen)
+        }
+    }
+
+    func shootAwaiting(
+        _ name: String,
+        env: AppEnvironment,
+        style: UIUserInterfaceStyle,
+        size: DynamicTypeSize? = nil,
+        height: CGFloat = 852,
+        settle: Duration = .seconds(2),
+        @ViewBuilder _ screen: @escaping () -> some View
+    ) async throws {
+        let root = RouterView { _ in
+            screen()
+                .modifier(OptionalTypeSize(size: size))
+        }
+        .environmentObject(env)
+        .environmentObject(env.avatars)
+        .modifier(TextScaleBody())
+        let host = UIHostingController(rootView: root)
+        host.overrideUserInterfaceStyle = style
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: height))
+        window.windowScene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        window.overrideUserInterfaceStyle = style
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        try await Task.sleep(for: settle)
+        defer { window.isHidden = true }
+        let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        }
+        try XCTUnwrap(image.pngData()).write(to: shotsDir.appendingPathComponent("\(name).png"))
     }
 }
 

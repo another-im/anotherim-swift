@@ -66,6 +66,15 @@ struct GroupCallScreen: View {
             router.showStatusToast(.normal(iconName: "phone", title: toast))
             room.toast = nil
         }
+        // a participant's leg refused for want of encryption mid-call: dialled again unencrypted only on a yes
+        .alert(GroupCallClear.askTitle, isPresented: Binding(get: { room.clearLegAsk != nil }, set: { if !$0 { room.clearLegAsk = nil } })) {
+            Button(String(localized: .globalCancel), role: .cancel) {}
+            Button(GroupCallClear.askConfirm) {
+                Task { await room.allowClearInCall() }
+            }
+        } message: {
+            Text(GroupCallClear.askMessage)
+        }
     }
 
     private var statusLine: String {

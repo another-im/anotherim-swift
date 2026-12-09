@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The questions and sheets the chat's later features put over it: taking away a pin for both or for everyone,
-/// a message's stored stanza, a contact request's Decline.
+/// a message's stored stanza, a contact request's Decline, a group call that cannot be encrypted.
 struct ChatFeatureAsks: ViewModifier {
     let screen: ChatScreen
 
@@ -29,6 +29,24 @@ struct ChatFeatureAsks: ViewModifier {
                         screen.reportChat()
                     }
                 }
+            }
+            .alert(GroupCallClear.askTitle, isPresented: isPresent(Binding(get: { viewModel.clearJoinAsk }, set: { viewModel.clearJoinAsk = $0 }))) {
+                Button(String(localized: .globalCancel), role: .cancel) {}
+                Button(GroupCallClear.askConfirm) {
+                    if viewModel.joinCallWithoutEncryption() { screen.showGroupCall() }
+                }
+            } message: {
+                Text(GroupCallClear.askMessage)
+            }
+            .alert(GroupCallClear.askTitle, isPresented: isPresent(Binding(get: { viewModel.room?.clearCallAsk }, set: { viewModel.room?.clearCallAsk = $0 }))) {
+                Button(String(localized: .globalCancel), role: .cancel) {}
+                Button(GroupCallClear.askConfirm) {
+                    Task {
+                        if await viewModel.room?.callWithoutEncryption() == true { screen.showGroupCall() }
+                    }
+                }
+            } message: {
+                Text(GroupCallClear.askMessage)
             }
             .sheet(item: screen.$xmlMessage) { message in
                 ChatXMLSheet(load: { try await viewModel.rawXML(of: message) })

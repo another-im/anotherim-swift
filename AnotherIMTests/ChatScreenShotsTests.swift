@@ -8,7 +8,7 @@ import XCTest
 /// for xcodebuild); CHAT_SHOTS_SUFFIX names a run (a text size set on the simulator).
 @MainActor
 final class ChatScreenShotsTests: XCTestCase {
-    private var dir: URL!
+    private var dir = URL(fileURLWithPath: NSTemporaryDirectory())
     private var suffix = ""
     private let owner = try! BareJID("me@example.org") // swiftlint:disable:this force_try
     private let peer = try! BareJID("ann@example.org") // swiftlint:disable:this force_try
@@ -22,7 +22,7 @@ final class ChatScreenShotsTests: XCTestCase {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     }
 
-    override class var defaultTestSuite: XCTestSuite {
+    override static var defaultTestSuite: XCTestSuite {
         ProcessInfo.processInfo.environment["CHAT_SHOTS_DIR"] == nil ? XCTestSuite(name: "ChatScreenShotsTests (off)") : super.defaultTestSuite
     }
 
@@ -31,7 +31,7 @@ final class ChatScreenShotsTests: XCTestCase {
         let count = rows().count
         await waitUntil { await MainActor.run { model.messages.count == count } }
         for style in [UIUserInterfaceStyle.light, .dark] {
-            try shoot("screen-\(style == .dark ? "dark" : "light")", env: env, style: style, size: CGSize(width: 393, height: 852)) {
+            try await shoot("screen-\(style == .dark ? "dark" : "light")", env: env, style: style, size: CGSize(width: 393, height: 852)) {
                 NavigationStack { ChatScreen(viewModel: model) }
             }
         }
@@ -40,14 +40,14 @@ final class ChatScreenShotsTests: XCTestCase {
         }
         try await Task.sleep(for: .milliseconds(300))
         for style in [UIUserInterfaceStyle.light, .dark] {
-            try shoot("selection-\(style == .dark ? "dark" : "light")", env: env, style: style, size: CGSize(width: 393, height: 852)) {
+            try await shoot("selection-\(style == .dark ? "dark" : "light")", env: env, style: style, size: CGSize(width: 393, height: 852)) {
                 NavigationStack { ChatScreen(viewModel: model) }
             }
         }
         model.stop()
     }
 
-    func testTheComposer() throws {
+    func testTheComposer() async throws {
         let env = AppEnvironment.makeForTesting(transport: FakeTransport())
         let quoted = TackyMessage(row(1, body: "Shall we meet at the station at nine, or is that too early for you?"))
         let own = TackyMessage(row(2, outgoing: true, body: "On my way"))
@@ -62,7 +62,7 @@ final class ChatScreenShotsTests: XCTestCase {
             let views = states.map { state in
                 composer(env: env, editing: state.editing, replying: state.replying, forwarding: state.forwarding, text: state.text)
             }
-            try shoot("composer-\(style == .dark ? "dark" : "light")", env: env, style: style, size: CGSize(width: 393, height: 620)) {
+            try await shoot("composer-\(style == .dark ? "dark" : "light")", env: env, style: style, size: CGSize(width: 393, height: 620)) {
                 VStack(spacing: SharedStyle.Space.x16) {
                     ForEach(Array(views.enumerated()), id: \.offset) { _, view in view }
                 }
@@ -72,7 +72,7 @@ final class ChatScreenShotsTests: XCTestCase {
         }
     }
 
-    func testTheMenu() throws {
+    func testTheMenu() async throws {
         let env = AppEnvironment.makeForTesting(transport: FakeTransport())
         var fields = row(3, body: "Shall we meet at the station at nine, or is that too early for you?").objectValue
         fields["reactions"] = ["👍": ["reactors": ["ann@example.org"], "mine": true]]
@@ -93,7 +93,7 @@ final class ChatScreenShotsTests: XCTestCase {
             .item(KitMenuItem(id: "delete", title: "Delete", systemImage: "trash", role: .destructive))
         ]
         for style in [UIUserInterfaceStyle.light, .dark] {
-            try shoot("menu-\(style == .dark ? "dark" : "light")", env: env, style: style, size: CGSize(width: 393, height: 852)) {
+            try await shoot("menu-\(style == .dark ? "dark" : "light")", env: env, style: style, size: CGSize(width: 393, height: 852)) {
                 ZStack {
                     SharedStyle.Colors.ChatBackground.base.ignoresSafeArea()
                     ChatMessageMenuOverlay(
@@ -176,7 +176,14 @@ final class ChatScreenShotsTests: XCTestCase {
         transport.answerRequests { frame in
             switch (frame.module, frame.method) {
             case ("message", "history"): .array(all)
+
             case ("blocking", _): .array([])
+
+            // a chat encrypted to one trusted device, so the line under the bar says nothing
+            case ("omemo", "is_enabled"): true
+
+            case ("omemo", "trust_list"): [["device": 1, "trust": "trusted", "active": true, "fingerprint": "ab"]]
+
             default: .null
             }
         }
@@ -185,7 +192,9 @@ final class ChatScreenShotsTests: XCTestCase {
         return (env, model)
     }
 
-    private func shoot(_ name: String, env: AppEnvironment, style: UIUserInterfaceStyle, size: CGSize, @ViewBuilder _ screen: @escaping () -> some View) throws {
+    /// the main actor is let go while the screen settles, so the work it starts (a page asked at the top) lands
+    /// before the picture, as it would in the app
+    private func shoot(_ name: String, env: AppEnvironment, style: UIUserInterfaceStyle, size: CGSize, @ViewBuilder _ screen: @escaping () -> some View) async throws {
         let root = RouterView { _ in screen() }
             .environmentObject(env)
             .environmentObject(env.avatars)
@@ -197,7 +206,7 @@ final class ChatScreenShotsTests: XCTestCase {
         window.overrideUserInterfaceStyle = style
         window.rootViewController = host
         window.makeKeyAndVisible()
-        RunLoop.main.run(until: Date().addingTimeInterval(2))
+        try await Task.sleep(for: .seconds(2))
         defer { window.isHidden = true }
         let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
             window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)

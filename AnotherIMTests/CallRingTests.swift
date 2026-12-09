@@ -326,7 +326,7 @@ final class CallRingTests: XCTestCase {
     /// A started model over a fake backend in storage `call`: `roster get`
     /// refused, as libtacky refuses it there, and the mirror holding
     /// `mirror` for the account.
-    private func makeModel(mirror: [String], startSid: String = "tk-out", offerTimeout: String = "") async throws -> (CallsModel, FakeTransport) {
+    private func makeModel(mirror: [String], startSid: String = "tk-out", offerTimeout: String = "", callKit: FakeCallKit = FakeCallKit()) async throws -> (CallsModel, FakeTransport) {
         let (runtime, transport) = try await makeRuntime()
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
@@ -352,7 +352,7 @@ final class CallRingTests: XCTestCase {
                 transport.answer(token, "")
             }
         }
-        let model = CallsModel(runtime: runtime, logger: AppLogger(), callKit: CallKitController(), callersURL: url)
+        let model = CallsModel(runtime: runtime, logger: AppLogger(), callKit: callKit, callersURL: url)
         model.checkPermissions = { _ in CallPermissionResult(microphone: true, camera: true) }
         model.start()
         addTeardownBlock { await model.stop() }
@@ -385,5 +385,64 @@ extension CallRingTests {
         model.toggleMute()
         await waitUntil { transport.last("calls", "set_mute")?.args["on"] == 0 }
         XCTAssertEqual(transport.last("calls", "set_mute")?.args["on"], 0)
+    }
+}
+
+// MARK: - A push's ring before the backend hears the call
+
+extension CallRingTests {
+    private func push(_ sid: String) -> AppCallPush {
+        AppCallPush(sender: contact.rawValue, sessionID: sid, media: [.audio], name: "Ann", account: account.rawValue)
+    }
+
+    private func incoming(_ transport: FakeTransport, _ sid: String) {
+        transport.emit("calls", "Incoming", ["acc": .string(account.rawValue), "sid": .string(sid), "from": .string(contact.rawValue), "video": false])
+    }
+
+    func testAPushAnsweredBeforeTheProposeIsAcceptedWhenItComes() async throws {
+        let callKit = FakeCallKit()
+        let (model, transport) = try await makeModel(mirror: [contact.rawValue], callKit: callKit)
+        let rang = await model.reportIncomingVoIPPush(push("tk-a"))
+        let callID = try XCTUnwrap(callKit.ringing.first)
+        XCTAssertTrue(rang)
+        callKit.deliver(.action(.answer, callID, UUID()))
+        await settle()
+        incoming(transport, "tk-a")
+        await waitUntil(timeout: .seconds(15)) { transport.sentMethods.contains("calls accept") }
+        XCTAssertFalse(transport.sentMethods.contains("calls reject"), "\(transport.sentMethods)")
+    }
+
+    func testAPushEndedBeforeTheProposeIsDeclinedWhenItComes() async throws {
+        let callKit = FakeCallKit()
+        let (model, transport) = try await makeModel(mirror: [contact.rawValue], callKit: callKit)
+        let rang = await model.reportIncomingVoIPPush(push("tk-e"))
+        let callID = try XCTUnwrap(callKit.ringing.first)
+        XCTAssertTrue(rang)
+        callKit.deliver(.action(.end, callID, UUID()))
+        await waitUntil { await MainActor.run { !model.hasCallKitCall } }
+        incoming(transport, "tk-e")
+        await waitUntil(timeout: .seconds(15)) { transport.sentMethods.contains("calls reject") }
+        XCTAssertNil(model.activeCall)
+        XCTAssertFalse(transport.sentMethods.contains("calls accept"))
+    }
+
+    func testAResetDropsAPushThatRang() async throws {
+        let callKit = FakeCallKit()
+        let (model, _) = try await makeModel(mirror: [contact.rawValue], callKit: callKit)
+        let rang = await model.reportIncomingVoIPPush(push("tk-r"))
+        XCTAssertTrue(rang)
+        XCTAssertTrue(model.hasLiveCall)
+        callKit.deliver(.reset)
+        await waitUntil { await MainActor.run { !model.hasLiveCall } }
+    }
+
+    func testStoppingDropsAPushThatRang() async throws {
+        let (model, _) = try await makeModel(mirror: [contact.rawValue])
+        let rang = await model.reportIncomingVoIPPush(push("tk-s"))
+        XCTAssertTrue(rang)
+        XCTAssertTrue(model.hasLiveCall)
+        await model.stop()
+        XCTAssertFalse(model.hasLiveCall)
+        XCTAssertFalse(model.hasCallKitCall)
     }
 }

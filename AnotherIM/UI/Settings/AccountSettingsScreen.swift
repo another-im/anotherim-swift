@@ -7,8 +7,6 @@ import UIKit
 /// address copied by a tap), the status and who sees the profile; Account (on, the WebSocket URL, the passwords,
 /// Back up); Devices (Link a device, Verify my devices, Sessions); Contacts and networks (Blocked); Actions, red.
 ///
-/// Not on this base, their places kept in the code: Encrypted history under Devices (plan item 37) and Networks
-/// under Contacts and networks (item 35).
 struct AccountSettingsScreen: View {
     @Environment(\.router) private var router
     @Environment(\.settingsPane) private var settingsPane
@@ -253,7 +251,15 @@ private extension AccountSettingsScreen {
                     SessionsScreen(appEnv: env, account: account.bareJID)
                 }
             }
-            // slot: Encrypted history, one row with its sum ("Off", "On · 3 of 7"), once the base has the model (item 37)
+            HistorySyncRow(sync: env.historySync, account: account.bareJID) {
+                router.showScreen(.push) { _ in
+                    HistorySyncPage(sync: env.historySync, account: account.bareJID) {
+                        router.showScreen(.push) { _ in
+                            AccountSecurityScreen(account: account.bareJID, isEnabled: account.enabled)
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -264,7 +270,11 @@ private extension AccountSettingsScreen {
                     BlockedContactsScreen(appEnv: env, account: account.bareJID)
                 }
             }
-            // slot: Networks, the account's gateways (style guide 4в15), once the base has them (item 35)
+            SettingsLinkRow(icon: .network, title: String(localized: "Networks.title", defaultValue: "Networks")) {
+                router.showScreen(.push) { _ in
+                    NetworksPage(account: account.bareJID)
+                }
+            }
         }
     }
 

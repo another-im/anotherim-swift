@@ -31,6 +31,7 @@ struct RoomInfoScreen: View {
     @State private var showsLeave = false
     @State private var avatarItem: PhotosPickerItem?
     @State private var inviteFailures: [String: String] = [:]
+    @State private var showsHats = false
 
     init(room: RoomViewModel, onMention: ((String) -> Void)? = nil) {
         self.room = room
@@ -68,6 +69,9 @@ struct RoomInfoScreen: View {
                 }
                 avatarItem = nil
             }
+        }
+        .sheet(isPresented: $showsHats) {
+            RoomHatsSheet(model: RoomHatsModel(owner: room.owner, room: room.roomJID, api: { [env] in try? env.api() }))
         }
         .sheet(isPresented: $showsQRCode) {
             ContactAddressQRSheet(name: room.title, jid: room.roomJID, uri: RoomAddress.shareURI(room.roomJID))
@@ -369,7 +373,7 @@ private extension RoomInfoScreen {
                 }
                 if room.abilities.canSeeBanList {
                     managementRow(String(localized: "Rooms.hats", defaultValue: "Hats"), systemImage: "crown", tint: Color(.systemOrange)) {
-                        router.showPage(in: modal) { RoomHatsSlot(room: room) }
+                        showsHats = true
                     }
                 }
                 if room.abilities.canSeeSubscribers, room.mucsubSupported {
@@ -557,18 +561,5 @@ private struct RoomInfoQuestions: ViewModifier {
             } message: {
                 Text(String(localized: "Rooms.remove.message", defaultValue: "The group is removed from all your devices"))
             }
-    }
-}
-
-/// Where a group's hats open (plan item 28, style guide 4в29): drawn on the rooms-with-channels side, which puts its
-/// page here in place of this empty one.
-struct RoomHatsSlot: View {
-    let room: RoomViewModel
-
-    var body: some View {
-        KitEmptyState(title: String(localized: "Rooms.hats", defaultValue: "Hats"), systemImage: "crown")
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color(.systemGroupedBackground).ignoresSafeArea())
-            .kitPageChrome(String(localized: "Rooms.hats", defaultValue: "Hats"))
     }
 }

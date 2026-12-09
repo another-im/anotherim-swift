@@ -39,10 +39,11 @@ extension ChatsListScreen {
         router.showChat(in: chatPane, chat)
     }
 
-    /// A room with channels' one row (style guide 4в31): the room's page is drawn on another branch; until it
-    /// lands here this entry point opens the channel whose message the row shows.
+    /// a room with channels' one row (style guide 4в31): its page
     func openRoomPage(_ head: Muc2Head) {
-        open(head.newest)
+        router.showScreen(.push) { [env] _ in
+            Muc2RoomPage(env: env, owner: head.owner, room: head.room)
+        }
     }
 
     /// a room just made or joined: straight into its chat

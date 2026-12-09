@@ -136,7 +136,7 @@ private extension SettingsScreen {
         } header: {
             KitSectionTitle(text: String(localized: .settingsAboutHeader))
         } footer: {
-            SettingsVersionFooter()
+            AppVersionRow()
         }
     }
 
@@ -253,41 +253,6 @@ struct SettingsAccountRow: View {
         }
         return Text(verbatim: "@" + account.record.bareJID.domain)
             .foregroundStyle(SharedStyle.Colors.Text.sub)
-    }
-}
-
-/// The version under About: its two lines, a tap copying them with the system and the device, "Copied" said
-/// (settings categories note, 2026-12-02).
-struct SettingsVersionFooter: View {
-    @Environment(\.router) private var router
-
-    var body: some View {
-        Button {
-            UIPasteboard.general.string = Self.copied
-            router.showStatusToast(.normal(iconName: "document.on.document", title: String(localized: "Settings.version.copied", defaultValue: "Copied")))
-        } label: {
-            Text(verbatim: "\(AppVersion.version)\n\(AppVersion.tacky)")
-                .font(SharedStyle.Fonts.sectionNote)
-                .foregroundStyle(SharedStyle.Colors.Text.sub)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity, minHeight: SharedStyle.Size.hitTarget)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityHint(String(localized: "Settings.version.copyHint", defaultValue: "Copies the version"))
-    }
-
-    /// the two lines and `iOS 27.2, iPhone18,2`
-    static var copied: String {
-        var system = utsname()
-        uname(&system)
-        let model = withUnsafeBytes(of: &system.machine) { raw in
-            String(bytes: raw.prefix { $0 != 0 }, encoding: .utf8) ?? ""
-        }
-        let device = ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] ?? model
-        let os = ProcessInfo.processInfo.isMacCatalystApp ? "macOS" : UIDevice.current.systemName
-        let version = ProcessInfo.processInfo.operatingSystemVersion
-        return "\(AppVersion.version)\n\(AppVersion.tacky)\n\(os) \(version.majorVersion).\(version.minorVersion), \(device)"
     }
 }
 

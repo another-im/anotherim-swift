@@ -80,7 +80,7 @@ struct ChatsListScreen: View {
                 .environmentObject(env)
         }
         .sheet(isPresented: $showsJoinGroup) {
-            JoinRoomSheet(onJoined: openRoom)
+            RoomJoinSheet(onJoined: openRoom)
                 .environmentObject(env)
         }
         .sheet(isPresented: $showsInvite) {

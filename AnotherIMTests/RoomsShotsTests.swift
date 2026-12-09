@@ -33,7 +33,7 @@ final class RoomsShotsTests: RebuildShotsCase {
     func testNewAndJoin() async throws {
         let (env, _) = try await makeRoom()
         try await shootAllAwaiting("new-group", env: env, settle: .seconds(4)) { NewGroupSheet(onCreated: { _, _ in }) }
-        try await shootAllAwaiting("join", env: env) { JoinRoomSheet(initialAddress: "discuss@conference.another.im", onJoined: { _, _ in }) }
+        try await shootAllAwaiting("join", env: env) { RoomJoinSheet(initialAddress: "discuss@conference.another.im", onJoined: { _, _ in }) }
     }
 
     func testGroupCall() async throws {

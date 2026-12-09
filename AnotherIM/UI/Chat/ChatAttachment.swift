@@ -26,6 +26,7 @@ struct ChatAttachment: View {
     @State private var state: AttachmentState = .notLoaded
     @State private var preview: UIImage?
     @State private var viewerURL: URL?
+    @State private var photos: ChatPhotoViewerRequest?
     @State private var stickerPack: StickerPackRequest?
     @State private var shareItem: AttachmentFileItem?
 
@@ -35,6 +36,14 @@ struct ChatAttachment: View {
             .task(id: previewSource) { await decodePreview() }
             .onChange(of: aspect) { _, _ in rowResized() }
             .quickLookPreview($viewerURL)
+            .fullScreenCover(item: $photos) { request in
+                PhotoViewerScreen(
+                    source: request.source,
+                    openedID: request.openedID,
+                    load: request.load,
+                    onClose: { photos = nil }
+                )
+            }
             .modifier(ChatAttachmentStandalone(isOn: standalone, attachment: attachment, owner: owner, state: state, onOpen: open, onFetch: fetch, shareItem: $shareItem))
     }
 
@@ -121,8 +130,18 @@ struct ChatAttachment: View {
         }
     }
 
+    /// a picture opens in the own viewer over the chat's pictures (plan item 17), anything else in quick look
     private func open(_ file: URL) {
-        viewerURL = file
+        guard PhotoViewerItem.shows(attachment), let api = try? env.api(), let attachments = try? env.attachmentService() else {
+            viewerURL = file
+            return
+        }
+        let opened = PhotoViewerItem(message: message, attachment: attachment)
+        photos = ChatPhotoViewerRequest(
+            source: PhotoViewerSource(opened: opened, api: api, owner: owner, chat: chat.rawValue),
+            openedID: opened.id,
+            load: PhotoViewerScreen.loader(attachments: attachments, owner: owner, chat: chat)
+        )
     }
 
     private func fetch() {
@@ -757,4 +776,13 @@ struct AttachmentFileItem: Identifiable, Equatable, Sendable {
     let url: URL
 
     var id: String { url.absoluteString }
+}
+
+/// the own photo viewer opened from a bubble
+struct ChatPhotoViewerRequest: Identifiable {
+    let source: PhotoViewerSource
+    let openedID: String
+    let load: PhotoViewerLoader
+
+    var id: String { openedID }
 }

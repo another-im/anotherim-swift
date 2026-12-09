@@ -963,6 +963,20 @@ extension AppEnvironment {
     /// was kept out of backups (review 2026-09-29, M3); `storage destroy`
     /// had no caller. Returns the error text, or nil.
     @discardableResult
+    /// What the app keeps of the store's beside it, which a start over must not leave behind: the
+    /// downloaded files, the avatar cache, the stickers' pictures and the callers' copy.
+    nonisolated static func eraseLocalCopies() {
+        let fileManager = FileManager.default
+        var places: [URL] = []
+        if let attachments = try? AppSharedPaths.attachmentsRootURL() { places.append(attachments) }
+        if let support = try? AppSharedPaths.applicationSupportURL() { places.append(support.appendingPathComponent("avatars", isDirectory: true)) }
+        places.append(fileManager.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("Stickers", isDirectory: true))
+        if let callers = CallerMirror.defaultURL() { places.append(callers) }
+        for place in places where fileManager.fileExists(atPath: place.path) {
+            try? fileManager.removeItem(at: place)
+        }
+    }
+
     func resetStore() async -> String? {
         do {
             let runtime = try xmppRuntime()
@@ -979,6 +993,7 @@ extension AppEnvironment {
             muteMirror = AppMuteMirror()
             try? muteMirror.save()
             showUnread([:])
+            Self.eraseLocalCopies()
             clientScopeRevision &+= 1
             accountsRevision &+= 1
             await refreshAppState()

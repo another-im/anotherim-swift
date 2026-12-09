@@ -1691,8 +1691,31 @@ final class ChatViewModel: ObservableObject {
             return true
         }
         guard !editedBody.isEmpty else { return false }
-        await api.messageEdit(owner.rawValue, chat: chatJID, id: message.rowID, body: editedBody)
-        return true
+        var waited: Duration = .zero
+        while true {
+            do {
+                try await api.messageEdit(owner.rawValue, chat: chatJID, id: message.rowID, body: editedBody)
+                return true
+            } catch where Self.waitsForKeys(error) && waited < Self.keysWait {
+                try? await Task.sleep(for: Self.keysRetry)
+                waited += Self.keysRetry
+            } catch {
+                setError(error, operation: "message.edit")
+                return false
+            }
+        }
+    }
+
+    /// how long a correction waits for the peer's keys before it is refused, and how often it tries
+    static let keysWait: Duration = .seconds(10)
+    static let keysRetry: Duration = .seconds(1)
+
+    /// A correction into an encrypted chat is refused while the peer's keys are still being fetched
+    /// (libtacky's TACKY_OMEMO_NOT_READY, "fetching keys for ..."): it goes once they are in. The wire
+    /// carries the words alone.
+    nonisolated static func waitsForKeys(_ error: any Error) -> Bool {
+        guard case TackyError.backend(let words) = error else { return false }
+        return words.localizedCaseInsensitiveContains("fetching keys")
     }
 
     /// The message's earlier forms, oldest first (`message revisions`).
@@ -2223,6 +2246,113 @@ final class ChatViewModel: ObservableObject {
     func nickMentions(in body: String) -> [TackyTypes.Mention] {
         guard let room, body.contains("@") else { return [] }
         return RoomMentions.mentions(in: body, room: room.roomJID, nicks: room.state.mentionCandidates.map(\.nick))
+    }
+
+    /// What a link tapped in a bubble's words opens (`BodyLinks`): a mention the person, an `xmpp:`
+    /// address the app's own links, anything else the system.
+    enum LinkTarget: Equatable {
+        /// a room's occupant or member, by nick
+        case member(String)
+        /// a member out of the room, by address
+        case memberAddress(String)
+        case contact(BareJID)
+        /// an `xmpp:` link for the app's own links (`AppEnvironment.links`)
+        case xmpp(String)
+        case system
+        /// a mention of the whole room, a role or ourselves: nothing to open
+        case nothing
+    }
+
+    func linkTarget(_ url: URL) -> LinkTarget {
+        if let uri = BodyLinks.mentionURI(of: url) {
+            if let room, let nick = RoomMentions.nick(fromURI: uri, room: room.roomJID) { return .member(nick) }
+            let address = uri.dropFirst("xmpp:".count).prefix { $0 != "?" }
+            guard uri.lowercased().hasPrefix("xmpp:"), let jid = try? BareJID(String(address)), jid != owner else { return .nothing }
+            if let room, room.state.mentionCandidates.contains(where: { $0.jid == jid.rawValue }) { return .memberAddress(jid.rawValue) }
+            return .contact(jid)
+        }
+        return url.scheme?.lowercased() == "xmpp" ? .xmpp(url.absoluteString) : .system
+    }
+
+    /// A room member's `@nick` the sender's app sent as words only, to be marked as a mention
+    /// (`ChatMessageContainerItem.Config.nickMentions`); none outside a room.
+    func nickMentions(in body: String) -> [TackyTypes.Mention] {
+        guard let room, body.contains("@") else { return [] }
+        return RoomMentions.mentions(in: body, room: room.roomJID, nicks: room.state.mentionCandidates.map(\.nick))
+    }
+
+    // MARK: - Mentions of us
+
+    /// How far past the read point the mentions are looked for: pages of rows, so many of them.
+    static let mentionPage = 200
+    static let mentionPages = 5
+
+    /// The rows naming us past the read point, oldest first: the @ button's count and its jumps.
+    var unreadMentions: [Int64] {
+        mentions.unread
+    }
+
+    /// The rows naming us past the read point, read from the store a page at a time: the chat list
+    /// counts them (`unread_mentions`) but does not say where they are.
+    private func seekMentions() {
+        let wanted = entry?.unreadMentions
+        guard isGroupChat, wanted != 0, let api = try? appEnv.api() else { return }
+        let visit = visit
+        let acc = owner.rawValue
+        let chat = chatJID
+        let tag = "\(chatJID)/mentions"
+        Task { [weak self] in
+            guard let point = try? await api.messageReadPoint(acc, chat: chat), point.unread > 0 else { return }
+            var found: [(Int64, String)] = []
+            var after = point.timestamp
+            for _ in 0 ..< ChatViewModel.mentionPages {
+                guard let page = try? await api.messageHistory(acc, chat: chat, limit: ChatViewModel.mentionPage, tag: tag, after: after) else { break }
+                found += page.filter { $0.mentionsMe && !$0.isOutgoing && !$0.retracted }.map { ($0.timestamp, $0.rowID) }
+                if let wanted, found.count >= wanted { break }
+                guard page.count >= ChatViewModel.mentionPage, let last = page.map(\.timestamp).max() else { break }
+                after = last
+            }
+            guard let self, self.visit == visit else { return }
+            addMentions(found)
+        }
+    }
+
+    private func addMentions(_ rows: [(Int64, String)]) {
+        guard mentions.add(rows, after: markedRead) else { return }
+        dropShownMentions()
+    }
+
+    /// The rows the list shows now: a mention among them is seen. Reading is not moved by it.
+    func rowsShown(_ ids: [ChatScreenItem.ID]) {
+        shownRows = Set(ids)
+        dropShownMentions()
+    }
+
+    /// A mention the list shows is seen; not while the list is still landing.
+    private func dropShownMentions() {
+        guard !holdsReading else { return }
+        mentions.dropShown(shownRows)
+    }
+
+    /// To the oldest mention not seen yet.
+    func gotoNextMention() {
+        guard let next = mentions.next() else { return }
+        goto(timestamp: next)
+    }
+
+    /// Every mention read: the read point goes to the newest of them. A chat has one read point, so
+    /// what came before it is read with them and what came after stays unread (anotherim-js
+    /// `markMentionsRead`).
+    func markMentionsRead() {
+        guard let api = try? appEnv.api(), let (newest, rowID) = mentions.readAll() else { return }
+        guard newest > markedRead else { return }
+        markedRead = newest
+        let acc = owner.rawValue
+        let chat = chatJID
+        Task {
+            await api.messageMarkOwnRead(acc, chat: chat, id: rowID)
+            await api.messageMarkDisplayed(acc, chat: chat, id: rowID)
+        }
     }
 
     /// The stanza libtacky stored for the message (`message raw_xml`), laid out by `MessageXML.formatted`.

@@ -613,8 +613,9 @@ extension TackyAPI {
         try await backend.call(TackyWire.Message.send(acc: acc, body: body, chat: chat, mentions: mentions.isEmpty ? nil : mentions, replyToId: replyToID, silent: silent ? true : nil))
     }
 
-    func messageEdit(_ acc: String, chat: String, id: String, body: String) async {
-        await backend.tell(TackyWire.Message.edit(acc: acc, body: body, chat: chat, id: id))
+    /// A request: since libtacky 1.2.9 a correction that cannot go is an error, thrown in the backend's words.
+    func messageEdit(_ acc: String, chat: String, id: String, body: String) async throws {
+        _ = try await backend.request(TackyWire.Message.edit(acc: acc, body: body, chat: chat, id: id))
     }
 
     /// Set, change or remove (`""`) the caption of one of our media rows

@@ -167,6 +167,24 @@ final class TackyAPITests: XCTestCase {
         XCTAssertEqual(voice.args["thumb-width"], 0)
     }
 
+    /// a correction the backend refuses is an error, not a quiet nothing; one refused while the keys are fetched waits
+    func testARefusedEditIsThrown() async throws {
+        let (api, transport) = try await makeAPI()
+        transport.onSend = { [weak transport] frame in
+            guard let token = frame.token, frame.module == "message", frame.method == "edit" else { return }
+            transport?.fail(token, "fetching keys for reed@example.org")
+        }
+
+        do {
+            try await api.messageEdit("ann@example.org", chat: "reed@example.org", id: "r1", body: "fixed")
+            XCTFail("the refusal was not thrown")
+        } catch {
+            XCTAssertTrue(ChatViewModel.waitsForKeys(error))
+        }
+        XCTAssertEqual(transport.last("message", "edit")?.args, ["acc": "ann@example.org", "chat": "reed@example.org", "id": "r1", "body": "fixed"])
+        XCTAssertFalse(ChatViewModel.waitsForKeys(TackyError.backend("TACKY_MESSAGE EDIT NOT_OURS")))
+    }
+
     func testMessageHistoryLeavesTheWindowBoundsOutWhenNil() async throws {
         let (api, transport) = try await makeAPI()
         transport.answerRequests { _ in [] }

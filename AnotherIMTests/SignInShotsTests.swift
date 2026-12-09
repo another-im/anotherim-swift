@@ -1,79 +1,84 @@
-import SwiftfulRouting
 import SwiftUI
 import XCTest
 @testable import AnotherIM
 
-/// The sign-in's screens drawn into PNGs, for the eye: a Mac-sized window
-/// (regular width) and a phone. Only with SIGNIN_SHOTS_DIR set
-/// (TEST_RUNNER_SIGNIN_SHOTS_DIR for xcodebuild); a simulator launched with
-/// `MacMeasure` in its defaults draws the Mac's measure.
-@MainActor
-final class SignInShotsTests: XCTestCase {
-    private var dir: URL!
+/// The rebuilt sign-in, lock and prompts drawn from fake state (`RebuildShotsCase`).
+final class SignInShotsTests: RebuildShotsCase {
+    override var area: String { "signin" }
 
-    override func setUpWithError() throws {
-        let path = try XCTUnwrap(
-            ProcessInfo.processInfo.environment["SIGNIN_SHOTS_DIR"],
-            "no SIGNIN_SHOTS_DIR"
-        )
-        dir = URL(fileURLWithPath: path)
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    private func env() -> AppEnvironment {
+        AppEnvironment.makeForTesting(transport: FakeTransport())
     }
 
-    override class var defaultTestSuite: XCTestSuite {
-        ProcessInfo.processInfo.environment["SIGNIN_SHOTS_DIR"] == nil ? XCTestSuite(name: "SignInShotsTests (off)") : super.defaultTestSuite
-    }
-
-    func testTheMenu() throws {
-        let env = AppEnvironment.makeForTesting(transport: FakeTransport())
-        let model = SignInModel(env: env, context: .welcome, brokerConfigured: true)
-        try shoot("menu-wide", env: env, wide: true) { SignInScreen(model: model) }
-        try shoot("menu-phone", env: env, wide: false) { SignInScreen(model: SignInModel(env: env, context: .welcome, brokerConfigured: true)) }
-    }
-
-    func testThePassword() throws {
-        let env = AppEnvironment.makeForTesting(transport: FakeTransport())
-        let model = SignInModel(env: env, context: .welcome, brokerConfigured: true)
-        model.passwordMode = true
-        model.address = "ann"
-        try shoot("password-wide", env: env, wide: true) { SignInScreen(model: model) }
-    }
-
-    func testTheSheet() throws {
-        let env = AppEnvironment.makeForTesting(transport: FakeTransport())
-        let model = SignInModel(env: env, context: .addAccount, brokerConfigured: true)
-        try shoot("sheet-wide", env: env, wide: true) { SignInScreen(model: model) }
-    }
-
-    func testTheProvider() throws {
-        let env = AppEnvironment.makeForTesting(transport: FakeTransport())
-        let model = SignInModel(env: env, context: .welcome)
-        try shoot("provider-wide", env: env, wide: true) { SignInProviderScreen(model: model) }
-    }
-
-    func testTheOrganisation() throws {
-        let env = AppEnvironment.makeForTesting(transport: FakeTransport())
-        try shoot("sso-wide", env: env, wide: true) { SsoSignInScreen(env: env, onCompleted: { _ in }) }
-    }
-
-    private func shoot(_ name: String, env: AppEnvironment, wide: Bool, @ViewBuilder _ screen: @escaping () -> some View) throws {
-        let size = wide ? CGSize(width: 1080, height: 740) : CGSize(width: 393, height: 852)
-        let root = RouterView { _ in screen() }
-            .environmentObject(env)
-            .dynamicTypeSize(wide ? .xSmall : .large)
-            .modifier(MacIdiomControls())
-        let host = UIHostingController(rootView: root)
-        host.overrideUserInterfaceStyle = .dark
-        host.traitOverrides.horizontalSizeClass = wide ? .regular : .compact
-        let window = UIWindow(frame: CGRect(origin: .zero, size: size))
-        window.windowScene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
-        window.rootViewController = host
-        window.makeKeyAndVisible()
-        RunLoop.main.run(until: Date().addingTimeInterval(1.5))
-        defer { window.isHidden = true }
-        let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
-            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+    func testSignIn() throws {
+        let env = env()
+        try shootAll("signin", env: env) {
+            NavigationStack { SignInScreen(model: SignInModel(env: env, context: .welcome, backup: true, brokerConfigured: true)) }
         }
-        try XCTUnwrap(image.pngData()).write(to: dir.appendingPathComponent("\(name).png"))
+        try shootAll("signin-add", env: env, large: false) {
+            NavigationStack { SignInScreen(model: SignInModel(env: env, context: .addAccount, backup: false)) }
+        }
+        let password = SignInModel(env: env, context: .welcome)
+        password.passwordMode = true
+        password.address = "ann"
+        try shootAll("signin-password", env: env, large: false) {
+            NavigationStack { SignInScreen(model: password) }
+        }
+    }
+
+    func testProviderAndRestore() throws {
+        let env = env()
+        let model = SignInModel(env: env, context: .welcome)
+        model.otherServer = true
+        model.serverText = "example.org"
+        model.showsAdvanced = true
+        try shootAll("provider", env: env) {
+            NavigationStack { SignInProviderScreen(model: model) }
+        }
+        try shootAll("restore", env: env) {
+            NavigationStack { SignInRestoreScreen(env: env) }
+        }
+        try shootAll("registration", env: env, large: false) {
+            NavigationStack { RegistrationScreen(viewModel: RegistrationViewModel(appEnv: env), signIn: SignInModel(env: env, context: .welcome)) }
+        }
+    }
+
+    func testLocks() throws {
+        let env = env()
+        try shootAll("lock-setup", env: env) {
+            DeviceLockScreen(model: DeviceLockModel(mode: .setup, env: env), notices: env.storageNotices)
+        }
+        try shootAll("lock-unlock", env: env, large: false) {
+            DeviceLockScreen(model: DeviceLockModel(mode: .unlock, env: env), notices: env.storageNotices)
+        }
+        try shootAll("pin", env: env) {
+            PinCodeScreen(viewModel: PinCodeViewModel(mode: .unlock, env: env))
+        }
+        try shootAll("start", env: env, large: false) {
+            StartScreen()
+        }
+    }
+
+    func testPrompts() throws {
+        let env = env()
+        let certificate = UntrustedCertificate(.object([
+            "account": "ann@example.org", "source": "xmpp", "host": "xmpp.example.org", "reason": "self_signed",
+            "sha256": "AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89",
+            "subject": "CN=xmpp.example.org", "issuer": "CN=xmpp.example.org", "notBefore": 1_760_000_000, "notAfter": 1_800_000_000,
+            "changed": true, "previousSha256": "01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF"
+        ]))
+        try shootAll("certificate", env: env) {
+            CertificatePromptSheet(certificate: certificate)
+        }
+        let prompt = OMEMOPrompt(
+            kind: .newDevice(own: false),
+            account: try! BareJID("me@example.org"), // swiftlint:disable:this force_try
+            jid: "ann@example.org",
+            device: 1_234_567,
+            fingerprint: String(repeating: "0123456789abcdef", count: 4)
+        )
+        try shootAll("omemo-prompt", env: env) {
+            OMEMOPromptSheet(prompt: prompt)
+        }
     }
 }

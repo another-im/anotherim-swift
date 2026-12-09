@@ -35,6 +35,15 @@ final class ChatScreenShotsTests: XCTestCase {
                 NavigationStack { ChatScreen(viewModel: model) }
             }
         }
+        for message in model.messages.suffix(5).prefix(2) {
+            model.selection.toggle(message)
+        }
+        try await Task.sleep(for: .milliseconds(300))
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            try shoot("selection-\(style == .dark ? "dark" : "light")", env: env, style: style, size: CGSize(width: 393, height: 852)) {
+                NavigationStack { ChatScreen(viewModel: model) }
+            }
+        }
         model.stop()
     }
 

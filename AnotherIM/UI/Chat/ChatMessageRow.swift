@@ -143,6 +143,7 @@ private extension ChatMessageRow {
 
     var ground: Color {
         if config.isHighlighted { return SharedStyle.Colors.Elements.active.opacity(0.14) }
+        if config.selection == .picked { return SharedStyle.Colors.Elements.active.opacity(0.1) }
         if context.isGroupChat && message.mentionsMe { return SharedStyle.Colors.Elements.active.opacity(0.06) }
         return .clear
     }

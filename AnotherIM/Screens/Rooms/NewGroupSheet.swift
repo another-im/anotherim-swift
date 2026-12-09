@@ -225,7 +225,7 @@ struct NewGroupSheet: View {
             guard let item else { return }
             Task {
                 if let data = try? await item.loadTransferable(type: Data.self) {
-                    avatar = RoomAvatarEncoding.png(from: data)
+                    avatar = RoomPicture.png(from: data)
                 }
             }
         }

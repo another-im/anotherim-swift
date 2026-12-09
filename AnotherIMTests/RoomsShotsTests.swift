@@ -8,6 +8,11 @@ final class RoomsShotsTests: RebuildShotsCase {
     override var area: String { "rooms" }
     private let roomJID = "discuss@conference.another.im"
 
+    func testGroupInfo() async throws {
+        let (env, room) = try await makeRoom()
+        try await shootAllAwaiting("group-info", env: env, height: 2700) { NavigationStack { RoomInfoScreen(room: room) } }
+    }
+
     func testMembers() async throws {
         let (env, room) = try await makeRoom()
         try shootAll("members", env: env) { NavigationStack { RoomMembersScreen(room: room, env: env, onMention: { _ in }) } }
@@ -37,6 +42,29 @@ final class RoomsShotsTests: RebuildShotsCase {
         ["nick": "rmabnd", "role": "participant", "affiliation": "member", "jid": "rmabnd@another.im/e", "status": "в отпуске до понедельника"],
         ["nick": "koplenov", "role": "visitor", "affiliation": "none", "jid": "koplenov@another.im/f"]
     ]
+
+    /// Two pictures, two files and a link, a week apart, in the room's chat.
+    nonisolated private static func media(room: String) -> [JSONValue] {
+        let files: [[String]] = [
+            ["image", "крыша.jpg", "image/jpeg"], ["image", "двор.jpg", "image/jpeg"],
+            ["file", "повестка-пятница.pdf", "application/pdf"], ["file", "бюджет 2027.xlsx", "application/vnd.ms-excel"]
+        ]
+        var rows: [JSONValue] = files.enumerated().map { index, file in
+            [
+                "id": .string("f\(index)"), "jid": .string(room), "chat_jid": .string("\(room)?join"),
+                "timestamp": .number(Double(1_796_000_000_000_000 - index * 86_400_000_000)),
+                "content": ["type": "media", "attachments": [[
+                    "type": .string(file[0]), "name": .string(file[1]), "mime": .string(file[2]),
+                    "url": .string("https://files.another.im/\(index)"), "size": 482_133
+                ]]]
+            ]
+        }
+        rows.append([
+            "id": "l0", "jid": .string(room), "chat_jid": .string("\(room)?join"), "timestamp": 1_795_000_000_000_000,
+            "content": ["body": "смотрите https://another.im/blog/rooms"]
+        ])
+        return rows
+    }
 
     /// A room the fake server describes, loaded.
     private func makeRoom() async throws -> (AppEnvironment, RoomViewModel) {
@@ -76,6 +104,8 @@ final class RoomsShotsTests: RebuildShotsCase {
             ])
 
             case ("bookmarks", "get_notification"): transport.answer(token, "on-mention")
+            case ("message", "media_counts"): transport.answer(token, ["media": 2, "file": 2, "audio": 0, "link": 1])
+            case ("message", "media"): transport.answer(token, .array(Self.media(room: room)))
             default: transport.answer(token, "")
             }
         }

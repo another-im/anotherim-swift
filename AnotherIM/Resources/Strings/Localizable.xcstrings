@@ -20709,6 +20709,17 @@
           }
         }
       }
+    },
+    "Rooms.hats" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hats"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

@@ -134,7 +134,7 @@ enum AppPushPayload: Equatable {
                 chat: chat,
                 name: name,
                 nick: (object["nick"] as? String).flatMap { $0.isEmpty ? nil : $0 },
-                count: max(count, 1)
+                count: min(max(count, 1), AppPushSummary.maximumCount)
             )
             summary.isMention = Self.flag(object["mention"])
             summary.isSilent = Self.flag(object["silent"])
@@ -191,6 +191,9 @@ enum AppPushPayload: Equatable {
 /// or wrote there. `chat` is the contact's bare JID, a room's, or for a
 /// room's private message `room@service/nick`.
 struct AppPushSummary: Equatable {
+    /// the most unread a push may claim for one chat
+    static let maximumCount = 99_999
+
     let account: String
     let chat: String
     /// The roster's name for the contact, or the room's in the bookmarks.

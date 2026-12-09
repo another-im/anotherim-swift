@@ -52,9 +52,20 @@ final class ChatViewModel: ObservableObject {
         didSet {
             bouncedMemo = nil
             // The thumbnails of the rows that came, decoded ahead of their cells.
-            AttachmentThumbCache.prewarm(messages)
+            AttachmentThumbCache.prewarm(Self.arrived(messages, after: oldValue))
         }
     }
+    /// The rows a change brought, for their thumbnails: an older page at the front, newer rows at the
+    /// end; any other change (a window read anew, a row patched) the window itself, of which the
+    /// newest are taken.
+    nonisolated static func arrived(_ messages: [TackyMessage], after old: [TackyMessage]) -> ArraySlice<TackyMessage> {
+        let added = messages.count - old.count
+        guard added > 0, !old.isEmpty else { return messages[...] }
+        if messages.last?.timestamp == old.last?.timestamp { return messages.prefix(added) }
+        if messages.first?.timestamp == old.first?.timestamp { return messages.suffix(added) }
+        return messages[...]
+    }
+
     @Published private(set) var items: [ChatScreenItem] = [] {
         didSet { marks.set(items: items) }
     }
@@ -453,6 +464,11 @@ final class ChatViewModel: ObservableObject {
         return supportsOMEMO ? omemoEnabled : nil
     }
 
+    /// A MUX channel is always encrypted: the service refuses a clear message and libtacky the switch.
+    var isEncryptionFixed: Bool {
+        room?.state.omemo?.channel == true
+    }
+
     /// What the line under the header says; `nil` for a chat without OMEMO.
     var securityState: ChatSecurityState? {
         guard supportsOMEMO else { return nil }
@@ -513,11 +529,18 @@ final class ChatViewModel: ObservableObject {
             }
             eventsTask = task
             observeLifecycle()
-            await observeUploads()
             pins.isSecret = { [weak self] in self?.isSecretChat ?? false }
             pins.canShare = { [weak self] in self?.canPinShared ?? false }
-            await pins.start(api: runtime.api, sync: appEnv.sync, runtime: runtime)
             observeDraft()
+            await refreshBlocking()
+            // the first page goes before the rest is asked: each of those waits for its own answer
+            open()
+            if landingTimestamp > 0 {
+                goto(timestamp: landingTimestamp, newestOnMiss: true)
+                landingTimestamp = 0
+            }
+            await observeUploads()
+            await pins.start(api: runtime.api, sync: appEnv.sync, runtime: runtime)
             await readers.start(api: runtime.api, runtime: runtime)
             Task { [weak self] in await self?.sendAs.start(runtime: runtime) }
             if !isGroupChat, !isSelfChat, !chatJID.contains("/") {
@@ -543,12 +566,6 @@ final class ChatViewModel: ObservableObject {
                 await disappearing.start(runtime: runtime)
             }
 
-            await refreshBlocking()
-            open()
-            if landingTimestamp > 0 {
-                goto(timestamp: landingTimestamp, newestOnMiss: true)
-                landingTimestamp = 0
-            }
             await learnCatchup(runtime)
             await refreshEntryIfNeeded()
             await reopenIfClosed()
@@ -566,7 +583,7 @@ final class ChatViewModel: ObservableObject {
         shownScreens += 1
         guard !isVisible else { return }
         isVisible = true
-        marks.set(counting: appEnv.privacySettings.deliveryReceipts)
+        marks.set(counting: appEnv.privacySettings.isOn(.sendChatMarkers))
         draftSync.setOpenChat(acc: owner.rawValue, jid: chatJID)
         markReadIfReading()
     }
@@ -2040,10 +2057,12 @@ final class ChatViewModel: ObservableObject {
         return try? await api.omemoIsEnabled(owner.rawValue, jid: chat.rawValue)
     }
 
+    /// Copy: this device only and for a while, as the selection's copy goes (`setPrivateString`),
+    /// never to the other devices' universal clipboard.
     func copyBody(_ message: TackyMessage) {
         let body = message.body
         guard !body.isEmpty else { return }
-        UIPasteboard.general.string = body
+        UIPasteboard.general.setPrivateString(body)
     }
 
     // MARK: - Permissions
@@ -2087,6 +2106,7 @@ final class ChatViewModel: ObservableObject {
 
     func allowsPlaintextFallback(_ message: TackyMessage) -> Bool {
         message.isOutgoing && message.isFailed && message.encryption == "omemo" && message.failReason == "encrypt" && !isBlocked
+            && !isEncryptionFixed
     }
 
     /// A room moderator may retract someone else's message (XEP-0425).
@@ -2430,6 +2450,7 @@ final class ChatViewModel: ObservableObject {
 
     func toggleEncryption() {
         if let room, let enabled = encryptionSwitch {
+            guard !isEncryptionFixed else { return }
             Task { await room.setEncryption(!enabled) }
             return
         }
@@ -2507,6 +2528,18 @@ final class ChatViewModel: ObservableObject {
         } catch {
             setError(error, operation: "blocking.unblock")
         }
+    }
+
+    /// The chat's level for its Notifications menu; a chat with no row yet as the mute mirror has it.
+    var notifyLevel: ChatNotifyLevel {
+        if let entry { return ChatNotifyLevel(entry: entry) }
+        return appEnv.isMuted(account: owner, jid: chatJID) ? .off : .all
+    }
+
+    /// A level from the Notifications menu: all messages, a room's mentions only, quiet, off for a time.
+    func setNotify(_ choice: ChatNotifyChoice) async {
+        guard let api = try? appEnv.api() else { return }
+        await MuteActions.apply(choice, api: api, owner: owner, jid: entry?.jid ?? chatJID)
     }
 
     func mute(_ choice: MuteChoice) async {

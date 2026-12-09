@@ -66,6 +66,15 @@ final class AppEnvironment: ObservableObject {
     let destroyedRooms = DestroyedRooms()
     /// The accounts' sync stores: drafts and pinned messages, shared with the user's other clients.
     private(set) lazy var sync = SyncStore(runtime: runtime)
+    /// Rooms with channels and their voice channels (libtacky 1.3 MUX), one of each for the app: the
+    /// chat list's grouping and the room page read the same.
+    private(set) lazy var muc2 = Muc2Store(runtime: runtime)
+    private(set) lazy var muc2Voice = Muc2VoiceStore(runtime: runtime)
+    /// Encrypted history between the account's devices: the switch, the line, the question (HistorySync.swift).
+    private(set) lazy var historySync = HistorySync(
+        api: { [weak self] in try? self?.api() },
+        confirm: { [weak self] name in await self?.confirmPersonForHistory(name) ?? false }
+    )
     /// A store found plaintext at start, and the accounts' stores at their one-time work after an upgrade.
     let storageNotices = StorageNotices()
     /// The files queued over each chat's composer, for the session, each
@@ -138,7 +147,7 @@ final class AppEnvironment: ObservableObject {
         let callKit = CallKitController()
         self.callKit = callKit
         avatars = AvatarService(runtime: runtime, logger: logger)
-        privacySettings = AppPrivacySettings.load()
+        privacySettings = AppPrivacySettings()
         interfaceSettings = AppInterfaceSettings.load()
         let attachmentSettings = AppAttachmentSettings.load()
         self.attachmentSettings = attachmentSettings
@@ -278,27 +287,22 @@ final class AppEnvironment: ObservableObject {
 
 // MARK: - Privacy settings
 extension AppEnvironment {
-    /// XEP-0184 and XEP-0333: the backend sends receipts and markers while
-    /// `send_chat_markers` is on (unset is on).
-    func setDeliveryReceiptsEnabled(_ enabled: Bool) async {
-        privacySettings.deliveryReceipts = enabled
-        privacySettings.save()
-        await runtime?.api.settingSet("send_chat_markers", value: enabled ? "1" : "0")
-    }
-
-    /// XEP-0085: the backend sends chat states while `send_chat_states` is on.
-    func setTypingStatusEnabled(_ enabled: Bool) async {
-        privacySettings.typingStatus = enabled
-        privacySettings.save()
-        await runtime?.api.settingSet("send_chat_states", value: enabled ? "1" : "0")
-    }
-
     /// One of the switches libtacky's setting table holds (`PrivacySwitch`),
     /// written as anotherim-js's Preferences writes it: the backend keeps
     /// it, so no copy goes to the defaults and nothing writes it again at
     /// the next start. Turning `preserve_history` off purges what was kept;
     /// the screen asks first. With no backend to take it nothing is written,
     /// and the switch goes back to what it was.
+    /// The legacy privacy page's switches, now libtacky's `send_chat_markers` and `send_chat_states`
+    /// (`setPrivacySwitch`), kept for the screens that still call them.
+    func setDeliveryReceiptsEnabled(_ enabled: Bool) async {
+        await setPrivacySwitch(.sendChatMarkers, on: enabled)
+    }
+
+    func setTypingStatusEnabled(_ enabled: Bool) async {
+        await setPrivacySwitch(.sendChatStates, on: enabled)
+    }
+
     func setPrivacySwitch(_ setting: PrivacySwitch, on: Bool) async {
         guard let runtime, await runtime.isBackendRunning else {
             objectWillChange.send()
@@ -307,6 +311,25 @@ extension AppEnvironment {
         await runtime.api.settingSet(setting.key, value: setting.stored(on: on))
         privacySettings.set(setting, on: on)
         calls?.setCallsFromUnknownEnabled(privacySettings.isOn(.callsFromStrangers))
+    }
+
+    /// "Format text": the bubbles read the word from this device as they draw, so it is kept here as
+    /// written to libtacky.
+    func setMessageStyling(_ on: Bool) async {
+        let value = on ? "1" : "0"
+        MessageStyling.keep(value)
+        await runtime?.api.settingSet(MessageStyling.settingKey, value: value)
+    }
+
+    /// libtacky's `message_styling` at each store open. Never written there yet, the word this device
+    /// kept before it lived in libtacky goes there once.
+    func readMessageStyling() async {
+        guard let runtime, let value = try? await runtime.api.settingGet(MessageStyling.settingKey) else { return }
+        if value.isEmpty, !MessageStyling.isOn() {
+            await runtime.api.settingSet(MessageStyling.settingKey, value: "0")
+            return
+        }
+        MessageStyling.keep(value)
     }
 
     /// Read those switches from the backend in one request: at each store
@@ -386,6 +409,7 @@ extension AppEnvironment {
             return
         }
         guard rootState == .loading else { return }
+        Self.removeLeftoverRestoreCopies()
 
         let task = Task { @MainActor in
             // A backup staged when the app was last killed (BackupExportSheet).
@@ -475,10 +499,9 @@ extension AppEnvironment {
             await runtime.api.logSetLevel("debug")
             await runtime.api.logSetEnabled(true)
         #endif
-        await runtime.api.settingSet("send_chat_states", value: privacySettings.typingStatus ? "1" : "0")
-        await runtime.api.settingSet("send_chat_markers", value: privacySettings.deliveryReceipts ? "1" : "0")
         // The switches the backend keeps are read, not written.
         await reloadPrivacySwitches()
+        await readMessageStyling()
         // A room's pin also lives in its bookmark, for the account's other clients.
         await RoomPinMirror.shared.attach(runtime)
         // libtacky's OTR secret chats (1.1.0) are on unless turned off, and
@@ -1103,6 +1126,16 @@ extension AppEnvironment {
         }
     }
 
+    /// A backup's copy a restore cut short by a kill left in tmp: the whole store, sealed or not, goes.
+    nonisolated static func removeLeftoverRestoreCopies(in directory: URL = FileManager.default.temporaryDirectory) {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
+        for name in names where name.hasPrefix(restorePrefix) {
+            try? FileManager.default.removeItem(at: directory.appendingPathComponent(name))
+        }
+    }
+
+    private nonisolated static let restorePrefix = "restore-"
+
     /// The file the picker gave, copied where the backend can open it (the
     /// picker's URL is security scoped and may be a provider's).
     private static func copyForRestore(_ source: URL) throws -> URL {
@@ -1111,7 +1144,7 @@ extension AppEnvironment {
             if scoped { source.stopAccessingSecurityScopedResource() }
         }
         let suffix = source.pathExtension.isEmpty ? "" : ".\(source.pathExtension)"
-        let copy = FileManager.default.temporaryDirectory.appendingPathComponent("restore-\(UUID().uuidString)\(suffix)")
+        let copy = FileManager.default.temporaryDirectory.appendingPathComponent("\(restorePrefix)\(UUID().uuidString)\(suffix)")
         try FileManager.default.copyItem(at: source, to: copy)
         return copy
     }
@@ -1682,6 +1715,12 @@ extension AppEnvironment {
         case .omemoNewDevice, .omemoFingerprintChanged, .omemoTrustChanged:
             return true
 
+        case .historyAsked, .historyChanged:
+            return true
+
+        case .settingChanged(let key, _):
+            return key == MessageStyling.settingKey
+
         case .room(.destroyed), .room(.gone), .room(.joined):
             return true
 
@@ -1690,7 +1729,21 @@ extension AppEnvironment {
         }
     }
 
+    /// Before this device hands its history to another of the account's: whoever holds it unlocked
+    /// could otherwise hand the history to a device of their own. Face ID, Touch ID or the passcode;
+    /// a device with neither cannot be asked, and says no.
+    func confirmPersonForHistory(_ deviceName: String) async -> Bool {
+        let reason = String(localized: "History.ask.reason", defaultValue: "Let \(deviceName) fetch your encrypted history")
+        do {
+            try await presence.authenticate(LAContext(), .deviceOwnerAuthentication, reason)
+            return true
+        } catch {
+            return false
+        }
+    }
+
     private func handleRuntimeEvent(_ event: XMPPEvent) async {
+        if HistorySync.wants(event) { historySync.handle(event) }
         switch event.kind {
         case .room(let roomEvent):
             if let account = event.account { destroyedRooms.apply(roomEvent, account: account.rawValue) }
@@ -1758,6 +1811,9 @@ extension AppEnvironment {
             if let account = event.account {
                 noteMute(account: account, entry: entry)
             }
+
+        case .settingChanged(let key, let value) where key == MessageStyling.settingKey && event.account == nil:
+            MessageStyling.keep(value)
 
         case .notifySettings(let jid, let muted, let mentions, let until):
             if let account = event.account {
@@ -1945,6 +2001,7 @@ extension AppEnvironment {
     /// the window, and the server still hears we are not on screen.
     private func cameBack(onScreen: Bool = true) async {
         isForeground = true
+        ChatNotificationWithdrawal.forget()
         calls?.setForeground(true)
         if onScreen {
             await autolockIfAway()

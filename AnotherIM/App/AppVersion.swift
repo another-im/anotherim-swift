@@ -19,6 +19,42 @@ enum AppVersion {
         Bundle.main.bundleIdentifier ?? "another.im"
     }
 
+    /// what a tap on the version copies: its two lines, then the system and the device
+    static var report: String {
+        "\(version)\n\(tacky)\n\(system)"
+    }
+
+    /// Copy the report, this device only and for a while; the words a toast says after it.
+    @MainActor
+    static func copyReport() -> String {
+        UIPasteboard.general.setPrivateString(report)
+        return String(localized: "Settings.about.versionCopied", defaultValue: "Copied")
+    }
+
+    static var copyHint: String {
+        String(localized: "Settings.about.versionCopyHint", defaultValue: "Copies the version")
+    }
+
+    private static var system: String {
+        if ProcessInfo.processInfo.isMacCatalystApp {
+            let os = ProcessInfo.processInfo.operatingSystemVersion
+            return "macOS \(os.majorVersion).\(os.minorVersion).\(os.patchVersion), \(sysctl("hw.model"))"
+        }
+        var name = utsname()
+        uname(&name)
+        let machine = withUnsafeBytes(of: &name.machine) { String(bytes: $0.prefix { $0 != 0 }, encoding: .utf8) } ?? "unknown"
+        return "\(UIDevice.current.systemName) \(UIDevice.current.systemVersion), \(machine)"
+    }
+
+    private static func sysctl(_ key: String) -> String {
+        var size = 0
+        sysctlbyname(key, nil, &size, nil, 0)
+        guard size > 0 else { return "unknown" }
+        var bytes = [CChar](repeating: 0, count: size)
+        sysctlbyname(key, &bytes, &size, nil, 0)
+        return String(bytes: bytes.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, encoding: .utf8) ?? "unknown"
+    }
+
     // about.html and source.html were never published (404):
     // the site's front page and the forge stand in. The privacy policy is
     // PRIVACY.md in this repository, the address App Store Connect names too.

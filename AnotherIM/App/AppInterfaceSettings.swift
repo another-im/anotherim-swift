@@ -3,6 +3,9 @@ import SwiftUI
 import UIKit
 
 enum AppAppearance: String, CaseIterable, Identifiable {
+    /// This device's own, as anotherim-js keeps the theme pick in the browser.
+    static let defaultsKey = "AppAppearance"
+
     case system
     case light
     case dark

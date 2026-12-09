@@ -203,6 +203,10 @@ enum GroupCallEvent: Equatable, Sendable {
     /// A call's whole frame (`<State>`), at most once per turn and only when it changed; a Muji
     /// call's (`kind` empty) gives each leg's standing and whether something went unencrypted.
     case state(TackyTypes.GroupcallStateEvent)
+    /// `<StreamWatch>`: a shared screen we watch in a voice channel's call plays, or no longer.
+    case streamWatch(TackyTypes.GroupcallStreamWatchEvent)
+    /// `<ScreenShare>`: someone started or stopped sharing a screen.
+    case screenShare(TackyTypes.GroupcallScreenShareEvent)
 
     static func from(_ event: TackyEvent) -> GroupCallEvent? {
         guard event.module == "groupcall" else { return nil }
@@ -248,6 +252,12 @@ enum GroupCallEvent: Equatable, Sendable {
             guard let args = event.decode(TackyTypes.GroupcallStateEvent.self) else { return nil }
             return .state(args)
 
+        case "StreamWatch":
+            return event.decode(TackyTypes.GroupcallStreamWatchEvent.self).map(GroupCallEvent.streamWatch)
+
+        case "ScreenShare":
+            return event.decode(TackyTypes.GroupcallScreenShareEvent.self).map(GroupCallEvent.screenShare)
+
         case "VideoPreview":
             guard let args = event.decode(TackyTypes.GroupcallVideoPreviewEvent.self) else { return nil }
             return .videoPreview(room: bare(args.jid), chat: bare(args.chat), id: args.id ?? "", name: args.name ?? "")
@@ -270,6 +280,12 @@ enum GroupCallEvent: Equatable, Sendable {
 
         case .state(let args):
             return RoomAddress.room(args.jid) == chat || RoomAddress.room(args.chat) == chat
+
+        case .streamWatch(let args):
+            return RoomAddress.room(args.jid) == chat
+
+        case .screenShare(let args):
+            return RoomAddress.room(args.jid) == chat
 
         case .peerJoined(let room, _, _, _, _), .peerLeft(let room, _, _, _, _), .warning(let room, _, _, _, _):
             return room == chat

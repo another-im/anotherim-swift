@@ -1,8 +1,6 @@
 import Foundation
 
 struct AppPrivacySettings: Equatable {
-    var deliveryReceipts: Bool
-    var typingStatus: Bool
     /// The switches libtacky's setting table holds (`PrivacySwitch`), read
     /// from the backend rather than kept here: they travel with the profile
     /// and its backups, and a value never written keeps libtacky's default
@@ -17,6 +15,11 @@ struct AppPrivacySettings: Equatable {
     var callsFromStrangersWritten = false
 
     /// The switch as last read or written; its default before either.
+    /// XEP-0184 and XEP-0333 sent (`send_chat_markers`), as the legacy screens read it.
+    var deliveryReceipts: Bool { isOn(.sendChatMarkers) }
+    /// XEP-0085 sent (`send_chat_states`), as the legacy screens read it.
+    var typingStatus: Bool { isOn(.sendChatStates) }
+
     func isOn(_ setting: PrivacySwitch) -> Bool {
         backend[setting] ?? setting.defaultOn
     }
@@ -45,33 +48,6 @@ struct AppPrivacySettings: Equatable {
             break
         }
     }
-
-    static func load(from defaults: UserDefaults = .standard) -> AppPrivacySettings {
-        AppPrivacySettings(
-            deliveryReceipts: AppSettingsDefaults.value(
-                forKey: Keys.deliveryReceipts,
-                defaultValue: true,
-                defaults: defaults
-            ),
-            typingStatus: AppSettingsDefaults.value(
-                forKey: Keys.typingStatus,
-                defaultValue: true,
-                defaults: defaults
-            )
-        )
-    }
-
-    func save(to defaults: UserDefaults = .standard) {
-        defaults.set(deliveryReceipts, forKey: Keys.deliveryReceipts)
-        defaults.set(typingStatus, forKey: Keys.typingStatus)
-    }
-}
-
-private extension AppPrivacySettings {
-    enum Keys {
-        static let deliveryReceipts = "deliveryReceipts"
-        static let typingStatus = "typingStatus"
-    }
 }
 
 /// The privacy switches anotherim-js keeps in libtacky's `setting` table
@@ -80,6 +56,10 @@ private extension AppPrivacySettings {
 /// a profile read by either client means the same. Each reads `""` (never
 /// written) as its default, as the web's `settings.get(key, dflt)` does.
 enum PrivacySwitch: String, CaseIterable, Sendable {
+    /// XEP-0184 receipts and XEP-0333 read markers (state/readers.ts): on unless `0`.
+    case sendChatMarkers = "send_chat_markers"
+    /// XEP-0085 chat states (state/typing.ts): on unless `0`.
+    case sendChatStates = "send_chat_states"
     /// The chat gate's switch (state/presence-gate.ts): off unless set.
     case contactsFirst = "contacts_first"
     /// XEP-0319 idle time in our presence (state/idle.ts): on unless `0`.
@@ -115,7 +95,7 @@ enum PrivacySwitch: String, CaseIterable, Sendable {
         case .contactsFirst, .messagesFromStrangers, .callsFromStrangers, .relayOnly, .roomMarkersPublic:
             false
 
-        case .shareLastActive, .linkPreviews, .legacyFileMetadata, .preserveHistory:
+        case .sendChatMarkers, .sendChatStates, .shareLastActive, .linkPreviews, .legacyFileMetadata, .preserveHistory:
             true
         }
     }
@@ -133,7 +113,7 @@ enum PrivacySwitch: String, CaseIterable, Sendable {
         case .linkPreviews:
             value != "never"
 
-        case .shareLastActive, .legacyFileMetadata, .preserveHistory:
+        case .sendChatMarkers, .sendChatStates, .shareLastActive, .legacyFileMetadata, .preserveHistory:
             value != "0"
 
         case .messagesFromStrangers, .callsFromStrangers, .relayOnly, .roomMarkersPublic:

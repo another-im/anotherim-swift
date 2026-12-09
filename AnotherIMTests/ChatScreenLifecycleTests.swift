@@ -250,4 +250,16 @@ final class ChatScreenLifecycleTests: XCTestCase {
         XCTAssertFalse(ChatViewModel.autoFetchesAsContact(room), "libtacky never takes an occupant for a contact")
         XCTAssertFalse(ChatViewModel.autoFetchesAsContact(nil))
     }
+
+    /// the first page is asked before the pins, the uploads and the readers are read (audit R5)
+    func testTheFirstPageGoesBeforeTheRestIsAsked() async throws {
+        let (env, transport) = try await makeEnvironment(rows: [row(base)])
+        let model = ChatViewModel(appEnv: env, owner: owner, peer: peer, entry: entry())
+        await model.start()
+        let sent = transport.sentMethods
+        let history = try XCTUnwrap(sent.firstIndex(of: "message history"))
+        XCTAssertLessThan(history, try XCTUnwrap(sent.firstIndex(of: "chats shared_pins")), "\(sent)")
+        XCTAssertLessThan(history, try XCTUnwrap(sent.firstIndex(of: "message readers")), "\(sent)")
+        model.stop()
+    }
 }

@@ -61,4 +61,25 @@ final class ChatContactRequestTests: XCTestCase {
         request.stop()
         lena.stop()
     }
+
+    /// a gateway the account's server lists reads as that gateway, and Accept names it (item 14)
+    func testAGatewaysRequestReadsAsTheGateway() async throws {
+        let (runtime, transport) = try await makeRuntime()
+        let owner = try BareJID("me@example.org")
+        let gateway = TackyService(.object([
+            "jid": "telegram.example.org", "name": "", "category": "gateway", "type": "telegram",
+            "features": ["jabber:iq:gateway"], "identities": [["category": "gateway", "type": "telegram", "name": "Telegram"]]
+        ]))
+        GatewayList.shared.apply(owner, services: [gateway], api: await runtime.api)
+        let request = ChatContactRequest(owner: owner, peer: try BareJID("telegram.example.org"))
+        await request.start(runtime: runtime)
+        transport.emit("roster", "Subscribe", ["acc": "me@example.org", "jid": "telegram.example.org", "type": "subscribe", "nick": "", "status": "", "preauth": false])
+        await waitUntil { await MainActor.run { request.gateway != nil } }
+        XCTAssertEqual(request.who(chatName: "telegram.example.org"), "The Telegram gateway you linked")
+        XCTAssertEqual(request.lineText, ChatContactRequest.gatewayLine)
+        transport.clear()
+        await request.accept()
+        XCTAssertEqual(transport.sent.map { "\($0.module) \($0.method)" }, ["roster item", "roster approve"])
+        request.stop()
+    }
 }

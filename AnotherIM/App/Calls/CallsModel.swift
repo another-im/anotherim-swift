@@ -721,7 +721,9 @@ private extension CallsModel {
 
     /// `calls Incoming {sid, from, video}`: the backend has answered the
     /// JMI propose with `ringing`; here the call is refused (unknown
-    /// caller, busy, background without a push) or handed to CallKit.
+    /// caller, busy) or handed to CallKit, in the background too: a push
+    /// that woke the app leaves its session up, and the server pushes no
+    /// further call to a session that is up.
     func handleIncoming(sid: String, account: BareJID, from: String, video: Bool) async {
         guard let peer = bareJID(from) else { return }
         if activeCall?.id == sid { return }
@@ -772,9 +774,8 @@ private extension CallsModel {
                 return
             }
         }
-        if hasLiveCall || (!acceptsIncomingCalls && !reportedByPush) {
-            let why = hasLiveCall ? "a call is live: \(activeCall?.id ?? "a pushed or outgoing one")" : "in the background with no push for it"
-            log("incoming call turned away as busy", account: account, sid: sid, message: why)
+        if hasLiveCall {
+            log("incoming call turned away as busy", account: account, sid: sid, message: "a call is live: \(activeCall?.id ?? "a pushed or outgoing one")")
             await api.callsReject(account.rawValue, sid: sid, reason: "busy")
             dropPendingVoIPPush(pending, reason: .unanswered)
             ringEnded(sid)

@@ -9,6 +9,7 @@ import UIKit
 struct ContactMediaSection: View {
     @StateObject private var viewModel: ContactAttachmentsViewModel
     @State private var viewerURL: URL?
+    @State private var photos: ChatPhotoViewerRequest?
 
     /// `chatJID`: a group's chat, where it is not the peer's address
     init(env: AppEnvironment, owner: BareJID, peer: BareJID, chatJID: String? = nil) {
@@ -22,7 +23,7 @@ struct ContactMediaSection: View {
                     ContactMediaTabs(viewModel: viewModel)
                         .listRowInsets(EdgeInsets())
                 }
-                ContactMediaRows(viewModel: viewModel, viewerURL: $viewerURL)
+                ContactMediaRows(viewModel: viewModel, viewerURL: $viewerURL, photos: $photos)
             } else {
                 // a form drops an empty group and its task with it: a clear line carries the task until counts come
                 Color.clear
@@ -38,6 +39,9 @@ struct ContactMediaSection: View {
         }
         .onDisappear { viewModel.stop() }
         .quickLookPreview($viewerURL)
+        .fullScreenCover(item: $photos) { request in
+            PhotoViewerScreen(source: request.source, openedID: request.openedID, load: request.load, onClose: { photos = nil })
+        }
     }
 }
 
@@ -65,8 +69,10 @@ struct ContactMediaTabs: View {
 
 /// The open tab's months as a form's sections, and the next page asked for once the foot shows.
 struct ContactMediaRows: View {
+    @EnvironmentObject private var env: AppEnvironment
     @ObservedObject var viewModel: ContactAttachmentsViewModel
     @Binding var viewerURL: URL?
+    @Binding var photos: ChatPhotoViewerRequest?
     @Environment(\.openURL) private var openURL
 
     var body: some View {
@@ -118,7 +124,7 @@ struct ContactMediaRows: View {
             ForEach(items) { item in
                 if let attachment = item.attachment {
                     Button {
-                        open(attachment)
+                        open(attachment, of: item.message)
                     } label: {
                         mediaCell(attachment)
                     }
@@ -239,10 +245,20 @@ struct ContactMediaRows: View {
         }
     }
 
-    private func open(_ attachment: TackyAttachment) {
+    private func open(_ attachment: TackyAttachment, of message: TackyMessage? = nil) {
         switch viewModel.state(of: attachment) {
         case .loaded(let fileURL, _):
-            viewerURL = fileURL
+            if let message, PhotoViewerItem.shows(attachment), let api = try? env.api(), let attachments = try? env.attachmentService(),
+               let chat = try? BareJID(chat: viewModel.chatJID) {
+                let opened = PhotoViewerItem(message: message, attachment: attachment)
+                photos = ChatPhotoViewerRequest(
+                    source: PhotoViewerSource(opened: opened, api: api, owner: viewModel.owner, chat: viewModel.chatJID),
+                    openedID: opened.id,
+                    load: PhotoViewerScreen.loader(attachments: attachments, owner: viewModel.owner, chat: chat)
+                )
+            } else {
+                viewerURL = fileURL
+            }
 
         case .loading:
             Task { await viewModel.cancel(attachment) }

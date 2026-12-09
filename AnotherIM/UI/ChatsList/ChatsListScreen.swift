@@ -36,7 +36,7 @@ struct ChatsListScreen: View {
 
     var body: some View {
         ScrollViewReader { proxy in
-            ScrollView {
+            scroll {
                 Color.clear
                     .frame(height: 0)
                     .id(Self.topID)
@@ -96,11 +96,33 @@ struct ChatsListScreen: View {
         return viewModel.isSynchronizing ? String(localized: .chatsListSyncing) : nil
     }
 
+    /// on the phone the search is hidden over the list until it is pulled down (owner's decision 7); in the wide
+    /// window it stands in the bar
+    @ViewBuilder
+    private func scroll(@ViewBuilder _ content: @escaping () -> some View) -> some View {
+        if isWideWindow {
+            ScrollView(content: content)
+        } else {
+            KitRevealScroll(keeps: !viewModel.searchString.isEmpty, revealRequests: searchRequests) {
+                searchField
+                    .background(SharedStyle.Colors.Background.light)
+            } content: {
+                content()
+            }
+        }
+    }
+
+    private var searchField: some View {
+        KitSearchField(prompt: String(localized: .globalSearch), text: $viewModel.searchString, focusRequests: searchRequests)
+            .padding(.horizontal, SharedStyle.Space.x16)
+            .padding(.vertical, SharedStyle.Space.x6)
+    }
+
     private var strip: some View {
         VStack(spacing: 0) {
-            KitSearchField(prompt: String(localized: .globalSearch), text: $viewModel.searchString, focusRequests: searchRequests)
-                .padding(.horizontal, SharedStyle.Space.x16)
-                .padding(.vertical, SharedStyle.Space.x6)
+            if isWideWindow {
+                searchField
+            }
             if !isWideWindow, viewModel.hasAnyChats, viewModel.searchString.isEmpty {
                 KitTabs(
                     tabs: viewModel.folders.map { folder in

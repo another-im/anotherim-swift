@@ -143,6 +143,14 @@ final class ChatListShotsTests: XCTestCase {
                 .environment(\.isWideWindow, true)
             }
         }
+        model.searchString = "an"
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            try shoot("search-\(name(style))", env: env, style: style, size: CGSize(width: 393, height: 852)) {
+                NavigationStack {
+                    ChatsListScreen(viewModel: model, onNewChat: {})
+                }
+            }
+        }
         model.stop()
     }
 

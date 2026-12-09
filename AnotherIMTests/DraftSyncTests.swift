@@ -350,8 +350,12 @@ private final class DraftSyncHarness {
                 return DraftSyncTimerHandle(cancel: { token.cancel() })
             }
         )
+        // libtacky 1.3 has no `chats draft`: the rule's publishes go out as
+        // that frame here only, for the tests to read them on the transport
         sync = DraftSync(
-            publish: { acc, jid, text in await api.chatDraft(acc, jid: jid, text: text) },
+            publish: { acc, jid, text in
+                await api.backend.notify("chats", "draft", ["acc": .string(acc), "jid": .string(jid), "text": .string(text)])
+            },
             scheduling: scheduling
         )
     }

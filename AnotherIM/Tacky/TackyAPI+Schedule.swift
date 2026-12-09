@@ -91,7 +91,7 @@ extension TackyAPI {
         chat: String,
         body: String,
         at: Int64,
-        replyToTimestamp: Int64? = nil,
+        replyToID: String? = nil,
         mentions: [TackyTypes.Mention] = [],
         silent: Bool = false,
         linkPreview: Bool? = nil
@@ -103,7 +103,7 @@ extension TackyAPI {
             at: at,
             linkPreview: linkPreview,
             mentions: mentions.isEmpty ? nil : mentions,
-            replyToTs: replyToTimestamp,
+            replyToId: replyToID,
             silent: silent ? true : nil
         ))
     }

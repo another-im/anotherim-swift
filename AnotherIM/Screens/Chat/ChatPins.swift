@@ -1,12 +1,9 @@
 import Foundation
 
 /// The open chat's pinned messages, the account's own (anotherim-js
-/// state/pins.ts): libtacky keeps them by the id every device of the account
-/// finds the message by and syncs the list over a private PEP node, as it
-/// does the mute list (`chats pin_message`, `unpin_message`,
-/// `pinned_messages`); nothing is told to the chat. The list is read when
-/// the chat opens and kept current by `chats <PinnedMessages>`, from this
-/// device or another.
+/// state/pins.ts). libtacky 1.3 took `chats pin_message`, `unpin_message`
+/// and `pinned_messages` away for its sync store, which this model does not
+/// read yet: until it does, nothing can be pinned and the list stays empty.
 ///
 /// That event tells a change of the pinned ids only. The stamp each pin
 /// carries is libtacky's lookup of its id at the time of the answer (0 for a
@@ -31,7 +28,7 @@ final class ChatPinsModel: ObservableObject {
     }
 
     /// The chat's pins in pinning order, as libtacky answered them.
-    @Published private(set) var pins: [TackyTypes.PinnedMessage] = []
+    @Published private(set) var pins: [ChatPin] = []
     /// Which pin the bar shows: 0 the newest, 1 the one pinned before it, ...
     @Published private(set) var cursor = 0
     /// The pinned rows read from the store, by the key of the pin naming them.
@@ -49,8 +46,6 @@ final class ChatPinsModel: ObservableObject {
     /// Counts the stops: a start that a stop overtook while it subscribed
     /// lets its subscription go.
     private var stops = 0
-    /// A read of the list is out; `true` once another is wanted after it.
-    private var refreshing: Bool?
     /// The row reads out, by key, each with its own number: an answer to a
     /// read since dropped (the row moved, the history cleared) is not kept.
     private var rowReads: [TackyMessageKey: Int] = [:]
@@ -106,12 +101,12 @@ final class ChatPinsModel: ObservableObject {
 
     /// The pins the bar offers, newest first: one made on another device for
     /// a message this one has not fetched is neither shown nor counted.
-    var shown: [TackyTypes.PinnedMessage] {
+    var shown: [ChatPin] {
         Self.shown(pins)
     }
 
     /// The pin the bar shows now; `nil` with none to show.
-    var current: TackyTypes.PinnedMessage? {
+    var current: ChatPin? {
         let list = shown
         guard !list.isEmpty else { return nil }
         return list[cursor % list.count]
@@ -128,21 +123,24 @@ final class ChatPinsModel: ObservableObject {
         return pinnedKeys.contains(key)
     }
 
+    /// Whether pins are kept at all: not until the sync store is read.
+    nonisolated static let isAvailable = false
+
     /// A message can be pinned when it has a key, is not a tombstone and is
     /// not a logged call: there is nothing in either to come back to.
     nonisolated static func canPin(_ message: TackyMessage) -> Bool {
-        !message.retracted && message.call == nil && TackyMessageKey(message) != nil
+        isAvailable && !message.retracted && message.call == nil && TackyMessageKey(message) != nil
     }
 
     /// The pins worth showing, newest first (anotherim-js pinned-bar.ts).
-    nonisolated static func shown(_ pins: [TackyTypes.PinnedMessage]) -> [TackyTypes.PinnedMessage] {
+    nonisolated static func shown(_ pins: [ChatPin]) -> [ChatPin] {
         pins.reversed().filter { TackyMessageKey($0) != nil }
     }
 
     /// The row of a pin: the one the window holds (its pinned rows by key,
     /// `ChatRowMarks.pinnedRows`), else the one read from the store, else
     /// `.loading` until `loadRow` has read it.
-    func row(for pin: TackyTypes.PinnedMessage, window: [TackyMessageKey: TackyMessage]) -> Row {
+    func row(for pin: ChatPin, window: [TackyMessageKey: TackyMessage]) -> Row {
         guard let key = TackyMessageKey(pin) else { return .missing }
         if let loaded = window[key] {
             return .stored(loaded)
@@ -152,7 +150,7 @@ final class ChatPinsModel: ObservableObject {
 
     /// Whether the bar has to read a pin's row: neither the window nor this
     /// model holds it, nor is a read out.
-    func needsRow(_ pin: TackyTypes.PinnedMessage, window: [TackyMessageKey: TackyMessage]) -> Bool {
+    func needsRow(_ pin: ChatPin, window: [TackyMessageKey: TackyMessage]) -> Bool {
         guard let key = TackyMessageKey(pin) else { return false }
         return window[key] == nil && storedRows[key] == nil
     }
@@ -167,13 +165,13 @@ final class ChatPinsModel: ObservableObject {
         let drops: Int
     }
 
-    func rowRead(_ pin: TackyTypes.PinnedMessage, window: [TackyMessageKey: TackyMessage]) -> RowRead {
+    func rowRead(_ pin: ChatPin, window: [TackyMessageKey: TackyMessage]) -> RowRead {
         let key = TackyMessageKey(pin)
         return RowRead(key: key, inWindow: key.map { window[$0] != nil } ?? false, drops: key.flatMap { drops[$0] } ?? 0)
     }
 
     /// Read a pin's row from the store when nothing holds it yet.
-    func loadRow(_ pin: TackyTypes.PinnedMessage) async {
+    func loadRow(_ pin: ChatPin) async {
         guard let key = TackyMessageKey(pin), storedRows[key] == nil, let api else { return }
         guard pin.timestamp > 0 else {
             storedRows[key] = .missing
@@ -246,57 +244,27 @@ final class ChatPinsModel: ObservableObject {
     }
 
     /// The bar's cross: the pin it shows is unpinned.
-    func unpin(_ pin: TackyTypes.PinnedMessage) {
+    func unpin(_ pin: ChatPin) {
         guard let key = TackyMessageKey(pin) else { return }
         change(key, pin: false)
     }
 
     private func change(_ key: TackyMessageKey, pin: Bool) {
-        guard let api else { return }
-        let acc = owner.rawValue
-        let jid = chatJID
-        Task { [weak self] in
-            do {
-                let list = pin
-                    ? try await api.chatPinMessage(acc, jid: jid, key: key)
-                    : try await api.chatUnpinMessage(acc, jid: jid, key: key)
-                self?.set(list)
-            } catch {
-                self?.onError(pin
-                    ? String(localized: "Chat.pins.pinFailed", defaultValue: "The message could not be pinned")
-                    : String(localized: "Chat.pins.unpinFailed", defaultValue: "The message could not be unpinned"))
-            }
-        }
+        onError(pin
+            ? String(localized: "Chat.pins.pinFailed", defaultValue: "The message could not be pinned")
+            : String(localized: "Chat.pins.unpinFailed", defaultValue: "The message could not be unpinned"))
     }
 
     // MARK: - The list
 
-    /// Read the chat's list again, keeping the one held until the answer;
-    /// one read at a time, and one more after it when asked meanwhile.
-    func refresh() {
-        guard let api else { return }
-        if refreshing != nil {
-            refreshing = true
-            return
-        }
-        refreshing = false
-        let acc = owner.rawValue
-        let jid = chatJID
-        Task { [weak self] in
-            let list = try? await api.chatPinnedMessages(acc, jid: jid)
-            guard let self else { return }
-            if let list { set(list) }
-            let again = refreshing == true
-            refreshing = nil
-            if again { refresh() }
-        }
-    }
+    /// Read the chat's list again: there is none to read (`isAvailable`).
+    func refresh() {}
 
     /// A list from an answer or an event. The rows read for pins no longer
     /// there are dropped, and those read at a stamp their pin no longer
     /// carries (read again at the new one); the bar starts again from the
     /// newest pin when the one it showed went.
-    func set(_ list: [TackyTypes.PinnedMessage]) {
+    func set(_ list: [ChatPin]) {
         guard list != pins else { return }
         let before = current
         let readAt = Self.stamps(pins)
@@ -311,7 +279,7 @@ final class ChatPinsModel: ObservableObject {
     }
 
     /// The stamp each pin carries, by the key of the row it names.
-    private nonisolated static func stamps(_ pins: [TackyTypes.PinnedMessage]) -> [TackyMessageKey: Int64] {
+    private nonisolated static func stamps(_ pins: [ChatPin]) -> [TackyMessageKey: Int64] {
         var stamps: [TackyMessageKey: Int64] = [:]
         for pin in pins {
             if let key = TackyMessageKey(pin) { stamps[key] = pin.timestamp }
@@ -327,9 +295,6 @@ final class ChatPinsModel: ObservableObject {
         switch event.kind {
         case .connectionState(.ready):
             return true
-
-        case .pinnedMessages(let changed):
-            return ours(changed.jid ?? "")
 
         case .messageCleared(let jid):
             return jid.isEmpty || ours(jid)
@@ -348,9 +313,6 @@ final class ChatPinsModel: ObservableObject {
     /// One event for this chat (`wants` picked it).
     func handle(_ kind: XMPPEventKind) {
         switch kind {
-        case .pinnedMessages(let changed):
-            set(changed.pins ?? [])
-
         case .connectionState(.ready):
             refresh()
 
@@ -396,7 +358,7 @@ final class ChatPinsModel: ObservableObject {
     /// The keys of the pins whose rows an event moves or takes away; every
     /// pin for an expiry that names no stamp (`message Expired`, its
     /// `timestamp` optional, comes as `messageRemoved` of 0).
-    nonisolated static func named(_ pins: [TackyTypes.PinnedMessage], by kind: XMPPEventKind) -> Set<TackyMessageKey> {
+    nonisolated static func named(_ pins: [ChatPin], by kind: XMPPEventKind) -> Set<TackyMessageKey> {
         let keyed = pins.compactMap { pin in TackyMessageKey(pin).map { (pin, $0) } }
         switch kind {
         case .messageConfirmed(_, let timestamp, _, _):
@@ -417,7 +379,7 @@ final class ChatPinsModel: ObservableObject {
     /// that moved (the pin's stamp is its old one), one gone, or the message
     /// an unresolved pin names arriving -- only that one, by its ids, or
     /// every message of the chat would read the list again.
-    nonisolated static func isStale(_ pins: [TackyTypes.PinnedMessage], after kind: XMPPEventKind) -> Bool {
+    nonisolated static func isStale(_ pins: [ChatPin], after kind: XMPPEventKind) -> Bool {
         guard !pins.isEmpty else { return false }
         let stamps = Set(pins.map(\.timestamp).filter { $0 > 0 })
         switch kind {

@@ -25,10 +25,6 @@ struct ChatListFolder: Identifiable, Equatable, Sendable {
         self.builtin = builtin
     }
 
-    init(_ tag: TackyTypes.Tag) {
-        self.init(id: tag.id, name: tag.name, builtin: tag.builtin)
-    }
-
     /// A built-in's name comes in English and is the host's to translate, by its id.
     var title: String {
         guard builtin else { return name }

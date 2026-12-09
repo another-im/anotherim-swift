@@ -19,7 +19,7 @@ final class ChatForwardTests: XCTestCase {
     }
 
     private func message(_ timestamp: Int64, body: String = "words", fields: [String: JSONValue] = [:]) -> TackyMessage {
-        var all: [String: JSONValue] = ["timestamp": .number(Double(timestamp)), "content": ["type": "text", "body": .string(body)]]
+        var all: [String: JSONValue] = ["timestamp": .number(Double(timestamp)), "id": .string("r\(timestamp)"), "content": ["type": "text", "body": .string(body)]]
         all.merge(fields) { $1 }
         return TackyMessage(.object(all))
     }
@@ -102,7 +102,7 @@ final class ChatForwardTests: XCTestCase {
         let pending = try XCTUnwrap(ChatPendingForward([message(1, body: "hello")], sourceChat: source) { _ in "Ann" })
         XCTAssertEqual(pending.author, "Ann")
         XCTAssertEqual(pending.body, "hello")
-        XCTAssertEqual(pending.timestamps, [1])
+        XCTAssertEqual(pending.ids, ["r1"])
     }
 
     func testSeveralGoOldestFirstUnderTheirAuthorsOnceEachAndARetractedOneIsDropped() throws {
@@ -113,7 +113,7 @@ final class ChatForwardTests: XCTestCase {
             message(4)
         ]
         let pending = try XCTUnwrap(ChatPendingForward(messages, sourceChat: source) { $0.isOutgoing ? "You" : "Ann" })
-        XCTAssertEqual(pending.timestamps, [1, 3, 4])
+        XCTAssertEqual(pending.ids, ["r1", "r3", "r4"])
         XCTAssertEqual(pending.author, "Ann, You")
         XCTAssertEqual(pending.body, "3 messages")
         XCTAssertNil(ChatPendingForward([message(2, fields: ["retracted": true])], sourceChat: source) { _ in "" })
@@ -144,8 +144,8 @@ final class ChatForwardTests: XCTestCase {
         let sends = transport.calls("message", "send")
         XCTAssertEqual(sends.map(\.args["chat"].stringValue), ["x@example.org", "y@example.org"])
         XCTAssertEqual(sends.map(\.args["body"].stringValue), ["look", "look"])
-        let forwards = transport.calls("message", "forward").map { "\($0.args["to"].stringValue) \($0.args["timestamp"].int64Value)" }
-        XCTAssertEqual(forwards, ["x@example.org 1", "x@example.org 2", "y@example.org 1", "y@example.org 2"])
+        let forwards = transport.calls("message", "forward").map { "\($0.args["to"].stringValue) \($0.args["id"].stringValue)" }
+        XCTAssertEqual(forwards, ["x@example.org r1", "x@example.org r2", "y@example.org r1", "y@example.org r2"])
     }
 
     func testThePendingForwardIsSentFromItsChatToThisOneAndDropped() async throws {
@@ -158,7 +158,7 @@ final class ChatForwardTests: XCTestCase {
         let forwards = transport.calls("message", "forward")
         XCTAssertEqual(forwards.map(\.args["chat"].stringValue), [source, source])
         XCTAssertEqual(forwards.map(\.args["to"].stringValue), ["bob@example.org", "bob@example.org"])
-        XCTAssertEqual(forwards.map(\.args["timestamp"].int64Value), [5, 7])
+        XCTAssertEqual(forwards.map(\.args["id"].stringValue), ["r5", "r7"])
         XCTAssertTrue(transport.calls("message", "send").isEmpty)
     }
 

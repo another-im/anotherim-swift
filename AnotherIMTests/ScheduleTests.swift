@@ -150,11 +150,11 @@ final class ScheduleTests: XCTestCase {
         try await api.scheduleEdit(Self.account, chat: Self.chat, timestamp: 2, body: "new")
         XCTAssertEqual(transport.last("schedule", "edit")?.args, ["acc": .string(Self.account), "chat": .string(Self.chat), "timestamp": 2, "body": "new"])
 
-        let stamp = try await api.messageSchedule(Self.account, chat: Self.chat, body: "hi", at: 5_000, replyToTimestamp: 42, silent: true)
+        let stamp = try await api.messageSchedule(Self.account, chat: Self.chat, body: "hi", at: 5_000, replyToID: "r42", silent: true)
         XCTAssertEqual(stamp, 777)
         XCTAssertEqual(
             transport.last("message", "send")?.args,
-            ["acc": .string(Self.account), "chat": .string(Self.chat), "body": "hi", "at": 5_000, "reply_to_ts": 42, "silent": 1]
+            ["acc": .string(Self.account), "chat": .string(Self.chat), "body": "hi", "at": 5_000, "reply_to_id": "r42", "silent": 1]
         )
         _ = try await api.messageSchedule(Self.account, chat: Self.chat, body: "plain", at: 6_000)
         XCTAssertEqual(transport.last("message", "send")?.args, ["acc": .string(Self.account), "chat": .string(Self.chat), "body": "plain", "at": 6_000])

@@ -17,7 +17,7 @@ final class NewMessagesLineTests: XCTestCase {
 
     private func row(_ timestamp: Int64, outgoing: Bool = false, type: String = "text") -> JSONValue {
         [
-            "timestamp": .number(Double(timestamp)), "is_outgoing": .bool(outgoing), "jid": "ann@example.org",
+            "timestamp": .number(Double(timestamp)), "id": .string("r\(timestamp)"), "is_outgoing": .bool(outgoing), "jid": "ann@example.org",
             "from_jid": outgoing ? "me@example.org" : "ann@example.org",
             "server_status": "sent", "content": ["type": .string(type), "body": "hi"]
         ]

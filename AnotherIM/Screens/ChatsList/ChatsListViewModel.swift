@@ -207,7 +207,6 @@ final class ChatsListViewModel: ObservableObject {
                 let runtime = try appEnv.xmppRuntime()
                 await startEventsIfNeeded(runtime: runtime)
                 try await loadAll(runtime: runtime)
-                await loadFolders()
                 loadError = nil
                 hasLoaded = true
             } catch is CancellationError {
@@ -265,14 +264,13 @@ final class ChatsListViewModel: ObservableObject {
         if item.entry.unread == 0, item.entry.markedUnread {
             return (try? await appEnv.api().chatlistMarkUnread(item.owner.rawValue, jid: item.entry.jid, on: false)) ?? ()
         }
-        // A message's stamp only (as web): `mark_displayed` finds no row at
-        // a bare activity stamp and would send nothing. A mark goes with the
+        // The newest message's row, named by its id. A mark goes with the
         // read (libtacky takes it away on `mark_own_read`).
-        guard item.entry.unread > 0, !isBlocked(item), let timestamp = item.entry.lastMessage?.timestamp, timestamp > 0,
+        guard item.entry.unread > 0, !isBlocked(item), let last = item.entry.lastMessage, last.timestamp > 0, !last.rowID.isEmpty,
               let api = try? appEnv.api() else { return }
-        await api.messageMarkOwnRead(item.owner.rawValue, chat: item.entry.jid, timestamp: timestamp)
+        await api.messageMarkOwnRead(item.owner.rawValue, chat: item.entry.jid, id: last.rowID)
         // The peer's XEP-0333 marker in a 1:1, the XEP-0490 read point in a room.
-        await api.messageMarkDisplayed(item.owner.rawValue, chat: item.entry.jid, timestamp: timestamp)
+        await api.messageMarkDisplayed(item.owner.rawValue, chat: item.entry.jid, id: last.rowID)
         ChatNotificationWithdrawal.withdraw(account: item.owner, chat: item.entry.bareJID)
     }
 
@@ -304,7 +302,7 @@ final class ChatsListViewModel: ObservableObject {
     func acceptRoomInvite(_ item: ChatListItem) async {
         guard let peer = item.peer, let api = try? appEnv.api() else { return }
         if let last = item.entry.lastMessage, last.invite != nil {
-            guard (try? await api.mucAcceptInvite(item.owner.rawValue, chat: item.entry.jid, timestamp: last.timestamp)) != nil else { return }
+            guard (try? await api.mucAcceptInvite(item.owner.rawValue, chat: item.entry.jid, id: last.rowID)) != nil else { return }
         } else {
             await api.bookmarksJoin(item.owner.rawValue, jid: peer.rawValue)
         }
@@ -314,7 +312,7 @@ final class ChatsListViewModel: ObservableObject {
     func declineRoomInvite(_ item: ChatListItem) async {
         guard let api = try? appEnv.api() else { return }
         if let last = item.entry.lastMessage, last.invite != nil {
-            try? await api.mucDeclineInvite(item.owner.rawValue, chat: item.entry.jid, timestamp: last.timestamp)
+            try? await api.mucDeclineInvite(item.owner.rawValue, chat: item.entry.jid, id: last.rowID)
         } else {
             await api.chatClose(item.owner.rawValue, jid: item.entry.jid)
         }
@@ -544,7 +542,7 @@ extension ChatsListViewModel {
     /// presence, OMEMO and message traffic never wakes the list.
     nonisolated static func wants(_ event: XMPPEvent) -> Bool {
         switch event.kind {
-        case .tagsChanged, .chatListItem, .chatListRemove, .chatListChanged, .messageCleared, .blockingChanged, .connectionState, .messageOwnRead:
+        case .chatListItem, .chatListRemove, .chatListChanged, .messageCleared, .blockingChanged, .connectionState, .messageOwnRead:
             return true
 
         case .messageCatchupStarted(let jid), .messageCatchupDone(let jid, _):
@@ -568,11 +566,6 @@ private extension ChatsListViewModel {
     /// Never awaits: a backend read is a task of its own (`scheduleReload`),
     /// so the events behind this one are not held up by it.
     func handle(_ event: XMPPEvent, runtime: XMPPRuntime) {
-        // The folders are the installation's, no account's.
-        if case .tagsChanged(let changed) = event.kind {
-            takeFolders(changed.tags, active: changed.active)
-            return
-        }
         guard let owner = event.account, enabledOwners.contains(owner) else { return }
 
         switch event.kind {
@@ -849,14 +842,12 @@ private extension ChatsListViewModel {
 // MARK: - Folders
 
 extension ChatsListViewModel {
-    /// Draw another folder: at once here, and as this device's choice in the
-    /// backend (`tags select`, whose `tags Changed` comes back the same).
+    /// Draw another folder. libtacky 1.3 has no tags module: the built-in
+    /// folders alone, the choice kept for this run.
     func selectFolder(_ id: String) {
         guard id != activeFolderID, folders.contains(where: { $0.id == id }) else { return }
         activeFolderID = id
         applyFilter()
-        guard let api = try? appEnv.api() else { return }
-        Task { try? await api.tagsSelect(id) }
     }
 
     /// The name and address of the chat a found message sits in, as its row would draw them.
@@ -867,31 +858,6 @@ extension ChatsListViewModel {
         }
         let bare = ChatEntry.stripJoin(hit.chatJID)
         return (nil, (try? BareJID(bare))?.localpart ?? bare)
-    }
-}
-
-private extension ChatsListViewModel {
-    /// The folders as the backend keeps them; a backend that answers none
-    /// (no tags module) leaves the built-in three.
-    func loadFolders() async {
-        guard let api = try? appEnv.api(), let tags = try? await api.tagsList(), !tags.isEmpty else { return }
-        let active = (try? await api.tagsActive()) ?? activeFolderID
-        takeFolders(tags, active: active)
-    }
-
-    /// The folders and the active one, from `tags list` or `tags Changed`,
-    /// each with its filter; a folder gone (removed on another device) falls back to All.
-    func takeFolders(_ tags: [TackyTypes.Tag], active: String) {
-        let list = tags.isEmpty ? ChatListFolder.builtIn : tags.map(ChatListFolder.init)
-        if folders != list {
-            folders = list
-        }
-        let id = list.contains { $0.id == active } ? active : ChatListFolder.allID
-        if activeFolderID != id {
-            activeFolderID = id
-        }
-        folderFilters = Dictionary(tags.filter { !$0.builtin }.map { ($0.id, $0.filter.raw) }, uniquingKeysWith: { _, last in last })
-        applyFilter()
     }
 }
 

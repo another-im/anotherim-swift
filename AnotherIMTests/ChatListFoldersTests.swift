@@ -40,7 +40,7 @@ final class ChatListFoldersTests: XCTestCase {
             "unread": .number(Double(unread))
         ]
         if activity > 0 {
-            fields["last_message"] = ["timestamp": .number(Double(activity)), "jid": .string(jid), "content": ["body": "hi"]]
+            fields["last_message"] = ["timestamp": .number(Double(activity)), "id": .string("r\(activity)"), "jid": .string(jid), "content": ["body": "hi"]]
         }
         fields.merge(extra) { $1 }
         return .object(fields)
@@ -121,7 +121,7 @@ final class ChatListFoldersTests: XCTestCase {
 
     // MARK: - The list
 
-    func testTheUnreadFolderDrawsTheUnreadChatsAndIsSelectedInTheBackend() async throws {
+    func testTheUnreadFolderDrawsTheUnreadChats() async throws {
         let server = FolderServer()
         server.tags = .array(builtInTags)
         server.rows = [row("ann@example.org", activity: 300, unread: 2), row("bob@example.org", activity: 200)]
@@ -132,44 +132,11 @@ final class ChatListFoldersTests: XCTestCase {
         model.selectFolder("unread")
         XCTAssertEqual(model.activeFolderID, "unread")
         XCTAssertEqual(jids(model), ["ann@example.org"])
-        await eventually { transport.last("tags", "select")?.args["id"].stringValue == "unread" }
+        XCTAssertNil(transport.last("tags", "select"))
 
         // A search looks through every chat whatever the folder.
         model.searchString = "bob"
         XCTAssertEqual(jids(model), ["bob@example.org"])
-    }
-
-    // anotherim-js's tag-filter.ts: the filter is applied to the rows the
-    // list holds, so a catch-up's bursts ask the backend nothing.
-    func testACustomFolderFromAnotherDeviceIsFilteredHereAndNothingIsAsked() async throws {
-        let server = FolderServer()
-        server.tags = .array(builtInTags)
-        server.rows = [row("ann@example.org", activity: 300), row("bob@example.org", activity: 200)]
-        let (model, transport) = try await model(server)
-
-        transport.emit("tags", "Changed", [
-            "active": "work",
-            "tags": .array(builtInTags + [tag("work", "Work", builtin: false, filter: ["jid": "bob@*", "chats": ["carol@example.org"]])])
-        ])
-        await eventually { model.folders.map(\.id) == ["all", "unread", "groupchats", "work"] }
-        XCTAssertEqual(model.activeFolderID, "work")
-        XCTAssertEqual(model.folders.last?.title, "Work")
-        await eventually { jids(model) == ["bob@example.org"] }
-
-        // Bursts of rows: drawn by the filter, the chips counted, nothing asked.
-        for index in 0 ..< 5 {
-            transport.emit("chatlist", "Item", ["acc": .string(account), "jid": "carol@example.org", "item": row("carol@example.org", activity: Int64(400 + index), unread: 1)])
-            try await Task.sleep(for: .milliseconds(60))
-        }
-        await eventually { jids(model) == ["carol@example.org", "bob@example.org"] }
-        XCTAssertEqual(model.folderUnreadCounts["work"], 1)
-        try await Task.sleep(for: .milliseconds(300))
-        XCTAssertTrue(transport.calls("tags", "match").isEmpty)
-
-        // The folder removed elsewhere: back to every chat.
-        transport.emit("tags", "Changed", ["active": "work", "tags": .array(builtInTags)])
-        await eventually { model.activeFolderID == "all" }
-        XCTAssertEqual(jids(model), ["carol@example.org", "ann@example.org", "bob@example.org"])
     }
 
     func testABackendWithoutTagsKeepsTheBuiltInFolders() async throws {
@@ -194,15 +161,15 @@ final class ChatListFoldersTests: XCTestCase {
         await model.markRead(try XCTUnwrap(rows.first { $0.entry.jid == "ann@example.org" }))
         let read = try XCTUnwrap(transport.calls("message", "mark_own_read").last)
         XCTAssertEqual(read.args["chat"].stringValue, "ann@example.org")
-        XCTAssertEqual(read.args["timestamp"].int64Value, 300)
-        XCTAssertEqual(transport.calls("message", "mark_displayed").last?.args["timestamp"].int64Value, 300)
+        XCTAssertEqual(read.args["id"], "r300")
+        XCTAssertEqual(transport.calls("message", "mark_displayed").last?.args["id"], "r300")
 
         // A room gets `mark_displayed` too: libtacky sends it no marker,
         // only the XEP-0490 read point other clients read (as web).
         transport.clear()
         await model.markRead(try XCTUnwrap(rows.first { $0.entry.isRoom }))
         XCTAssertEqual(transport.calls("message", "mark_own_read").last?.args["chat"].stringValue, "team@conference.example.org?join")
-        XCTAssertEqual(transport.calls("message", "mark_displayed").last?.args["timestamp"].int64Value, 200)
+        XCTAssertEqual(transport.calls("message", "mark_displayed").last?.args["id"], "r200")
     }
 
     func testNothingUnreadSendsNoRead() async throws {

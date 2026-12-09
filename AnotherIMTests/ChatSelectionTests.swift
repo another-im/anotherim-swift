@@ -146,7 +146,6 @@ final class ChatSelectionTests: XCTestCase {
             switch "\(frame.module) \(frame.method)" {
             case "account list": return [.string(account)]
             case "blocking list": return []
-            case "chats pinned_messages": return [["at": 1, "id": "s1", "message_id": "a", "timestamp": 1]]
             case "message history": return [row(1, id: "a").raw, row(2, id: "b").raw]
             default: return .null
             }
@@ -155,8 +154,7 @@ final class ChatSelectionTests: XCTestCase {
         try await env.xmppRuntime().start()
         let model = ChatViewModel(appEnv: env, owner: try BareJID(account), peer: try BareJID(chat))
         Task { await model.start() }
-        await waitUntil { await MainActor.run { configs(model.markedItems).map(\.isPinned) == [true, false] } }
-        XCTAssertEqual(model.pinnedRows[.id("a")]?.timestamp, 1)
+        await waitUntil { await MainActor.run { configs(model.markedItems).count == 2 } }
 
         let drawn = model.markedItems
         model.setDraftText("typing")
@@ -170,7 +168,7 @@ final class ChatSelectionTests: XCTestCase {
     func testARowGoneElsewhereIsPickedNoMore() async throws {
         let (model, transport) = try await viewModel()
         Task { await model.start() }
-        await waitUntil { await MainActor.run { transport.last("chats", "pinned_messages") != nil } }
+        await waitUntil { await MainActor.run { transport.last("message", "history") != nil } }
         model.selection.toggle(row(1, id: "a"))
         model.selection.toggle(row(2, id: "b"))
         model.selection.toggle(row(3, id: "c"))
@@ -213,7 +211,7 @@ final class ChatSelectionTests: XCTestCase {
         let (model, transport) = try await viewModel()
         model.forward([row(2, id: "b"), row(1, id: "a")], to: ["x@example.org", "y@example.org"])
         await waitUntil { transport.calls("message", "forward").count == 4 }
-        let sent = transport.calls("message", "forward").map { "\($0.args["to"].stringValue) \($0.args["timestamp"].int64Value)" }
-        XCTAssertEqual(sent, ["x@example.org 1", "x@example.org 2", "y@example.org 1", "y@example.org 2"])
+        let sent = transport.calls("message", "forward").map { "\($0.args["to"].stringValue) \($0.args["id"].stringValue)" }
+        XCTAssertEqual(sent, ["x@example.org a", "x@example.org b", "y@example.org a", "y@example.org b"])
     }
 }

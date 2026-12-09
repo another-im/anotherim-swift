@@ -167,7 +167,7 @@ final class CallsListViewModel: ObservableObject {
         rebuildPublishedState()
         guard let runtime = try? appEnv.xmppRuntime() else { return }
         do {
-            try await runtime.api.callsHide(item.owner.rawValue, chat: item.peer.rawValue, timestamp: item.entry.message.timestamp)
+            try await runtime.api.callsHide(item.owner.rawValue, chat: item.peer.rawValue, id: item.entry.message.rowID)
         } catch {
             loadError = XMPPError.from(error).message
             await reloadHistory(for: item.owner, runtime: runtime)

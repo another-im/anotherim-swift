@@ -223,7 +223,10 @@ final class RoomStateTests: XCTestCase {
     }
 
     private func status(enabled: Bool, eligible: Bool, reasons: [String] = [], unreachable: [TackyTypes.OmemoUnreachableMember] = []) -> TackyTypes.OmemoRoomStatus {
-        TackyTypes.OmemoRoomStatus(attention: 0, eligible: eligible, enabled: enabled, jid: roomJID, memberList: "complete", members: [], offered: eligible || enabled, profile: "", reasons: reasons, unreachable: unreachable, unreachableSent: false)
+        TackyTypes.OmemoRoomStatus(
+            attention: 0, channel: false, eligible: eligible, enabled: enabled, jid: roomJID,
+            memberList: "complete", members: [], offered: eligible || enabled, profile: "", reasons: reasons, unreachable: unreachable, unreachableSent: false
+        )
     }
 
     func testEncryptionLostWhenAnEncryptedRoomOpensUp() {

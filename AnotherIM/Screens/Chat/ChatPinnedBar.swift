@@ -90,7 +90,7 @@ struct ChatPinnedBar: View {
 
     /// To the pin shown, and the next tap to the one pinned before it. A pin
     /// whose stamp the store has not answered is found in the window by its id.
-    private func go(to pin: TackyTypes.PinnedMessage, row: ChatPinsModel.Row) {
+    private func go(to pin: ChatPin, row: ChatPinsModel.Row) {
         var stamp = pin.timestamp
         if stamp == 0, case .stored(let message) = row { stamp = message.timestamp }
         if stamp > 0 { onGoto(stamp) }

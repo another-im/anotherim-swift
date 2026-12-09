@@ -125,13 +125,13 @@ final class TackyAPITests: XCTestCase {
         let frame = try XCTUnwrap(transport.last("message", "send"))
         XCTAssertNotNil(frame.token)
         XCTAssertEqual(frame.args, ["acc": "ann@example.org", "chat": "reed@example.org", "body": "hello"])
-        XCTAssertNil(frame.args.objectValue["reply_to_ts"])
+        XCTAssertNil(frame.args.objectValue["reply_to_id"])
         XCTAssertNil(frame.args.objectValue["jid"])
 
-        try await api.messageSend("ann@example.org", chat: "reed@example.org", body: "again", replyToTimestamp: 1_695_600_000_123_456)
+        try await api.messageSend("ann@example.org", chat: "reed@example.org", body: "again", replyToID: "r1")
         let reply = try XCTUnwrap(transport.last("message", "send"))
-        XCTAssertEqual(reply.args["reply_to_ts"], 1_695_600_000_123_456)
-        XCTAssertEqual(reply.args["reply_to_ts"].int64, 1_695_600_000_123_456)
+        XCTAssertEqual(reply.args["reply_to_id"], "r1")
+        XCTAssertNil(reply.args.objectValue["reply_to_ts"])
     }
 
     func testMessageSendFileSendsTheDashedThumbKeys() async throws {
@@ -182,12 +182,12 @@ final class TackyAPITests: XCTestCase {
     func testMessageReactIsARequestAndThrowsTheRefusal() async throws {
         let (api, transport) = try await makeAPI()
         transport.answerRequests { _ in "" }
-        try await api.messageReact("ann@example.org", chat: "reed@example.org", timestamp: 1_695_600_000_123_456, emoji: "👍")
+        try await api.messageReact("ann@example.org", chat: "reed@example.org", id: "r1", emoji: "👍")
         let frame = try XCTUnwrap(transport.last("message", "react"))
         XCTAssertNotNil(frame.token)
         XCTAssertEqual(
             frame.args,
-            ["acc": "ann@example.org", "chat": "reed@example.org", "timestamp": 1_695_600_000_123_456, "emoji": "👍"]
+            ["acc": "ann@example.org", "chat": "reed@example.org", "id": "r1", "emoji": "👍"]
         )
 
         // Text, or two emoji, is refused by the backend and nothing is sent.
@@ -196,14 +196,14 @@ final class TackyAPITests: XCTestCase {
             transport?.fail(token, "a reaction is one emoji")
         }
         do {
-            try await api.messageReact("ann@example.org", chat: "reed@example.org", timestamp: 1, emoji: "+1")
+            try await api.messageReact("ann@example.org", chat: "reed@example.org", id: "r1", emoji: "+1")
             XCTFail("the refusal should have thrown")
         } catch {
             XCTAssertEqual(error as? TackyError, .backend("a reaction is one emoji"))
         }
     }
 
-    // MARK: - Mute and drafts (NOTIFY.md §2-§3)
+    // MARK: - Mute (NOTIFY.md §2)
 
     func testChatMuteSendsUntilAsSecondsOrNever() async throws {
         let (api, transport) = try await makeAPI()
@@ -219,26 +219,6 @@ final class TackyAPITests: XCTestCase {
 
         await api.chatUnmute("ann@example.org", jid: "reed@example.org")
         XCTAssertEqual(transport.last("chats", "unmute")?.args, ["acc": "ann@example.org", "jid": "reed@example.org"])
-    }
-
-    func testChatDraftSendsText() async throws {
-        let (api, transport) = try await makeAPI()
-        await api.chatDraft("ann@example.org", jid: "reed@example.org", text: "half a thought")
-        let frame = try XCTUnwrap(transport.last("chats", "draft"))
-        XCTAssertNil(frame.token)
-        XCTAssertEqual(frame.args, ["acc": "ann@example.org", "jid": "reed@example.org", "text": "half a thought"])
-
-        await api.chatDraft("ann@example.org", jid: "reed@example.org", text: "")
-        XCTAssertEqual(transport.last("chats", "draft")?.args["text"], "")
-    }
-
-    func testChatDraftsReadsTextAndStamp() async throws {
-        let (api, transport) = try await makeAPI()
-        transport.answerRequests { _ in ["reed@example.org": ["text": "hi", "ts": "2026-09-25T10:00:00Z"]] }
-        let drafts = try await api.chatDrafts("ann@example.org")
-        XCTAssertEqual(drafts["reed@example.org"]?.text, "hi")
-        XCTAssertEqual(drafts["reed@example.org"]?.stamp, "2026-09-25T10:00:00Z")
-        XCTAssertEqual(transport.last("chats", "drafts")?.args, ["acc": "ann@example.org"])
     }
 }
 

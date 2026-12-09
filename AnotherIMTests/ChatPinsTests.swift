@@ -2,12 +2,8 @@ import Foundation
 import XCTest
 @testable import AnotherIM
 
-private func pin(_ id: String, row: String = "", timestamp: Int64 = 0, at: Int64 = 1) -> TackyTypes.PinnedMessage {
-    TackyTypes.PinnedMessage(at: at, id: id, messageId: row, timestamp: timestamp)
-}
-
-private func pinJSON(_ id: String, row: String = "", timestamp: Int64 = 0) -> JSONValue {
-    ["at": 1, "id": .string(id), "message_id": .string(row), "timestamp": .number(Double(timestamp))]
+private func pin(_ id: String, row: String = "", timestamp: Int64 = 0, at: Int64 = 1) -> ChatPin {
+    ChatPin(at: at, id: id, messageId: row, timestamp: timestamp)
 }
 
 private func message(_ timestamp: Int64, id: String = "", body: String = "words", fields: [String: JSONValue] = [:]) -> TackyMessage {
@@ -17,9 +13,10 @@ private func message(_ timestamp: Int64, id: String = "", body: String = "words"
 }
 
 /// The account's own pinned messages of a chat (ChatPins.swift, the
-/// twin of anotherim-js state/pins.ts and views/pinned-bar.ts): the frames
-/// that pin and unpin, the bar's order and count, the round of taps, and
-/// which row events read the list again.
+/// twin of anotherim-js state/pins.ts and views/pinned-bar.ts): the bar's
+/// order and count, the round of taps, and which row events read the list
+/// again. libtacky 1.3 keeps no pins for the app until the sync store is
+/// read, so nothing can be pinned.
 @MainActor
 final class ChatPinsTests: XCTestCase {
     private let account = "me@example.org"
@@ -30,8 +27,6 @@ final class ChatPinsTests: XCTestCase {
         transport.answerRequests(reply)
         let model = ChatPinsModel(owner: try BareJID(account), chatJID: chat)
         await model.start(api: TackyAPI(backend: backend), runtime: nil)
-        // The opening read answered before the test acts.
-        await waitUntil { transport.last("chats", "pinned_messages") != nil }
         await settle()
         return (model, transport)
     }
@@ -58,70 +53,26 @@ final class ChatPinsTests: XCTestCase {
         XCTAssertNil(TackyMessageKey(pin("s1")))
     }
 
-    // MARK: - Frames
+    // MARK: - Actions
 
-    func testPinAndUnpinNameTheRowByItsIdAndTakeTheAnsweredList() async throws {
-        let (model, transport) = try await model { frame in
-            switch "\(frame.module) \(frame.method)" {
-            case "chats pinned_messages": return []
-            case "chats pin_message": return [pinJSON("s1", row: "r1", timestamp: 5)]
-            case "chats unpin_message": return []
-            default: return .null
-            }
-        }
-        let row = message(5, id: "r1")
-
-        model.pin(row)
-        await eventually { model.isPinned(row) }
-        let pinned = try XCTUnwrap(transport.last("chats", "pin_message"))
-        XCTAssertEqual(pinned.args, ["acc": .string(account), "jid": .string(chat), "id": "r1"])
-        XCTAssertTrue(pinned.args["timestamp"].isNull)
-
-        model.unpin(row)
-        await eventually { !model.isPinned(row) }
-        XCTAssertEqual(transport.last("chats", "unpin_message")?.args, ["acc": .string(account), "jid": .string(chat), "id": "r1"])
-    }
-
-    func testARowWithoutAnIdIsPinnedByItsStamp() async throws {
-        let (model, transport) = try await model { _ in [] }
-        model.pin(message(7))
-        await waitUntil { transport.last("chats", "pin_message") != nil }
-        XCTAssertEqual(transport.last("chats", "pin_message")?.args, ["acc": .string(account), "jid": .string(chat), "timestamp": 7])
-    }
-
-    func testARefusedPinIsSaidInTheChatsToast() async throws {
+    func testAPinIsRefusedInTheChatsToastAndNothingIsSent() async throws {
         let (backend, transport) = try await makeBackend()
-        transport.onSend = { [weak transport] frame in
-            guard let token = frame.token else { return }
-            if frame.method == "pinned_messages" {
-                transport?.answer(token, [])
-            } else {
-                transport?.fail(token, "item-not-found")
-            }
-        }
         let model = ChatPinsModel(owner: try BareJID(account), chatJID: chat)
         var said: [String] = []
         model.onError = { said.append($0) }
         await model.start(api: TackyAPI(backend: backend), runtime: nil)
 
         model.pin(message(5, id: "r1"))
-        await eventually { said == ["The message could not be pinned"] }
         model.unpin(message(5, id: "r1"))
-        await eventually { said.last == "The message could not be unpinned" }
-    }
-
-    func testTheListIsReadWhenTheChatOpens() async throws {
-        let (model, transport) = try await model { frame in
-            frame.method == "pinned_messages" ? [pinJSON("s1", row: "r1", timestamp: 5)] : .null
-        }
-        await eventually { model.pins.count == 1 }
-        XCTAssertEqual(transport.last("chats", "pinned_messages")?.args, ["acc": .string(account), "jid": .string(chat)])
+        XCTAssertEqual(said, ["The message could not be unpinned"])
+        await settle()
+        XCTAssertTrue(transport.calls("chats", "pin_message").isEmpty)
+        XCTAssertTrue(model.pins.isEmpty)
     }
 
     func testTheStoredRowIsReadFromTheStoreAlone() async throws {
         let (model, transport) = try await model { frame in
             switch frame.method {
-            case "pinned_messages": return []
             case "goto": return ["anchor": 5, "messages": [message(5, id: "r1", body: "far back").raw]]
             default: return .null
             }
@@ -175,35 +126,13 @@ final class ChatPinsTests: XCTestCase {
         XCTAssertEqual(ChatPinsModel.preview(.loading), "")
     }
 
-    func testATombstoneOrACallCannotBePinned() {
-        XCTAssertTrue(ChatPinsModel.canPin(message(1, id: "r1")))
+    func testNothingCanBePinned() {
+        XCTAssertFalse(ChatPinsModel.canPin(message(1, id: "r1")))
         XCTAssertFalse(ChatPinsModel.canPin(message(1, id: "r1", fields: ["retracted": true])))
         XCTAssertFalse(ChatPinsModel.canPin(TackyMessage(["timestamp": 1, "id": "r1", "content": ["type": "call"]])))
     }
 
     // MARK: - Events
-
-    func testThePinnedMessagesEventIsDecoded() throws {
-        let event = TackyEvent(module: "chats", name: "<PinnedMessages>", args: [
-            "acc": .string(account), "jid": .string(chat), "pins": [pinJSON("s1", row: "r1", timestamp: 5)]
-        ])
-        guard case .pinnedMessages(let changed) = XMPPEvent(event).kind else {
-            return XCTFail("not decoded: \(XMPPEvent(event).kind)")
-        }
-        XCTAssertEqual(changed.jid, chat)
-        XCTAssertEqual(changed.pins?.first?.messageId, "r1")
-        XCTAssertEqual(changed.pins?.first?.timestamp, 5)
-        XCTAssertTrue(ChatPinsModel.wants(XMPPEvent(event), owner: try BareJID(account), chatJID: chat))
-        XCTAssertFalse(ChatPinsModel.wants(XMPPEvent(event), owner: try BareJID(account), chatJID: "bob@example.org"))
-    }
-
-    func testTheEventReplacesTheList() throws {
-        let model = ChatPinsModel(owner: try BareJID(account), chatJID: chat)
-        let changed = TackyTypes.ChatsPinnedMessagesEvent(acc: account, jid: chat, pins: [pin("s1", row: "r1", timestamp: 5)])
-        model.handle(.pinnedMessages(changed))
-        XCTAssertTrue(model.isPinned(message(5, id: "r1")))
-        XCTAssertFalse(model.isPinned(message(6, id: "r2")))
-    }
 
     func testRowsThatMoveOrGoMakeTheListStale() {
         let list = [pin("s1", row: "r1", timestamp: 5), pin("s2")]
@@ -220,18 +149,6 @@ final class ChatPinsTests: XCTestCase {
         XCTAssertFalse(ChatPinsModel.isStale([], after: .messageRemoved(jid: chat, timestamp: 5)))
     }
 
-    func testAMovedRowReadsTheListAgain() async throws {
-        let (model, transport) = try await model { frame in
-            frame.method == "pinned_messages" ? [pinJSON("s1", row: "r1", timestamp: 5)] : .null
-        }
-        await eventually { model.pins.count == 1 }
-        let reads = transport.calls("chats", "pinned_messages").count
-        model.handle(.messageConfirmed(jid: chat, timestamp: 5, newTimestamp: 9, serverStatus: "sent"))
-        await waitUntil { transport.calls("chats", "pinned_messages").count == reads + 1 }
-        model.handle(.messageCleared(jid: ""))
-        await waitUntil { transport.calls("chats", "pinned_messages").count == reads + 2 }
-    }
-
     func testAnExpiryNamingNoStampReadsTheListAgain() {
         // `message Expired` with its optional `timestamp` left out comes as Removed of 0.
         XCTAssertTrue(ChatPinsModel.isStale([pin("s1", row: "r1", timestamp: 5)], after: .messageRemoved(jid: chat, timestamp: 0)))
@@ -240,14 +157,11 @@ final class ChatPinsTests: XCTestCase {
 
     // MARK: - The kept rows
 
-    /// A model whose store answers each stamp with its row, and the list with `pins`.
-    private func keptRows(_ rows: [TackyMessage], pins: [JSONValue] = []) async throws -> ChatPinsModel {
+    /// A model whose store answers each stamp with its row.
+    private func keptRows(_ rows: [TackyMessage]) async throws -> ChatPinsModel {
         let raws = rows.map(\.raw)
         let (model, _) = try await model { frame in
             switch frame.method {
-            case "pinned_messages":
-                return .array(pins)
-
             case "goto":
                 let stamp = frame.args["date"].int64Value
                 return ["anchor": .number(Double(stamp)), "messages": .array(raws.filter { $0["timestamp"].int64Value == stamp })]
@@ -275,10 +189,7 @@ final class ChatPinsTests: XCTestCase {
     }
 
     func testOnlyTheRowAnEventMovesIsReadAgain() async throws {
-        let model = try await keptRows(
-            [message(5, id: "r1", body: "first"), message(7, id: "r2", body: "second")],
-            pins: [pinJSON("s1", row: "r1", timestamp: 5), pinJSON("s2", row: "r2", timestamp: 7)]
-        )
+        let model = try await keptRows([message(5, id: "r1", body: "first"), message(7, id: "r2", body: "second")])
         let first = pin("s1", row: "r1", timestamp: 5)
         let second = pin("s2", row: "r2", timestamp: 7)
         model.set([first, second])
@@ -293,7 +204,6 @@ final class ChatPinsTests: XCTestCase {
         XCTAssertTrue(model.needsRow(second, window: [:]))
         XCTAssertNotEqual(model.rowRead(second, window: [:]), before)
         XCTAssertFalse(model.needsRow(second, window: [.id("r2"): message(9, id: "r2")]), "the window holds it")
-        // The list read again (answered as it was) before the bar reads the row.
         await settle()
 
         // The list read again at the new stamp: the row read there.

@@ -1,14 +1,27 @@
 import Foundation
 
-// The account's own pinned messages (`chats pin_message`, `unpin_message`,
-// `pinned_messages`; HANDBOOK §chats), named by the row's own id as
+// A row of a chat as the methods name it, by the row's own id as
 // anotherim-js names every row since libtacky 1.2 (protocol/message-key.ts).
-// TackyAPI's older wrappers take the stamp alone, which moves when a send of
-// ours is confirmed under the server's; they stay for what still calls them.
+// Since libtacky 1.3 every method takes `-id` alone (`-timestamp` is gone);
+// the stamp case below stays for a key's local identity only.
 
-/// A row of a chat as a method names it: libtacky's `Message.id`, which
-/// never changes while the row lives, else the deprecated `-timestamp` for
-/// a row the backend gave no id (anotherim-js `MsgKey`, `keyArgs`).
+/// One of the account's own pins of a chat and the row it names on this
+/// device. libtacky 1.3 dropped `chats pin_message` and `pinned_messages`
+/// for its sync store, which nothing here reads yet: no pin is kept.
+struct ChatPin: Equatable, Sendable {
+    /// when it was pinned
+    var at: Int64
+    /// the id every device of the account finds the message by
+    var id: String
+    /// the stored message's own id on this device; empty while not stored here
+    var messageId: String?
+    /// the stored message's stamp on this device; 0 while not stored here
+    var timestamp: Int64
+}
+
+/// A row of a chat: libtacky's `Message.id`, which never changes while the
+/// row lives, else its stamp for a row the backend gave no id (anotherim-js
+/// `MsgKey`).
 enum TackyMessageKey: Hashable, Sendable {
     case id(String)
     case timestamp(Int64)
@@ -20,7 +33,7 @@ enum TackyMessageKey: Hashable, Sendable {
 
     /// The row a pin names on this device: `message_id`, else its stamp;
     /// `nil` while the message is not stored here (anotherim-js `pinKey`).
-    init?(_ pin: TackyTypes.PinnedMessage) {
+    init?(_ pin: ChatPin) {
         self.init(id: pin.messageId ?? "", timestamp: pin.timestamp)
     }
 
@@ -34,7 +47,6 @@ enum TackyMessageKey: Hashable, Sendable {
         }
     }
 
-    /// `-id` or `-timestamp`, whichever names the row.
     var id: String? {
         if case .id(let value) = self { return value }
         return nil
@@ -47,17 +59,6 @@ enum TackyMessageKey: Hashable, Sendable {
 }
 
 extension TackyAPI {
-    /// Pin a message for this account, on every device of ours; answers the
-    /// chat's pins in the order they were pinned. Nothing is told to the chat.
-    func chatPinMessage(_ acc: String, jid: String, key: TackyMessageKey) async throws -> [TackyTypes.PinnedMessage] {
-        try await backend.call(TackyWire.Chats.pinMessage(acc: acc, jid: jid, id: key.id, timestamp: key.timestamp))
-    }
-
-    /// Unpin a message; answers the pins left.
-    func chatUnpinMessage(_ acc: String, jid: String, key: TackyMessageKey) async throws -> [TackyTypes.PinnedMessage] {
-        try await backend.call(TackyWire.Chats.unpinMessage(acc: acc, jid: jid, id: key.id, timestamp: key.timestamp))
-    }
-
     /// The one stored row at `timestamp`, for a pin whose row the chat's
     /// window does not hold: `message goto` from the store alone, nothing
     /// either side, never the archive (anotherim-js state/pins.ts `row`).

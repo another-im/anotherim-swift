@@ -242,7 +242,6 @@ struct ChatsListScreen: View {
                             draft: viewModel.draft(for: item)
                         ),
                         swipeEdge: swipedRow?.rowID == item.id ? swipedRow?.edge : nil,
-                        swipesFromEdges: swipesTabs,
                         onSwipeOpenChange: { edge in
                             swipedRow = edge.map { KitSwipe.Open(rowID: item.id, edge: $0) }
                         },
@@ -273,6 +272,7 @@ struct ChatsListScreen: View {
                 }
             }
         }
+        .environment(\.kitSwipeEdgesOnly, swipesTabs)
     }
 
     private func sectionTitle(_ text: String) -> some View {

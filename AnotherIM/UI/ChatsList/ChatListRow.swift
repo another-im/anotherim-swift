@@ -41,8 +41,6 @@ struct ChatListRow: View {
     let avatars: AvatarService
     let model: ChatListRowModel
     var swipeEdge: KitSwipe.Edge?
-    /// the list's pages swipe across it: the row moves only from its edges
-    var swipesFromEdges = false
     var onSwipeOpenChange: (KitSwipe.Edge?) -> Void = { _ in }
     let onAction: (ChatListRowAction) -> Void
 
@@ -72,7 +70,6 @@ struct ChatListRow: View {
             leading: leadingActions,
             trailing: trailingActions,
             openEdge: swipeEdge,
-            edgesOnly: swipesFromEdges,
             onOpenChange: onSwipeOpenChange
         ) {
             Button {
@@ -235,7 +232,7 @@ struct ChatListRow: View {
 /// Drawn again only when what it draws changed: the closures act on the same chat for an equal row.
 extension ChatListRow: Equatable {
     nonisolated static func == (lhs: ChatListRow, rhs: ChatListRow) -> Bool {
-        lhs.model == rhs.model && lhs.swipeEdge == rhs.swipeEdge && lhs.swipesFromEdges == rhs.swipesFromEdges && lhs.avatars === rhs.avatars
+        lhs.model == rhs.model && lhs.swipeEdge == rhs.swipeEdge && lhs.avatars === rhs.avatars
     }
 }
 

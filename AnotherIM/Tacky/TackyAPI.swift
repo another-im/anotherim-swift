@@ -1351,6 +1351,12 @@ extension TackyAPI {
         await backend.tell(TackyWire.Calls.accept(acc: acc, sid: sid))
     }
 
+    /// XEP-0167 `<mute/>` or `<unmute/>` for the call's audio: the peer's screen can say we are muted.
+    /// Needs the Jingle session, so a call still ringing is refused; nothing is made of the refusal.
+    func callsSetMute(_ acc: String, sid: String, muted: Bool) async {
+        _ = try? await backend.request(TackyWire.Calls.setMute(acc: acc, on: muted, sid: sid, media: "audio"))
+    }
+
     func callsReject(_ acc: String, sid: String, reason: String = "decline") async {
         await backend.tell(TackyWire.Calls.reject(acc: acc, sid: sid, reason: reason))
     }

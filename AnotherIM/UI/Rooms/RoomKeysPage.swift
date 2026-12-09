@@ -54,7 +54,7 @@ struct RoomKeysPage: View {
         Section {
             let isOn = status?.enabled ?? true
             KitRow(
-                title: RoomEncryptionScreen.title(status),
+                title: Self.title(status),
                 subtitle: RoomPresentation.encryptionSummary(status),
                 leading: {
                     KitIconTile(
@@ -131,6 +131,16 @@ struct RoomKeysPage: View {
         let fresh = members.map(\.jid).filter { !known.contains($0) }
         let byJID = Dictionary(members.map { ($0.jid, $0) }, uniquingKeysWith: { first, _ in first })
         return (order + fresh).compactMap { byJID[$0] }
+    }
+
+    /// the state card's heading
+    static func title(_ status: TackyTypes.OmemoRoomStatus?) -> String {
+        guard let status else {
+            return String(localized: "Omemo.state.checking", defaultValue: "Checking encryption…")
+        }
+        return status.enabled
+            ? String(localized: "Omemo.state.on", defaultValue: "Encrypted with OMEMO")
+            : String(localized: "ContactInfo.encryption.off", defaultValue: "Not encrypted")
     }
 
     private func setModernOnly(_ isOn: Bool) async {

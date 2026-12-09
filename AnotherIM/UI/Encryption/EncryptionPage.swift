@@ -19,7 +19,7 @@ struct EncryptionPage: View {
             OMEMOKeysPage(env: env, owner: owner, peer: peer)
 
         case let .room(room):
-            RoomEncryptionScreen(room: room)
+            RoomKeysPage(room: room)
         }
     }
 }

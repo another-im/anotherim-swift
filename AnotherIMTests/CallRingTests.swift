@@ -362,7 +362,7 @@ final class CallRingTests: XCTestCase {
         }
         let model = CallsModel(runtime: runtime, logger: AppLogger(), callKit: callKit, callersURL: url)
         model.checkPermissions = { _ in CallPermissionResult(microphone: true, camera: true) }
-        model.start()
+        await model.start()
         addTeardownBlock { await model.stop() }
         return (model, transport)
     }

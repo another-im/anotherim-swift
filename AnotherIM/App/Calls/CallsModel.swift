@@ -157,10 +157,12 @@ final class CallsModel: ObservableObject {
         return activeCall?.isLive ?? false
     }
 
-    func start() {
+    /// returns once the runtime's events are heard: one emitted before that would be lost
+    func start() async {
         guard runtimeTask == nil else { return }
-        runtimeTask = Task { [weak self, runtime] in
-            let events = await runtime.events(where: CallsModel.wants)
+        let subscribed = Task { [runtime] in await runtime.events(where: CallsModel.wants) }
+        runtimeTask = Task { [weak self] in
+            let events = await subscribed.value
             for await event in events {
                 guard !Task.isCancelled else { return }
                 await self?.handle(event)
@@ -179,6 +181,7 @@ final class CallsModel: ObservableObject {
                 await self?.handle(event)
             }
         }
+        _ = await subscribed.value
     }
 
     func stop() async {

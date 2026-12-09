@@ -420,7 +420,7 @@ extension AppEnvironment {
                 }
                 await attachments?.start()
                 calls?.setCallsFromUnknownEnabled(privacySettings.isOn(.callsFromStrangers))
-                calls?.start()
+                await calls?.start()
                 try await runtime.start()
                 avatars.start()
                 startRuntimeEventConsumer(runtime: runtime)

@@ -2095,10 +2095,28 @@ final class ChatViewModel: ObservableObject {
         }
     }
 
-    /// Join the call a stored `call_invite` points at (it settles the row too).
-    /// Whether the join went out (the call screen opens then).
+    /// A call invite's join refused as a call that could not be encrypted, waiting for the user's yes
+    /// (`joinCallWithoutEncryption`); nil to dismiss it.
+    @Published var clearJoinAsk: ClearJoinAsk?
+
+    struct ClearJoinAsk: Equatable {
+        let message: TackyMessage
+        let video: Bool
+    }
+
+    /// The yes to "Call without encryption?" for the refused join.
     @discardableResult
-    func joinCall(from message: TackyMessage, video: Bool) -> Bool {
+    func joinCallWithoutEncryption() -> Bool {
+        guard let ask = clearJoinAsk else { return false }
+        clearJoinAsk = nil
+        return joinCall(from: ask.message, video: ask.video, allowClear: true)
+    }
+
+    /// Join the call a stored `call_invite` points at (it settles the row too).
+    /// Whether the join went out (the call screen opens then). `allowClear` only after the user's
+    /// yes; a refusal for want of encryption is `clearJoinAsk`.
+    @discardableResult
+    func joinCall(from message: TackyMessage, video: Bool, allowClear: Bool = false) -> Bool {
         guard let invite = message.callInvite, invite.isJoinable, let api = try? appEnv.api() else { return false }
         // The session opens on the call's `Joined` (CallsModel); a live 1:1 call holds the line.
         if appEnv.calls?.hasLiveOneToOneCall == true {
@@ -2109,9 +2127,13 @@ final class ChatViewModel: ObservableObject {
         let chat = chatJID
         Task { [weak self] in
             do {
-                try await api.groupcallJoin(acc, chat: chat, id: message.rowID, video: video)
+                try await api.groupcallJoin(acc, chat: chat, id: message.rowID, video: video, allowClear: allowClear)
             } catch {
-                self?.setError(error, operation: "groupcall.join")
+                if !allowClear, GroupCallClear.isRefusal(error) {
+                    self?.clearJoinAsk = ClearJoinAsk(message: message, video: video)
+                } else {
+                    self?.setError(error, operation: "groupcall.join")
+                }
             }
         }
         return true

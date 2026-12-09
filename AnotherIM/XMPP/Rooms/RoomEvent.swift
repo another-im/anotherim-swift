@@ -196,7 +196,9 @@ enum GroupCallEvent: Equatable, Sendable {
     case left(room: String, chat: String, reason: String)
     case peerJoined(room: String, nick: String, peer: String, sid: String, video: Bool)
     case peerLeft(room: String, nick: String, peer: String, sid: String, reason: String)
-    case warning(room: String, reason: String)
+    /// `code` libtacky's word for it (`unsealed`, `unencrypted`, ...), `kind` empty for a Muji call,
+    /// `nick` the participant a leg warning is about
+    case warning(room: String, reason: String, code: String = "", kind: String = "", nick: String = "")
     case videoPreview(room: String, chat: String, id: String, name: String)
 
     static func from(_ event: TackyEvent) -> GroupCallEvent? {
@@ -237,7 +239,7 @@ enum GroupCallEvent: Equatable, Sendable {
 
         case "Warning":
             guard let args = event.decode(TackyTypes.GroupcallWarningEvent.self) else { return nil }
-            return .warning(room: bare(args.jid), reason: args.reason)
+            return .warning(room: bare(args.jid), reason: args.reason, code: args.code ?? "", kind: args.kind ?? "", nick: args.nick ?? "")
 
         case "VideoPreview":
             guard let args = event.decode(TackyTypes.GroupcallVideoPreviewEvent.self) else { return nil }
@@ -259,7 +261,7 @@ enum GroupCallEvent: Equatable, Sendable {
         case .startFailed(let own, _):
             return own == chat
 
-        case .peerJoined(let room, _, _, _, _), .peerLeft(let room, _, _, _, _), .warning(let room, _):
+        case .peerJoined(let room, _, _, _, _), .peerLeft(let room, _, _, _, _), .warning(let room, _, _, _, _):
             return room == chat
         }
     }

@@ -140,9 +140,42 @@ extension ChatScreen {
                 later { showForward([message]) }
             })
         }
+        entries += fileEntries(message)
         entries += markEntries(container)
         entries += endEntries(message, isOwn: isOwn)
         return entries
+    }
+
+    /// a message of one file: its actions by the state its bubble last showed
+    private func fileEntries(_ message: TackyMessage) -> [KitMenuEntry] {
+        guard !message.retracted, message.attachments.count == 1, let attachment = message.attachments.first, !attachment.isSticker,
+              let state = viewModel.attachmentStates.state(of: attachment.url)
+        else { return [] }
+        let service = { try? env.attachmentService() }
+        let owner = viewModel.owner
+        let chat = viewModel.peer
+        let items = ChatAttachmentActions.items(
+            attachment,
+            state: state,
+            open: nil,
+            fetch: { Task { await service()?.fetch(attachment, account: owner, chat: chat, automatic: false) } },
+            cancel: { Task { await service()?.cancel(attachment, account: owner) } },
+            save: { file in saveToPhotos(file, isVideo: attachment.isVideo) },
+            share: { file in later { shareFile = AttachmentFileItem(url: file) } },
+            remove: { Task { await service()?.remove(attachment, account: owner) } }
+        )
+        return items.map { .item($0) }
+    }
+
+    private func saveToPhotos(_ file: URL, isVideo: Bool) {
+        Task { @MainActor in
+            do {
+                try await AttachmentPhotoSaver.save(file, isVideo: isVideo)
+                router.showStatusToast(.normal(iconName: "checkmark", title: String(localized: "Chat.Attachments.savedToPhotos", defaultValue: "Saved to Photos")))
+            } catch {
+                router.showStatusToast(.warning(title: error.localizedDescription))
+            }
+        }
     }
 
     private func authorEntries(_ message: TackyMessage, isOwn: Bool) -> [KitMenuEntry] {

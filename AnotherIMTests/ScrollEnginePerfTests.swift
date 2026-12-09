@@ -190,7 +190,8 @@ final class ScrollEngineRowCostTests: XCTestCase {
         window.addSubview(cell)
         let target = CGSize(width: 390, height: UIView.layoutFittingCompressedSize.height)
 
-        func measure(_ name: String, _ content: @escaping (ChatMessageContainerItem) -> AnyView) {
+        func measure(_ name: String, rows: [ChatMessageContainerItem]? = nil, _ content: @escaping (ChatMessageContainerItem) -> AnyView) {
+            let items = rows ?? items
             var heights: CGFloat = 0
             // One warm-up, so the first row's one-off setup is not counted.
             cell.contentConfiguration = UIHostingConfiguration { content(items[0]) }.margins(.all, 0)
@@ -217,6 +218,16 @@ final class ScrollEngineRowCostTests: XCTestCase {
                     canReact: { _ in true }
                 )
             ))
+        }
+        let files = ChatScreenLayout.buildItems(ScrollEngineFixtures.messagesWithFiles(count: 60)).compactMap { item -> ChatMessageContainerItem? in
+            guard case .message(let container) = item else { return nil }
+            return container
+        }
+        measure("ChatMessageRow with files", rows: files) { container in
+            AnyView(ChatMessageRow(
+                container: container,
+                context: ChatRowContext(avatars: env.avatars, owner: owner, chat: peer, canReply: { _ in true }, canReact: { _ in true })
+            ).environmentObject(env))
         }
         measure("plain Text") { container in
             AnyView(Text(container.message.body).padding(SharedStyle.Space.x12).frame(maxWidth: .infinity, alignment: .leading))

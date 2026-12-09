@@ -5,8 +5,20 @@ import UIKit
 /// redraw (a reply swipe redraws its row at every frame): sticker or not, the reaction kinds, the words with
 /// the mentions marked and in their styled pieces, the forward's date.
 struct ChatBubbleModel: Equatable {
+    /// Where a message's pictures stand: at the bubble's edge alone (its time over them) or over a caption, inside
+    /// its margins under a name, a forward or a quote, or none.
+    enum MediaPlace: Equatable {
+        case none
+        case alone
+        case captioned
+        case framed
+
+        var isEdge: Bool { self == .alone || self == .captioned }
+    }
+
     let container: ChatMessageContainerItem
     let isSticker: Bool
+    let mediaPlace: MediaPlace
     let reactionKinds: [ChatReactionKind]
     let bodyText: AttributedString
     let styledBody: [StyledPiece]?
@@ -22,6 +34,7 @@ struct ChatBubbleModel: Equatable {
         // our own bubble is the accent in the dark: a mention on it in the words' colour
         let mentionTint = message.isOutgoing ? SharedStyle.Colors.Chat.outboundAttr : SharedStyle.Colors.Elements.active
         isSticker = !message.retracted && message.attachments.contains(where: \.isSticker)
+        mediaPlace = Self.mediaPlace(message, showsName: container.config.showsSenderName && !(message.call.map(\.outgoing) ?? message.isOutgoing))
         reactionKinds = message.retracted ? [] : ChatReactionKind.kinds(message.reactions)
         // a member's @nick written as words counts as a mention; an address on our own bubble is underlined
         let mentions = message.mentions + container.config.nickMentions
@@ -41,6 +54,15 @@ struct ChatBubbleModel: Equatable {
         forwardWhen = message.isForward && message.forwardDate > 0
             ? Date(timeIntervalSince1970: TimeInterval(message.forwardDate)).formatted(date: .abbreviated, time: .shortened)
             : nil
+    }
+
+    static func mediaPlace(_ message: TackyMessage, showsName: Bool) -> MediaPlace {
+        let attachments = message.attachments
+        guard !message.retracted, !attachments.isEmpty, message.invite == nil, message.callInvite == nil, message.location == nil,
+              message.contactCard == nil, attachments.allSatisfy({ ($0.isImage || $0.isVideo) && !$0.isSticker })
+        else { return .none }
+        if showsName || message.isForward || ChatBubble.hasReply(message) { return .framed }
+        return message.body.isEmpty && message.linkPreviews.isEmpty ? .alone : .captioned
     }
 
     static func == (lhs: ChatBubbleModel, rhs: ChatBubbleModel) -> Bool {
@@ -83,26 +105,25 @@ struct ChatBubble: View, @MainActor Equatable {
     var body: some View {
         ChatBubbleColumn {
             senderName
-            ChatBubbleColumn(spacing: SharedStyle.Space.x4) {
-                if message.isForward && !message.retracted {
-                    forwardLine
+            if model.mediaPlace.isEdge {
+                ChatMediaLead {
+                    edgeMedia
+                    if model.mediaPlace == .captioned {
+                        inner
+                    }
                 }
-                if Self.hasReply(message) && !message.retracted {
-                    quote
-                        .layoutValue(key: ChatBubbleSpans.self, value: true)
-                }
-                content
+            } else {
+                inner
+                    .overlay(alignment: .bottomTrailing) {
+                        if model.isSticker {
+                            meta(tint: SharedStyle.Colors.Text.white)
+                                .padding(SharedStyle.Label.badge)
+                                .background(SharedStyle.Colors.Elements.activeFill.opacity(0.9), in: Capsule())
+                                .padding(SharedStyle.Space.x6)
+                        }
+                    }
             }
-            .padding(contentPadding)
-            .overlay(alignment: .bottomTrailing) {
-                if model.isSticker {
-                    meta(tint: SharedStyle.Colors.Text.white)
-                        .padding(SharedStyle.Label.badge)
-                        .background(SharedStyle.Colors.Elements.activeFill.opacity(0.9), in: Capsule())
-                        .padding(SharedStyle.Space.x6)
-                }
-            }
-            if !model.isSticker || !model.reactionKinds.isEmpty {
+            if hasFoot {
                 foot
                     .layoutValue(key: ChatBubbleSpans.self, value: true)
             }
@@ -121,6 +142,46 @@ struct ChatBubble: View, @MainActor Equatable {
 // MARK: - Parts
 
 private extension ChatBubble {
+    /// the forward's line, the quote and the content inside the bubble's margins
+    var inner: some View {
+        ChatBubbleColumn(spacing: SharedStyle.Space.x4) {
+            if message.isForward && !message.retracted {
+                forwardLine
+            }
+            if Self.hasReply(message) && !message.retracted {
+                quote
+                    .layoutValue(key: ChatBubbleSpans.self, value: true)
+            }
+            content
+        }
+        .padding(contentPadding)
+    }
+
+    /// pictures at the bubble's edge, 2 in; alone, the time on a capsule over their corner
+    var edgeMedia: some View {
+        ChatMediaGroup(
+            attachments: message.attachments,
+            message: message,
+            owner: context.owner,
+            chat: context.chat,
+            corners: .edge(isOwn: isOwn, joinsAbove: config.joinsAbove, joinsBelow: config.joinsBelow, top: true, bottom: model.mediaPlace == .alone)
+        )
+        .overlay(alignment: .bottomTrailing) {
+            if model.mediaPlace == .alone {
+                meta(tint: .white)
+                    .padding(SharedStyle.Label.badge)
+                    .background(.black.opacity(SharedStyle.Dim.overMedia), in: Capsule())
+                    .padding(SharedStyle.Space.x6)
+            }
+        }
+        .padding(SharedStyle.Bubble.mediaInset)
+    }
+
+    /// the marks under the content; a sticker's and a lone picture's are over them, so theirs only for reactions
+    var hasFoot: Bool {
+        (!model.isSticker && model.mediaPlace != .alone) || !model.reactionKinds.isEmpty
+    }
+
     @ViewBuilder
     var senderName: some View {
         if config.showsSenderName && !isOwn {
@@ -209,10 +270,12 @@ private extension ChatBubble {
         } else if let card = message.contactCard {
             ChatContactCard(avatars: context.avatars, card: card, owner: context.owner)
         } else {
-            if !message.attachments.isEmpty {
+            if model.mediaPlace == .framed {
+                ChatMediaGroup(attachments: message.attachments, message: message, owner: context.owner, chat: context.chat, corners: .framed)
+            } else if !model.mediaPlace.isEdge, !message.attachments.isEmpty {
                 VStack(alignment: .leading, spacing: SharedStyle.Space.x4) {
                     ForEach(Array(message.attachments.enumerated()), id: \.offset) { _, attachment in
-                        AttachmentBubbleView(attachment: attachment, message: message, owner: context.owner, chat: context.chat)
+                        ChatAttachment(attachment: attachment, message: message, owner: context.owner, chat: context.chat)
                     }
                 }
             }
@@ -252,14 +315,18 @@ private extension ChatBubble {
             if isOwn {
                 reactions
                 Spacer(minLength: 0)
-                if !model.isSticker { meta(tint: words) }
+                if showsMetaInFoot { meta(tint: words) }
             } else {
-                if !model.isSticker { meta(tint: words) }
+                if showsMetaInFoot { meta(tint: words) }
                 Spacer(minLength: 0)
                 reactions
             }
         }
         .padding(.init(top: 0, leading: SharedStyle.Bubble.side, bottom: SharedStyle.Bubble.bottom, trailing: SharedStyle.Bubble.side))
+    }
+
+    var showsMetaInFoot: Bool {
+        !model.isSticker && model.mediaPlace != .alone
     }
 
     @ViewBuilder
@@ -298,8 +365,11 @@ private extension ChatBubble {
 
     var contentPadding: EdgeInsets {
         if model.isSticker { return EdgeInsets() }
+        let top = model.mediaPlace == .captioned
+            ? SharedStyle.Space.x4
+            : (config.showsSenderName ? SharedStyle.Bubble.topUnderName : SharedStyle.Bubble.top)
         return .init(
-            top: config.showsSenderName ? SharedStyle.Bubble.topUnderName : SharedStyle.Bubble.top,
+            top: top,
             leading: SharedStyle.Bubble.side,
             bottom: SharedStyle.Bubble.gap,
             trailing: SharedStyle.Bubble.side
@@ -323,6 +393,26 @@ struct ChatBubbleShape: Shape {
             ? RectangleCornerRadii(topLeading: round, bottomLeading: round, bottomTrailing: bottom, topTrailing: top)
             : RectangleCornerRadii(topLeading: top, bottomLeading: bottom, bottomTrailing: round, topTrailing: round)
         return UnevenRoundedRectangle(cornerRadii: radii, style: .continuous).path(in: rect)
+    }
+}
+
+/// A bubble led by its pictures: as wide as they are with their inset, the caption under them wrapped to that width
+/// (the guide's "a narrow picture with a wide caption" left room beside it).
+struct ChatMediaLead: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout Void) -> CGSize {
+        guard let media = subviews.first else { return .zero }
+        let lead = media.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+        let rest = subviews.dropFirst().reduce(CGFloat.zero) { $0 + $1.sizeThatFits(ProposedViewSize(width: lead.width, height: nil)).height }
+        return CGSize(width: lead.width, height: lead.height + rest)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout Void) {
+        var top = bounds.minY
+        for subview in subviews {
+            let size = subview.sizeThatFits(ProposedViewSize(width: bounds.width, height: nil))
+            subview.place(at: CGPoint(x: bounds.minX, y: top), anchor: .topLeading, proposal: ProposedViewSize(width: bounds.width, height: size.height))
+            top += size.height
+        }
     }
 }
 

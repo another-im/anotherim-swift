@@ -215,7 +215,7 @@ struct ContactMediaRows: View {
     private func fileRow(_ item: ContactAttachmentsItem) -> some View {
         if let attachment = item.attachment {
             VStack(alignment: .leading, spacing: SharedStyle.Space.x4) {
-                AttachmentBubbleView(attachment: attachment, message: item.message, owner: viewModel.owner, chat: item.chat)
+                ChatAttachment(attachment: attachment, message: item.message, owner: viewModel.owner, chat: item.chat, standalone: true)
                 Text(rowCaption(item))
                     .font(SharedStyle.Fonts.caption)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)

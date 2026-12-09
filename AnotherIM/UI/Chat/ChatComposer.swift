@@ -175,11 +175,11 @@ private extension ChatComposer {
                 .opacity(recorder.isRecording ? 0 : 1)
                 .overlay {
                     if recorder.isRecording {
-                        VoiceRecordingBar(recorder: recorder)
+                        ChatVoiceBar(recorder: recorder)
                     }
                 }
             if showsMic {
-                VoiceRecordButton(recorder: recorder, isEnabled: isEnabled)
+                ChatVoiceButton(recorder: recorder, isEnabled: isEnabled, column: column)
             } else {
                 sendButton
             }

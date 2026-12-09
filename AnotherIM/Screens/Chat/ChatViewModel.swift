@@ -177,6 +177,10 @@ final class ChatViewModel: ObservableObject {
     @Published private var mentions = ChatMentions()
     /// The rows the list shows now, as `rowsShown` told them.
     private var shownRows: Set<ChatScreenItem.ID> = []
+    /// The nicks picked from the `@` list (or by a long press on an author) for the message being
+    /// written: a member who is out, and the whole room, are named only when picked (anotherim-js
+    /// state/mentions.ts).
+    private var pickedMentions: Set<String> = []
     private var highlightTask: Task<Void, Never>?
     private var typingTask: Task<Void, Never>?
     private var composingSent = false
@@ -1656,7 +1660,8 @@ final class ChatViewModel: ObservableObject {
         typingTask?.cancel()
         typingTask = nil
         composingSent = false
-        let mentions = room.map { RoomMentions.mentions(in: body, room: $0.roomJID, nicks: $0.state.mentionCandidates.map(\.nick), everyone: true) } ?? []
+        let mentions = room.map { outgoingMentions(in: body, room: $0) } ?? []
+        pickedMentions = []
         // Taken before the field empties, which forgets the chip.
         let linkChip = linkPreviews.entry
         let linkPreview = linkPreviews.take(body)
@@ -2144,7 +2149,29 @@ final class ChatViewModel: ObservableObject {
     func mention(_ nick: String) {
         guard isGroupChat, !nick.isEmpty else { return }
         let separator = draftText.isEmpty || draftText.hasSuffix(" ") ? "" : " "
+        pickedMentions.insert(nick)
         setDraftText(draftText + separator + "@" + nick + " ")
+    }
+
+    /// A pick from the `@` list: the query in the composer becomes `@nick `.
+    func pickMention(_ nick: String, for query: RoomMentions.Query) {
+        pickedMentions.insert(nick)
+        setDraftText(RoomMentions.complete(draftText, query: query, nick: nick))
+    }
+
+    /// What goes out with `body`: an `@nick` typed by hand names whoever is in the room under it now;
+    /// a member who is out and the whole room only when picked.
+    private func outgoingMentions(in body: String, room: RoomViewModel) -> [TackyTypes.Mention] {
+        let me = room.state.me.nick
+        let candidates = room.state.mentionCandidates.filter { $0.nick != me }
+        let picked = candidates.filter { !$0.isPresent && pickedMentions.contains($0.nick) }
+        return RoomMentions.mentions(
+            in: body,
+            room: room.roomJID,
+            nicks: candidates.filter(\.isPresent).map(\.nick) + picked.map(\.nick),
+            everyone: pickedMentions.contains(RoomMentions.everyoneToken),
+            absent: Dictionary(picked.map { ($0.nick, $0.jid) }) { first, _ in first }
+        )
     }
 
     /// Accept a stored room invite (in this chat or the room's own `?join` chat).

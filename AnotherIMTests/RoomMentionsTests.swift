@@ -57,7 +57,7 @@ final class RoomMentionsTests: XCTestCase {
     func testLongestNickWinsAndTheURINamesTheRealNick() throws {
         let mentions = RoomMentions.mentions(in: "hi @anna smith and @Anna", room: room, nicks: ["Anna", "Anna Smith"])
         XCTAssertEqual(mentions.count, 2)
-        XCTAssertEqual(mentions[0].uri, "xmpp:room@conf.example/Anna%20Smith", "case from the nick, not the text")
+        XCTAssertEqual(mentions[0].uri, "xmpp:room@conf.example/Anna Smith", "case from the nick, not the text")
         XCTAssertEqual(mentions[0].end - mentions[0].begin, 10)
         XCTAssertEqual(mentions[1].uri, "xmpp:room@conf.example/Anna")
     }
@@ -85,16 +85,43 @@ final class RoomMentionsTests: XCTestCase {
         XCTAssertEqual(mentions.first?.begin, 8)
     }
 
-    func testURIEncodingRoundTrips() {
-        for nick in ["Anna", "Anna Smith", "a/b", "x?y#z", "Борис", "50%", "a&b=c"] {
+    /// libtacky takes the uri with the nick as it is and encodes it for the wire itself (message.tcl MentionUriWire)
+    func testAURIKeepsTheNickAsItIs() {
+        for nick in ["Anna", "Anna Smith", "a/b", "No #1", "Борис", "50%", "a&b=c", "%20"] {
             let uri = RoomMentions.uri(room: "Room@Conf.Example?join", nick: nick)
-            XCTAssertTrue(uri.hasPrefix("xmpp:room@conf.example/"), uri)
-            XCTAssertFalse(uri.dropFirst("xmpp:room@conf.example/".count).contains(where: { " ?#/&=".contains($0) }), uri)
+            XCTAssertEqual(uri, "xmpp:room@conf.example/" + nick)
             XCTAssertEqual(RoomMentions.nick(fromURI: uri, room: room), nick, uri)
         }
         XCTAssertNil(RoomMentions.nick(fromURI: "xmpp:other@conf.example/Anna", room: room), "another room")
         XCTAssertNil(RoomMentions.nick(fromURI: "https://room@conf.example/Anna", room: room))
         XCTAssertNil(RoomMentions.nick(fromURI: "xmpp:room@conf.example", room: room))
+    }
+
+    /// anotherim-js state/mentions.ts `typedAt`: case and all first, else the one nick written in another case
+    func testOfNicksThatDifferOnlyInCaseTheOneWrittenIsNamed() {
+        let both = ["Ann", "ann"]
+        XCTAssertEqual(RoomMentions.mentions(in: "@ann", room: room, nicks: both).first?.uri, "xmpp:room@conf.example/ann")
+        XCTAssertEqual(RoomMentions.mentions(in: "@Ann", room: room, nicks: both).first?.uri, "xmpp:room@conf.example/Ann")
+        XCTAssertTrue(RoomMentions.mentions(in: "@ANN", room: room, nicks: both).isEmpty, "two could be meant: nobody is named")
+        XCTAssertEqual(RoomMentions.mentions(in: "@ANN", room: room, nicks: ["Ann"]).first?.uri, "xmpp:room@conf.example/Ann")
+    }
+
+    func testANickInCodeOrInAnAddressNamesNobody() {
+        XCTAssertTrue(RoomMentions.mentions(in: "run `git log @Anna` now", room: room, nicks: ["Anna"]).isEmpty)
+        XCTAssertTrue(RoomMentions.mentions(in: "```\nmail @Anna\n```", room: room, nicks: ["Anna"]).isEmpty)
+        XCTAssertTrue(RoomMentions.mentions(in: "```\nnever closed @Anna", room: room, nicks: ["Anna"]).isEmpty)
+        XCTAssertTrue(RoomMentions.mentions(in: "see https://example.org/ @Anna/x", room: room, nicks: ["Anna"]).count <= 1)
+        let mixed = RoomMentions.mentions(in: "`@Anna` and @Anna", room: room, nicks: ["Anna"])
+        XCTAssertEqual(mixed.count, 1)
+        XCTAssertEqual(mixed.first?.begin, 13)
+        XCTAssertEqual(RoomMentions.mentions(in: "a ` lone tick @Anna", room: room, nicks: ["Anna"]).count, 1, "no span without its end")
+    }
+
+    func testAMemberWhoIsOutIsNamedByTheirAddress() throws {
+        let mention = try XCTUnwrap(RoomMentions.mentions(in: "@Bob hi", room: room, nicks: ["Bob"], absent: ["Bob": "bob@example.org"]).first)
+        XCTAssertEqual(mention.uri, "xmpp:bob@example.org")
+        XCTAssertEqual(mention.jid, "bob@example.org")
+        XCTAssertEqual(RoomMentions.mentions(in: "@Bob hi", room: room, nicks: ["Bob"], absent: ["Bob": ""]).first?.uri, "xmpp:room@conf.example/Bob")
     }
 
     // MARK: The composer

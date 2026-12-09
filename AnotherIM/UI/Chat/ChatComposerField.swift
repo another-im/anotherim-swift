@@ -158,6 +158,8 @@ struct ChatComposerField: UIViewRepresentable {
     /// takes the keys as it enters the window, so the keyboard comes in with the screen and not after it
     var takesKeysOnEntry = false
     var maxLines = 10
+    /// the first line starts this far in, past the sending account's picture; the lines under it at the edge
+    var firstLineIndent: CGFloat = 0
     let onSubmit: () -> Void
     /// Pasted files and pictures; nil where the chat takes no attachment (they are then not pasted).
     let onPasteAttachments: (([PickedAttachment]) -> Void)?
@@ -204,6 +206,11 @@ struct ChatComposerField: UIViewRepresentable {
         view.onStepChat = context.environment.stepChat
         if view.text != text {
             view.text = text
+            view.keepFirstLineClear()
+        }
+        if view.firstLineIndent != firstLineIndent {
+            view.firstLineIndent = firstLineIndent
+            view.invalidateIntrinsicContentSize()
         }
         view.isEditable = isEnabled
         view.isSelectable = isEnabled
@@ -261,6 +268,7 @@ struct ChatComposerField: UIViewRepresentable {
             if parent.text != textView.text {
                 parent.text = textView.text
             }
+            (textView as? ComposerTextView)?.keepFirstLineClear()
             textView.invalidateIntrinsicContentSize()
         }
 
@@ -294,6 +302,23 @@ final class ComposerTextView: UITextView {
     private var taken: Set<UIPress> = []
     /// Asked for the keys before it was in a window: taken on arrival.
     var focusesInWindow = false
+    var firstLineIndent: CGFloat = 0 {
+        didSet { keepFirstLineClear() }
+    }
+
+    /// the first line starts past `firstLineIndent`, the lines under it at the edge. an empty view's caret minds
+    /// no exclusion path, so while empty the whole text is moved in instead
+    func keepFirstLineClear() {
+        let isEmpty = text.isEmpty
+        let inset = isEmpty ? firstLineIndent : 0
+        if textContainerInset.left != inset {
+            textContainerInset.left = inset
+        }
+        let clear = isEmpty || firstLineIndent <= 0 ? [] : [UIBezierPath(rect: CGRect(x: 0, y: 0, width: firstLineIndent, height: 1))]
+        if textContainer.exclusionPaths.map(\.bounds) != clear.map(\.bounds) {
+            textContainer.exclusionPaths = clear
+        }
+    }
 
     override func didMoveToWindow() {
         super.didMoveToWindow()

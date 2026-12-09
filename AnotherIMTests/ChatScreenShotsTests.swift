@@ -158,11 +158,12 @@ final class ChatScreenShotsTests: XCTestCase {
             ComposerState(),
             ComposerState(replying: quoted, text: "Nine is fine"),
             ComposerState(editing: own),
-            ComposerState(forwarding: forward)
+            ComposerState(forwarding: forward),
+            ComposerState(text: "A long line that wraps under the account's picture to the field's edge", sendsAs: true)
         ]
         for style in [UIUserInterfaceStyle.light, .dark] {
             let views = states.map { state in
-                composer(env: env, editing: state.editing, replying: state.replying, forwarding: state.forwarding, text: state.text)
+                composer(env: env, editing: state.editing, replying: state.replying, forwarding: state.forwarding, text: state.text, sendsAs: state.sendsAs)
             }
             try await shoot("composer-\(style == .dark ? "dark" : "light")", env: env, style: style, size: CGSize(width: 393, height: 620)) {
                 VStack(spacing: SharedStyle.Space.x16) {
@@ -216,9 +217,17 @@ final class ChatScreenShotsTests: XCTestCase {
         var replying: TackyMessage?
         var forwarding: ChatPendingForward?
         var text = ""
+        var sendsAs = false
     }
 
-    private func composer(env: AppEnvironment, editing: TackyMessage?, replying: TackyMessage?, forwarding: ChatPendingForward?, text: String) -> some View {
+    private func composer(
+        env: AppEnvironment,
+        editing: TackyMessage?,
+        replying: TackyMessage?,
+        forwarding: ChatPendingForward?,
+        text: String,
+        sendsAs: Bool
+    ) -> some View {
         ChatComposer(
             isFocused: .constant(false),
             text: .constant(text),
@@ -236,7 +245,8 @@ final class ChatScreenShotsTests: XCTestCase {
             onPickerError: { _ in },
             onEdit: { _, _ in true },
             onSend: { _, _, _ in true },
-            extras: ComposerVoiceNotesAndStickers(voiceNotes: ComposerVoiceNotes(isInCall: { false }, send: { _, _ in }))
+            extras: ComposerVoiceNotesAndStickers(voiceNotes: ComposerVoiceNotes(isInCall: { false }, send: { _, _ in })),
+            accountFace: sendsAs ? AnyView(KitAvatar(avatars: env.avatars, jid: owner, account: owner, size: .extraSmall)) : nil
         )
         .padding(.horizontal, SharedStyle.Space.x8)
         .padding(.vertical, SharedStyle.Composer.barPadding)

@@ -60,7 +60,27 @@ extension ChatScreen {
         }
     }
 
+    /// the composer, with the sending account's picture while another account holds the chat
     private var composer: some View {
+        ChatSendAsReader(sendAs: viewModel.sendAs) { others in
+            composer(accountFace: others.isEmpty ? nil : AnyView(ChatSendAsFace(sendAs: viewModel.sendAs, avatars: env.avatars, onPick: openOnAccount)))
+        }
+    }
+
+    /// the same chat on another account, in this one's place
+    func openOnAccount(_ account: BareJID) {
+        let peer = viewModel.peer
+        let name = viewModel.title
+        let model = { ChatViewModel(appEnv: env, owner: account, peer: peer, displayName: name) }
+        if let chatPane {
+            chatPane.show(model())
+        } else {
+            router.dismissScreen()
+            router.showChat(in: nil, model())
+        }
+    }
+
+    private func composer(accountFace: AnyView?) -> some View {
         ChatComposer(
             isFocused: $isInputFocused,
             text: draftBinding,
@@ -101,7 +121,8 @@ extension ChatScreen {
                     }
                 ),
                 stickers: ComposerStickers(library: viewModel.stickerLibrary, send: viewModel.sendSticker)
-            )
+            ),
+            accountFace: accountFace
         )
         .environment(\.composerLinkPreviews, viewModel.linkPreviews)
     }
@@ -167,5 +188,15 @@ extension ChatScreen {
                 picked.first.map(viewModel.retry)
             }
         )
+    }
+}
+
+/// Reads the other accounts that hold the chat, observed on their own, for the composer's picture.
+private struct ChatSendAsReader<Content: View>: View {
+    @ObservedObject var sendAs: ChatSendAs
+    @ViewBuilder let content: ([BareJID]) -> Content
+
+    var body: some View {
+        content(sendAs.others)
     }
 }

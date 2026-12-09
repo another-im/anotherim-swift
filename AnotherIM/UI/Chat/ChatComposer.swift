@@ -40,6 +40,8 @@ struct ChatComposer: View {
     var schedule: ChatSchedule?
     var onSchedule: (@MainActor (String, TackyMessage?, Int64, Bool) async -> Bool)?
     var extras = ComposerVoiceNotesAndStickers()
+    /// the sending account's picture at the field's start, while another account holds the chat (style guide 4в32)
+    var accountFace: AnyView?
 
     @State private var editText = ""
     @State private var isSending = false
@@ -207,6 +209,15 @@ private extension ChatComposer {
         }
     }
 
+    /// the picture 24 grown with the text, 6 from the field's edge and 6 before the words
+    private var faceSide: CGFloat {
+        SharedStyle.Fonts.element(SharedListRowIconSize.extraSmall.size)
+    }
+
+    private var faceIndent: CGFloat {
+        accountFace == nil ? 0 : faceSide + 2 * SharedStyle.Space.x6 - SharedStyle.Space.x12
+    }
+
     var field: some View {
         HStack(alignment: .bottom, spacing: 0) {
             ChatComposerField(
@@ -214,6 +225,7 @@ private extension ChatComposer {
                 isFocused: $isFocused,
                 isEnabled: isEnabled,
                 takesKeysOnEntry: takesKeysOnEntry,
+                firstLineIndent: faceIndent,
                 onSubmit: { send() },
                 onPasteAttachments: canOpenPicker ? { tray.add($0, allowsFiles: allowsFileAttachments, limit: attachmentLimit) } : nil
             )
@@ -223,12 +235,21 @@ private extension ChatComposer {
                         .font(SharedStyle.Fonts.composer)
                         .foregroundStyle(SharedStyle.Colors.Text.placeholder)
                         .lineLimit(1)
+                        .padding(.leading, faceIndent)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }
             }
             .padding(.vertical, SharedStyle.Composer.fieldPadding)
             .padding(.leading, SharedStyle.Space.x12)
+            .overlay(alignment: .topLeading) {
+                if let accountFace {
+                    accountFace
+                        .frame(width: faceSide, height: faceSide)
+                        .padding(.leading, SharedStyle.Space.x6)
+                        .padding(.top, max(SharedStyle.Space.x2, SharedStyle.Composer.fieldPadding + (ChatComposerField.font.lineHeight - faceSide) / 2))
+                }
+            }
             .padding(.trailing, extras.stickers == nil || editingMessage != nil ? SharedStyle.Space.x12 : 0)
             if let stickers = extras.stickers, editingMessage == nil {
                 stickerButton(stickers)

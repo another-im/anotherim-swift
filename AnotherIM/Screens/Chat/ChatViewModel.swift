@@ -2516,6 +2516,18 @@ final class ChatViewModel: ObservableObject {
         }
     }
 
+    /// The chat's level for its Notifications menu; a chat with no row yet as the mute mirror has it.
+    var notifyLevel: ChatNotifyLevel {
+        if let entry { return ChatNotifyLevel(entry: entry) }
+        return appEnv.isMuted(account: owner, jid: chatJID) ? .off : .all
+    }
+
+    /// A level from the Notifications menu: all messages, a room's mentions only, quiet, off for a time.
+    func setNotify(_ choice: ChatNotifyChoice) async {
+        guard let api = try? appEnv.api() else { return }
+        await MuteActions.apply(choice, api: api, owner: owner, jid: entry?.jid ?? chatJID)
+    }
+
     func mute(_ choice: MuteChoice) async {
         guard let api = try? appEnv.api() else { return }
         await MuteActions.mute(api: api, owner: owner, jid: entry?.jid ?? chatJID, choice: choice)

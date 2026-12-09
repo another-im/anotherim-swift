@@ -276,6 +276,12 @@ final class ChatsListViewModel: ObservableObject {
         try? await api.unblock(item.owner.rawValue, jids: [item.entry.bareJID])
     }
 
+    /// A row's level from its Notifications menu (`ChatNotifyLevel(entry:)` says the one in force).
+    func setNotify(_ item: ChatListItem, _ choice: ChatNotifyChoice) async {
+        guard let api = try? appEnv.api() else { return }
+        await MuteActions.apply(choice, api: api, owner: item.owner, jid: item.entry.jid)
+    }
+
     func mute(_ item: ChatListItem, choice: MuteChoice) async {
         guard let api = try? appEnv.api() else { return }
         await MuteActions.mute(api: api, owner: item.owner, jid: item.entry.jid, choice: choice)

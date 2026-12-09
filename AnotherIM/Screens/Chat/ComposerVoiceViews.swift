@@ -37,9 +37,8 @@ struct VoiceRecordButton: View {
             .padding(SharedStyle.Composer.buttonPadding)
             .background(
                 recorder.isRecording ? SharedStyle.Colors.Status.red : Color.clear,
-                in: RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.medium)
+                in: Circle()
             )
-            .materialBackground()
             .scaleEffect(recorder.phase == .recording(locked: false) ? 1.2 : 1)
             .animation(.spring(response: 0.25, dampingFraction: 0.8), value: recorder.phase)
             .contentShape(Rectangle())

@@ -10,6 +10,8 @@ extension SharedStyle {
         static let medium: CGFloat = 12
         /// a message's bubble (style guide 4, current; 17 with 6 joined, as telegram, asked of the owner)
         static let bubble: CGFloat = 12
+        /// a composer's field, rounded as a single line's capsule and kept so as it grows
+        static let field: CGFloat = 18
         /// a sheet's or a floating panel's
         static let panel: CGFloat = 24
         /// the own menu's (style guide 4в8)

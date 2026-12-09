@@ -145,19 +145,18 @@ enum ComposerPaste {
     }
 }
 
-/// The composer's text wherever a hardware keyboard is the rule (the Mac,
-/// an iPad): a UITextView, because SwiftUI's vertical TextField is one too
-/// and, on Mac Catalyst, takes Return for a new line before `.onKeyPress`
-/// hears it (experimental/catalyst, 2026-10-10: "Enter should send a
-/// message"), and it gives no hook for a pasted picture ("Ctrl+V for image
-/// paste still does not work"). It grows with the words to `maxLines`, then
-/// scrolls. The iPhone keeps SwiftUI's field (ChatScreenInputBox), whose
-/// on-screen Return breaks the line.
+/// The composer's one field on every device (the iPhone too, so nothing is swapped under the keyboard): a
+/// UITextView, because SwiftUI's vertical TextField takes Return for a new line on the Mac before a key press
+/// is heard, and gives no hook for a pasted picture. A keyboard's Return sends, Shift- or Option-Return breaks
+/// the line; the on-screen keyboard's Return breaks the line. It grows with the words to `maxLines`, then
+/// scrolls.
 struct ChatComposerField: UIViewRepresentable {
     @Binding var text: String
     /// Whether it has the keyboard; set here when a click gives or takes it.
     @Binding var isFocused: Bool
     let isEnabled: Bool
+    /// takes the keys as it enters the window, so the keyboard comes in with the screen and not after it
+    var takesKeysOnEntry = false
     var maxLines = 10
     let onSubmit: () -> Void
     /// Pasted files and pictures; nil where the chat takes no attachment (they are then not pasted).
@@ -186,6 +185,11 @@ struct ChatComposerField: UIViewRepresentable {
         view.isScrollEnabled = false
         view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         view.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        view.accessibilityLabel = String(localized: .chatTextfieldPrompt)
+        if takesKeysOnEntry, isEnabled {
+            view.focusesInWindow = true
+            context.coordinator.askedFocus = true
+        }
         return view
     }
 

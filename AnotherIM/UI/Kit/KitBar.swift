@@ -296,3 +296,14 @@ private final class KitBackSwipeDelegate: NSObject, UIGestureRecognizerDelegate 
         return false
     }
 }
+
+/// The hairline over a bar at a screen's foot (a composer, a toolbar).
+struct KitBarRule: View {
+    @Environment(\.displayScale) private var displayScale
+
+    var body: some View {
+        Rectangle()
+            .fill(SharedStyle.Colors.Shape.separator)
+            .frame(height: SharedStyle.Size.hairline / displayScale)
+    }
+}

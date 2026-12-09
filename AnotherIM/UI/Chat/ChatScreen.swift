@@ -17,6 +17,7 @@ struct ChatScreen: View {
     @EnvironmentObject var env: AppEnvironment
     @StateObject var viewModel: ChatViewModel
     @StateObject var hold: ChatScreenHold
+    @StateObject var openingKeyboard = ChatOpeningKeyboard()
     /// whether the composer has the keys; plain state, as the field is a UIKit view focus does not reach
     @State var isInputFocused = false
     /// no page pushed over it in the pane: Esc is this screen's
@@ -58,6 +59,8 @@ struct ChatScreen: View {
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 composerArea
             }
+            // the keyboard's room is the composer's own while an opening chat waits for it
+            .ignoresSafeArea(.keyboard, edges: openingKeyboard.reserve > 0 ? .bottom : [])
             .gradientBackground()
             .overlay(alignment: .top) {
                 historyPill
@@ -115,6 +118,9 @@ struct ChatScreen: View {
                     .presentationDragIndicator(.visible)
             }
             .onAppear {
+                if !hasAppeared, viewModel.canSend {
+                    openingKeyboard.open(takesKeys: takesKeysOnEntry)
+                }
                 hasAppeared = true
                 showOrCover()
             }

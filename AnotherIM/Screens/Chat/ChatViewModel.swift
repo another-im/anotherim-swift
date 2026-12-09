@@ -311,6 +311,13 @@ final class ChatViewModel: ObservableObject {
         presenceChange = peerPresence.objectWillChange.sink { [weak self] _ in
             self?.objectWillChange.send()
         }
+        // a block list already heard says at once whether the composer is open, so it can take the keys as the chat comes in
+        if isGroupChat || isSelfChat {
+            canSend = true
+        } else if let blocked = appEnv.blockedJIDs[owner] {
+            isBlocked = blocked.contains(chatJID)
+            canSend = !isBlocked
+        }
     }
 
     deinit {

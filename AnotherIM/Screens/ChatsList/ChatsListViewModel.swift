@@ -65,13 +65,18 @@ final class ChatsListViewModel: ObservableObject {
             scheduleMessageSearch()
         }
     }
-    /// The folders over the list (`tags list`, Telegram's folders): the
-    /// three built-in ones, then the user's own, synced across devices.
+    /// the workspaces: everything, then the user's own, kept on this device (`ChatWorkspaceStore`)
+    @Published private(set) var workspaces: [ChatWorkspace] = [.everything]
+    /// the workspace drawn, this device's choice
+    @Published private(set) var activeWorkspaceID = ChatWorkspace.everythingID
+    /// the tabs inside the workspace: all, unread, groups, then each contact group its chats are in
     @Published private(set) var folders: [ChatListFolder] = ChatListFolder.builtIn
-    /// The folder drawn, this device's (`tags active`); a search ignores it.
+    /// The tab drawn; a search ignores it.
     @Published private(set) var activeFolderID = ChatListFolder.allID
     /// Per folder, how many of its chats have something unread that alerts.
     @Published private(set) var folderUnreadCounts: [String: Int] = [:]
+    /// the same per workspace, for the title menu
+    @Published private(set) var workspaceUnreadCounts: [String: Int] = [:]
     /// Messages the search found (`message search`, local), newest first.
     @Published private(set) var messageHits: [ChatListMessageHit] = []
 
@@ -127,9 +132,8 @@ final class ChatsListViewModel: ObservableObject {
     /// a full read does not ask again. Forgotten when a read fails or comes
     /// back empty, so the next `connected` reseeds.
     private var landedRead: [BareJID: (read: Int, at: ContinuousClock.Instant)] = [:]
-    /// Each folder's filter as it came (`TagFilter.raw`), applied here to the
-    /// rows (`ChatListTagFilter`): nothing is asked per burst.
-    private var folderFilters: [String: JSONValue] = [:]
+    /// the other tabs' rows, worked out once per tab until the rows change (`chatsShown`)
+    private var neighborChats: [String: [BareJID: [ChatListItem]]] = [:]
     /// The chats whose read point moved since the last burst landed, as their
     /// notification threads: withdrawn together when it lands (`flushChanges`).
     private var pendingReadThreads: Set<String> = []
@@ -224,6 +228,7 @@ final class ChatsListViewModel: ObservableObject {
                     }
                 }
                 try await loadAll(runtime: runtime)
+                await loadFolders()
                 loadError = nil
                 hasLoaded = true
             } catch is CancellationError {
@@ -563,7 +568,7 @@ extension ChatsListViewModel {
     /// presence, OMEMO and message traffic never wakes the list.
     nonisolated static func wants(_ event: XMPPEvent) -> Bool {
         switch event.kind {
-        case .chatListItem, .chatListRemove, .chatListChanged, .messageCleared, .blockingChanged, .connectionState, .messageOwnRead:
+        case .settingChanged, .chatListItem, .chatListRemove, .chatListChanged, .messageCleared, .blockingChanged, .connectionState, .messageOwnRead:
             return true
 
         case .messageCatchupStarted(let jid), .messageCatchupDone(let jid, _):
@@ -587,6 +592,13 @@ private extension ChatsListViewModel {
     /// Never awaits: a backend read is a task of its own (`scheduleReload`),
     /// so the events behind this one are not held up by it.
     func handle(_ event: XMPPEvent, runtime: XMPPRuntime) {
+        // the workspaces are the installation's, no account's
+        if case .settingChanged(let key, let value) = event.kind {
+            if event.account == nil, key == ChatWorkspaceStore.setting {
+                takeFolders(ChatWorkspaceStore.workspaces(value), active: activeWorkspaceID)
+            }
+            return
+        }
         guard let owner = event.account, enabledOwners.contains(owner) else { return }
 
         switch event.kind {
@@ -808,45 +820,34 @@ private extension ChatsListViewModel {
         items.sorted { precedes($0.entry, $1.entry) }
     }
 
-    /// The rows drawn: listed, not blocked, matching the search; published
-    /// only when they changed.
+    /// The rows drawn: listed, not blocked, in the workspace and its tab, matching the search;
+    /// published only when they changed.
     func applyFilter() {
-        let query = searchString
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .lowercased()
+        neighborChats.removeAll()
+        let view = ChatListView(listInput(folder: activeFolderID, search: searchString))
+        if folders != view.folders {
+            folders = view.folders
+        }
+        if searchString.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, activeFolderID != view.shownFolder {
+            activeFolderID = view.shownFolder
+        }
+        if folderUnreadCounts != view.folderCounts {
+            folderUnreadCounts = view.folderCounts
+        }
+        if workspaceUnreadCounts != view.workspaceCounts {
+            workspaceUnreadCounts = view.workspaceCounts
+        }
+        if chats != view.chats {
+            chats = view.chats
+        }
+    }
 
-        // A search looks through every chat; otherwise the active folder decides.
-        let folder = query.isEmpty ? activeFolderID : ChatListFolder.allID
-        let folderFilter = folderFilters[folder]
-        let now = Date()
-        var counts: [String: Int] = [:]
-        var result: [BareJID: [ChatListItem]] = [:]
-        for (owner, rows) in allChats {
-            let items = rows.values
-                .filter { ChatsListViewModel.isShown($0.entry, draft: draftWords($0), searching: !query.isEmpty) && !isBlocked($0.entry.bareJID, owner: owner) }
-            for item in items where ChatsListViewModel.alertsUnread(item.entry, at: now) {
-                for candidate in folders where ChatsListViewModel.folder(candidate.id, shows: item, filter: folderFilters[candidate.id], at: now) {
-                    counts[candidate.id, default: 0] += 1
-                }
-            }
-            let shown = items.filter { item in
-                guard query.isEmpty else {
-                    return item.entry.bareJID.lowercased().contains(query)
-                        || item.displayName.lowercased().contains(query)
-                        || ChatMessagePreview.text(for: item.entry).lowercased().contains(query)
-                }
-                return ChatsListViewModel.folder(folder, shows: item, filter: folderFilter, at: now)
-            }
-            if !shown.isEmpty {
-                result[owner] = ChatsListViewModel.sorted(shown)
-            }
-        }
-        if folderUnreadCounts != counts {
-            folderUnreadCounts = counts
-        }
-        if chats != result {
-            chats = result
-        }
+    private func listInput(folder: String, search: String) -> ChatListView.Input {
+        ChatListView.Input(
+            rows: allChats, search: search, folder: folder, workspaces: workspaces,
+            workspace: activeWorkspaceID, now: Date(),
+            isBlocked: { self.isBlocked($0, owner: $1) }, draftWords: { self.draftWords($0) }
+        )
     }
 
     /// Whether the account's list landed from a full read within `reseedFreshness`.
@@ -863,11 +864,72 @@ private extension ChatsListViewModel {
 // MARK: - Folders
 
 extension ChatsListViewModel {
-    /// Draw another folder. libtacky 1.3 has no tags module: the built-in
-    /// folders alone, the choice kept for this run.
+    /// another tab inside the workspace: this window's alone
     func selectFolder(_ id: String) {
         guard id != activeFolderID, folders.contains(where: { $0.id == id }) else { return }
         activeFolderID = id
+        applyFilter()
+    }
+
+    /// another tab's rows by the same rules as the shown one's, for a swipe to draw beside it; worked out
+    /// once per tab until the rows change, not on each frame of the swipe
+    func chatsShown(in folder: String) -> [BareJID: [ChatListItem]] {
+        if let kept = neighborChats[folder] { return kept }
+        let chats = ChatListView(listInput(folder: folder, search: "")).chats
+        neighborChats[folder] = chats
+        return chats
+    }
+
+    /// another workspace: at once here, and kept as this device's choice
+    func selectWorkspace(_ id: String) {
+        guard id != activeWorkspaceID, workspaces.contains(where: { $0.id == id }) else { return }
+        activeWorkspaceID = id
+        activeFolderID = ChatListFolder.allID
+        applyFilter()
+        guard let api = try? appEnv.api() else { return }
+        Task { await api.settingSet(ChatWorkspaceStore.activeSetting, value: id) }
+    }
+
+    /// every contact group any chat is in, for the workspace editor
+    var allRosterGroups: [String] {
+        let names = allChats.values.flatMap(\.values).flatMap { $0.entry.raw["groups"].stringArray }
+        return Set(names).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    }
+
+    /// the editor's model for a new workspace (nil) or one to change
+    func workspaceEditor(for workspace: ChatWorkspace?) -> ChatWorkspaceEditorModel {
+        ChatWorkspaceEditorModel(
+            workspace: workspace,
+            rosterGroups: allRosterGroups,
+            accounts: enabledOwners.map(\.rawValue).sorted(),
+            api: { [appEnv] in try appEnv.api() }
+        )
+    }
+
+    /// the workspaces as this device keeps them
+    func loadFolders() async {
+        let keys = [ChatWorkspaceStore.setting, ChatWorkspaceStore.activeSetting]
+        guard let api = try? appEnv.api(), let kept = try? await api.settingGetMany(keys) else { return }
+        let active = kept[ChatWorkspaceStore.activeSetting] ?? ""
+        takeFolders(ChatWorkspaceStore.workspaces(kept[ChatWorkspaceStore.setting] ?? ""), active: active.isEmpty ? activeWorkspaceID : active)
+    }
+
+    /// the workspaces and the active one, as read or as the setting's change tells them; with the active
+    /// one gone the list falls back to everything
+    func takeFolders(_ kept: [ChatWorkspace], active: String) {
+        let list = [ChatWorkspace.everything] + kept
+        if workspaces != list {
+            workspaces = list
+        }
+        // the tab libtacky's tags module kept as the active one
+        if active == ChatListFolder.unreadID || active == ChatListFolder.groupsID {
+            activeFolderID = active
+        }
+        let id = list.contains { $0.id == active } ? active : ChatWorkspace.everythingID
+        if activeWorkspaceID != id {
+            activeWorkspaceID = id
+            activeFolderID = ChatListFolder.allID
+        }
         applyFilter()
     }
 

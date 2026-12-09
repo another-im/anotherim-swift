@@ -42,6 +42,18 @@ final class RoomJoinShotsTests: XCTestCase {
             case "muc occupants": return []
             case "omemo mode": return "auto"
 
+            case "muc get_list":
+                return [
+                    ["jid": "spam@example.net", "nick": "", "role": "none", "affiliation": "outcast", "reason": "Sold seeds that never came up"],
+                    ["jid": "mole@example.org", "nick": "", "role": "none", "affiliation": "outcast", "reason": ""]
+                ]
+
+            case "mucsub subscribers":
+                return [
+                    ["jid": "bo@example.org", "nick": "Bo", "events": ["urn:xmpp:mucsub:nodes:messages"]],
+                    ["jid": "ann@example.org", "nick": "", "events": []]
+                ]
+
             case "omemo room_status":
                 return [
                     "jid": .string(joinRoom), "eligible": true, "enabled": true, "offered": true, "attention": 1,
@@ -96,6 +108,28 @@ final class RoomJoinShotsTests: XCTestCase {
         await UIShots.until { room.state.omemo?.members.count == 2 }
         try await UIShots.shoot("rooms/keys", env: env, size: CGSize(width: 393, height: 1100)) {
             RoomKeysPage(room: room)
+        }
+    }
+
+    func testTheBanList() async throws {
+        let env = try await environment()
+        let room = try room(env)
+        await room.start()
+        await room.loadOutcasts()
+        XCTAssertEqual(room.state.outcasts?.count, 2)
+        try await UIShots.shoot("rooms/banned", env: env, size: CGSize(width: 393, height: 420)) {
+            RoomBanListScreen(room: room)
+        }
+    }
+
+    func testTheSubscribers() async throws {
+        let env = try await environment()
+        let room = try room(env)
+        await room.start()
+        await room.loadSubscribers()
+        XCTAssertEqual(room.subscribers?.count, 2)
+        try await UIShots.shoot("rooms/subscribers", env: env, size: CGSize(width: 393, height: 420)) {
+            RoomSubscribersScreen(room: room)
         }
     }
 }

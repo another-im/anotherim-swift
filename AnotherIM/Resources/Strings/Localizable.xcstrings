@@ -22183,6 +22183,17 @@
           }
         }
       }
+    },
+    "Rooms.banned.count" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld people"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

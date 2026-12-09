@@ -53,15 +53,19 @@ enum AttachmentThumbCache {
         return decode(attachment, key: key)
     }
 
-    /// The thumbnails of the rows given that are not decoded yet, decoded
-    /// off the main actor.
-    static func prewarm(_ messages: [TackyMessage]) {
-        let missing = messages.lazy.filter { !$0.retracted }.flatMap(\.attachments).filter { attachment in
+    /// At most this many thumbnails are decoded ahead per change: well under the cache's 256, so a
+    /// window of many pictures does not push out the ones on screen.
+    static let prewarmLimit = 48
+
+    /// The thumbnails of the rows given that are not decoded yet, the newest `prewarmLimit` of them,
+    /// decoded off the main actor.
+    static func prewarm(_ messages: some BidirectionalCollection<TackyMessage>) {
+        let missing = messages.reversed().lazy.filter { !$0.retracted }.flatMap(\.attachments).filter { attachment in
             guard !attachment.thumb.isEmpty else { return false }
             let key = key(attachment)
             return thumbs.object(forKey: key) == nil && unreadable.object(forKey: key) == nil
         }
-        let attachments = Array(missing)
+        let attachments = Array(missing.prefix(prewarmLimit))
         guard !attachments.isEmpty else { return }
         Task.detached(priority: .utility) {
             for attachment in attachments {

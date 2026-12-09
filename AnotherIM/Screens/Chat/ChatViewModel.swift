@@ -52,9 +52,20 @@ final class ChatViewModel: ObservableObject {
         didSet {
             bouncedMemo = nil
             // The thumbnails of the rows that came, decoded ahead of their cells.
-            AttachmentThumbCache.prewarm(messages)
+            AttachmentThumbCache.prewarm(Self.arrived(messages, after: oldValue))
         }
     }
+    /// The rows a change brought, for their thumbnails: an older page at the front, newer rows at the
+    /// end; any other change (a window read anew, a row patched) the window itself, of which the
+    /// newest are taken.
+    nonisolated static func arrived(_ messages: [TackyMessage], after old: [TackyMessage]) -> ArraySlice<TackyMessage> {
+        let added = messages.count - old.count
+        guard added > 0, !old.isEmpty else { return messages[...] }
+        if messages.last?.timestamp == old.last?.timestamp { return messages.prefix(added) }
+        if messages.first?.timestamp == old.first?.timestamp { return messages.suffix(added) }
+        return messages[...]
+    }
+
     @Published private(set) var items: [ChatScreenItem] = [] {
         didSet { marks.set(items: items) }
     }

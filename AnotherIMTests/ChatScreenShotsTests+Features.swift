@@ -127,4 +127,18 @@ extension ChatScreenShotsTests {
         }
         model.stop()
     }
+
+    func testTheHistory() async throws {
+        let stamp = Double(base + 6 * minute)
+        let (env, _) = try await makeModel(answers: ["message revisions": [
+            ["kind": "original", "body": "Bahnhofstrasse 12, second flor", "encryption": "omemo", "timestamp": .number(stamp), "attachments": []],
+            ["kind": "edit", "body": "Bahnhofstraße 12, second floor", "encryption": "omemo", "timestamp": .number(stamp + 60_000_000), "attachments": []]
+        ]])
+        let api = try env.api()
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            try await shoot("history-\(style == .dark ? "dark" : "light")", env: env, style: style, size: CGSize(width: 393, height: 500)) {
+                ChatHistorySheet(load: { try await api.messageRevisions(self.owner.rawValue, chat: "ann@example.org", id: "r6") })
+            }
+        }
+    }
 }

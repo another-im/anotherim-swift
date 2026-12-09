@@ -120,7 +120,7 @@ struct ChatScreen: View {
                 .presentationDragIndicator(.visible)
             }
             .sheet(item: $historyMessage) { message in
-                MessageHistorySheet(load: { try await viewModel.revisions(of: message) })
+                ChatHistorySheet(load: { try await viewModel.revisions(of: message) })
                     .presentationDetents([.medium, .large])
                     .presentationDragIndicator(.visible)
             }

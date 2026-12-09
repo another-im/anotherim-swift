@@ -30,6 +30,12 @@ final class RoomsShotsTests: RebuildShotsCase {
         }
     }
 
+    func testNewAndJoin() async throws {
+        let (env, _) = try await makeRoom()
+        try await shootAllAwaiting("new-group", env: env, settle: .seconds(4)) { NewGroupSheet(onCreated: { _, _ in }) }
+        try await shootAllAwaiting("join", env: env) { JoinRoomSheet(initialAddress: "discuss@conference.another.im", onJoined: { _, _ in }) }
+    }
+
     func testMembers() async throws {
         let (env, room) = try await makeRoom()
         try shootAll("members", env: env) { NavigationStack { RoomMembersScreen(room: room, env: env, onMention: { _ in }) } }
@@ -138,6 +144,16 @@ final class RoomsShotsTests: RebuildShotsCase {
                 ["var": "muc#roomconfig_mam", "type": "boolean", "value": ["1"]],
                 ["var": "muc#roomconfig_lang", "type": "text-single", "label": "Language", "value": ["ru"]]
             ]])
+
+            case ("account", "list"): transport.answer(token, ["ann@another.im"])
+
+            case ("account", "get"): transport.answer(token, ["jid": "ann@another.im", "enabled": true])
+
+            case ("roster", "get"): transport.answer(token, [
+                ["jid": "owl@another.im", "name": "Сова", "subscription": "both"],
+                ["jid": "bmt@another.im", "name": "Борис", "subscription": "both"],
+                ["jid": "koplenov@another.im", "subscription": "both"]
+            ])
 
             case ("message", "media_counts"): transport.answer(token, ["media": 2, "file": 2, "audio": 0, "link": 1])
             case ("message", "media"): transport.answer(token, .array(Self.media(room: room)))

@@ -22161,6 +22161,28 @@
           }
         }
       }
+    },
+    "Gallery.showInChat" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show in Chat"
+          }
+        }
+      }
+    },
+    "Gallery.retry" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Try again"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

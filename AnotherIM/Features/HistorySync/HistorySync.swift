@@ -149,6 +149,17 @@ final class HistorySync: ObservableObject {
         await refresh(account)
     }
 
+    /// The account page's one line for it: off, on, or on with how many of the verified devices may
+    /// fetch; nil until read.
+    func summary(_ account: BareJID) -> String? {
+        guard let isOn = on[account] else { return nil }
+        guard isOn else { return String(localized: "History.summary.off", defaultValue: "Off") }
+        let list = devices[account] ?? []
+        guard !list.isEmpty else { return String(localized: "History.summary.on", defaultValue: "On") }
+        let allowed = list.filter { $0.allowed == "yes" }.count
+        return String(localized: "History.summary.devices", defaultValue: "On · \(allowed) of \(list.count)")
+    }
+
     func line(_ account: BareJID) -> HistoryLine? {
         guard on[account] != false, let status = status[account], status.mode != "off" else { return nil }
         guard status.verified > 0 else { return status.online > 0 || status.unreadable > 0 ? .verify : nil }

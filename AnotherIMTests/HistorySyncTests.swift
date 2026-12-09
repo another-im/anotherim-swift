@@ -68,6 +68,7 @@ final class HistorySyncTests: XCTestCase {
         await sync.load(me)
         XCTAssertEqual(sync.on[me], true)
         XCTAssertEqual(sync.line(me), .verify)
+        XCTAssertEqual(sync.summary(me), "On · 0 of 1", "the account page's line")
 
         answer.value = status(verified: 1, waiting: [7])
         await sync.refresh(me)
@@ -83,6 +84,7 @@ final class HistorySyncTests: XCTestCase {
 
         await sync.set(me, on: false)
         XCTAssertEqual(transport.last("setting", "set")?.args["value"], "0")
+        XCTAssertEqual(sync.summary(me), "Off")
         XCTAssertNil(sync.line(me))
     }
 

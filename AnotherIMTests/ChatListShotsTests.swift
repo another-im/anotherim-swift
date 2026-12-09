@@ -130,6 +130,12 @@ final class ChatListShotsTests: XCTestCase {
                     ChatsListScreen(viewModel: model, onNewChat: {})
                 }
             }
+            let held = (model.chats.values.first ?? [])[1].id
+            try shoot("menu-\(name(style))", env: env, style: style, size: CGSize(width: 393, height: 852)) {
+                NavigationStack {
+                    ChatsListScreen(viewModel: model, onNewChat: {}, initialMenuRowID: held)
+                }
+            }
             try shoot("wide-\(name(style))", env: env, style: style, size: CGSize(width: 320, height: 700)) {
                 NavigationStack {
                     ChatsListScreen(viewModel: model, onNewChat: {})

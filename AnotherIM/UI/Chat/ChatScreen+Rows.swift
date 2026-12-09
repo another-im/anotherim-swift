@@ -110,7 +110,7 @@ extension ChatScreen {
         }
         entries += authorEntries(message, isOwn: isOwn)
         if viewModel.canRetry(message) {
-            if !message.error.isEmpty { entries.append(.custom("error", AnyView(ChatMenuNote(text: message.error)))) }
+            if !message.error.isEmpty { entries.append(.custom("error", AnyView(KitMenuNote(text: message.error)))) }
             entries.append(item("retry", String(localized: .chatMessageActionsRetry), "paperplane.fill") { viewModel.retry(message) })
         }
         if viewModel.allowsPlaintextFallback(message) {

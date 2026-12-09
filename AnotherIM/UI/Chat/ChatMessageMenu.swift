@@ -107,17 +107,3 @@ struct ChatMenuViews: View {
         .accessibilityLabel(readBy.title)
     }
 }
-
-/// A line of words the menu only shows: why a send failed.
-struct ChatMenuNote: View {
-    let text: String
-
-    var body: some View {
-        Text(text)
-            .font(SharedStyle.Fonts.footnote)
-            .foregroundStyle(SharedStyle.Colors.Text.sub)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, SharedStyle.Space.x20)
-            .padding(.vertical, SharedStyle.Space.x8)
-    }
-}

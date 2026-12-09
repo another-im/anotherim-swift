@@ -166,6 +166,20 @@ private struct KitMenuRowStyle: ButtonStyle {
     }
 }
 
+/// A line of words the menu only shows: why a send failed, a room's state.
+struct KitMenuNote: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(SharedStyle.Fonts.footnote)
+            .foregroundStyle(SharedStyle.Colors.Text.sub)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, SharedStyle.Space.x20)
+            .padding(.vertical, SharedStyle.Space.x8)
+    }
+}
+
 /// What closes the menu a line is in: a custom line (the reactions) calls it after its own act.
 struct KitMenuDismiss {
     private let action: () -> Void

@@ -20,12 +20,18 @@ struct ChatsListScreen: View {
     @State private var swipedRow: KitSwipe.Open?
     /// the open folder tapped again so far
     @State private var folderTopRequests = 0
+    /// the row held for its menu
+    @State private var rowMenu: ChatListRowMenuTarget?
+    @State private var rowFrames = ChatListRowFrames()
+    /// a row whose menu stays open where the row stands, for the pictures
+    private let initialMenuRowID: String?
 
     private static let topID = "chats.top"
 
-    init(viewModel: ChatsListViewModel, onNewChat: @escaping () -> Void) {
+    init(viewModel: ChatsListViewModel, onNewChat: @escaping () -> Void, initialMenuRowID: String? = nil) {
         self.viewModel = viewModel
         self.onNewChat = onNewChat
+        self.initialMenuRowID = initialMenuRowID
     }
 
     var body: some View {
@@ -58,6 +64,8 @@ struct ChatsListScreen: View {
                 strip
             }
         )
+        .overlay { rowMenuOverlay }
+        .sensoryFeedback(.impact(weight: .medium), trigger: rowMenu) { _, now in now != nil }
         .sheet(isPresented: $showsNewGroup) {
             NewGroupSheet(onCreated: openRoom)
                 .environmentObject(env)
@@ -193,15 +201,15 @@ struct ChatsListScreen: View {
                         onSwipeOpenChange: { edge in
                             swipedRow = edge.map { KitSwipe.Open(rowID: item.id, edge: $0) }
                         },
-                        onAction: { action in
-                            if case .tap = action, swipedRow != nil {
-                                withAnimation(KitSwipe.settle) { swipedRow = nil }
-                            } else {
-                                act(action, on: item)
-                            }
-                        }
+                        onAction: { action in rowAction(action, on: item) }
                     )
                     .equatable()
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+                        rowFrames[item.id] = frame
+                        if item.id == initialMenuRowID {
+                            rowMenu = ChatListRowMenuTarget(item: item, frame: frame)
+                        }
+                    }
                 }
             }
             if !viewModel.messageHits.isEmpty {
@@ -234,6 +242,45 @@ struct ChatsListScreen: View {
             .padding(.top, SharedStyle.Space.x16)
             .padding(.bottom, SharedStyle.Space.x6)
             .accessibilityAddTraits(.isHeader)
+    }
+
+    private func rowModel(_ item: ChatListItem, isLifted: Bool = false) -> ChatListRowModel {
+        ChatListRowModel(item: item, isBlocked: viewModel.isBlocked(item), draft: viewModel.draft(for: item), isLifted: isLifted)
+    }
+
+    /// a tap while a swipe or the menu is open only shuts it; a hold lifts the row
+    private func rowAction(_ action: ChatListRowAction, on item: ChatListItem) {
+        switch action {
+        case .tap where rowMenu != nil:
+            break
+
+        case .tap where swipedRow != nil:
+            withAnimation(KitSwipe.settle) { swipedRow = nil }
+
+        case .menu:
+            showMenu(on: item)
+
+        default:
+            act(action, on: item)
+        }
+    }
+
+    private func showMenu(on item: ChatListItem) {
+        guard rowMenu == nil, let frame = rowFrames[item.id] else { return }
+        withAnimation(KitSwipe.settle) { swipedRow = nil }
+        rowMenu = ChatListRowMenuTarget(item: item, frame: frame)
+    }
+
+    @ViewBuilder private var rowMenuOverlay: some View {
+        if let target = rowMenu {
+            ChatListRowMenuOverlay(
+                target: target,
+                model: rowModel(target.item, isLifted: true),
+                avatars: env.avatars,
+                onAction: { act($0, on: target.item) },
+                onDismiss: { rowMenu = nil }
+            )
+        }
     }
 
     private func toTop(_ proxy: ScrollViewProxy) {

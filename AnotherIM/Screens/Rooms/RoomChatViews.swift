@@ -350,16 +350,3 @@ struct RoomCallInviteCard: View {
         .foregroundStyle(SharedStyle.Colors.Text.main)
     }
 }
-
-/// The body with the mentions it carries in bold and tinted.
-enum MentionText {
-    static func attributed(_ body: String, mentions: [TackyTypes.Mention], tint: Color) -> AttributedString {
-        var text = AttributedString(body)
-        for range in RoomMentions.highlightRanges(in: body, mentions: mentions) {
-            guard let attributedRange = Range<AttributedString.Index>(range, in: text) else { continue }
-            text[attributedRange].foregroundColor = tint
-            text[attributedRange].inlinePresentationIntent = .stronglyEmphasized
-        }
-        return text
-    }
-}

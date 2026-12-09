@@ -182,17 +182,19 @@ final class MessageStylingTests: XCTestCase {
     // MARK: Mentions
     func testAMentionIsFoundAgainByItsWordsNotInALongerWordOrCode() {
         XCTAssertEqual(MessageStyling.mentionRanges(in: Array("*hi* @Ann and @Annie"), words: ["@Ann"]), [5 ..< 9])
-        let text = onlyText(MessageStyling.pieces(blocks([line([run("hey "), run("@Ann", ["bold"])])]), mentions: ["@Ann"], ink: ink))
+        let text = onlyText(MessageStyling.pieces(blocks([line([run("hey "), run("@Ann", ["bold"])])]), mentions: [StyledMention(words: "@Ann")], ink: ink))
         let mention = spans(text).filter(\.isMention)
         XCTAssertEqual(mention.map(\.text), ["@Ann"])
         XCTAssertEqual(mention.first?.intent, .stronglyEmphasized)
-        let code = onlyText(MessageStyling.pieces(blocks([line([run("see "), run("@Ann", ["mono"])])]), mentions: ["@Ann"], ink: ink))
+        let code = onlyText(MessageStyling.pieces(blocks([line([run("see "), run("@Ann", ["mono"])])]), mentions: [StyledMention(words: "@Ann")], ink: ink))
         XCTAssertTrue(spans(code).allSatisfy { !$0.isMention })
     }
 
     func testAMentionsWordsAreReadByCodePoints() {
         let mention = TackyTypes.Mention(fromWire: ["begin": 2, "end": 7, "uri": "xmpp:r@x/Mira"])
-        XCTAssertEqual(MessageStyling.mentionWords("\u{1F642} @Mira and @Ann", mentions: [mention]), ["@Mira"])
+        let words = MessageStyling.mentionWords("\u{1F642} @Mira and @Ann", mentions: [mention])
+        XCTAssertEqual(words.map(\.words), ["@Mira"])
+        XCTAssertEqual(words.first?.link.flatMap(BodyLinks.mentionURI), "xmpp:r@x/Mira")
     }
 
     // MARK: A reply without its quote
@@ -256,5 +258,12 @@ final class MessageStylingTests: XCTestCase {
         XCTAssertEqual(ChatMessagePreview.parts(for: message).words, "ann@undercity ~> free -m total 32")
         // The inline directives stay, as the bubble keeps them.
         XCTAssertEqual(ChatMessagePreview.text(for: row("*bold* and _it_")), "*bold* and _it_")
+    }
+
+    func testAMentionWordIsLookedForOnceAndNeverPastItsLimit() {
+        let long = String(repeating: "a", count: MessageStyling.maxMentionWord + 1)
+        let line = Array("x \(long) ann ann")
+        XCTAssertEqual(MessageStyling.mentionRanges(in: line, words: [long]), [])
+        XCTAssertEqual(MessageStyling.mentionPlaces(in: Array("ann ann"), words: ["ann", "ann"]).map(\.word), [0, 0])
     }
 }

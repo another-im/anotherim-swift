@@ -2192,6 +2192,39 @@ final class ChatViewModel: ObservableObject {
         )
     }
 
+    /// What a link tapped in a bubble's words opens (`BodyLinks`): a mention the person, an `xmpp:`
+    /// address the app's own links, anything else the system.
+    enum LinkTarget: Equatable {
+        /// a room's occupant or member, by nick
+        case member(String)
+        /// a member out of the room, by address
+        case memberAddress(String)
+        case contact(BareJID)
+        /// an `xmpp:` link for the app's own links (`AppEnvironment.links`)
+        case xmpp(String)
+        case system
+        /// a mention of the whole room, a role or ourselves: nothing to open
+        case nothing
+    }
+
+    func linkTarget(_ url: URL) -> LinkTarget {
+        if let uri = BodyLinks.mentionURI(of: url) {
+            if let room, let nick = RoomMentions.nick(fromURI: uri, room: room.roomJID) { return .member(nick) }
+            let address = uri.dropFirst("xmpp:".count).prefix { $0 != "?" }
+            guard uri.lowercased().hasPrefix("xmpp:"), let jid = try? BareJID(String(address)), jid != owner else { return .nothing }
+            if let room, room.state.mentionCandidates.contains(where: { $0.jid == jid.rawValue }) { return .memberAddress(jid.rawValue) }
+            return .contact(jid)
+        }
+        return url.scheme?.lowercased() == "xmpp" ? .xmpp(url.absoluteString) : .system
+    }
+
+    /// A room member's `@nick` the sender's app sent as words only, to be marked as a mention
+    /// (`ChatMessageContainerItem.Config.nickMentions`); none outside a room.
+    func nickMentions(in body: String) -> [TackyTypes.Mention] {
+        guard let room, body.contains("@") else { return [] }
+        return RoomMentions.mentions(in: body, room: room.roomJID, nicks: room.state.mentionCandidates.map(\.nick))
+    }
+
     /// The stanza libtacky stored for the message (`message raw_xml`), laid out by `MessageXML.formatted`.
     func rawXML(of message: TackyMessage) async throws -> String {
         try await appEnv.api().messageRawXML(owner.rawValue, chat: chatJID, id: message.rowID)

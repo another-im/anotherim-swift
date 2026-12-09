@@ -38,4 +38,15 @@ final class ChatMenuActionsTests: XCTestCase {
         XCTAssertEqual(transport.last("message", "raw_xml")?.args, ["acc": "me@example.org", "chat": "ann@example.org", "id": "r1"])
         XCTAssertEqual(MessageXML.formatted(xml), "<message>\n  <body>hi</body>\n</message>")
     }
+
+    func testALinkInTheWordsOpensWhomOrWhatItNames() async throws {
+        let (model, _) = try await model()
+        let bob = TackyTypes.Mention(begin: 0, end: 3, jid: "bob@example.org", uri: "xmpp:bob@example.org")
+        XCTAssertEqual(model.linkTarget(try XCTUnwrap(BodyLinks.mentionURL(bob))), .contact(try BareJID("bob@example.org")))
+        let me = TackyTypes.Mention(begin: 0, end: 2, jid: "me@example.org", uri: "xmpp:me@example.org")
+        XCTAssertEqual(model.linkTarget(try XCTUnwrap(BodyLinks.mentionURL(me))), .nothing)
+        XCTAssertEqual(model.linkTarget(try XCTUnwrap(URL(string: "xmpp:room@conf.example.org?join"))), .xmpp("xmpp:room@conf.example.org?join"))
+        XCTAssertEqual(model.linkTarget(try XCTUnwrap(URL(string: "https://example.org"))), .system)
+        XCTAssertEqual(model.nickMentions(in: "@ann hi"), [], "no room, no nicks")
+    }
 }

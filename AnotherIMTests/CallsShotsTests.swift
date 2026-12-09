@@ -40,4 +40,44 @@ final class CallsShotsTests: RebuildShotsCase {
         let video = ActiveCall(id: "c3", account: account, peer: peer, name: "Maya Chen", direction: .outgoing, video: true, state: .ringing)
         try shootAll("video-waiting", env: env, large: false) { CallScreen(calls: calls, call: video) }
     }
+
+    func testCallsList() async throws {
+        let transport = FakeTransport()
+        let now = Date().timeIntervalSince1970
+        struct Logged {
+            let peer: String, state: String, direction: String, video: Bool, millis: Double, ago: Double
+        }
+        let calls = [
+            Logged(peer: "maya@another.im", state: "ended", direction: "out", video: false, millis: 125_000, ago: 600),
+            Logged(peer: "sam@another.im", state: "missed", direction: "in", video: false, millis: 0, ago: 4000),
+            Logged(peer: "jonas@another.im", state: "ended", direction: "in", video: true, millis: 42_000, ago: 90000),
+            Logged(peer: "maya@another.im", state: "declined", direction: "out", video: true, millis: 0, ago: 95000),
+            Logged(peer: "sam@another.im", state: "failed", direction: "out", video: false, millis: 0, ago: 400_000)
+        ]
+        let rows: [JSONValue] = calls.enumerated().map { index, call in
+            [
+                "id": .string("c\(index)"), "jid": .string(call.peer), "timestamp": .number((now - call.ago) * 1_000_000),
+                "is_outgoing": .bool(call.direction == "out"),
+                "content": [
+                    "type": "call", "state": .string(call.state), "direction": .string(call.direction),
+                    "video": .bool(call.video), "duration_ms": .number(call.millis), "sid": "s"
+                ]
+            ]
+        }
+        transport.answerRequests { frame in
+            switch "\(frame.module) \(frame.method)" {
+            case "account list": return ["ann@another.im"]
+            case "account get": return ["jid": "ann@another.im", "enabled": true]
+            case "calls history": return .array(rows)
+            case "roster get": return [["jid": "maya@another.im", "name": "Maya Chen"], ["jid": "sam@another.im", "name": "Sam Rivera"]]
+            default: return .null
+            }
+        }
+        let env = AppEnvironment.makeForTesting(transport: transport)
+        try await env.xmppRuntime().start()
+        _ = try? await env.reloadAccounts()
+        let list = CallsListViewModel(appEnv: env)
+        await list.activate()
+        try shootAll("list", env: env) { NavigationStack { CallsListScreen(viewModel: list, isActive: false) } }
+    }
 }

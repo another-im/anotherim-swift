@@ -122,4 +122,19 @@ extension ChatScreenShotsTests {
         }
         model.stop()
     }
+
+    func testThePickers() async throws {
+        let (env, model) = try await makeModel()
+        let library = StickerLibrary.for(account: owner.rawValue, environment: env)
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            let name = style == .dark ? "dark" : "light"
+            try await shoot("reactions-\(name)", env: env, style: style, size: CGSize(width: 393, height: 760)) {
+                ChatReactionPicker(preferences: EmojiPreferences.for(environment: env), selectedReactions: ["😂"], onSelect: { _ in })
+            }
+            try await shoot("stickers-\(name)", env: env, style: style, size: CGSize(width: 393, height: 600)) {
+                StickerPicker(library: library, onSend: { _ in })
+            }
+        }
+        model.stop()
+    }
 }

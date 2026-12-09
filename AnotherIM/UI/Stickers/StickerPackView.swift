@@ -117,7 +117,7 @@ private extension StickerPackView {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: side), spacing: SharedStyle.Space.x4)], spacing: SharedStyle.Space.x4) {
                 ForEach(pack.stickers, id: \.id) { sticker in
                     let url = sticker.url ?? ""
-                    StickerPictureView(url: url, mime: sticker.mime, name: sticker.name ?? "", pictures: library.pictures, from: ownURLs.contains(url) ? "" : owner)
+                    StickerPicture(url: url, mime: sticker.mime, name: sticker.name ?? "", pictures: library.pictures, from: ownURLs.contains(url) ? "" : owner)
                         .padding(SharedStyle.Space.x4)
                         .frame(height: side)
                         .frame(maxWidth: .infinity)
@@ -145,7 +145,7 @@ private extension StickerPackView {
                         .resizable()
                         .scaledToFit()
                 } else if !request.url.isEmpty {
-                    StickerPictureView(url: request.url, mime: request.mime, name: request.name, pictures: library.pictures, from: owner)
+                    StickerPicture(url: request.url, mime: request.mime, name: request.name, pictures: library.pictures, from: owner)
                 }
             }
             .frame(maxWidth: 192, maxHeight: 192)

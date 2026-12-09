@@ -137,7 +137,7 @@ private extension StickerPacksScreen {
                     HStack(spacing: SharedStyle.Space.x4) {
                         ForEach(pack.stickers.prefix(5), id: \.id) { sticker in
                             let url = sticker.url ?? ""
-                            StickerPictureView(
+                            StickerPicture(
                                 url: url,
                                 mime: sticker.mime,
                                 name: sticker.name ?? "",

@@ -325,7 +325,7 @@ private extension ChatComposer {
         .disabled(!isEnabled || recorder.isRecording)
         .accessibilityLabel(String(localized: "Stickers.title", defaultValue: "Stickers"))
         .popover(isPresented: $showsStickers, arrowEdge: .bottom) {
-            StickerPickerView(library: stickers.library) { item in
+            StickerPicker(library: stickers.library) { item in
                 // the reply over the field goes with the sticker
                 let reply = replyingToMessage
                 Task { @MainActor in

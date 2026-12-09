@@ -8,8 +8,22 @@ final class SettingsShotsTests: RebuildShotsCase {
 
     private static let accounts = ["ann@example.org", "work@another.im"]
 
+    /// a teal square, the account's own picture (plan item 40)
+    nonisolated private static let picture: String = {
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 64, height: 64)).image { context in
+            UIColor.systemTeal.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 64, height: 64))
+            UIColor.white.setFill()
+            context.fill(CGRect(x: 20, y: 20, width: 24, height: 24))
+        }
+        return image.pngData()?.base64EncodedString() ?? ""
+    }()
+
+    private var transport = FakeTransport()
+
     private func env() async throws -> AppEnvironment {
-        let transport = FakeTransport()
+        transport = FakeTransport()
+        let transport = transport
         let accounts = Self.accounts
         transport.answerRequests { frame in
             switch "\(frame.module) \(frame.method)" {
@@ -29,6 +43,9 @@ final class SettingsShotsTests: RebuildShotsCase {
             case "blocking supported":
                 return true
 
+            case "avatar data":
+                return .string(Self.picture)
+
             default:
                 return .null
             }
@@ -43,7 +60,10 @@ final class SettingsShotsTests: RebuildShotsCase {
         let env = try await env()
         let settings = SettingsViewModel(appEnv: env)
         await settings.activate()
-        try shootAll("main", env: env, settle: 2.5) {
+        env.avatars.start()
+        try await Task.sleep(for: .milliseconds(200))
+        transport.emit("avatar", "Update", ["acc": .string(Self.accounts[0]), "jid": .string(Self.accounts[0]), "hash": "own"])
+        try await shootAllAwaiting("main", env: env, settle: .seconds(3)) {
             NavigationStack { SettingsScreen(viewModel: settings, presentation: .tab) }
         }
         try shootAll("privacy", env: env, height: 1400) {

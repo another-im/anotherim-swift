@@ -142,12 +142,18 @@ extension ChatScreenShotsTests {
         let now = Double(Int64(Date().timeIntervalSince1970) * 1_000_000)
         let hour = 3_600_000_000.0
         let scheduled: JSONValue = [
-            ["timestamp": .number(now), "scheduled_at": .number(now + 2 * hour), "server_status": "scheduled", "is_outgoing": true,
-             "content": ["type": "text", "body": "Don't forget the printouts for the station"]],
-            ["timestamp": .number(now + 1), "scheduled_at": .number(now + 26 * hour), "server_status": "scheduled", "silent": true, "is_outgoing": true,
-             "content": ["type": "text", "body": "Good morning! Train at 9:40, platform 4"]],
-            ["timestamp": .number(now + 2), "scheduled_at": .number(now + 27 * hour), "server_status": "failed", "error": "The server refused it",
-             "is_outgoing": true, "content": ["type": "text", "body": "Coffee first?"]]
+            [
+                "timestamp": .number(now), "scheduled_at": .number(now + 2 * hour), "server_status": "scheduled", "is_outgoing": true,
+                "content": ["type": "text", "body": "Don't forget the printouts for the station"]
+            ],
+            [
+                "timestamp": .number(now + 1), "scheduled_at": .number(now + 26 * hour), "server_status": "scheduled", "silent": true,
+                "is_outgoing": true, "content": ["type": "text", "body": "Good morning! Train at 9:40, platform 4"]
+            ],
+            [
+                "timestamp": .number(now + 2), "scheduled_at": .number(now + 27 * hour), "server_status": "failed", "error": "The server refused it",
+                "is_outgoing": true, "content": ["type": "text", "body": "Coffee first?"]
+            ]
         ]
         let roster: JSONValue = [
             ["jid": "sam@example.org", "name": "Sam Rivera"], ["jid": "maya@example.org", "name": "Maya Chen"],

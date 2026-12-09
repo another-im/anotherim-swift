@@ -17,6 +17,8 @@ struct ChatHeaderLine: Equatable {
     let dotTone: String?
     /// the disappearing-messages timer in force, in seconds: its mark leads the line
     var timer = 0
+    /// a stranger's address before the words: the first to give way, never past "…" and its tail
+    var address: String?
 
     static func contact(presence: PersonLine, isTyping: Bool, isBlocked: Bool) -> ChatHeaderLine {
         if isBlocked {
@@ -153,6 +155,35 @@ private struct ChatHeaderLineView: View {
                 Text(verbatim: "·")
                     .accessibilityHidden(true)
             }
+            if let address = line.address {
+                ViewThatFits(in: .horizontal) {
+                    addressed(address).fixedSize()
+                    addressed("…" + ChatEntry.addressTail(of: address)).fixedSize()
+                    addressed("…" + ChatEntry.addressTail(of: address))
+                }
+            } else {
+                words
+            }
+        }
+        .font(SharedStyle.Fonts.caption)
+        .foregroundStyle(color)
+        .animation(SharedStyle.Motion.fade, value: line)
+        .accessibilityAddTraits(line.style == .typing ? .updatesFrequently : [])
+    }
+
+    private func addressed(_ address: String) -> some View {
+        HStack(spacing: SharedStyle.Space.x4) {
+            Text(verbatim: address)
+                .foregroundStyle(SharedStyle.Colors.Text.sub)
+                .fixedSize()
+            Text(verbatim: "·")
+                .accessibilityHidden(true)
+            words
+        }
+    }
+
+    private var words: some View {
+        HStack(spacing: SharedStyle.Space.x4) {
             if line.style == .typing {
                 ChatTypingDots()
                     .transition(.opacity)
@@ -162,10 +193,6 @@ private struct ChatHeaderLineView: View {
                 .truncationMode(.middle)
                 .contentTransition(.opacity)
         }
-        .font(SharedStyle.Fonts.caption)
-        .foregroundStyle(color)
-        .animation(SharedStyle.Motion.fade, value: line)
-        .accessibilityAddTraits(line.style == .typing ? .updatesFrequently : [])
     }
 
     private var color: Color {

@@ -16,11 +16,13 @@ struct ChatStrips: View {
     let onGotoPin: (Int64) -> Void
     let request: ChatContactRequest
     let chatName: String
+    /// a stranger's address the bar already shows under the name
+    var headerAddress: String?
     let onDeclineRequest: () -> Void
 
     var body: some View {
         VStack(spacing: 0) {
-            ChatRequestStrip(request: request, chatName: chatName, onDecline: onDeclineRequest)
+            ChatRequestStrip(request: request, chatName: chatName, headerAddress: headerAddress, onDecline: onDeclineRequest)
             if let security, security.isShown {
                 ChatSecurityStrip(state: security, action: onShowEncryption)
             }
@@ -211,25 +213,26 @@ struct ChatPinGlyph: View {
 struct ChatRequestStrip: View {
     @ObservedObject var request: ChatContactRequest
     let chatName: String
+    var headerAddress: String?
     let onDecline: () -> Void
 
     @Environment(\.displayScale) private var displayScale
 
     var body: some View {
-        if let asking = request.asking {
+        if request.asking != nil {
             VStack(spacing: 0) {
                 Rectangle()
                     .fill(SharedStyle.Colors.Shape.separator)
                     .frame(height: SharedStyle.Size.hairline / displayScale)
                 VStack(spacing: SharedStyle.Space.x2) {
-                    if let who = request.who(chatName: chatName, headerAddress: nil) {
+                    if let who = request.who(chatName: chatName, headerAddress: headerAddress) {
                         Text(who)
                             .font(SharedStyle.Fonts.subheadline.weight(.semibold))
                             .foregroundStyle(SharedStyle.Colors.Text.main)
                             .lineLimit(1)
                             .truncationMode(.middle)
                     }
-                    Text(asking.line.isEmpty ? ChatContactRequest.line : asking.line)
+                    Text(request.lineText)
                         .font(SharedStyle.Fonts.caption)
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                         .lineLimit(2)

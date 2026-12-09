@@ -11,6 +11,7 @@ extension ChatsListScreen {
         case .pin(let pinned): Task { await viewModel.setPinned(item, pinned: pinned) }
         case .mute(let choice): Task { await viewModel.mute(item, choice: choice) }
         case .unmute: Task { await viewModel.unmute(item) }
+        case .notify(let choice): Task { await viewModel.setNotify(item, choice) }
         case .block: confirmBlock(item)
         case .unblock: Task { await viewModel.unblock(item) }
         case .close: close(item)

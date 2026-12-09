@@ -25,6 +25,7 @@ enum ChatListRowAction {
     case pin(Bool)
     case mute(MuteChoice)
     case unmute
+    case notify(ChatNotifyChoice)
     case block
     case unblock
     case close
@@ -103,6 +104,13 @@ struct ChatListRow: View {
             avatar
             VStack(alignment: .leading, spacing: SharedStyle.Space.x2) {
                 titleLine
+                if let address = entry.strangerAddress {
+                    Text(verbatim: address)
+                        .font(SharedStyle.Fonts.rowPreview)
+                        .foregroundStyle(subColor)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
                 if entry.invited {
                     inviteLine
                 } else {
@@ -187,7 +195,7 @@ struct ChatListRow: View {
         .tint(SharedStyle.Colors.Elements.active)
     }
 
-    /// The marks at the preview's end: blocked, the crossed bell, a mention, then the count (or the marked
+    /// The marks at the preview's end: blocked, the level's mark, a mention, then the count (or the marked
     /// unread dot), else the pin.
     private var marks: some View {
         HStack(spacing: SharedStyle.Space.x4) {
@@ -197,11 +205,11 @@ struct ChatListRow: View {
                     .foregroundStyle(subColor)
                     .accessibilityLabel(String(localized: "Chat.status.blocked"))
             }
-            if isSilenced {
-                Image(systemName: "bell.slash.fill")
+            if let mark = ChatNotifyMark(entry: entry) {
+                Image(systemName: mark.systemImage)
                     .font(SharedStyle.Fonts.rowDate)
                     .foregroundStyle(subColor)
-                    .accessibilityLabel(String(localized: "ChatsList.muted", defaultValue: "Muted"))
+                    .accessibilityLabel(mark.label)
             }
             if entry.unreadMentions > 0 {
                 KitMentionBadge(isMuted: isQuiet)
@@ -244,13 +252,13 @@ extension ChatListRow {
                 + Text(verbatim: " \(draft)")
                 .foregroundStyle(subColor))
                 .font(SharedStyle.Fonts.rowPreview)
-                .lineLimit(SharedStyle.ChatList.previewLines, reservesSpace: true)
+                .lineLimit(previewLineCount, reservesSpace: true)
         } else {
             ZStack(alignment: Alignment(horizontal: .leading, vertical: .firstTextBaseline)) {
                 (leadingMark == nil ? previewWords : Text(markIndent) + previewWords)
                     .font(SharedStyle.Fonts.rowPreview)
                     .foregroundStyle(isContactRequest ? (model.isOpen ? .white : SharedStyle.Colors.Elements.active) : subColor)
-                    .lineLimit(SharedStyle.ChatList.previewLines, reservesSpace: true)
+                    .lineLimit(previewLineCount, reservesSpace: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityLabel(previewText)
                 if let mark = leadingMark {
@@ -273,7 +281,12 @@ extension ChatListRow {
 
     /// their request to be a contact, still the last thing in the chat (style guide 4в18)
     var isContactRequest: Bool {
-        entry.lastMessage?.content?.type == .subscriptionRequest
+        entry.lastIsContactRequest
+    }
+
+    /// a stranger's address takes the first of the preview's lines, so the row keeps its height (style guide 4в16)
+    var previewLineCount: Int {
+        entry.strangerAddress == nil ? SharedStyle.ChatList.previewLines : max(1, SharedStyle.ChatList.previewLines - 1)
     }
 
     private var leadingMark: LeadingMark? {

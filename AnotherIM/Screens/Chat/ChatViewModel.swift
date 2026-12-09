@@ -170,7 +170,13 @@ final class ChatViewModel: ObservableObject {
     /// here, not from a row that landed live mid-sync above the sync's rows.
     private var synced: Int64 = 0
     /// The last watermark sent; never sends one at or below it.
-    private var markedRead: Int64 = 0
+    private var markedRead: Int64 = 0 {
+        didSet { if markedRead > oldValue { mentions.read(upTo: markedRead) } }
+    }
+    /// The mentions of us past the read point not on screen yet this visit (ChatMentions.swift).
+    @Published private var mentions = ChatMentions()
+    /// The rows the list shows now, as `rowsShown` told them.
+    private var shownRows: Set<ChatScreenItem.ID> = []
     private var highlightTask: Task<Void, Never>?
     private var typingTask: Task<Void, Never>?
     private var composingSent = false
@@ -699,6 +705,8 @@ final class ChatViewModel: ObservableObject {
         olderExhausted = false
         historyError = nil
         visit &+= 1
+        mentions = ChatMentions()
+        shownRows = []
         firstUnread = nil
         readPoint = nil
         visitReadPoint = nil
@@ -713,6 +721,7 @@ final class ChatViewModel: ObservableObject {
         Task { await api.connPull(owner.rawValue, event: "State") }
         issue(.initial)
         askReadPoint()
+        seekMentions()
     }
 
     /// Page back from the oldest row, unless that direction failed or is out.
@@ -1297,6 +1306,7 @@ final class ChatViewModel: ObservableObject {
     private func catchupDone(count: Int) {
         catchupEvents &+= 1
         endCatchup()
+        seekMentions()
         if drawnUnderCatchup {
             refill(more: count)
         } else {
@@ -1472,6 +1482,7 @@ final class ChatViewModel: ObservableObject {
             return
         }
         holdsReading = false
+        dropShownMentions()
         markReadIfReading()
     }
 
@@ -2248,39 +2259,6 @@ final class ChatViewModel: ObservableObject {
         return RoomMentions.mentions(in: body, room: room.roomJID, nicks: room.state.mentionCandidates.map(\.nick))
     }
 
-    /// What a link tapped in a bubble's words opens (`BodyLinks`): a mention the person, an `xmpp:`
-    /// address the app's own links, anything else the system.
-    enum LinkTarget: Equatable {
-        /// a room's occupant or member, by nick
-        case member(String)
-        /// a member out of the room, by address
-        case memberAddress(String)
-        case contact(BareJID)
-        /// an `xmpp:` link for the app's own links (`AppEnvironment.links`)
-        case xmpp(String)
-        case system
-        /// a mention of the whole room, a role or ourselves: nothing to open
-        case nothing
-    }
-
-    func linkTarget(_ url: URL) -> LinkTarget {
-        if let uri = BodyLinks.mentionURI(of: url) {
-            if let room, let nick = RoomMentions.nick(fromURI: uri, room: room.roomJID) { return .member(nick) }
-            let address = uri.dropFirst("xmpp:".count).prefix { $0 != "?" }
-            guard uri.lowercased().hasPrefix("xmpp:"), let jid = try? BareJID(String(address)), jid != owner else { return .nothing }
-            if let room, room.state.mentionCandidates.contains(where: { $0.jid == jid.rawValue }) { return .memberAddress(jid.rawValue) }
-            return .contact(jid)
-        }
-        return url.scheme?.lowercased() == "xmpp" ? .xmpp(url.absoluteString) : .system
-    }
-
-    /// A room member's `@nick` the sender's app sent as words only, to be marked as a mention
-    /// (`ChatMessageContainerItem.Config.nickMentions`); none outside a room.
-    func nickMentions(in body: String) -> [TackyTypes.Mention] {
-        guard let room, body.contains("@") else { return [] }
-        return RoomMentions.mentions(in: body, room: room.roomJID, nicks: room.state.mentionCandidates.map(\.nick))
-    }
-
     // MARK: - Mentions of us
 
     /// How far past the read point the mentions are looked for: pages of rows, so many of them.
@@ -2781,6 +2759,7 @@ final class ChatViewModel: ObservableObject {
             guard isThisChat(jid) else { return }
             if !isGroupChat, !message.isOutgoing { peerPresence.typingLapsed() }
             if message.isOutgoing { dropNewMessages() }
+            if message.mentionsMe, !message.isOutgoing, !message.retracted { addMentions([(message.timestamp, message.rowID)]) }
             // Off the tail the row waits in the store for the forward
             // paging: inserting it would leave a gap for ever. An open
             // catch-up bracket is no reason to drop: the row is shown at

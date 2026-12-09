@@ -334,6 +334,8 @@ private extension ScrollEngineCoordinator {
             pendingParent = parent
             return
         }
+        // these props are newer than any held while busy: a later drain must not put the old ones back
+        pendingParent = nil
         applyItemsIfNeeded(to: controller)
         applyMeasureTokenIfNeeded()
         applyScrollCommandIfNeeded(to: controller)

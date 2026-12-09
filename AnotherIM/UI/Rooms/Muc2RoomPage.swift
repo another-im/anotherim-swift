@@ -8,6 +8,7 @@ struct Muc2RoomPage: View {
         case newChannel
         case invite
         case settings
+        case hats
         case access(TackyTypes.MuxChannel)
         case notify(TackyTypes.MuxChannel)
 
@@ -16,6 +17,7 @@ struct Muc2RoomPage: View {
             case .newChannel: "new"
             case .invite: "invite"
             case .settings: "settings"
+            case .hats: "hats"
             case .access(let channel): "access \(channel.jid)"
             case .notify(let channel): "notify \(channel.jid)"
             }
@@ -125,6 +127,9 @@ struct Muc2RoomPage: View {
 
         case .settings:
             Muc2RoomSettingsSheet(model: Muc2RoomSettingsModel(store: store, owner: owner, room: room, api: api))
+
+        case .hats:
+            RoomHatsSheet(model: RoomHatsModel(owner: owner, room: room, api: api))
 
         case .access(let channel):
             Muc2ChannelAccessSheet(
@@ -277,6 +282,9 @@ private extension Muc2RoomPage {
             }
             if abilities.can("invite") {
                 action(String(localized: "Muc2.room.inviteLink", defaultValue: "Invite link…"), "link") { sheet = .invite }
+            }
+            if abilities.can("manage-hats") {
+                action(String(localized: "Rooms.hats.menu", defaultValue: "Hats…"), "crown") { sheet = .hats }
             }
             if abilities.opensSettings {
                 action(String(localized: "Muc2.settings.menu", defaultValue: "Room settings…"), "gearshape") { sheet = .settings }

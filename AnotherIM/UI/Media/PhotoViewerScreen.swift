@@ -138,13 +138,11 @@ struct PhotoViewerScreen: View {
                 HStack {
                     share(fileURL)
                     Spacer()
-                    Menu {
-                        KitSystemMenu(entries: more(fileURL))
-                    } label: {
+                    KitMenuButton(entries: { more(fileURL) }, label: {
                         Image(systemName: "ellipsis")
                             .frame(width: SharedStyle.Size.hitTarget, height: SharedStyle.Size.hitTarget)
                             .contentShape(Rectangle())
-                    }
+                    })
                     .accessibilityLabel(String(localized: "ContactInfo.tile.more", defaultValue: "More"))
                 }
                 .font(SharedStyle.Fonts.glyph)

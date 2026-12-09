@@ -38,16 +38,13 @@ struct Muc2ChannelRow: View {
             .disabled(action == nil)
             .accessibilityHint(hint ?? "")
             if !menu.isEmpty {
-                Menu {
-                    KitSystemMenu(entries: menu)
-                } label: {
+                KitMenuButton(entries: { menu }, label: {
                     Image(systemName: "ellipsis")
                         .font(SharedStyle.Fonts.body)
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                         .frame(minWidth: SharedStyle.Size.hitTarget - SharedStyle.Space.x8, minHeight: SharedStyle.Size.hitTarget - SharedStyle.Space.x8)
                         .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
+                })
                 .accessibilityLabel(String(localized: "Muc2.channel.more", defaultValue: "More for \(title)"))
             }
         }
@@ -123,16 +120,13 @@ struct Muc2VoiceOccupantRow: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             Muc2VoiceMarks(occupant: occupant)
             if !menu.isEmpty {
-                Menu {
-                    KitSystemMenu(entries: menu)
-                } label: {
+                KitMenuButton(entries: { menu }, label: {
                     Image(systemName: "ellipsis")
                         .font(SharedStyle.Fonts.body)
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                         .frame(minWidth: SharedStyle.Size.hitTarget - SharedStyle.Space.x8, minHeight: SharedStyle.Size.hitTarget - SharedStyle.Space.x8)
                         .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
+                })
                 .accessibilityLabel(String(localized: "Muc2.voice.mod.menu", defaultValue: "Moderate \(name)"))
             }
         }

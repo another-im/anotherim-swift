@@ -214,13 +214,13 @@ struct RoomMemberKeys: View {
                 }
             }
             if settable >= 2 {
-                Menu {
-                    KitSystemMenu(entries: OMEMOTrustLevel.allCases.map { level in
+                KitMenuButton(entries: {
+                    OMEMOTrustLevel.allCases.map { level in
                         .item(KitMenuItem(id: level.rawValue, title: level.title, isChecked: model.commonLevel == level) { setAll = level })
-                    })
-                } label: {
+                    }
+                }, label: {
                     KitRow(String(localized: "Omemo.devices.setAllKeys", defaultValue: "Set all keys…"), titleColor: SharedStyle.Colors.Elements.active)
-                }
+                })
             }
         } header: {
             header
@@ -393,20 +393,20 @@ struct RoomKeyRow: View {
             .lineLimit(1)
             .fixedSize()
         if device.hasTrustMenu {
-            Menu {
-                KitSystemMenu(entries: OMEMOTrustLevel.allCases.map { level in
+            KitMenuButton(entries: {
+                OMEMOTrustLevel.allCases.map { level in
                     .item(KitMenuItem(id: level.rawValue, title: level.title, subtitle: level.subtitle, isChecked: device.level == level) {
                         if device.level != level { onPick(level) }
                     })
-                })
-            } label: {
+                }
+            }, label: {
                 HStack(spacing: SharedStyle.Space.x2) {
                     label
                     Image(systemName: "chevron.up.chevron.down")
                         .font(SharedStyle.Fonts.caption)
                         .foregroundStyle(device.tone.color)
                 }
-            }
+            })
             .accessibilityLabel(String(localized: "Omemo.trust.for", defaultValue: "Trust for device \(device.id): \(device.trustWord)"))
         } else {
             label

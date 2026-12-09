@@ -105,16 +105,13 @@ struct RoomHatsSheet: View {
         HStack(spacing: SharedStyle.Space.x8) {
             RoomHatPill(title: hat.title, angle: model.angle(of: hat))
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Menu {
-                KitSystemMenu(entries: menu(hat))
-            } label: {
+            KitMenuButton(entries: { menu(hat) }, label: {
                 Image(systemName: "ellipsis.circle")
                     .font(SharedStyle.Fonts.glyph)
                     .foregroundStyle(SharedStyle.Colors.Elements.active)
                     .frame(minWidth: SharedStyle.Size.hitTarget - SharedStyle.Space.x8, minHeight: SharedStyle.Size.hitTarget - SharedStyle.Space.x8)
                     .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
+            })
             .accessibilityLabel(String(localized: "Rooms.hats.more", defaultValue: "More for \(hat.title)"))
         }
         ForEach(model.wearers(of: hat), id: \.jid) { wearer in

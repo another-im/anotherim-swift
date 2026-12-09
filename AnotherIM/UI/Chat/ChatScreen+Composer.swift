@@ -20,6 +20,16 @@ extension ChatScreen {
         }
         .animation(SharedStyle.Motion.bar, value: editingMessage?.timestamp)
         .animation(SharedStyle.Motion.bar, value: replyingToMessage?.timestamp)
+        // a pull down that starts on the composer puts the keyboard away too, the whole of it (style guide 4в1)
+        .simultaneousGesture(
+            DragGesture(minimumDistance: SharedStyle.Space.x12)
+                .onEnded { drag in
+                    guard isInputFocused, drag.translation.height > abs(drag.translation.width),
+                          drag.predictedEndTranslation.height > composerHeight
+                    else { return }
+                    isInputFocused = false
+                }
+        )
     }
 
     @ViewBuilder

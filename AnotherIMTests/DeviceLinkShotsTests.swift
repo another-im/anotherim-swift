@@ -2,16 +2,53 @@ import SwiftUI
 import XCTest
 @testable import AnotherIM
 
-/// The rebuilt device link drawn without a server (`RebuildShotsCase`): the sheet before a code is asked for, and the
-/// sign-in's scan screen (no camera on a simulator).
-final class DeviceLinkShotsTests: RebuildShotsCase {
-    override var area: String { "devicelink" }
+private let linkAccount = "me@example.org"
+private let linkURI = "xmpp:me@example.org?login;fast=AbCdEfGhIjKlMnOpQrStUvWxYz0123456789"
 
-    func testSheetAndScan() async throws {
-        let env = AppEnvironment.makeForTesting(transport: FakeTransport())
+/// "Link a device" and the sign-in's QR screen drawn from a fake server's answers (UIShots.swift).
+@MainActor
+final class DeviceLinkShotsTests: XCTestCase {
+    override static var defaultTestSuite: XCTestSuite {
+        UIShots.isOn ? super.defaultTestSuite : XCTestSuite(name: "DeviceLinkShotsTests (off)")
+    }
+
+    private func environment() async throws -> AppEnvironment {
+        let transport = FakeTransport()
+        transport.answerRequests { frame in
+            switch "\(frame.module) \(frame.method)" {
+            case "account link_device": return ["uri": .string(linkURI)]
+            default: return .null
+            }
+        }
+        let env = AppEnvironment.makeForTesting(transport: transport)
         try await env.xmppRuntime().start()
-        let account = try BareJID("ann@another.im")
-        try await shootAllAwaiting("sheet", env: env) { DeviceLinkSheet(env: env, account: account) }
-        try await shootAllAwaiting("scan", env: env) { NavigationStack { DeviceLinkScanScreen(env: env) } }
+        return env
+    }
+
+    func testLinkADevice() async throws {
+        let env = try await environment()
+        let account = try BareJID(linkAccount)
+        try await UIShots.shoot("devicelink/sheet", env: env, size: CGSize(width: 393, height: 760)) {
+            DeviceLinkSheet(env: env, account: account)
+        }
+    }
+
+    func testTheCodeShown() async throws {
+        let env = try await environment()
+        let model = DeviceLinkModel(env: env, account: try BareJID(linkAccount))
+        model.link()
+        await UIShots.until { model.uri != nil }
+        XCTAssertEqual(model.uri, linkURI)
+        XCTAssertNotNil(model.qrImage)
+        try await UIShots.shoot("devicelink/sheet-code", env: env, size: CGSize(width: 393, height: 800)) {
+            DeviceLinkSheet(model: model)
+        }
+    }
+
+    func testSignInWithACode() async throws {
+        let env = try await environment()
+        try await UIShots.shoot("devicelink/scan", env: env, size: CGSize(width: 393, height: 800)) {
+            NavigationStack { DeviceLinkScanScreen(env: env) }
+        }
     }
 }

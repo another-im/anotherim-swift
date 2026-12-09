@@ -1,10 +1,9 @@
 import SwiftUI
 import UIKit
 
-/// Sign in with a QR code, a screen of the sign-in (web's views/signin-qr.ts) under the sign-in's own bar: how, the
-/// camera to scan the code a signed-in device shows (its account page, Link a device), or its link pasted, then Use.
-/// An invitation is told apart and named and kept for the sign-in to come (`XMPPLinkInbox`); on success `onSignedIn`
-/// hears of the account.
+/// "Sign in with a QR code", a screen of the sign-in: scan the code a signed-in device shows (its account's
+/// page, Link a device), or paste the link it stands for, and sign in with it. An invitation is told apart and
+/// named. On success `onSignedIn` hears of the account.
 struct DeviceLinkScanScreen: View {
     @StateObject private var model: DeviceLinkScanModel
     @State private var pasted = ""
@@ -18,20 +17,27 @@ struct DeviceLinkScanScreen: View {
 
     var body: some View {
         Form {
-            KitSection(note: String(
-                localized: "SignIn.qr.how",
-                defaultValue: "On a device where you are signed in, open the account and choose Link a device. Then scan the code it shows, or paste its link."
-            )) {
+            Section {
                 scanner
                     .frame(maxWidth: .infinity)
-                    .listRowInsets(EdgeInsets(top: SharedStyle.Space.x12, leading: SharedStyle.Space.x16, bottom: SharedStyle.Space.x12, trailing: SharedStyle.Space.x16))
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+            } header: {
+                Text(String(
+                    localized: "SignIn.qr.how",
+                    defaultValue: "On a device where you are signed in, open the account and choose Link a device. Then scan the code it shows, or paste its link."
+                ))
+                .font(SharedStyle.Fonts.subheadline)
+                .foregroundStyle(SharedStyle.Colors.Text.sub)
+                .textCase(nil)
+                .padding(.bottom, SharedStyle.Space.x8)
             }
-            Section {
+
+            KitSection(title: String(localized: "SignIn.qr.paste", defaultValue: "Or paste the link")) {
                 HStack(spacing: SharedStyle.Space.x8) {
                     TextField(text: $pasted, prompt: Text(verbatim: "xmpp:…")) {
                         Text(String(localized: "SignIn.qr.paste", defaultValue: "Or paste the link"))
                     }
-                    .font(SharedStyle.Fonts.body)
                     .textContentType(.URL)
                     .keyboardType(.URL)
                     .textInputAutocapitalization(.never)
@@ -42,30 +48,40 @@ struct DeviceLinkScanScreen: View {
                     .disabled(model.busy)
                     Button(String(localized: "SignIn.qr.use", defaultValue: "Use"), action: use)
                         .buttonStyle(.borderless)
-                        .font(SharedStyle.Fonts.body.weight(.semibold))
-                        .foregroundStyle(SharedStyle.Colors.Elements.active)
+                        .fontWeight(.semibold)
                         .disabled(model.busy || pasted.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
-            } header: {
-                KitSectionTitle(text: String(localized: "SignIn.qr.paste", defaultValue: "Or paste the link"))
-            } footer: {
-                VStack(alignment: .leading, spacing: SharedStyle.Space.x4) {
-                    if model.busy {
-                        KitSectionNote(text: String(localized: "DeviceLinkScan.busy", defaultValue: "Signing in…"))
+            }
+
+            if model.busy || model.notice != nil || model.error != nil {
+                Section {} header: {
+                    VStack(alignment: .leading, spacing: SharedStyle.Space.x4) {
+                        if model.busy {
+                            Text(String(localized: "DeviceLinkScan.busy", defaultValue: "Signing in…"))
+                        }
+                        if let notice = model.notice {
+                            Text(notice)
+                        }
+                        if let error = model.error {
+                            Text(error)
+                                .foregroundStyle(SharedStyle.Colors.Status.red)
+                        }
                     }
-                    if let notice = model.notice {
-                        KitSectionNote(text: notice)
-                    }
-                    if let error = model.error {
-                        KitSectionNote(text: error, isProblem: true)
-                    }
+                    .font(SharedStyle.Fonts.sectionNote)
+                    .foregroundStyle(SharedStyle.Colors.Text.sub)
+                    .textCase(nil)
                 }
             }
         }
+        .tint(SharedStyle.Colors.Elements.active)
         .signInScreenChrome(String(localized: "SignIn.way.qr", defaultValue: "Sign in with a QR code"), backHidden: model.busy)
         .scrollDismissesKeyboard(.interactively)
-        .task { await model.requestCamera() }
-        .onDisappear { model.stop() }
+        .task {
+            await model.requestCamera()
+        }
+        .onDisappear {
+            model.stop()
+        }
         .onChange(of: model.signedIn) { _, signedIn in
             if let signedIn {
                 onSignedIn(signedIn)
@@ -78,32 +94,29 @@ struct DeviceLinkScanScreen: View {
         model.submit(pasted)
     }
 
-    @ViewBuilder
     private var scanner: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: SharedStyle.Radius.medium, style: .continuous)
-                .fill(Color.black)
+            Color.black
             switch model.camera {
             case .authorized:
                 QRScannerView(session: model.session, isPaused: model.busy) { code in
                     model.scanned(code)
                 }
-                .clipShape(RoundedRectangle(cornerRadius: SharedStyle.Radius.medium, style: .continuous))
                 RoundedRectangle(cornerRadius: SharedStyle.Radius.medium, style: .continuous)
                     .stroke(Color.white.opacity(0.8), lineWidth: 2)
                     .padding(SharedStyle.Space.x32)
                 if model.busy {
                     Color.black.opacity(0.5)
                     ProgressView()
-                        .tint(Color.white)
+                        .tint(.white)
                 }
 
             case .asking:
                 ProgressView()
-                    .tint(Color.white)
+                    .tint(.white)
 
             case .denied:
-                cameraNote(String(
+                noCamera(String(
                     localized: "DeviceLinkScan.camera.denied",
                     defaultValue: "Camera access is off for another.im. Allow it in Settings, or paste the code below."
                 )) {
@@ -112,32 +125,32 @@ struct DeviceLinkScanScreen: View {
                             UIApplication.shared.open(url)
                         }
                     }
-                    .buttonStyle(.kitSecondary)
-                    .fixedSize()
+                    .font(SharedStyle.Fonts.subheadline.weight(.semibold))
+                    .buttonStyle(.borderless)
+                    .tint(.white)
+                    .frame(minHeight: SharedStyle.Size.hitTarget)
                 }
 
             case .unavailable:
-                cameraNote(String(localized: "DeviceLinkScan.camera.none", defaultValue: "No camera here. Paste the code below.")) {
-                    EmptyView()
-                }
+                noCamera(String(localized: "DeviceLinkScan.camera.none", defaultValue: "No camera here. Paste the code below.")) { EmptyView() }
             }
         }
         .aspectRatio(1, contentMode: .fit)
+        .clipShape(RoundedRectangle(cornerRadius: SharedStyle.Radius.medium, style: .continuous))
         .frame(maxWidth: 320)
     }
 
-    private func cameraNote(_ text: String, @ViewBuilder action: () -> some View) -> some View {
+    private func noCamera<Action: View>(_ words: String, @ViewBuilder action: () -> Action) -> some View {
         VStack(spacing: SharedStyle.Space.x12) {
             Image(systemName: "camera.slash")
                 .font(SharedStyle.Fonts.largeTitle)
-                .foregroundStyle(Color.white)
-                .accessibilityHidden(true)
-            Text(text)
+                .foregroundStyle(.white)
+            Text(words)
                 .font(SharedStyle.Fonts.subheadline)
-                .foregroundStyle(Color.white)
+                .foregroundStyle(.white)
                 .multilineTextAlignment(.center)
+                .padding(.horizontal, SharedStyle.Space.x16)
             action()
         }
-        .padding(.horizontal, SharedStyle.Space.x16)
     }
 }

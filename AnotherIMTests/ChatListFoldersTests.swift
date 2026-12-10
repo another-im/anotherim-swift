@@ -141,6 +141,19 @@ final class ChatListFoldersTests: XCTestCase {
         XCTAssertEqual(jids(model), ["bob@example.org"])
     }
 
+    func testTheTabBesideASwipedListHasItsOwnRowsAndTheShownOneStays() async throws {
+        let server = FolderServer()
+        server.rows = [row("ann@example.org", activity: 300, unread: 2), row("bob@example.org", activity: 200)]
+        let (model, _) = try await model(server)
+        let beside = model.linesShown(in: "unread").compactMap { line -> String? in
+            if case .chat(let item) = line { return item.entry.jid }
+            return nil
+        }
+        XCTAssertEqual(beside, ["ann@example.org"])
+        XCTAssertEqual(model.activeFolderID, ChatListFolder.allID)
+        XCTAssertEqual(jids(model), ["ann@example.org", "bob@example.org"])
+    }
+
     // A workspace made while the list is up: it holds what its rules take, a new row too; contact-group tabs
     // only in everything.
     func testAWorkspaceHoldsWhatItsRulesTakeWithContactGroupTabsOnlyInChats() async throws {

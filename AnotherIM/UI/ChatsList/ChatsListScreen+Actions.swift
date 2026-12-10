@@ -118,7 +118,12 @@ extension ChatsListScreen {
 
     /// a folder with nothing in it now (Unread once all is read), with the way back to every chat
     var emptyFolderView: some View {
-        let isUnread = viewModel.activeFolderID == ChatListFolder.unreadID
+        emptyFolderState(viewModel.activeFolderID)
+            .containerRelativeFrame([.horizontal, .vertical])
+    }
+
+    func emptyFolderState(_ folder: String) -> some View {
+        let isUnread = folder == ChatListFolder.unreadID
         return KitEmptyState(
             title: isUnread
                 ? String(localized: "ChatsList.folder.empty.unreadTitle", defaultValue: "All caught up")
@@ -134,7 +139,6 @@ extension ChatsListScreen {
             .buttonStyle(.kitSecondary)
             .fixedSize()
         }
-        .containerRelativeFrame([.horizontal, .vertical])
     }
 
     var errorView: some View {

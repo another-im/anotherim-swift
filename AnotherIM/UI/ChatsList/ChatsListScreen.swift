@@ -48,7 +48,8 @@ struct ChatsListScreen: View {
                 pages: viewModel.folders.map(\.id),
                 selection: viewModel.activeFolderID,
                 isEnabled: swipesTabs && swipedRow == nil,
-                onSelect: { viewModel.selectFolder($0) }
+                onSelect: { viewModel.selectFolder($0) },
+                neighbor: { folder in neighborList(folder) }
             )
             .onScrollPhaseChange(closeSwipeOnScroll)
             .refreshable {
@@ -213,48 +214,7 @@ struct ChatsListScreen: View {
         let openChat = chatPane?.chat.map { (owner: $0.owner, peer: $0.peer) }
         return LazyVStack(spacing: 0) {
             ForEach(viewModel.lines) { line in
-                switch line {
-                case .account(let owner):
-                    sectionTitle(owner.rawValue)
-
-                case .stranger(let owner, let jid):
-                    ChatListStrangerNotice(
-                        name: viewModel.strangerName(jid, owner: owner),
-                        onAdd: { ChatCardActions.chat(router: router, chatPane: chatPane, env: env, owner: owner).addContact(jid.rawValue, "") },
-                        onDismiss: { withAnimation(SharedStyle.Motion.bar) { viewModel.dismissStranger(jid, owner: owner) } }
-                    )
-
-                case .strangersMore(let owner):
-                    ChatListStrangersMore(isExpanded: viewModel.strangersExpanded.contains(owner)) {
-                        withAnimation(SharedStyle.Motion.bar) { viewModel.toggleStrangers(owner) }
-                    }
-
-                case .room(let head):
-                    ChatListRoomRow(avatars: env.avatars, head: head) { openRoomPage(head) }
-
-                case .chat(let item):
-                    ChatListRow(
-                        avatars: env.avatars,
-                        model: ChatListRowModel(
-                            item: item,
-                            isBlocked: viewModel.isBlocked(item),
-                            isOpen: openChat.map { $0.owner == item.owner && $0.peer == item.peer } ?? false,
-                            draft: viewModel.draft(for: item)
-                        ),
-                        swipeEdge: swipedRow?.rowID == item.id ? swipedRow?.edge : nil,
-                        onSwipeOpenChange: { edge in
-                            swipedRow = edge.map { KitSwipe.Open(rowID: item.id, edge: $0) }
-                        },
-                        onAction: { action in rowAction(action, on: item) }
-                    )
-                    .equatable()
-                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
-                        rowFrames[item.id] = frame
-                        if item.id == initialMenuRowID {
-                            rowMenu = ChatListRowMenuTarget(item: item, frame: frame)
-                        }
-                    }
-                }
+                listLine(line, openChat: openChat, live: true)
             }
             if !viewModel.messageHits.isEmpty {
                 sectionTitle(String(localized: "ChatsList.search.messages", defaultValue: "Messages"))
@@ -337,6 +297,82 @@ struct ChatsListScreen: View {
     private func closeSwipeOnScroll(_: ScrollPhase, _ phase: ScrollPhase) {
         guard swipedRow != nil, phase == .tracking || phase == .interacting else { return }
         withAnimation(KitSwipe.settle) { swipedRow = nil }
+    }
+}
+
+private extension ChatsListScreen {
+    /// one line of the list; `live` false draws it for the tab beside the list while it is swiped, nothing to touch
+    @ViewBuilder
+    func listLine(_ line: ChatListLine, openChat: (owner: BareJID, peer: BareJID)?, live: Bool) -> some View {
+        switch line {
+        case .account(let owner):
+            sectionTitle(owner.rawValue)
+
+        case .stranger(let owner, let jid):
+            ChatListStrangerNotice(
+                name: viewModel.strangerName(jid, owner: owner),
+                onAdd: { ChatCardActions.chat(router: router, chatPane: chatPane, env: env, owner: owner).addContact(jid.rawValue, "") },
+                onDismiss: { withAnimation(SharedStyle.Motion.bar) { viewModel.dismissStranger(jid, owner: owner) } }
+            )
+
+        case .strangersMore(let owner):
+            ChatListStrangersMore(isExpanded: viewModel.strangersExpanded.contains(owner)) {
+                withAnimation(SharedStyle.Motion.bar) { viewModel.toggleStrangers(owner) }
+            }
+
+        case .room(let head):
+            ChatListRoomRow(avatars: env.avatars, head: head) { openRoomPage(head) }
+
+        case .chat(let item):
+            let row = ChatListRow(
+                avatars: env.avatars,
+                model: ChatListRowModel(
+                    item: item,
+                    isBlocked: viewModel.isBlocked(item),
+                    isOpen: openChat.map { $0.owner == item.owner && $0.peer == item.peer } ?? false,
+                    draft: viewModel.draft(for: item)
+                ),
+                swipeEdge: live && swipedRow?.rowID == item.id ? swipedRow?.edge : nil,
+                onSwipeOpenChange: { edge in
+                    swipedRow = edge.map { KitSwipe.Open(rowID: item.id, edge: $0) }
+                },
+                onAction: { action in rowAction(action, on: item) }
+            )
+            .equatable()
+            if live {
+                row.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+                    rowFrames[item.id] = frame
+                    if item.id == initialMenuRowID {
+                        rowMenu = ChatListRowMenuTarget(item: item, frame: frame)
+                    }
+                }
+            } else {
+                row
+            }
+        }
+    }
+
+    /// enough lines of the tab beside to fill the tallest window while it is swiped in
+    static let neighborLines = 30
+
+    /// the tab beside the list while it is swiped: its lines as the list will draw them, at their own height
+    @ViewBuilder
+    func neighborList(_ folder: String) -> some View {
+        let lines = viewModel.linesShown(in: folder)
+        Group {
+            if lines.isEmpty {
+                emptyFolderState(folder)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(lines.prefix(Self.neighborLines)) { line in
+                        listLine(line, openChat: nil, live: false)
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .background(SharedStyle.Colors.Background.light)
     }
 }
 

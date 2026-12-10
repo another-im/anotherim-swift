@@ -29,12 +29,13 @@ struct KitCloseButton: View {
     }
 }
 
-/// A form in a sheet: its title, Cancel at the leading edge, the confirming word at the trailing edge (bold,
-/// off until the form allows it, a spinner while it works), and a red line under the form for an error.
+/// A form in a sheet: its title, Cancel at the leading edge, the confirming word at the trailing edge (bold, red when
+/// it destroys, off until the form allows it, a spinner while it works), and a red line under the form for an error.
 struct KitFormSheet<Content: View>: View {
     let title: String
     let confirmTitle: String
     var canConfirm = true
+    var isDestructive = false
     var isWorking = false
     var error: String?
     let onCancel: () -> Void
@@ -61,8 +62,9 @@ struct KitFormSheet<Content: View>: View {
                     if isWorking {
                         ProgressView()
                     } else {
-                        Button(confirmTitle, action: onConfirm)
+                        Button(confirmTitle, role: isDestructive ? .destructive : nil, action: onConfirm)
                             .fontWeight(.semibold)
+                            .tint(isDestructive ? SharedStyle.Colors.Status.red : SharedStyle.Colors.Elements.active)
                             .disabled(!canConfirm)
                     }
                 }

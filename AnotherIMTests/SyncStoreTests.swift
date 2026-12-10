@@ -71,4 +71,25 @@ final class SyncStoreTests: XCTestCase {
         XCTAssertFalse(store.isLoaded(acc))
         XCTAssertTrue(SyncStore.wants(XMPPEvent(TackyEvent(module: "storage", name: "Destroyed", args: [:]))))
     }
+
+    /// a read answered with the old keys after the store or the account went does not bring them back
+    func testAReadOutAcrossADestroyOrARemovalDoesNotPutTheOldKeysBack() async throws {
+        let gone = [
+            XMPPEvent(TackyEvent(module: "storage", name: "Destroyed", args: [:])),
+            XMPPEvent(TackyEvent(module: "account", name: "Removed", args: ["acc": .string(acc.rawValue)]))
+        ]
+        for event in gone {
+            let (backend, transport) = try await makeBackend()
+            transport.answerRequests { _ in nil }
+            let store = SyncStore(runtime: nil, api: TackyAPI(backend: backend))
+            let read = Task { await store.load(acc) }
+            await waitUntil { transport.last("sync", "list") != nil }
+            store.handle(event)
+            let token = try XCTUnwrap(transport.last("sync", "list")?.token)
+            transport.answer(token, ["entries": [["exists": true, "key": "draft/a@x.org", "ns": "shared", "ts": 1, "value": "1"]], "more": false, "last": "draft/a@x.org"])
+            await read.value
+            XCTAssertFalse(store.isLoaded(acc))
+            XCTAssertNil(store.value(acc, "draft/a@x.org"))
+        }
+    }
 }

@@ -146,8 +146,6 @@ final class ChatsListViewModel: ObservableObject {
     /// a full read does not ask again. Forgotten when a read fails or comes
     /// back empty, so the next `connected` reseeds.
     private var landedRead: [BareJID: (read: Int, at: ContinuousClock.Instant)] = [:]
-    /// the other tabs' rows, worked out once per tab until the rows change (`chatsShown`)
-    private var neighborChats: [String: [BareJID: [ChatListItem]]] = [:]
     /// a room's channels change its row's grouping (`listItems`)
     private var muc2Watch: AnyCancellable?
     /// The chats whose read point moved since the last burst landed, as their
@@ -888,7 +886,6 @@ private extension ChatsListViewModel {
     /// The rows drawn: listed, not blocked, in the workspace and its tab, matching the search;
     /// published only when they changed.
     func applyFilter() {
-        neighborChats.removeAll()
         let view = ChatListView(listInput(folder: activeFolderID, search: searchString))
         if folders != view.folders {
             folders = view.folders
@@ -939,15 +936,6 @@ extension ChatsListViewModel {
         guard id != activeFolderID, folders.contains(where: { $0.id == id }) else { return }
         activeFolderID = id
         applyFilter()
-    }
-
-    /// another tab's rows by the same rules as the shown one's, for a swipe to draw beside it; worked out
-    /// once per tab until the rows change, not on each frame of the swipe
-    func chatsShown(in folder: String) -> [BareJID: [ChatListItem]] {
-        if let kept = neighborChats[folder] { return kept }
-        let chats = ChatListView(listInput(folder: folder, search: "")).chats
-        neighborChats[folder] = chats
-        return chats
     }
 
     /// another workspace: at once here, and kept as this device's choice

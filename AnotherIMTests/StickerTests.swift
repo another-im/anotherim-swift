@@ -224,8 +224,8 @@ final class StickerTests: XCTestCase {
         XCTAssertTrue(StickerRules.holds(Self.pack, ownPacks: [Self.pack]))
 
         // A pack's id is the publisher's word; a URL is ours only when our own list names it.
-        XCTAssertTrue(StickerRules.ownsURL("https://up.example/1.webp", ownPacks: [Self.pack]))
-        XCTAssertFalse(StickerRules.ownsURL("https://evil.example/1.webp", ownPacks: [Self.pack]))
+        XCTAssertTrue(StickerRules.ownURLs([Self.pack]).contains("https://up.example/1.webp"))
+        XCTAssertFalse(StickerRules.ownURLs([Self.pack]).contains("https://evil.example/1.webp"))
     }
 
     func testOnlyAStillPictureIsFetched() {

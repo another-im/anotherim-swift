@@ -264,12 +264,4 @@ extension CallKitReporting {
     func reportIncoming(_ call: ActiveCall) async throws {
         try await reportIncoming(callID: call.callKitID, name: call.name, video: call.isVideo)
     }
-
-    /// PushKit wants every VoIP push reported as a call: one that must not ring is reported and
-    /// ended at once.
-    func ringOut(name: String = "another.im", video: Bool = false, reason: CXCallEndedReason) async throws {
-        let callID = UUID()
-        try await reportIncoming(callID: callID, name: name, video: video)
-        reportEnded(callID: callID, reason: reason)
-    }
 }

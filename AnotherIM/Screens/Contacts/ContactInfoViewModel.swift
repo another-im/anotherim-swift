@@ -115,10 +115,6 @@ final class ContactInfoViewModel: ObservableObject {
             && !isBlocked
     }
 
-    var canSaveRosterName: Bool {
-        canEditRoster && normalized(rosterName) != normalized(savedRosterName)
-    }
-
     var receivesPresence: Bool {
         rosterItem?.subscription == .to || rosterItem?.subscription == .both
     }
@@ -129,12 +125,6 @@ final class ContactInfoViewModel: ObservableObject {
 
     var hasOutgoingRequest: Bool {
         rosterItem?.ask == .subscribe
-    }
-
-    /// "Send contact request" / "Ask to see their status" is offered while
-    /// neither granted nor asked (D1).
-    var canRequestSubscription: Bool {
-        !isSelf && !receivesPresence && !hasOutgoingRequest
     }
 
     /// The sharing note of `ContactDetailsPage.qml`.

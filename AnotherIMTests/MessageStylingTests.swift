@@ -181,7 +181,7 @@ final class MessageStylingTests: XCTestCase {
 
     // MARK: Mentions
     func testAMentionIsFoundAgainByItsWordsNotInALongerWordOrCode() {
-        XCTAssertEqual(MessageStyling.mentionRanges(in: Array("*hi* @Ann and @Annie"), words: ["@Ann"]), [5 ..< 9])
+        XCTAssertEqual(MessageStyling.mentionPlaces(in: Array("*hi* @Ann and @Annie"), words: ["@Ann"]).map(\.range), [5 ..< 9])
         let text = onlyText(MessageStyling.pieces(blocks([line([run("hey "), run("@Ann", ["bold"])])]), mentions: [StyledMention(words: "@Ann")], ink: ink))
         let mention = spans(text).filter(\.isMention)
         XCTAssertEqual(mention.map(\.text), ["@Ann"])
@@ -220,14 +220,14 @@ final class MessageStylingTests: XCTestCase {
         // words and the line are both theirs to make long.
         let line = Array(repeating: "a ", count: 8192).joined()
         let characters = Array(line)
-        let ranges = MessageStyling.mentionRanges(in: characters, words: ["a", "a a"])
+        let ranges = MessageStyling.mentionPlaces(in: characters, words: ["a", "a a"]).map(\.range)
         XCTAssertEqual(ranges.count, 8192)
         XCTAssertEqual(ranges.first, 0 ..< 1)
         XCTAssertEqual(ranges.last, 16382 ..< 16383)
-        XCTAssertEqual(MessageStyling.mentionRanges(in: Array("ab ab"), words: ["b", "ab"]), [0 ..< 2, 3 ..< 5], "a word inside another is not it")
-        XCTAssertEqual(MessageStyling.mentionRanges(in: Array("ab ab"), words: ["ab", "b"]), [0 ..< 2, 3 ..< 5])
-        XCTAssertEqual(MessageStyling.mentionRanges(in: Array("a a"), words: ["a a", "a"]), [0 ..< 3], "the longer first takes the place")
-        XCTAssertEqual(MessageStyling.mentionRanges(in: Array("x"), words: ["", "xy"]), [])
+        XCTAssertEqual(MessageStyling.mentionPlaces(in: Array("ab ab"), words: ["b", "ab"]).map(\.range), [0 ..< 2, 3 ..< 5], "a word inside another is not it")
+        XCTAssertEqual(MessageStyling.mentionPlaces(in: Array("ab ab"), words: ["ab", "b"]).map(\.range), [0 ..< 2, 3 ..< 5])
+        XCTAssertEqual(MessageStyling.mentionPlaces(in: Array("a a"), words: ["a a", "a"]).map(\.range), [0 ..< 3], "the longer first takes the place")
+        XCTAssertEqual(MessageStyling.mentionPlaces(in: Array("x"), words: ["", "xy"]).map(\.range), [])
     }
 
     func testAStyledReplyDrawsNoQuoteAndTheListReadsTheWords() throws {
@@ -263,7 +263,7 @@ final class MessageStylingTests: XCTestCase {
     func testAMentionWordIsLookedForOnceAndNeverPastItsLimit() {
         let long = String(repeating: "a", count: MessageStyling.maxMentionWord + 1)
         let line = Array("x \(long) ann ann")
-        XCTAssertEqual(MessageStyling.mentionRanges(in: line, words: [long]), [])
+        XCTAssertEqual(MessageStyling.mentionPlaces(in: line, words: [long]).map(\.range), [])
         XCTAssertEqual(MessageStyling.mentionPlaces(in: Array("ann ann"), words: ["ann", "ann"]).map(\.word), [0, 0])
     }
 }

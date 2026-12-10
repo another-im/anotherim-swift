@@ -479,11 +479,6 @@ final class ChatViewModel: ObservableObject {
         !isBlocked && (try? appEnv.attachmentService()) != nil
     }
 
-    /// Whether the jump-to-latest button has somewhere to go.
-    var isAwayFromLatest: Bool {
-        !atTail || !isAtBottom
-    }
-
     // MARK: - Lifecycle
 
     /// A screen holds the chat and shows it. The first opens it; another,
@@ -2647,11 +2642,6 @@ final class ChatViewModel: ObservableObject {
             return me.role.lowercased() == "moderator" || me.isAdminOrOwner
         }
         return !isGroupChat && !chatJID.contains("/")
-    }
-
-    /// The header's timer while one runs; none in a secret chat.
-    var disappearingSeconds: Int {
-        isSecretChat ? 0 : disappearing.seconds
     }
 
     private var isSecretChat: Bool {

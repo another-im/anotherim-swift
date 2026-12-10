@@ -14,78 +14,68 @@ struct ReportSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                KitSection(title: String(localized: "Report.reason.header", defaultValue: "Why are you reporting \(name)?")) {
-                    ForEach(TackyTypes.ReportReason.allCases, id: \.self) { reason in
-                        Button {
-                            model.reason = reason
-                        } label: {
-                            HStack(spacing: SharedStyle.Space.x12) {
-                                KitRow(reason.title, subtitle: reason.detail)
-                                Image(systemName: "checkmark")
-                                    .font(SharedStyle.Fonts.body.weight(.semibold))
-                                    .foregroundStyle(SharedStyle.Colors.Elements.active)
-                                    .opacity(model.reason == reason ? 1 : 0)
-                                    .accessibilityHidden(true)
-                            }
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(model.reason == reason ? .isSelected : [])
-                    }
-                }
-                Section {
-                    TextField(String(localized: "Report.comment.placeholder", defaultValue: "Add details (optional)"), text: $model.comment, axis: .vertical)
-                        .font(SharedStyle.Fonts.body)
-                        .lineLimit(3...8)
-                } header: {
-                    KitSectionTitle(text: String(localized: "Report.comment", defaultValue: "Comment"))
-                } footer: {
-                    // the address the report and the block name, so a nick says nothing the sheet does not show
-                    VStack(alignment: .leading, spacing: SharedStyle.Space.x4) {
-                        KitSectionNote(text: footer)
-                        Text(verbatim: model.target.jid.rawValue)
-                            .font(SharedStyle.Fonts.sectionNote)
-                            .foregroundStyle(SharedStyle.Colors.Text.sub)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                            .textSelection(.enabled)
-                    }
-                }
-            }
-            .navigationTitle(String(localized: "Report.title", defaultValue: "Report"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(.globalCancel) { dismiss() }
-                        .disabled(model.busy)
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    if model.busy {
-                        ProgressView()
-                    } else {
-                        Button(String(localized: "Report.send", defaultValue: "Report"), role: .destructive) {
-                            Task { await send() }
-                        }
-                        .fontWeight(.semibold)
-                        .tint(SharedStyle.Colors.Status.red)
-                        .disabled(!model.canSend)
-                    }
-                }
-            }
-            .alert(
-                String(localized: "Report.failed", defaultValue: "Could not send the report"),
-                isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })
-            ) {
-                Button(.globalOk, role: .cancel) {}
-            } message: {
-                Text(model.error ?? "")
-            }
+        KitFormSheet(
+            title: String(localized: "Report.title", defaultValue: "Report"),
+            confirmTitle: String(localized: "Report.send", defaultValue: "Report"),
+            canConfirm: model.canSend,
+            isDestructive: true,
+            isWorking: model.busy,
+            onCancel: { dismiss() },
+            onConfirm: { Task { await send() } },
+            content: { form }
+        )
+        .disabled(model.busy)
+        .alert(
+            String(localized: "Report.failed", defaultValue: "Could not send the report"),
+            isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })
+        ) {
+            Button(.globalOk, role: .cancel) {}
+        } message: {
+            Text(model.error ?? "")
         }
-        .tint(SharedStyle.Colors.Elements.active)
         .presentationDetents([.large])
         .interactiveDismissDisabled(model.busy)
+    }
+
+    @ViewBuilder
+    private var form: some View {
+        KitSection(title: String(localized: "Report.reason.header", defaultValue: "Why are you reporting \(name)?")) {
+            ForEach(TackyTypes.ReportReason.allCases, id: \.self) { reason in
+                Button {
+                    model.reason = reason
+                } label: {
+                    HStack(spacing: SharedStyle.Space.x12) {
+                        KitRow(reason.title, subtitle: reason.detail)
+                        Image(systemName: "checkmark")
+                            .font(SharedStyle.Fonts.body.weight(.semibold))
+                            .foregroundStyle(SharedStyle.Colors.Elements.active)
+                            .opacity(model.reason == reason ? 1 : 0)
+                            .accessibilityHidden(true)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(model.reason == reason ? .isSelected : [])
+            }
+        }
+        Section {
+            TextField(String(localized: "Report.comment.placeholder", defaultValue: "Add details (optional)"), text: $model.comment, axis: .vertical)
+                .font(SharedStyle.Fonts.body)
+                .lineLimit(3...8)
+        } header: {
+            KitSectionTitle(text: String(localized: "Report.comment", defaultValue: "Comment"))
+        } footer: {
+            // the address the report and the block name, so a nick says nothing the sheet does not show
+            VStack(alignment: .leading, spacing: SharedStyle.Space.x4) {
+                KitSectionNote(text: footer)
+                Text(verbatim: model.target.jid.rawValue)
+                    .font(SharedStyle.Fonts.sectionNote)
+                    .foregroundStyle(SharedStyle.Colors.Text.sub)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .textSelection(.enabled)
+            }
+        }
     }
 
     /// what the sheet calls them, isolated

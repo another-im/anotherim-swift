@@ -58,17 +58,9 @@ final class AccountSettingsViewModel: ObservableObject {
         account?.enabled == false || connection?.permitsOnlineActions == false
     }
 
-    var canSaveNickname: Bool {
-        canEditProfile && normalized(nickname) != normalized(savedNickname)
-    }
-
     /// The XEP-0077 requests go to the server over the live session.
     var canUseServerControls: Bool {
         account?.enabled == true && connection?.permitsOnlineActions == true
-    }
-
-    var canSaveWebsocketURL: Bool {
-        websocketURL.trimmingCharacters(in: .whitespacesAndNewlines) != savedWebsocketURL && websocketURLError == nil
     }
 
     var websocketURLError: String? {

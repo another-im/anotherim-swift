@@ -256,7 +256,6 @@ struct ScrollEngineDiff: Equatable {
     var newCount = 0
 
     var isEmpty: Bool { deletes.isEmpty && inserts.isEmpty && reconfigures.isEmpty }
-    var changesRows: Bool { !deletes.isEmpty || !inserts.isEmpty }
 
     /// Whether every old row is kept and the new ones are all at the end.
     var isAppendOnly: Bool {

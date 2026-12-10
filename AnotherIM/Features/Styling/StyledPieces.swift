@@ -29,7 +29,7 @@ struct StyledMention: Equatable {
 
 extension MessageStyling {
     /// The tree in pieces, a mention's words in bold and tinted where they
-    /// stand outside code (`mentionRanges`), the addresses as links. `lead` goes before the first
+    /// stand outside code (`mentionPlaces`), the addresses as links. `lead` goes before the first
     /// line: a `/me ` row's tree is parsed from the words after the
     /// command, which the bubble still shows as written.
     static func pieces(

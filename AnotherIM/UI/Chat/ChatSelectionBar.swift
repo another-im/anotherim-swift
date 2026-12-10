@@ -74,8 +74,8 @@ struct ChatMentionSuggestions: View {
                         .foregroundStyle(candidate.isPresent ? SharedStyle.Colors.Text.main : SharedStyle.Colors.Text.sub)
                         .lineLimit(1)
                     Spacer(minLength: 0)
-                    if let badge = RoomRankBadge.title(candidate.rank) {
-                        KitTag(text: badge)
+                    if let mark = RoomPeople.Mark(rank: candidate.rank), mark != .participant {
+                        KitTag(text: mark.label)
                     }
                 }
                 .accessibilityLabel(String(localized: "Rooms.mention.accessibility", defaultValue: "Mention \(candidate.nick)"))

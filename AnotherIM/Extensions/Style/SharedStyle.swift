@@ -60,33 +60,29 @@ enum SharedStyle {
         }
 
         enum Chat {
-            static let attachmentAttr = Color(.Material.Chat.attachmentAttr)
             static let inbound = Color(.Material.Chat.inbound)
             static let inboundAttr = Color(.Material.Chat.inboundAttr)
             static let outboundAttr = Color(.Material.Chat.outboundAttr)
-            static let outboundEndGradient = Color(.Material.Chat.outboundEndGradient)
-            static let outboundStartGradient = Color(.Material.Chat.outboundStartGradient)
+            /// our own bubble, from the accent in force (`AppAccent`): one flat dynamic colour, resolved at
+            /// draw time, so a bubble's body makes neither a colour nor a gradient
+            static let outbound = AppAccent.color(light: \.lightBubble, dark: \.darkFill)
             static let systemText = Color(.Material.Chat.systemText)
             /// The reply quote on our own bubble: its bar, name and wash, deep blue on the light bubble, white on the dark.
-            static let outboundQuote = Color(.Material.Chat.outboundQuote)
+            static let outboundQuote = AppAccent.color(light: \.light, dark: .white)
         }
 
         enum ChatBackground {
-            static let base = Color(.Material.Chat.Background.base)
-            static let gradient1 = Color(.Material.Chat.Background.gradient1)
-            static let gradient2 = Color(.Material.Chat.Background.gradient2)
-            static let gradient3 = Color(.Material.Chat.Background.gradient3)
-            static let gradient4 = Color(.Material.Chat.Background.gradient4)
-            static let gradient5 = Color(.Material.Chat.Background.gradient5)
+            /// the accent a breath over grey in the light theme, so our bubble stands off it
+            static let base = AppAccent.color(light: \.lightGround, darkHex: 0x242424)
             static let overlay = Color(.Material.Chat.Background.overlay)
         }
 
         enum Elements {
             /// anotherim-js's `--accent`: the accent as words, icons and edges.
-            static let active = Color(.Material.Elements.active)
+            static let active = AppAccent.color(light: \.light, dark: \.dark)
             /// Its `--accent-fill`: the accent under white words (a button,
             /// a badge, the open chat's row), deeper than `active` in Night.
-            static let activeFill = Color(.Material.Elements.activeFill)
+            static let activeFill = AppAccent.color(light: \.light, dark: \.darkFill)
             static let inactive = Color(.Material.Elements.inactive)
         }
 
@@ -112,18 +108,16 @@ enum SharedStyle {
             static let orange = Color(.Status.orange)
             static let red = Color(.Status.red)
             static let yellow = Color(.Status.yellow)
-            static let blue = Color(.Palette.indigoInk)
 
-            /// The presence dot's colour for an XMPP show (`chat`, `away`,
-            /// `xa`, `dnd`; anything else is plain available), as the
-            /// contacts list, the contact's page and our own status draw it.
+            /// The presence dot's colour for an XMPP show (anotherim-js muc-details.ts `showTone`):
+            /// free to chat lighter than plain available, away yellow, extended away orange, busy red.
             static func presence(_ show: String) -> Color {
                 switch show {
-                case "chat": green
+                case "chat": greenLight
                 case "away": yellow
                 case "xa": orange
                 case "dnd": red
-                default: greenLight
+                default: green
                 }
             }
         }
@@ -239,11 +233,6 @@ enum SharedStyle {
         }
     }
 
-    enum Common {
-        static let tabBarHeight: CGFloat = 60
-        static let chatInputBottomPadding: CGFloat = 60
-    }
-
     /// The one scale of distances: around a thing (padding) and between
     /// things (spacing). A distance is one of these; a place that repeats
     /// has a name of its own below (`Bubble`, `Composer`, `Label`).
@@ -264,7 +253,8 @@ enum SharedStyle {
     /// The Mac's own rows are drawn for its small type and leave ours at
     /// the card's edge; the iPhone's keep their height, so less is added.
     enum Row {
-        static let vertical: CGFloat = isMac ? Space.x12 : Space.x8
+        /// on the Mac a row as compact as the system settings' own, on the phone the system's
+        static let vertical: CGFloat = isMac ? Space.x6 : Space.x8
         /// Beside the words: the system's own row's on each platform, so
         /// a row with these and a plain one start at one line.
         static let side: CGFloat = isMac ? Space.x16 : Space.x20
@@ -339,9 +329,8 @@ extension SharedStyle {
     enum ChatList {
         /// Above and below a row's avatar.
         static let rowPadding: CGFloat = isMac ? 6 : 8
-        /// The last message's lines: one on the Mac, every row one height,
-        /// as anotherim-js's list keeps them.
-        static let previewLines = isMac ? 1 : 2
+        /// The last message's lines, under the name: every row three lines high, the Mac's too
+        static let previewLines = 2
     }
 
     /// The wide window's rail (`MainRail`).

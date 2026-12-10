@@ -148,11 +148,8 @@ struct ChatHeaderIdentityLabel<Avatar: View>: View {
                         .foregroundStyle(SharedStyle.Colors.Text.main)
                         .lineLimit(1)
 
-                    if let tone = line.dotTone, let color = ContactInfoHeader<EmptyView>.toneColor(tone) {
-                        Circle()
-                            .fill(color)
-                            .frame(width: 8, height: 8)
-                            .accessibilityHidden(true)
+                    if let tone = line.dotTone, ContactInfoHeader<EmptyView>.showsDot(tone) {
+                        SharedPresenceDot(show: tone, size: 8)
                     }
                 }
 

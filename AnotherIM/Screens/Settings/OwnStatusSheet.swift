@@ -160,9 +160,7 @@ struct OwnStatusRow: View {
             showsSheet = true
         } label: {
             HStack(spacing: SharedStyle.Space.x4) {
-                Circle()
-                    .fill(SharedStyle.Colors.Status.presence(model.show))
-                    .frame(width: 10, height: 10)
+                SharedPresenceDot(show: model.show)
                 Text(model.line)
                     .font(SharedStyle.Fonts.callout)
                     .foregroundStyle(SharedStyle.Colors.Text.main)
@@ -240,9 +238,7 @@ struct OwnStatusSheet: View {
                     show = value
                 } label: {
                     HStack(spacing: SharedStyle.Space.x12) {
-                        Circle()
-                            .fill(SharedStyle.Colors.Status.presence(value))
-                            .frame(width: 10, height: 10)
+                        SharedPresenceDot(show: value)
                         Text(OwnStatusModel.showText(value))
                             .foregroundStyle(SharedStyle.Colors.Text.main)
                         Spacer()

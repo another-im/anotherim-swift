@@ -124,13 +124,8 @@ struct ChatCallLogRow: View {
         return call.outgoing ? base.mix(with: SharedStyle.Colors.Chat.outboundAttr, by: 0.3) : base
     }
 
-    private var background: AnyShapeStyle {
-        guard call.outgoing else { return AnyShapeStyle(SharedStyle.Colors.Chat.inbound) }
-        return AnyShapeStyle(LinearGradient(
-            colors: [SharedStyle.Colors.Chat.outboundStartGradient, SharedStyle.Colors.Chat.outboundEndGradient],
-            startPoint: .top,
-            endPoint: .bottom
-        ))
+    private var background: Color {
+        call.outgoing ? SharedStyle.Colors.Chat.outbound : SharedStyle.Colors.Chat.inbound
     }
 }
 

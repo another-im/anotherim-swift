@@ -300,15 +300,17 @@ private extension ChatComposer {
         .opacity(canSend ? 1 : SharedStyle.Dim.muted)
         .accessibilityLabel(editingMessage != nil ? String(localized: .globalSave) : String(localized: "Chat.input.send", defaultValue: "Send"))
         .accessibilityIdentifier("chat.composer.send")
-        .contextMenu {
-            if editingMessage == nil, canSend, tray.isEmpty {
-                Button(String(localized: "Chat.send.silent", defaultValue: "Send without sound"), systemImage: "bell.slash") {
+        .kitHoldMenu {
+            guard editingMessage == nil, canSend, tray.isEmpty else { return [] }
+            var entries: [KitMenuEntry] = [
+                .item(KitMenuItem(id: "send.silent", title: String(localized: "Chat.send.silent", defaultValue: "Send without sound"), systemImage: "bell.slash") {
                     send(silent: true)
-                }
-                if let schedule, onSchedule != nil, forwarding == nil {
-                    ScheduleSendMenuItem(schedule: schedule) { showsSchedule = true }
-                }
+                })
+            ]
+            if let schedule, onSchedule != nil, forwarding == nil {
+                entries.append(ScheduleSendMenuItem.entry(schedule) { showsSchedule = true })
             }
+            return entries
         }
     }
 

@@ -21,23 +21,7 @@ struct ChatAttachMenu<Face: View>: View {
     @State private var libraryPicked: [PickedAttachment] = []
 
     var body: some View {
-        Menu {
-            if SharedStyle.isMac {
-                fileItem
-                libraryItem
-                cameraItem
-            } else {
-                libraryItem
-                cameraItem
-                fileItem
-            }
-        } label: {
-            face()
-        }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .menuIndicator(.hidden)
-        .menuOrder(.fixed)
+        KitMenuButton(entries: { entries }, label: face)
         .fileImporter(isPresented: $showsFiles, allowedContentTypes: [.item], allowsMultipleSelection: remaining > 1, onCompletion: filesPicked)
         .sheet(isPresented: $showsLibrary, onDismiss: libraryClosed) {
             ChatPhotoLibrary(limit: max(1, remaining), onPick: { libraryPicked = $0 }, onError: onError)
@@ -59,23 +43,25 @@ struct ChatAttachMenu<Face: View>: View {
         }
     }
 
-    @ViewBuilder private var fileItem: some View {
-        if allowsFiles {
-            Button(String(localized: "Chat.Attachments.menu.file", defaultValue: "File…"), systemImage: "doc") { showsFiles = true }
-        }
+    private var entries: [KitMenuEntry] {
+        SharedStyle.isMac ? fileItem + libraryItem + cameraItem : libraryItem + cameraItem + fileItem
     }
 
-    private var libraryItem: some View {
-        Button(String(localized: "Chat.Attachments.library", defaultValue: "Photo or Video…"), systemImage: "photo.on.rectangle") {
+    private var fileItem: [KitMenuEntry] {
+        guard allowsFiles else { return [] }
+        return [.item(KitMenuItem(id: "file", title: String(localized: "Chat.Attachments.menu.file", defaultValue: "File…"), systemImage: "doc") { showsFiles = true })]
+    }
+
+    private var libraryItem: [KitMenuEntry] {
+        [.item(KitMenuItem(id: "library", title: String(localized: "Chat.Attachments.library", defaultValue: "Photo or Video…"), systemImage: "photo.on.rectangle") {
             libraryPicked = []
             showsLibrary = true
-        }
+        })]
     }
 
-    @ViewBuilder private var cameraItem: some View {
-        if UIImagePickerController.isSourceTypeAvailable(.camera) {
-            Button(String(localized: "Chat.Attachments.camera", defaultValue: "Camera…"), systemImage: "camera", action: openCamera)
-        }
+    private var cameraItem: [KitMenuEntry] {
+        guard UIImagePickerController.isSourceTypeAvailable(.camera) else { return [] }
+        return [.item(KitMenuItem(id: "camera", title: String(localized: "Chat.Attachments.camera", defaultValue: "Camera…"), systemImage: "camera", action: openCamera))]
     }
 
     private func openCamera() {

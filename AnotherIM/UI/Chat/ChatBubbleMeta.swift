@@ -98,47 +98,47 @@ struct ChatReactions: View {
                 }
                 .buttonStyle(.plain)
                 .help(names(kind))
-                .contextMenu {
-                    Section(names(kind)) {
-                        if canReact {
-                            Button(kind.mine
-                                ? String(localized: "Chat.reaction.remove", defaultValue: "Take back \(kind.emoji)")
-                                : String(localized: "Chat.reaction.add", defaultValue: "React \(kind.emoji) too")) {
-                                onReact(kind.emoji)
-                            }
-                        }
-                    }
-                }
+                .kitHoldMenu { kindEntries(kind) }
                 .accessibilityLabel("\(kind.emoji) \(kind.count)")
                 .accessibilityHint(names(kind))
                 .accessibilityAddTraits(kind.mine ? .isSelected : [])
             }
             if !folded.isEmpty {
-                Menu {
-                    ForEach(kinds, id: \.emoji) { kind in
-                        Button {
-                            onReact(kind.emoji)
-                        } label: {
-                            if kind.mine {
-                                Label { Text(verbatim: "\(kind.emoji) \(names(kind))") } icon: { Image(systemName: "checkmark") }
-                            } else {
-                                Text(verbatim: "\(kind.emoji) \(names(kind))")
-                            }
-                        }
-                        .disabled(!canReact)
-                    }
-                } label: {
+                KitMenuButton(entries: { foldedEntries }, label: {
                     chip(mine: folded.contains(where: \.mine)) {
                         Text(verbatim: "+\(folded.count)")
                             .font(SharedStyle.Fonts.caption2)
                             .monospacedDigit()
                             .foregroundStyle(folded.contains(where: \.mine) ? tint : SharedStyle.Colors.Text.sub)
                     }
-                }
-                .menuStyle(.button)
-                .buttonStyle(.plain)
+                })
                 .accessibilityLabel(String(localized: "Chat.reactions.more", defaultValue: "\(folded.count) more reactions"))
             }
+        }
+    }
+
+    /// who gave it, then Take back or React too
+    private func kindEntries(_ kind: ChatReactionKind) -> [KitMenuEntry] {
+        var entries: [KitMenuEntry] = [.note("names", names(kind))]
+        if canReact {
+            entries.append(.separator("names"))
+            entries.append(.item(KitMenuItem(
+                id: "react",
+                title: kind.mine
+                    ? String(localized: "Chat.reaction.remove", defaultValue: "Take back \(kind.emoji)")
+                    : String(localized: "Chat.reaction.add", defaultValue: "React \(kind.emoji) too")
+            ) {
+                onReact(kind.emoji)
+            }))
+        }
+        return entries
+    }
+
+    private var foldedEntries: [KitMenuEntry] {
+        kinds.map { kind in
+            .item(KitMenuItem(id: kind.emoji, title: "\(kind.emoji) \(names(kind))", isChecked: kind.mine, isEnabled: canReact) {
+                onReact(kind.emoji)
+            })
         }
     }
 

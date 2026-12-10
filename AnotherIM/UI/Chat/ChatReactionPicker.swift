@@ -148,23 +148,21 @@ private extension ChatReactionPicker {
     }
 
     var toneMenu: some View {
-        Menu {
-            Picker(
-                String(localized: "Chat.reactions.tone", defaultValue: "Skin tone"),
-                selection: Binding(get: { preferences.tone }, set: { preferences.setTone($0) })
-            ) {
-                ForEach(0 ..< 6, id: \.self) { tone in
-                    Text("\(toneSample(tone))  \(EmojiGroupNames.toneName(tone))").tag(tone)
-                }
-            }
-            .pickerStyle(.inline)
-        } label: {
+        KitMenuButton(entries: { toneEntries }, label: {
             Text(toneSample(preferences.tone))
                 .font(SharedStyle.Fonts.title3)
                 .frame(minWidth: SharedStyle.Size.hitTarget, minHeight: SharedStyle.Size.hitTarget)
                 .contentShape(Rectangle())
-        }
+        })
         .accessibilityLabel(String(localized: "Chat.reactions.tone", defaultValue: "Skin tone"))
+    }
+
+    var toneEntries: [KitMenuEntry] {
+        (0 ..< 6).map { tone in
+            .item(KitMenuItem(id: "tone.\(tone)", title: "\(toneSample(tone))  \(EmojiGroupNames.toneName(tone))", isChecked: tone == preferences.tone) {
+                preferences.setTone(tone)
+            })
+        }
     }
 
     func toneSample(_ tone: Int) -> String {

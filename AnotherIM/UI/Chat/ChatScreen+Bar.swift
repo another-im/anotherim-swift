@@ -95,16 +95,10 @@ extension ChatScreen {
                 }
             }
             if viewModel.canCall {
-                Menu {
-                    Button(String(localized: .contactInfoActionAudioCall), systemImage: "phone") { viewModel.startCall(video: false) }
-                    Button(String(localized: .contactInfoActionVideoCall), systemImage: "video") { viewModel.startCall(video: true) }
-                } label: {
+                KitMenuButton(entries: { callEntries }, identifier: "chat.header.call", label: {
                     KitBarGlyph(systemImage: "phone")
-                }
-                .menuStyle(.button)
-                .buttonStyle(.plain)
+                })
                 .accessibilityLabel(String(localized: "Chat.call", defaultValue: "Call"))
-                .accessibilityIdentifier("chat.header.call")
             }
             if isWideWindow {
                 KitBarButton(systemImage: "sidebar.right", label: String(localized: "Chat.info.toggle", defaultValue: "Info"), isOn: isInfoPanelOpen) {
@@ -112,19 +106,10 @@ extension ChatScreen {
                 }
                 .accessibilityIdentifier("chat.header.infoPanel")
             }
-            Menu {
-                if let room = viewModel.room {
-                    roomMenu(room)
-                } else {
-                    contactMenu
-                }
-            } label: {
+            KitMenuButton(entries: { viewModel.room.map(roomMenu) ?? contactMenu }, identifier: "chat.header.menu", label: {
                 KitBarGlyph(systemImage: "ellipsis")
-            }
-            .menuStyle(.button)
-            .buttonStyle(.plain)
+            })
             .accessibilityLabel(String(localized: "Chat.menu", defaultValue: "More"))
-            .accessibilityIdentifier("chat.header.menu")
         }
     }
 
@@ -166,7 +151,7 @@ extension ChatScreen {
             tint: padlock.tint ?? SharedStyle.Colors.Elements.active,
             action: showEncryptionDetails
         )
-        .contextMenu { encryptionChoice }
+        .kitHoldMenu { encryptionChoice }
         .accessibilityHint(String(localized: "Chat.lock.hint", defaultValue: "Opens the OMEMO keys; hold to choose the encryption"))
         .accessibilityIdentifier("chat.header.lock")
         .confirmationDialog(
@@ -185,117 +170,127 @@ extension ChatScreen {
         }
     }
 
-    /// the padlock's long press: the encryption in force ticked, off only once confirmed
-    @ViewBuilder
-    var encryptionChoice: some View {
-        if let enabled = viewModel.encryptionSwitch {
-            Button {
-                if !enabled { viewModel.toggleEncryption() }
-            } label: {
-                Label(String(localized: "Chat.lock.omemo", defaultValue: "Encrypted (OMEMO)"), systemImage: enabled ? "checkmark" : "lock")
-            }
-            Button {
-                if enabled { confirmingEncryptionOff = true }
-            } label: {
-                Label(String(localized: "Chat.lock.none", defaultValue: "Not encrypted"), systemImage: enabled ? "lock.open" : "checkmark")
-            }
-        }
-        Button(String(localized: .omemoSecurityTitle), systemImage: "key", action: showEncryptionDetails)
+    var callEntries: [KitMenuEntry] {
+        [
+            .item(KitMenuItem(id: "call.audio", title: String(localized: .contactInfoActionAudioCall), systemImage: "phone") { viewModel.startCall(video: false) }),
+            .item(KitMenuItem(id: "call.video", title: String(localized: .contactInfoActionVideoCall), systemImage: "video") { viewModel.startCall(video: true) })
+        ]
     }
 
-    @ViewBuilder
-    func roomMenu(_ room: RoomViewModel) -> some View {
-        Button(String(localized: "Rooms.info.title", defaultValue: "Group info"), systemImage: "info.circle", action: showConversationInfo)
-        Button(String(localized: "Rooms.members.title", defaultValue: "Members"), systemImage: "person.3") {
-            showMembers(room)
+    /// the padlock's long press: the encryption in force ticked, off only once confirmed
+    var encryptionChoice: [KitMenuEntry] {
+        var entries: [KitMenuEntry] = []
+        if let enabled = viewModel.encryptionSwitch {
+            entries.append(.item(KitMenuItem(id: "lock.omemo", title: String(localized: "Chat.lock.omemo", defaultValue: "Encrypted (OMEMO)"), systemImage: "lock", isChecked: enabled) {
+                if !enabled { viewModel.toggleEncryption() }
+            }))
+            entries.append(.item(KitMenuItem(id: "lock.none", title: String(localized: "Chat.lock.none", defaultValue: "Not encrypted"), systemImage: "lock.open", isChecked: !enabled) {
+                if enabled { confirmingEncryptionOff = true }
+            }))
         }
-        searchItem
-        scheduledMessagesItem
+        entries.append(keysItem)
+        return entries
+    }
+
+    var keysItem: KitMenuEntry {
+        .item(KitMenuItem(id: "keys", title: String(localized: .omemoSecurityTitle), systemImage: "key", action: showEncryptionDetails))
+    }
+
+    func roomMenu(_ room: RoomViewModel) -> [KitMenuEntry] {
+        var entries: [KitMenuEntry] = [
+            .item(KitMenuItem(id: "info", title: String(localized: "Rooms.info.title", defaultValue: "Group info"), systemImage: "info.circle", action: showConversationInfo)),
+            .item(KitMenuItem(id: "members", title: String(localized: "Rooms.members.title", defaultValue: "Members"), systemImage: "person.3") {
+                showMembers(room)
+            }),
+            searchItem
+        ]
+        entries += scheduledMessagesItem
         if room.state.call.joined {
-            Button(String(localized: "Rooms.call.open", defaultValue: "Return to the call"), systemImage: "phone.arrow.up.right", action: showGroupCall)
+            entries.append(.item(KitMenuItem(id: "call.open", title: String(localized: "Rooms.call.open", defaultValue: "Return to the call"), systemImage: "phone.arrow.up.right", action: showGroupCall)))
         }
-        chatPinItem
-        notifyItem
-        disappearingItem
-        Button(String(localized: .omemoSecurityTitle), systemImage: "key", action: showEncryptionDetails)
-        clearHistoryItem
-        Divider()
-        Button(String(localized: "Rooms.leave", defaultValue: "Leave group"), systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
+        entries.append(chatPinItem)
+        entries += notifyItem
+        entries += disappearingItem
+        entries.append(keysItem)
+        entries += clearHistoryItem
+        entries.append(.separator("leave"))
+        entries.append(.item(KitMenuItem(id: "leave", title: String(localized: "Rooms.leave", defaultValue: "Leave group"), systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
             confirmLeave(room)
-        }
+        }))
+        return entries
     }
 
     /// Notifications and its levels (style guide 4в25)
-    var notifyItem: some View {
-        KitSystemMenu(entries: ChatNotifyMenu.entries(
+    var notifyItem: [KitMenuEntry] {
+        ChatNotifyMenu.entries(
             level: viewModel.notifyLevel,
             isRoom: viewModel.isGroupChat,
             end: viewModel.entry?.muteEnd,
             onChoose: { choice in Task { await viewModel.setNotify(choice) } }
-        ))
+        )
     }
 
-    @ViewBuilder
-    var contactMenu: some View {
-        Button(
-            viewModel.isSelfChat ? String(localized: "Chat.header.account", defaultValue: "Account") : String(localized: .contactInfoTitle),
-            systemImage: "person.crop.circle",
-            action: showConversationInfo
-        )
-        searchItem
-        scheduledMessagesItem
-        chatPinItem
+    var contactMenu: [KitMenuEntry] {
+        var entries: [KitMenuEntry] = [
+            .item(KitMenuItem(
+                id: "info",
+                title: viewModel.isSelfChat ? String(localized: "Chat.header.account", defaultValue: "Account") : String(localized: .contactInfoTitle),
+                systemImage: "person.crop.circle",
+                action: showConversationInfo
+            )),
+            searchItem
+        ]
+        entries += scheduledMessagesItem
+        entries.append(chatPinItem)
         if !viewModel.isSelfChat {
-            notifyItem
-            disappearingItem
+            entries += notifyItem
+            entries += disappearingItem
             if viewModel.supportsOMEMO {
-                Button(String(localized: .omemoSecurityTitle), systemImage: "key", action: showEncryptionDetails)
+                entries.append(keysItem)
             }
         }
-        clearHistoryItem
+        entries += clearHistoryItem
         if !viewModel.isSelfChat {
             // not a domain's chat: its block would take everyone on it
             if ReportTarget.isReportable(viewModel.peer, account: viewModel.owner) {
-                Divider()
-                Button(String(localized: "Report.action", defaultValue: "Report…"), systemImage: "exclamationmark.bubble", action: reportChat)
+                entries.append(.separator("report"))
+                entries.append(.item(KitMenuItem(id: "report", title: String(localized: "Report.action", defaultValue: "Report…"), systemImage: "exclamationmark.bubble", action: reportChat)))
             }
             if viewModel.isBlocked {
-                Button(String(localized: "ChatsList.actions.unblock", defaultValue: "Unblock contact"), systemImage: "hand.raised.slash") {
+                entries.append(.item(KitMenuItem(id: "unblock", title: String(localized: "ChatsList.actions.unblock", defaultValue: "Unblock contact"), systemImage: "hand.raised.slash") {
                     Task { await viewModel.unblock() }
-                }
+                }))
             } else {
-                Button(String(localized: "ChatsList.actions.block"), systemImage: "hand.raised.fill", role: .destructive, action: confirmBlock)
+                entries.append(.item(KitMenuItem(id: "block", title: String(localized: "ChatsList.actions.block"), systemImage: "hand.raised.fill", role: .destructive, action: confirmBlock)))
             }
         }
+        return entries
     }
 
-    @ViewBuilder
-    var disappearingItem: some View {
-        if viewModel.canSetDisappearing {
-            ChatDisappearingMenu(disappearing: viewModel.disappearing, isRoom: viewModel.room != nil, keepsHistory: viewModel.keepsClearedHistory)
-        }
+    var disappearingItem: [KitMenuEntry] {
+        guard viewModel.canSetDisappearing else { return [] }
+        return [ChatDisappearingMenu.entry(disappearing: viewModel.disappearing, isRoom: viewModel.room != nil, keepsHistory: viewModel.keepsClearedHistory)]
     }
 
-    var searchItem: some View {
-        Button(String(localized: "Chat.search.menu", defaultValue: "Search"), systemImage: "magnifyingglass", action: viewModel.search.open)
+    var searchItem: KitMenuEntry {
+        .item(KitMenuItem(id: "search", title: String(localized: "Chat.search.menu", defaultValue: "Search"), systemImage: "magnifyingglass", action: viewModel.search.open))
     }
 
     /// the chat's own pin in the chat list, not a message's
-    var chatPinItem: some View {
-        Button(
-            viewModel.isPinned
+    var chatPinItem: KitMenuEntry {
+        .item(KitMenuItem(
+            id: "pin",
+            title: viewModel.isPinned
                 ? String(localized: "ChatsList.actions.unpin", defaultValue: "Unpin")
                 : String(localized: "ChatsList.actions.pin", defaultValue: "Pin"),
             systemImage: viewModel.isPinned ? "pin.slash" : "pin"
         ) {
             Task { await viewModel.setPinned(!viewModel.isPinned) }
-        }
+        })
     }
 
-    @ViewBuilder
-    var scheduledMessagesItem: some View {
-        if !viewModel.schedule.messages.isEmpty {
-            Button(String(localized: "Chat.scheduled.menu", defaultValue: "Scheduled messages"), systemImage: "clock", action: showScheduledMessages)
-        }
+    var scheduledMessagesItem: [KitMenuEntry] {
+        guard !viewModel.schedule.messages.isEmpty else { return [] }
+        return [.item(KitMenuItem(id: "scheduled", title: String(localized: "Chat.scheduled.menu", defaultValue: "Scheduled messages"), systemImage: "clock", action: showScheduledMessages))]
     }
 }

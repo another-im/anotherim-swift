@@ -113,18 +113,7 @@ struct ChatPhotoLibrary: View {
     /// the album and its arrow; its menu lists the albums with their counts
     @ViewBuilder private var albumTitle: some View {
         if albums.count > 1 {
-            Menu {
-                ForEach(albums) { item in
-                    Button { choose(item) } label: {
-                        Label {
-                            Text(item.title)
-                            Text(item.count.formatted())
-                        } icon: {
-                            if item.id == album?.id { Image(systemName: "checkmark") }
-                        }
-                    }
-                }
-            } label: {
+            KitMenuButton(entries: { albumEntries }, label: {
                 HStack(spacing: SharedStyle.Space.x4) {
                     Text(album?.title ?? ChatPhotoAlbum.recentsTitle)
                         .font(SharedStyle.Fonts.screenTitle)
@@ -136,11 +125,17 @@ struct ChatPhotoLibrary: View {
                 }
                 .frame(minHeight: SharedStyle.Size.hitTarget)
                 .contentShape(Rectangle())
-            }
+            })
             .accessibilityLabel(String(localized: "Chat.library.album", defaultValue: "Album"))
             .accessibilityValue(album?.title ?? ChatPhotoAlbum.recentsTitle)
         } else {
             KitBarTitle(title: album?.title ?? ChatPhotoAlbum.recentsTitle)
+        }
+    }
+
+    private var albumEntries: [KitMenuEntry] {
+        albums.map { item in
+            .item(KitMenuItem(id: item.id, title: item.title, subtitle: item.count.formatted(), isChecked: item.id == album?.id) { choose(item) })
         }
     }
 
@@ -171,18 +166,20 @@ struct ChatPhotoLibrary: View {
                     .font(SharedStyle.Fonts.subheadline)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Menu {
-                    Button(String(localized: "Chat.library.selectMore", defaultValue: "Select More Photos…"), systemImage: "plus") { selectMore() }
-                    Button(String(localized: "DeviceLinkScan.camera.settings", defaultValue: "Open Settings"), systemImage: "gear") {
-                        if let url = UIApplication.settingsURL() { UIApplication.shared.open(url) }
-                    }
-                } label: {
+                KitMenuButton(entries: {
+                    [
+                        .item(KitMenuItem(id: "more", title: String(localized: "Chat.library.selectMore", defaultValue: "Select More Photos…"), systemImage: "plus") { selectMore() }),
+                        .item(KitMenuItem(id: "settings", title: String(localized: "DeviceLinkScan.camera.settings", defaultValue: "Open Settings"), systemImage: "gear") {
+                            if let url = UIApplication.settingsURL() { UIApplication.shared.open(url) }
+                        })
+                    ]
+                }, label: {
                     Text(String(localized: "Chat.library.manage", defaultValue: "Manage"))
                         .font(SharedStyle.Fonts.subheadline.weight(.semibold))
                         .foregroundStyle(.white)
                         .padding(SharedStyle.Label.chip)
                         .background(SharedStyle.Colors.Elements.activeFill, in: Capsule())
-                }
+                })
             }
         }
     }

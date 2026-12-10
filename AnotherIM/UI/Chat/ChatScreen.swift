@@ -247,8 +247,8 @@ extension ChatScreen {
         let count = viewModel.unreadMentions.count
         if viewModel.isGroupChat, count > 0, !isSearching {
             KitFloatingButton(systemImage: "at", label: ChatMentions.nextTitle, badge: UInt64(count), action: viewModel.gotoNextMention)
-                .contextMenu {
-                    Button(ChatMentions.markReadTitle, systemImage: "checkmark.circle", action: viewModel.markMentionsRead)
+                .kitHoldMenu {
+                    [.item(KitMenuItem(id: "mentions.read", title: ChatMentions.markReadTitle, systemImage: "checkmark.circle", action: viewModel.markMentionsRead))]
                 }
                 .accessibilityAction(named: ChatMentions.markReadTitle, viewModel.markMentionsRead)
                 .accessibilityIdentifier("chat.nextMention")

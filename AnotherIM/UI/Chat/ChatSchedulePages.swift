@@ -105,20 +105,19 @@ struct ChatScheduleSheet: View {
 }
 
 /// Send's "Schedule message…" (anotherim-js chat-view.ts `#onSendMenu`): greyed with the reason where the chat's
-/// scheduler will not take it. Its own view so the schedule's answer redraws it.
-struct ScheduleSendMenuItem: View {
-    @ObservedObject var schedule: ChatSchedule
-    let action: () -> Void
-
-    var body: some View {
+/// scheduler will not take it.
+enum ScheduleSendMenuItem {
+    @MainActor
+    static func entry(_ schedule: ChatSchedule, action: @escaping () -> Void) -> KitMenuEntry {
         let reason = ScheduleRules.unavailableReason(schedule.support)
-        Button(action: action) {
-            Label(String(localized: "Chat.schedule.menu", defaultValue: "Schedule message…"), systemImage: "clock")
-            if let reason {
-                Text(reason)
-            }
-        }
-        .disabled(reason != nil)
+        return .item(KitMenuItem(
+            id: "schedule",
+            title: String(localized: "Chat.schedule.menu", defaultValue: "Schedule message…"),
+            subtitle: reason,
+            systemImage: "clock",
+            isEnabled: reason == nil,
+            action: action
+        ))
     }
 }
 
@@ -186,26 +185,31 @@ struct ChatScheduledPage: View {
         }
     }
 
-    private func row(_ message: ScheduledMessage, now: Date) -> some View {
-        Menu {
-            Button(String(localized: "Chat.scheduled.sendNow", defaultValue: "Send now"), systemImage: "paperplane") {
+    private func entries(_ message: ScheduledMessage) -> [KitMenuEntry] {
+        var entries: [KitMenuEntry] = [
+            .item(KitMenuItem(id: "send", title: String(localized: "Chat.scheduled.sendNow", defaultValue: "Send now"), systemImage: "paperplane") {
                 Task { await schedule.sendNow(message) }
-            }
-            Button(String(localized: "Chat.schedule.changeTime", defaultValue: "Change time"), systemImage: "clock") {
+            }),
+            .item(KitMenuItem(id: "time", title: String(localized: "Chat.schedule.changeTime", defaultValue: "Change time"), systemImage: "clock") {
                 changing = message
-            }
-            if message.isEditable {
-                Button(String(localized: "Chat.scheduled.edit", defaultValue: "Edit"), systemImage: "pencil") {
-                    editing = message
-                }
-            }
-            Divider()
-            Button(String(localized: "Chat.scheduled.delete", defaultValue: "Delete"), systemImage: "trash", role: .destructive) {
-                deleting = message
-            }
-        } label: {
-            ChatScheduledRow(message: message, now: now)
+            })
+        ]
+        if message.isEditable {
+            entries.append(.item(KitMenuItem(id: "edit", title: String(localized: "Chat.scheduled.edit", defaultValue: "Edit"), systemImage: "pencil") {
+                editing = message
+            }))
         }
+        entries.append(.separator("delete"))
+        entries.append(.item(KitMenuItem(id: "delete", title: String(localized: "Chat.scheduled.delete", defaultValue: "Delete"), systemImage: "trash", role: .destructive) {
+            deleting = message
+        }))
+        return entries
+    }
+
+    private func row(_ message: ScheduledMessage, now: Date) -> some View {
+        KitMenuButton(entries: { entries(message) }, label: {
+            ChatScheduledRow(message: message, now: now)
+        })
         .swipeActions {
             Button(String(localized: "Chat.scheduled.delete", defaultValue: "Delete"), systemImage: "trash", role: .destructive) {
                 deleting = message

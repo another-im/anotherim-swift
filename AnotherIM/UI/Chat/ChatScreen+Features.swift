@@ -3,12 +3,9 @@ import SwiftUI
 /// The acts the chat's later features add to its menus.
 extension ChatScreen {
     /// "Clear history…" (style guide 4в20): a line of its own between rules, not red; red is only the question's
-    @ViewBuilder
-    var clearHistoryItem: some View {
-        if viewModel.canClearHistory {
-            Divider()
-            Button(ClearHistory.menuTitle, systemImage: "eraser", action: confirmClearHistory)
-        }
+    var clearHistoryItem: [KitMenuEntry] {
+        guard viewModel.canClearHistory else { return [] }
+        return [.separator("clear"), .item(KitMenuItem(id: "clear", title: ClearHistory.menuTitle, systemImage: "eraser", action: confirmClearHistory))]
     }
 
     func confirmClearHistory() {

@@ -641,12 +641,9 @@ private struct ChatAttachmentStandalone: ViewModifier {
     func body(content: Content) -> some View {
         if isOn {
             content
-                .contextMenu {
-                    ForEach(ChatAttachmentActions.items(attachment, state: state, open: onOpen, fetch: onFetch, save: save, share: { shareItem = AttachmentFileItem(url: $0) }, remove: remove)) { item in
-                        Button(role: item.role == .destructive ? .destructive : nil, action: item.action ?? {}) {
-                            Label(item.title, systemImage: item.systemImage ?? "")
-                        }
-                    }
+                .kitHoldMenu {
+                    ChatAttachmentActions.items(attachment, state: state, open: onOpen, fetch: onFetch, save: save, share: { shareItem = AttachmentFileItem(url: $0) }, remove: remove)
+                        .map { .item($0) }
                 }
         } else {
             content

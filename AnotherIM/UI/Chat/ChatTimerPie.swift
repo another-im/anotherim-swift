@@ -78,34 +78,25 @@ struct ChatHeaderTimerMark: View {
 }
 
 /// The header menu's timer, the one in force ticked: a contact's, or a room's we moderate (style guide 4в23).
-struct ChatDisappearingMenu: View {
-    @ObservedObject var disappearing: ChatDisappearing
-    let isRoom: Bool
-    /// full history kept on this device, which the note says
-    let keepsHistory: Bool
-
-    var body: some View {
-        Menu {
-            // a submenu shows no section headings: the note is a line of its own
-            Text(note)
-            Picker(selection: Binding(get: { disappearing.seconds }, set: { value in
-                Task { await disappearing.set(value) }
-            })) {
-                ForEach(disappearing.choices, id: \.self) { seconds in
-                    Text(DisappearingWords.label(seconds)).tag(seconds)
-                }
-            } label: {
-                EmptyView()
-            }
-            .pickerStyle(.inline)
-        } label: {
-            Text(String(localized: "Chat.disappearing.title", defaultValue: "Disappearing Messages"))
-            Text(DisappearingWords.label(disappearing.seconds))
-            Image(systemName: "timer")
+enum ChatDisappearingMenu {
+    @MainActor
+    static func entry(disappearing: ChatDisappearing, isRoom: Bool, keepsHistory: Bool) -> KitMenuEntry {
+        let note = note(isRoom: isRoom, keepsHistory: keepsHistory)
+        let choices: [KitMenuEntry] = disappearing.choices.map { seconds in
+            .item(KitMenuItem(id: "disappearing.\(seconds)", title: DisappearingWords.label(seconds), isChecked: seconds == disappearing.seconds) {
+                Task { await disappearing.set(seconds) }
+            })
         }
+        return .item(KitMenuItem(
+            id: "disappearing",
+            title: String(localized: "Chat.disappearing.title", defaultValue: "Disappearing Messages"),
+            subtitle: DisappearingWords.label(disappearing.seconds),
+            systemImage: "timer",
+            children: [.note("disappearing", note), .separator("disappearing.note")] + choices
+        ))
     }
 
-    private var note: String {
+    private static func note(isRoom: Bool, keepsHistory: Bool) -> String {
         if keepsHistory {
             return String(localized: "Chat.disappearing.note.kept", defaultValue: "Messages vanish this long after sending. A copy stays here.")
         }

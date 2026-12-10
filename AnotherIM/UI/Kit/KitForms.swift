@@ -239,9 +239,11 @@ struct KitActionFace: View {
                 .font(SharedStyle.Fonts.caption)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
+                .truncationMode(.tail)
         }
         .foregroundStyle(tint)
-        .frame(maxWidth: .infinity)
+        .padding(.horizontal, SharedStyle.Space.x4)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(.vertical, SharedStyle.Space.x8)
         .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: SharedStyle.Radius.medium, style: .continuous))
         .contentShape(RoundedRectangle(cornerRadius: SharedStyle.Radius.medium, style: .continuous))

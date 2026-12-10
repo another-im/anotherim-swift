@@ -195,6 +195,7 @@ private extension RoomInfoScreen {
             })
         }
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     var canCall: Bool {

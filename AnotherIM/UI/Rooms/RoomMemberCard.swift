@@ -122,6 +122,7 @@ struct RoomMemberCard: View {
             }
         }
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     @ViewBuilder

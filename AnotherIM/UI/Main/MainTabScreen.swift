@@ -192,13 +192,7 @@ struct MainRail: View {
             VStack(spacing: SharedStyle.Rail.titleSpacing) {
                 icon()
                     .frame(minHeight: SharedStyle.Fonts.element(SharedStyle.Rail.iconHeight))
-                    .overlay(alignment: .topTrailing) {
-                        if badge > 0 {
-                            KitCountBadge(count: UInt64(badge))
-                                .alignmentGuide(.trailing) { $0[HorizontalAlignment.center] }
-                                .alignmentGuide(.top) { $0[VerticalAlignment.center] }
-                        }
-                    }
+                    .railBadge(badge)
                 Text(title)
                     .font(SharedStyle.Fonts.caption2)
                     .lineLimit(1)
@@ -219,6 +213,22 @@ struct MainRail: View {
         .accessibilityLabel(label ?? title)
         .accessibilityValue(badge > 0 ? String(localized: "ChatsList.folder.unreadCount", defaultValue: "\(badge) unread") : "")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+extension View {
+    /// a rail item's count beside its icon's top corner, out past it rather than over it (style guide 4в13)
+    func railBadge(_ count: Int) -> some View {
+        overlay(alignment: .topTrailing) {
+            if count > 0 {
+                Color.clear
+                    .frame(width: 0, height: 0)
+                    .overlay(alignment: .leading) {
+                        KitCountBadge(count: UInt64(count))
+                            .fixedSize()
+                    }
+            }
+        }
     }
 }
 

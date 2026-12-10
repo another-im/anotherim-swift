@@ -70,12 +70,9 @@ final class ChatComposerTests: XCTestCase {
     /// Mac has the copying app make every type it offers (Cmd-V hung the
     /// computer, 2026-11-11).
     func testAPasteReadsOneRepresentationPerItem() throws {
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("composer-paste-\(UUID().uuidString).txt")
-        try Data("words".utf8).write(to: file)
-        defer { try? FileManager.default.removeItem(at: file) }
         let png = try XCTUnwrap(Self.picture(UTType.png))
         let pasteboard = RecordingPasteboard(items: [
-            [UTType.fileURL.identifier: file.dataRepresentation, "com.apple.icns": Data(count: 8), UTType.utf8PlainText.identifier: Data("a.txt".utf8)],
+            [UTType.utf8PlainText.identifier: Data("a caption".utf8)],
             [UTType.tiff.identifier: Data(count: 8), UTType.png.identifier: png, UTType.pdf.identifier: Data(count: 8)]
         ])
 
@@ -84,11 +81,28 @@ final class ChatComposerTests: XCTestCase {
         let pasted = ComposerPaste.pasted(from: pasteboard)
 
         XCTAssertFalse(pasteboard.readAllItems)
-        XCTAssertEqual(pasteboard.reads, [UTType.fileURL.identifier, UTType.png.identifier])
-        XCTAssertEqual(pasted, [.file(file), .image(png, type: UTType.png.identifier, mime: "image/png", index: 1)])
+        XCTAssertEqual(pasteboard.reads, [UTType.png.identifier])
+        XCTAssertEqual(pasted, [.image(png, type: UTType.png.identifier, mime: "image/png", index: 1)])
         let attachments = ComposerPaste.attachments(from: pasted)
-        XCTAssertEqual(attachments.map(\.name), [file.lastPathComponent, "Pasted image 2.png"])
+        XCTAssertEqual(attachments.map(\.name), ["Pasted image 2.png"])
         XCTAssertEqual(attachments.last?.source, .data(png))
+    }
+
+    /// finder copies a file as two items: the file, and its icon as a tiff (2026-11-19, cmd-v gave two files)
+    func testAFileFromFinderGoesWithoutItsIcon() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("composer-paste-\(UUID().uuidString).txt")
+        try Data("words".utf8).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let pasteboard = RecordingPasteboard(items: [
+            [UTType.fileURL.identifier: file.dataRepresentation],
+            [UTType.tiff.identifier: Data(count: 8)]
+        ])
+
+        let pasted = ComposerPaste.pasted(from: pasteboard)
+
+        XCTAssertEqual(pasteboard.reads, [UTType.fileURL.identifier])
+        XCTAssertEqual(pasted, [.file(file)])
+        XCTAssertEqual(ComposerPaste.attachments(from: pasted).map(\.name), [file.lastPathComponent])
     }
 
     func testWordsAloneAreNotReadAsAttachments() {

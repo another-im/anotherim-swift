@@ -81,6 +81,9 @@ final class ContactAttachmentsViewModel: ObservableObject {
     private var states: [String: AttachmentState] = [:]
     private var before: Int64?
     private var loadedTab: ContactAttachmentsTab?
+    /// each tab's first pages, kept while the card is open, so a swipe shows the next tab's rows at once
+    private var pages: [ContactAttachmentsTab: Page] = [:]
+    private var preloading: Set<ContactAttachmentsTab> = []
     private var generation = 0
     private var eventsTask: Task<Void, Never>?
 
@@ -132,15 +135,42 @@ final class ContactAttachmentsViewModel: ObservableObject {
         }.value
     }
 
-    /// The first page of the current tab, unless it is already showing.
+    /// The first page of the current tab, unless it is already showing, then those of its neighbours, the ones a
+    /// swipe shows next.
     func loadFirstPageIfNeeded() async {
         guard loadedTab != tab else { return }
         loadedTab = tab
         generation += 1
-        items = []
-        before = nil
-        hasMore = true
-        await loadMore()
+        if let page = pages[tab] {
+            items = page.items
+            before = page.before
+            hasMore = page.hasMore
+            await refreshStates(for: items)
+            autoFetch(items)
+        } else {
+            items = []
+            before = nil
+            hasMore = true
+            await loadMore()
+        }
+        let all = ContactAttachmentsTab.allCases
+        guard let index = all.firstIndex(of: tab) else { return }
+        for near in [index + 1, index - 1] where all.indices.contains(near) {
+            await preload(all[near])
+        }
+    }
+
+    /// a tab's first page read ahead into `pages`, the open tab's rows left as they are
+    private func preload(_ tab: ContactAttachmentsTab) async {
+        guard pages[tab] == nil, !preloading.contains(tab), let runtime = try? appEnv.xmppRuntime() else { return }
+        preloading.insert(tab)
+        defer { preloading.remove(tab) }
+        guard let rows = try? await runtime.api.messageMedia(owner.rawValue, chat: chatJID, kind: tab.queryKind, limit: Self.pageSize, before: nil),
+              pages[tab] == nil
+        else { return }
+        let incoming = Self.items(of: rows, tab: tab, chat: peerJID)
+        pages[tab] = Page(items: incoming, before: rows.last?.timestamp, hasMore: rows.count >= Self.pageSize)
+        await refreshStates(for: incoming)
     }
 
     func loadMore() async {
@@ -164,6 +194,7 @@ final class ContactAttachmentsViewModel: ObservableObject {
             let existing = Set(items.map(\.id))
             let incoming = Self.items(of: rows, tab: tab, chat: peerJID).filter { !existing.contains($0.id) }
             items.append(contentsOf: incoming)
+            pages[tab] = Page(items: items, before: before, hasMore: hasMore)
             await refreshStates(for: incoming)
             autoFetch(incoming)
         } catch {
@@ -269,6 +300,14 @@ final class ContactAttachmentsViewModel: ObservableObject {
             }
         }
         return url
+    }
+}
+
+private extension ContactAttachmentsViewModel {
+    struct Page {
+        let items: [ContactAttachmentsItem]
+        let before: Int64?
+        let hasMore: Bool
     }
 }
 

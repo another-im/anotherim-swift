@@ -235,7 +235,7 @@ final class CallsModel: ObservableObject {
             }
         }
         await rtc.closeAll()
-        if !call.isKnownToCallKit {
+        if !call.isKnownToCallKit || !Self.callKitActivatesAudio {
             await rtc.setAudioActiveWithoutCallKit(false)
         }
         cleanupTask?.cancel()
@@ -912,8 +912,8 @@ private extension CallsModel {
         ringWatch.answered(current.id)
         await api.callsAccept(current.account.rawValue, sid: current.id)
         complete(actionID, success: true)
-        if !current.isKnownToCallKit {
-            await rtc.setAudioActiveWithoutCallKit(true)
+        if !current.isKnownToCallKit || !Self.callKitActivatesAudio {
+            await activateAudioOurselves(current)
         }
     }
 
@@ -990,7 +990,7 @@ private extension CallsModel {
         activeCall = call
 
         await rtc.closeAll()
-        if !call.isKnownToCallKit {
+        if !call.isKnownToCallKit || !Self.callKitActivatesAudio {
             await rtc.setAudioActiveWithoutCallKit(false)
         }
         if call.isKnownToCallKit, !call.endedByCallKit {
@@ -1015,6 +1015,17 @@ private extension CallsModel {
 
 // MARK: - CallKit
 private extension CallsModel {
+    /// whether CallKit hands the call its audio session (`didActivate`): on the iPhone and iPad it does; on the
+    /// Mac it reports the call but never activates audio, so there the call's audio is ours to switch on and off
+    static let callKitActivatesAudio = !ProcessInfo.processInfo.isMacCatalystApp
+
+    /// the call's audio switched on by us, with its mute and speaker
+    func activateAudioOurselves(_ call: ActiveCall) async {
+        await rtc.setAudioActiveWithoutCallKit(true)
+        await rtc.setMuted(call.isMuted)
+        _ = await rtc.setSpeaker(call.isSpeakerEnabled)
+    }
+
     func handle(_ event: CallKitController.Event) async {
         switch event {
         case .action(let kind, let callID, let actionID):
@@ -1023,6 +1034,7 @@ private extension CallsModel {
                 if let call = activeCall, call.callKitID == callID, call.isLive {
                     update(call.id) { $0.isKnownToCallKit = true }
                     complete(actionID, success: true)
+                    if !Self.callKitActivatesAudio { await activateAudioOurselves(call) }
                 } else {
                     complete(actionID, success: false)
                 }

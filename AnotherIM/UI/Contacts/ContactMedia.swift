@@ -37,6 +37,7 @@ extension View {
 /// in a bubble, the links as rows. The next page comes by itself at the foot. A chat with nothing has no tabs.
 struct ContactMediaSection: View {
     @StateObject private var viewModel: ContactAttachmentsViewModel
+    @StateObject private var swipe = KitPageOffset()
     @Binding private var shown: ContactMediaShown
     private let autoFetches: Bool
 
@@ -59,7 +60,7 @@ struct ContactMediaSection: View {
                     ContactMediaTabs(viewModel: viewModel)
                         .listRowInsets(EdgeInsets())
                 }
-                ContactMediaRows(viewModel: viewModel, viewerURL: $shown.viewerURL, photos: $shown.photos)
+                ContactMediaRows(viewModel: viewModel, swipe: swipe, viewerURL: $shown.viewerURL, photos: $shown.photos)
             } else {
                 // a form drops an empty group and its task with it: a clear line carries the task until counts come
                 Color.clear
@@ -100,10 +101,18 @@ struct ContactMediaTabs: View {
     }
 }
 
+extension View {
+    /// a swipe sideways under the tabs goes to the next tab, the rows following the finger (style guide 4в0)
+    func contactMediaSwipe(_ viewModel: ContactAttachmentsViewModel, _ swipe: KitPageOffset) -> some View {
+        kitPageSwipe(pages: ContactAttachmentsTab.allCases, selection: viewModel.tab, sharing: swipe) { viewModel.tab = $0 }
+    }
+}
+
 /// The open tab's months as a form's sections, and the next page asked for once the foot shows.
 struct ContactMediaRows: View {
     @EnvironmentObject private var env: AppEnvironment
     @ObservedObject var viewModel: ContactAttachmentsViewModel
+    let swipe: KitPageOffset
     @Binding var viewerURL: URL?
     @Binding var photos: ChatPhotoViewerRequest?
     @Environment(\.openURL) private var openURL
@@ -115,6 +124,7 @@ struct ContactMediaRows: View {
         if viewModel.items.isEmpty, !viewModel.isLoading {
             Section {
                 KitEmptyState(title: String(localized: .contactAttachmentsEmpty), systemImage: emptyIcon)
+                    .contactMediaSwipe(viewModel, swipe)
                     .listRowBackground(Color.clear)
             }
         }
@@ -123,13 +133,14 @@ struct ContactMediaRows: View {
                 switch viewModel.tab {
                 case .media:
                     grid(section.items)
+                        .contactMediaSwipe(viewModel, swipe)
                         .listRowInsets(EdgeInsets())
 
                 case .files, .voice:
-                    ForEach(section.items) { fileRow($0) }
+                    ForEach(section.items) { fileRow($0).contactMediaSwipe(viewModel, swipe) }
 
                 case .links:
-                    ForEach(section.items) { linkRow($0) }
+                    ForEach(section.items) { linkRow($0).contactMediaSwipe(viewModel, swipe) }
                 }
             }
         }

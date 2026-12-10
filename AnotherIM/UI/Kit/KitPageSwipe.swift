@@ -11,13 +11,40 @@ extension KitSwipe {
     }
 }
 
+/// Where pages swiped through stand; one for every view of the same pages that follows the finger.
+@MainActor
+final class KitPageOffset: ObservableObject {
+    @Published var x: CGFloat = 0
+    var width: CGFloat = 0
+}
+
 extension View {
     /// The list dragged sideways from its middle goes to the next or the previous page (a workspace's tabs); a
     /// drag from an edge is the row's (`KitSwipeRow` under `kitSwipeEdgesOnly`). The list follows the finger, a third as
     /// far past the first or the last page; let go past a quarter of the width (or flung) it slides out and the
     /// next page slides in from the other side. On the Mac only a two-finger swipe on the trackpad does it.
     func kitPageSwipe<ID: Hashable>(pages: [ID], selection: ID, isEnabled: Bool = true, onSelect: @escaping (ID) -> Void) -> some View {
-        modifier(KitPageSwipe(pages: pages, selection: selection, isEnabled: isEnabled, onSelect: onSelect))
+        modifier(KitOwnPageSwipe(pages: pages, selection: selection, isEnabled: isEnabled, onSelect: onSelect))
+    }
+
+    /// One of several views over the same pages (a card's media rows, style guide 4в0): each takes the swipe across
+    /// its whole width, only toward a page that is there, so a swipe right on the first is "back"; they follow the
+    /// finger together, each cut to its own bounds.
+    func kitPageSwipe<ID: Hashable>(pages: [ID], selection: ID, sharing offset: KitPageOffset, onSelect: @escaping (ID) -> Void) -> some View {
+        modifier(KitPageSwipe(pages: pages, selection: selection, isEnabled: true, onSelect: onSelect, offset: offset, shared: true))
+    }
+}
+
+private struct KitOwnPageSwipe<ID: Hashable>: ViewModifier {
+    let pages: [ID]
+    let selection: ID
+    let isEnabled: Bool
+    let onSelect: (ID) -> Void
+
+    @StateObject private var offset = KitPageOffset()
+
+    func body(content: Content) -> some View {
+        content.modifier(KitPageSwipe(pages: pages, selection: selection, isEnabled: isEnabled, onSelect: onSelect, offset: offset, shared: false))
     }
 }
 
@@ -26,53 +53,70 @@ private struct KitPageSwipe<ID: Hashable>: ViewModifier {
     let selection: ID
     let isEnabled: Bool
     let onSelect: (ID) -> Void
-
-    @State private var offset: CGFloat = 0
-    @State private var width: CGFloat = 0
+    @ObservedObject var offset: KitPageOffset
+    let shared: Bool
 
     private var index: Int? {
         pages.firstIndex(of: selection)
     }
 
     func body(content: Content) -> some View {
-        content
-            .offset(x: offset)
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-            .gesture(KitPagePan(isEnabled: isEnabled && pages.count > 1, onChanged: changed, onEnded: ended))
+        Group {
+            if shared {
+                content
+                    .offset(x: offset.x)
+                    .frame(maxWidth: .infinity)
+                    .clipped()
+            } else {
+                content
+                    .offset(x: offset.x)
+            }
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { offset.width = $0 }
+        .gesture(KitPagePan(isEnabled: isEnabled && pages.count > 1, wholeWidth: shared, begins: shared ? { begins(leftwards: $0) } : nil, onChanged: changed, onEnded: ended))
+    }
+
+    private func begins(leftwards: Bool) -> Bool {
+        guard let index else { return false }
+        return pages.indices.contains(index + (leftwards ? 1 : -1))
     }
 
     private func changed(_ translation: CGFloat) {
         guard let index else { return }
         let beyond = (translation > 0 && index == 0) || (translation < 0 && index == pages.count - 1)
-        offset = beyond ? translation / 3 : translation
+        offset.x = beyond ? translation / 3 : translation
     }
 
     private func ended(_ translation: CGFloat, _ velocity: CGFloat) {
+        let width = offset.width
         guard let index, width > 0 else { return settle() }
         let step = translation < 0 ? 1 : -1
         let target = index + step
         let far = abs(translation) > width / 4 || (abs(velocity) > KitSwipe.flingSpeed && (velocity < 0) == (step > 0))
         guard far, pages.indices.contains(target) else { return settle() }
         withAnimation(.easeIn(duration: 0.12)) {
-            offset = CGFloat(-step) * width
+            offset.x = CGFloat(-step) * width
         } completion: {
             onSelect(pages[target])
             var still = Transaction()
             still.disablesAnimations = true
-            withTransaction(still) { offset = CGFloat(step) * width }
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.92)) { offset = 0 }
+            withTransaction(still) { offset.x = CGFloat(step) * width }
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.92)) { offset.x = 0 }
         }
     }
 
     private func settle() {
-        withAnimation(KitSwipe.settle) { offset = 0 }
+        withAnimation(KitSwipe.settle) { offset.x = 0 }
     }
 }
 
-/// The page swipe's pan: clearly sideways, away from the edges, and the list's scroll waits for it.
+/// The page swipe's pan: clearly sideways, away from the edges unless it takes the whole width, where `begins`
+/// lets it (told whether it goes leftwards), and the list's scroll waits for it.
 private struct KitPagePan: UIGestureRecognizerRepresentable {
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var isEnabled: Bool
+        var wholeWidth = false
+        var begins: ((_ leftwards: Bool) -> Bool)?
 
         init(isEnabled: Bool) {
             self.isEnabled = isEnabled
@@ -83,7 +127,8 @@ private struct KitPagePan: UIGestureRecognizerRepresentable {
             let translation = pan.translation(in: view)
             let motion = translation == .zero ? pan.velocity(in: view) : translation
             guard motion.x != 0, abs(motion.x) >= KitSwipe.axisRatio * abs(motion.y) else { return false }
-            return SharedStyle.isMac || !KitSwipe.isAtEdge(pan.location(in: view).x - translation.x, width: view.bounds.width)
+            if let begins, !begins(motion.x < 0) { return false }
+            return SharedStyle.isMac || wholeWidth || !KitSwipe.isAtEdge(pan.location(in: view).x - translation.x, width: view.bounds.width)
         }
 
         func gestureRecognizer(_: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
@@ -92,6 +137,8 @@ private struct KitPagePan: UIGestureRecognizerRepresentable {
     }
 
     let isEnabled: Bool
+    var wholeWidth = false
+    var begins: ((_ leftwards: Bool) -> Bool)?
     let onChanged: (CGFloat) -> Void
     let onEnded: (_ translation: CGFloat, _ velocity: CGFloat) -> Void
 
@@ -112,6 +159,8 @@ private struct KitPagePan: UIGestureRecognizerRepresentable {
 
     func updateUIGestureRecognizer(_: UIPanGestureRecognizer, context: Context) {
         context.coordinator.isEnabled = isEnabled
+        context.coordinator.wholeWidth = wholeWidth
+        context.coordinator.begins = begins
     }
 
     func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context: Context) {

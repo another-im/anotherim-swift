@@ -9,6 +9,7 @@ import UIKit
 struct ChatScreen: View {
     @Environment(\.router) var router
     @Environment(\.chatPane) var chatPane
+    @Environment(\.replaceChat) var replaceChat
     @Environment(\.isChatPaneRoot) var isChatPaneRoot
     @Environment(\.isChatPaneCovered) var isChatPaneCovered
     @Environment(\.isWideWindow) var isWideWindow

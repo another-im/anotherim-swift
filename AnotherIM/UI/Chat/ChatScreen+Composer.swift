@@ -82,11 +82,10 @@ extension ChatScreen {
         let peer = viewModel.peer
         let name = viewModel.title
         let model = { ChatViewModel(appEnv: env, owner: account, peer: peer, displayName: name) }
-        if let chatPane {
-            chatPane.show(model())
+        if chatPane == nil, let replaceChat {
+            replaceChat(model())
         } else {
-            router.dismissScreen()
-            router.showChat(in: nil, model())
+            router.showChat(in: chatPane, model())
         }
     }
 

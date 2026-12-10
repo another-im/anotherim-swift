@@ -188,6 +188,20 @@ extension EnvironmentValues {
     /// drawn up by it, level with the traffic lights. Not for a modal's page
     /// (`sharedModal`) or a page presented over the window.
     @Entry var titlebarLift: CGFloat = 0
+    /// A pushed chat gives its place to another (`PushedChat`); nil in the pane, which has `ChatPane.show`.
+    @Entry var replaceChat: (@MainActor (ChatViewModel) -> Void)?
+}
+
+/// A pushed chat that another can take the place of (the same chat on another account, ChatSendAs.swift):
+/// back then leaves both, where a second push left the first under it.
+private struct PushedChat: View {
+    @State var chat: ChatViewModel
+
+    var body: some View {
+        ChatScreen(viewModel: chat)
+            .id(ObjectIdentifier(chat))
+            .environment(\.replaceChat) { chat = $0 }
+    }
 }
 
 extension AnyRouter {
@@ -199,7 +213,7 @@ extension AnyRouter {
             pane.show(chat())
         } else {
             showScreen(.push) { _ in
-                ChatScreen(viewModel: chat())
+                PushedChat(chat: chat())
             }
         }
     }

@@ -53,6 +53,7 @@ struct ChatMessageRow: View {
         .background(config.isHighlighted ? SharedStyle.Colors.Elements.active.opacity(0.14) : .clear)
         .contentShape(Rectangle())
         .gesture(ChatReplySwipeGesture(isEnabled: canSwipe, onChanged: pulled, onEnded: released))
+        .modifier(ChatMacDoubleClickReply(isEnabled: canSwipe) { context.onReply(message) })
         .sensoryFeedback(.selection, trigger: isArmed) { was, now in !was && now }
         .animation(.easeOut(duration: 0.4), value: config.isHighlighted)
         .modifier(ChatSelectionTap(mark: config.selection, message: message) { context.onToggleSelection(message) })

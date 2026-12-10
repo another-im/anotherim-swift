@@ -33,7 +33,7 @@ struct ChatAttachment: View {
     @State private var shareItem: AttachmentFileItem?
     /// the viewer's Show in Chat, done once the viewer is down
     @State private var afterViewer: (() -> Void)?
-    @State private var mediaFrame = PhotoViewerOriginFrame()
+    @State private var mediaFrame = KitWindowFrame()
     @State private var hiddenForViewer = false
 
     var body: some View {
@@ -67,7 +67,7 @@ struct ChatAttachment: View {
             ChatAudioBubbleAlone(attachment: attachment, state: state, isOutgoing: message.isOutgoing, onLoad: fetch, onCancel: cancel)
         } else if attachment.isImage || attachment.isVideo {
             ChatMediaBox(attachment: attachment, image: preview ?? thumb, aspect: cellAspect ?? aspect, fills: cellAspect != nil, state: state, corners: corners, action: primary)
-                .background(PhotoViewerOriginProbe(frame: mediaFrame))
+                .background(KitWindowFrameProbe(frame: mediaFrame))
                 .opacity(hiddenForViewer ? 0 : 1)
         } else {
             ChatFileRow(attachment: attachment, state: state, isOutgoing: message.isOutgoing, action: primary)

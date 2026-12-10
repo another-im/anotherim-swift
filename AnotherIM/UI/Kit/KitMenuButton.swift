@@ -94,6 +94,7 @@ private struct KitHoldMenu<Lifted: View>: ViewModifier {
     let entries: () -> [KitMenuEntry]
 
     @State private var frame: CGRect = .zero
+    @State private var place = KitWindowFrame()
     @State private var isOpen = false
     @State private var shown: [KitMenuEntry] = []
     @State private var picked: (() -> Void)?
@@ -103,7 +104,7 @@ private struct KitHoldMenu<Lifted: View>: ViewModifier {
             content.contextMenu { KitSystemMenu(entries: entries()) }
         #else
             content
-                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame = $0 }
+                .background(KitWindowFrameProbe(frame: place))
                 .gesture(KitHoldGesture(onHold: open))
                 .fullScreenCover(isPresented: $isOpen, onDismiss: runPicked) {
                     KitHoldMenuCover(source: frame, entries: shown, lifted: lifted) {
@@ -124,6 +125,7 @@ private struct KitHoldMenu<Lifted: View>: ViewModifier {
     private func open() {
         let entries = entries()
         guard !entries.isEmpty else { return }
+        frame = place.rect
         shown = entries.map { $0.deferred { picked = $0 } }
         var plain = Transaction()
         plain.disablesAnimations = true

@@ -234,6 +234,8 @@ final class ChatViewModel: ObservableObject {
     private var bouncedMemo: Bool?
     /// The roster's standing, read for a chat that has no row.
     @Published private(set) var rosterStanding: ChatPresenceGateState.Standing?
+    /// the contact's domain is a gateway to another network: the presence gate lets it be written to
+    @Published private(set) var isBehindGateway = false
     private var scheduleChange: AnyCancellable?
     private var disappearingChange: AnyCancellable?
     private var presenceChange: AnyCancellable?
@@ -2584,11 +2586,20 @@ final class ChatViewModel: ObservableObject {
         if entry == nil, let row = appEnv.heldChatRow?(owner, chatJID) ?? appEnv.heldChatRow?(owner, peer.rawValue) {
             takeRow(row)
         }
-        guard entry == nil else {
+        if entry == nil {
+            await rereadEntry()
+        } else {
             updateCanSend()
-            return
         }
-        await rereadEntry()
+        await readGateway()
+    }
+
+    /// whether the contact is behind a gateway, for the presence gate, with a chat row or without
+    private func readGateway() async {
+        guard !isGroupChat, !isSelfChat, let api = try? appEnv.api(),
+              let kind = await GatewayDomains.shared.kind(of: chatJID, acc: owner.rawValue, api: api)
+        else { return }
+        isBehindGateway = kind.behind
     }
 
     /// The chat row read again; with none (a stranger written to from a

@@ -98,7 +98,8 @@ extension ChatScreen {
             isRoom: viewModel.isGroupChat,
             isSelfChat: viewModel.isSelfChat,
             bounced: viewModel.strangerBounced,
-            askFirst: env.privacySettings.isOn(.contactsFirst)
+            askFirst: env.privacySettings.isOn(.contactsFirst),
+            behindGateway: viewModel.isBehindGateway
         )
     }
 

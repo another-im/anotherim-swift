@@ -7,7 +7,10 @@ import SwiftUI
 ///
 /// Rooms, the self chat and anyone who granted us their presence (`to`,
 /// `both`) keep the composer; so does everyone else while the switch is off,
-/// unless the server has just bounced a message, which asks even then.
+/// unless the server has just bounced a message, which asks even then. A
+/// contact behind a gateway (Telegram, Matrix...) keeps it too: the gateway
+/// delivers to its network, and adds its contacts with no subscription the
+/// server would let it set; only a bounce asks there (anotherim-js #177).
 enum ChatPresenceGateState: Equatable {
     case open
     case ask
@@ -29,13 +32,14 @@ enum ChatPresenceGateState: Equatable {
         isRoom: Bool,
         isSelfChat: Bool,
         bounced: @autoclosure () -> Bool,
-        askFirst: Bool
+        askFirst: Bool,
+        behindGateway: Bool = false
     ) -> Self {
         // A chat whose standing is not read yet keeps its composer until it is.
         guard !isRoom, !isSelfChat, let standing else { return .open }
         if standing.subscription == "to" || standing.subscription == "both" { return .open }
         let bounced = bounced()
-        if !askFirst, !bounced { return .open }
+        if !askFirst || behindGateway, !bounced { return .open }
         if standing.ask == "subscribe" { return .waiting }
         return bounced ? .bounced : .ask
     }

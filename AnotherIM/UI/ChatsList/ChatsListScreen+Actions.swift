@@ -46,6 +46,13 @@ extension ChatsListScreen {
         }
     }
 
+    /// a room with channels just made or joined: its page, where its channels are
+    func openMuc2Room(owner: BareJID, room: String) {
+        router.showScreen(.push) { [env] _ in
+            Muc2RoomPage(env: env, owner: owner, room: room)
+        }
+    }
+
     /// a room just made or joined: straight into its chat
     func openRoom(owner: BareJID, room: BareJID) {
         router.showChat(in: chatPane, owner: owner, peer: room, ChatViewModel(

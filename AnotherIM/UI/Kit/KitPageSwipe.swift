@@ -11,6 +11,12 @@ extension KitSwipe {
     }
 }
 
+/// A page to go to as a swipe goes there, asked from outside (a tab tapped again); `serial` tells one ask from the next.
+struct KitPageGo<ID: Hashable>: Equatable {
+    let page: ID
+    let serial: Int
+}
+
 /// Where pages swiped through stand; one for every view of the same pages that follows the finger.
 @MainActor
 final class KitPageOffset: ObservableObject {
@@ -23,15 +29,17 @@ extension View {
     /// drag from an edge is the row's (`KitSwipeRow` under `kitSwipeEdgesOnly`). The list follows the finger, a third as
     /// far past the first or the last page. The page it goes to (`neighbor`) is drawn beside it while it moves,
     /// scrolled as far; let go past a quarter of the width (or flung) the two go on until that page fills the
-    /// screen, and then it is the list. On the Mac only a two-finger swipe on the trackpad does it.
+    /// screen, and then it is the list. On the Mac only a two-finger swipe on the trackpad does it. `goTo` slides to
+    /// a page the same way, straight to it however far.
     func kitPageSwipe<ID: Hashable>(
         pages: [ID],
         selection: ID,
         isEnabled: Bool = true,
+        goTo: KitPageGo<ID>? = nil,
         onSelect: @escaping (ID) -> Void,
         @ViewBuilder neighbor: @escaping (ID) -> some View
     ) -> some View {
-        modifier(KitOwnPageSwipe(pages: pages, selection: selection, isEnabled: isEnabled, onSelect: onSelect, neighbor: neighbor))
+        modifier(KitOwnPageSwipe(pages: pages, selection: selection, isEnabled: isEnabled, goTo: goTo, onSelect: onSelect, neighbor: neighbor))
     }
 
     /// One of several views over the same pages (a card's media rows, style guide 4в0): each takes the swipe across
@@ -46,13 +54,14 @@ private struct KitOwnPageSwipe<ID: Hashable, Neighbor: View>: ViewModifier {
     let pages: [ID]
     let selection: ID
     let isEnabled: Bool
+    let goTo: KitPageGo<ID>?
     let onSelect: (ID) -> Void
     let neighbor: (ID) -> Neighbor
 
     @StateObject private var offset = KitPageOffset()
 
     func body(content: Content) -> some View {
-        content.modifier(KitPageSwipe(pages: pages, selection: selection, isEnabled: isEnabled, onSelect: onSelect, offset: offset, neighbor: neighbor))
+        content.modifier(KitPageSwipe(pages: pages, selection: selection, isEnabled: isEnabled, onSelect: onSelect, offset: offset, neighbor: neighbor, goTo: goTo))
     }
 }
 
@@ -64,8 +73,11 @@ private struct KitPageSwipe<ID: Hashable, Neighbor: View>: ViewModifier {
     @ObservedObject var offset: KitPageOffset
     /// the page drawn beside the list; none where several views share the pages
     let neighbor: ((ID) -> Neighbor)?
+    var goTo: KitPageGo<ID>?
 
     @State private var scrolled: CGFloat = 0
+    /// the page `goTo` slides to, beside the list until it lands
+    @State private var going: Int?
 
     private var shared: Bool {
         neighbor == nil
@@ -77,6 +89,7 @@ private struct KitPageSwipe<ID: Hashable, Neighbor: View>: ViewModifier {
 
     /// the page beside the list, on the side it is dragged from; none past the first or the last
     private var side: Int? {
+        if let going { return going }
         guard let index, offset.x != 0 else { return nil }
         let next = offset.x < 0 ? index + 1 : index - 1
         return pages.indices.contains(next) ? next : nil
@@ -101,6 +114,9 @@ private struct KitPageSwipe<ID: Hashable, Neighbor: View>: ViewModifier {
                     }
                     .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, top in
                         scrolled = max(0, top)
+                    }
+                    .onChange(of: goTo) { _, request in
+                        if let request { slide(to: request.page) }
                     }
             } else {
                 content
@@ -150,6 +166,25 @@ private struct KitPageSwipe<ID: Hashable, Neighbor: View>: ViewModifier {
             still.disablesAnimations = true
             withTransaction(still) { offset.x = CGFloat(step) * width }
             withAnimation(.spring(response: 0.3, dampingFraction: 0.92)) { offset.x = 0 }
+        }
+    }
+
+    /// as a swipe that lands: the list and the page beside it go on until that page fills the screen
+    private func slide(to page: ID) {
+        guard going == nil, let index, let target = pages.firstIndex(of: page), target != index else { return }
+        let width = offset.width
+        guard width > 0 else { return onSelect(page) }
+        going = target
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.92)) {
+            offset.x = target < index ? width : -width
+        } completion: {
+            onSelect(page)
+            var still = Transaction()
+            still.disablesAnimations = true
+            withTransaction(still) {
+                offset.x = 0
+                going = nil
+            }
         }
     }
 

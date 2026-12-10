@@ -7494,17 +7494,6 @@
         }
       }
     },
-    "ContactInfo.clearHistory.message" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The messages with %@ are deleted from this device"
-          }
-        }
-      }
-    },
     "ContactInfo.copyJid.confirmation" : {
       "extractionState" : "manual",
       "localizations" : {

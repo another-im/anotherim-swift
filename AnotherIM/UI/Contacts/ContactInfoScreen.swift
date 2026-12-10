@@ -85,7 +85,8 @@ struct ContactInfoScreen: View {
             showsStopSharingAlert: $showsStopSharingAlert,
             showsStopSeeingAlert: $showsStopSeeingAlert,
             showsRename: $showsRename,
-            nameDraft: $nameDraft
+            nameDraft: $nameDraft,
+            keepsHistory: env.privacySettings.isOn(.preserveHistory)
         ))
     }
 }
@@ -401,6 +402,7 @@ private struct ContactInfoAlerts: ViewModifier {
     @Binding var showsStopSeeingAlert: Bool
     @Binding var showsRename: Bool
     @Binding var nameDraft: String
+    let keepsHistory: Bool
 
     func body(content: Content) -> some View {
         content
@@ -438,13 +440,13 @@ private struct ContactInfoAlerts: ViewModifier {
                     Task { await viewModel.unblock() }
                 }
             }
-            .alert(String(localized: "ContactInfo.action.clearHistory", defaultValue: "Clear history"), isPresented: $showsClearAlert) {
+            .alert(ClearHistory.question, isPresented: $showsClearAlert) {
                 Button(.globalCancel, role: .cancel) {}
-                Button(String(localized: "ContactInfo.action.clearHistory", defaultValue: "Clear history"), role: .destructive) {
+                Button(ClearHistory.confirm, role: .destructive) {
                     Task { await viewModel.clearHistory() }
                 }
             } message: {
-                Text(String(localized: "ContactInfo.clearHistory.message", defaultValue: "The messages with \(viewModel.displayName) are deleted from this device"))
+                Text(ClearHistory.message(keeps: keepsHistory))
             }
             .alert(String(localized: "ContactInfo.stopSharing.title", defaultValue: "Stop sharing your status?"), isPresented: $showsStopSharingAlert) {
                 Button(.globalCancel, role: .cancel) {}

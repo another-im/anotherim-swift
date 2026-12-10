@@ -508,9 +508,9 @@ extension TackyAPI {
                 guard sync.value(acc, key) != nil || !sync.isLoaded(acc) else { return }
                 try await syncDelete(acc, key: key)
             } else {
-                let value = JSONValue.object(["text": .string(text)]).serialized()
-                guard sync.value(acc, key)?.value != value else { return }
-                try await syncSet(acc, key: key, value: value)
+                // DraftSync writes only words that changed; the copy here
+                // may lag a send's delete, so it is not asked.
+                try await syncSet(acc, key: key, value: JSONValue.object(["text": .string(text)]).serialized())
             }
         } catch {
             // As 1.2's notify: a refused write (the store full, locked) is not the composer's to say.

@@ -143,13 +143,11 @@ final class TackySyncCache: Sendable {
     }
 
     /// Whether a chat's draft and pins stay off the store: a secret chat
-    /// (the chat list said so, or its address is an MTProto chat's, or an
-    /// OTR chat's full JID).
+    /// (the chat list's row said `secret` or `mtproto`, or its address is an
+    /// MTProto chat's). An OTR chat's full JID looks like a room's private
+    /// chat, so only its row tells it.
     func isSecret(_ acc: String, chat: String) -> Bool {
         if chat.contains("+e2e-") { return true }
-        if !chat.hasSuffix("?join"), let slash = chat.firstIndex(of: "/"), chat[..<slash].contains("@") {
-            return true
-        }
         return state.withLock { $0.secret[acc]?.contains(chat) ?? false }
     }
 }

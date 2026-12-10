@@ -231,9 +231,7 @@ final class TackyAPITests: XCTestCase {
         XCTAssertEqual(frame.args, ["acc": "ann@example.org", "ns": "shared", "key": "draft/reed@example.org", "value": #"{"text":"half a thought"}"#])
         XCTAssertEqual(api.storedDraft("ann@example.org", chat: "reed@example.org")?.text, "half a thought")
 
-        // The same words again write nothing; an emptied field deletes the key.
-        await api.chatDraft("ann@example.org", jid: "reed@example.org", text: "half a thought")
-        XCTAssertEqual(transport.calls("sync", "set").count, 1)
+        // An emptied field deletes the key.
         await api.chatDraft("ann@example.org", jid: "reed@example.org", text: "")
         XCTAssertEqual(transport.last("sync", "delete")?.args, ["acc": "ann@example.org", "ns": "shared", "key": "draft/reed@example.org"])
         XCTAssertNil(store.value("draft/reed@example.org"))
@@ -243,6 +241,8 @@ final class TackyAPITests: XCTestCase {
         let (api, transport) = try await makeAPI()
         transport.answerRequests(store: FakeSyncStore())
         await api.chatDraft("ann@example.org", jid: "reed+e2e-1@telegram.example", text: "between us")
+        // An OTR chat, known by its row (`kind` secret).
+        _ = api.withStoredDraft("ann@example.org", ChatEntry(["jid": "reed@example.org/phone", "kind": "secret"]))
         await api.chatDraft("ann@example.org", jid: "reed@example.org/phone", text: "between us")
         XCTAssertTrue(transport.calls("sync", "set").isEmpty)
     }

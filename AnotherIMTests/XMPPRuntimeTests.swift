@@ -508,23 +508,29 @@ extension XMPPRuntimeTests {
         let (runtime, transport) = try await makeRuntime()
         let stream = await runtime.events()
         transport.emit("conn", "State", accArgs(["state": "connected"]))
-        transport.emit("chats", "<Draft>", accArgs(["jid": "reed@example.org", "text": "hi", "ts": "2026-09-25T10:00:00Z"]))
+        // Another device's draft (libtacky 1.3: the sync store's `draft/<chat>`):
+        // the store's change, then the row's draft and the composer's, in that order.
+        transport.emit("sync", "Changed", accArgs([
+            "ns": "shared", "key": "draft/reed@example.org", "value": #"{"text":"hi"}"#, "ts": 1_758_794_400_000_000, "remote": true
+        ]))
         transport.emit("notify", "Settings", accArgs(["jid": "reed@example.org", "muted": "1", "mentions": 0, "until": "never"]))
         transport.emit("storage", "Locked", ["reason": "manual"])
 
         var seen: [XMPPEvent] = []
         for await event in stream {
             seen.append(event)
-            if seen.count == 4 { break }
+            if seen.count == 6 { break }
         }
 
         XCTAssertEqual(seen[0].account, jid)
         XCTAssertEqual(seen[0].kind, .connectionState(.ready))
-        XCTAssertEqual(seen[1].kind, .draft(jid: "reed@example.org", text: "hi", stamp: "2026-09-25T10:00:00Z"))
-        XCTAssertEqual(seen[1].raw.name, "Draft")
-        XCTAssertEqual(seen[2].kind, .notifySettings(jid: "reed@example.org", muted: true, mentions: false, until: "never"))
-        XCTAssertNil(seen[3].account)
-        XCTAssertEqual(seen[3].kind, .storageLocked(reason: "manual"))
+        XCTAssertEqual(seen[1].kind, .syncChanged(key: "draft/reed@example.org", remote: true))
+        XCTAssertEqual(seen[2].kind, .draftStored(jid: "reed@example.org", text: "hi", stamp: "1758794400000000"))
+        XCTAssertEqual(seen[3].kind, .draft(jid: "reed@example.org", text: "hi", stamp: "1758794400000000"))
+        XCTAssertEqual(seen[3].raw.name, "Changed")
+        XCTAssertEqual(seen[4].kind, .notifySettings(jid: "reed@example.org", muted: true, mentions: false, until: "never"))
+        XCTAssertNil(seen[5].account)
+        XCTAssertEqual(seen[5].kind, .storageLocked(reason: "manual"))
     }
 
     func testADecryptFailureIsShownByTheRowWhoseBodyIsItsPlaceholder() async throws {

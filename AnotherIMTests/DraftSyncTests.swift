@@ -35,20 +35,6 @@ final class DraftSyncTests: XCTestCase {
         return (sync, clock, transport, applied)
     }
 
-    /// The draft writes sent, read back as 1.2's `chats draft {acc, jid,
-    /// text}` (a delete is the empty text): `sync set` / `sync delete` of
-    /// `draft/<chat>` since libtacky 1.3.
-    private nonisolated func draftWrites(_ transport: FakeTransport) -> [FakeTransport.SentFrame] {
-        transport.sent.compactMap { frame in
-            guard frame.module == "sync", frame.method == "set" || frame.method == "delete" else { return nil }
-            let key = frame.args["key"].stringValue
-            guard key.hasPrefix("draft/") else { return nil }
-            let text = frame.method == "set" ? TackyAPI.draftText(frame.args["value"].stringValue) : ""
-            let args: JSONValue = ["acc": frame.args["acc"], "jid": .string(String(key.dropFirst(6))), "text": .string(text)]
-            return FakeTransport.SentFrame(module: "chats", method: "draft", args: args, token: frame.token, raw: frame.raw)
-        }
-    }
-
     private func draftArgs(_ chat: BareJID, _ text: String) -> JSONValue {
         ["acc": .string(acc.rawValue), "jid": .string(chat.rawValue), "text": .string(text)]
     }
@@ -463,5 +449,19 @@ private final class FakeDraftClock {
             next.action()
         }
         now = target
+    }
+}
+
+/// The draft writes sent, read back as 1.2's `chats draft {acc, jid,
+/// text}` (a delete is the empty text): `sync set` / `sync delete` of
+/// `draft/<chat>` since libtacky 1.3.
+private func draftWrites(_ transport: FakeTransport) -> [FakeTransport.SentFrame] {
+    transport.sent.compactMap { frame in
+        guard frame.module == "sync", frame.method == "set" || frame.method == "delete" else { return nil }
+        let key = frame.args["key"].stringValue
+        guard key.hasPrefix("draft/") else { return nil }
+        let text = frame.method == "set" ? TackyAPI.draftText(frame.args["value"].stringValue) : ""
+        let args: JSONValue = ["acc": frame.args["acc"], "jid": .string(String(key.dropFirst(6))), "text": .string(text)]
+        return FakeTransport.SentFrame(module: "chats", method: "draft", args: args, token: frame.token, raw: frame.raw)
     }
 }

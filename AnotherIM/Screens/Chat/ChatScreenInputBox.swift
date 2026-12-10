@@ -62,8 +62,8 @@ struct ChatScreenInputBox: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: SharedStyle.Space.x4) {
-            if editingMessage != nil {
-                editingHeader
+            if let editingMessage {
+                editingBanner(editingMessage)
             } else if let forwarding {
                 ChatReplyPreview(
                     author: forwarding.author,
@@ -72,7 +72,9 @@ struct ChatScreenInputBox: View {
                     attachments: forwarding.attachments,
                     leadingIcon: "arrowshape.turn.up.right",
                     accentColor: SharedStyle.Colors.Elements.active,
-                    action: nil
+                    action: nil,
+                    onClose: onCancelForwarding,
+                    closeDisabled: isSending
                 )
             } else if let replyingToMessage {
                 ChatReplyPreview(
@@ -82,11 +84,14 @@ struct ChatScreenInputBox: View {
                     attachments: replyingToMessage.attachments,
                     leadingIcon: "arrowshape.turn.up.left",
                     accentColor: SharedStyle.Colors.Elements.active,
-                    action: nil
+                    action: nil,
+                    onClose: onCancelReplying,
+                    closeDisabled: isSending
                 )
             }
             ComposerLinkPreviewChip(isEditing: editingMessage != nil)
-            if !tray.isEmpty {
+            // an edit sends no files: the tray waits, as the draft does, and is back once the edit ends
+            if !tray.isEmpty, editingMessage == nil {
                 ComposerTrayView(tray: tray)
             }
             if let notice = recorder.notice {
@@ -144,17 +149,23 @@ struct ChatScreenInputBox: View {
 }
 
 private extension ChatScreenInputBox {
-    var editingHeader: some View {
-        HStack(spacing: SharedStyle.Space.x4) {
-            Image(systemName: "pencil")
-            if editingMessage?.isCaptioned == true {
-                Text(String(localized: "Chat.message.editingCaption", defaultValue: "Editing the caption"))
-            } else {
-                Text(String(localized: .chatMessageEditing))
-            }
-        }
-        .font(SharedStyle.Fonts.caption2)
-        .foregroundStyle(SharedStyle.Colors.Text.sub)
+    /// a reply's banner with a pencil: what is being edited, and the cross that leaves it
+    func editingBanner(_ message: TackyMessage) -> some View {
+        let title = message.isCaptioned
+            ? String(localized: "Chat.message.editingCaption", defaultValue: "Editing the caption")
+            : String(localized: .chatMessageEditing)
+        return ChatReplyPreview(
+            author: title,
+            quotedBody: message.body,
+            retracted: false,
+            attachments: message.attachments,
+            leadingIcon: "pencil",
+            accentColor: SharedStyle.Colors.Elements.active,
+            action: nil,
+            onClose: onCancelEditing,
+            closeDisabled: isSending,
+            accessibilityText: title
+        )
     }
 
     var inputRow: some View {
@@ -169,24 +180,6 @@ private extension ChatScreenInputBox {
                 .accessibilityLabel(String(localized: "Chat.voice.cancel", defaultValue: "Delete the voice message"))
             } else if recorder.isRecording {
                 EmptyView()
-            } else if editingMessage != nil {
-                TextInputActionButton(
-                    iconName: "xmark",
-                    foregroundStyle: SharedStyle.Colors.Avatar.crimsonInk,
-                    backgroundStyle: SharedStyle.Colors.Avatar.crimsonFill.opacity(0.22),
-                    action: onCancelEditing
-                )
-                .disabled(isSending)
-                .accessibilityLabel(.globalCancel)
-            } else if forwarding != nil || replyingToMessage != nil {
-                TextInputActionButton(
-                    iconName: "xmark",
-                    foregroundStyle: SharedStyle.Colors.Elements.active,
-                    backgroundStyle: nil,
-                    action: forwarding != nil ? onCancelForwarding : onCancelReplying
-                )
-                .disabled(isSending)
-                .accessibilityLabel(.globalCancel)
             } else {
                 TextInputActionButton(
                     // Telegram for macOS's paperclip in the wide window.
@@ -296,11 +289,10 @@ private extension ChatScreenInputBox {
                 ? "checkmark"
                 : (hasContent || forwarding != nil || !tray.isEmpty ? "paperplane.fill" : "paperplane"),
             foregroundStyle: editingMessage != nil
-                ? (canSend ? SharedStyle.Colors.Avatar.fernInk : SharedStyle.Colors.Elements.inactive)
+                ? .white
                 : (canSend ? SharedStyle.Colors.Elements.active : SharedStyle.Colors.Elements.inactive),
-            backgroundStyle: editingMessage == nil
-                ? nil
-                : SharedStyle.Colors.Avatar.fernFill.opacity(canSend ? 0.22 : 0.10),
+            backgroundStyle: nil,
+            prominentFill: editingMessage == nil ? nil : (canSend ? SharedStyle.Colors.Elements.activeFill : SharedStyle.Colors.Elements.inactive),
             action: { sendMessage() }
         )
         .disabled(!canSend)
@@ -496,23 +488,30 @@ private struct TextInputActionButton: View {
     let iconName: String
     let foregroundStyle: Color
     let backgroundStyle: Color?
+    /// the edit's apply: filled with the accent, as hig's prominent button and telegram's apply
+    var prominentFill: Color?
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
+        let button = Button(action: action) {
             Image(systemName: iconName)
-                .font(SharedStyle.Fonts.glyph)
+                .font(SharedStyle.Fonts.glyph.weight(prominentFill == nil ? .regular : .semibold))
                 .foregroundStyle(foregroundStyle)
                 .symbolRenderingMode(.monochrome)
                 .composerGlyphFrame()
                 .contentShape(Rectangle())
         }
         .padding(SharedStyle.Composer.buttonPadding)
-        .background(
-            backgroundStyle ?? .clear,
-            in: RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.medium)
-        )
-        .materialBackground()
+        if let prominentFill {
+            button.background(prominentFill, in: RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.medium, style: .continuous))
+        } else {
+            button
+                .background(
+                    backgroundStyle ?? .clear,
+                    in: RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.medium)
+                )
+                .materialBackground()
+        }
     }
 }
 

@@ -9,7 +9,6 @@ import UIKit
 struct ContactMediaSection: View {
     @StateObject private var viewModel: ContactAttachmentsViewModel
     @State private var viewerURL: URL?
-    @State private var shareItem: AttachmentFileItem?
     @State private var photos: ChatPhotoViewerRequest?
 
     /// `chatJID`: a group's chat, where it is not the peer's address
@@ -24,7 +23,7 @@ struct ContactMediaSection: View {
                     ContactMediaTabs(viewModel: viewModel)
                         .listRowInsets(EdgeInsets())
                 }
-                ContactMediaRows(viewModel: viewModel, viewerURL: $viewerURL, shareItem: $shareItem, photos: $photos)
+                ContactMediaRows(viewModel: viewModel, viewerURL: $viewerURL, photos: $photos)
             } else {
                 // a form drops an empty group and its task with it: a clear line carries the task until counts come
                 Color.clear
@@ -40,9 +39,6 @@ struct ContactMediaSection: View {
         }
         .onDisappear { viewModel.stop() }
         .quickLookPreview($viewerURL)
-        .sheet(item: $shareItem) { item in
-            KitActivitySheet(items: [item.url])
-        }
         .fullScreenCover(item: $photos) { request in
             PhotoViewerScreen(source: request.source, openedID: request.openedID, load: request.load, onClose: { photos = nil })
         }
@@ -76,7 +72,6 @@ struct ContactMediaRows: View {
     @EnvironmentObject private var env: AppEnvironment
     @ObservedObject var viewModel: ContactAttachmentsViewModel
     @Binding var viewerURL: URL?
-    @Binding var shareItem: AttachmentFileItem?
     @Binding var photos: ChatPhotoViewerRequest?
     @Environment(\.openURL) private var openURL
 
@@ -233,7 +228,7 @@ struct ContactMediaRows: View {
         switch viewModel.state(of: attachment) {
         case .loaded(let fileURL, _):
             [
-                .item(KitMenuItem(id: "open", title: String(localized: .chatAttachmentsOpen), systemImage: "eye") { show(fileURL) }),
+                .item(KitMenuItem(id: "open", title: String(localized: .chatAttachmentsOpen), systemImage: "eye") { viewerURL = fileURL }),
                 .item(KitMenuItem(id: "delete", title: String(localized: "Chat.Attachments.deleteFromCache", defaultValue: "Delete from cache"), systemImage: "trash", role: .destructive) {
                     Task { await viewModel.remove(attachment) }
                 })
@@ -263,7 +258,7 @@ struct ContactMediaRows: View {
                     load: PhotoViewerScreen.loader(attachments: attachments, owner: viewModel.owner, chat: chat)
                 )
             } else {
-                show(fileURL)
+                viewerURL = fileURL
             }
 
         case .loading:
@@ -271,14 +266,6 @@ struct ContactMediaRows: View {
 
         case .notLoaded, .failed:
             Task { await viewModel.fetch(attachment) }
-        }
-    }
-
-    private func show(_ fileURL: URL) {
-        if AttachmentQuickLook.opens(fileURL) {
-            viewerURL = fileURL
-        } else {
-            shareItem = AttachmentFileItem(url: fileURL)
         }
     }
 

@@ -83,7 +83,7 @@ final class ChatViewModel: ObservableObject {
     @Published private(set) var isBlocked = false
     @Published private(set) var canSend = false
     @Published private(set) var canCall = false
-    /// The logged calls' telephones (ChatCallLogRow.swift): the header's call, the same media again.
+    /// The logged calls' telephones (ChatCallLog.swift): the header's call, the same media again.
     private(set) lazy var callBack = ChatCallBack(calls: appEnv.calls) { [weak self] video in
         self?.startCall(video: video)
     }

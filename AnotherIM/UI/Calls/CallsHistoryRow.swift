@@ -161,7 +161,7 @@ struct CallHistoryRow: View {
         if hours > 0 {
             return String(format: "%lld:%02lld:%02lld", hours, minutes, seconds)
         }
-        return String(format: "%lld:%02lld", minutes, seconds)
+        return String(format: "%02lld:%02lld", minutes, seconds)
     }
 
     private func openContact() {

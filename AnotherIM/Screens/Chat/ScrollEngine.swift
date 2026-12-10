@@ -689,8 +689,6 @@ private extension ScrollEngineCoordinator {
         return scrollView.contentOffset.y <= topThreshold
     }
 
-    /// Whether the list is at its newest row, told once per turn and only
-    /// when it changed.
     /// Where the reader is, told once a turn of the main loop at most and
     /// only when it changed; not before the list has a size, nor once it
     /// is off the window, when its offset is nobody's place.

@@ -43,10 +43,17 @@ final class ChatSelectionTests: XCTestCase {
         XCTAssertFalse(selection.isActive)
     }
 
-    func testACallsLineIsNeverPicked() {
+    func testACallsLineIsPickedAndCopySkipsIt() {
         let selection = ChatSelectionModel()
-        selection.toggle(TackyMessage(["timestamp": 1, "id": "c", "content": ["type": "call"]]))
-        XCTAssertFalse(selection.isActive)
+        let call = TackyMessage(["timestamp": 1, "id": "c", "content": ["type": "call", "body": "call"]])
+        selection.toggle(call)
+        XCTAssertTrue(selection.isActive)
+        XCTAssertEqual(ChatSelectionModel.copyText([call, row(2, id: "a", body: "words")]), "words")
+
+        let callOnly = actions([call])
+        XCTAssertFalse(callOnly.copy)
+        XCTAssertTrue(callOnly.deleteForMe)
+        XCTAssertTrue(actions([call, row(2, id: "a")]).copy)
     }
 
     func testThePickedComeOldestFirstAsTheWindowHasThemNow() {

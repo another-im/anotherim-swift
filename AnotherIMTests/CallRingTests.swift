@@ -485,3 +485,30 @@ extension CallRingTests {
         XCTAssertEqual(CallerMirror.load(from: url), mirror)
     }
 }
+
+extension CallRingTests {
+    /// a ring the backend reported ends in CallKit before the push's handling goes on, not after the legs close and the store locks
+    func testACallEndPushTellsCallKitBeforeTheCleanup() async throws {
+        final class Flag {
+            var isSet = false
+        }
+        let callKit = FakeCallKit()
+        let (model, transport) = try await makeModel(mirror: [contact.rawValue], callKit: callKit)
+        transport.emit("calls", "Incoming", ["acc": .string(account.rawValue), "sid": "tk-1", "from": .string(contact.rawValue), "video": false])
+        await waitUntil { await MainActor.run { model.hasCallKitCall } }
+        let callID = try XCTUnwrap(model.activeCall?.callKitID)
+        let locked = Flag()
+        model.onCallOver = {
+            try? await Task.sleep(for: .milliseconds(500))
+            locked.isSet = true
+        }
+        let end = AppCallEndPush(account: account.rawValue, caller: contact.rawValue, sessionID: "tk-1", reason: .elsewhere)
+        let held = await model.endRingFromPush(end)
+        XCTAssertFalse(held)
+        XCTAssertTrue(callKit.reports.contains(.ended(callID, .answeredElsewhere)), "\(callKit.reports)")
+        XCTAssertFalse(locked.isSet, "the report waited for the store's lock")
+        await waitUntil { await MainActor.run { model.activeCall == nil } }
+        let ends = callKit.reports.filter { $0 == .ended(callID, .answeredElsewhere) || $0 == .ended(callID, .failed) }
+        XCTAssertEqual(ends.count, 1, "told once: \(callKit.reports)")
+    }
+}

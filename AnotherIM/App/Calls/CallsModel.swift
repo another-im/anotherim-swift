@@ -437,7 +437,14 @@ extension CallsModel {
         }
         ringWatch.endedElsewhere(sid, at: now())
         if let call = activeCall, call.id == sid, call.isIncomingRinging {
-            await finish(sid: sid, outcome: outcome, reason: end.reason.rawValue, failed: false, local: false)
+            // callkit hears the end now and the push's report follows; the legs and the store's lock after
+            if call.isKnownToCallKit, !call.endedByCallKit {
+                callKit.reportEnded(call, reason: Self.callKitReason(outcome, direction: .incoming))
+                update(sid) { $0.endedByCallKit = true }
+            }
+            Task { [weak self] in
+                await self?.finish(sid: sid, outcome: outcome, reason: end.reason.rawValue, failed: false, local: false)
+            }
         } else {
             ringEnded(sid)
         }

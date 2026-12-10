@@ -36,8 +36,10 @@ struct PhotoViewerScreen: View {
     @State private var showsPages: Bool
     @State private var isClosing = false
     @State private var room: CGRect = .zero
-    /// the opened picture as the viewer rests it, for its way back into the bubble
-    @State private var opened: (image: UIImage, size: CGSize)?
+    /// the opened picture and where the viewer rests it in the window, for its way in and back into the bubble
+    @State private var opened: (image: UIImage, frame: CGRect)?
+    /// the picture grew before it was read: it moves on to its place once it is
+    @State private var awaitsPicture = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(
@@ -72,8 +74,8 @@ struct PhotoViewerScreen: View {
                             pull: item.id == current ? $pull : .constant(0),
                             onTap: { withAnimation(SharedStyle.Motion.fade) { showsChrome.toggle() } },
                             onLoaded: { files[item.id] = $0 },
-                            onRest: { image, size in
-                                if item.id == openedID { rested(image, size: size) }
+                            onRest: { image, frame in
+                                if item.id == openedID { rested(image, frame: frame) }
                             },
                             onClose: dragClose
                         )
@@ -242,34 +244,50 @@ struct PhotoViewerScreen: View {
 // MARK: - Coming and going
 
 private extension PhotoViewerScreen {
-    /// out of the bubble: the bubble's picture where the bubble is, grown to where the viewer rests the picture once
-    /// it is read (or fitted, if it takes longer), the ground coming in under it
+    /// out of the bubble: the picture read for the viewer laid where the bubble is, in the bubble's cut, then grown
+    /// in one motion to where the viewer rests it, the ground coming in under it. A picture slow to read grows from
+    /// the bubble's own and moves on to its place once it is read
     func grow() async {
         guard let origin, !showsPages else { return }
-        guard let image = origin.image, !reduceMotion else {
+        for _ in 0 ..< 10 where room.isEmpty {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        let start = origin.frame
+        guard let image = origin.image, !reduceMotion, !start.isEmpty, !room.isEmpty else {
             withAnimation(SharedStyle.Motion.fade) { ground = 1 }
             showsPages = true
             return
         }
         origin.setHidden(true)
-        flight = PhotoViewerFlight(image: image, frame: origin.frame, corners: origin.corners)
-        for _ in 0 ..< 15 where opened == nil || room.isEmpty {
+        flight = PhotoViewerFlight(image: opened?.image ?? image, frame: start, corners: origin.corners)
+        for _ in 0 ..< 25 where opened == nil {
             try? await Task.sleep(for: .milliseconds(20))
         }
         guard !isClosing else { return }
-        let target = opened.map { PhotoViewerFlight.rest($0.size, in: room) } ?? PhotoViewerFlight.fitted(image, in: room)
+        if let opened { flight?.image = opened.image }
+        let target = opened?.frame ?? PhotoViewerFlight.fitted(image, in: room)
         withAnimation(PhotoViewerFlight.motion) {
             flight?.frame = target
             flight?.corners = .none
             ground = 1
         } completion: {
-            showsPages = true
-            flight = nil
+            if opened != nil { land() } else { awaitsPicture = true }
         }
     }
 
-    func rested(_ image: UIImage, size: CGSize) {
-        opened = (image, size)
+    func rested(_ image: UIImage, frame: CGRect) {
+        opened = (image, frame)
+        guard awaitsPicture, !isClosing else { return }
+        awaitsPicture = false
+        flight?.image = image
+        withAnimation(PhotoViewerFlight.motion) {
+            flight?.frame = frame
+        } completion: { land() }
+    }
+
+    func land() {
+        showsPages = true
+        flight = nil
     }
 
     /// into the bubble when the picture on screen is the one it came out of, else faded out
@@ -277,7 +295,8 @@ private extension PhotoViewerScreen {
         guard !isClosing else { return }
         guard let origin else { return onClose() }
         isClosing = true
-        guard current == openedID, !isZoomed, !reduceMotion, let opened else {
+        let end = origin.frame
+        guard current == openedID, !isZoomed, !reduceMotion, !end.isEmpty, let opened else {
             withAnimation(SharedStyle.Motion.fade) {
                 ground = 0
                 showsPages = false
@@ -285,10 +304,10 @@ private extension PhotoViewerScreen {
             } completion: { finish() }
             return
         }
-        flight = PhotoViewerFlight(image: opened.image, frame: PhotoViewerFlight.rest(opened.size, in: room).offsetBy(dx: 0, dy: pull), corners: .none)
+        flight = PhotoViewerFlight(image: opened.image, frame: opened.frame.offsetBy(dx: 0, dy: pull), corners: .none)
         showsPages = false
         withAnimation(PhotoViewerFlight.motion) {
-            flight?.frame = origin.frame
+            flight?.frame = end
             flight?.corners = origin.corners
             ground = 0
         } completion: { finish() }
@@ -343,8 +362,8 @@ struct PhotoViewerPage: View {
     @Binding var pull: CGFloat
     let onTap: () -> Void
     let onLoaded: (URL) -> Void
-    /// the picture and its size at rest, once read
-    var onRest: (UIImage, CGSize) -> Void = { _, _ in }
+    /// the picture and where it rests in the window, once read: the flight lands on the very frame the page draws
+    var onRest: (UIImage, CGRect) -> Void = { _, _ in }
     let onClose: () -> Void
 
     @State private var image: UIImage?
@@ -364,12 +383,12 @@ struct PhotoViewerPage: View {
                     Image(uiImage: image)
                         .resizable()
                         .frame(width: shown.width, height: shown.height)
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { onRest(image, $0) }
                         .scaleEffect(scale)
                         .offset(x: offset.width, y: offset.height + pull)
                         .accessibilityLabel(item.attachment.name)
                         .gesture(zoom(shown: shown, room: room))
-                        .simultaneousGesture(drag(shown: shown, room: room))
-                        .onAppear { onRest(image, shown) }
+                        .gesture(drag(shown: shown, room: room))
                 } else if didFail {
                     Button(asked ? String(localized: "Gallery.retry", defaultValue: "Try again") : String(localized: "Chat.Attachments.download", defaultValue: "Download")) {
                         asked = true
@@ -430,28 +449,27 @@ struct PhotoViewerPage: View {
             .onEnded { _ in settle(shown: shown, room: room) }
     }
 
-    private func drag(shown: CGSize, room: CGSize) -> some Gesture {
-        DragGesture(minimumDistance: 16)
-            .onChanged { value in
-                if scale > 1 {
-                    let moved = CGSize(width: steadyOffset.width + value.translation.width, height: steadyOffset.height + value.translation.height)
-                    offset = clamped(moved, shown: shown, room: room)
-                } else if abs(value.translation.height) > abs(value.translation.width) || pull != 0 {
-                    pull = value.translation.height
+    /// a drag of the picture: zoomed it moves it about, unzoomed only an upward or downward one is taken, so a
+    /// sideways one is the pager's
+    private func drag(shown: CGSize, room: CGSize) -> PhotoViewerPan {
+        PhotoViewerPan(isZoomed: scale > 1, onChanged: { translation in
+            if scale > 1 {
+                let moved = CGSize(width: steadyOffset.width + translation.width, height: steadyOffset.height + translation.height)
+                offset = clamped(moved, shown: shown, room: room)
+            } else {
+                pull = translation.height
+            }
+        }, onEnded: { speed in
+            if scale > 1 {
+                steadyOffset = offset
+            } else if pull != 0 {
+                if abs(pull) > room.height / 4 || abs(speed) > 1000 {
+                    onClose()
+                } else {
+                    withAnimation(SharedStyle.Motion.fade) { pull = 0 }
                 }
             }
-            .onEnded { value in
-                if scale > 1 {
-                    steadyOffset = offset
-                } else if pull != 0 {
-                    let speed = value.velocity.height
-                    if abs(pull) > room.height / 4 || abs(speed) > 1000 {
-                        onClose()
-                    } else {
-                        withAnimation(SharedStyle.Motion.fade) { pull = 0 }
-                    }
-                }
-            }
+        })
     }
 
     private func toggleZoom(at point: CGPoint, room: CGSize) {
@@ -498,5 +516,58 @@ extension KitMenuItem {
     /// a picture's, a file's or a link's way back to its message
     static func showInChat(_ action: @escaping () -> Void) -> KitMenuItem {
         KitMenuItem(id: "show", title: String(localized: "Gallery.showInChat", defaultValue: "Show in Chat"), systemImage: "bubble.left", action: action)
+    }
+}
+
+/// The picture's pan: any way while zoomed, else only clearly upward or downward, so the pager's scroll keeps the
+/// sideways swipe to the next picture.
+struct PhotoViewerPan: UIGestureRecognizerRepresentable {
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var isZoomed = false
+
+        func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+            guard let pan = recognizer as? UIPanGestureRecognizer else { return false }
+            if isZoomed { return true }
+            let velocity = pan.velocity(in: pan.view)
+            return abs(velocity.y) > abs(velocity.x)
+        }
+
+        func gestureRecognizer(_: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+            other is UIPinchGestureRecognizer
+        }
+    }
+
+    let isZoomed: Bool
+    let onChanged: (CGSize) -> Void
+    /// the vertical speed at the end
+    let onEnded: (CGFloat) -> Void
+
+    func makeCoordinator(converter _: CoordinateSpaceConverter) -> Coordinator {
+        Coordinator()
+    }
+
+    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+        let recognizer = UIPanGestureRecognizer()
+        recognizer.maximumNumberOfTouches = 1
+        recognizer.delegate = context.coordinator
+        return recognizer
+    }
+
+    func updateUIGestureRecognizer(_: UIPanGestureRecognizer, context: Context) {
+        context.coordinator.isZoomed = isZoomed
+    }
+
+    func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context: Context) {
+        let translation = context.converter.localTranslation ?? .zero
+        switch recognizer.state {
+        case .began, .changed:
+            onChanged(CGSize(width: translation.x, height: translation.y))
+
+        case .ended, .cancelled, .failed:
+            onEnded(recognizer.state == .ended ? context.converter.localVelocity?.y ?? 0 : 0)
+
+        default:
+            break
+        }
     }
 }

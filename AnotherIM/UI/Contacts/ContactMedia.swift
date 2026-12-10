@@ -38,6 +38,7 @@ extension View {
 struct ContactMediaSection: View {
     @StateObject private var viewModel: ContactAttachmentsViewModel
     @StateObject private var swipe = KitPageOffset()
+    @StateObject private var place = ContactMediaPlace()
     @Binding private var shown: ContactMediaShown
     private let autoFetches: Bool
 
@@ -58,6 +59,7 @@ struct ContactMediaSection: View {
             if viewModel.counts.values.contains(where: { $0 > 0 }) || !viewModel.items.isEmpty {
                 Section {
                     ContactMediaTabs(viewModel: viewModel)
+                        .background(ContactMediaPlaceProbe(place: place))
                         .listRowInsets(EdgeInsets())
                 }
                 ContactMediaRows(viewModel: viewModel, swipe: swipe, viewerURL: $shown.viewerURL, photos: $shown.photos)
@@ -74,6 +76,7 @@ struct ContactMediaSection: View {
         .task { await viewModel.activate() }
         .onChange(of: autoFetches, initial: true) { _, on in viewModel.autoFetches = on }
         .onChange(of: viewModel.tab) { _, _ in
+            place.tabChanging()
             Task { await viewModel.loadFirstPageIfNeeded() }
         }
     }

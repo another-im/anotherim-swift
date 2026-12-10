@@ -35,6 +35,14 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
         let url: String
         let automatic: Bool
         let task: Task<Void, Never>
+        let wanted: Wanted
+    }
+
+    /// A fetch as it was asked for, to ask again.
+    private struct Wanted {
+        let attachment: TackyAttachment
+        let automatic: Bool
+        let sender: String?
     }
 
     private let runtime: XMPPRuntime
@@ -48,6 +56,11 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
     private var downloads: [Key: Download] = [:]
     private var uploads: [UploadKey: Upload] = [:]
     private var suspendedAccounts = Set<BareJID>()
+    /// The phone is locked: the cache is closed, nothing can land in it.
+    private var deviceLocked = false
+    /// Fetches the lock stopped or kept from starting, begun again on unlock.
+    private var waiting: [Key: Wanted] = [:]
+    private var protectionRaised = false
     private var subscribers: [UUID: AsyncStream<AttachmentEvent>.Continuation] = [:]
     private var runtimeEventTask: Task<Void, Never>?
     private var started = false
@@ -70,6 +83,7 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
     func start() async {
         guard !started else { return }
         started = true
+        await raiseProtectionIfNeeded()
         let runtime = runtime
         runtimeEventTask = Task { [weak self] in
             // Only the two kinds acted on below wake the service.
@@ -111,6 +125,43 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
     func resumeAccount(_ account: BareJID) async {
         suspendedAccounts.remove(account)
         await store.pruneTemporaryFiles(account: account)
+        await startWaiting()
+    }
+
+    /// The phone locks or unlocks (data protection). Locked, the cache's files can be neither read nor written:
+    /// the downloads in flight stop, their parts dropped while they still can be, and they and whatever is asked
+    /// for meanwhile begin again on unlock. Uploads go on, their copies are outside the cache.
+    func setDeviceLocked(_ locked: Bool) async {
+        guard deviceLocked != locked else { return }
+        deviceLocked = locked
+        if locked {
+            let entries = downloads
+            downloads.removeAll()
+            for (key, download) in entries {
+                waiting[key] = download.wanted
+                download.task.cancel()
+            }
+            for (key, download) in entries {
+                _ = await download.task.value
+                publish(key, url: download.url, state: .notLoaded)
+            }
+        } else {
+            await raiseProtectionIfNeeded()
+            await startWaiting()
+        }
+    }
+
+    private func raiseProtectionIfNeeded() async {
+        guard !protectionRaised, !deviceLocked else { return }
+        protectionRaised = await store.raiseProtection()
+    }
+
+    private func startWaiting() async {
+        guard !deviceLocked else { return }
+        for (key, wanted) in waiting where !suspendedAccounts.contains(key.account) {
+            waiting.removeValue(forKey: key)
+            _ = await startFetch(wanted.attachment, account: key.account, automatic: wanted.automatic, sender: wanted.sender)
+        }
     }
 
     /// The account went offline or was disabled: its downloads go back to
@@ -124,6 +175,7 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
         suspendedAccounts.insert(account)
         await cancelTransfers(for: account, dropUploads: true)
         states = states.filter { $0.key.account != account }
+        waiting = waiting.filter { $0.key.account != account }
         await store.removeAccount(account)
     }
 
@@ -255,6 +307,7 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
 
     func cancel(_ attachment: TackyAttachment, account: BareJID) async {
         let key = Key(account: account, storeKey: AttachmentStore.key(for: attachment.url))
+        waiting.removeValue(forKey: key)
         guard let download = downloads.removeValue(forKey: key) else { return }
         download.task.cancel()
         _ = await download.task.value
@@ -278,6 +331,11 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
         if let running = downloads[key] { return running.task }
         if case .loaded = await state(of: attachment, account: account) { return nil }
         if let running = downloads[key] { return running.task }
+        let wanted = Wanted(attachment: attachment, automatic: automatic, sender: sender)
+        guard !deviceLocked else {
+            waiting[key] = wanted
+            return nil
+        }
 
         var cap: Int64 = 0
         if automatic {
@@ -298,7 +356,7 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
         let task = Task {
             await self.performDownload(attachment, httpsURL: httpsURL, key: key, id: id, automatic: automatic, sender: sender, maximumByteCount: cap)
         }
-        downloads[key] = Download(id: id, url: attachment.url, automatic: automatic, task: task)
+        downloads[key] = Download(id: id, url: attachment.url, automatic: automatic, task: task, wanted: wanted)
         return task
     }
 
@@ -372,6 +430,10 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
         } catch AttachmentHTTPError.refused where automatic {
             // So is the backend keeping an automatic fetch (or its redirect)
             // to the account's domain.
+            outcome = .notLoaded
+        } catch _ where deviceLocked {
+            // the lock closed the cache under it: no failure, it begins again on unlock
+            waiting[key] = downloads[key]?.wanted
             outcome = .notLoaded
         } catch {
             logger.log("[attachment]", .warn, "download failed", ["account": key.account.rawValue], ("error", error))
@@ -645,13 +707,13 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
             pickedURL = url
 
         case .data(let data):
-            let url = try await store.temporaryURL(account: key.account)
+            let url = try await store.outgoingURL(account: key.account)
             temporaryURLs.append(url)
             try data.write(to: url, options: .atomic)
             pickedURL = url
         }
         // A picture goes without where it was taken, in a copy of its own.
-        let scratchURL = try await store.temporaryURL(account: key.account)
+        let scratchURL = try await store.outgoingURL(account: key.account)
         temporaryURLs.append(scratchURL)
         let (picked, plainURL) = try Self.withoutLocation(entry.picked, at: pickedURL, scratchURL: scratchURL)
 
@@ -674,7 +736,7 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
         var uploadByteCount = picked.size
         if slot.encrypt {
             let secret = try AttachmentCipher.makeSecret()
-            let ciphertextURL = try await store.temporaryURL(account: key.account)
+            let ciphertextURL = try await store.outgoingURL(account: key.account)
             temporaryURLs.append(ciphertextURL)
             try await Self.encrypt(fileAt: plainURL, to: ciphertextURL, secret: secret)
             uploadURL = ciphertextURL

@@ -205,7 +205,7 @@ final class AVChatAudioEngine: NSObject, ChatAudioEngine, AVAudioPlayerDelegate 
         do {
             try AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
             try AVAudioSession.sharedInstance().setActive(true)
-            let player = try AVAudioPlayer(contentsOf: fileURL)
+            let player = try Self.player(fileURL)
             player.delegate = self
             player.prepareToPlay()
             guard player.play() else { return nil }
@@ -214,6 +214,15 @@ final class AVChatAudioEngine: NSObject, ChatAudioEngine, AVAudioPlayerDelegate 
         } catch {
             return nil
         }
+    }
+
+    /// a sound of a voice note's size is read whole: the cache closes when the phone locks, and it plays on
+    private static func player(_ fileURL: URL) throws -> AVAudioPlayer {
+        let size = (try? fileURL.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? .max
+        if size <= 16 * 1024 * 1024, let data = try? Data(contentsOf: fileURL), let player = try? AVAudioPlayer(data: data) {
+            return player
+        }
+        return try AVAudioPlayer(contentsOf: fileURL)
     }
 
     func pause() {

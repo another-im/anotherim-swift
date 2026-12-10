@@ -116,10 +116,12 @@ enum AppSharedPaths {
         try url.setResourceValues(values)
     }
 
-    /// Where the app keeps the files it downloads (the attachment cache).
+    /// Where the app keeps the files it downloads (the attachment cache): closed while the phone is locked
+    /// (`AttachmentStore`), so its class is not insisted on then.
     static func attachmentsRootURL() throws -> URL {
         let url = try applicationSupportURL().appendingPathComponent(attachmentsDirectoryName, isDirectory: true)
-        try createProtectedDirectory(at: url)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        try? FileManager.default.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: url.path)
         return url
     }
 

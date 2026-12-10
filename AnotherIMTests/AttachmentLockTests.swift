@@ -1,0 +1,132 @@
+import Foundation
+import XCTest
+@testable import AnotherIM
+
+/// The cache of downloaded files is closed while the phone is locked (audit S3): what a lock does to a download.
+final class AttachmentLockTests: XCTestCase {
+    private struct Fixture: Sendable {
+        let service: AttachmentService
+        let transport: FakeTransport
+        let holds: Held
+        let account: BareJID
+        let attachment: TackyAttachment
+        let store: URL
+    }
+
+    /// a download asked of the backend waits here while `holding`, else it lands at once
+    private final class Held: @unchecked Sendable {
+        private let lock = NSLock()
+        private var tokens: [JSONValue] = []
+        private var holds = true
+
+        var holding: Bool {
+            get { lock.withLock { holds } }
+            set { lock.withLock { holds = newValue } }
+        }
+
+        func add(_ token: JSONValue) {
+            lock.withLock { tokens.append(token) }
+        }
+
+        func take() -> [JSONValue] {
+            lock.withLock {
+                defer { tokens = [] }
+                return tokens
+            }
+        }
+    }
+
+    private func makeFixture() async throws -> Fixture {
+        let (runtime, transport) = try await makeRuntime()
+        let holds = Held()
+        transport.onSend = { [weak transport] frame in
+            guard let transport, frame.module == "http" else { return }
+            if frame.method == "cancel" {
+                for token in holds.take() {
+                    transport.fail(token, "cancelled")
+                }
+                return
+            }
+            guard frame.method == "download", let token = frame.token else { return }
+            if holds.holding {
+                holds.add(token)
+                return
+            }
+            let path = frame.args["path"].stringValue
+            FileManager.default.createFile(atPath: path, contents: Data([1, 2]))
+            transport.answer(token, ["status": 200, "size": 2, "path": .string(path)])
+        }
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("AttachmentLockTests-\(UUID().uuidString)")
+        addTeardownBlock { try? FileManager.default.removeItem(at: root) }
+        let service = AttachmentService(
+            runtime: runtime,
+            logger: AppLogger(),
+            store: try AttachmentStore(rootURL: root),
+            automaticDownloadPolicy: AttachmentAutomaticDownloadPolicy(enabled: false, wifiMaximumByteCount: 0, cellularMaximumByteCount: 0)
+        )
+        let file: JSONValue = ["url": "https://up.example/a.bin", "mime": "application/octet-stream", "type": "file", "name": "a.bin"]
+        let message = TackyMessage(["timestamp": 1, "id": "m1", "from_jid": "lena@example.org", "content": ["type": "media", "body": "", "attachments": [file]]])
+        return Fixture(
+            service: service, transport: transport, holds: holds, account: try BareJID("ann@example.org"),
+            attachment: try XCTUnwrap(message.attachments.first), store: root
+        )
+    }
+
+    private func parts(_ fixture: Fixture) -> [String] {
+        let files = FileManager.default.enumerator(at: fixture.store, includingPropertiesForKeys: nil)?.allObjects as? [URL] ?? []
+        return files.filter { $0.pathExtension == "part" }.map(\.lastPathComponent)
+    }
+
+    private static func isLoaded(_ fixture: Fixture) async -> Bool {
+        if case .loaded = await fixture.service.state(of: fixture.attachment, account: fixture.account) { return true }
+        return false
+    }
+
+    func testADownloadTheLockStopsBeginsAgainOnUnlock() async throws {
+        let fixture = try await makeFixture()
+        let (service, transport) = (fixture.service, fixture.transport)
+        let asked = Task { await service.fetch(fixture.attachment, account: fixture.account, chat: fixture.account, automatic: false) }
+        await waitUntil { transport.calls("http", "download").count == 1 }
+
+        await service.setDeviceLocked(true)
+        await asked.value
+        XCTAssertEqual(transport.calls("http", "cancel").count, 1, "the transfer is stopped")
+        let state = await service.state(of: fixture.attachment, account: fixture.account)
+        XCTAssertEqual(state, .notLoaded, "stopped, not failed")
+        await settle()
+        XCTAssertEqual(parts(fixture), [], "no part is left in the cache")
+
+        fixture.holds.holding = false
+        await service.setDeviceLocked(false)
+        await waitUntil { await Self.isLoaded(fixture) }
+        XCTAssertEqual(transport.calls("http", "download").count, 2, "asked for again by itself")
+    }
+
+    func testAFileAskedForWhileLockedWaitsForTheUnlock() async throws {
+        let fixture = try await makeFixture()
+        let (service, transport) = (fixture.service, fixture.transport)
+        fixture.holds.holding = false
+        await service.setDeviceLocked(true)
+        await service.fetch(fixture.attachment, account: fixture.account, chat: fixture.account, automatic: false)
+        await settle()
+        XCTAssertTrue(transport.calls("http", "download").isEmpty, "nothing is written to a closed cache")
+        let state = await service.state(of: fixture.attachment, account: fixture.account)
+        XCTAssertEqual(state, .notLoaded)
+
+        await service.setDeviceLocked(false)
+        await waitUntil { await Self.isLoaded(fixture) }
+        XCTAssertEqual(transport.calls("http", "download").count, 1)
+    }
+
+    func testAFileCancelledWhileLockedDoesNotComeBack() async throws {
+        let fixture = try await makeFixture()
+        let (service, transport) = (fixture.service, fixture.transport)
+        fixture.holds.holding = false
+        await service.setDeviceLocked(true)
+        await service.fetch(fixture.attachment, account: fixture.account, chat: fixture.account, automatic: false)
+        await service.cancel(fixture.attachment, account: fixture.account)
+        await service.setDeviceLocked(false)
+        await settle()
+        XCTAssertTrue(transport.calls("http", "download").isEmpty)
+    }
+}

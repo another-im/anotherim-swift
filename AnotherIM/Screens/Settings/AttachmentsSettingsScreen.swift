@@ -11,7 +11,7 @@ struct AttachmentsSettingsScreen: View {
         }
         .background(SharedStyle.Colors.Background.light)
         .sharedTopBar(
-            title: String(localized: .settingsPreferencesAttachments),
+            title: SettingsTitle.storage,
             subtitle: nil,
             leading: {
                 PageBackButton()

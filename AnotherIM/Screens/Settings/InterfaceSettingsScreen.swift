@@ -4,6 +4,7 @@ import SwiftUI
 struct InterfaceSettingsScreen: View {
     @EnvironmentObject private var env: AppEnvironment
     @AppStorage("AppAppearance") private var appearance: AppAppearance = .system
+    @AppStorage(AppAccent.defaultsKey) private var accent: AppAccent = .blue
     /// XEP-0393 styling drawn in the bubbles (`MessageStyling`), on by default.
     @AppStorage(MessageStyling.defaultsKey) private var messageStyling = true
 
@@ -26,6 +27,7 @@ struct InterfaceSettingsScreen: View {
                         .pickerStyle(.menu)
                     }
                 )
+                accentRow
             }
 
             textSizeSection
@@ -51,7 +53,7 @@ struct InterfaceSettingsScreen: View {
         }
         .background(SharedStyle.Colors.Background.light)
         .sharedTopBar(
-            title: String(localized: .settingsPreferencesInterface),
+            title: SettingsTitle.appearance,
             subtitle: nil,
             leading: {
                 PageBackButton()
@@ -106,23 +108,23 @@ private extension InterfaceSettingsScreen {
         }
     }
 
-    /// A message in an incoming bubble, at the size picked.
+    /// A message in our own bubble, at the size picked and in the accent picked.
     var textSizePreview: some View {
         VStack(alignment: .leading, spacing: SharedStyle.Space.x4) {
             Text(.preferencesInterfaceTextSizePreview)
                 .font(SharedStyle.Fonts.body)
-                .foregroundStyle(SharedStyle.Colors.Text.main)
+                .foregroundStyle(SharedStyle.Colors.Chat.outboundAttr)
             Text(Date.now, style: .time)
                 .font(SharedStyle.Fonts.caption2)
-                .foregroundStyle(SharedStyle.Colors.Text.sub)
+                .foregroundStyle(SharedStyle.Colors.Chat.outboundAttr.opacity(0.7))
         }
         .padding(.horizontal, SharedStyle.Space.x12)
         .padding(.vertical, SharedStyle.Space.x8)
         .background(
-            SharedStyle.Colors.Chat.inbound,
+            SharedStyle.Colors.Chat.outbound,
             in: RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default, style: .continuous)
         )
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .trailing)
         .padding(.vertical, SharedStyle.Space.x4)
         .listRowBackground(SharedStyle.Colors.ChatBackground.base)
         .accessibilityElement(children: .combine)
@@ -170,5 +172,36 @@ private extension InterfaceSettingsScreen {
                     .tint(SharedStyle.Colors.Elements.active)
             }
         )
+    }
+
+    /// the presets as swatches in their tone for this theme; the one in force ringed
+    var accentRow: some View {
+        VStack(alignment: .leading, spacing: SharedStyle.Space.x8) {
+            HStack(spacing: SharedStyle.Space.x12) {
+                SharedSettingsItemSystemIcon(iconName: "paintbrush")
+                Text(String(localized: "Settings.accent", defaultValue: "Accent"))
+                    .foregroundStyle(SharedStyle.Colors.Text.main)
+            }
+            HStack(spacing: 0) {
+                ForEach(AppAccent.allCases) { preset in
+                    Button {
+                        accent = preset
+                    } label: {
+                        Circle()
+                            .fill(SharedStyle.Colors.Elements.active)
+                            .environment(\.appAccent, preset)
+                            .frame(width: 22, height: 22)
+                            .padding(3)
+                            .overlay {
+                                Circle().strokeBorder(preset == accent ? SharedStyle.Colors.Text.main : .clear, lineWidth: 2)
+                            }
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel(preset.title)
+                    .accessibilityAddTraits(preset == accent ? .isSelected : [])
+                    .frame(maxWidth: .infinity)
+                }
+            }
+        }
     }
 }

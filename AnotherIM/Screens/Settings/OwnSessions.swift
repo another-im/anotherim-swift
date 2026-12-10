@@ -93,8 +93,6 @@ struct ThisDevice: Equatable, Sendable {
     let resource: String
     let userAgentID: String
 
-    static let none = ThisDevice(resource: "", userAgentID: "")
-
     init(resource: String, userAgentID: String) {
         self.resource = resource
         self.userAgentID = userAgentID

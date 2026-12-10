@@ -31,6 +31,7 @@ struct SettingsScreen: View {
             globalSettingsSections
             debugSection
         }
+        .scrollsToTopOnReselect()
         .contentMargins(.top, isWideWindow ? SharedStyle.Space.x16 : nil, for: .scrollContent)
         .background(SharedStyle.Colors.Background.light)
         .sharedTopBar(
@@ -97,34 +98,36 @@ private extension SettingsScreen {
     var accountsSection: some View {
         SharedSection {
             ForEach(viewModel.accounts) { account in
-                SharedActionListRow(
-                    iconType: .charCircle(account.record.bareJID),
-                    text: account.record.bareJID.localpart ?? account.record.bareJID.rawValue,
-                    avatarLetterSource: account.nickname,
-                    isTextPlaceholder: false,
-                    isIconGrey: !viewModel.isEnabled(account),
-                    controlType: .switcher(isOn: enabledBinding(for: account)),
-                    action: {
-                        showAccount(account.record)
-                    },
-                    iconOverlay: {
-                        if let mark = account.connection.mark(enabled: viewModel.isEnabled(account)) {
-                            Circle()
-                                .fill(mark)
-                                .frame(width: 10, height: 10)
-                                .overlay {
-                                    Circle()
-                                        .stroke(SharedStyle.Colors.Background.light, lineWidth: 2)
-                                }
+                AccountPicture(avatars: env.avatars, jid: account.record.bareJID) { iconType in
+                    SharedActionListRow(
+                        iconType: iconType,
+                        text: account.record.bareJID.localpart ?? account.record.bareJID.rawValue,
+                        avatarLetterSource: account.nickname,
+                        isTextPlaceholder: false,
+                        isIconGrey: !viewModel.isEnabled(account),
+                        controlType: .switcher(isOn: enabledBinding(for: account)),
+                        action: {
+                            showAccount(account.record)
+                        },
+                        iconOverlay: {
+                            if let mark = account.connection.mark(enabled: viewModel.isEnabled(account)) {
+                                Circle()
+                                    .fill(mark)
+                                    .frame(width: 10, height: 10)
+                                    .overlay {
+                                        Circle()
+                                            .stroke(SharedStyle.Colors.Background.light, lineWidth: 2)
+                                    }
+                            }
+                        },
+                        subBlock: {
+                            accountLine(account)
+                                .font(SharedStyle.Fonts.subheadline)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
                         }
-                    },
-                    subBlock: {
-                        accountLine(account)
-                            .font(SharedStyle.Fonts.subheadline)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                    }
-                )
+                    )
+                }
                 .allowsHitTesting(!viewModel.isChangingAccount)
                 .paneRow(isOpen(.account(account.record.bareJID)))
             }
@@ -147,84 +150,40 @@ private extension SettingsScreen {
     var globalSettingsSections: some View {
         Group {
             SharedSection {
-                SharedListAttributedRow(
-                    iconName: "lock",
-                    title: String(localized: .settingsGeneralPrivacy),
-                    actionIconType: .app,
-                    action: {
-                        show(.privacy) {
-                            PrivacySettingsScreen(appEnv: env)
-                        }
-                    }
-                )
-                .paneRow(isOpen(.privacy))
-
-                SharedListAttributedRow(
-                    iconName: "lock.shield",
-                    title: String(localized: .settingsGeneralSecurity),
-                    actionIconType: .app,
-                    action: {
-                        show(.security) {
-                            SecuritySettingsScreen()
-                        }
-                    }
-                )
-                .paneRow(isOpen(.security))
-
-                muteAllRow
-
-                SharedListAttributedRow(
-                    iconName: "apple.logo",
-                    title: String(localized: .settingsGeneralIos),
-                    actionIconType: .outside,
-                    action: {
-                        if let url = UIApplication.settingsURL() {
-                            openURL(url.absoluteString)
-                        }
-                    }
-                )
-            } header: {
-                Text(String(localized: .settingsGeneralHeader))
-                    .modifier(WideSectionHeader())
-            }
-
-            SharedSection {
-                SharedListAttributedRow(
-                    iconName: "paintpalette",
-                    title: String(localized: .settingsPreferencesInterface),
-                    actionIconType: .app,
-                    action: {
-                        show(.interface) {
-                            InterfaceSettingsScreen()
-                        }
-                    }
-                )
-                .paneRow(isOpen(.interface))
-                SharedListAttributedRow(
-                    iconName: "paperclip",
-                    title: String(localized: .settingsPreferencesAttachments),
-                    actionIconType: .app,
-                    action: {
-                        show(.attachments) {
-                            AttachmentsSettingsScreen()
-                        }
-                    }
-                )
-                .paneRow(isOpen(.attachments))
-            } header: {
-                Text(String(localized: .settingsPreferencesHeader))
-                    .modifier(WideSectionHeader())
+                categoryRow(.privacy, icon: "hand.raised", title: SettingsTitle.privacy) {
+                    PrivacySettingsScreen(appEnv: env)
+                }
+                categoryRow(.security, icon: "lock.shield", title: SettingsTitle.security) {
+                    SecuritySettingsScreen()
+                }
+                categoryRow(.notifications, icon: "bell", title: SettingsTitle.notifications) {
+                    NotificationsSettingsScreen()
+                }
+                categoryRow(.interface, icon: "paintpalette", title: SettingsTitle.appearance) {
+                    InterfaceSettingsScreen()
+                }
+                categoryRow(.attachments, icon: "externaldrive", title: SettingsTitle.storage) {
+                    AttachmentsSettingsScreen()
+                }
             }
 
             SharedSection(
                 header: Text(.settingsAboutHeader)
                     .modifier(WideSectionHeader()),
-                footer: VStack(spacing: SharedStyle.Space.x12) {
+                footer: Button {
+                    UIPasteboard.general.string = AppVersion.report
+                    router.showStatusToast(.normal(
+                        iconName: "doc.on.doc",
+                        title: String(localized: "Settings.about.versionCopied", defaultValue: "Copied")
+                    ))
+                } label: {
                     Text(verbatim: "\(AppVersion.version)\n\(AppVersion.tacky)")
                         .font(SharedStyle.Fonts.subheadline)
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                         .multilineTextAlignment(.center)
                 }
+                .buttonStyle(.plain)
+                .accessibilityHint(String(localized: "Settings.about.versionCopyHint", defaultValue: "Copies the version"))
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, SharedStyle.Space.x8)
             ) {
@@ -356,54 +315,18 @@ private extension SettingsScreen {
         }
     }
 
-    /// Mute all: every chat's notice silent on this device, for the same
-    /// spans as one chat's Mute, or Unmute all while it holds.
-    var muteAllRow: some View {
-        Menu {
-            if env.isAllMuted {
-                Button(
-                    String(localized: "Settings.General.unmuteAll", defaultValue: "Unmute all chats"),
-                    systemImage: "bell"
-                ) {
-                    env.setMuteAll(nil)
-                }
-            } else {
-                ForEach(MuteChoice.all) { choice in
-                    Button(choice.title) {
-                        env.setMuteAll(choice)
-                    }
-                }
+    func categoryRow(
+        _ page: SettingsPage, icon: String, title: String, @ViewBuilder content: @escaping () -> some View
+    ) -> some View {
+        SharedListAttributedRow(
+            iconName: icon,
+            title: title,
+            actionIconType: .app,
+            action: {
+                show(page, content)
             }
-        } label: {
-            // Read again each minute, so a span that ran out shows Off.
-            TimelineView(.everyMinute) { _ in
-                SharedListAttributedRow(
-                    leadingItem: { SharedSettingsItemSystemIcon(iconName: env.isAllMuted ? "bell.slash" : "bell") },
-                    title: String(localized: "Settings.General.muteAll", defaultValue: "Mute all chats"),
-                    trailingItem: {
-                        Text(muteAllStatus)
-                            .font(SharedStyle.Fonts.callout)
-                            .foregroundStyle(SharedStyle.Colors.Text.sub)
-                    }
-                )
-            }
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("settings.muteAll")
-    }
-
-    /// Off, for ever, or until when: today's time alone, a later day's date too.
-    var muteAllStatus: String {
-        guard env.isAllMuted else {
-            return String(localized: "Settings.General.muteAll.off", defaultValue: "Off")
-        }
-        guard let until = env.allMutedUntil else {
-            return String(localized: "Chat.mute.forever", defaultValue: "Forever")
-        }
-        let time = Calendar.current.isDateInToday(until)
-            ? until.formatted(date: .omitted, time: .shortened)
-            : until.formatted(date: .abbreviated, time: .shortened)
-        return String(localized: "Settings.General.muteAll.until", defaultValue: "Until \(time)")
+        )
+        .paneRow(isOpen(page))
     }
 
     func openURL(_ value: String) {
@@ -468,24 +391,6 @@ private extension XMPPConnectionState {
         default: return SharedStyle.Colors.Status.orange
         }
     }
-
-    func tint(enabled: Bool) -> Color {
-        guard enabled else { return SharedStyle.Colors.Text.sub }
-
-        switch self {
-        case .ready:
-            return .green
-
-        case .failed:
-            return .red
-
-        case .stopped, .suspended:
-            return SharedStyle.Colors.Text.sub
-
-        default:
-            return .orange
-        }
-    }
 }
 
 private struct WideSectionHeader: ViewModifier {
@@ -497,5 +402,24 @@ private struct WideSectionHeader: ViewModifier {
         } else {
             content
         }
+    }
+}
+
+private struct AccountPicture<Content: View>: View {
+    let avatars: AvatarService
+    @ObservedObject private var slot: AvatarSlot
+    let content: (SharedListRowIconType) -> Content
+
+    init(avatars: AvatarService, jid: BareJID, @ViewBuilder content: @escaping (SharedListRowIconType) -> Content) {
+        self.avatars = avatars
+        _slot = ObservedObject(wrappedValue: avatars.slot(for: jid, account: jid))
+        self.content = content
+    }
+
+    var body: some View {
+        content(slot.iconType)
+            .task(id: slot.jid) {
+                await avatars.watch(slot.jid, account: slot.jid)
+            }
     }
 }

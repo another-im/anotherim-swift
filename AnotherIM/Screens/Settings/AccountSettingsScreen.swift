@@ -37,7 +37,8 @@ struct AccountSettingsScreen: View {
                 presenceSection
                 visibilitySection
                 accountSection(account)
-                serverSection(account)
+                devicesSection(account)
+                contactsSection(account)
                 dangerSection(account)
             } else {
                 ContentUnavailableView(
@@ -304,18 +305,6 @@ private extension AccountSettingsScreen {
             )
             .disabled(viewModel.isWorking)
 
-            SharedListAttributedRow(
-                iconName: "qrcode",
-                title: String(localized: "Settings.Account.linkDevice", defaultValue: "Link a device"),
-                actionIconType: .app,
-                action: {
-                    router.showScreen(.sheet) { _ in
-                        DeviceLinkSheet(env: env, account: account.bareJID)
-                    }
-                }
-            )
-            .disabled(!viewModel.canUseServerControls || viewModel.isWorking)
-
             // The whole install, every account in it, as the web's Backup
             // card writes it (views/backup-sheet.ts).
             SharedListAttributedRow(
@@ -332,11 +321,25 @@ private extension AccountSettingsScreen {
         }
     }
 
-    func serverSection(_ account: AccountRecord) -> some View {
-        SharedSection(String(localized: "Security & Connection")) {
+    /// the account's devices, as anotherim-js's Devices card: link one, verify them and where it is signed in.
+    /// The history its devices share (anotherim-js's history sync) joins this card once the app keeps it.
+    func devicesSection(_ account: AccountRecord) -> some View {
+        SharedSection(String(localized: "Settings.Account.devices", defaultValue: "Devices")) {
             SharedListAttributedRow(
-                iconName: "lock.shield",
-                title: String(localized: "Settings.Account.security", defaultValue: "Security"),
+                iconName: "qrcode",
+                title: String(localized: "Settings.Account.linkDevice", defaultValue: "Link a device"),
+                actionIconType: .app,
+                action: {
+                    router.showScreen(.sheet) { _ in
+                        DeviceLinkSheet(env: env, account: account.bareJID)
+                    }
+                }
+            )
+            .disabled(!viewModel.canUseServerControls || viewModel.isWorking)
+
+            SharedListAttributedRow(
+                iconName: "checkmark.shield",
+                title: String(localized: "Settings.Account.verifyDevices", defaultValue: "Verify my devices"),
                 actionIconType: .app,
                 action: {
                     router.showScreen(.push) { _ in
@@ -355,7 +358,12 @@ private extension AccountSettingsScreen {
                     }
                 }
             )
+        }
+    }
 
+    /// whom the account keeps out; the gateways to other networks (anotherim-js's Networks) join it once the app links them
+    func contactsSection(_ account: AccountRecord) -> some View {
+        SharedSection(String(localized: "Settings.Account.contactsNetworks", defaultValue: "Contacts and networks")) {
             SharedListAttributedRow(
                 iconName: "person.crop.circle.badge.xmark",
                 title: String(localized: .settingsAccountBlockingHeader),
@@ -366,8 +374,6 @@ private extension AccountSettingsScreen {
                     }
                 }
             )
-
-            // What the server supports is on Settings' Debug page now.
         }
     }
 

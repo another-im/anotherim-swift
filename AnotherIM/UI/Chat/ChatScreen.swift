@@ -161,7 +161,7 @@ struct ChatScreen: View {
                 return ChatMessageRow.wash(container, isGroupChat: viewModel.isGroupChat)
             },
             isLoadingOlder: viewModel.isLoadingOlder,
-            contentInsets: .init(top: barHeight, left: 0, bottom: composerHeight + SharedStyle.Composer.gapAbove, right: 0),
+            contentInsets: .init(top: barHeight, left: 0, bottom: composerHeight + openingKeyboard.reserve + SharedStyle.Composer.gapAbove, right: 0),
             scrollCommand: scrollCommand,
             scrollCommandToken: scrollCommandToken,
             measureToken: stylingOn ? 1 : 0,

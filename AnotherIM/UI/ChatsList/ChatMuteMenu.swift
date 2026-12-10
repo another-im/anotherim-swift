@@ -39,18 +39,6 @@ enum ChatMuteMenu {
     }
 }
 
-/// The same entries in a system menu: the chat's header menu, a contact's page.
-struct MuteMenuContent: View {
-    let isMuted: Bool
-    var roomLevel: RoomPresentation.NotificationMode?
-    let onMute: (MuteChoice) -> Void
-    let onUnmute: () -> Void
-
-    var body: some View {
-        KitSystemMenu(entries: ChatMuteMenu.entries(isMuted: isMuted, roomLevel: roomLevel, onMute: onMute, onUnmute: onUnmute))
-    }
-}
-
 /// "Notifications" in a row's and a chat's menu (style guide 4в25): the level in force under it, with its end
 /// when it has one; inside All messages, a group's Mentions only, Quiet, Off ▸ its times, the one in force ticked.
 enum ChatNotifyMenu {

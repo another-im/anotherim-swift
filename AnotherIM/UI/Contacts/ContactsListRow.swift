@@ -3,7 +3,7 @@ import SwiftUI
 
 /// A contact's row: the picture with the presence dot while we see their presence, the name (grey for a request from
 /// someone not in the roster), under it Blocked, the request's state or their status; the rule from the words to the
-/// edge. A tap opens the chat; swiped from the trailing edge, Delete; held, the system's menu with the subscription,
+/// edge. A tap opens the chat; swiped from the trailing edge, Delete; held, the own menu with the subscription,
 /// the chat, the card, the picture, the groups, Block and Delete.
 struct ContactsListRow: View {
     @Environment(\.router) private var router
@@ -96,13 +96,7 @@ struct ContactsListRow: View {
             }
             .buttonStyle(KitRowButtonStyle())
             .background(SharedStyle.Colors.Background.light)
-            .contextMenu { menu }
-        }
-        .accessibilityActions {
-            if item != nil {
-                Button(String(localized: .contactsActionDeleteContact), action: showDeleteAlert)
-            }
-            Button(String(localized: .contactsActionEditContact), action: showContactInfo)
+            .kitHoldMenu { menu }
         }
     }
 
@@ -144,59 +138,57 @@ struct ContactsListRow: View {
         .accessibilityElement(children: .combine)
     }
 
-    @ViewBuilder
-    private var menu: some View {
-        Section(String(localized: .contactsSubscriptionActionsTitle)) {
-            subscriptionMenu
-        }
-        Section {
-            Button(String(localized: .contactsActionSendMessage), systemImage: "message", action: startChat)
-        }
-        Section {
-            Button(String(localized: .contactsActionEditContact), systemImage: "person.text.rectangle", action: showContactInfo)
-            Button(String(localized: "Contacts.Action.refreshAvatar", defaultValue: "Refresh avatar"), systemImage: "arrow.clockwise") {
-                Task { await avatars.refresh(jid, account: owner) }
-            }
-        }
+    private var menu: [KitMenuEntry] {
+        var entries: [KitMenuEntry] = [.note("subscription", String(localized: .contactsSubscriptionActionsTitle))]
+        entries += subscriptionMenu
+        entries.append(.separator("chat"))
+        entries.append(.item(KitMenuItem(id: "chat", title: String(localized: .contactsActionSendMessage), systemImage: "message", action: startChat)))
+        entries.append(.separator("card"))
+        entries.append(.item(KitMenuItem(id: "card", title: String(localized: .contactsActionEditContact), systemImage: "person.text.rectangle", action: showContactInfo)))
+        entries.append(.item(KitMenuItem(id: "avatar", title: String(localized: "Contacts.Action.refreshAvatar", defaultValue: "Refresh avatar"), systemImage: "arrow.clockwise") {
+            Task { await avatars.refresh(jid, account: owner) }
+        }))
         if let groupMenu {
-            Section {
-                ContactGroupMenuItems(menu: groupMenu)
-            }
+            entries.append(.separator("groups"))
+            entries += groupMenu.entries
         }
         if blockingSupported {
-            Section {
-                if isBlocked {
-                    Button(String(localized: "Contacts.Action.unblock", defaultValue: "Unblock contact"), systemImage: "hand.raised.slash", action: onUnblock)
-                } else {
-                    Button(String(localized: "Contacts.Action.block"), systemImage: "hand.raised", role: .destructive, action: showBlockAlert)
-                }
+            entries.append(.separator("block"))
+            if isBlocked {
+                entries.append(.item(KitMenuItem(id: "unblock", title: String(localized: "Contacts.Action.unblock", defaultValue: "Unblock contact"), systemImage: "hand.raised.slash", action: onUnblock)))
+            } else {
+                entries.append(.item(KitMenuItem(id: "block", title: String(localized: "Contacts.Action.block"), systemImage: "hand.raised", role: .destructive, action: showBlockAlert)))
             }
         }
         if item != nil {
-            Section {
-                Button(String(localized: .contactsActionDeleteContact), systemImage: "trash", role: .destructive, action: showDeleteAlert)
-            }
+            entries.append(.separator("delete"))
+            entries.append(.item(KitMenuItem(id: "delete", title: String(localized: .contactsActionDeleteContact), systemImage: "trash", role: .destructive, action: showDeleteAlert)))
         }
+        return entries
     }
 
-    @ViewBuilder
-    private var subscriptionMenu: some View {
+    private var subscriptionMenu: [KitMenuEntry] {
+        var entries: [KitMenuEntry] = []
+        func add(_ id: String, _ title: String, _ image: String, destructive: Bool = false, _ action: @escaping () -> Void) {
+            entries.append(.item(KitMenuItem(id: id, title: title, systemImage: image, role: destructive ? .destructive : .normal, action: action)))
+        }
         if hasIncomingRequest {
-            Button(String(localized: .contactsSubscriptionApprove), systemImage: "checkmark", action: onApprove)
-            Button(String(localized: .contactsSubscriptionReject), systemImage: "xmark", role: .destructive, action: onReject)
+            add("approve", String(localized: .contactsSubscriptionApprove), "checkmark", onApprove)
+            add("reject", String(localized: .contactsSubscriptionReject), "xmark", destructive: true, onReject)
         }
         if hasOutgoingRequest {
-            Button(String(localized: .contactsSubscriptionCancelRequest), systemImage: "xmark.circle", role: .destructive, action: onUnsubscribe)
+            add("cancel", String(localized: .contactsSubscriptionCancelRequest), "xmark.circle", destructive: true, onUnsubscribe)
         } else if receivesPresence {
-            Button(String(localized: .contactsSubscriptionStopReceiving), systemImage: "eye.slash", role: .destructive, action: onUnsubscribe)
+            add("stopReceiving", String(localized: .contactsSubscriptionStopReceiving), "eye.slash", destructive: true, onUnsubscribe)
         } else {
-            Button(String(localized: .contactsSubscriptionRequest), systemImage: "person.badge.plus", action: onRequest)
+            add("request", String(localized: .contactsSubscriptionRequest), "person.badge.plus", onRequest)
         }
         if sharesPresence {
-            Button(String(localized: .contactsSubscriptionStopSharing), systemImage: "person.badge.minus", role: .destructive, action: onReject)
+            add("stopSharing", String(localized: .contactsSubscriptionStopSharing), "person.badge.minus", destructive: true, onReject)
         } else if item?.approved == true, !hasIncomingRequest {
-            Button(String(localized: .contactsSubscriptionRevokeApproval), systemImage: "hand.raised.slash", role: .destructive, action: onReject)
+            add("revoke", String(localized: .contactsSubscriptionRevokeApproval), "hand.raised.slash", destructive: true, onReject)
         }
+        return entries
     }
 
     /// Blocked, the request's state (and that the menu answers it), or their status while they are there
@@ -283,43 +275,43 @@ struct ContactGroupMenu {
     let section: String?
     let onChange: (ContactGroups.Change) -> Void
     let onNewGroup: (NewGroupMode) -> Void
-}
 
-/// Add to group…, Move to group… and Remove from group, for a row's menu.
-struct ContactGroupMenuItems: View {
-    let menu: ContactGroupMenu
-
-    var body: some View {
-        let current = ContactGroups.normalized(menu.current)
-        Menu {
-            ForEach(menu.groups.filter { !current.contains($0) }, id: \.self) { group in
-                Button(group) { menu.onChange(.add(group)) }
-            }
-            Divider()
-            Button(String(localized: "Contacts.groups.new", defaultValue: "New group…"), systemImage: "plus") {
-                menu.onNewGroup(.add)
-            }
-        } label: {
-            Label(String(localized: "Contacts.groups.addTo", defaultValue: "Add to group…"), systemImage: "folder.badge.plus")
-        }
+    /// Add to group…, Move to group… and Remove from group, for a row's menu
+    var entries: [KitMenuEntry] {
+        let current = ContactGroups.normalized(current)
+        let newGroup = String(localized: "Contacts.groups.new", defaultValue: "New group…")
+        var entries: [KitMenuEntry] = [
+            .item(KitMenuItem(
+                id: "group.add",
+                title: String(localized: "Contacts.groups.addTo", defaultValue: "Add to group…"),
+                systemImage: "folder.badge.plus",
+                children: groups.filter { !current.contains($0) }.map { group in
+                    .item(KitMenuItem(id: "group.add." + group, title: group) { onChange(.add(group)) })
+                } + [
+                    .separator("group.add"),
+                    .item(KitMenuItem(id: "group.add.new", title: newGroup, systemImage: "plus") { onNewGroup(.add) })
+                ]
+            ))
+        ]
         if !current.isEmpty {
-            Menu {
-                ForEach(menu.groups.filter { [$0] != current }, id: \.self) { group in
-                    Button(group) { menu.onChange(.move(group)) }
-                }
-                Divider()
-                Button(String(localized: "Contacts.groups.new", defaultValue: "New group…"), systemImage: "plus") {
-                    menu.onNewGroup(.move)
-                }
-            } label: {
-                Label(String(localized: "Contacts.groups.moveTo", defaultValue: "Move to group…"), systemImage: "folder")
-            }
+            entries.append(.item(KitMenuItem(
+                id: "group.move",
+                title: String(localized: "Contacts.groups.moveTo", defaultValue: "Move to group…"),
+                systemImage: "folder",
+                children: groups.filter { [$0] != current }.map { group in
+                    .item(KitMenuItem(id: "group.move." + group, title: group) { onChange(.move(group)) })
+                } + [
+                    .separator("group.move"),
+                    .item(KitMenuItem(id: "group.move.new", title: newGroup, systemImage: "plus") { onNewGroup(.move) })
+                ]
+            )))
         }
-        if let section = menu.section {
-            Button(String(localized: "Contacts.groups.removeFrom", defaultValue: "Remove from group"), systemImage: "folder.badge.minus") {
-                menu.onChange(.remove(section))
-            }
+        if let section {
+            entries.append(.item(KitMenuItem(id: "group.remove", title: String(localized: "Contacts.groups.removeFrom", defaultValue: "Remove from group"), systemImage: "folder.badge.minus") {
+                onChange(.remove(section))
+            }))
         }
+        return entries
     }
 }
 
@@ -364,12 +356,14 @@ struct ContactGroupHeader: View {
                 : String(localized: "Contacts.groups.unfolded", defaultValue: "Open"))
             Spacer()
             if isGroup {
-                Menu {
-                    Button(String(localized: "Contacts.groups.rename", defaultValue: "Rename group…"), systemImage: "pencil", action: onRename)
-                    Button(String(localized: "Contacts.groups.delete", defaultValue: "Delete group…"), systemImage: "trash", role: .destructive, action: onDelete)
-                } label: {
+                KitMenuButton(entries: {
+                    [
+                        .item(KitMenuItem(id: "rename", title: String(localized: "Contacts.groups.rename", defaultValue: "Rename group…"), systemImage: "pencil", action: onRename)),
+                        .item(KitMenuItem(id: "delete", title: String(localized: "Contacts.groups.delete", defaultValue: "Delete group…"), systemImage: "trash", role: .destructive, action: onDelete))
+                    ]
+                }, label: {
                     KitBarGlyph(systemImage: "ellipsis", tint: SharedStyle.Colors.Text.sub)
-                }
+                })
                 .accessibilityLabel(String(localized: "Contacts.groups.more", defaultValue: "Group actions"))
             }
         }

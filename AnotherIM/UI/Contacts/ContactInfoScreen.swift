@@ -26,6 +26,7 @@ struct ContactInfoScreen: View {
     @State private var showsQRCode = false
     @State private var reportRequest: ReportRequest?
     @State private var nameDraft = ""
+    @State private var sharing: AttachmentFileItem?
 
     /// made once, with the page: a parent drawn again passes the expression, not a new model
     init(viewModel: @escaping @autoclosure () -> ContactInfoViewModel) {
@@ -70,6 +71,9 @@ struct ContactInfoScreen: View {
             ContactAddressQRSheet(name: viewModel.displayName, jid: viewModel.peerJID.rawValue)
         }
         .reportSheet($reportRequest)
+        .sheet(item: $sharing) { item in
+            KitActivitySheet(items: [item.url])
+        }
         .modifier(ContactInfoAlerts(
             viewModel: viewModel,
             showsRemoveAlert: $showsRemoveAlert,
@@ -110,7 +114,7 @@ private extension ContactInfoScreen {
                 } : nil,
                 picture: {
                     KitAvatar(avatars: avatars, jid: viewModel.peerJID, account: viewModel.owner, size: .large, name: viewModel.displayName)
-                        .contextMenu { refreshAvatarButton }
+                        .kitHoldMenu { [refreshAvatarItem] }
                 },
                 below: {
                     VStack(spacing: SharedStyle.Space.x16) {
@@ -159,13 +163,9 @@ private extension ContactInfoScreen {
             if let omemo = viewModel.omemo {
                 ContactEncryptionAction(model: omemo, action: showEncryption)
             }
-            Menu {
-                moreMenu
-            } label: {
+            KitMenuButton(entries: { moreMenu }, identifier: "contact.tile.more", label: {
                 KitActionFace(systemImage: "ellipsis", title: String(localized: "ContactInfo.tile.more", defaultValue: "More"))
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("contact.tile.more")
+            })
         }
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
     }
@@ -321,42 +321,42 @@ private extension ContactInfoScreen {
         }
     }
 
-    @ViewBuilder
-    var moreMenu: some View {
+    var moreMenu: [KitMenuEntry] {
+        var entries: [KitMenuEntry] = []
         if viewModel.canEditRoster {
-            Button(String(localized: "Edit name"), systemImage: "pencil") {
+            entries.append(.item(KitMenuItem(id: "rename", title: String(localized: "Edit name"), systemImage: "pencil") {
                 nameDraft = viewModel.rosterName
                 showsRename = true
-            }
+            }))
         }
         if env.calls != nil, !viewModel.isSelf {
-            Button(String(localized: .contactInfoActionVideoCall), systemImage: "video") {
+            entries.append(.item(KitMenuItem(id: "video", title: String(localized: .contactInfoActionVideoCall), systemImage: "video", isEnabled: viewModel.canCall) {
                 startCall(video: true)
-            }
-            .disabled(!viewModel.canCall)
+            }))
         }
         if let address = URL(string: "xmpp:\(viewModel.peerJID.rawValue)") {
-            ShareLink(item: address) {
-                Label(String(localized: "ContactInfo.action.share", defaultValue: "Share contact"), systemImage: "square.and.arrow.up")
-            }
+            entries.append(.item(KitMenuItem(id: "share", title: String(localized: "ContactInfo.action.share", defaultValue: "Share contact"), systemImage: "square.and.arrow.up") {
+                sharing = AttachmentFileItem(url: address)
+            }))
         }
-        MuteMenuContent(
+        entries += ChatMuteMenu.entries(
             isMuted: viewModel.isMuted,
+            roomLevel: nil,
             onMute: { choice in Task { await viewModel.mute(choice) } },
             onUnmute: { Task { await viewModel.unmute() } }
         )
-        refreshAvatarButton
-        Section {
-            Button(String(localized: "ContactInfo.action.clearHistory", defaultValue: "Clear history"), systemImage: "trash", role: .destructive) {
-                showsClearAlert = true
-            }
-        }
+        entries.append(refreshAvatarItem)
+        entries.append(.separator("clear"))
+        entries.append(.item(KitMenuItem(id: "clear", title: String(localized: "ContactInfo.action.clearHistory", defaultValue: "Clear history"), systemImage: "trash", role: .destructive) {
+            showsClearAlert = true
+        }))
+        return entries
     }
 
-    var refreshAvatarButton: some View {
-        Button(String(localized: "Contacts.Action.refreshAvatar", defaultValue: "Refresh avatar"), systemImage: "arrow.clockwise") {
+    var refreshAvatarItem: KitMenuEntry {
+        .item(KitMenuItem(id: "avatar", title: String(localized: "Contacts.Action.refreshAvatar", defaultValue: "Refresh avatar"), systemImage: "arrow.clockwise") {
             Task { await avatars.refresh(viewModel.peerJID, account: viewModel.owner) }
-        }
+        })
     }
 
     func copyAddress() {

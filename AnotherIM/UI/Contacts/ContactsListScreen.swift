@@ -99,16 +99,18 @@ struct ContactsListScreen: View {
     }
 
     private var addMenu: some View {
-        Menu {
-            Button(String(localized: .contactsAddTitle), systemImage: "person.badge.plus") {
-                showsAddContact = true
-            }
-            Button(String(localized: "Invite.menu", defaultValue: "Invite a contact…"), systemImage: "qrcode") {
-                showsInvite = true
-            }
-        } label: {
+        KitMenuButton(entries: {
+            [
+                .item(KitMenuItem(id: "add", title: String(localized: .contactsAddTitle), systemImage: "person.badge.plus") {
+                    showsAddContact = true
+                }),
+                .item(KitMenuItem(id: "invite", title: String(localized: "Invite.menu", defaultValue: "Invite a contact…"), systemImage: "qrcode") {
+                    showsInvite = true
+                })
+            ]
+        }, label: {
             KitBarGlyph(systemImage: "plus")
-        }
+        })
         .accessibilityLabel(String(localized: .contactsAddTitle))
     }
 

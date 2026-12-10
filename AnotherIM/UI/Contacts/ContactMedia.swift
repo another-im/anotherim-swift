@@ -137,7 +137,7 @@ struct ContactMediaRows: View {
                     .accessibilityLabel(attachment.isVideo
                         ? String(localized: "ContactAttachments.video", defaultValue: "Video, \(rowCaption(item))")
                         : String(localized: "ContactAttachments.photo", defaultValue: "Photo, \(rowCaption(item))"))
-                    .contextMenu { attachmentMenu(attachment) }
+                    .kitHoldMenu { attachmentMenu(attachment) }
                 }
             }
         }
@@ -222,31 +222,32 @@ struct ContactMediaRows: View {
             .truncationMode(.middle)
         }
         .buttonStyle(.plain)
-        .contextMenu {
-            Button(.chatMessageActionsCopy, systemImage: "doc.on.doc") {
+        .kitHoldMenu {
+            [.item(KitMenuItem(id: "copy", title: String(localized: .chatMessageActionsCopy), systemImage: "doc.on.doc") {
                 UIPasteboard.general.setPrivateString(item.link)
-            }
+            })]
         }
     }
 
-    @ViewBuilder
-    private func attachmentMenu(_ attachment: TackyAttachment) -> some View {
+    private func attachmentMenu(_ attachment: TackyAttachment) -> [KitMenuEntry] {
         switch viewModel.state(of: attachment) {
         case .loaded(let fileURL, _):
-            Button(.chatAttachmentsOpen, systemImage: "eye") { show(fileURL) }
-            Button(String(localized: "Chat.Attachments.deleteFromCache", defaultValue: "Delete from cache"), systemImage: "trash", role: .destructive) {
-                Task { await viewModel.remove(attachment) }
-            }
+            [
+                .item(KitMenuItem(id: "open", title: String(localized: .chatAttachmentsOpen), systemImage: "eye") { show(fileURL) }),
+                .item(KitMenuItem(id: "delete", title: String(localized: "Chat.Attachments.deleteFromCache", defaultValue: "Delete from cache"), systemImage: "trash", role: .destructive) {
+                    Task { await viewModel.remove(attachment) }
+                })
+            ]
 
         case .loading:
-            Button(String(localized: "Chat.Attachments.cancelDownload", defaultValue: "Cancel download"), systemImage: "xmark.circle", role: .destructive) {
+            [.item(KitMenuItem(id: "cancel", title: String(localized: "Chat.Attachments.cancelDownload", defaultValue: "Cancel download"), systemImage: "xmark.circle", role: .destructive) {
                 Task { await viewModel.cancel(attachment) }
-            }
+            })]
 
         case .notLoaded, .failed:
-            Button(String(localized: "Chat.Attachments.download", defaultValue: "Download"), systemImage: "arrow.down.circle") {
+            [.item(KitMenuItem(id: "download", title: String(localized: "Chat.Attachments.download", defaultValue: "Download"), systemImage: "arrow.down.circle") {
                 Task { await viewModel.fetch(attachment) }
-            }
+            })]
         }
     }
 

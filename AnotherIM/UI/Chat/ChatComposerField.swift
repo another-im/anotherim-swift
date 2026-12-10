@@ -317,6 +317,11 @@ final class ComposerTextView: UITextView {
         let clear = isEmpty || firstLineIndent <= 0 ? [] : [UIBezierPath(rect: CGRect(x: 0, y: 0, width: firstLineIndent, height: 1))]
         if textContainer.exclusionPaths.map(\.bounds) != clear.map(\.bounds) {
             textContainer.exclusionPaths = clear
+            // a draft already laid out keeps its lines until told: the path alone moves nothing
+            if let layout = textLayoutManager {
+                layout.invalidateLayout(for: layout.documentRange)
+            }
+            setNeedsLayout()
         }
     }
 

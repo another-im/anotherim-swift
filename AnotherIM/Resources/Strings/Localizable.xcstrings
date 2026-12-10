@@ -133,17 +133,6 @@
         }
       }
     },
-    "Privacy.calls.header" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Calls"
-          }
-        }
-      }
-    },
     "Chat.forward.notEncrypted" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2094,17 +2083,6 @@
         }
       }
     },
-    "Privacy.links.header" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Links and files"
-          }
-        }
-      }
-    },
     "Privacy.preserveHistory" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -3414,17 +3392,6 @@
         }
       }
     },
-    "SignIn.address.addName" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Add your name to the address: name@%@."
-          }
-        }
-      }
-    },
     "SignIn.address.notAnAddress" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -4283,17 +4250,6 @@
         }
       }
     },
-    "Call.action.settings" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Settings"
-          }
-        }
-      }
-    },
     "Call.action.speaker" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4312,17 +4268,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Video"
-          }
-        }
-      }
-    },
-    "Call.finish.account" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Account is offline"
           }
         }
       }
@@ -4356,17 +4301,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "User is busy"
-          }
-        }
-      }
-    },
-    "Call.finish.callkit" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The system could not start the call"
           }
         }
       }
@@ -4415,17 +4349,6 @@
         }
       }
     },
-    "Call.finish.identityUntrusted" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The contact's encryption identity is not trusted"
-          }
-        }
-      }
-    },
     "Call.finish.permission" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4444,17 +4367,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No answer"
-          }
-        }
-      }
-    },
-    "Call.finish.unsupported" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Calls are not supported by this contact"
           }
         }
       }
@@ -4547,17 +4459,6 @@
         }
       }
     },
-    "Call.status.ending" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ending…"
-          }
-        }
-      }
-    },
     "Call.status.incoming" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4565,28 +4466,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Incoming call"
-          }
-        }
-      }
-    },
-    "Call.status.preparing" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Preparing…"
-          }
-        }
-      }
-    },
-    "Call.status.reconnecting" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Reconnecting…"
           }
         }
       }
@@ -4866,17 +4745,6 @@
         }
       }
     },
-    "CallsList.direction.unknown" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unknown direction"
-          }
-        }
-      }
-    },
     "CallsList.empty.subtitle" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4921,17 +4789,6 @@
         }
       }
     },
-    "CallsList.media.unknown" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Call"
-          }
-        }
-      }
-    },
     "CallsList.media.video" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4950,28 +4807,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Answered elsewhere"
-          }
-        }
-      }
-    },
-    "CallsList.outcome.busy" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Busy"
-          }
-        }
-      }
-    },
-    "CallsList.outcome.cancelled" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cancelled"
           }
         }
       }
@@ -5031,17 +4866,6 @@
         }
       }
     },
-    "CallsList.outcome.unknown" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unknown"
-          }
-        }
-      }
-    },
     "CallsList.section.today" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5060,171 +4884,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Yesterday"
-          }
-        }
-      }
-    },
-    "Certificate.approveTemporary" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Trust temporarily"
-          }
-        }
-      }
-    },
-    "Certificate.domain" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Domain"
-          }
-        }
-      }
-    },
-    "Certificate.Error.certificateApprovalFailed" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Could not approve certificate"
-          }
-        }
-      }
-    },
-    "Certificate.Error.certificateRejected" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Certificate was rejected"
-          }
-        }
-      }
-    },
-    "Certificate.fingerprint" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "SHA-256 fingerprint"
-          }
-        }
-      }
-    },
-    "Certificate.issuer" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Issuer"
-          }
-        }
-      }
-    },
-    "Certificate.message" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The server certificate could not be verified. Trust it only if you recognize this server and fingerprint. Certificate will be treated as valid for next 7 days"
-          }
-        }
-      }
-    },
-    "Certificate.Mode.directTls" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Direct TLS"
-          }
-        }
-      }
-    },
-    "Certificate.Mode.startTls" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "STARTTLS"
-          }
-        }
-      }
-    },
-    "Certificate.port" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Port"
-          }
-        }
-      }
-    },
-    "Certificate.problems" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Problems"
-          }
-        }
-      }
-    },
-    "Certificate.reject" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Reject"
-          }
-        }
-      }
-    },
-    "Certificate.securityMode" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Security mode"
-          }
-        }
-      }
-    },
-    "Certificate.subject" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Subject"
-          }
-        }
-      }
-    },
-    "Certificate.title" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Certificate warning"
           }
         }
       }
@@ -5680,17 +5339,6 @@
         }
       }
     },
-    "Chat.Attachments.Error.encryptionRequired" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Attachments require an active encrypted session"
-          }
-        }
-      }
-    },
     "Chat.Attachments.Error.invalidServerResponse" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5709,17 +5357,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The attachment has an invalid size"
-          }
-        }
-      }
-    },
-    "Chat.Attachments.Error.legacyCaptionUnsupported" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "OMEMO 1 attachments cannot include a caption"
           }
         }
       }
@@ -5768,17 +5405,6 @@
         }
       }
     },
-    "Chat.Attachments.failed" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Transfer failed"
-          }
-        }
-      }
-    },
     "Chat.Attachments.file" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5812,28 +5438,6 @@
         }
       }
     },
-    "Chat.Attachments.preparing" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Preparing…"
-          }
-        }
-      }
-    },
-    "Chat.Attachments.remove" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Remove attachment"
-          }
-        }
-      }
-    },
     "Chat.Attachments.savedToPhotos" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -5852,39 +5456,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Share"
-          }
-        }
-      }
-    },
-    "Chat.Attachments.Source.file" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "File"
-          }
-        }
-      }
-    },
-    "Chat.Attachments.Source.photoVideo" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Photo or Video"
-          }
-        }
-      }
-    },
-    "Chat.Attachments.Source.title" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Attach"
           }
         }
       }
@@ -6681,17 +6252,6 @@
         }
       }
     },
-    "Chat.omemo.keys" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "OMEMO keys…"
-          }
-        }
-      }
-    },
     "Chat.pins.attachment" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6996,17 +6556,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Search emoji"
-          }
-        }
-      }
-    },
-    "Chat.reactions.title" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Reactions"
           }
         }
       }
@@ -7607,17 +7156,6 @@
         }
       }
     },
-    "ChatsList.lastMsg.encrypted" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Encrypted message"
-          }
-        }
-      }
-    },
     "ChatsList.lastMsg.message" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7636,17 +7174,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No messages yet"
-          }
-        }
-      }
-    },
-    "ChatsList.lastMsg.notForThisDevice" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Encrypted message for another device"
           }
         }
       }
@@ -7882,17 +7409,6 @@
         }
       }
     },
-    "ChatsList.Status.Delivery.archived" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Message archived"
-          }
-        }
-      }
-    },
     "ChatsList.Status.Delivery.delivered" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7944,39 +7460,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Message sent"
-          }
-        }
-      }
-    },
-    "ChatsList.Status.Encryption.encrypted" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Encrypted message"
-          }
-        }
-      }
-    },
-    "ChatsList.Status.Encryption.failed" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Message decryption failed"
-          }
-        }
-      }
-    },
-    "ChatsList.Status.Encryption.notForThisDevice" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Encrypted for another device"
           }
         }
       }
@@ -8256,17 +7739,6 @@
         }
       }
     },
-    "ContactInfo.encryption.section" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Encryption"
-          }
-        }
-      }
-    },
     "ContactInfo.field.about" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8377,17 +7849,6 @@
         }
       }
     },
-    "ContactInfo.lastSeen" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Last seen %@"
-          }
-        }
-      }
-    },
     "ContactInfo.presence.away" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8395,17 +7856,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Away"
-          }
-        }
-      }
-    },
-    "ContactInfo.presence.chat" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Free for chat"
           }
         }
       }
@@ -8432,39 +7882,6 @@
         }
       }
     },
-    "ContactInfo.presence.message" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Message"
-          }
-        }
-      }
-    },
-    "ContactInfo.presence.section" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Presence"
-          }
-        }
-      }
-    },
-    "ContactInfo.presence.status" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Status"
-          }
-        }
-      }
-    },
     "ContactInfo.qr.show" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8483,39 +7900,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Remove from Contacts"
-          }
-        }
-      }
-    },
-    "ContactInfo.resources.empty" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No active resources"
-          }
-        }
-      }
-    },
-    "ContactInfo.resources.priority" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Priority"
-          }
-        }
-      }
-    },
-    "ContactInfo.resources.section" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Active Resources"
           }
         }
       }
@@ -8681,17 +8065,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Refresh avatar"
-          }
-        }
-      }
-    },
-    "Contacts.Action.selectContact" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Select contact"
           }
         }
       }
@@ -8883,17 +8256,6 @@
         }
       }
     },
-    "Contacts.Presence.offline" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Offline"
-          }
-        }
-      }
-    },
     "Contacts.Presence.online" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9033,17 +8395,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Revoke pre-approval"
-          }
-        }
-      }
-    },
-    "Contacts.Subscription.sharing" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Contact will receive your presence"
           }
         }
       }
@@ -9266,17 +8617,6 @@
         }
       }
     },
-    "DeviceLinkScan.invitation" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "That is an invitation to a contact, not a sign-in code. Sign in first, then open it from a chat."
-          }
-        }
-      }
-    },
     "DeviceLinkScan.notACode" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9288,17 +8628,6 @@
         }
       }
     },
-    "DeviceLinkScan.paste" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Or paste the code"
-          }
-        }
-      }
-    },
     "DeviceLinkScan.signIn" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9306,28 +8635,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sign in"
-          }
-        }
-      }
-    },
-    "DeviceLinkScan.subtitle" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "On a device that is already signed in, open the account's settings and choose Link a device. Point the camera at the code it shows."
-          }
-        }
-      }
-    },
-    "DeviceLinkScan.title" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Link this device"
           }
         }
       }
@@ -9370,17 +8677,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Error"
-          }
-        }
-      }
-    },
-    "Global.name" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "another.im"
           }
         }
       }
@@ -9450,39 +8746,6 @@
         }
       }
     },
-    "Login.btn" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Continue"
-          }
-        }
-      }
-    },
-    "Login.createNew" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Create new"
-          }
-        }
-      }
-    },
-    "Login.Error.connectionFailed" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Connection failed. Check internet connection, JID and password"
-          }
-        }
-      }
-    },
     "Login.Error.invalidCredentials" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9516,17 +8779,6 @@
         }
       }
     },
-    "Login.Error.streamClosed" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Connection was closed"
-          }
-        }
-      }
-    },
     "Login.Error.unknown" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9538,28 +8790,6 @@
         }
       }
     },
-    "Login.Hint.jid" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "user@domain.im"
-          }
-        }
-      }
-    },
-    "Login.Hint.password" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "password"
-          }
-        }
-      }
-    },
     "Login.Hint.websocketUrl" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -9567,61 +8797,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "wss://example.com/xmpp-websocket"
-          }
-        }
-      }
-    },
-    "Login.label.jid" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "JID"
-          }
-        }
-      }
-    },
-    "Login.label.password" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Password"
-          }
-        }
-      }
-    },
-    "Login.noAccount" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Don't have an account?"
-          }
-        }
-      }
-    },
-    "Login.subtitle" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Enter your JID, it should looks like email address"
-          }
-        }
-      }
-    },
-    "Login.title" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Let's go!"
           }
         }
       }
@@ -9866,28 +9041,6 @@
         }
       }
     },
-    "Omemo.policy.blocked" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Blocked"
-          }
-        }
-      }
-    },
-    "Omemo.policy.disabled" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Encryption disabled"
-          }
-        }
-      }
-    },
     "Omemo.policy.disabledThis" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9910,94 +9063,6 @@
         }
       }
     },
-    "Omemo.policy.plainText" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Plaintext"
-          }
-        }
-      }
-    },
-    "Omemo.ready.omemo1" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Encrypted with OMEMO 1"
-          }
-        }
-      }
-    },
-    "Omemo.ready.omemo2" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Encrypted with OMEMO 2"
-          }
-        }
-      }
-    },
-    "Omemo.security.actions.synchronize" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Synchronize keys"
-          }
-        }
-      }
-    },
-    "Omemo.security.identities.device" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Device"
-          }
-        }
-      }
-    },
-    "Omemo.security.identities.empty" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No identities observed"
-          }
-        }
-      }
-    },
-    "Omemo.security.identities.ownFooter" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A new device of yours gets encrypted messages only after you trust it"
-          }
-        }
-      }
-    },
-    "Omemo.security.identities.ownSection" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your devices requiring review"
-          }
-        }
-      }
-    },
     "Omemo.security.identities.trust" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -10005,303 +9070,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Trust"
-          }
-        }
-      }
-    },
-    "Omemo.security.policy.confirmPlaintext" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Allow plaintext"
-          }
-        }
-      }
-    },
-    "Omemo.security.policy.footer" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "An authenticated OMEMO opt-out blocks outgoing messages until you explicitly allow plaintext. Encryption can be resumed at any time"
-          }
-        }
-      }
-    },
-    "Omemo.security.policy.reason" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Reason"
-          }
-        }
-      }
-    },
-    "Omemo.security.policy.resumeEncrypted" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Resume encryption"
-          }
-        }
-      }
-    },
-    "Omemo.security.policy.section" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chat policy"
-          }
-        }
-      }
-    },
-    "Omemo.security.policy.title" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Policy"
-          }
-        }
-      }
-    },
-    "Omemo.security.proto.none" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "None"
-          }
-        }
-      }
-    },
-    "Omemo.security.proto.omemo1" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "OMEMO 1"
-          }
-        }
-      }
-    },
-    "Omemo.security.proto.omemo2" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "OMEMO 2"
-          }
-        }
-      }
-    },
-    "Omemo.security.proto.omemo21" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "OMEMO2(1)"
-          }
-        }
-      }
-    },
-    "Omemo.security.status.blocked" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Blocked"
-          }
-        }
-      }
-    },
-    "Omemo.security.status.disabled" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Disabled"
-          }
-        }
-      }
-    },
-    "Omemo.security.status.discoveringDevices" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Discovering devices"
-          }
-        }
-      }
-    },
-    "Omemo.security.status.distrustedDevices" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Untrusted devices"
-          }
-        }
-      }
-    },
-    "Omemo.security.status.failed" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Failed"
-          }
-        }
-      }
-    },
-    "Omemo.security.status.fetchingBundles" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Preparing encryption"
-          }
-        }
-      }
-    },
-    "Omemo.security.status.loading" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Loading"
-          }
-        }
-      }
-    },
-    "Omemo.security.status.missingBundles" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Missing bundles"
-          }
-        }
-      }
-    },
-    "Omemo.security.status.noDevices" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No devices"
-          }
-        }
-      }
-    },
-    "Omemo.security.status.peer" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Peer"
-          }
-        }
-      }
-    },
-    "Omemo.security.status.protocol" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Protocol"
-          }
-        }
-      }
-    },
-    "Omemo.security.status.ready" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ready"
-          }
-        }
-      }
-    },
-    "Omemo.security.status.section" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Status"
-          }
-        }
-      }
-    },
-    "Omemo.security.status.state" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "State"
-          }
-        }
-      }
-    },
-    "Omemo.security.status.trustedDevices" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Trusted devices"
-          }
-        }
-      }
-    },
-    "Omemo.security.status.trustRequired" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Trust required"
-          }
-        }
-      }
-    },
-    "Omemo.security.status.unknownDevices" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unknown devices"
           }
         }
       }
@@ -10317,17 +9085,6 @@
         }
       }
     },
-    "Omemo.security.trust.blindTrusted" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Trusted automatically"
-          }
-        }
-      }
-    },
     "Omemo.security.trust.distrusted" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -10335,17 +9092,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Untrusted"
-          }
-        }
-      }
-    },
-    "Omemo.security.trust.selfTofu" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Trusted at setup"
           }
         }
       }
@@ -10372,50 +9118,6 @@
         }
       }
     },
-    "Omemo.sync.discovering" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Discovering devices…"
-          }
-        }
-      }
-    },
-    "Omemo.sync.error" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "OMEMO synchronization failed"
-          }
-        }
-      }
-    },
-    "Omemo.sync.establishing" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Establishing OMEMO session…"
-          }
-        }
-      }
-    },
-    "Omemo.sync.keys.fetching" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Preparing encryption…"
-          }
-        }
-      }
-    },
     "Omemo.sync.keys.review" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -10434,17 +9136,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No encryption-capable devices"
-          }
-        }
-      }
-    },
-    "Omemo.sync.plaintextRequested" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Contact requested plaintext"
           }
         }
       }
@@ -10723,28 +9414,6 @@
         }
       }
     },
-    "PinCode.confirm" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Confirm PIN"
-          }
-        }
-      }
-    },
-    "PinCode.create" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Create PIN"
-          }
-        }
-      }
-    },
     "PinCode.enter" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -10778,28 +9447,6 @@
         }
       }
     },
-    "PinCode.msg2" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Protect your messages"
-          }
-        }
-      }
-    },
-    "PinCode.notMatch" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "PINs do not match"
-          }
-        }
-      }
-    },
     "PinCode.presence.failed" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -10807,17 +9454,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Couldn’t confirm it’s you"
-          }
-        }
-      }
-    },
-    "PinCode.repeat" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Repeat PIN"
           }
         }
       }
@@ -11362,17 +9998,6 @@
         }
       }
     },
-    "Privacy.incoming.header" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Incoming"
-          }
-        }
-      }
-    },
     "Privacy.incoming.messages" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11391,17 +10016,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Delivery receipts"
-          }
-        }
-      }
-    },
-    "Privacy.messaging.header" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Messaging"
           }
         }
       }
@@ -11582,17 +10196,6 @@
         }
       }
     },
-    "Registration.alreadyHaveAccount" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Already have an account?"
-          }
-        }
-      }
-    },
     "Registration.btn" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11600,17 +10203,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Register"
-          }
-        }
-      }
-    },
-    "Registration.captcha.error" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Incorrect CAPTCHA, please try again"
           }
         }
       }
@@ -11681,39 +10273,6 @@
         }
       }
     },
-    "Registration.error.invalidInput" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Check registration fields"
-          }
-        }
-      }
-    },
-    "Registration.error.notAvailable" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Registration isn't available now"
-          }
-        }
-      }
-    },
-    "Registration.error.tooManyRequests" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Too many registration attempts"
-          }
-        }
-      }
-    },
     "Registration.error.unknown" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11732,105 +10291,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Invalid server"
-          }
-        }
-      }
-    },
-    "Registration.manualServer.hint" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Custom server"
-          }
-        }
-      }
-    },
-    "Registration.manualServer.label" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Enter a server"
-          }
-        }
-      }
-    },
-    "Registration.manualServer.requirements" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "example.com or example.com:5222"
-          }
-        }
-      }
-    },
-    "Registration.password.error.validation.characters" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "\n- 8+ characters"
-          }
-        }
-      }
-    },
-    "Registration.password.error.validation.lowercase" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "\n- A lowercase letter"
-          }
-        }
-      }
-    },
-    "Registration.password.error.validation.number" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "\n- A number"
-          }
-        }
-      }
-    },
-    "Registration.password.error.validation.specialChar" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "\n- A special character"
-          }
-        }
-      }
-    },
-    "Registration.password.error.validation.title" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Password does not meet the requirements:"
-          }
-        }
-      }
-    },
-    "Registration.password.error.validation.uppercase" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "\n- An uppercase letter"
           }
         }
       }
@@ -11857,28 +10317,6 @@
         }
       }
     },
-    "Registration.password.requirements" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Password must include:\n- 8+ characters\n- A number\n- An uppercase letter\n- A lowercase letter\n- A special character"
-          }
-        }
-      }
-    },
-    "Registration.server.label" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Choose a server"
-          }
-        }
-      }
-    },
     "Registration.server.manual" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11886,28 +10324,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Manual input"
-          }
-        }
-      }
-    },
-    "Registration.signIn" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sign in"
-          }
-        }
-      }
-    },
-    "Registration.subtitle" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Welcome! Let's set up your account"
           }
         }
       }
@@ -11934,39 +10350,6 @@
         }
       }
     },
-    "Registration.title" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Create new account"
-          }
-        }
-      }
-    },
-    "Registration.username.error.inUse" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This username is already taken"
-          }
-        }
-      }
-    },
-    "Registration.username.error.symbols" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Check username requirements"
-          }
-        }
-      }
-    },
     "Registration.username.hint" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11985,17 +10368,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Username"
-          }
-        }
-      }
-    },
-    "Registration.username.requirements" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Username can contain letters,\nnumbers, dots, dashes and underscores,\nbut not @, slashes or spaces"
           }
         }
       }
@@ -13443,17 +11815,6 @@
         }
       }
     },
-    "Rooms.members.count" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Members (%lld)"
-          }
-        }
-      }
-    },
     "Rooms.members.title" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -14569,16 +12930,6 @@
         }
       }
     },
-    "Security & Connection" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Security & Connection"
-          }
-        }
-      }
-    },
     "Security.autolock.fifteenMinutes" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -14689,50 +13040,6 @@
         }
       }
     },
-    "Security.devices.current" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Current"
-          }
-        }
-      }
-    },
-    "Security.devices.empty" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No OMEMO devices are available."
-          }
-        }
-      }
-    },
-    "Security.devices.footer" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "OMEMO identities observed for this account. Trust changes affect encrypted messaging on this device."
-          }
-        }
-      }
-    },
-    "Security.devices.synchronize" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Synchronize Devices"
-          }
-        }
-      }
-    },
     "Security.presence.footer.software" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -14740,17 +13047,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "This device has no Secure Enclave: the key is not hardware-protected (simulator)"
-          }
-        }
-      }
-    },
-    "Settings.About.application" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Application"
           }
         }
       }
@@ -15041,17 +13337,6 @@
         }
       }
     },
-    "Settings.Account.capabilities.transport" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Transport"
-          }
-        }
-      }
-    },
     "Settings.Account.capabilities.unavailable" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -15272,50 +13557,6 @@
         }
       }
     },
-    "Settings.Account.presence.header" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Presence"
-          }
-        }
-      }
-    },
-    "Settings.Account.presence.save" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Save status"
-          }
-        }
-      }
-    },
-    "Settings.Account.presence.status" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Status message"
-          }
-        }
-      }
-    },
-    "Settings.Account.registration.submit" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Continue"
-          }
-        }
-      }
-    },
     "Settings.Account.removeLocal.action" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -15338,17 +13579,6 @@
         }
       }
     },
-    "Settings.Account.removeLocal.message" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Local credentials and data will be removed. The account will remain on the XMPP server"
-          }
-        }
-      }
-    },
     "Settings.Account.removeLocal.title" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -15367,17 +13597,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Security"
-          }
-        }
-      }
-    },
-    "Settings.Account.security.header" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Encryption"
           }
         }
       }
@@ -15448,28 +13667,6 @@
         }
       }
     },
-    "Settings.Accounts.actions.login" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sign in to an existing account"
-          }
-        }
-      }
-    },
-    "Settings.Accounts.actions.register" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Create a new account"
-          }
-        }
-      }
-    },
     "Settings.Accounts.error.alreadyExists" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -15521,28 +13718,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Add Another Account"
-          }
-        }
-      }
-    },
-    "Settings.Accounts.remove.action" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Remove account from this device"
-          }
-        }
-      }
-    },
-    "Settings.Accounts.remove.title" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Remove account?"
           }
         }
       }
@@ -15734,17 +13909,6 @@
         }
       }
     },
-    "Settings.General.header" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "General"
-          }
-        }
-      }
-    },
     "Settings.General.ios" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -15800,28 +13964,6 @@
         }
       }
     },
-    "Settings.General.privacy" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Privacy & Visibility"
-          }
-        }
-      }
-    },
-    "Settings.General.security" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Security & Encryption"
-          }
-        }
-      }
-    },
     "Settings.lock" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -15844,50 +13986,6 @@
         }
       }
     },
-    "Settings.Preferences.attachments" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Attachments"
-          }
-        }
-      }
-    },
-    "Settings.Preferences.header" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Preferences"
-          }
-        }
-      }
-    },
-    "Settings.Preferences.interface" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Interface"
-          }
-        }
-      }
-    },
-    "Settings.Preferences.notifications" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Notifications"
-          }
-        }
-      }
-    },
     "Settings.Profile.clearAvatar" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -15906,17 +14004,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "JID copied to clipboard"
-          }
-        }
-      }
-    },
-    "Settings.Profile.edit" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Edit Profile"
           }
         }
       }
@@ -15965,78 +14052,12 @@
         }
       }
     },
-    "Settings.Support.faq" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "FAQ"
-          }
-        }
-      }
-    },
-    "Settings.Support.header" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Support"
-          }
-        }
-      }
-    },
-    "Settings.Support.help" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Get Help"
-          }
-        }
-      }
-    },
     "SHA-256" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "SHA-256"
-          }
-        }
-      }
-    },
-    "Sso.broker.custom" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Use a custom broker address"
-          }
-        }
-      }
-    },
-    "Sso.broker.custom.hint" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "An https:// address your organisation gave you. Leave it empty to use the default."
-          }
-        }
-      }
-    },
-    "Sso.broker.label" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sign-in service"
           }
         }
       }
@@ -16140,17 +14161,6 @@
         }
       }
     },
-    "Sso.exchanging" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Finishing the sign-in…"
-          }
-        }
-      }
-    },
     "Sso.loopback.page" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -16162,28 +14172,6 @@
         }
       }
     },
-    "Sso.subtitle" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your organisation's sign-in page opens here. It identifies you and hands the app an account; nothing is typed into this app."
-          }
-        }
-      }
-    },
-    "Sso.title" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sign in via SSO"
-          }
-        }
-      }
-    },
     "Sso.web.title" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -16191,39 +14179,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sign in"
-          }
-        }
-      }
-    },
-    "Start.Btn.login" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Enter with JID"
-          }
-        }
-      }
-    },
-    "Start.Btn.register" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "New Account"
-          }
-        }
-      }
-    },
-    "Start.subtitle" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Free and secure messaging and calls"
           }
         }
       }

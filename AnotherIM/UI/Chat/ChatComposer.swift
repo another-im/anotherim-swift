@@ -367,7 +367,6 @@ private extension ChatComposer {
         Binding(
             get: { editingMessage != nil ? editText : text },
             set: { value in
-                guard !isSending else { return }
                 if editingMessage != nil { editText = value } else { text = value }
             }
         )
@@ -420,7 +419,8 @@ private extension ChatComposer {
         Task { @MainActor in
             let started = generation
             if let editingMessage {
-                if await onEdit(editingMessage, words), started == generation { onCancelBanner() }
+                // words typed while it saved keep the edit open with them
+                if await onEdit(editingMessage, words), started == generation, trimmed == words { onCancelBanner() }
             } else {
                 let sent = if let at, let onSchedule {
                     await onSchedule(words, replyingToMessage, at, silent)

@@ -24,6 +24,8 @@ struct ChatsListScreen: View {
     @State private var folderTopRequests = 0
     /// the list stands at its start, for the Chats tab tapped again (`ChatListRetap`)
     @State private var isAtTop = true
+    /// a tab the list slides to as a swipe would take it there
+    @State private var pageGo: KitPageGo<String>?
     /// the row held for its menu
     @State private var rowMenu: ChatListRowMenuTarget?
     @State private var rowFrames = ChatListRowFrames()
@@ -51,6 +53,7 @@ struct ChatsListScreen: View {
                 pages: viewModel.folders.map(\.id),
                 selection: viewModel.activeFolderID,
                 isEnabled: swipesTabs && swipedRow == nil,
+                goTo: pageGo,
                 onSelect: { viewModel.selectFolder($0) },
                 neighbor: { folder in neighborList(folder) }
             )
@@ -316,7 +319,7 @@ struct ChatsListScreen: View {
 
         case .firstTab(let id):
             swipedRow = nil
-            viewModel.selectFolder(id)
+            pageGo = KitPageGo(page: id, serial: (pageGo?.serial ?? 0) + 1)
         }
     }
 

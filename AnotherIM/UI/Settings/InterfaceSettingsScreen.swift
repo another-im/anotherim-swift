@@ -14,11 +14,17 @@ struct InterfaceSettingsScreen: View {
     var body: some View {
         Form {
             Section {
-                SettingsPickerRow(icon: .theme, title: String(localized: .preferencesInterfaceAppearanceHeader), value: appearance.title, selection: $appearance) {
-                    ForEach(AppAppearance.allCases) { option in
-                        Text(option.title).tag(option)
+                KitPickerRow(
+                    title: String(localized: .preferencesInterfaceAppearanceHeader),
+                    value: appearance.title,
+                    selection: $appearance,
+                    leading: { SettingsIcon.theme.tile },
+                    options: {
+                        ForEach(AppAppearance.allCases) { option in
+                            Text(option.title).tag(option)
+                        }
                     }
-                }
+                )
                 accentRow
             }
             textSizeSection

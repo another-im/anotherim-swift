@@ -29,6 +29,12 @@ enum KitSwipe {
     }
 }
 
+extension EnvironmentValues {
+    /// pages swipe across the list: a closed row moves only from the edges (`KitSwipe.edgeShare`), and no row
+    /// is drawn again when it flips
+    @Entry var kitSwipeEdgesOnly = false
+}
+
 /// One button under a swiped row; `choices` make it a menu.
 struct KitSwipeAction: Identifiable {
     struct Choice: Identifiable {
@@ -54,8 +60,7 @@ struct KitSwipeRow<Content: View>: View {
     let leading: [KitSwipeAction]
     let trailing: [KitSwipeAction]
     let openEdge: KitSwipe.Edge?
-    /// pages swipe across the list: a closed row moves only from the edges (`KitSwipe.edgeShare`)
-    var edgesOnly = false
+    @Environment(\.kitSwipeEdgesOnly) private var edgesOnly
     let onOpenChange: (KitSwipe.Edge?) -> Void
     @ViewBuilder let content: Content
 

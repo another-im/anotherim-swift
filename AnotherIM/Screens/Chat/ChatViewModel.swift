@@ -1610,7 +1610,7 @@ final class ChatViewModel: ObservableObject {
     func setDraftText(_ text: String) {
         guard text != draftText else { return }
         // A backspace into an `@nick` takes the whole mention (§5.4).
-        if let room, let collapsed = RoomMentions.collapsePartialMention(old: draftText, new: text, nicks: room.state.mentionCandidates.map(\.nick)) {
+        if let room, let collapsed = RoomMentions.collapsePartialMention(old: draftText, new: text, nicks: room.mentionNicks) {
             draftText = collapsed
             draftSync.onText(acc: owner.rawValue, jid: chatJID, text: collapsed)
             updateTypingState(collapsed)
@@ -2190,7 +2190,7 @@ final class ChatViewModel: ObservableObject {
     /// a member who is out and the whole room only when picked.
     private func outgoingMentions(in body: String, room: RoomViewModel) -> [TackyTypes.Mention] {
         let me = room.state.me.nick
-        let candidates = room.state.mentionCandidates.filter { $0.nick != me }
+        let candidates = room.mentionCandidates.filter { $0.nick != me }
         let picked = candidates.filter { !$0.isPresent && pickedMentions.contains($0.nick) }
         return RoomMentions.mentions(
             in: body,
@@ -2299,7 +2299,7 @@ final class ChatViewModel: ObservableObject {
             if let room, let nick = RoomMentions.nick(fromURI: uri, room: room.roomJID) { return .member(nick) }
             let address = uri.dropFirst("xmpp:".count).prefix { $0 != "?" }
             guard uri.lowercased().hasPrefix("xmpp:"), let jid = try? BareJID(String(address)), jid != owner else { return .nothing }
-            if let room, room.state.mentionCandidates.contains(where: { $0.jid == jid.rawValue }) { return .memberAddress(jid.rawValue) }
+            if let room, room.mentionCandidates.contains(where: { $0.jid == jid.rawValue }) { return .memberAddress(jid.rawValue) }
             return .contact(jid)
         }
         return url.scheme?.lowercased() == "xmpp" ? .xmpp(url.absoluteString) : .system
@@ -2309,7 +2309,7 @@ final class ChatViewModel: ObservableObject {
     /// (`ChatMessageContainerItem.Config.nickMentions`); none outside a room.
     func nickMentions(in body: String) -> [TackyTypes.Mention] {
         guard let room, body.contains("@") else { return [] }
-        return RoomMentions.mentions(in: body, room: room.roomJID, nicks: room.state.mentionCandidates.map(\.nick))
+        return RoomMentions.mentions(in: body, room: room.roomJID, nicks: room.mentionNicks)
     }
 
     // MARK: - Mentions of us

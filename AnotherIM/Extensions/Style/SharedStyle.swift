@@ -242,11 +242,6 @@ enum SharedStyle {
         }
     }
 
-    enum Common {
-        static let tabBarHeight: CGFloat = 60
-        static let chatInputBottomPadding: CGFloat = 60
-    }
-
     /// The one scale of distances: around a thing (padding) and between
     /// things (spacing). A distance is one of these; a place that repeats
     /// has a name of its own below (`Bubble`, `Composer`, `Label`).
@@ -290,11 +285,6 @@ enum SharedStyle {
         static let medium: CGFloat = 24
         static let big: CGFloat = 32
     }
-
-    enum Input {
-        static let padding: CGFloat = 8
-        static let externalPadding: CGFloat = 24
-    }
 }
 
 // MARK: - The Mac's measure
@@ -317,25 +307,9 @@ extension SharedStyle {
         return ProcessInfo.processInfo.isMacCatalystApp
     }()
 
-    enum TopBar {
-        static let height: CGFloat = 52
-        /// The whole bar below the status bar: the row and the gap under it.
-        static let barHeight: CGFloat = height + Space.x4
-        /// Over a sheet's bar, which has no status bar above it: the
-        /// grabber's room, clear of the sheet's rounded top.
-        static let sheetTopRoom: CGFloat = 12
-        /// A bar button's box: a finger's, the Mac's a toolbar item's
-        /// (anotherim-js's `--tool-button`).
-        static let actionsHeight: CGFloat = isMac ? 28 : 44
-        /// The wide window's bar: a Mac toolbar's height, no gap under it.
-        static let wideHeight: CGFloat = 52
-    }
-
     enum SearchBar {
         static let height: CGFloat = isMac ? 46 : 60
         static let fieldHeight: CGFloat = isMac ? 30 : 44
-        /// Above and below the field.
-        static let verticalPadding: CGFloat = isMac ? 8 : 12
     }
 
     /// A chat list row (`ChatListRow`); its avatar is `SharedListRowIconSize.chatList`.
@@ -357,7 +331,7 @@ extension SharedStyle {
         static let titleSpacing: CGFloat = isMac ? 2 : 4
     }
 
-    /// A message's bubble (`ChatScreenViewMessage`): the same room over
+    /// A message's bubble (`ChatBubble`): the same room over
     /// the first line, a sender's name too, as beside it, so no line
     /// touches the bubble's edge; rows closer on the Mac.
     enum Bubble {
@@ -371,17 +345,13 @@ extension SharedStyle {
         static let bottom: CGFloat = isMac ? Space.x6 : Space.x8
     }
 
-    /// The composer's bar (`ChatScreenInputBox`): about 46 high on the Mac,
+    /// The composer's bar (`ChatComposer`): about 46 high on the Mac,
     /// a thin line under the chat.
     enum Composer {
         /// Above and below the field and buttons.
         static let barPadding: CGFloat = isMac ? Space.x6 : Space.x8
         /// The field's, above and below the words.
         static let fieldPadding: CGFloat = 8
-        /// Round a button's glyph.
-        static let buttonPadding: CGFloat = 8
-        /// The square a button's glyph stands in, whichever glyph it is.
-        static let glyphSide: CGFloat = isMac ? 20 : 24
         static let gapAbove: CGFloat = 8
         /// the least height of the line in the composer's place while a chat is searched (style guide 4в22)
         static let searchHeight: CGFloat = 40

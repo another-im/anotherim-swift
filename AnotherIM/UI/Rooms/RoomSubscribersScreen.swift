@@ -23,7 +23,7 @@ struct RoomSubscribersScreen: View {
             }
         }
         .listStyle(.insetGrouped)
-        .kitPageBar(String(localized: "Rooms.subscribers", defaultValue: "Subscribers"))
+        .kitPageChrome(String(localized: "Rooms.subscribers", defaultValue: "Subscribers"))
         .task { await room.loadSubscribers() }
     }
 }

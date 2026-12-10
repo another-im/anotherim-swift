@@ -17,11 +17,17 @@ struct SecuritySettingsScreen: View {
     var body: some View {
         Form {
             KitSection(title: String(localized: "Security.autolock.header", defaultValue: "App lock"), note: lockNote) {
-                SettingsPickerRow(icon: .autolock, title: String(localized: "Security.autolock.title", defaultValue: "Lock again after"), value: Self.label(forSeconds: autolockSeconds), selection: autolockBinding) {
-                    ForEach(Self.autolockChoices, id: \.self) { seconds in
-                        Text(Self.label(forSeconds: seconds)).tag(seconds)
+                KitPickerRow(
+                    title: String(localized: "Security.autolock.title", defaultValue: "Lock again after"),
+                    value: Self.label(forSeconds: autolockSeconds),
+                    selection: autolockBinding,
+                    leading: { SettingsIcon.autolock.tile },
+                    options: {
+                        ForEach(Self.autolockChoices, id: \.self) { seconds in
+                            Text(Self.label(forSeconds: seconds)).tag(seconds)
+                        }
                     }
-                }
+                )
                 .disabled(!isLoaded)
                 KitRow(title: biometryTitle, leading: { SettingsIcon.biometry(biometrySymbolName).tile }, trailing: {
                     Image(systemName: biometryAvailable ? "checkmark.circle.fill" : "xmark.circle")

@@ -94,36 +94,6 @@ struct KitActionRow: View {
     }
 }
 
-/// A screen's head in a form: a large picture or glyph, a title and lines under it, centred, no card behind it
-/// (the lock, the welcome's account card, a profile's top).
-struct KitFormHead<Picture: View>: View {
-    let title: String
-    var subtitle: String?
-    @ViewBuilder var picture: () -> Picture
-
-    var body: some View {
-        VStack(spacing: SharedStyle.Space.x8) {
-            picture()
-                .padding(.bottom, SharedStyle.Space.x4)
-            Text(title)
-                .font(SharedStyle.Fonts.title2.weight(.semibold))
-                .foregroundStyle(SharedStyle.Colors.Text.main)
-                .multilineTextAlignment(.center)
-                .accessibilityAddTraits(.isHeader)
-            if let subtitle, !subtitle.isEmpty {
-                Text(subtitle)
-                    .font(SharedStyle.Fonts.subheadline)
-                    .foregroundStyle(SharedStyle.Colors.Text.sub)
-                    .multilineTextAlignment(.center)
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .fixedSize(horizontal: false, vertical: true)
-        .listRowBackground(Color.clear)
-        .listRowInsets(EdgeInsets(top: SharedStyle.Space.x8, leading: SharedStyle.Space.x16, bottom: SharedStyle.Space.x8, trailing: SharedStyle.Space.x16))
-    }
-}
-
 extension View {
     /// A form sheet's system bar with only a leading word (Cancel, Later) that answers it: the question's own
     /// buttons are in the form.

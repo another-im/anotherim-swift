@@ -86,7 +86,7 @@ private extension ChatMessageRow {
                 }
             } else {
                 ChatBubbleWidth(isOwn: isOwn) {
-                    pressable(ChatBubble(model: model, context: context).equatable())
+                    pressable(ChatAuthoredBubble(bubble: ChatBubble(model: model, context: context), authors: context.authors))
                 }
                 if isOwn && message.isFailed && !message.retracted {
                     ChatFailedLine(message: message, canRetry: canRetry) { context.onRetry(message) }
@@ -164,6 +164,18 @@ private struct ChatAuthorAvatar: View {
         .accessibilityElement()
         .accessibilityLabel(String(localized: "Rooms.message.author", defaultValue: "About \(message.nick)"))
         .accessibilityAddTraits(.isButton)
+    }
+}
+
+/// the bubble with its author's name and colours kept up to date; the bubble itself observes nothing
+private struct ChatAuthoredBubble: View {
+    let bubble: ChatBubble
+    @ObservedObject var authors: RoomAuthorsModel
+
+    var body: some View {
+        var bubble = bubble
+        bubble.author = ChatBubbleAuthor(bubble.model, isGroupChat: bubble.context.isGroupChat, authors: authors)
+        return bubble.equatable()
     }
 }
 

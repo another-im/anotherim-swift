@@ -316,7 +316,7 @@ extension ChatScreen {
             showMemberCard(nick)
 
         case .memberAddress(let jid):
-            guard let room = viewModel.room, let member = room.state.mentionCandidates.first(where: { $0.jid == jid }) else { break }
+            guard let room = viewModel.room, let member = room.mentionCandidates.first(where: { $0.jid == jid }) else { break }
             router.showModal {
                 RoomMemberCard(room: room, nick: member.isPresent ? member.nick : "", memberJID: member.jid, onMention: { mention($0) })
             }

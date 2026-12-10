@@ -13,7 +13,7 @@ extension KitSwipe {
 
 extension View {
     /// The list dragged sideways from its middle goes to the next or the previous page (a workspace's tabs); a
-    /// drag from an edge is the row's (`KitSwipeRow` with `edgesOnly`). The list follows the finger, a third as
+    /// drag from an edge is the row's (`KitSwipeRow` under `kitSwipeEdgesOnly`). The list follows the finger, a third as
     /// far past the first or the last page; let go past a quarter of the width (or flung) it slides out and the
     /// next page slides in from the other side. On the Mac only a two-finger swipe on the trackpad does it.
     func kitPageSwipe<ID: Hashable>(pages: [ID], selection: ID, isEnabled: Bool = true, onSelect: @escaping (ID) -> Void) -> some View {

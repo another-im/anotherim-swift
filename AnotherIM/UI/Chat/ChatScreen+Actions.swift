@@ -273,7 +273,7 @@ extension ChatScreen {
     }
 
     /// "Read by N people" of our message, from its menu's views line
-    /// (ChatRoomViews.swift): in a room each reader's card opens over it; a
+    /// (`ChatMenuViews`): in a room each reader's card opens over it; a
     /// 1:1 chat's one row is the peer and when they read.
     func showReaders(_ readBy: ChatReadBy) {
         guard !readBy.isEmpty else { return }

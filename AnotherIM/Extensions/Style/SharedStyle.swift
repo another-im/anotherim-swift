@@ -316,9 +316,8 @@ extension SharedStyle {
     enum ChatList {
         /// Above and below a row's avatar.
         static let rowPadding: CGFloat = isMac ? 6 : 8
-        /// The last message's lines: one on the Mac, every row one height,
-        /// as anotherim-js's list keeps them.
-        static let previewLines = isMac ? 1 : 2
+        /// The last message's lines, under the name: every row three lines high, the Mac's too
+        static let previewLines = 2
     }
 
     /// The wide window's rail (`MainRail`).

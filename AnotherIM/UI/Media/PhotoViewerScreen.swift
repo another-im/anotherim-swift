@@ -72,7 +72,7 @@ struct PhotoViewerScreen: View {
                             load: load,
                             isZoomed: item.id == current ? $isZoomed : .constant(false),
                             pull: item.id == current ? $pull : .constant(0),
-                            onTap: { withAnimation(SharedStyle.Motion.fade) { showsChrome.toggle() } },
+                            onTap: tapped,
                             onLoaded: { files[item.id] = $0 },
                             onRest: { image, frame in
                                 if item.id == openedID { rested(image, frame: frame) }
@@ -140,9 +140,11 @@ struct PhotoViewerScreen: View {
                 .padding(.horizontal, SharedStyle.Space.x48 + SharedStyle.Space.x12)
                 .accessibilityElement(children: .combine)
             }
-            KitCloseButton(tint: .white, action: close)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.leading, SharedStyle.Space.x4)
+            if !SharedStyle.isMac {
+                KitCloseButton(tint: .white, action: close)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.leading, SharedStyle.Space.x4)
+            }
         }
         .frame(maxWidth: .infinity, minHeight: SharedStyle.Size.hitTarget)
         .padding(.top, SharedStyle.Space.x8)
@@ -288,6 +290,15 @@ private extension PhotoViewerScreen {
     func land() {
         showsPages = true
         flight = nil
+    }
+
+    /// on the mac a click on the picture closes the viewer, which has no cross there
+    func tapped() {
+        if SharedStyle.isMac {
+            close()
+        } else {
+            withAnimation(SharedStyle.Motion.fade) { showsChrome.toggle() }
+        }
     }
 
     /// into the bubble when the picture on screen is the one it came out of, else faded out

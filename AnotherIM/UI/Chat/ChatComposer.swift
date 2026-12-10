@@ -61,7 +61,8 @@ struct ChatComposer: View {
             if let linkPreviews, editingMessage == nil {
                 ChatComposerLinkPreview(model: linkPreviews, column: column)
             }
-            if !tray.isEmpty {
+            // an edit sends no files: the tray waits, as the draft does, and is back once the edit ends
+            if !tray.isEmpty, editingMessage == nil {
                 ChatComposerTray(tray: tray)
                     .padding(.leading, column + SharedStyle.Space.x6)
             }

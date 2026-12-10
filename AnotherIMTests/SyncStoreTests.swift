@@ -61,4 +61,14 @@ final class SyncStoreTests: XCTestCase {
         XCTAssertNil(store.value(acc, "draft/b@x.org"))
         XCTAssertFalse(store.isLoaded(acc))
     }
+
+    /// start over or a restore destroys the store: the keys read from it go too
+    func testADestroyedStoreForgetsEveryAccountsKeys() {
+        let store = SyncStore(runtime: nil, api: nil)
+        store.handle(changed(["key": "draft/b@x.org", "value": "{}"]))
+        store.handle(XMPPEvent(TackyEvent(module: "storage", name: "Destroyed", args: [:])))
+        XCTAssertNil(store.value(acc, "draft/b@x.org"))
+        XCTAssertFalse(store.isLoaded(acc))
+        XCTAssertTrue(SyncStore.wants(XMPPEvent(TackyEvent(module: "storage", name: "Destroyed", args: [:]))))
+    }
 }

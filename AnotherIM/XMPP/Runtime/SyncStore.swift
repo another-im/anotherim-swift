@@ -209,7 +209,7 @@ final class SyncStore: ObservableObject {
 
     nonisolated static func wants(_ event: XMPPEvent) -> Bool {
         switch event.kind {
-        case .syncChanged, .syncSynced, .accountRemoved:
+        case .syncChanged, .syncSynced, .accountRemoved, .storageDestroyed:
             return true
 
         default:
@@ -229,6 +229,15 @@ final class SyncStore: ObservableObject {
     }
 
     func handle(_ event: XMPPEvent) {
+        if case .storageDestroyed = event.kind {
+            // every account went with the store: what was read from it is nobody's now
+            data.removeAll()
+            loaded.removeAll()
+            pending.removeAll()
+            changedAt.removeAll()
+            changed()
+            return
+        }
         guard let owner = event.account else { return }
         switch event.kind {
         case .syncChanged(let change):

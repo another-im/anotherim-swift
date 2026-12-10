@@ -810,6 +810,7 @@ final class ChatViewModel: ObservableObject {
         guard let api = try? appEnv.api() else { return }
         // The jump is the newer instruction, so every other direction yields.
         cancelAll()
+        let covered = catchupBusy
         let gen = begin(.goto)
         let tag = self.tag(.goto)
         inflightTasks[.goto] = Task { [weak self] in
@@ -828,9 +829,11 @@ final class ChatViewModel: ObservableObject {
                     atTail = false
                     olderExhausted = false
                     apply(result.messages)
+                    noteDrawn(covered: covered)
+                } else {
+                    settleCatchupHold()
                 }
                 announce(anchor: anchor)
-                settleCatchupHold()
             } catch {
                 guard inflight[.goto] == gen else { return }
                 finish(.goto)

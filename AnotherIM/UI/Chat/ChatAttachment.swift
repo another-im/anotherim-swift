@@ -33,6 +33,8 @@ struct ChatAttachment: View {
     @State private var shareItem: AttachmentFileItem?
     /// the viewer's Show in Chat, done once the viewer is down
     @State private var afterViewer: (() -> Void)?
+    @State private var mediaFrame = PhotoViewerOriginFrame()
+    @State private var hiddenForViewer = false
 
     var body: some View {
         content
@@ -40,13 +42,14 @@ struct ChatAttachment: View {
             .task(id: previewSource) { await decodePreview() }
             .onChange(of: aspect) { _, _ in rowResized() }
             .quickLookPreview($viewerURL)
-            .fullScreenCover(item: $photos, onDismiss: { afterViewer?(); afterViewer = nil }, content: { request in
+            .photoViewerCover(item: $photos, onDismiss: { afterViewer?(); afterViewer = nil }, content: { request in
                 PhotoViewerScreen(
                     source: request.source,
                     openedID: request.openedID,
                     load: request.load,
                     onShowInChat: showInChat.map { show in { stamp in afterViewer = { show(stamp) } } },
-                    onClose: { photos = nil }
+                    origin: request.origin,
+                    onClose: { $photos.setQuietly(nil) }
                 )
             })
             .modifier(ChatAttachmentStandalone(isOn: standalone, attachment: attachment, message: message, owner: owner, state: state, onOpen: open, onFetch: fetch, onShowInChat: showInChat, shareItem: $shareItem))
@@ -64,6 +67,8 @@ struct ChatAttachment: View {
             ChatAudioBubbleAlone(attachment: attachment, state: state, isOutgoing: message.isOutgoing, onLoad: fetch, onCancel: cancel)
         } else if attachment.isImage || attachment.isVideo {
             ChatMediaBox(attachment: attachment, image: preview ?? thumb, aspect: cellAspect ?? aspect, fills: cellAspect != nil, state: state, corners: corners, action: primary)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { mediaFrame.rect = $0 }
+                .opacity(hiddenForViewer ? 0 : 1)
         } else {
             ChatFileRow(attachment: attachment, state: state, isOutgoing: message.isOutgoing, action: primary)
         }
@@ -142,11 +147,13 @@ struct ChatAttachment: View {
             return
         }
         let opened = PhotoViewerItem(message: message, attachment: attachment)
-        photos = ChatPhotoViewerRequest(
+        let origin = standalone ? nil : PhotoViewerOrigin(frame: mediaFrame.rect, corners: corners, image: preview ?? thumb) { hiddenForViewer = $0 }
+        $photos.setQuietly(ChatPhotoViewerRequest(
             source: PhotoViewerSource(opened: opened, api: api, owner: owner, chat: chat.rawValue),
             openedID: opened.id,
-            load: PhotoViewerScreen.loader(attachments: attachments, owner: owner, chat: chat, isContact: autoFetchesAsContact)
-        )
+            load: PhotoViewerScreen.loader(attachments: attachments, owner: owner, chat: chat, isContact: autoFetchesAsContact),
+            origin: origin
+        ))
     }
 
     private func fetch() {
@@ -784,14 +791,4 @@ struct AttachmentFileItem: Identifiable, Equatable, Sendable {
     let url: URL
 
     var id: String { url.absoluteString }
-}
-
-/// the own photo viewer opened from a bubble
-struct ChatPhotoViewerRequest: Identifiable {
-    let source: PhotoViewerSource
-    let openedID: String
-    let load: PhotoViewerLoader
-    var showInChat: (@MainActor (Int64) -> Void)?
-
-    var id: String { openedID }
 }

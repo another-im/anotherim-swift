@@ -198,6 +198,17 @@ final class TackyAPITests: XCTestCase {
         XCTAssertFalse(ChatViewModel.waitsForKeys(TackyError.backend("TACKY_MESSAGE EDIT NOT_OURS")))
     }
 
+    /// a yes to an unencrypted call given in the call is for that call alone (master 1c333a4c)
+    func testAYesGivenInACallIsForThatCallAlone() async throws {
+        let (api, transport) = try await makeAPI()
+        transport.answerRequests { _ in "" }
+        try await api.groupcallAllowClear("ann@example.org", room: "team@conference.example.org")
+        let frame = try XCTUnwrap(transport.last("groupcall", "join"))
+        XCTAssertEqual(frame.args["allow_clear"], 1)
+        XCTAssertEqual(frame.args["in_call"], 1)
+        XCTAssertEqual(frame.args["jid"], "team@conference.example.org")
+    }
+
     func testMessageHistoryLeavesTheWindowBoundsOutWhenNil() async throws {
         let (api, transport) = try await makeAPI()
         transport.answerRequests { _ in [] }

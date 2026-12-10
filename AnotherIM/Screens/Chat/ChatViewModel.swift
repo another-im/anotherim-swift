@@ -1434,6 +1434,7 @@ final class ChatViewModel: ObservableObject {
     /// that moves one.
     private func confirmed(_ timestamp: Int64, moved: Int64, serverStatus: String) {
         guard let at = ChatScreenLayout.index(of: timestamp, in: messages) else { return }
+        if isGroupChat { rereadEcho(moved == 0 ? timestamp : moved) }
         if moved == 0 || moved == timestamp {
             patchRow(timestamp) { $0["server_status"] = .string(serverStatus) }
             return
@@ -1447,6 +1448,22 @@ final class ChatViewModel: ObservableObject {
         _ = ChatScreenLayout.insert(row, into: &rows)
         messages = rows
         rebuildItems()
+    }
+
+    // the room's echo gave our row its stanza-id, which confirmed does not carry
+    private func rereadEcho(_ timestamp: Int64) {
+        guard let api = try? appEnv.api() else { return }
+        let visit = visit
+        let acc = owner.rawValue
+        let chat = chatJID
+        let tag = "\(chatJID)/echo"
+        Task { [weak self] in
+            let page = try? await api.messageHistory(acc, chat: chat, limit: 1, tag: tag, after: timestamp - 1)
+            guard let self, self.visit == visit, let row = page?.first, row.timestamp == timestamp,
+                  ChatScreenLayout.index(of: timestamp, in: messages) != nil
+            else { return }
+            apply([row])
+        }
     }
 
     private func rebuildItems() {

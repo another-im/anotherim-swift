@@ -69,6 +69,12 @@ final class ContactAttachmentsViewModel: ObservableObject {
 
     let owner: BareJID
     let peerJID: BareJID
+    /// a contact's card: its media load by themselves under the bubbles' autofetch rule
+    var autoFetches = false {
+        didSet {
+            if autoFetches, !oldValue { autoFetch(items) }
+        }
+    }
 
     private let appEnv: AppEnvironment
     private let attachmentService: AttachmentService?
@@ -159,6 +165,7 @@ final class ContactAttachmentsViewModel: ObservableObject {
             let incoming = Self.items(of: rows, tab: tab, chat: peerJID).filter { !existing.contains($0.id) }
             items.append(contentsOf: incoming)
             await refreshStates(for: incoming)
+            autoFetch(incoming)
         } catch {
             guard generation == self.generation else { return }
             hasMore = false
@@ -295,6 +302,23 @@ private extension ContactAttachmentsViewModel {
         guard let runtime = try? appEnv.xmppRuntime() else { return }
         if let counts = try? await runtime.api.messageMediaCounts(owner.rawValue, chat: chatJID) {
             self.counts = counts
+        }
+    }
+
+    /// the pictures and videos not here yet, as their bubbles would fetch them
+    func autoFetch(_ items: [ContactAttachmentsItem]) {
+        guard autoFetches, let attachmentService else { return }
+        let owner = owner
+        var seen = Set<String>()
+        let wanted = items.filter { item in
+            guard let attachment = item.attachment, attachment.isImage || attachment.isVideo, !state(of: attachment).isLoaded else { return false }
+            return seen.insert("\(item.chat.rawValue):\(item.timestamp)").inserted
+        }
+        guard !wanted.isEmpty else { return }
+        Task {
+            for item in wanted {
+                await attachmentService.autoFetchIfAllowed(item.message, account: owner, chat: item.chat, isContact: true)
+            }
         }
     }
 

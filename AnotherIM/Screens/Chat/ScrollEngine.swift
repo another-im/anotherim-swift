@@ -641,11 +641,11 @@ private extension ScrollEngineCoordinator {
 
     /// Land where `wanted` says, reading the rows that come into view on
     /// the way until nothing moves: a row measured as it shows moves the
-    /// ones below it.
+    /// ones below it. A pass that moves the list measured a row for the first time, so it ends.
     func settle(_ wanted: (ScrollEngineLayout) -> CGFloat?) {
         guard let controller else { return }
         let collectionView = controller.collectionView
-        for _ in 0 ..< 4 {
+        for _ in 0 ... rendered.count {
             guard let offset = wanted(controller.layout), abs(collectionView.contentOffset.y - offset) > 0.5 else { return }
             collectionView.contentOffset.y = offset
             collectionView.layoutIfNeeded()

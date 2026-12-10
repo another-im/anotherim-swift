@@ -36,8 +36,8 @@ struct PhotoViewerScreen: View {
     @State private var showsPages: Bool
     @State private var isClosing = false
     @State private var room: CGRect = .zero
-    /// the opened picture as the viewer rests it, for its way back into the bubble
-    @State private var opened: (image: UIImage, size: CGSize)?
+    /// the opened picture and where the viewer rests it in the window, for its way in and back into the bubble
+    @State private var opened: (image: UIImage, frame: CGRect)?
     /// the picture grew before it was read: it moves on to its place once it is
     @State private var awaitsPicture = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -74,8 +74,8 @@ struct PhotoViewerScreen: View {
                             pull: item.id == current ? $pull : .constant(0),
                             onTap: { withAnimation(SharedStyle.Motion.fade) { showsChrome.toggle() } },
                             onLoaded: { files[item.id] = $0 },
-                            onRest: { image, size in
-                                if item.id == openedID { rested(image, size: size) }
+                            onRest: { image, frame in
+                                if item.id == openedID { rested(image, frame: frame) }
                             },
                             onClose: dragClose
                         )
@@ -265,7 +265,7 @@ private extension PhotoViewerScreen {
         }
         guard !isClosing else { return }
         if let opened { flight?.image = opened.image }
-        let target = opened.map { PhotoViewerFlight.rest($0.size, in: room) } ?? PhotoViewerFlight.fitted(image, in: room)
+        let target = opened?.frame ?? PhotoViewerFlight.fitted(image, in: room)
         withAnimation(PhotoViewerFlight.motion) {
             flight?.frame = target
             flight?.corners = .none
@@ -275,13 +275,13 @@ private extension PhotoViewerScreen {
         }
     }
 
-    func rested(_ image: UIImage, size: CGSize) {
-        opened = (image, size)
+    func rested(_ image: UIImage, frame: CGRect) {
+        opened = (image, frame)
         guard awaitsPicture, !isClosing else { return }
         awaitsPicture = false
         flight?.image = image
         withAnimation(PhotoViewerFlight.motion) {
-            flight?.frame = PhotoViewerFlight.rest(size, in: room)
+            flight?.frame = frame
         } completion: { land() }
     }
 
@@ -304,7 +304,7 @@ private extension PhotoViewerScreen {
             } completion: { finish() }
             return
         }
-        flight = PhotoViewerFlight(image: opened.image, frame: PhotoViewerFlight.rest(opened.size, in: room).offsetBy(dx: 0, dy: pull), corners: .none)
+        flight = PhotoViewerFlight(image: opened.image, frame: opened.frame.offsetBy(dx: 0, dy: pull), corners: .none)
         showsPages = false
         withAnimation(PhotoViewerFlight.motion) {
             flight?.frame = end
@@ -362,8 +362,8 @@ struct PhotoViewerPage: View {
     @Binding var pull: CGFloat
     let onTap: () -> Void
     let onLoaded: (URL) -> Void
-    /// the picture and its size at rest, once read
-    var onRest: (UIImage, CGSize) -> Void = { _, _ in }
+    /// the picture and where it rests in the window, once read: the flight lands on the very frame the page draws
+    var onRest: (UIImage, CGRect) -> Void = { _, _ in }
     let onClose: () -> Void
 
     @State private var image: UIImage?
@@ -383,12 +383,12 @@ struct PhotoViewerPage: View {
                     Image(uiImage: image)
                         .resizable()
                         .frame(width: shown.width, height: shown.height)
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { onRest(image, $0) }
                         .scaleEffect(scale)
                         .offset(x: offset.width, y: offset.height + pull)
                         .accessibilityLabel(item.attachment.name)
                         .gesture(zoom(shown: shown, room: room))
                         .gesture(drag(shown: shown, room: room))
-                        .onAppear { onRest(image, shown) }
                 } else if didFail {
                     Button(asked ? String(localized: "Gallery.retry", defaultValue: "Try again") : String(localized: "Chat.Attachments.download", defaultValue: "Download")) {
                         asked = true

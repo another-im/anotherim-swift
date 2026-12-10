@@ -93,10 +93,8 @@ private struct KitHoldMenu<Lifted: View>: ViewModifier {
     let lifted: Lifted
     let entries: () -> [KitMenuEntry]
 
-    @State private var frame: CGRect = .zero
     @State private var place = KitWindowFrame()
-    @State private var isOpen = false
-    @State private var shown: [KitMenuEntry] = []
+    @State private var shown: KitHoldMenuShown?
     @State private var picked: (() -> Void)?
 
     func body(content: Content) -> some View {
@@ -106,11 +104,13 @@ private struct KitHoldMenu<Lifted: View>: ViewModifier {
             content
                 .background(KitWindowFrameProbe(frame: place))
                 .gesture(KitHoldGesture(onHold: open))
-                .fullScreenCover(isPresented: $isOpen, onDismiss: runPicked) {
-                    KitHoldMenuCover(source: frame, entries: shown, lifted: lifted) {
+                // the frame and lines go with the item: a cell in a scrolled list can present with the closure of
+                // a pass before the hold, where plain state still held the empty frame and no lines
+                .fullScreenCover(item: $shown, onDismiss: runPicked) { shown in
+                    KitHoldMenuCover(source: shown.source, entries: shown.entries, lifted: lifted) {
                         var plain = Transaction()
                         plain.disablesAnimations = true
-                        withTransaction(plain) { isOpen = false }
+                        withTransaction(plain) { self.shown = nil }
                     }
                     .presentationBackground(.clear)
                 }
@@ -125,11 +125,10 @@ private struct KitHoldMenu<Lifted: View>: ViewModifier {
     private func open() {
         let entries = entries()
         guard !entries.isEmpty else { return }
-        frame = place.rect
-        shown = entries.map { $0.deferred { picked = $0 } }
+        let shown = KitHoldMenuShown(source: place.rect, entries: entries.map { $0.deferred { picked = $0 } })
         var plain = Transaction()
         plain.disablesAnimations = true
-        withTransaction(plain) { isOpen = true }
+        withTransaction(plain) { self.shown = shown }
     }
 
     private func runPicked() {
@@ -146,6 +145,13 @@ private struct KitHoldMenu<Lifted: View>: ViewModifier {
             return item.children.isEmpty ? (item.action == nil ? [] : [item]) : leaves(item.children)
         }
     }
+}
+
+/// one showing of the hold menu: where the held view stood in the window and its lines
+private struct KitHoldMenuShown: Identifiable {
+    let id = UUID()
+    let source: CGRect
+    let entries: [KitMenuEntry]
 }
 
 /// the hold menu's cover: the view where it stands, its corners rounded as a lifted row's, and the own menu by it

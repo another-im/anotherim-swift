@@ -22,6 +22,8 @@ struct ChatsListScreen: View {
     @State var swipedRow: KitSwipe.Open?
     /// the open folder tapped again so far
     @State private var folderTopRequests = 0
+    /// the list stands at its start, for the Chats tab tapped again (`ChatListRetap`)
+    @State private var isAtTop = true
     /// the row held for its menu
     @State private var rowMenu: ChatListRowMenuTarget?
     @State private var rowFrames = ChatListRowFrames()
@@ -56,7 +58,10 @@ struct ChatsListScreen: View {
             .refreshable {
                 await viewModel.refresh()
             }
-            .onChange(of: listTopRequests) { toTop(proxy) }
+            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top <= 1 } action: { _, top in
+                isAtTop = top
+            }
+            .onChange(of: listTopRequests) { retap(proxy) }
             .onChange(of: folderTopRequests) { toTop(proxy) }
         }
         .background(SharedStyle.Colors.Background.light)
@@ -301,6 +306,20 @@ struct ChatsListScreen: View {
         }
     }
 
+    /// the Chats tab tapped again: the list to its start, and from there to the first tab; the rail's items only
+    /// send it to the start
+    private func retap(_ proxy: ScrollViewProxy) {
+        let tabs = !isWideWindow && viewModel.hasAnyChats && viewModel.searchString.isEmpty
+        switch ChatListRetap.step(isAtTop: isAtTop, activeFolder: viewModel.activeFolderID, firstFolder: tabs ? viewModel.folders.first?.id : nil) {
+        case .toTop:
+            toTop(proxy)
+
+        case .firstTab(let id):
+            swipedRow = nil
+            viewModel.selectFolder(id)
+        }
+    }
+
     private func toTop(_ proxy: ScrollViewProxy) {
         swipedRow = nil
         withAnimation(SharedStyle.Motion.bar) { proxy.scrollTo(Self.topID, anchor: .top) }
@@ -386,6 +405,18 @@ private extension ChatsListScreen {
             }
         }
         .background(SharedStyle.Colors.Background.light)
+    }
+}
+
+/// What the Chats tab tapped again does, one step each tap: a list scrolled down goes to its start, a list at its
+/// start goes to the first tab (`firstFolder`, nil where the tabs are not shown).
+enum ChatListRetap: Equatable {
+    case toTop
+    case firstTab(String)
+
+    static func step(isAtTop: Bool, activeFolder: String, firstFolder: String?) -> ChatListRetap {
+        guard isAtTop, let firstFolder, firstFolder != activeFolder else { return .toTop }
+        return .firstTab(firstFolder)
     }
 }
 

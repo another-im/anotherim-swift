@@ -200,20 +200,13 @@ private struct RoomMemberListRow: View {
             }
             .buttonStyle(.plain)
             if !items.isEmpty {
-                Menu {
-                    RoomMemberMenuContent(items: items, onSelect: onSelect)
-                } label: {
+                KitMenuButton(entries: { RoomMemberMenu.entries(items, onSelect: onSelect) }, label: {
                     KitBarGlyph(systemImage: "ellipsis", tint: SharedStyle.Colors.Text.sub)
-                }
-                .buttonStyle(.borderless)
+                })
                 .accessibilityLabel(String(localized: "Rooms.people.actions", defaultValue: "Actions for this person"))
             }
         }
-        .contextMenu {
-            if !items.isEmpty {
-                RoomMemberMenuContent(items: items, onSelect: onSelect)
-            }
-        }
+        .kitHoldMenu { RoomMemberMenu.entries(items, onSelect: onSelect) }
     }
 }
 

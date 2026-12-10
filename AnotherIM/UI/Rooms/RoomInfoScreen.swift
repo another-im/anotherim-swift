@@ -32,6 +32,7 @@ struct RoomInfoScreen: View {
     @State private var avatarItem: PhotosPickerItem?
     @State private var inviteFailures: [String: String] = [:]
     @State private var showsHats = false
+    @State private var sharing: String?
 
     init(room: RoomViewModel, onMention: ((String) -> Void)? = nil) {
         self.room = room
@@ -72,6 +73,9 @@ struct RoomInfoScreen: View {
         }
         .sheet(isPresented: $showsHats) {
             RoomHatsSheet(model: RoomHatsModel(owner: room.owner, room: room.roomJID, api: { [env] in try? env.api() }))
+        }
+        .sheet(isPresented: Binding(get: { sharing != nil }, set: { if !$0 { sharing = nil } })) {
+            KitActivitySheet(items: [sharing ?? ""])
         }
         .sheet(isPresented: $showsQRCode) {
             ContactAddressQRSheet(name: room.title, jid: room.roomJID, uri: RoomAddress.shareURI(room.roomJID))
@@ -160,10 +164,10 @@ private extension RoomInfoScreen {
                     }
             }
             .buttonStyle(.plain)
-            .contextMenu {
-                Button(String(localized: "Rooms.avatar.remove", defaultValue: "Remove picture"), systemImage: "trash", role: .destructive) {
+            .kitHoldMenu {
+                [.item(KitMenuItem(id: "avatar.remove", title: String(localized: "Rooms.avatar.remove", defaultValue: "Remove picture"), systemImage: "trash", role: .destructive) {
                     Task { await room.setRoomAvatar(nil) }
-                }
+                })]
             }
             .accessibilityLabel(String(localized: "Rooms.avatar.change", defaultValue: "Change the group's picture"))
         } else {
@@ -184,13 +188,9 @@ private extension RoomInfoScreen {
                     showsInvite = true
                 }
             }
-            Menu {
-                moreMenu
-            } label: {
+            KitMenuButton(entries: { moreMenu }, identifier: "room.tile.more", label: {
                 KitActionFace(systemImage: "ellipsis", title: String(localized: "ContactInfo.tile.more", defaultValue: "More"))
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("room.tile.more")
+            })
         }
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
     }
@@ -410,37 +410,38 @@ private extension RoomInfoScreen {
     }
 
     /// the group's verbs (web's `#roomMenu`), gated by our own role and affiliation
-    @ViewBuilder
-    var moreMenu: some View {
+    var moreMenu: [KitMenuEntry] {
+        var entries: [KitMenuEntry] = []
         if room.abilities.canChangeSubject {
-            Button(String(localized: "Rooms.people.changeTopic", defaultValue: "Change topic…"), systemImage: "pencil", action: editSubject)
+            entries.append(.item(KitMenuItem(id: "topic", title: String(localized: "Rooms.people.changeTopic", defaultValue: "Change topic…"), systemImage: "pencil", action: editSubject)))
         }
         if !room.state.me.nick.isEmpty {
-            Button(String(localized: "Rooms.people.changeNick", defaultValue: "Change my nickname…"), systemImage: "person.text.rectangle", action: editNick)
+            entries.append(.item(KitMenuItem(id: "nick", title: String(localized: "Rooms.people.changeNick", defaultValue: "Change my nickname…"), systemImage: "person.text.rectangle", action: editNick)))
         }
         if room.abilities.canRequestVoice {
-            Button(String(localized: "Rooms.people.requestVoice", defaultValue: "Request voice"), systemImage: "mic") {
+            entries.append(.item(KitMenuItem(id: "voice", title: String(localized: "Rooms.people.requestVoice", defaultValue: "Request voice"), systemImage: "mic") {
                 Task { await room.requestVoice() }
-            }
+            }))
         }
         if room.abilities.canConfigure {
-            Button(String(localized: "Rooms.people.settings.menu", defaultValue: "Group settings…"), systemImage: "gearshape", action: showSettings)
+            entries.append(.item(KitMenuItem(id: "settings", title: String(localized: "Rooms.people.settings.menu", defaultValue: "Group settings…"), systemImage: "gearshape", action: showSettings)))
         }
         if !room.isMembersOnly {
-            ShareLink(item: RoomAddress.shareURI(room.roomJID)) {
-                Label(String(localized: "Rooms.share", defaultValue: "Share link"), systemImage: "square.and.arrow.up")
-            }
+            let uri = RoomAddress.shareURI(room.roomJID)
+            entries.append(.item(KitMenuItem(id: "share", title: String(localized: "Rooms.share", defaultValue: "Share link"), systemImage: "square.and.arrow.up") {
+                sharing = uri
+            }))
         }
-        Section {
-            Button(String(localized: "Rooms.leave", defaultValue: "Leave group"), systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
-                showsLeave = true
-            }
-            if room.abilities.canDestroy {
-                Button(String(localized: "Rooms.destroy", defaultValue: "Delete group"), systemImage: "xmark.bin", role: .destructive) {
-                    showsDestroy = true
-                }
-            }
+        entries.append(.separator("leave"))
+        entries.append(.item(KitMenuItem(id: "leave", title: String(localized: "Rooms.leave", defaultValue: "Leave group"), systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
+            showsLeave = true
+        }))
+        if room.abilities.canDestroy {
+            entries.append(.item(KitMenuItem(id: "destroy", title: String(localized: "Rooms.destroy", defaultValue: "Delete group"), systemImage: "xmark.bin", role: .destructive) {
+                showsDestroy = true
+            }))
         }
+        return entries
     }
 
     // MARK: - Actions

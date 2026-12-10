@@ -268,29 +268,27 @@ extension OccupantAction {
 }
 
 /// A member's menu in web's groups: writing to them, the moderation, the destructive moderation, the address.
-struct RoomMemberMenuContent: View {
-    let items: [RoomPeople.Item]
-    let onSelect: (RoomPeople.Item) -> Void
-
-    var body: some View {
-        Section {
-            ForEach(items.filter(\.isTalk), id: \.self, content: button)
-        }
-        Section {
-            ForEach(items.filter { $0.action.map { !$0.isDestructive } ?? false }, id: \.self, content: button)
-        }
-        Section {
-            ForEach(items.filter { $0.action?.isDestructive ?? false }, id: \.self, content: button)
-        }
-        Section {
-            ForEach(items.filter(\.isCopy), id: \.self, content: button)
-        }
-    }
-
-    private func button(_ item: RoomPeople.Item) -> some View {
-        let label = item.label
-        return Button(label.title, systemImage: label.systemImage, role: item.action?.isDestructive == true ? .destructive : nil) {
-            onSelect(item)
+enum RoomMemberMenu {
+    static func entries(_ items: [RoomPeople.Item], onSelect: @escaping (RoomPeople.Item) -> Void) -> [KitMenuEntry] {
+        let groups: [(String, [RoomPeople.Item])] = [
+            ("talk", items.filter(\.isTalk)),
+            ("act", items.filter { $0.action.map { !$0.isDestructive } ?? false }),
+            ("destructive", items.filter { $0.action?.isDestructive ?? false }),
+            ("copy", items.filter(\.isCopy))
+        ]
+        return groups.filter { !$0.1.isEmpty }.enumerated().flatMap { index, group -> [KitMenuEntry] in
+            let lines: [KitMenuEntry] = group.1.map { item in
+                let label = item.label
+                return .item(KitMenuItem(
+                    id: "\(group.0).\(String(describing: item))",
+                    title: label.title,
+                    systemImage: label.systemImage,
+                    role: item.action?.isDestructive == true ? .destructive : .normal
+                ) {
+                    onSelect(item)
+                })
+            }
+            return index == 0 ? lines : [.separator(group.0)] + lines
         }
     }
 }

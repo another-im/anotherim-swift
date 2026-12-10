@@ -135,8 +135,7 @@ struct Muc2VoiceCallFace: View {
                             Button(occupant.watching
                                 ? String(localized: "Muc2.voice.unwatch", defaultValue: "Stop watching")
                                 : String(localized: "Muc2.voice.watch", defaultValue: "Watch")) { act(.watch(occupant)) }
-                                .font(SharedStyle.Fonts.subheadline)
-                                .buttonStyle(.bordered)
+                                .buttonStyle(.kitChipSecondary)
                         }
                     }
                 }

@@ -82,24 +82,30 @@ final class AttachmentLockTests: XCTestCase {
         return false
     }
 
-    func testADownloadTheLockStopsBeginsAgainOnUnlock() async throws {
+    func testADownloadTheLockCatchesGoesOnAndLandsOnUnlock() async throws {
         let fixture = try await makeFixture()
         let (service, transport) = (fixture.service, fixture.transport)
         let asked = Task { await service.fetch(fixture.attachment, account: fixture.account, chat: fixture.account, automatic: false) }
         await waitUntil { transport.calls("http", "download").count == 1 }
 
         await service.setDeviceLocked(true)
-        await asked.value
-        XCTAssertEqual(transport.calls("http", "cancel").count, 1, "the transfer is stopped")
-        let state = await service.state(of: fixture.attachment, account: fixture.account)
-        XCTAssertEqual(state, .notLoaded, "stopped, not failed")
+        XCTAssertTrue(transport.calls("http", "cancel").isEmpty, "the transfer goes on")
+        let path = try XCTUnwrap(transport.calls("http", "download").first).args["path"].stringValue
+        XCTAssertTrue(path.contains("/outgoing/"), "outside the closed cache")
+        FileManager.default.createFile(atPath: path, contents: Data([1, 2]))
+        for token in fixture.holds.take() {
+            transport.answer(token, ["status": 200, "size": 2, "path": .string(path)])
+        }
         await settle()
-        XCTAssertEqual(parts(fixture), [], "no part is left in the cache")
+        let loaded = await Self.isLoaded(fixture)
+        XCTAssertFalse(loaded, "nothing lands in the cache while it is closed")
 
-        fixture.holds.holding = false
         await service.setDeviceLocked(false)
+        await asked.value
         await waitUntil { await Self.isLoaded(fixture) }
-        XCTAssertEqual(transport.calls("http", "download").count, 2, "asked for again by itself")
+        XCTAssertEqual(transport.calls("http", "download").count, 1, "not asked for twice")
+        await settle()
+        XCTAssertEqual(parts(fixture), [], "no part is left")
     }
 
     func testAFileAskedForWhileLockedWaitsForTheUnlock() async throws {

@@ -14,11 +14,10 @@ import Foundation
 /// directory sits under `complete` data protection (its files cannot be read
 /// or written while the phone is locked), is excluded from backups, and
 /// lives beside the backend's own store; the key of a share stays in the
-/// message row. A download lands in a `.part` file in the account's
-/// directory and is moved in atomically. A file on its way out is the
-/// reader's own pick, not the cache: its copies sit in the account's
-/// `outgoing` directory, open until the first unlock as the pick itself is,
-/// so an upload goes on with the phone locked.
+/// message row. A file in flight is not the cache yet: a download's `.part`
+/// and an upload's copies sit in the account's `outgoing` directory, open
+/// until the first unlock, so a transfer goes on with the phone locked; a
+/// download is decrypted and moved in atomically once it is unlocked.
 actor AttachmentStore {
     struct Metadata: Codable, Equatable, Sendable {
         let url: String
@@ -90,7 +89,7 @@ actor AttachmentStore {
         return accountURL.appendingPathComponent(UUID().uuidString.lowercased() + ".part", isDirectory: false)
     }
 
-    /// The same for a file on its way out, where a locked phone can still read and write it.
+    /// The same for a file in flight, in or out, where a locked phone can still read and write it.
     func outgoingURL(account: BareJID) throws -> URL {
         let directory = outgoingDirectoryURL(account)
         try Self.prepareDirectory(accountDirectoryURL(account))

@@ -58,7 +58,7 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
     private var suspendedAccounts = Set<BareJID>()
     /// The phone is locked: the cache is closed, nothing can land in it.
     private var deviceLocked = false
-    /// Fetches the lock stopped or kept from starting, begun again on unlock.
+    /// Fetches the lock kept from starting or from landing, begun again on unlock.
     private var waiting: [Key: Wanted] = [:]
     private var protectionRaised = false
     private var subscribers: [UUID: AsyncStream<AttachmentEvent>.Continuation] = [:]
@@ -129,25 +129,19 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
     }
 
     /// The phone locks or unlocks (data protection). Locked, the cache's files can be neither read nor written:
-    /// the downloads in flight stop, their parts dropped while they still can be, and they and whatever is asked
-    /// for meanwhile begin again on unlock. Uploads go on, their copies are outside the cache.
+    /// a download in flight goes on outside the cache and lands in it on unlock, and whatever is asked for
+    /// meanwhile begins then. Uploads go on, their copies are outside the cache too.
     func setDeviceLocked(_ locked: Bool) async {
         guard deviceLocked != locked else { return }
         deviceLocked = locked
-        if locked {
-            let entries = downloads
-            downloads.removeAll()
-            for (key, download) in entries {
-                waiting[key] = download.wanted
-                download.task.cancel()
-            }
-            for (key, download) in entries {
-                _ = await download.task.value
-                publish(key, url: download.url, state: .notLoaded)
-            }
-        } else {
-            await raiseProtectionIfNeeded()
-            await startWaiting()
+        guard !locked else { return }
+        await raiseProtectionIfNeeded()
+        await startWaiting()
+    }
+
+    private func untilUnlocked() async throws {
+        while deviceLocked {
+            try await Task.sleep(for: .milliseconds(200))
         }
     }
 
@@ -380,7 +374,7 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
         }
         let outcome: AttachmentState
         do {
-            let downloadURL = try await store.temporaryURL(account: key.account)
+            let downloadURL = try await store.outgoingURL(account: key.account)
             temporaryURLs.append(downloadURL)
             try await http.download(
                 from: httpsURL,
@@ -393,6 +387,7 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
             ) { [weak self] fraction in
                 Task { await self?.downloadProgressed(key, id: id, url: url, fraction: fraction) }
             }
+            try await untilUnlocked()
             try Task.checkCancellation()
 
             var plainURL = downloadURL

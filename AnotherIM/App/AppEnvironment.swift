@@ -213,6 +213,13 @@ final class AppEnvironment: ObservableObject {
         ) { [weak self] _ in
             Task { @MainActor [weak self] in await self?.attachments?.setDeviceLocked(false) }
         }
+        // an unlock the suspended app did not hear is read on its way back to the front
+        NotificationCenter.default.addObserver(
+            forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            let locked = !UIApplication.shared.isProtectedDataAvailable
+            Task { @MainActor [weak self] in await self?.attachments?.setDeviceLocked(locked) }
+        }
         if !UIApplication.shared.isProtectedDataAvailable {
             Task { [attachments] in await attachments?.setDeviceLocked(true) }
         }

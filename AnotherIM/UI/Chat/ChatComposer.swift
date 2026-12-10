@@ -42,6 +42,8 @@ struct ChatComposer: View {
     var extras = ComposerVoiceNotesAndStickers()
     /// the sending account's picture at the field's start, while another account holds the chat (style guide 4в32)
     var accountFace: AnyView?
+    /// files dropped on the field, sent where the chat sends files dropped on it
+    var onDropFiles: (([NSItemProvider]) -> Void)?
 
     @State private var editText = ""
     @State private var isSending = false
@@ -230,7 +232,8 @@ private extension ChatComposer {
                 takesKeysOnEntry: takesKeysOnEntry,
                 firstLineIndent: faceIndent,
                 onSubmit: { send() },
-                onPasteAttachments: canOpenPicker ? { tray.add($0, allowsFiles: allowsFileAttachments, limit: attachmentLimit) } : nil
+                onPasteAttachments: canOpenPicker ? { tray.add($0, allowsFiles: allowsFileAttachments, limit: attachmentLimit) } : nil,
+                onDropFiles: canOpenPicker ? onDropFiles : nil
             )
             .overlay(alignment: .topLeading) {
                 if (editingMessage != nil ? editText : text).isEmpty {

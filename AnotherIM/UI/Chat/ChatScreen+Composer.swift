@@ -100,7 +100,7 @@ extension ChatScreen {
             canAttach: viewModel.canAttach,
             allowsFileAttachments: env.attachmentSettings.accessFromFiles,
             takesKeysOnEntry: takesKeysOnEntry,
-            attachmentLimit: 8,
+            attachmentLimit: Self.attachmentLimit,
             tray: viewModel.tray,
             editingMessage: editingMessage,
             replyingToMessage: replyingToMessage,
@@ -134,9 +134,21 @@ extension ChatScreen {
                 ),
                 stickers: ComposerStickers(library: viewModel.stickerLibrary, send: viewModel.sendSticker)
             ),
-            accountFace: accountFace
+            accountFace: accountFace,
+            onDropFiles: takeDropped
         )
         .environment(\.composerLinkPreviews, viewModel.linkPreviews)
+    }
+
+    /// where the composer would take a picked or a pasted file
+    var takesDroppedFiles: Bool {
+        !isSelecting && !isSearching && !viewModel.isBlocked && presenceGate == .open && viewModel.room?.gate == nil
+            && editingMessage == nil && viewModel.pendingForward == nil && viewModel.canSend && viewModel.canAttach
+    }
+
+    func takeDropped(_ providers: [NSItemProvider]) {
+        let allowsFiles = env.attachmentSettings.accessFromFiles
+        Task { await viewModel.takeDropped(providers, allowsFiles: allowsFiles, limit: Self.attachmentLimit) }
     }
 
     /// the chat takes the keys as it opens (Settings' autofocus), or a forward waits for its words

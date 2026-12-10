@@ -251,6 +251,8 @@ final class ChatViewModel: ObservableObject {
     /// from under the line (`refilled`).
     private var visitReadPoint: Int64?
     private var soughtReadPoint = false
+    // a jump the reader asked for this visit: the read point coming after it moves nobody
+    private var jumpedThisVisit = false
     private var holdsReading = false
     /// Reading waits for the catch-up the opening was drawn under: marking
     /// the newest row read would read the rows its holes still hide.
@@ -739,6 +741,7 @@ final class ChatViewModel: ObservableObject {
         readPoint = nil
         visitReadPoint = nil
         soughtReadPoint = false
+        jumpedThisVisit = false
         holdsReading = false
         readingHeldForCatchup = false
         drawnUnderCatchup = false
@@ -798,6 +801,7 @@ final class ChatViewModel: ObservableObject {
     func gotoReply(_ message: TackyMessage) {
         guard !message.replyID.isEmpty else { return }
         visitReadPoint = nil
+        jumpedThisVisit = true
         // A quoted row already in the window needs no page.
         if message.replyToTimestamp > 0, ChatScreenLayout.index(of: message.replyToTimestamp, in: messages) != nil {
             announce(anchor: message.replyToTimestamp)
@@ -844,6 +848,7 @@ final class ChatViewModel: ObservableObject {
     func goto(timestamp: Int64, newestOnMiss: Bool = false) {
         guard timestamp > 0 else { return }
         visitReadPoint = nil
+        jumpedThisVisit = true
         if ChatScreenLayout.index(of: timestamp, in: messages) != nil {
             announce(anchor: timestamp)
             return
@@ -1473,6 +1478,11 @@ final class ChatViewModel: ObservableObject {
     /// is the first.
     private func placeNewMessages() {
         guard let readPoint, firstUnread == nil, inflight[.initial] == nil else { return }
+        if jumpedThisVisit {
+            self.readPoint = nil
+            releaseReading()
+            return
+        }
         let reaches = messages.first.map { $0.timestamp <= readPoint } ?? true
         if !reaches, !olderExhausted, !soughtReadPoint {
             jump(to: readPoint, newestOnMiss: true) { [weak self] _ in self?.placeNewMessages() }

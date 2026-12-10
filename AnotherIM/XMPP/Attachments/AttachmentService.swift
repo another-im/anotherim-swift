@@ -243,10 +243,11 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
         await task.value
     }
 
-    /// Waits for the file's download in flight, if any; starts none.
-    func join(_ attachment: TackyAttachment, account: BareJID) async {
-        let key = Key(account: account, storeKey: AttachmentStore.key(for: attachment.url))
-        await downloads[key]?.task.value
+    /// A picture beside the one open in the viewer, awaited: under the switch and the network's size cap, from
+    /// anyone in the chat, since the reader opened its pictures.
+    func fetchNeighbour(_ attachment: TackyAttachment, account: BareJID) async {
+        guard policy.enabled, let task = await startFetch(attachment, account: account, automatic: true, gated: false) else { return }
+        await task.value
     }
 
     private func admits(_ message: TackyMessage, isContact: Bool) -> Bool {
@@ -271,7 +272,14 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
 
     /// The download in flight for the attachment, started here or earlier;
     /// `nil` when nothing needs doing or the policy says no.
-    private func startFetch(_ attachment: TackyAttachment, account: BareJID, automatic: Bool, sender: String? = nil) async -> Task<Void, Never>? {
+    /// `gated` puts an automatic fetch through the backend's sender and host rule as well.
+    private func startFetch(
+        _ attachment: TackyAttachment,
+        account: BareJID,
+        automatic: Bool,
+        gated: Bool = true,
+        sender: String? = nil
+    ) async -> Task<Void, Never>? {
         guard attachment.isFetchable, let httpsURL = attachment.httpsURL else { return nil }
         guard !suspendedAccounts.contains(account) else { return nil }
         let key = Key(account: account, storeKey: AttachmentStore.key(for: attachment.url))
@@ -296,7 +304,7 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
         let id = UUID()
         publish(key, url: attachment.url, state: .loading(fraction: 0))
         let task = Task {
-            await self.performDownload(attachment, httpsURL: httpsURL, key: key, id: id, automatic: automatic, sender: sender, maximumByteCount: cap)
+            await self.performDownload(attachment, httpsURL: httpsURL, key: key, id: id, automatic: automatic, gated: gated, sender: sender, maximumByteCount: cap)
         }
         downloads[key] = Download(id: id, url: attachment.url, automatic: automatic, task: task)
         return task
@@ -308,6 +316,7 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
         key: Key,
         id: UUID,
         automatic: Bool,
+        gated: Bool,
         sender: String?,
         maximumByteCount: Int64
     ) async {
@@ -327,7 +336,7 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
                 to: downloadURL,
                 maximumByteCount: maximumByteCount,
                 account: key.account,
-                automatic: automatic,
+                automatic: automatic && gated,
                 sender: sender,
                 isSticker: attachment.isSticker
             ) { [weak self] fraction in

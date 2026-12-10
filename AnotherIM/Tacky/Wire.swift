@@ -1046,6 +1046,7 @@ struct UploadSlot: Equatable, Sendable {
     let headers: [(name: String, value: String)]
     let maxFileSize: Int64
     let encrypt: Bool
+    let contentType: String
 
     init(_ value: JSONValue) {
         putURL = value["put_url"].stringValue
@@ -1060,12 +1061,13 @@ struct UploadSlot: Equatable, Sendable {
         headers = pairs
         maxFileSize = value["max_file_size"].int64Value
         encrypt = value["encrypt"].boolValue
+        contentType = value["content_type"].stringValue
     }
 
     static func == (lhs: UploadSlot, rhs: UploadSlot) -> Bool {
         lhs.putURL == rhs.putURL && lhs.getURL == rhs.getURL && lhs.maxFileSize == rhs.maxFileSize
-            && lhs.encrypt == rhs.encrypt && lhs.headers.map(\.name) == rhs.headers.map(\.name)
-            && lhs.headers.map(\.value) == rhs.headers.map(\.value)
+            && lhs.encrypt == rhs.encrypt && lhs.contentType == rhs.contentType
+            && lhs.headers.map(\.name) == rhs.headers.map(\.name) && lhs.headers.map(\.value) == rhs.headers.map(\.value)
     }
 }
 

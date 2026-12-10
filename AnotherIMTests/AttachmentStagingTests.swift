@@ -18,6 +18,8 @@ final class AttachmentStagingTests: XCTestCase {
         private var failures = 0
         /// The slot says to encrypt (an OMEMO chat, or file_never_plain).
         var encrypt = false
+        /// The type the slot says the PUT states, if any.
+        var contentType: String?
 
         /// The next `count` PUTs answer 500.
         func failNext(_ count: Int) {
@@ -40,7 +42,8 @@ final class AttachmentStagingTests: XCTestCase {
                     "get_url": .string(AttachmentStagingTests.getURL),
                     "headers": .array([]),
                     "max_file_size": 0,
-                    "encrypt": .bool(encrypt)
+                    "encrypt": .bool(encrypt),
+                    "content_type": contentType.map { .string($0) } ?? .null
                 ]
 
             case "http upload":
@@ -274,6 +277,14 @@ final class AttachmentStagingTests: XCTestCase {
         XCTAssertNotNil(AttachmentCipher.parse(url))
         XCTAssertEqual(sent.args["hash"].stringValue, "", "an encrypted share goes without a hash")
         XCTAssertEqual(sent.args["caption"], "secret")
+    }
+
+    func testAnEncryptedUploadStatesTheTypeItsSlotWasAskedWith() async throws {
+        let fixture = try await makeFixture()
+        fixture.backend.encrypt = true
+        fixture.backend.contentType = "text/plain"
+        await stageUp(picked(fixture), fixture, Reports())
+        XCTAssertEqual(fixture.transport.last("http", "upload")?.args["type"], "text/plain", "an omemo 0.3 reader keeps the kind")
     }
 
     func testAStagedUploadCutOffByGoingOfflineIsToldFailed() async throws {

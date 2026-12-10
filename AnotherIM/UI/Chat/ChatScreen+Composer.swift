@@ -81,8 +81,11 @@ extension ChatScreen {
     func openOnAccount(_ account: BareJID) {
         let peer = viewModel.peer
         let name = viewModel.title
-        let model = { ChatViewModel(appEnv: env, owner: account, peer: peer, displayName: name) }
+        let isRoom = viewModel.isGroupChat
+        let model = { ChatViewModel(appEnv: env, owner: account, peer: peer, displayName: name, isRoom: isRoom) }
         if chatPane == nil, let replaceChat {
+            // the keys go back first: held by the leaving field, they never reached the one taking its place
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
             replaceChat(model())
         } else {
             router.showChat(in: chatPane, model())

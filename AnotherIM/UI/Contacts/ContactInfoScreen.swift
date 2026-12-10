@@ -35,7 +35,7 @@ struct ContactInfoScreen: View {
     }
 
     var body: some View {
-        Form {
+        KitForm {
             headSection
             modernOnlySection
             factsSection

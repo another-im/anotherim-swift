@@ -47,7 +47,7 @@ struct KitFormSheet<Content: View>: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            KitForm {
                 content()
                 if let error, !error.isEmpty {
                     Section {

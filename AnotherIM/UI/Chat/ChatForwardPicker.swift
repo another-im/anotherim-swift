@@ -64,7 +64,7 @@ struct ChatForwardPicker: View {
                 systemImage: query.isEmpty ? "bubble.left.and.bubble.right" : "magnifyingglass"
             )
         } else {
-            List {
+            KitList {
                 section(String(localized: "Chat.forward.chats", defaultValue: "Chats"), shown.filter { $0.section == .chats })
                 section(String(localized: "Chat.forward.contacts", defaultValue: "Contacts"), shown.filter { $0.section == .contacts })
             }

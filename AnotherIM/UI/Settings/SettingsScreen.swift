@@ -33,7 +33,7 @@ struct SettingsScreen: View {
 
     var body: some View {
         ScrollViewReader { proxy in
-            Form {
+            KitForm {
                 accountsSection
                     .id(Self.topID)
                 categoriesSection
@@ -301,7 +301,7 @@ struct NotificationsSettingsScreen: View {
     @EnvironmentObject private var env: AppEnvironment
 
     var body: some View {
-        Form {
+        KitForm {
             Section {
                 muteAllRow
                 SettingsOutsideRow(icon: .systemSettings, title: String(localized: .settingsGeneralIos)) {

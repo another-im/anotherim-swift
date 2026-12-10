@@ -8,7 +8,7 @@ struct RoomBanListScreen: View {
     @ObservedObject var room: RoomViewModel
 
     var body: some View {
-        List {
+        KitList {
             if let list = room.state.outcasts {
                 if list.isEmpty {
                     Text(String(localized: "Rooms.banned.none", defaultValue: "Nobody is banned"))

@@ -250,7 +250,7 @@ struct BlockedContactsScreen: View {
     }
 
     var body: some View {
-        Form {
+        KitForm {
             Section {
                 if blocking.isLoaded(account: account) {
                     if blocking.supported(account: account) {

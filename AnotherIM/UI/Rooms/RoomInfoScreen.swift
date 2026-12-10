@@ -42,7 +42,7 @@ struct RoomInfoScreen: View {
     }
 
     var body: some View {
-        Form {
+        KitForm {
             headSection
             factsSection
             youSection

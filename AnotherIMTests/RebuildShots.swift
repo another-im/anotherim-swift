@@ -34,6 +34,7 @@ class RebuildShotsCase: XCTestCase {
         env: AppEnvironment,
         style: UIUserInterfaceStyle,
         size: DynamicTypeSize? = nil,
+        width: CGFloat = 393,
         height: CGFloat = 852,
         settle: TimeInterval = 1.5,
         @ViewBuilder _ screen: @escaping () -> some View
@@ -47,7 +48,7 @@ class RebuildShotsCase: XCTestCase {
         .modifier(TextScaleBody())
         let host = UIHostingController(rootView: root)
         host.overrideUserInterfaceStyle = style
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: height))
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: width, height: height))
         window.windowScene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
         window.overrideUserInterfaceStyle = style
         window.rootViewController = host
@@ -77,6 +78,7 @@ extension RebuildShotsCase {
         env: AppEnvironment,
         style: UIUserInterfaceStyle,
         size: DynamicTypeSize? = nil,
+        width: CGFloat = 393,
         height: CGFloat = 852,
         settle: Duration = .seconds(2),
         @ViewBuilder _ screen: @escaping () -> some View
@@ -90,7 +92,7 @@ extension RebuildShotsCase {
         .modifier(TextScaleBody())
         let host = UIHostingController(rootView: root)
         host.overrideUserInterfaceStyle = style
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: height))
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: width, height: height))
         window.windowScene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
         window.overrideUserInterfaceStyle = style
         window.rootViewController = host

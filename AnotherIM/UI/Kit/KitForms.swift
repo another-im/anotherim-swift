@@ -81,6 +81,7 @@ struct KitActionRow: View {
                 Text(title)
                     .font(SharedStyle.Fonts.body)
                     .foregroundStyle(role == .destructive ? SharedStyle.Colors.Status.red : SharedStyle.Colors.Elements.active)
+                    .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if isWorking {
                     ProgressView()

@@ -32,7 +32,7 @@ struct RoomHatsSheet: View {
     @State private var destroying: TackyTypes.Hat?
 
     var body: some View {
-        List {
+        KitList {
             if let error = model.error, !error.isEmpty {
                 Section { KitFormError(text: error) }
             }

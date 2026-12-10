@@ -6,7 +6,7 @@ struct RoomSubscribersScreen: View {
     @ObservedObject var room: RoomViewModel
 
     var body: some View {
-        List {
+        KitList {
             if let subscribers = room.subscribers {
                 ForEach(subscribers, id: \.jid) { subscriber in
                     RoomPersonRow(

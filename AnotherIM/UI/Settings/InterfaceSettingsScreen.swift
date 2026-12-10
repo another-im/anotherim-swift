@@ -12,7 +12,7 @@ struct InterfaceSettingsScreen: View {
     @AppStorage(MessageStyling.defaultsKey) private var messageStyling = true
 
     var body: some View {
-        Form {
+        KitForm {
             Section {
                 KitPickerRow(
                     title: String(localized: .preferencesInterfaceAppearanceHeader),
@@ -176,7 +176,7 @@ struct AttachmentsSettingsScreen: View {
     @EnvironmentObject private var env: AppEnvironment
 
     var body: some View {
-        Form {
+        KitForm {
             KitSection(title: String(localized: .preferencesAttachmentsMediaHeader)) {
                 SettingsToggleRow(icon: .autodownload, title: String(localized: .preferencesAttachmentsMediaAutodownload), isOn: Binding(
                     get: { env.attachmentSettings.automaticDownload },

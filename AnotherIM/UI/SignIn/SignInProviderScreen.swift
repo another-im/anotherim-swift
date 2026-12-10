@@ -17,7 +17,7 @@ struct SignInProviderScreen: View {
     }
 
     var body: some View {
-        Form {
+        KitForm {
             Section {
                 defaultRow
                 customRow

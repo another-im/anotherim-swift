@@ -25,7 +25,7 @@ struct SignInScreen: View {
     }
 
     var body: some View {
-        Form {
+        KitForm {
             if model.showsOAuth {
                 oauthSections
             } else {

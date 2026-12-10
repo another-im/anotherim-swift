@@ -35,7 +35,7 @@ struct RoomMemberCard: View {
     }
 
     var body: some View {
-        Form {
+        KitForm {
             if let row {
                 headSection(row)
                 moderationSection(row)

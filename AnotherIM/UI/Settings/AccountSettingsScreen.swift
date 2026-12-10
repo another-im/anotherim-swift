@@ -29,7 +29,7 @@ struct AccountSettingsScreen: View {
     }
 
     var body: some View {
-        Form {
+        KitForm {
             if let account = viewModel.account {
                 profileSection(account)
                 statusSection
@@ -333,7 +333,7 @@ struct AccountSecurityScreen: View {
     let isEnabled: Bool
 
     var body: some View {
-        Form {
+        KitForm {
             if isEnabled {
                 OMEMOOwnDevicesView(env: env, owner: account)
             } else {

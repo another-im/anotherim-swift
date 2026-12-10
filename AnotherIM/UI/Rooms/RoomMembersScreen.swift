@@ -36,7 +36,7 @@ struct RoomMembersScreen: View {
         let everyone = room.memberSections(blocked: blocked)
         let total = everyone.reduce(0) { $0 + ($1.section == .ignored ? 0 : $1.rows.count) }
         let shown = sections.reduce(0) { $0 + $1.rows.count }
-        List {
+        KitList {
             if room.abilities.canInvite, query.isEmpty {
                 Section {
                     KitActionRow(title: String(localized: "Rooms.people.invite", defaultValue: "Invite…"), systemImage: "person.badge.plus") {

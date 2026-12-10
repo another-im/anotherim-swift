@@ -132,6 +132,64 @@ struct KitToggleRow: View {
     }
 }
 
+/// A grouped form with the rows at the app's insets (`SharedStyle.Row`): on the Mac Catalyst's form gives its rows
+/// almost none, so the words stood against the card's edge; the iPhone keeps the system's. A row with insets of its
+/// own keeps them.
+struct KitForm<Content: View>: View {
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        Form {
+            content().kitRowInsets()
+        }
+        .kitRowHeight()
+    }
+}
+
+/// A list with the rows at the app's insets on the Mac, as `KitForm`.
+struct KitList<Content: View>: View {
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        List {
+            content().kitRowInsets()
+        }
+        .kitRowHeight()
+    }
+}
+
+extension View {
+    /// on the mac the rows at `SharedStyle.Row`'s insets; nothing on the iphone and ipad
+    func kitRowInsets() -> some View {
+        modifier(KitRowInsets())
+    }
+
+    /// on the mac the rows no shorter than `SharedStyle.Row.minHeight`
+    func kitRowHeight() -> some View {
+        modifier(KitRowHeight())
+    }
+}
+
+private struct KitRowInsets: ViewModifier {
+    func body(content: Content) -> some View {
+        if SharedStyle.isMac {
+            content.listRowInsets(SharedStyle.Row.insets)
+        } else {
+            content
+        }
+    }
+}
+
+private struct KitRowHeight: ViewModifier {
+    func body(content: Content) -> some View {
+        if SharedStyle.isMac {
+            content.environment(\.defaultMinListRowHeight, SharedStyle.Row.minHeight)
+        } else {
+            content
+        }
+    }
+}
+
 /// A form's section with a title over it and a note under it in the guide's two names (style guide 1а).
 struct KitSection<Content: View>: View {
     var title: String?
@@ -140,7 +198,7 @@ struct KitSection<Content: View>: View {
 
     var body: some View {
         Section {
-            content()
+            content().kitRowInsets()
         } header: {
             if let title, !title.isEmpty {
                 Text(title)

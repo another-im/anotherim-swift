@@ -14,7 +14,7 @@ struct InviteContactSheet: View {
     }
 
     var body: some View {
-        Form {
+        KitForm {
             if model.accounts.count > 1 {
                 Section {
                     Picker(String(localized: "Invite.account", defaultValue: "Account"), selection: Binding(get: { model.account }, set: { model.choose($0) })) {

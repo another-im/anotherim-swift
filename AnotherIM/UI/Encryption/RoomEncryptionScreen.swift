@@ -18,7 +18,7 @@ struct RoomEncryptionScreen: View {
     @State private var listener: RoomKeysListener?
 
     var body: some View {
-        Form {
+        KitForm {
             statusSection
             unreachableSection
             membersSection

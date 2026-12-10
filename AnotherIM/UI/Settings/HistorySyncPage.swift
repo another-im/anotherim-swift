@@ -36,7 +36,7 @@ struct HistorySyncPage: View {
     let onVerify: () -> Void
 
     var body: some View {
-        List {
+        KitList {
             if let isOn = sync.on[account] {
                 Section {
                     KitToggleRow(

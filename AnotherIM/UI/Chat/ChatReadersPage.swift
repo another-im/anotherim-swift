@@ -24,7 +24,7 @@ struct ChatReadersPage: View {
     }
 
     var body: some View {
-        List {
+        KitList {
             ForEach(readBy.readers, id: \.reader) { reader in
                 if let room {
                     KitNavigationRow { open(reader, in: room) } label: { row(reader) }

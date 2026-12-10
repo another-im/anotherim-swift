@@ -27,7 +27,7 @@ struct StickerPacksScreen: View {
     @State private var actions = StickerViewTasks()
 
     var body: some View {
-        List {
+        KitList {
             switch tab {
             case .all:
                 packRows(library.catalogue, error: library.catalogueError, empty: String(

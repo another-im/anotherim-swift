@@ -26,7 +26,7 @@ struct SsoSignInScreen: View {
     }
 
     var body: some View {
-        Form {
+        KitForm {
             Section {
                 Picker(String(localized: "SignIn.sso.broker", defaultValue: "Sign-in broker"), selection: otherBinding) {
                     Text(verbatim: host(of: login.defaultBrokerUrl)).tag(false)

@@ -43,7 +43,7 @@ struct ContactPickerSheet: View {
         } else if filtered.isEmpty {
             KitEmptyState(title: String(localized: "Rooms.contacts.none", defaultValue: "No contacts to pick"), systemImage: "person.2")
         } else {
-            List {
+            KitList {
                 if let note {
                     KitSectionNote(text: note)
                         .listRowBackground(Color.clear)

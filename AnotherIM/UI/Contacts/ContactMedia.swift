@@ -272,7 +272,7 @@ struct ContactMediaRows: View {
                 photos = ChatPhotoViewerRequest(
                     source: PhotoViewerSource(opened: opened, api: api, owner: viewModel.owner, chat: viewModel.chatJID),
                     openedID: opened.id,
-                    load: PhotoViewerScreen.loader(attachments: attachments, owner: viewModel.owner, chat: chat)
+                    load: PhotoViewerScreen.loader(attachments: attachments, owner: viewModel.owner, chat: chat, isContact: false)
                 )
             } else {
                 viewerURL = fileURL

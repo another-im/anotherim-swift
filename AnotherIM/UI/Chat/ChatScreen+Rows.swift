@@ -12,6 +12,7 @@ extension ChatScreen {
                 .environment(\.attachmentStates, viewModel.attachmentStates)
                 .environment(\.openURL, OpenURLAction(handler: openBodyLink))
                 .environment(\.chatAudio, viewModel.audio)
+                .environment(\.chatAutoFetchesAsContact, ChatViewModel.autoFetchesAsContact(viewModel.entry))
 
         case .unreadableRun(let run):
             ChatUnreadableRunRow(run: run)

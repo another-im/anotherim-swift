@@ -6,7 +6,7 @@ struct PhotoViewerPicture {
     var fileURL: URL?
 }
 
-/// reads a picture for the viewer; `asked` is a reader's tap on it, else it loads under the autofetch switch and size cap
+/// reads a picture for the viewer; `asked` is a reader's tap on it, else it loads under the bubbles' autofetch rule
 typealias PhotoViewerLoader = @MainActor (_ item: PhotoViewerItem, _ asked: Bool) async -> PhotoViewerPicture?
 
 /// The app's own photo viewer: a chat's pictures on black, the older to the left with a gap between them; who
@@ -211,15 +211,15 @@ struct PhotoViewerScreen: View {
 
 extension PhotoViewerScreen {
     /// the chat's own pictures: the file from the attachment store, fetched when the reader asks for it or by itself
-    /// under the autofetch switch and the network's size cap
-    static func loader(attachments: AttachmentService, owner: BareJID, chat: BareJID) -> PhotoViewerLoader {
+    /// under the bubbles' autofetch rule, a contact's chat (`isContact`) only
+    static func loader(attachments: AttachmentService, owner: BareJID, chat: BareJID, isContact: Bool) -> PhotoViewerLoader {
         { item, asked in
             var state = await attachments.state(of: item.attachment, account: owner)
             if !state.isLoaded {
                 if asked {
                     await attachments.fetch(item.attachment, account: owner, chat: chat, automatic: false)
                 } else {
-                    await attachments.fetchNeighbour(item.attachment, account: owner)
+                    await attachments.fetchNeighbour(item.attachment, of: item.message, account: owner, chat: chat, isContact: isContact)
                 }
                 state = await attachments.state(of: item.attachment, account: owner)
             }

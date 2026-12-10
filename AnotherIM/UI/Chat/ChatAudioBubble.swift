@@ -3,6 +3,8 @@ import SwiftUI
 extension EnvironmentValues {
     /// the open chat's one player for its voice notes and sounds; nil outside a chat
     @Entry var chatAudio: ChatAudioPlayer?
+    /// the open chat is a contact's, where pictures load by themselves (`ChatViewModel.autoFetchesAsContact`)
+    @Entry var chatAutoFetchesAsContact = false
 }
 
 /// A voice note or any sound in a bubble, played through the chat's one player (style guide 4в24): starting one

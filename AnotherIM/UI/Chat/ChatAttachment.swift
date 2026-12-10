@@ -23,6 +23,7 @@ struct ChatAttachment: View {
     @Environment(\.attachmentStates) private var hub
     @Environment(\.scrollEngineRowResized) private var rowResized
     @Environment(\.chatAudio) private var chatAudio
+    @Environment(\.chatAutoFetchesAsContact) private var autoFetchesAsContact
     @State private var state: AttachmentState = .notLoaded
     @State private var preview: UIImage?
     @State private var viewerURL: URL?
@@ -140,7 +141,7 @@ struct ChatAttachment: View {
         photos = ChatPhotoViewerRequest(
             source: PhotoViewerSource(opened: opened, api: api, owner: owner, chat: chat.rawValue),
             openedID: opened.id,
-            load: PhotoViewerScreen.loader(attachments: attachments, owner: owner, chat: chat)
+            load: PhotoViewerScreen.loader(attachments: attachments, owner: owner, chat: chat, isContact: autoFetchesAsContact)
         )
     }
 

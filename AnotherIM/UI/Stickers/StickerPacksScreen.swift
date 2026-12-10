@@ -60,16 +60,18 @@ struct StickerPacksScreen: View {
         }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    Button(String(localized: "Stickers.addLink", defaultValue: "Add sticker from link…"), systemImage: "link") {
-                        ask(.stickerLink)
-                    }
-                    Button(String(localized: "Stickers.importAddress", defaultValue: "Import pack from address…"), systemImage: "square.and.arrow.down") {
-                        ask(.packAddress)
-                    }
-                } label: {
-                    Image(systemName: "ellipsis.circle")
-                }
+                KitMenuButton(entries: {
+                    [
+                        .item(KitMenuItem(id: "link", title: String(localized: "Stickers.addLink", defaultValue: "Add sticker from link…"), systemImage: "link") {
+                            ask(.stickerLink)
+                        }),
+                        .item(KitMenuItem(id: "address", title: String(localized: "Stickers.importAddress", defaultValue: "Import pack from address…"), systemImage: "square.and.arrow.down") {
+                            ask(.packAddress)
+                        })
+                    ]
+                }, label: {
+                    KitBarGlyph(systemImage: "ellipsis.circle")
+                })
                 .accessibilityLabel(String(localized: "Stickers.more", defaultValue: "More"))
             }
         }

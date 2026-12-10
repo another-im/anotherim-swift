@@ -92,7 +92,7 @@ private extension StickerPicker {
                         picked = tab
                     },
                     picture: { tab in tabPicture(tab) },
-                    menu: { tab in AnyView(tabMenu(tab)) }
+                    menu: tabMenu
                 )
             }
         }
@@ -117,13 +117,12 @@ private extension StickerPicker {
         }
     }
 
-    @ViewBuilder func tabMenu(_ tab: StickerTab) -> some View {
-        if case .pack(let id) = tab, let pack = packs.first(where: { $0.id == id }) {
-            Button(String(localized: "Stickers.pack.open", defaultValue: "Open pack"), systemImage: "square.grid.2x2") { open(pack) }
-            Button(role: .destructive) { removal = pack } label: {
-                Label(String(localized: "Stickers.pack.remove", defaultValue: "Remove pack…"), systemImage: "trash")
-            }
-        }
+    func tabMenu(_ tab: StickerTab) -> [KitMenuEntry] {
+        guard case .pack(let id) = tab, let pack = packs.first(where: { $0.id == id }) else { return [] }
+        return [
+            .item(KitMenuItem(id: "open", title: String(localized: "Stickers.pack.open", defaultValue: "Open pack"), systemImage: "square.grid.2x2") { open(pack) }),
+            .item(KitMenuItem(id: "remove", title: String(localized: "Stickers.pack.remove", defaultValue: "Remove pack…"), systemImage: "trash", role: .destructive) { removal = pack })
+        ]
     }
 
     var grid: some View {
@@ -162,9 +161,11 @@ private extension StickerPicker {
         .buttonStyle(.plain)
         .hoverEffect(.highlight)
         .accessibilityLabel((item.sticker.name ?? "").isEmpty ? String(localized: "Stickers.sticker", defaultValue: "Sticker") : item.sticker.name ?? "")
-        .contextMenu {
-            Button(String(localized: "Stickers.send", defaultValue: "Send"), systemImage: "paperplane") { send(item) }
-            Button(String(localized: "Stickers.pack.open", defaultValue: "Open pack"), systemImage: "square.grid.2x2") { open(item.pack) }
+        .kitHoldMenu {
+            [
+                .item(KitMenuItem(id: "send", title: String(localized: "Stickers.send", defaultValue: "Send"), systemImage: "paperplane") { send(item) }),
+                .item(KitMenuItem(id: "open", title: String(localized: "Stickers.pack.open", defaultValue: "Open pack"), systemImage: "square.grid.2x2") { open(item.pack) })
+            ]
         }
     }
 

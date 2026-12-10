@@ -112,7 +112,7 @@ struct KitPictureTabs<ID: Hashable, Picture: View>: View {
     let selection: ID?
     let onSelect: (ID) -> Void
     @ViewBuilder var picture: (ID) -> Picture
-    var menu: ((ID) -> AnyView)?
+    var menu: ((ID) -> [KitMenuEntry])?
 
     @ScaledMetric(relativeTo: .title3) private var side: CGFloat = 28
 
@@ -154,7 +154,7 @@ struct KitPictureTabs<ID: Hashable, Picture: View>: View {
         .accessibilityLabel(tab.label)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         if let menu {
-            face.contextMenu { menu(tab.id) }
+            face.kitHoldMenu { menu(tab.id) }
         } else {
             face
         }

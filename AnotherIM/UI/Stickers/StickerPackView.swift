@@ -43,15 +43,13 @@ struct StickerPackView: View {
         .toolbar {
             if let pack = current, isHeld {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        Button(role: .destructive) {
+                    KitMenuButton(entries: {
+                        [.item(KitMenuItem(id: "remove", title: String(localized: "Stickers.pack.remove", defaultValue: "Remove pack…"), systemImage: "trash", role: .destructive) {
                             confirmsRemoval = true
-                        } label: {
-                            Label(String(localized: "Stickers.pack.remove", defaultValue: "Remove pack…"), systemImage: "trash")
-                        }
-                    } label: {
-                        Image(systemName: "ellipsis.circle")
-                    }
+                        })]
+                    }, label: {
+                        KitBarGlyph(systemImage: "ellipsis.circle")
+                    })
                     .accessibilityLabel(String(localized: "Stickers.more", defaultValue: "More"))
                     .confirmationDialog(
                         String(localized: "Stickers.pack.removeTitle", defaultValue: "Remove pack \(StickerRules.title(of: pack))?"),
@@ -122,14 +120,11 @@ private extension StickerPackView {
                         .frame(height: side)
                         .frame(maxWidth: .infinity)
                         .contentShape(Rectangle())
-                        .contextMenu {
-                            if editable {
-                                Button(role: .destructive) {
-                                    removeSticker(sticker, from: pack)
-                                } label: {
-                                    Label(String(localized: "Stickers.sticker.remove", defaultValue: "Remove sticker"), systemImage: "trash")
-                                }
-                            }
+                        .kitHoldMenu {
+                            guard editable else { return [] }
+                            return [.item(KitMenuItem(id: "remove", title: String(localized: "Stickers.sticker.remove", defaultValue: "Remove sticker"), systemImage: "trash", role: .destructive) {
+                                removeSticker(sticker, from: pack)
+                            })]
                         }
                 }
             }

@@ -319,10 +319,10 @@ final class ChatPinsModel: ObservableObject {
         let jid = chatJID
         Task { [weak self] in
             let list = try? await api.chatPinnedMessages(acc, jid: jid)
-            let shared = await self?.readShared()
             guard let self else { return }
             if let list { set(list) }
-            if let shared { setShared(shared) }
+            // the shared ones after the own are in: their read never holds the own list back
+            if let shared = await readShared() { setShared(shared) }
             let again = refreshing == true
             refreshing = nil
             if again { refresh() }

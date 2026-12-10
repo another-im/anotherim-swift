@@ -80,6 +80,8 @@ final class StickerPictureTests: XCTestCase {
         let url = "https://up.example/\(UUID().uuidString).png"
         let first = Task { await pictures.image(url: url) }
         let second = Task { await pictures.image(url: url) }
+        // the second ask reads the disk first and may come to wait after the fetch went out
+        await waitUntil { await pictures.waiterCount(url: url) == 2 }
         await waitUntil { transport.last("http", "download") != nil }
         await settle()
         XCTAssertEqual(transport.calls("http", "download").count, 1, "one fetch for both asks")

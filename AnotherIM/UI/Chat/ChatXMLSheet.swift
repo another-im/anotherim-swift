@@ -22,7 +22,7 @@ struct ChatXMLSheet: View {
     @ViewBuilder private var copyButton: some View {
         if let xml, !xml.isEmpty {
             KitBarButton(systemImage: "document.on.document", label: String(localized: .chatMessageActionsCopy)) {
-                UIPasteboard.general.string = xml
+                UIPasteboard.general.setPrivateString(xml)
             }
         }
     }

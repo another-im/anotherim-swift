@@ -2,13 +2,14 @@ import SwiftUI
 import WebKit
 
 /// The broker's sign-in page inside the app: a web view over `SsoLogin.authorizeURL` under the sheet's bar, the
-/// page's host under the title, a thin bar while it loads. A navigation to the registered redirect is handed to
+/// host of the page shown under the title, a thin bar while it loads. A navigation to the registered redirect is handed to
 /// `SsoLogin.handleCallback` and never loaded. The cross cancels the sign-in.
 struct SsoWebSheet: View {
     @ObservedObject private var login: SsoLogin
     @Environment(\.dismiss) private var dismiss
     @State private var isLoading = true
     @State private var loadError: String?
+    @State private var shownHost: String?
 
     init(login: SsoLogin) {
         self.login = login
@@ -27,7 +28,7 @@ struct SsoWebSheet: View {
             .background(Color(.systemBackground).ignoresSafeArea())
             .kitSheetBar(
                 String(localized: "Sso.web.title", defaultValue: "Sign in"),
-                subtitle: login.authorizeURL?.host,
+                subtitle: shownHost ?? login.authorizeURL?.host,
                 close: {
                     login.cancel()
                     dismiss()
@@ -64,6 +65,7 @@ struct SsoWebSheet: View {
                     _ = login.handleCallback(hit)
                 },
                 onLoading: { isLoading = $0 },
+                onCommit: { shownHost = $0 ?? "" },
                 onFailure: { loadError = $0 }
             )
         } else {
@@ -77,6 +79,7 @@ private struct SsoWebView: UIViewRepresentable {
     let redirectPrefix: String
     let onRedirect: @MainActor (URL) -> Void
     let onLoading: @MainActor (Bool) -> Void
+    let onCommit: @MainActor (String?) -> Void
     let onFailure: @MainActor (String) -> Void
 
     func makeCoordinator() -> Coordinator {
@@ -124,6 +127,10 @@ private struct SsoWebView: UIViewRepresentable {
 
         func webView(_: WKWebView, didStartProvisionalNavigation _: WKNavigation?) {
             parent.onLoading(true)
+        }
+
+        func webView(_ webView: WKWebView, didCommit _: WKNavigation?) {
+            parent.onCommit(webView.url?.host)
         }
 
         func webView(_: WKWebView, didFinish _: WKNavigation?) {

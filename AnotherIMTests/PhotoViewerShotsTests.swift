@@ -44,7 +44,7 @@ final class PhotoViewerShotsTests: XCTestCase {
         try await env.xmppRuntime().start()
         let wide = TackyMessage(rows.arrayValue[0])
         let small = TackyMessage(rows.arrayValue[1])
-        let load: PhotoViewerLoader = { item in
+        let load: PhotoViewerLoader = { item, _ in
             item.attachment.name == "small.jpg"
                 ? PhotoViewerPicture(image: viewerPicture(CGSize(width: 180, height: 120), .systemOrange, .systemPink))
                 : PhotoViewerPicture(image: viewerPicture(CGSize(width: 1600, height: 1200), .systemTeal, .systemIndigo), fileURL: URL(fileURLWithPath: "/tmp/roof.jpg"))

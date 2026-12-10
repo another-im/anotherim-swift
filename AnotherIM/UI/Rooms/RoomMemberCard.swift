@@ -87,7 +87,7 @@ struct RoomMemberCard: View {
                         tags(row)
                         let status = row.status.trimmingCharacters(in: .whitespacesAndNewlines)
                         if !status.isEmpty {
-                            Text("“\(status)”")
+                            Text(verbatim: "“\(status)”")
                                 .font(SharedStyle.Fonts.subheadline)
                                 .foregroundStyle(SharedStyle.Colors.Text.main)
                                 .lineLimit(3)

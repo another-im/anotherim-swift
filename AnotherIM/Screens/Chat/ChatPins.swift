@@ -504,7 +504,7 @@ extension ChatPinsModel {
         Task { [weak self] in
             guard let self else { return }
             do {
-                let before = await stored()
+                let before = try await stored()
                 guard let after = edit(before) else { throw TackyError.badReply("message without an id") }
                 if after != before { try await write(after) }
             } catch {
@@ -529,13 +529,14 @@ extension ChatPinsModel {
         return SecretChat.map(raw)
     }
 
-    /// The chat's pins as kept, not looked up yet.
-    private func stored() async -> [ChatPin] {
+    /// The chat's pins as kept, not looked up yet; throws when the account's store could not be read.
+    private func stored() async throws -> [ChatPin] {
         if isSecret() {
             return ChatPinStore.stored(await secretMap()?[secretKey])
         }
         guard let sync else { return [] }
         if !sync.isLoaded(owner) { await sync.load(owner) }
+        guard sync.isLoaded(owner) else { throw XMPPError.notRunning }
         return ChatPinStore.stored(sync.value(owner, storeKey)?.value)
     }
 
@@ -594,11 +595,11 @@ extension ChatPinsModel {
         }
     }
 
-    /// The chat's stored pins, each looked up here by its ids; nil before the model was started.
+    /// The chat's stored pins, each looked up here by its ids; nil before the model was started or when the store was not read.
     private func resolved() async -> [ChatPin]? {
         guard let api else { return nil }
         if isSecret(), sync?.value(owner, storeKey) != nil { await adopt() }
-        var list = await stored()
+        guard var list = try? await stored() else { return nil }
         for index in list.indices {
             for id in ChatPinStore.ids(of: list[index], in: chatJID) {
                 guard let found = await api.messageStoredRow(owner.rawValue, chat: chatJID, id: id) else { continue }

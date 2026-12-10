@@ -400,3 +400,27 @@ final class ChatPinsTests: XCTestCase {
         XCTAssertNotEqual(model.rowRead(first, window: [:]), before)
     }
 }
+
+extension ChatPinsTests {
+    /// a store that could not be read is no empty list: a pin then is refused, not written as a list of one over the rest
+    func testAPinIsNotWrittenOverAListThatCouldNotBeRead() async throws {
+        let answers = store([["id": "s1", "at": 1]])
+        let (backend, transport) = try await makeBackend()
+        transport.onSend = { [weak transport] frame in
+            guard let token = frame.token else { return }
+            if frame.module == "sync", frame.method == "list" {
+                transport?.fail(token, "the store is not open")
+            } else if let answer = answers(frame) {
+                transport?.answer(token, answer)
+            }
+        }
+        let model = ChatPinsModel(owner: try BareJID(account), chatJID: chat)
+        var said: [String] = []
+        model.onError = { said.append($0) }
+        let api = TackyAPI(backend: backend)
+        await model.start(api: api, sync: SyncStore(runtime: nil, api: api), runtime: nil)
+        model.pin(message(6, id: "r2", fields: ["server_id": "s2"]))
+        await eventually { said == ["The message could not be pinned"] }
+        XCTAssertNil(transport.last("sync", "set"))
+    }
+}

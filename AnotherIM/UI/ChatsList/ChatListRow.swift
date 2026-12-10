@@ -184,12 +184,10 @@ struct ChatListRow: View {
                 .lineLimit(1)
             Spacer(minLength: SharedStyle.Space.x4)
             Button(String(localized: "Rooms.invite.accept", defaultValue: "Join")) { onAction(.acceptInvite) }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.kitChip)
             Button(String(localized: "Rooms.invite.decline", defaultValue: "Decline"), role: .destructive) { onAction(.declineInvite) }
-                .buttonStyle(.bordered)
+                .buttonStyle(.kitChipDestructive)
         }
-        .controlSize(.small)
-        .tint(SharedStyle.Colors.Elements.active)
     }
 
     /// The marks at the preview's end: blocked, the level's mark, a mention, then the count (or the marked

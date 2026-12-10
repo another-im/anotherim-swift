@@ -162,21 +162,25 @@ struct ChatsListScreen: View {
     }
 
     private var newChatMenu: some View {
-        Menu {
-            Button(String(localized: .chatsListNewChat), systemImage: "person", action: onNewChat)
-            Button(String(localized: "Rooms.new.title", defaultValue: "New group"), systemImage: "person.3") {
-                showsNewGroup = true
-            }
-            Button(String(localized: "Rooms.join.title", defaultValue: "Join a group"), systemImage: "rectangle.portrait.and.arrow.forward") {
-                showsJoinGroup = true
-            }
-            Button(String(localized: "Invite.menu", defaultValue: "Invite a contact…"), systemImage: "qrcode") {
-                showsInvite = true
-            }
-        } label: {
+        KitMenuButton(entries: { newChatEntries }, label: {
             KitBarGlyph(systemImage: "square.and.pencil")
-        }
+        })
         .accessibilityLabel(String(localized: .chatsListNewChat))
+    }
+
+    var newChatEntries: [KitMenuEntry] {
+        [
+            .item(KitMenuItem(id: "new.chat", title: String(localized: .chatsListNewChat), systemImage: "person", action: onNewChat)),
+            .item(KitMenuItem(id: "new.group", title: String(localized: "Rooms.new.title", defaultValue: "New group"), systemImage: "person.3") {
+                showsNewGroup = true
+            }),
+            .item(KitMenuItem(id: "new.join", title: String(localized: "Rooms.join.title", defaultValue: "Join a group"), systemImage: "rectangle.portrait.and.arrow.forward") {
+                showsJoinGroup = true
+            }),
+            .item(KitMenuItem(id: "new.invite", title: String(localized: "Invite.menu", defaultValue: "Invite a contact…"), systemImage: "qrcode") {
+                showsInvite = true
+            })
+        ]
     }
 
     // MARK: - List
@@ -366,9 +370,7 @@ struct ChatListTitle: View {
         if workspaces.isEmpty {
             KitBarTitle(title: title, subtitle: subtitle)
         } else {
-            Menu {
-                KitSystemMenu(entries: workspaces)
-            } label: {
+            KitMenuButton(entries: { workspaces }, label: {
                 HStack(spacing: SharedStyle.Space.x6) {
                     if let workspace, !workspace.isEverything {
                         ChatWorkspaceSquare(workspace: workspace)
@@ -379,8 +381,7 @@ struct ChatListTitle: View {
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                         .accessibilityHidden(true)
                 }
-            }
-            .buttonStyle(.plain)
+            })
         }
     }
 }

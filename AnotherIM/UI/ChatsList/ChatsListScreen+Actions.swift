@@ -110,8 +110,8 @@ extension ChatsListScreen {
             message: String(localized: .chatsListEmptySubtitle)
         ) {
             Button(String(localized: .chatsListNewChat), action: onNewChat)
-                .buttonStyle(.borderedProminent)
-                .tint(SharedStyle.Colors.Elements.activeFill)
+                .buttonStyle(.kitPrimary)
+                .fixedSize()
         }
         .containerRelativeFrame([.horizontal, .vertical])
     }
@@ -131,8 +131,8 @@ extension ChatsListScreen {
             Button(String(localized: "ChatsList.folder.showAll", defaultValue: "Show all chats")) {
                 viewModel.selectFolder(ChatListFolder.allID)
             }
-            .buttonStyle(.bordered)
-            .tint(SharedStyle.Colors.Elements.active)
+            .buttonStyle(.kitSecondary)
+            .fixedSize()
         }
         .containerRelativeFrame([.horizontal, .vertical])
     }
@@ -146,8 +146,8 @@ extension ChatsListScreen {
             Button(String(localized: .globalRetry)) {
                 Task { await viewModel.refresh() }
             }
-            .buttonStyle(.borderedProminent)
-            .tint(SharedStyle.Colors.Elements.activeFill)
+            .buttonStyle(.kitPrimary)
+            .fixedSize()
         }
         .containerRelativeFrame([.horizontal, .vertical])
     }

@@ -127,20 +127,7 @@ struct KitActionButton: View {
 
     var body: some View {
         Button(action: action) {
-            VStack(spacing: SharedStyle.Space.x4) {
-                Image(systemName: systemImage)
-                    .font(SharedStyle.Fonts.glyph)
-                    .frame(minHeight: SharedStyle.Size.hitTarget - SharedStyle.Space.x12)
-                Text(title)
-                    .font(SharedStyle.Fonts.caption)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-            }
-            .foregroundStyle(tint)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, SharedStyle.Space.x8)
-            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: SharedStyle.Radius.medium, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: SharedStyle.Radius.medium, style: .continuous))
+            KitActionFace(systemImage: systemImage, title: title, tint: tint)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title)

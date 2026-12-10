@@ -16,7 +16,7 @@ struct SignInRestoreScreen: View {
     }
 
     var body: some View {
-        Form {
+        KitForm {
             KitSection(
                 title: String(localized: "Restore.file", defaultValue: "Backup file"),
                 note: String(

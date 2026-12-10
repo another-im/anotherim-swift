@@ -16,7 +16,7 @@ struct GatewayLinkSheet: View {
 
     var body: some View {
         let name = model.entry.title
-        Form {
+        KitForm {
             Section { GatewayHeader(entry: model.entry) }
             content
         }
@@ -112,7 +112,7 @@ struct GatewayCommandSheet: View {
     }
 
     var body: some View {
-        Form {
+        KitForm {
             if let stage = model.stage {
                 stageSections(stage)
             } else if model.error.isEmpty {

@@ -62,7 +62,7 @@ struct NetworksPage: View {
     let account: BareJID
 
     var body: some View {
-        List {
+        KitList {
             Section {
                 let gateways = list.gateways(of: account)
                 if !list.isLoaded(account) {
@@ -139,7 +139,7 @@ struct GatewayPage: View {
     @State private var running: GatewayRun?
 
     var body: some View {
-        List {
+        KitList {
             if let entry = list.entry(id) {
                 Section { GatewayHeader(entry: entry) }
                 linkSection(entry)

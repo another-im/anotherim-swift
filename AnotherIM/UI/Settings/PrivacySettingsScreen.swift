@@ -19,7 +19,7 @@ struct PrivacySettingsScreen: View {
     }
 
     var body: some View {
-        Form {
+        KitForm {
             peopleSection
             strangersSection
             sitesSection

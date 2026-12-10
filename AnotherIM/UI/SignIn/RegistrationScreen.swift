@@ -28,7 +28,7 @@ struct RegistrationScreen: View {
     }
 
     var body: some View {
-        Form {
+        KitForm {
             Section {
                 SignInProviderRow(provider: signIn.provider, isEnabled: !isSubmitting) {
                     focus = nil

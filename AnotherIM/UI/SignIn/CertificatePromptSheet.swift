@@ -11,7 +11,7 @@ struct CertificatePromptSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            KitForm {
                 if certificate.changed {
                     Section {
                         LockNotice(

@@ -67,7 +67,7 @@ struct Muc2ChannelNotifySheet: View {
     let channelName: String
 
     var body: some View {
-        Form {
+        KitForm {
             KitSection(title: channelName, note: model.source) {
                 ForEach(Muc2Level.all, id: \.self) { level in
                     Button {

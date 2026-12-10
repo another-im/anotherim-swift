@@ -172,7 +172,7 @@ struct ChatScheduledPage: View {
             KitEmptyState(title: String(localized: "Chat.scheduled.empty", defaultValue: "No scheduled messages in this chat"), systemImage: "clock")
         } else {
             let now = Date()
-            List {
+            KitList {
                 ForEach(ScheduleRules.days(of: schedule.messages), id: \.first?.id) { day in
                     KitSection(title: ScheduleRules.dayLabel(day.first?.scheduledAt ?? 0, now: now)) {
                         ForEach(day) { message in

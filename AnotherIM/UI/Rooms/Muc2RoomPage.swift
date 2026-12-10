@@ -57,7 +57,7 @@ struct Muc2RoomPage: View {
     var abilities: Muc2Abilities { store.abilities(owner, room) }
 
     var body: some View {
-        Form {
+        KitForm {
             head
             if isMember {
                 channels

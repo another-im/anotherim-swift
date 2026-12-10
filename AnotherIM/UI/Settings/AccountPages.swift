@@ -16,7 +16,7 @@ struct SessionsScreen: View {
     }
 
     var body: some View {
-        Form {
+        KitForm {
             switch model.phase {
             case .offline:
                 Section {
@@ -189,7 +189,7 @@ struct ServerCapabilitiesScreen: View {
     }
 
     var body: some View {
-        Form {
+        KitForm {
             KitSection(title: String(localized: "Settings.Account.capabilities.server")) {
                 KitValueRow(title: String(localized: "Settings.Account.capabilities.domain"), value: viewModel.account.domain)
                 if let software = viewModel.software {
@@ -417,7 +417,7 @@ struct DebugSettingsScreen: View {
     #endif
 
     var body: some View {
-        Form {
+        KitForm {
             KitSection(title: String(localized: .settingsAccountCapabilitiesHeader)) {
                 ForEach(accounts, id: \.bareJID) { account in
                     SettingsLinkRow(icon: .server, title: account.bareJID.rawValue) {

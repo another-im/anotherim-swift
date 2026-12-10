@@ -20,7 +20,7 @@ struct RoomEditScreen: View {
     @State private var saved = false
 
     var body: some View {
-        Form {
+        KitForm {
             if let form {
                 let layout = RoomConfigLayout.split(form)
                 ForEach(RoomConfigLayout.Group.allCases, id: \.self) { group in

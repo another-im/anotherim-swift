@@ -15,7 +15,7 @@ struct SecuritySettingsScreen: View {
     private static let autolockChoices = [0, 60, 300, 900]
 
     var body: some View {
-        Form {
+        KitForm {
             KitSection(title: String(localized: "Security.autolock.header", defaultValue: "App lock"), note: lockNote) {
                 KitPickerRow(
                     title: String(localized: "Security.autolock.title", defaultValue: "Lock again after"),

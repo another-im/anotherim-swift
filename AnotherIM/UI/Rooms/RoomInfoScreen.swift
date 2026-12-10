@@ -42,7 +42,7 @@ struct RoomInfoScreen: View {
     }
 
     var body: some View {
-        Form {
+        KitForm {
             headSection
             factsSection
             youSection
@@ -195,6 +195,7 @@ private extension RoomInfoScreen {
             })
         }
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     var canCall: Bool {

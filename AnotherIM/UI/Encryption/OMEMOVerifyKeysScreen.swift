@@ -21,7 +21,7 @@ struct OMEMOVerifyKeysScreen: View {
     }
 
     var body: some View {
-        Form {
+        KitForm {
             KitSection(
                 title: String(localized: "Omemo.verify.show", defaultValue: "Show this to them"),
                 note: String(localized: "Omemo.verify.showNote", defaultValue: "Scanning it on their device marks this device trusted there")

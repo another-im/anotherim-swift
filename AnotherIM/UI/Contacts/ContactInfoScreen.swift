@@ -35,7 +35,7 @@ struct ContactInfoScreen: View {
     }
 
     var body: some View {
-        Form {
+        KitForm {
             headSection
             modernOnlySection
             factsSection
@@ -171,6 +171,7 @@ private extension ContactInfoScreen {
             })
         }
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     /// the chat's OMEMO mode as one switch while it is encrypted (web's views/modern-only.ts)
@@ -525,18 +526,26 @@ struct ContactDevicesRow: View {
                 .font(SharedStyle.Fonts.subheadline)
                 .foregroundStyle(SharedStyle.Colors.Text.sub)
             ForEach(devices) { device in
-                HStack(spacing: SharedStyle.Space.x8) {
+                HStack(alignment: .firstTextBaseline, spacing: SharedStyle.Space.x8) {
                     Image(systemName: device.systemImage)
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                         .frame(minWidth: SharedStyle.Fonts.element(SharedStyle.Space.x20))
                         .accessibilityHidden(true)
-                    (Text(device.name.isEmpty ? String(localized: "Omemo.devices.unnamed", defaultValue: "Unnamed device") : device.name)
-                        .foregroundStyle(SharedStyle.Colors.Text.main)
-                        + Text(verbatim: device.tag.map { " \($0)" } ?? "")
-                        .foregroundStyle(SharedStyle.Colors.Text.sub))
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .layoutPriority(1)
+                    // the client's name cut at its end, the resource's own part on a line under it
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(device.name.isEmpty ? String(localized: "Omemo.devices.unnamed", defaultValue: "Unnamed device") : device.name)
+                            .foregroundStyle(SharedStyle.Colors.Text.main)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                        if let tag = device.tag {
+                            Text(verbatim: tag)
+                                .font(SharedStyle.Fonts.subheadline)
+                                .foregroundStyle(SharedStyle.Colors.Text.sub)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                        }
+                    }
+                    .layoutPriority(1)
                     Spacer(minLength: SharedStyle.Space.x4)
                     if let seen = device.seenText() {
                         Text(seen)

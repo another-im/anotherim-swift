@@ -35,7 +35,7 @@ struct RoomMemberCard: View {
     }
 
     var body: some View {
-        Form {
+        KitForm {
             if let row {
                 headSection(row)
                 moderationSection(row)
@@ -122,6 +122,7 @@ struct RoomMemberCard: View {
             }
         }
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     @ViewBuilder

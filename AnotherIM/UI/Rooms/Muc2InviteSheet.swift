@@ -9,7 +9,7 @@ struct Muc2InviteSheet: View {
     @State private var didCopy = false
 
     var body: some View {
-        Form {
+        KitForm {
             if let made = model.made, let link = made.uri, !link.isEmpty {
                 madeSection(made, link: link)
             }

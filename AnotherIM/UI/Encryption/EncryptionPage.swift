@@ -80,7 +80,7 @@ struct OMEMOKeysScreen: View {
     }
 
     var body: some View {
-        Form {
+        KitForm {
             Section {
                 let state = model.chatState
                 OMEMOStateRow(isOn: state?.enabled != false, title: OMEMOChatWords.title(state), reason: OMEMOChatWords.reason(state, name: name))

@@ -10,7 +10,7 @@ struct OMEMOPromptSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            KitForm {
                 Section {
                     Text(lead)
                         .font(SharedStyle.Fonts.body)

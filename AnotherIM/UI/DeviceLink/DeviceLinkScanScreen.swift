@@ -16,7 +16,7 @@ struct DeviceLinkScanScreen: View {
     }
 
     var body: some View {
-        Form {
+        KitForm {
             Section {
                 scanner
                     .frame(maxWidth: .infinity)

@@ -9,6 +9,8 @@ import UIKit
 struct ContactMediaShown {
     var viewerURL: URL?
     var photos: ChatPhotoViewerRequest?
+    /// a picture's Share… from its hold menu
+    var share: AttachmentFileItem?
     /// the viewer's Show in Chat, done once the viewer is down
     var afterViewer: (() -> Void)?
 }
@@ -16,6 +18,9 @@ struct ContactMediaShown {
 extension View {
     func contactMediaCovers(_ shown: Binding<ContactMediaShown>) -> some View {
         quickLookPreview(shown.viewerURL)
+            .sheet(item: shown.share) { item in
+                KitActivitySheet(items: [item.url])
+            }
             .fullScreenCover(item: shown.photos, onDismiss: {
                 let next = shown.wrappedValue.afterViewer
                 shown.wrappedValue.afterViewer = nil
@@ -62,7 +67,7 @@ struct ContactMediaSection: View {
                         .background(ContactMediaPlaceProbe(place: place))
                         .listRowInsets(EdgeInsets())
                 }
-                ContactMediaRows(viewModel: viewModel, swipe: swipe, viewerURL: $shown.viewerURL, photos: $shown.photos)
+                ContactMediaRows(viewModel: viewModel, swipe: swipe, viewerURL: $shown.viewerURL, photos: $shown.photos, share: $shown.share)
             } else {
                 // a form drops an empty group and its task with it: a clear line carries the task until counts come
                 Color.clear
@@ -118,6 +123,7 @@ struct ContactMediaRows: View {
     let swipe: KitPageOffset
     @Binding var viewerURL: URL?
     @Binding var photos: ChatPhotoViewerRequest?
+    @Binding var share: AttachmentFileItem?
     @Environment(\.openURL) private var openURL
     @Environment(\.router) private var router
     @Environment(\.sharedModal) private var modal
@@ -173,16 +179,16 @@ struct ContactMediaRows: View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 0), spacing: 1), count: 3), spacing: 1) {
             ForEach(items) { item in
                 if let attachment = item.attachment {
-                    Button {
-                        open(attachment, of: item.message)
-                    } label: {
-                        mediaCell(attachment)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(attachment.isVideo
-                        ? String(localized: "ContactAttachments.video", defaultValue: "Video, \(rowCaption(item))")
-                        : String(localized: "ContactAttachments.photo", defaultValue: "Photo, \(rowCaption(item))"))
-                    .kitHoldMenu { attachmentMenu(attachment) + [.item(.showInChat { showInChat(at: item.message.timestamp) })] }
+                    // a tap of its own, not a button: in a form's row a button acts on release even after the hold
+                    // that opened its menu
+                    mediaCell(attachment)
+                        .onTapGesture { open(attachment, of: item.message) }
+                        .accessibilityAddTraits(.isButton)
+                        .accessibilityAction { open(attachment, of: item.message) }
+                        .accessibilityLabel(attachment.isVideo
+                            ? String(localized: "ContactAttachments.video", defaultValue: "Video, \(rowCaption(item))")
+                            : String(localized: "ContactAttachments.photo", defaultValue: "Photo, \(rowCaption(item))"))
+                        .kitHoldMenu { attachmentMenu(item, attachment) }
                 }
             }
         }
@@ -278,26 +284,22 @@ struct ContactMediaRows: View {
         }
     }
 
-    private func attachmentMenu(_ attachment: TackyAttachment) -> [KitMenuEntry] {
-        switch viewModel.state(of: attachment) {
-        case .loaded(let fileURL, _):
-            [
-                .item(KitMenuItem(id: "open", title: String(localized: .chatAttachmentsOpen), systemImage: "eye") { viewerURL = fileURL }),
-                .item(KitMenuItem(id: "delete", title: String(localized: "Chat.Attachments.deleteFromCache", defaultValue: "Delete from cache"), systemImage: "trash", role: .destructive) {
-                    Task { await viewModel.remove(attachment) }
-                })
-            ]
-
-        case .loading:
-            [.item(KitMenuItem(id: "cancel", title: String(localized: "Chat.Attachments.cancelDownload", defaultValue: "Cancel download"), systemImage: "xmark.circle", role: .destructive) {
-                Task { await viewModel.cancel(attachment) }
-            })]
-
-        case .notLoaded, .failed:
-            [.item(KitMenuItem(id: "download", title: String(localized: "Chat.Attachments.download", defaultValue: "Download"), systemImage: "arrow.down.circle") {
-                Task { await viewModel.fetch(attachment) }
-            })]
-        }
+    /// a picture's or a video's hold menu: Show in Chat, then what the bubble's menu has for a file
+    private func attachmentMenu(_ item: ContactAttachmentsItem, _ attachment: TackyAttachment) -> [KitMenuEntry] {
+        let actions = ChatAttachmentActions.items(
+            attachment,
+            state: viewModel.state(of: attachment),
+            open: { _ in open(attachment, of: item.message) },
+            fetch: { Task { await viewModel.fetch(attachment) } },
+            cancel: { Task { await viewModel.cancel(attachment) } },
+            save: { file in
+                let isVideo = attachment.isVideo
+                Task { try? await AttachmentPhotoSaver.save(file, isVideo: isVideo) }
+            },
+            share: { share = AttachmentFileItem(url: $0) },
+            remove: { Task { await viewModel.remove(attachment) } }
+        )
+        return [.item(.showInChat { showInChat(at: item.message.timestamp) })] + actions.map { .item($0) }
     }
 
     private func open(_ attachment: TackyAttachment, of message: TackyMessage? = nil) {

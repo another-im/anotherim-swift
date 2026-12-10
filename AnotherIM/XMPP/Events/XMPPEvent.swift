@@ -66,6 +66,8 @@ enum XMPPEventKind: Equatable, Sendable {
     /// changed (XMPPRuntime keeps the copy and tells the kinds above).
     case syncChanged(key: String, remote: Bool)
     /// `sync Synced`: the account's store is in step with the server.
+    /// `chats SharedPins`: the chat's pins for both or for everyone, every one of them, after a change.
+    case chatSharedPins(TackyTypes.ChatsSharedPinsEvent)
     case syncSynced
     /// `notify Settings {jid, muted, mentions, until}` (NOTIFY.md §2).
     case notifySettings(jid: String, muted: Bool, mentions: Bool, until: String)
@@ -106,6 +108,8 @@ enum XMPPEventKind: Equatable, Sendable {
     case fileUpdate(JSONValue)
     /// `schedule Changed {chat, count}`: the chat's scheduled messages changed, here or elsewhere.
     case scheduleChanged(chat: String, count: Int)
+    /// A chat's disappearing-messages timer, set here, on another of our devices, by the peer or a room's moderator.
+    case ephemeralTimerChanged(jid: String, seconds: Int)
 
     // -- people --
     /// `roster Changed {action: add|update|remove|clear, jid?}`.
@@ -142,6 +146,10 @@ enum XMPPEventKind: Equatable, Sendable {
     /// encrypt to until the user decides (blind trust off, or a device of
     /// that JID verified); `own` for one of our own account's.
     case omemoNewDevice(TackyTypes.OmemoNewDeviceEvent)
+    /// A verified device of the account asks to fetch encrypted history from this one (libtacky `history`).
+    case historyAsked(TackyTypes.HistoryAskedEvent)
+    /// The history's asking moved on: `Progress` (chats `done` of `total`), `Pulled`, `Waiting`, `Received`.
+    case historyChanged(name: String, done: Int, total: Int)
     /// A message OMEMO could not open. The event's `reason` is a code word
     /// (not_for_us, crypto, payload, malformed, untrusted, downgrade, sce,
     /// unknown_sender) and its `text` the placeholder; nothing here reads
@@ -175,6 +183,8 @@ enum XMPPEventKind: Equatable, Sendable {
     case room(RoomEvent)
     /// Every `groupcall` event.
     case groupCall(GroupCallEvent)
+    /// Every `mux` event and `muxvoice <Moved>` (libtacky 1.3, rooms with channels).
+    case muc2(Muc2Event)
     /// `author Changed {chat, from, name}`, or `{chat, authors}` for several at
     /// once (since 1.1.0: an archive page, a catch-up): author JID to name.
     case authorChanged(chat: String, names: [String: String])
@@ -264,6 +274,7 @@ struct XMPPEvent: Equatable, Sendable {
         case ("chatlist", "Remove"): return .chatListRemove(jid: jid)
         case ("chatlist", "Changed"): return .chatListChanged
         case ("chats", "Updated"): return .chatUpdated(jid: jid)
+        case ("chats", "SharedPins"): return event.decode(TackyTypes.ChatsSharedPinsEvent.self).map(XMPPEventKind.chatSharedPins) ?? .other
 
         case ("chatlist", "Moved"): return .chatListMoved(from: args["from"].stringValue, to: args["to"].stringValue)
 
@@ -333,6 +344,7 @@ struct XMPPEvent: Equatable, Sendable {
         case ("message", "Blocked"): return .messageBlocked(from: args["from"].stringValue, reason: args["reason"].stringValue)
         case ("file", "Update"): return .fileUpdate(args)
         case ("schedule", "Changed"): return .scheduleChanged(chat: args["chat"].stringValue, count: args["count"].intValue)
+        case ("ephemeral", "TimerChanged"): return .ephemeralTimerChanged(jid: jid, seconds: max(0, args["seconds"].intValue))
 
         case ("roster", "Changed"): return .rosterChanged(action: args["action"].stringValue, jid: jid)
 
@@ -380,6 +392,13 @@ struct XMPPEvent: Equatable, Sendable {
         case ("omemo", "NewDevice"):
             return event.decode(TackyTypes.OmemoNewDeviceEvent.self).map(XMPPEventKind.omemoNewDevice) ?? .other
 
+        case ("history", "Asked"):
+            return event.decode(TackyTypes.HistoryAskedEvent.self).map(XMPPEventKind.historyAsked) ?? .other
+
+        case ("history", "Progress"), ("history", "Pulled"), ("history", "Waiting"), ("history", "Received"):
+            return .historyChanged(name: event.name.trimmingCharacters(in: CharacterSet(charactersIn: "<>")),
+                                   done: args["done"].intValue, total: args["total"].intValue)
+
         case ("omemo", "DecryptFailed"): return .omemoDecryptFailed(jid: jid, device: args["device"].intValue)
 
         case ("omemo", "IdentityReady"):
@@ -399,6 +418,9 @@ struct XMPPEvent: Equatable, Sendable {
 
         case ("groupcall", _):
             return GroupCallEvent.from(event).map(XMPPEventKind.groupCall) ?? .other
+
+        case ("mux", _), ("muxvoice", _):
+            return Muc2Event.from(event).map(XMPPEventKind.muc2) ?? .other
 
         case ("author", "Changed"):
             var names = args["authors"].objectValue.mapValues(\.stringValue)

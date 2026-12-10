@@ -192,6 +192,9 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
     let markedUnread: Bool
     /// `roster`, `bookmarks`, `free`.
     let source: String
+    /// where `name` came from: `roster` (the user's own words), `pep` (the nick they publish),
+    /// `carried` (the nick their own message or request carried); "" for a room or none
+    let nameSource: String
     let subscription: String
     let ask: String
     let roomState: String
@@ -222,6 +225,16 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
     /// The policy as one word (chatlist.tcl): `all` (not muted), `mentions`
     /// (muted, a mention still alerts: a room's default) or `none`.
     let notify: String
+    /// Every message with no sound unless it mentions us (libtacky 1.3 `quiet`); never with `muted`.
+    let quiet: Bool
+    /// A MUC2 channel's room (libtacky 1.3, `mux_room`): the room its
+    /// channels group under in the list, the lobby's being its own JID; ""
+    /// for every other row.
+    let muc2Room: String
+    /// Beside `muc2Room`: `text`, `voice` or `feed`.
+    let muc2Kind: String
+    /// What a client needs to use the channel (`requires`, feature vars).
+    let requires: [String]
     let raw: JSONValue
     /// Which reading of the wire this is: a copy of the same one has the
     /// same, and every field is a `let`, so equal revisions are equal rows
@@ -245,6 +258,7 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
         unreadMentions = value["unread_mentions"].intValue
         markedUnread = value["marked_unread"].boolValue
         source = value["source"].stringValue
+        nameSource = value["name_source"].stringValue
         subscription = value["subscription"].stringValue
         ask = value["ask"].stringValue
         roomState = value["room_state"].stringValue
@@ -262,6 +276,10 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
         invited = value["invited"].boolValue
         closed = value["closed"].boolValue
         notify = value["notify"].stringValue
+        quiet = value["quiet"].boolValue
+        muc2Room = value["mux_room"].stringValue
+        muc2Kind = value["mux_kind"].stringValue
+        requires = value["requires"].arrayValue.map(\.stringValue)
         raw = value
     }
 
@@ -274,6 +292,17 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
         if lhs.revision == rhs.revision { return true }
         return lhs.jid == rhs.jid && lhs.lastActivity == rhs.lastActivity && lhs.unread == rhs.unread
             && lhs.name == rhs.name && lhs.raw == rhs.raw
+    }
+
+    /// The address that stands beside a name nobody vouched for (anotherim-js
+    /// state/stranger-name.ts): one the person chose and sent or published
+    /// themselves while not in the roster, so "Mom" from a stranger cannot pass
+    /// for the roster's Mom. nil where the name stands alone: the user's own
+    /// name for them, a contact's published nick, a room, no name at all.
+    var strangerAddress: String? {
+        guard !isRoom, !jid.contains("/"), !name.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
+        let unvouched = nameSource == "carried" || (nameSource == "pep" && source != "roster")
+        return unvouched ? bareJID : nil
     }
 
     /// A XEP-0045 room's row (its `jid` ends in `?join`).
@@ -295,6 +324,23 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
     func isMuted(at now: Date = Date()) -> Bool {
         guard muted else { return false }
         return !ChatEntry.muteExpired(mutedUntil, at: now)
+    }
+
+    /// A room muted with its mentions let through (`notify` `mentions`:
+    /// Mentions only), so the push of a mention there rings.
+    var letsMentionsThrough: Bool {
+        isRoom && notify == "mentions"
+    }
+
+    /// Quiet, and not muted (a mute wins).
+    func isQuiet(at now: Date = Date()) -> Bool {
+        quiet && !isMuted(at: now)
+    }
+
+    /// When a mute ends; nil when it has none or none can be read.
+    var muteEnd: Date? {
+        guard !mutedUntil.isEmpty, mutedUntil != "never" else { return nil }
+        return dateFromWireStamp(.string(mutedUntil))
     }
 
     static func muteExpired(_ until: String, at now: Date) -> Bool {
@@ -388,6 +434,10 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
     /// the words draw them (`LinkPreviewRules.shown`); none on a tombstone.
     let linkPreviews: [TackyLinkPreview]
     let styled: JSONValue
+    /// The disappearing-messages timer (XEP-0466) it came or went under, in seconds; 0 for none.
+    let ttl: Int
+    /// When its time ends, in microseconds; 0 while the count has not started.
+    let expiresAt: Int64
     let raw: JSONValue
     /// Which reading of the wire this is: a copy of the same one has the
     /// same, and every field is a `let`, so equal revisions are equal rows
@@ -444,11 +494,25 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
             body: content.map { $0.type == .media ? $0.caption : $0.body } ?? "", list: value["link_metadata"]
         )
         styled = value["styled"]
+        ttl = value["ttl"].intValue
+        expiresAt = value["expires_at"].int64Value
         raw = value
     }
 
     var date: Date {
         dateFromMicroseconds(timestamp)
+    }
+
+    /// Sent or received under a disappearing-messages timer.
+    var isDisappearing: Bool {
+        ttl > 0 || expiresAt > 0
+    }
+
+    /// A tombstone's words: one whose timer ended disappeared, any other was deleted.
+    var retractedWords: String {
+        isDisappearing
+            ? String(localized: "Chat.message.disappeared", defaultValue: "Message disappeared")
+            : String(localized: .chatMessageDeleted)
     }
 
     /// Whether the row is a day's run of unreadable OMEMO messages rather
@@ -457,16 +521,42 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
         unreadable == "run" || content?.type == .unreadable
     }
 
-    /// Whether the row is a notice libtacky wrote into the chat (content
-    /// `omemo_session`) rather than something anyone said.
+    /// Whether the row is a notice libtacky wrote into the chat rather than
+    /// something anyone said: `omemo_session`, the subscription notices, a
+    /// members-only room's `muc_membership`, and any notice of a kind this
+    /// app does not know (`isUnknownNotice`). Drawn as one centred line,
+    /// never as a bubble.
     var isNotice: Bool {
         switch content?.type {
-        case .omemoSession, .subscriptionRequest, .subscriptionApproved, .subscriptionAccepted:
+        case .omemoSession, .subscriptionRequest, .subscriptionApproved, .subscriptionAccepted, .mucMembership:
             return true
 
         default:
-            return false
+            // a timer's change and a pin's line may be told on our own side's row
+            return content?.wireType == "ephemeral_timer" || content?.wireType == ChatPinsModel.lineType || isUnknownNotice
         }
+    }
+
+    /// A notice of a kind this app does not know yet (anotherim-js
+    /// `isUnknownNotice`): a row nobody sent (`from_jid` empty, as libtacky
+    /// writes its notices), not ours, with a content type none of ours, from
+    /// a libtacky ahead of the app (`mtproto_ttl`, `ephemeral_timer`,
+    /// `mls_channel`, `mls_stranger`, whatever comes next). Drawn as a
+    /// centred line with libtacky's English `body`, never as a bubble with no
+    /// sender (the user, 2026-11-24: a build that drew 1.3.0's
+    /// `muc_membership` that way showed "glados@another.im joined" as a
+    /// stranger's message). `poll` and `service` are a sender's and stay
+    /// bubbles with their fallback text.
+    var isUnknownNotice: Bool {
+        guard let content, content.type == .other, !isOutgoing, fromJID.isEmpty else { return false }
+        return !TackyContentType.senderKinds.contains(content.wireType)
+    }
+
+    /// A members-only room's change in who belongs (`muc_membership`,
+    /// libtacky 1.3.0), nil for any other row.
+    var membership: TackyMembership? {
+        guard !retracted, content?.type == .mucMembership else { return nil }
+        return TackyMembership(raw["content"])
     }
 
     /// The text a bubble shows: a `text` content's body, a `media` one's
@@ -613,12 +703,61 @@ enum TackyContentType: String, Equatable, Sendable {
     /// A shared place and a shared contact (libtacky 1.1.5), drawn as cards (`TackyContentCard`).
     case location
     case contact
-    /// A kind this app does not draw (`poll`, `service`, …): its `body` is the fallback text.
+    /// A members-only room's change in who belongs (libtacky 1.3.0, module
+    /// `muc`): a notice libtacky writes into the room's chat, never unread,
+    /// notified or the chat's preview; `TackyMembership` reads its fields.
+    case mucMembership = "muc_membership"
+    /// A kind this app does not draw (`poll`, `service`, …): its `body` is the
+    /// fallback text. A sender's (`senderKinds`) is a bubble; any other with
+    /// no sender is a notice (`TackyMessage.isUnknownNotice`).
     case other
+
+    /// The kinds drawn as `.other` that a sender wrote, which stay bubbles
+    /// with their fallback text whatever the row's `from_jid` says.
+    static let senderKinds: Set<String> = ["poll", "service"]
+}
+
+/// A members-only room's change in who belongs (`muc_membership`, libtacky
+/// 1.3.0; since 1.3.0-rc4 a MUX room's joins, leaves and nick changes too):
+/// `kind` is `joined`, `left`, `removed`, `banned` or `renamed`; `name` is
+/// what libtacky calls the person (since libtacky 1.3.0-rc4: the roster's
+/// name, else the nick, else their XEP-0172 or vCard name), `nick`
+/// the room's nick (the old one for `renamed`), `jid` the real bare JID
+/// where the room says it, `body` libtacky's English line.
+struct TackyMembership: Equatable, Sendable {
+    let kind: String
+    let name: String
+    let nick: String
+    let newNick: String
+    let jid: String
+    let body: String
+
+    init(_ value: JSONValue) {
+        kind = value["kind"].stringValue
+        name = value["name"].stringValue
+        nick = value["nick"].stringValue
+        newNick = value["new_nick"].stringValue
+        jid = value["jid"].stringValue
+        body = value["body"].stringValue
+    }
+
+    /// The person as the line names them (anotherim-js `membershipName`):
+    /// libtacky's `name`, else the room's nick, else the JID's local part. A
+    /// nick change reads by the nicks ("carol is now Caz"), as libtacky's
+    /// body does since 1.3.0-rc4: the old nick before its `name`.
+    var person: String {
+        if kind == "renamed", !nick.isEmpty { return nick }
+        if !name.isEmpty { return name }
+        if !nick.isEmpty { return nick }
+        let local = jid.split(separator: "@", maxSplits: 1).first.map(String.init) ?? ""
+        return local.isEmpty ? jid : local
+    }
 }
 
 struct TackyMessageContent: Equatable, Sendable {
     let type: TackyContentType
+    /// The type as the wire spelled it, for a kind drawn as `.other`.
+    let wireType: String
     let body: String
     let caption: String
     let attachments: [TackyAttachment]
@@ -639,6 +778,8 @@ struct TackyMessageContent: Equatable, Sendable {
     let active: Bool
     /// `nil` while the call's room has not answered.
     let live: Bool?
+    /// A voice channel's invite (a room with channels, libtacky 1.3): `room` is the channel.
+    let voice: Bool
     // `unreadable` only: how many messages of the day this device could not
     // read, how many of them were not encrypted for it, how many were and
     // would not decrypt, and the oldest and newest stamp counted.
@@ -653,6 +794,7 @@ struct TackyMessageContent: Equatable, Sendable {
     init(_ value: JSONValue) {
         let wireType = value["type"].stringValue
         type = wireType.isEmpty ? .text : (TackyContentType(rawValue: wireType) ?? .other)
+        self.wireType = wireType
         body = value["body"].stringValue
         caption = value["caption"].stringValue
         attachments = value["attachments"].arrayValue.map(TackyAttachment.init)
@@ -669,6 +811,7 @@ struct TackyMessageContent: Equatable, Sendable {
         active = value["active"].boolValue
         // `.null` reads as false through `bool`: absent means "not asked yet", not "over".
         live = value["live"].isNull ? nil : value["live"].bool
+        voice = value["voice"].boolValue
         notForUs = value["not_for_us"].intValue
         crypto = value["crypto"].intValue
         // `unknown_sender` (since libtacky 1.0.0-alpha12) is the third part of `count`.
@@ -679,7 +822,7 @@ struct TackyMessageContent: Equatable, Sendable {
     }
 
     static func == (lhs: TackyMessageContent, rhs: TackyMessageContent) -> Bool {
-        lhs.type == rhs.type && lhs.body == rhs.body && lhs.caption == rhs.caption
+        lhs.type == rhs.type && lhs.wireType == rhs.wireType && lhs.body == rhs.body && lhs.caption == rhs.caption
             && lhs.attachments == rhs.attachments
             && lhs.matches.map(\.offset) == rhs.matches.map(\.offset)
             && lhs.matches.map(\.length) == rhs.matches.map(\.length)
@@ -736,6 +879,8 @@ struct TackyCallInvite: Equatable, Sendable {
     let active: Bool
     /// Someone is in the call; `nil` while unknown.
     let live: Bool?
+    /// A voice channel's invite: `room` is the channel, joined as any call.
+    let voice: Bool
 
     init(_ content: TackyMessageContent) {
         room = content.room
@@ -744,6 +889,7 @@ struct TackyCallInvite: Equatable, Sendable {
         state = State(rawValue: content.state) ?? .other
         active = content.active
         live = content.live
+        voice = content.voice
     }
 
     /// Whether Join is still worth offering.

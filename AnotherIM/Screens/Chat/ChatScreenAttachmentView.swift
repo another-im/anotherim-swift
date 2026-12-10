@@ -5,7 +5,7 @@ import SwiftUI
 import UIKit
 
 /// One attachment inside a message bubble: a picture or a video with the
-/// sender's thumbnail until the file is here, a voice note with a player, a
+/// sender's thumbnail until the file is here, a voice note or any sound with a player, a
 /// sticker as a bare picture whose tap opens its pack, anything else as a
 /// file row. Taps load, cancel or open; a long press offers Save, Share and
 /// Delete from cache. The state comes from `AttachmentService` and follows
@@ -19,6 +19,7 @@ struct AttachmentBubbleView: View {
     @EnvironmentObject private var env: AppEnvironment
     @Environment(\.attachmentStates) private var hub
     @Environment(\.scrollEngineRowResized) private var rowResized
+    @Environment(\.chatForGoto) private var chatForGoto
     @State private var state: AttachmentState = .notLoaded
     @State private var preview: UIImage?
     /// The preview's decode, which must not outlive the bubble.
@@ -28,6 +29,9 @@ struct AttachmentBubbleView: View {
     @State private var savedNotice = false
     @State private var errorMessage: String?
     @State private var stickerPack: StickerPackRequest?
+    /// where the picture is on screen, kept without drawing the bubble again
+    @State private var mediaFrame = MediaFrame()
+    @State private var hiddenForViewer = false
 
     init(attachment: TackyAttachment, message: TackyMessage, owner: BareJID, chat: BareJID) {
         self.attachment = attachment
@@ -98,7 +102,7 @@ struct AttachmentBubbleView: View {
     private var content: some View {
         if attachment.isSticker {
             stickerView
-        } else if attachment.isVoiceNote {
+        } else if attachment.isAudio {
             AttachmentVoiceNoteView(
                 attachment: attachment,
                 state: state,
@@ -272,6 +276,8 @@ private extension AttachmentBubbleView {
             .frame(maxHeight: Self.mediaMaximumHeight)
             .clipShape(RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default))
             .contentShape(RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default))
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { mediaFrame.rect = $0 }
+            .opacity(hiddenForViewer ? 0 : 1)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(attachment.name.isEmpty ? String(localized: .chatMessageReplyAttachment) : attachment.name)
@@ -458,8 +464,29 @@ private extension AttachmentBubbleView {
             Task { await cancel() }
 
         case .loaded(let fileURL, _):
-            viewerURL = fileURL
+            open(fileURL)
         }
+    }
+
+    func open(_ fileURL: URL) {
+        guard PhotoViewerItem.shows(attachment) else {
+            viewerURL = fileURL
+            return
+        }
+        let chat = message.raw["chat_jid"].stringValue
+        PhotoViewerController.present(
+            PhotoViewerItem(message: message, attachment: attachment),
+            origin: PhotoViewerOrigin(
+                frame: mediaFrame.rect,
+                cornerRadius: SharedStyle.CornerRadius.default,
+                image: preview ?? thumbImage,
+                setHidden: { hiddenForViewer = $0 }
+            ),
+            showInChat: chatForGoto.map { model in { model.goto(timestamp: $0) } },
+            chat: chat.isEmpty ? self.chat.rawValue : chat,
+            owner: owner,
+            env: env
+        )
     }
 
     @ViewBuilder
@@ -467,7 +494,7 @@ private extension AttachmentBubbleView {
         switch state {
         case .loaded(let fileURL, _):
             Button(.chatAttachmentsOpen, systemImage: "eye") {
-                viewerURL = fileURL
+                open(fileURL)
             }
             Button(.globalSave, systemImage: canSaveToPhotos ? "square.and.arrow.down" : "folder") {
                 save(fileURL)
@@ -685,11 +712,11 @@ enum AttachmentPhotoSaver {
             throw XMPPError(.unsupported, String(localized: "Chat.Attachments.photosDenied", defaultValue: "Allow access to Photos in Settings to save"))
         }
         try await PHPhotoLibrary.shared().performChanges {
-            if isVideo {
-                PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: fileURL)
-            } else {
-                PHAssetChangeRequest.creationRequestForAssetFromImage(atFileURL: fileURL)
-            }
+            let request = isVideo
+                ? PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: fileURL)
+                : PHAssetChangeRequest.creationRequestForAssetFromImage(atFileURL: fileURL)
+            // dated when saved, so it is at the end of the library, not where it was taken
+            request?.creationDate = .now
         }
     }
 }
@@ -728,4 +755,13 @@ struct AttachmentFileItem: Identifiable, Equatable, Sendable {
     let url: URL
 
     var id: String { url.absoluteString }
+}
+
+extension EnvironmentValues {
+    /// the open chat, for a picture's Show in Chat
+    @Entry var chatForGoto: ChatViewModel?
+}
+
+private final class MediaFrame {
+    var rect: CGRect = .zero
 }

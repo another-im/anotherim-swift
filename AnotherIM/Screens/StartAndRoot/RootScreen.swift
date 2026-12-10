@@ -24,6 +24,8 @@ struct RootScreen: View {
     var body: some View {
         ZStack {
             content
+                // compact rows by default: the system's 44, not the taller rows ios 26 gives a form
+                .environment(\.defaultMinListRowHeight, SharedStyle.Row.minHeight)
                 // An OMEMO key question waits for the app to be open and
                 // for a certificate question to be answered first. It is
                 // closed by its own buttons only (Later among them): a write
@@ -49,6 +51,10 @@ struct RootScreen: View {
             CertificatePromptSheet(certificate: certificate)
                 .environmentObject(env)
         }
+        .modifier(HistoryAskAlert(
+            sync: env.historySync,
+            isActive: env.rootState == .main && env.pendingCertificate == nil && env.pendingOMEMOPrompt == nil
+        ))
     }
 
     /// The welcome card (a sign-in's server) and the tabs ask about a certificate; the PIN screens do not.

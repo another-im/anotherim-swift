@@ -64,7 +64,8 @@ struct XMPPLinkPresenter: ViewModifier {
         content
             .onReceive(env.links.$pending) { pending in
                 guard pending != nil else { return }
-                handleNext()
+                // `$pending` speaks before the inbox holds the link: it is read on the next turn
+                Task { @MainActor in handleNext() }
             }
             .task {
                 // A link kept because the backend did not answer is asked
@@ -243,7 +244,7 @@ struct XMPPLinkPresenter: ViewModifier {
         model.contactJID = jidText
         // The link author's name for them is offered, never filled in unasked.
         model.suggestedName = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        router.showScreen(.fullScreenCover) { _ in
+        router.showScreen(.sheet) { _ in
             AddContactScreen(viewModel: model) { owner in
                 openChat(owner: owner, peer: owner)
             }

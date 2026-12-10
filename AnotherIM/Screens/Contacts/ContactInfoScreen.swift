@@ -128,18 +128,16 @@ struct ContactInfoScreen: View {
                 }
             }
         }
-        .alert(String(localized: "ContactInfo.action.clearHistory", defaultValue: "Clear history"), isPresented: $showsClearAlert) {
+        .alert(ClearHistory.question, isPresented: $showsClearAlert) {
             Button(.globalCancel, role: .cancel) {}
-            Button(String(localized: "ContactInfo.action.clearHistory", defaultValue: "Clear history"), role: .destructive) {
+            Button(ClearHistory.confirm, role: .destructive) {
                 Task {
                     await viewModel.clearHistory()
                 }
             }
         } message: {
-            Text(String(
-                localized: "ContactInfo.clearHistory.message",
-                defaultValue: "The messages with \(viewModel.displayName) are deleted from this device"
-            ))
+            // the words of "Keep message history": the rows are archived, not deleted, while it is on
+            Text(ClearHistory.message(keeps: env.privacySettings.isOn(.preserveHistory)))
         }
         // As web's contact-info.ts `#stopSharing` asks.
         .alert(String(localized: "ContactInfo.stopSharing.title", defaultValue: "Stop sharing your status?"), isPresented: $showsStopSharingAlert) {

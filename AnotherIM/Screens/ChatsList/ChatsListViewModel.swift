@@ -54,6 +54,10 @@ final class ChatsListViewModel: ObservableObject {
     /// The rows on screen, per account, filtered and sorted.
     @Published private(set) var chats: [BareJID: [ChatListItem]] = [:]
     @Published private(set) var totalUnreadCount: UInt64 = 0
+    /// the same by chat thread (`AppPushThread`), for the app icon
+    @Published private(set) var unreadByThread: [String: Int] = [:]
+    /// the mac's menu bar dot, anotherim-js's tray rule: a muted chat counts by its mentions
+    @Published private(set) var hasMenuBarUnread = false
     @Published private(set) var hasLoaded = false
     @Published private(set) var isRefreshing = false
     @Published private(set) var isSynchronizing = false
@@ -74,6 +78,8 @@ final class ChatsListViewModel: ObservableObject {
     @Published private(set) var folderUnreadCounts: [String: Int] = [:]
     /// Messages the search found (`message search`, local), newest first.
     @Published private(set) var messageHits: [ChatListMessageHit] = []
+    /// Strangers whose messages were dropped, a notice each over the chats (BlockedStrangers.swift).
+    @Published private(set) var blockedStrangers = BlockedStrangers()
 
     /// How long a burst of rows gathers before it lands: one frame (web's
     /// batch.ts `BATCH_MS`).
@@ -177,6 +183,16 @@ final class ChatsListViewModel: ObservableObject {
         item.displayName
     }
 
+    func dismissStranger(_ jid: BareJID, owner: BareJID) {
+        blockedStrangers.dismiss(jid, account: owner)
+    }
+
+    /// What a stranger's notice calls them: the name a chat of ours gives them, else their address.
+    func strangerName(_ jid: BareJID, owner: BareJID) -> String {
+        let name = entry(owner: owner, jid: jid.rawValue)?.name ?? ""
+        return name.isEmpty ? jid.rawValue : name
+    }
+
     func isBlocked(_ item: ChatListItem) -> Bool {
         isBlocked(item.entry.bareJID, owner: item.owner)
     }
@@ -247,6 +263,11 @@ final class ChatsListViewModel: ObservableObject {
     func unmute(_ item: ChatListItem) async {
         guard let api = try? appEnv.api() else { return }
         await MuteActions.unmute(api: api, owner: item.owner, jid: item.entry.jid)
+    }
+
+    func setNotify(_ item: ChatListItem, _ choice: ChatNotifyChoice) async {
+        guard let api = try? appEnv.api() else { return }
+        await MuteActions.apply(choice, api: api, owner: item.owner, jid: item.entry.jid)
     }
 
     /// "Mark as read" from the row: the read point moves to the newest
@@ -539,6 +560,15 @@ extension ChatsListViewModel {
         case .tagsChanged, .chatListItem, .draftStored, .chatListRemove, .chatListChanged, .messageCleared, .blockingChanged, .connectionState, .messageOwnRead:
             return true
 
+        case .messageBlocked(_, let reason):
+            return reason == "stranger"
+
+        case .rosterChanged(let action, let jid):
+            return action != "remove" && !jid.isEmpty
+
+        case .accountRemoved, .accountDisabled:
+            return true
+
         case .messageCatchupStarted(let jid), .messageCatchupDone(let jid, _):
             return jid.isEmpty
 
@@ -570,6 +600,18 @@ private extension ChatsListViewModel {
         switch event.kind {
         case .chatListItem(let entry):
             enqueue(.item(entry), for: owner)
+
+        case .messageBlocked(let from, let reason):
+            guard reason == "stranger", let jid = try? BareJID(from) else { return }
+            blockedStrangers.add(jid, account: owner)
+
+        case .rosterChanged(let action, let jid):
+            // added to the roster some other way: their notice is settled
+            guard action != "remove", let jid = try? BareJID(jid) else { return }
+            blockedStrangers.dismiss(jid, account: owner)
+
+        case .accountRemoved, .accountDisabled:
+            blockedStrangers.drop(owner)
 
         case .chatListRemove(let jid):
             enqueue(.remove(jid: jid), for: owner)
@@ -737,6 +779,8 @@ private extension ChatsListViewModel {
     func updateUnreadCount() {
         let now = Date()
         var total: UInt64 = 0
+        var byThread: [String: Int] = [:]
+        var menuBarUnread = false
         var soonest: Date?
         for (owner, rows) in allChats {
             for entry in rows.values.lazy.map(\.entry) where entry.muted {
@@ -745,13 +789,25 @@ private extension ChatsListViewModel {
                 }
             }
             for entry in rows.values.lazy.map(\.entry)
-            where entry.unread > 0 && !entry.isMuted(at: now) && ChatsListViewModel.isListed(entry) && !isBlocked(entry.bareJID, owner: owner) {
+            where entry.unread > 0 && ChatsListViewModel.isListed(entry) && !isBlocked(entry.bareJID, owner: owner) {
+                if entry.isMuted(at: now) {
+                    menuBarUnread = menuBarUnread || entry.unreadMentions > 0
+                    continue
+                }
+                menuBarUnread = true
                 let (value, overflow) = total.addingReportingOverflow(UInt64(entry.unread))
                 total = overflow ? UInt64.max : value
+                byThread[ChatNotificationWithdrawal.thread(account: owner, chat: entry.bareJID), default: 0] += entry.unread
             }
         }
         if totalUnreadCount != total {
             totalUnreadCount = total
+        }
+        if unreadByThread != byThread {
+            unreadByThread = byThread
+        }
+        if hasMenuBarUnread != menuBarUnread {
+            hasMenuBarUnread = menuBarUnread
         }
         scheduleMuteExpiry(soonest)
     }

@@ -18,6 +18,8 @@ struct RoomEncryptionScreen: View {
     /// The members in the order the window first showed them, so trusting a
     /// member's keys does not move their card under the finger (encryption-info.ts `#steadyOrder`).
     @State private var order: [String] = []
+    /// every member's keys heard while the window is open, not only while their card is on screen
+    @State private var listened: [String: OMEMODevicesModel] = [:]
 
     var body: some View {
         List {
@@ -29,12 +31,17 @@ struct RoomEncryptionScreen: View {
         .background(SharedStyle.Colors.Background.light)
         .sharedPageBar(title: String(localized: "Omemo.keys.title", defaultValue: "OMEMO keys"), subtitle: room.title)
         .task {
+            listen(to: order)
             await room.start()
             mode = try? await env.api().omemoMode(room.owner.rawValue, jid: room.roomJID)
         }
-        .onDisappear { room.stop() }
+        .onDisappear {
+            room.stop()
+            stopListening()
+        }
         .onChange(of: status?.members.map(\.jid) ?? [], initial: true) { _, jids in
             order += jids.filter { !order.contains($0) }
+            listen(to: order)
         }
         .onChange(of: room.lastError) { _, error in
             guard let error else { return }
@@ -148,6 +155,20 @@ struct RoomEncryptionScreen: View {
         return (order + fresh).compactMap { byJID[$0] }
     }
 
+    private func listen(to jids: [String]) {
+        for jid in jids where listened[jid] == nil {
+            guard let peer = try? BareJID(jid) else { continue }
+            let model = OMEMODevicesModel.shared(env: env, owner: room.owner, peer: peer)
+            listened[jid] = model
+            Task { await model.attach(asChat: false) }
+        }
+    }
+
+    private func stopListening() {
+        listened.values.forEach { $0.detach() }
+        listened = [:]
+    }
+
     private func setModernOnly(_ on: Bool) async {
         guard let api = try? env.api() else { return }
         let old = mode
@@ -211,8 +232,6 @@ private struct RoomMemberKeysSection: View {
                         .foregroundStyle(SharedStyle.Colors.Status.orange)
                 }
             }
-            .task { await model.attach(asChat: false) }
-            .onDisappear { model.detach() }
             SharedOMEMOTrustList(model: model, onError: onError)
         } header: {
             HStack {

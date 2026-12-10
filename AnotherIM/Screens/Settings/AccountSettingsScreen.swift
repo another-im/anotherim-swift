@@ -52,6 +52,7 @@ struct AccountSettingsScreen: View {
         .task(id: env.accountsRevision) {
             await viewModel.activate()
             if let account = viewModel.account {
+                await env.historySync.load(account.bareJID)
                 await avatars.watch(account.bareJID, account: account.bareJID)
             }
         }
@@ -321,8 +322,8 @@ private extension AccountSettingsScreen {
         }
     }
 
-    /// the account's devices, as anotherim-js's Devices card: link one, verify them and where it is signed in.
-    /// The history its devices share (anotherim-js's history sync) joins this card once the app keeps it.
+    /// the account's devices, as anotherim-js's Devices card: link one, verify them, where it is signed in,
+    /// and the history they share, its devices on a page of their own
     func devicesSection(_ account: AccountRecord) -> some View {
         SharedSection(String(localized: "Settings.Account.devices", defaultValue: "Devices")) {
             SharedListAttributedRow(
@@ -342,9 +343,7 @@ private extension AccountSettingsScreen {
                 title: String(localized: "Settings.Account.verifyDevices", defaultValue: "Verify my devices"),
                 actionIconType: .app,
                 action: {
-                    router.showScreen(.push) { _ in
-                        AccountSecurityScreen(account: account.bareJID, isEnabled: account.enabled)
-                    }
+                    showSecurity(account)
                 }
             )
 
@@ -358,10 +357,23 @@ private extension AccountSettingsScreen {
                     }
                 }
             )
+
+            HistorySyncRow(sync: env.historySync, account: account.bareJID) {
+                router.showScreen(.push) { _ in
+                    HistorySyncScreen(sync: env.historySync, account: account.bareJID) {
+                        showSecurity(account)
+                    }
+                }
+            }
         }
     }
 
-    /// whom the account keeps out; the gateways to other networks (anotherim-js's Networks) join it once the app links them
+    func showSecurity(_ account: AccountRecord) {
+        router.showScreen(.push) { _ in
+            AccountSecurityScreen(account: account.bareJID, isEnabled: account.enabled)
+        }
+    }
+
     func contactsSection(_ account: AccountRecord) -> some View {
         SharedSection(String(localized: "Settings.Account.contactsNetworks", defaultValue: "Contacts and networks")) {
             SharedListAttributedRow(
@@ -371,6 +383,18 @@ private extension AccountSettingsScreen {
                 action: {
                     router.showScreen(.push) { _ in
                         BlockedContactsScreen(appEnv: env, account: account.bareJID)
+                    }
+                }
+            )
+
+            SharedListAttributedRow(
+                iconName: "arrow.left.arrow.right",
+                title: String(localized: "Networks.title", defaultValue: "Networks"),
+                actionIconType: .app,
+                action: {
+                    router.showScreen(.push) { _ in
+                        NetworksScreen(account: account.bareJID)
+                            .environmentObject(env)
                     }
                 }
             )

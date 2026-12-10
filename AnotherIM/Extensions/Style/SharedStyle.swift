@@ -68,6 +68,8 @@ enum SharedStyle {
             static let outbound = AppAccent.color(light: \.lightBubble, dark: \.darkFill)
             static let systemText = Color(.Material.Chat.systemText)
             /// The reply quote on our own bubble: its bar, name and wash, deep blue on the light bubble, white on the dark.
+            /// Behind the words a search matched, the text over it black.
+            static let searchMatch = Color(.Material.Chat.searchMatch)
             static let outboundQuote = AppAccent.color(light: \.light, dark: .white)
         }
 
@@ -259,6 +261,8 @@ enum SharedStyle {
         /// a row with these and a plain one start at one line.
         static let side: CGFloat = isMac ? Space.x16 : Space.x20
         static let insets = EdgeInsets(top: vertical, leading: side, bottom: vertical, trailing: side)
+        /// the shortest row: the touch target the guidelines ask for on the phone, a pointer's on the mac
+        static let minHeight: CGFloat = isMac ? 32 : 44
     }
 
     /// Words on a ground of their own: room over and under them, so they
@@ -369,5 +373,11 @@ extension SharedStyle {
         /// The square a button's glyph stands in, whichever glyph it is.
         static let glyphSide: CGFloat = isMac ? 20 : 24
         static let gapAbove: CGFloat = 8
+        /// From the field's edge to the sender's picture in it, and from the picture to the first line's words.
+        static let faceInset: CGFloat = 6
+        /// the list of accounts to send as; an address longer than it fades out at its edge
+        static let accountsWidth: CGFloat = 260
+        /// The bar in the composer's place while the chat is searched: one line, no field.
+        static let searchHeight: CGFloat = 40
     }
 }

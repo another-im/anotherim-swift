@@ -162,6 +162,14 @@ struct MainScreen: View {
         .task {
             await callsListViewModel.activate()
         }
+        .onChange(of: chatsListViewModel.hasLoaded ? chatsListViewModel.unreadByThread : nil) { _, byThread in
+            if let byThread {
+                appEnv.showUnread(byThread)
+            }
+        }
+        .onChange(of: chatsListViewModel.hasMenuBarUnread) { _, value in
+            appEnv.menuBar.setUnread(value)
+        }
         .task(id: selectedTab) {
             if selectedTab == .contacts {
                 await contactsViewModel.activate()
@@ -314,6 +322,18 @@ private struct ChatPaneView: View {
             }
         }
         .id(pane.chat.map(ObjectIdentifier.init))
+    }
+}
+
+/// A pushed chat that another can take the place of (the same chat on another account, ChatSendAs.swift):
+/// back then leaves both, where a second push left the first under it.
+private struct PushedChat: View {
+    @State var chat: ChatViewModel
+
+    var body: some View {
+        ChatScreen(viewModel: chat)
+            .id(ObjectIdentifier(chat))
+            .environment(\.replaceChat) { chat = $0 }
     }
 }
 
@@ -480,7 +500,7 @@ extension AnyRouter {
             pane.show(chat())
         } else {
             showScreen(.push) { _ in
-                ChatScreen(viewModel: chat())
+                PushedChat(chat: chat())
             }
         }
     }

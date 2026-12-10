@@ -60,6 +60,8 @@ final class ChatViewModel: ObservableObject {
     }
     /// The chat row, when the list had it or the backend gave it since.
     @Published private(set) var entry: ChatEntry?
+    /// A group's mentions of us past the read point not jumped to yet: the @ button.
+    @Published private(set) var mentions = ChatMentions()
     @Published private(set) var isInitialLoading = false
     @Published private(set) var isLoadingOlder = false
     /// Why an `init` or `old` page failed, for the pill; `nil` otherwise.
@@ -100,6 +102,8 @@ final class ChatViewModel: ObservableObject {
     private(set) lazy var attachmentStates = AttachmentStateHub(account: owner) { [weak appEnv] in
         try? appEnv?.attachmentService()
     }
+    /// The chat's sounds, one at a time, each handing over to the next (AttachmentVoiceNoteView.swift).
+    private(set) lazy var audio = makeAudio()
 
     let owner: BareJID
     let peer: BareJID
@@ -119,8 +123,17 @@ final class ChatViewModel: ObservableObject {
     let selection = ChatSelectionModel()
     /// The chat's scheduled messages and whether it can be scheduled (ChatSchedule.swift).
     let schedule: ChatSchedule
+    /// Finding a message in this chat (ChatSearch.swift).
+    let search: ChatSearchModel
+    /// The chat's disappearing-messages timer (ChatDisappearing.swift).
+    let disappearing: ChatDisappearing
     /// The 1:1 header's line under the name (ChatPeerPresence.swift).
     let peerPresence: ChatPeerPresence
+    /// Their contact request, answered in the chat (ChatRequestBar.swift).
+    let contactRequest: ChatContactRequest
+    private var contactRequestChange: AnyCancellable?
+    let sendAs: ChatSendAs
+    private var sendAsChange: AnyCancellable?
 
     // MARK: Private state
 
@@ -199,7 +212,10 @@ final class ChatViewModel: ObservableObject {
     private var bouncedMemo: Bool?
     /// The roster's standing, read for a chat that has no row.
     @Published private(set) var rosterStanding: ChatPresenceGateState.Standing?
+    /// the contact's domain is a gateway to another network: the presence gate lets it be written to
+    @Published private(set) var isBehindGateway = false
     private var scheduleChange: AnyCancellable?
+    private var disappearingChange: AnyCancellable?
     private var presenceChange: AnyCancellable?
     /// A message the screen lands on when it opens, a search hit's (the
     /// chat list's message search); 0 opens on the newest page. Taken once.
@@ -228,6 +244,10 @@ final class ChatViewModel: ObservableObject {
     private var catchupAfter: Int64 = 0
     /// The rows the next `fresh` read asks beyond the window's own.
     private var freshExtra = 0
+    /// The nicks picked from the `@` list (or by a long press on an author)
+    /// for the message being written: a member who is out, and the whole
+    /// room, are named only when picked (anotherim-js state/mentions.ts).
+    private var pickedMentions: Set<String> = []
     /// The catch-up brackets heard, so the runtime's answer about one
     /// (`learnCatchup`) never overrides a bracket heard while it was asked.
     private var catchupEvents: UInt64 = 0
@@ -254,7 +274,11 @@ final class ChatViewModel: ObservableObject {
         readers = ChatReadersModel(owner: owner, chatJID: chatJID)
         marks = ChatRowMarks()
         schedule = ChatSchedule(owner: owner, chat: chatJID, api: { try? appEnv.api() })
+        search = ChatSearchModel(owner: owner, chat: chatJID, api: { try? appEnv.api() })
+        disappearing = ChatDisappearing(owner: owner, chat: chatJID, api: { try? appEnv.api() })
         tray = appEnv.composerTrays.tray(account: owner, chat: chatJID)
+        contactRequest = ChatContactRequest(owner: owner, peer: peer)
+        sendAs = ChatSendAs(owner: owner, chatJID: chatJID) { [weak appEnv] in (try? await appEnv?.enabledAccounts()) ?? [] }
         peerPresence = ChatPeerPresence(acc: owner.rawValue, jid: peer.rawValue, isSelf: !isGroupChat && (peer == owner || entry?.selfChat == true), entry: entry)
         self.entry = entry
         initialDisplayName = displayName
@@ -280,13 +304,22 @@ final class ChatViewModel: ObservableObject {
                 .dropFirst()
                 .sink { [weak self] _ in self?.objectWillChange.send() }
         }
-        // The pins, the selection and the readers mark the rows: the page draws them again.
+        // The pins and the selection mark the rows: the page draws them again. The search takes the bars only
+        // as it opens or closes; its field, its panel and its steps watch it themselves, so a typed letter
+        // or a new hit never redraws the chat.
         marksChange = [pins.objectWillChange, selection.objectWillChange].map {
             $0.sink { [weak self] _ in self?.objectWillChange.send() }
         } + [
-            pins.$pins.sink { [weak self] list in self?.marks.set(pinned: Set(list.compactMap(TackyMessageKey.init))) },
-            selection.$picked.sink { [weak self] picked in self?.marks.set(picked: picked.isEmpty ? nil : Set(picked.keys)) }
+            search.$isOpen.removeDuplicates().dropFirst().sink { [weak self] _ in self?.objectWillChange.send() },
+            pins.$pins.combineLatest(pins.$shared).sink { [weak self] own, shared in
+                self?.marks.set(pinned: Set((own + shared).compactMap(TackyMessageKey.init)))
+            },
+            selection.$picked.sink { [weak self] picked in self?.marks.set(picked: picked.isEmpty ? nil : Set(picked.keys)) },
+            search.$marked.sink { [weak self] marked in self?.marks.set(searchMark: marked) },
+            // a pin for both or for everyone is a line among the rows: set or taken away, they are laid out again
+            pins.$shared.removeDuplicates().dropFirst().receive(on: RunLoop.main).sink { [weak self] _ in self?.rebuildItems() }
         ]
+        search.show = { [weak self] stamp in self?.goto(timestamp: stamp) }
         if let room {
             // The nick they marked under, else the room's name for their real JID.
             readers.name = { [weak room] reader in
@@ -305,8 +338,21 @@ final class ChatViewModel: ObservableObject {
             objectWillChange.send()
         })
         pins.onError = { [weak self] text in self?.lastError = text }
+        disappearing.onError = { [weak self] text in self?.lastError = text }
         // The header's menu and the Send button's read the schedule: its changes redraw them.
         scheduleChange = schedule.objectWillChange.sink { [weak self] _ in
+            self?.objectWillChange.send()
+        }
+        // The composer shows the sending account's face only while there are others to send as; the face
+        // watches the list itself.
+        sendAsChange = sendAs.$others.map(\.isEmpty).removeDuplicates().dropFirst().sink { [weak self] _ in
+            self?.objectWillChange.send()
+        }
+        // The header and its menu read the timer.
+        disappearingChange = disappearing.objectWillChange.sink { [weak self] _ in
+            self?.objectWillChange.send()
+        }
+        contactRequestChange = contactRequest.objectWillChange.sink { [weak self] _ in
             self?.objectWillChange.send()
         }
         // The header reads the peer's line: its changes redraw it.
@@ -373,17 +419,6 @@ final class ChatViewModel: ObservableObject {
         !isGroupChat && peer.localpart != nil && !isSelfChat
     }
 
-    var isMuted: Bool {
-        if let roomNotificationMode { return roomNotificationMode == .none }
-        return entry?.isMuted() ?? appEnv.isMuted(account: owner, jid: chatJID)
-    }
-
-    /// A room's level, as its row says (mentions only is not muted); nil for a 1:1 chat.
-    var roomNotificationMode: RoomPresentation.NotificationMode? {
-        guard isGroupChat, let entry else { return nil }
-        return RoomPresentation.NotificationMode(entry: entry)
-    }
-
     var isPinned: Bool {
         (entry?.pinned ?? 0) > 0
     }
@@ -435,6 +470,10 @@ final class ChatViewModel: ObservableObject {
             isOnline = await runtime.state(for: owner).permitsOnlineActions
             updateCanSend()
             if !isGroupChat { peerPresence.start(api: runtime.api, connected: isOnline) }
+            if !isGroupChat, !isSelfChat, !chatJID.contains("/") {
+                Task { [weak self] in await self?.contactRequest.start(runtime: runtime) }
+            }
+            Task { [weak self] in await self?.sendAs.start(runtime: runtime) }
 
             let owner = owner
             let chatJID = chatJID
@@ -453,6 +492,8 @@ final class ChatViewModel: ObservableObject {
             eventsTask = task
             observeLifecycle()
             await observeUploads()
+            pins.isSecret = { [weak self] in self?.isSecretChat ?? false }
+            pins.canShare = { [weak self] in self?.canPinShared ?? false }
             await pins.start(api: runtime.api, runtime: runtime)
             await readers.start(api: runtime.api, runtime: runtime)
             if let room {
@@ -469,6 +510,10 @@ final class ChatViewModel: ObservableObject {
                 // Not once the screen went: its stop has passed.
                 guard let self, isActive else { return }
                 await schedule.start(runtime: runtime)
+            }
+            Task { [weak self] in
+                guard let self, isActive, !isSecretChat else { return }
+                await disappearing.start(runtime: runtime)
             }
 
             await refreshBlocking()
@@ -544,8 +589,27 @@ final class ChatViewModel: ObservableObject {
 
     /// The chat closed: the subscriptions end, the pages in flight are
     /// cancelled, and what `cover` does.
+    private func makeAudio() -> ChatAudioPlayer {
+        let audio = ChatAudioPlayer()
+        let owner = owner
+        let chat = peer
+        audio.upcoming = { [weak self] url in
+            self.flatMap { ChatAudioPlayer.next(after: url, in: $0.messages) }
+        }
+        audio.stateOf = { [weak appEnv] attachment in
+            guard let service = try? appEnv?.attachmentService() else { return .notLoaded }
+            return await service.state(of: attachment, account: owner)
+        }
+        audio.states = { [weak self] url in self?.attachmentStates.states(of: url) }
+        audio.fetch = { [weak appEnv] attachment in
+            await (try? appEnv?.attachmentService())?.fetch(attachment, account: owner, chat: chat, automatic: false)
+        }
+        return audio
+    }
+
     private func close() {
         shownScreens = 0
+        audio.stop()
         hide()
         if holdsRoom {
             holdsRoom = false
@@ -555,6 +619,9 @@ final class ChatViewModel: ObservableObject {
         readers.stop()
         selection.clear()
         schedule.stop()
+        disappearing.stop()
+        contactRequest.stop()
+        sendAs.stop()
         isActive = false
         cancelAll()
         // Nobody is listening for the chat state that would end it.
@@ -644,12 +711,14 @@ final class ChatViewModel: ObservableObject {
         readingHeldForCatchup = false
         drawnUnderCatchup = false
         refilling = false
+        mentions = ChatMentions()
         rebuildItems()
         guard let api = try? appEnv.api() else { return }
         // Re-fires `conn State`, so a window opened after the account came up learns it is online.
         Task { await api.connPull(owner.rawValue, event: "State") }
         issue(.initial)
         askReadPoint()
+        seekMentions()
     }
 
     /// Page back from the oldest row, unless that direction failed or is out.
@@ -1190,6 +1259,7 @@ final class ChatViewModel: ObservableObject {
     /// A row gone with no tombstone (`message Removed`), and from the selection.
     private func removeRow(_ timestamp: Int64) {
         selection.drop { $0.timestamp == timestamp }
+        mentions.remove(timestamp)
         guard let at = ChatScreenLayout.index(of: timestamp, in: messages) else { return }
         messages.remove(at: at)
         rebuildItems()
@@ -1234,6 +1304,7 @@ final class ChatViewModel: ObservableObject {
     private func catchupDone(count: Int) {
         catchupEvents &+= 1
         endCatchup()
+        seekMentions()
         if drawnUnderCatchup {
             refill(more: count)
         } else {
@@ -1311,6 +1382,7 @@ final class ChatViewModel: ObservableObject {
     /// that moves one.
     private func confirmed(_ timestamp: Int64, moved: Int64, serverStatus: String) {
         guard let at = ChatScreenLayout.index(of: timestamp, in: messages) else { return }
+        if isGroupChat { rereadEcho(moved == 0 ? timestamp : moved) }
         if moved == 0 || moved == timestamp {
             patchRow(timestamp) { $0["server_status"] = .string(serverStatus) }
             return
@@ -1326,9 +1398,28 @@ final class ChatViewModel: ObservableObject {
         rebuildItems()
     }
 
+    // the room's echo gave our row its stanza-id, which confirmed does not carry
+    private func rereadEcho(_ timestamp: Int64) {
+        guard let api = try? appEnv.api() else { return }
+        let visit = visit
+        let acc = owner.rawValue
+        let chat = chatJID
+        let tag = "\(chatJID)/echo"
+        Task { [weak self] in
+            let page = try? await api.messageHistory(acc, chat: chat, limit: 1, tag: tag, after: timestamp - 1)
+            guard let self, self.visit == visit, let row = page?.first, row.timestamp == timestamp,
+                  ChatScreenLayout.index(of: timestamp, in: messages) != nil
+            else { return }
+            apply([row])
+        }
+    }
+
     private func rebuildItems() {
+        // the pins for both or for everyone are lines among the rows, where they were set (ChatPins.swift)
+        let lines = pins.lines(among: messages)
         let rows = ChatScreenLayout.buildItems(
-            messages, isGroupChat: isGroupChat, highlightedTimestamp: highlightedTimestamp, firstUnread: firstUnread
+            lines.isEmpty ? messages : (messages + lines).sorted { $0.timestamp < $1.timestamp },
+            isGroupChat: isGroupChat, highlightedTimestamp: highlightedTimestamp, firstUnread: firstUnread
         )
         if rows != items { items = rows }
     }
@@ -1465,6 +1556,49 @@ final class ChatViewModel: ObservableObject {
         markReadIfReading()
     }
 
+    // MARK: - Mentions of us
+
+    /// The rows naming us past the read point, read from the store: the
+    /// chat list counts them (`unread_mentions`) but does not say where
+    /// they are. Asked at the opening and after a catch-up, never per row.
+    private func seekMentions() {
+        let wanted = entry?.unreadMentions
+        guard isGroupChat, wanted != 0, let api = try? appEnv.api() else { return }
+        let visit = visit
+        let acc = owner.rawValue
+        let chat = chatJID
+        let tag = "\(chatJID)/mentions"
+        Task { [weak self] in
+            guard let point = try? await api.messageReadPoint(acc, chat: chat), point.unread > 0 else { return }
+            let found = await ChatMentions.seek(after: point.timestamp, wanted: wanted) { after, limit in
+                try await api.messageHistory(acc, chat: chat, limit: limit, tag: tag, after: after)
+            }
+            guard let self, self.visit == visit, !found.isEmpty else { return }
+            mentions.add(found, after: markedRead)
+        }
+    }
+
+    /// To the oldest mention not jumped to yet.
+    func gotoNextMention() {
+        guard let next = mentions.next() else { return }
+        goto(timestamp: next)
+    }
+
+    /// Every mention read: the read point goes to the newest of them. A
+    /// chat has one read point, so what came before it is read with them
+    /// and what came after stays unread (anotherim-js `markMentionsRead`).
+    func markMentionsRead() {
+        guard let newest = mentions.readAll(), !newest.id.isEmpty, let api = try? appEnv.api() else { return }
+        guard newest.timestamp > markedRead else { return }
+        markedRead = newest.timestamp
+        let acc = owner.rawValue
+        let chat = chatJID
+        Task {
+            await api.messageMarkOwnRead(acc, chat: chat, id: newest.id)
+            await api.messageMarkDisplayed(acc, chat: chat, id: newest.id)
+        }
+    }
+
     // MARK: - Read markers (C12)
 
     /// Move the read point to the newest row whenever the chat is being
@@ -1484,6 +1618,7 @@ final class ChatViewModel: ObservableObject {
         guard timestamp > 0, timestamp > markedRead, !newestID.isEmpty, let api = try? appEnv.api() else { return }
         let checksStored = markedRead == 0
         markedRead = timestamp
+        mentions.read(upTo: timestamp)
         let acc = owner.rawValue
         let chat = chatJID
         Task {
@@ -1577,7 +1712,8 @@ final class ChatViewModel: ObservableObject {
         typingTask?.cancel()
         typingTask = nil
         composingSent = false
-        let mentions = room.map { RoomMentions.mentions(in: body, room: $0.roomJID, nicks: $0.state.mentionCandidates.map(\.nick), everyone: true) } ?? []
+        let mentions = room.map { outgoingMentions(in: body, room: $0) } ?? []
+        pickedMentions = []
         // Taken before the field empties, which forgets the chip.
         let linkChip = linkPreviews.entry
         let linkPreview = linkPreviews.take(body)
@@ -1623,8 +1759,29 @@ final class ChatViewModel: ObservableObject {
             return true
         }
         guard !editedBody.isEmpty else { return false }
-        await api.messageEdit(owner.rawValue, chat: chatJID, id: message.rowID, body: editedBody)
-        return true
+        var waited: Duration = .zero
+        while true {
+            do {
+                try await api.messageEdit(owner.rawValue, chat: chatJID, id: message.rowID, body: editedBody)
+                return true
+            } catch where Self.waitsForKeys(error) && waited < Self.keysWait {
+                try? await Task.sleep(for: .seconds(1))
+                waited += .seconds(1)
+            } catch {
+                setError(error, operation: "message.edit")
+                return false
+            }
+        }
+    }
+
+    /// how long a correction waits for the peer's keys before it is refused
+    static let keysWait: Duration = .seconds(10)
+
+    /// a correction into an encrypted chat is refused while the peer's keys are still being fetched
+    /// (on the mac the first edit after opening a chat): it goes once they are in
+    nonisolated static func waitsForKeys(_ error: any Error) -> Bool {
+        guard case TackyError.backend(let words) = error else { return false }
+        return words.localizedCaseInsensitiveContains("fetching keys")
     }
 
     /// The message's earlier forms, oldest first (`message revisions`).
@@ -1632,9 +1789,14 @@ final class ChatViewModel: ObservableObject {
         try await appEnv.api().messageRevisions(owner.rawValue, chat: chatJID, id: message.rowID)
     }
 
+    /// The stanza libtacky stored for the message (`message raw_xml`).
+    func rawXML(of message: TackyMessage) async throws -> String {
+        try await appEnv.api().messageRawXML(owner.rawValue, chat: chatJID, id: message.rowID)
+    }
+
     /// Send with files in the tray: they and the words go as
     /// `ComposerTray.outgoing` pairs them -- an album or a file, the words
-    /// its caption, or a reply of their own -- with what the tray already
+    /// its caption, the reply on it -- with what the tray already
     /// uploaded (`AttachmentService.stage`). The composer does not wait for
     /// the uploads still going: the message goes when they end, and their
     /// progress is the chat's `pendingUploads` from now.
@@ -1649,15 +1811,12 @@ final class ChatViewModel: ObservableObject {
             lastError = String(localized: "Rooms.send.notAllowed", defaultValue: "You cannot write in this group right now")
             return false
         }
-        let outgoing = ComposerTray.outgoing(words: text, items: tray.take(), replying: replyTo != nil)
-        if let words = outgoing.words {
-            _ = await sendMessage(words, replyTo: replyTo)
-        } else {
-            draftText = ""
-            draftSync.onSent(acc: owner.rawValue, jid: chatJID)
-        }
+        let outgoing = ComposerTray.outgoing(words: text, items: tray.take())
+        draftText = ""
+        draftSync.onSent(acc: owner.rawValue, jid: chatJID)
+        let replyID = replyTo?.rowID
         Task { [weak self] in
-            await self?.sendAttachments(outgoing.files, albumCaption: outgoing.caption)
+            await self?.sendAttachments(outgoing.files, albumCaption: outgoing.caption, replyTo: replyID)
         }
         return true
     }
@@ -1668,7 +1827,7 @@ final class ChatViewModel: ObservableObject {
     /// `albumCaption` under them, as anotherim-js sends a tray of two or
     /// more; one with its own caption. To `chatJID`, as text goes: a room's
     /// bare JID would be a 1:1 chat with the room (BUG_86).
-    func sendAttachments(_ picked: [PickedAttachment], albumCaption: String? = nil) async {
+    func sendAttachments(_ picked: [PickedAttachment], albumCaption: String? = nil, replyTo: String? = nil) async {
         guard !picked.isEmpty else { return }
         guard let service = try? appEnv.attachmentService() else {
             lastError = XMPPError.notRunning.message
@@ -1677,16 +1836,16 @@ final class ChatViewModel: ObservableObject {
         if picked.count > 1, !picked.contains(where: \.isVoiceNote) {
             let caption = albumCaption ?? picked.lazy.compactMap(\.caption).first { !$0.isEmpty }
             do {
-                try await service.sendAlbum(picked, caption: caption, account: owner, chat: chatJID)
+                try await service.sendAlbum(picked, caption: caption, replyTo: replyTo, account: owner, chat: chatJID)
             } catch is CancellationError {
             } catch {
                 setError(error, operation: "attachment.send")
             }
             return
         }
-        for item in picked {
+        for (index, item) in picked.enumerated() {
             do {
-                try await service.send(item, account: owner, chat: chatJID)
+                try await service.send(item, replyTo: index == 0 ? replyTo : nil, account: owner, chat: chatJID)
             } catch is CancellationError {
                 return
             } catch {
@@ -1781,6 +1940,17 @@ final class ChatViewModel: ObservableObject {
             setError(error, operation: "sticker.send")
             return false
         }
+    }
+
+    /// files dropped on the chat go into the tray, as a pick or a paste does
+    func takeDropped(_ providers: [NSItemProvider], allowsFiles: Bool, limit: Int) async {
+        let dropped = await ChatDrop.attachments(from: providers)
+        tray.add(dropped.attachments, allowsFiles: allowsFiles, limit: limit)
+        guard !dropped.unreadable.isEmpty else { return }
+        let names = dropped.unreadable.filter { !$0.isEmpty }
+        lastError = names.isEmpty
+            ? String(localized: "Chat.drop.unreadableFile", defaultValue: "Could not read the dropped file")
+            : String(localized: "Chat.drop.unreadable", defaultValue: "Could not read \(names.joined(separator: ", "))")
     }
 
     func reportAttachmentPickerError(_ error: any Error) {
@@ -2036,7 +2206,30 @@ final class ChatViewModel: ObservableObject {
     func mention(_ nick: String) {
         guard isGroupChat, !nick.isEmpty else { return }
         let separator = draftText.isEmpty || draftText.hasSuffix(" ") ? "" : " "
+        pickedMentions.insert(nick)
         setDraftText(draftText + separator + "@" + nick + " ")
+    }
+
+    /// a pick from the `@` list: the query in the composer becomes `@nick `
+    func pickMention(_ nick: String, for query: RoomMentions.Query) {
+        pickedMentions.insert(nick)
+        setDraftText(RoomMentions.complete(draftText, query: query, nick: nick))
+    }
+
+    /// What goes out with `body`: an `@nick` typed by hand names whoever is
+    /// in the room under it now; a member who is out and the whole room
+    /// only when picked.
+    private func outgoingMentions(in body: String, room: RoomViewModel) -> [TackyTypes.Mention] {
+        let me = room.state.me.nick
+        let candidates = room.state.mentionCandidates.filter { $0.nick != me }
+        let picked = candidates.filter { !$0.isPresent && pickedMentions.contains($0.nick) }
+        return RoomMentions.mentions(
+            in: body,
+            room: room.roomJID,
+            nicks: candidates.filter(\.isPresent).map(\.nick) + picked.map(\.nick),
+            everyone: pickedMentions.contains(RoomMentions.everyoneToken),
+            absent: Dictionary(picked.map { ($0.nick, $0.jid) }) { first, _ in first }
+        )
     }
 
     /// Accept a stored room invite (in this chat or the room's own `?join` chat).
@@ -2067,26 +2260,35 @@ final class ChatViewModel: ObservableObject {
         }
     }
 
+    /// How a join from a `call_invite` row went.
+    enum CallJoinOutcome: Equatable {
+        /// The join went out: the call screen opens.
+        case joined
+        /// libtacky refused it as a call that could not be encrypted
+        /// (1.3.0-rc9, {TACKY GROUPCALL ENCRYPTED}): ask "Call without
+        /// encryption?", and a yes joins again with `allowClear`.
+        case notEncrypted
+        /// Refused otherwise; said in `lastError` where there is something to say.
+        case failed
+    }
+
     /// Join the call a stored `call_invite` points at (it settles the row too).
-    /// Whether the join went out (the call screen opens then).
-    @discardableResult
-    func joinCall(from message: TackyMessage, video: Bool) -> Bool {
-        guard let invite = message.callInvite, invite.isJoinable, let api = try? appEnv.api() else { return false }
+    /// `allowClear` only after the user's yes to "Call without encryption?".
+    func joinCall(from message: TackyMessage, video: Bool, allowClear: Bool = false) async -> CallJoinOutcome {
+        guard let invite = message.callInvite, invite.isJoinable, let api = try? appEnv.api() else { return .failed }
         // The session opens on the call's `Joined` (CallsModel); a live 1:1 call holds the line.
         if appEnv.calls?.hasLiveOneToOneCall == true {
             lastError = String(localized: "Rooms.call.busy", defaultValue: "Finish the current call first")
-            return false
+            return .failed
         }
-        let acc = owner.rawValue
-        let chat = chatJID
-        Task { [weak self] in
-            do {
-                try await api.groupcallJoin(acc, chat: chat, messageID: message.rowID, video: video)
-            } catch {
-                self?.setError(error, operation: "groupcall.join")
-            }
+        do {
+            try await api.groupcallJoin(owner.rawValue, chat: chatJID, messageID: message.rowID, video: video, allowClear: allowClear)
+            return .joined
+        } catch {
+            if !allowClear, GroupCallClear.isRefusal(error) { return .notEncrypted }
+            setError(error, operation: "groupcall.join")
+            return .failed
         }
-        return true
     }
 
     func declineCall(_ message: TackyMessage) {
@@ -2156,6 +2358,35 @@ final class ChatViewModel: ObservableObject {
         updateCanSend()
     }
 
+    /// "Clear history…" (ClearHistory.swift): any chat but a secret one, whose history has its own verbs
+    var canClearHistory: Bool {
+        !isSecretChat
+    }
+
+    var keepsClearedHistory: Bool {
+        appEnv.privacySettings.isOn(.preserveHistory)
+    }
+
+    func clearHistory() async {
+        guard let api = try? appEnv.api() else { return }
+        do {
+            try await api.messageClearHistory(owner.rawValue, chat: chatJID)
+        } catch {
+            setError(error, operation: "message.clearHistory")
+        }
+    }
+
+    /// A pin for both (a 1:1 chat with a mutual subscription) or for everyone (a room's moderator, admin or
+    /// owner), offered only where libtacky would send it: never in a room's private chat, a secret chat, a chat
+    /// through a gateway, whose network gets no pin, or the self chat (anotherim-js state/shared-pins.ts `canPin`)
+    var canPinShared: Bool {
+        if let room { return room.abilities.canPinForEveryone }
+        guard !isSelfChat, !isSecretChat, !chatJID.contains("/"),
+              GatewayDomains.shared.knownNetwork(of: peer.rawValue, acc: owner.rawValue) == nil
+        else { return false }
+        return subscriptionStanding?.subscription == "both"
+    }
+
     func block() async {
         guard !isSelfChat, let api = try? appEnv.api() else { return }
         do {
@@ -2174,14 +2405,15 @@ final class ChatViewModel: ObservableObject {
         }
     }
 
-    func mute(_ choice: MuteChoice) async {
-        guard let api = try? appEnv.api() else { return }
-        await MuteActions.mute(api: api, owner: owner, jid: entry?.jid ?? chatJID, choice: choice)
+    /// The chat's level for its Notifications menu; a chat with no row yet as the mute mirror has it.
+    var notifyLevel: ChatNotifyLevel {
+        if let entry { return ChatNotifyLevel(entry: entry) }
+        return appEnv.isMuted(account: owner, jid: chatJID) ? .off : .all
     }
 
-    func unmute() async {
+    func setNotify(_ choice: ChatNotifyChoice) async {
         guard let api = try? appEnv.api() else { return }
-        await MuteActions.unmute(api: api, owner: owner, jid: entry?.jid ?? chatJID)
+        await MuteActions.apply(choice, api: api, owner: owner, jid: entry?.jid ?? chatJID)
     }
 
     func setPinned(_ pinned: Bool) async {
@@ -2242,6 +2474,9 @@ final class ChatViewModel: ObservableObject {
             let item = roster.first { $0.jid.lowercased() == chatJID }
             rosterStanding = .init(subscription: item?.subscription ?? "none", ask: item?.ask ?? "")
         }
+        if !isGroupChat, !isSelfChat, let kind = await GatewayDomains.shared.kind(of: chatJID, acc: owner.rawValue, api: api) {
+            isBehindGateway = kind.behind
+        }
         updateCanSend()
     }
 
@@ -2271,6 +2506,27 @@ final class ChatViewModel: ObservableObject {
         if let applied = draftSync.incoming(acc: owner.rawValue, jid: chatJID, text: row.draft, stamp: row.draftStamp) {
             draftText = applied
         }
+    }
+
+    /// Whether we may set the chat's timer: a contact's, or a room's we moderate
+    /// (libtacky takes a room's only from the room or a moderator). Not a
+    /// PM's or a secret chat's: a PM shows its timer only.
+    var canSetDisappearing: Bool {
+        guard disappearing.isSupported, !isSecretChat else { return false }
+        if let room {
+            let me = room.state.me
+            return me.role.lowercased() == "moderator" || me.isAdminOrOwner
+        }
+        return !isGroupChat && !chatJID.contains("/")
+    }
+
+    /// The header's timer while one runs; none in a secret chat.
+    var disappearingSeconds: Int {
+        isSecretChat ? 0 : disappearing.seconds
+    }
+
+    private var isSecretChat: Bool {
+        SecretChat.isSecret(jid: chatJID, kind: entry?.kind)
     }
 
     // MARK: - Names
@@ -2402,6 +2658,7 @@ final class ChatViewModel: ObservableObject {
             guard isThisChat(jid) else { return }
             if !isGroupChat, !message.isOutgoing { peerPresence.typingLapsed() }
             if message.isOutgoing { dropNewMessages() }
+            if isGroupChat, ChatMentions.counts(message) { mentions.add([ChatMentions.Row(message)], after: markedRead) }
             // Off the tail the row waits in the store for the forward
             // paging: inserting it would leave a gap for ever. An open
             // catch-up bracket is no reason to drop: the row is shown at
@@ -2483,6 +2740,7 @@ final class ChatViewModel: ObservableObject {
         case .messageOwnRead(let jid, let timestamp):
             guard isThisChat(jid) else { return }
             markedRead = max(markedRead, timestamp)
+            mentions.read(upTo: markedRead)
 
         case .chatListItem(let row):
             guard isThisChat(row.jid) else { return }

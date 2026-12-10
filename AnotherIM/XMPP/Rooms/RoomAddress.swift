@@ -104,6 +104,25 @@ enum RoomAddress {
 
     /// The share link of a room: `xmpp:room@service?join`. It admits only
     /// where the room lets anyone in (XEP-0488 token links are reserved).
+    /// XEP-0488's feature: the room hands out invite tokens, taken where a password goes
+    static let tokenInviteFeature = "urn:xmpp:muc-token-invite:0"
+
+    /// the link that joins `room` with `password`, a token or the room's own (`muc join_by_link`)
+    static func joinURI(_ room: String, password: String) -> String {
+        let encoded = password.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? password
+        return "xmpp:\(Self.room(room))?join;password=\(encoded)"
+    }
+
+    /// What of a link's password a bookmark keeps: the room's own password,
+    /// never an invite token, which would fail every later join once it
+    /// expired. Told apart as libtacky does: a password-protected room that
+    /// hands out no tokens took it as its password; a room whose answer is
+    /// not known keeps nothing (anotherim-js state/chat-actions.ts `#linkPassword`).
+    static func bookmarkPassword(_ password: String, info: TackyTypes.MucRoomInfo?) -> String {
+        guard !password.isEmpty, let info, info.fetched, info.passwordProtected else { return "" }
+        return info.features.contains(tokenInviteFeature) ? "" : password
+    }
+
     static func shareURI(_ room: String) -> String {
         "xmpp:\(Self.room(room))?join"
     }

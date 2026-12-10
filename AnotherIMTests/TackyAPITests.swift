@@ -159,6 +159,7 @@ final class TackyAPITests: XCTestCase {
         XCTAssertNil(frame.args.objectValue["thumb_width"])
         XCTAssertNil(frame.args.objectValue["kind"])
         XCTAssertNil(frame.args.objectValue["duration"])
+        XCTAssertNil(frame.args.objectValue["reply_to_ts"])
 
         await api.messageSendFile("ann@example.org", chat: "reed@example.org", url: "https://x/v.ogg", kind: "voice", durationMilliseconds: 1500)
         let voice = try XCTUnwrap(transport.last("message", "send_file"))
@@ -166,6 +167,46 @@ final class TackyAPITests: XCTestCase {
         XCTAssertEqual(voice.args["duration"], 1500)
         XCTAssertEqual(voice.args["size"], "")
         XCTAssertEqual(voice.args["thumb-width"], 0)
+    }
+
+    func testAFileAndAnAlbumGoAsAReply() async throws {
+        let (api, transport) = try await makeAPI()
+        await api.messageSendFile("ann@example.org", chat: "reed@example.org", url: "https://x/a.pdf", caption: "this one", replyToID: "r-file")
+        let file = try XCTUnwrap(transport.last("message", "send_file"))
+        XCTAssertEqual(file.args["reply_to_id"], "r-file")
+        XCTAssertEqual(file.args["caption"], "this one")
+
+        await api.messageSendAlbum("ann@example.org", chat: "reed@example.org", files: [], caption: "these", replyToID: "r-album")
+        let album = try XCTUnwrap(transport.last("message", "send_album"))
+        XCTAssertEqual(album.args["reply_to_id"], "r-album")
+    }
+
+    /// a correction the backend refuses is an error, not a quiet nothing (2026-11-20: on the mac an edit went at the second try)
+    func testARefusedEditIsThrown() async throws {
+        let (api, transport) = try await makeAPI()
+        transport.onSend = { [weak transport] frame in
+            guard let token = frame.token, frame.module == "message", frame.method == "edit" else { return }
+            transport?.fail(token, "The correction could not be encrypted: fetching keys for reed@example.org")
+        }
+
+        do {
+            try await api.messageEdit("ann@example.org", chat: "reed@example.org", id: "r1", body: "fixed")
+            XCTFail("the refusal was not thrown")
+        } catch {
+            XCTAssertTrue(ChatViewModel.waitsForKeys(error))
+        }
+        XCTAssertFalse(ChatViewModel.waitsForKeys(TackyError.backend("TACKY_MESSAGE EDIT NOT_OURS")))
+    }
+
+    /// a yes to an unencrypted call given in the call is for that call alone (master 1c333a4c)
+    func testAYesGivenInACallIsForThatCallAlone() async throws {
+        let (api, transport) = try await makeAPI()
+        transport.answerRequests { _ in "" }
+        try await api.groupcallAllowClear("ann@example.org", room: "team@conference.example.org")
+        let frame = try XCTUnwrap(transport.last("groupcall", "join"))
+        XCTAssertEqual(frame.args["allow_clear"], 1)
+        XCTAssertEqual(frame.args["in_call"], 1)
+        XCTAssertEqual(frame.args["jid"], "team@conference.example.org")
     }
 
     func testMessageHistoryLeavesTheWindowBoundsOutWhenNil() async throws {

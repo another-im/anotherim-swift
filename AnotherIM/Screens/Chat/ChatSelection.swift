@@ -169,6 +169,8 @@ struct ChatRowMarks {
     private var counting = true
     /// The chat's readers (ChatReaders.swift); `nil` until read.
     private var readers: [ChatRoomReader]?
+    /// The search hit shown and its matched words (ChatSearch.swift).
+    private var searchMark: ChatSearchMark?
 
     mutating func set(items: [ChatScreenItem]) {
         self.items = items
@@ -200,8 +202,14 @@ struct ChatRowMarks {
         mark()
     }
 
+    mutating func set(searchMark: ChatSearchMark?) {
+        guard searchMark != self.searchMark else { return }
+        self.searchMark = searchMark
+        mark()
+    }
+
     private mutating func mark() {
-        rows = Self.apply(to: items, pinned: pinned, picked: picked, readers: counting ? readers : nil)
+        rows = Self.apply(to: items, pinned: pinned, picked: picked, readers: counting ? readers : nil, searchMark: searchMark)
         pinnedRows = Self.pinnedRows(in: items, pinned: pinned)
     }
 
@@ -209,9 +217,10 @@ struct ChatRowMarks {
         to items: [ChatScreenItem],
         pinned: Set<TackyMessageKey>,
         picked: Set<TackyMessageKey>?,
-        readers: [ChatRoomReader]? = nil
+        readers: [ChatRoomReader]? = nil,
+        searchMark: ChatSearchMark? = nil
     ) -> [ChatScreenItem] {
-        guard !pinned.isEmpty || picked != nil || readers != nil else { return items }
+        guard !pinned.isEmpty || picked != nil || readers != nil || searchMark != nil else { return items }
         return items.map { item in
             guard case .message(let container) = item else { return item }
             let message = container.message
@@ -219,6 +228,7 @@ struct ChatRowMarks {
             var config = container.config
             config.isPinned = key.map(pinned.contains) ?? false
             config.readBy = readers.map { Self.readBy(message, readers: $0) } ?? .none
+            config.searchMatches = searchMark?.timestamp == message.timestamp ? searchMark?.ranges ?? [] : []
             if let picked {
                 if !ChatSelectionModel.isSelectable(message) {
                     config.selection = .unavailable
@@ -355,28 +365,83 @@ struct ChatSelectionTap: ViewModifier {
     }
 }
 
+/// What the message menu offers about pins: for this account, and for both or everyone where we may
+struct ChatPinMenu: Equatable {
+    /// not a tombstone, not a logged call
+    var canPin = false
+    var mine = false
+    var shared = false
+    var canShare = false
+    var forEveryone = false
+}
+
 /// The message menu's Select and Pin / Unpin (anotherim-js chat-actions.ts
 /// and pinned-bar.ts): Select where the message can be picked, Pin where it
-/// can be pinned -- not a tombstone, not a logged call.
+/// can be pinned -- not a tombstone, not a logged call. Where a pin for both
+/// or for everyone may be made, Pin asks which (pinned-bar.ts `pinMenu`).
 struct ChatMarkMenuItems: View {
     let message: TackyMessage
-    let canPin: Bool
-    let isPinned: Bool
+    let pins: ChatPinMenu
     let onSelect: () -> Void
-    let onTogglePin: () -> Void
+    /// `true`: for both or for everyone
+    let onPin: (Bool) -> Void
+    let onUnpin: (Bool) -> Void
 
     var body: some View {
         if ChatSelectionModel.isSelectable(message) {
             Button(String(localized: "Chat.message.actions.select", defaultValue: "Select"), systemImage: "checkmark.circle", action: onSelect)
         }
-        if canPin {
-            Button(
-                isPinned
-                    ? String(localized: "ChatsList.actions.unpin", defaultValue: "Unpin")
-                    : String(localized: "ChatsList.actions.pin", defaultValue: "Pin"),
-                systemImage: isPinned ? "pin.slash" : "pin",
-                action: onTogglePin
-            )
+        if pins.canPin {
+            if !pins.mine, !pins.shared, pins.canShare {
+                Menu(String(localized: "ChatsList.actions.pin", defaultValue: "Pin"), systemImage: "pin") {
+                    Button(String(localized: "Chat.pins.pinForMe", defaultValue: "Pin for me")) { onPin(false) }
+                    Button(ChatPinWords.pinShared(forEveryone: pins.forEveryone)) { onPin(true) }
+                }
+            } else if !pins.mine, !pins.shared {
+                Button(String(localized: "ChatsList.actions.pin", defaultValue: "Pin"), systemImage: "pin") { onPin(false) }
+            }
+            if pins.mine {
+                Button(
+                    pins.shared || pins.canShare
+                        ? String(localized: "Chat.pins.unpinForMe", defaultValue: "Unpin for me")
+                        : String(localized: "ChatsList.actions.unpin", defaultValue: "Unpin"),
+                    systemImage: "pin.slash"
+                ) { onUnpin(false) }
+            }
+            if pins.shared, pins.canShare {
+                Button(ChatPinWords.unpinShared(forEveryone: pins.forEveryone), systemImage: "pin.slash") { onUnpin(true) }
+            }
+            if pins.mine, !pins.shared, pins.canShare {
+                Button(ChatPinWords.pinShared(forEveryone: pins.forEveryone), systemImage: "pin") { onPin(true) }
+            }
         }
+    }
+}
+
+/// a shared pin's words: for both in a 1:1 chat, for everyone in a room (anotherim-js pin-entries.ts)
+enum ChatPinWords {
+    static func pinShared(forEveryone: Bool) -> String {
+        forEveryone
+            ? String(localized: "Chat.pins.pinForEveryone", defaultValue: "Pin for everyone")
+            : String(localized: "Chat.pins.pinForBoth", defaultValue: "Pin for both")
+    }
+
+    static func unpinShared(forEveryone: Bool) -> String {
+        forEveryone
+            ? String(localized: "Chat.pins.unpinForEveryone", defaultValue: "Unpin for everyone")
+            : String(localized: "Chat.pins.unpinForBoth", defaultValue: "Unpin for both")
+    }
+
+    static func unpinSharedQuestion(forEveryone: Bool) -> String {
+        forEveryone
+            ? String(localized: "Chat.pins.unpinForEveryoneQuestion", defaultValue: "Unpin for everyone?")
+            : String(localized: "Chat.pins.unpinForBothQuestion", defaultValue: "Unpin for both?")
+    }
+
+    static func pinned(shared: Bool, forEveryone: Bool) -> String {
+        guard shared else { return String(localized: "Chat.pins.pinnedForMe", defaultValue: "Pinned for me") }
+        return forEveryone
+            ? String(localized: "Chat.pins.pinnedForEveryone", defaultValue: "Pinned for everyone")
+            : String(localized: "Chat.pins.pinnedForBoth", defaultValue: "Pinned for both")
     }
 }

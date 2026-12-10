@@ -48,6 +48,11 @@ final class AppEnvironment: ObservableObject {
     /// The OMEMO key question the root screen asks now (a new device, a
     /// changed key: Features/OMEMOPrompts); the rest wait in `omemoPromptQueue`.
     @Published var pendingOMEMOPrompt: OMEMOPrompt?
+    /// Encrypted history between the account's devices: the switch, the line, the question (HistorySync.swift).
+    private(set) lazy var historySync = HistorySync(
+        api: { [weak self] in try? self?.api() },
+        confirm: { [weak self] name in await self?.confirmPersonForHistory(name) ?? false }
+    )
     var omemoPromptQueue: [OMEMOPrompt] = []
     /// The `xmpp:` links handed to the app, waiting for a screen that can
     /// act on them (Features/Links).
@@ -66,6 +71,9 @@ final class AppEnvironment: ObservableObject {
     let destroyedRooms = DestroyedRooms()
     /// The files queued over each chat's composer, for the session, each
     /// uploaded as it is added (ComposerTray.swift).
+    /// Rooms with channels (libtacky's `mux`, Muc2Store.swift) and their voice channels (Muc2VoiceStore.swift).
+    private(set) lazy var muc2 = Muc2Store(runtime: runtime)
+    private(set) lazy var muc2Voice = Muc2VoiceStore(runtime: runtime)
     private(set) lazy var composerTrays = ComposerTrays { [weak self] in try? self?.attachmentService() }
     /// Each account's block list, lowercased, as `blocking Changed` last
     /// said it (libtacky sends it on every connect) or a read noted it: a
@@ -119,6 +127,9 @@ final class AppEnvironment: ObservableObject {
     private var macPowerEvents: MacPowerEvents?
     private var macLifecycleQueue: Task<Void, Never>?
     private var macPower = MacPowerState()
+    private(set) lazy var menuBar = MacMenuBar { [weak self] status in
+        Task { await self?.setMenuBarStatus(status) }
+    }
 
     private init(
         rootState: RootState,
@@ -386,6 +397,7 @@ extension AppEnvironment {
         let task = Task { @MainActor in
             // A backup staged when the app was last killed (BackupExportSheet).
             BackupExportModel.sweepStaged()
+            menuBar.show(showsMenuBarIcon)
             do {
                 guard let runtime else {
                     throw runtimeCreationError ?? XMPPError.notRunning
@@ -782,6 +794,19 @@ extension AppEnvironment {
 
     /// The one prompt of a person's unlock. Throws `PresenceDeclined` with
     /// the words to show: none when the person cancelled.
+    /// Before this device hands its history to another of the account's: whoever holds it unlocked
+    /// could otherwise hand the history to a device of their own. Face ID, Touch ID or the passcode;
+    /// a device with neither cannot be asked, and says no.
+    func confirmPersonForHistory(_ deviceName: String) async -> Bool {
+        let reason = String(localized: "History.ask.reason", defaultValue: "Let \(deviceName) fetch your encrypted history")
+        do {
+            try await presence.authenticate(LAContext(), .deviceOwnerAuthentication, reason)
+            return true
+        } catch {
+            return false
+        }
+    }
+
     private func askForThePerson(_ context: LAContext, policy: LAPolicy) async throws {
         do {
             try await presence.authenticate(context, policy, Self.presenceReason)
@@ -968,6 +993,8 @@ extension AppEnvironment {
             avatars.removeAll()
             muteMirror = AppMuteMirror()
             try? muteMirror.save()
+            showUnread([:])
+            menuBar.setUnread(false)
             clientScopeRevision &+= 1
             accountsRevision &+= 1
             await refreshAppState()
@@ -1211,7 +1238,7 @@ extension AppEnvironment {
         await runtime.removeAccount(account.bareJID)
         await attachments?.removeAccount(account.bareJID)
         avatars.removeAccount(account.bareJID)
-        muteMirror.accounts[account.bareJID.rawValue] = nil
+        muteMirror.clear(account: account.bareJID.rawValue)
         try? muteMirror.save()
         await publishAccountsChange()
     }
@@ -1243,6 +1270,16 @@ extension AppEnvironment {
         }
         UIApplication.shared.registerForRemoteNotifications()
         logger.log("[push]", .trace, "APNs registration requested")
+    }
+
+    func showUnread(_ byThread: [String: Int]) {
+        let mirror = AppUnreadMirror(chats: byThread)
+        do {
+            try mirror.save()
+        } catch {
+            logger.log("[notify]", .error, "unread mirror save failed", ["error": error.localizedDescription])
+        }
+        UNUserNotificationCenter.current().setBadgeCount(mirror.total)
     }
 
     func registerPushToken(_ token: Data) async {
@@ -1345,19 +1382,28 @@ extension AppEnvironment {
 
     /// A call-end push on PushKit (mod_apush sends it there to a device it
     /// pushed the call to and whose session is not up): the ring stops at
-    /// once. PushKit wants every VoIP push reported as a call unless the
-    /// app has one in CallKit already (`endRingFromPush` says whether it
-    /// had); without one, a call is reported under a fresh UUID and ended
-    /// at once, as for any push that rings nothing, so iOS neither ends the
-    /// app nor stops its VoIP pushes. The backend is not brought up for it.
+    /// once. Apple's rule (PKPushRegistryDelegate, iOS 13+): every VoIP
+    /// push is reported to CallKit as a call before its handler completes,
+    /// or iOS terminates the app and, if it keeps failing, stops delivering
+    /// its VoIP pushes. The one exemption is DTS guidance, not documented:
+    /// while the app has an active call, a further push need not be
+    /// reported. So the state is read after the ring was ended
+    /// (`endRingFromPush`): when no call is left in CallKit -- the ring
+    /// this push ended was the only one, or nothing rang -- a placeholder
+    /// is reported under a fresh UUID and ended at once, the documented
+    /// path. It is named after the caller, as it leaves a Recents entry.
+    /// The backend is not brought up for it.
     private func handleCallEndVoIPPush(_ end: AppCallEndPush, calls: CallsModel) async {
-        let hadCall = await calls.endRingFromPush(end)
+        let held = await calls.endRingFromPush(end)
         #if DEBUG
-            AppPushDiagnosticsStore.recordVoIPCallKit("callend id=\(end.sessionID) reason=\(end.reason.rawValue) held=\(hadCall)")
+            AppPushDiagnosticsStore.recordVoIPCallKit("callend id=\(end.sessionID) reason=\(end.reason.rawValue) held=\(held)")
         #endif
-        logger.log("[push]", .trace, "VoIP call-end push", ["id": end.sessionID, "reason": end.reason.rawValue, "held": String(hadCall)])
-        guard !hadCall else { return }
-        await reportFailedIncomingVoIPPush(reason: end.reason == .retracted ? .unanswered : .answeredElsewhere)
+        logger.log("[push]", .trace, "VoIP call-end push", ["id": end.sessionID, "reason": end.reason.rawValue, "held": String(held)])
+        guard !held else { return }
+        await reportFailedIncomingVoIPPush(
+            name: calls.callEndName(end),
+            reason: end.reason == .retracted ? .unanswered : .answeredElsewhere
+        )
     }
 
     /// A call-end push on the APNs token (a background push): the ring
@@ -1636,6 +1682,9 @@ extension AppEnvironment {
         case .omemoNewDevice, .omemoFingerprintChanged, .omemoTrustChanged:
             return true
 
+        case .historyAsked, .historyChanged:
+            return true
+
         case .room(.destroyed), .room(.gone), .room(.joined):
             return true
 
@@ -1645,6 +1694,7 @@ extension AppEnvironment {
     }
 
     private func handleRuntimeEvent(_ event: XMPPEvent) async {
+        if HistorySync.wants(event) { historySync.handle(event) }
         switch event.kind {
         case .room(let roomEvent):
             if let account = event.account { destroyedRooms.apply(roomEvent, account: account.rawValue) }
@@ -1713,10 +1763,10 @@ extension AppEnvironment {
                 noteMute(account: account, entry: entry)
             }
 
-        case .notifySettings(let jid, let muted, _, let until):
+        case .notifySettings(let jid, let muted, let mentions, let until):
             if let account = event.account {
                 var mirror = muteMirror
-                mirror.set(account: account.rawValue, jid: ChatEntry.stripJoin(jid), until: muted ? until : nil)
+                mirror.set(account: account.rawValue, jid: ChatEntry.stripJoin(jid), until: muted ? until : nil, mentions: mentions)
                 saveMuteMirror(mirror)
             }
 
@@ -1740,16 +1790,16 @@ extension AppEnvironment {
         // Most rows change nothing here: the copy and compare are skipped.
         guard entry.isMuted() || muteMirror.accounts[account.rawValue.lowercased()]?[entry.bareJID.lowercased()] != nil else { return }
         var mirror = muteMirror
-        mirror.set(account: account.rawValue, jid: entry.bareJID, until: entry.isMuted() ? entry.mutedUntil : nil)
+        mirror.set(account: account.rawValue, jid: entry.bareJID, until: entry.isMuted() ? entry.mutedUntil : nil, mentions: entry.letsMentionsThrough)
         saveMuteMirror(mirror)
     }
 
     /// Feed the mirror from a whole chat list (the list screen calls this after `chatlist get`).
     func noteMutes(account: BareJID, entries: [ChatEntry]) {
         var mirror = muteMirror
-        mirror.accounts[account.rawValue.lowercased()] = nil
+        mirror.clear(account: account.rawValue)
         for entry in entries where entry.isMuted() {
-            mirror.set(account: account.rawValue, jid: entry.bareJID, until: entry.mutedUntil)
+            mirror.set(account: account.rawValue, jid: entry.bareJID, until: entry.mutedUntil, mentions: entry.letsMentionsThrough)
         }
         mirror.setRooms(account: account.rawValue, entries.filter(\.isRoom).map(\.bareJID))
         saveMuteMirror(mirror)

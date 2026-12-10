@@ -91,6 +91,10 @@ struct ChatMessageContainerItem: Equatable, Sendable {
         /// Who read this row of ours, in a room or a 1:1 chat: its read
         /// pair's words and its menu's views (`ChatRowMarks`, ChatReaders.swift).
         var readBy: ChatReadBy = .none
+        /// A room member's `@nick` in the words that came with no mention of its own.
+        var nickMentions: [TackyTypes.Mention] = []
+        /// Where the chat's search matched this row's words (`ChatRowMarks`, ChatSearch.swift).
+        var searchMatches: [Range<Int>] = []
     }
 
     let message: TackyMessage
@@ -113,13 +117,100 @@ struct ChatUnreadableRunItem: Equatable, Sendable {
 // MARK: - Notice
 /// A notice libtacky wrote into the chat, a fact about it rather than
 /// something said: `omemo_session` (libtacky 1.0.0-beta4), an OMEMO 0.3
-/// session started with a device where OMEMO 2 was possible, and since
-/// libtacky 1.2.23 a contact request and its answer (`subscription_*`).
+/// session started with a device where OMEMO 2 was possible; since
+/// libtacky 1.2.23 a contact request and its answer (`subscription_*`);
+/// since 1.3.0 a members-only room's change in who belongs
+/// (`muc_membership`); and any notice of a kind this app does not know
+/// (`TackyMessage.isUnknownNotice`), in libtacky's words.
 struct ChatNoticeItem: Equatable, Sendable {
     let message: TackyMessage
 
-    /// libtacky's line for it, in English.
-    var text: String { message.content?.body ?? "" }
+    /// The line: a membership change in the app's words, naming the person
+    /// as libtacky does (`TackyMembership.person`); any other notice
+    /// libtacky's own line, in English.
+    var text: String {
+        text(peerName: "")
+    }
+
+    /// The same, a line that names the other side naming them: in a room
+    /// by the nick, else as the chat's `peerName` (the contact).
+    func text(peerName: String) -> String {
+        if let membership = message.membership, let line = Self.membershipLine(membership) {
+            return line
+        }
+        if message.content?.wireType == "ephemeral_timer", let line = timerLine(peerName: peerName) {
+            return line
+        }
+        if message.content?.wireType == ChatPinsModel.lineType {
+            return pinLine(peerName: peerName)
+        }
+        return message.content?.body ?? ""
+    }
+
+    /// A chat's disappearing-messages timer set or turned off (anotherim-js `serviceText`).
+    private func timerLine(peerName: String) -> String? {
+        let content = message.raw["content"]
+        let seconds = max(0, Int(content["seconds"].stringValue) ?? content["seconds"].intValue)
+        let by = content["by"].stringValue
+        let own = content["own"].boolValue || by == "me" || (by.isEmpty && message.isOutgoing)
+        let time = DisappearingWords.label(seconds)
+        if own {
+            return seconds == 0
+                ? String(localized: "Chat.notice.timer.offOwn", defaultValue: "You turned off disappearing messages")
+                : String(localized: "Chat.notice.timer.setOwn", defaultValue: "You set messages to disappear after \(time)")
+        }
+        let name = RoomAddress.nick(ofOccupant: by) ?? peerName
+        guard !name.isEmpty else { return nil }
+        return seconds == 0
+            ? String(localized: "Chat.notice.timer.off", defaultValue: "\(name) turned off disappearing messages")
+            : String(localized: "Chat.notice.timer.set", defaultValue: "\(name) set messages to disappear after \(time)")
+    }
+
+    /// A pin for both or for everyone (anotherim-js `serviceText`, kind `pin`):
+    /// who pinned what, the message's first line.
+    private func pinLine(peerName: String) -> String {
+        let content = message.raw["content"]
+        let what = content["body"].stringValue.split(separator: "\n", maxSplits: 1).first
+            .map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
+        if content["own"].boolValue {
+            return what.isEmpty
+                ? String(localized: "Chat.notice.pin.own", defaultValue: "You pinned a message")
+                : String(localized: "Chat.notice.pin.ownWhat", defaultValue: "You pinned “\(what)”")
+        }
+        let by = content["by"].stringValue
+        let name = by.contains("@") ? (peerName.isEmpty ? by : peerName) : by
+        return what.isEmpty
+            ? String(localized: "Chat.notice.pin", defaultValue: "\(name) pinned a message")
+            : String(localized: "Chat.notice.pin.what", defaultValue: "\(name) pinned “\(what)”")
+    }
+
+    /// A membership change on one line (anotherim-js `membershipText`, one
+    /// person a row); nil for a kind a later libtacky adds, whose row's body
+    /// says it instead, never a bare name.
+    static func membershipLine(_ membership: TackyMembership) -> String? {
+        let name = membership.person
+        guard !name.isEmpty else { return nil }
+        switch membership.kind {
+        case "joined":
+            return String(localized: "Chat.notice.membership.joined", defaultValue: "\(name) joined")
+
+        case "left":
+            return String(localized: "Chat.notice.membership.left", defaultValue: "\(name) left")
+
+        case "removed":
+            return String(localized: "Chat.notice.membership.removed", defaultValue: "\(name) was removed")
+
+        case "banned":
+            return String(localized: "Chat.notice.membership.banned", defaultValue: "\(name) was banned")
+
+        case "renamed" where !membership.newNick.isEmpty:
+            let newNick = membership.newNick
+            return String(localized: "Chat.notice.membership.renamed", defaultValue: "\(name) is now \(newNick)")
+
+        default:
+            return nil
+        }
+    }
 }
 
 // MARK: - Day separator

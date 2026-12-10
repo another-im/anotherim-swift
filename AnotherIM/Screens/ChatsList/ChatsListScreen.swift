@@ -11,6 +11,7 @@ struct ChatsListScreen: View {
     private let onNewChat: () -> Void
     @State private var showsNewGroup = false
     @State private var showsJoinGroup = false
+    @State private var showsMuc2Join = false
     @State private var showsInvite = false
     /// The row whose swipe is open on its buttons, and on which side: one at a time.
     @State private var swipedRow: ChatListSwipe.Open?
@@ -37,6 +38,12 @@ struct ChatsListScreen: View {
             JoinRoomSheet(onJoined: openRoom)
                 .environmentObject(env)
         }
+        .sheet(isPresented: $showsMuc2Join) {
+            Muc2JoinSheet(store: env.muc2, onJoined: openMuc2Room)
+                .environmentObject(env)
+        }
+        .onAppear(perform: handRowsToMuc2)
+        .onChange(of: viewModel.chats) { _, _ in handRowsToMuc2() }
         .sheet(isPresented: $showsInvite) {
             InviteContactSheet(env: env)
         }
@@ -94,6 +101,20 @@ struct ChatsListScreen: View {
     }
 
     /// A room just made or joined: straight into its chat.
+    /// A room with channels: its page, from its row in the list.
+    private func openMuc2Room(owner: BareJID, room: String) {
+        router.showScreen(.push) { [env] _ in
+            Muc2RoomScreen(env: env, owner: owner, room: room)
+        }
+    }
+
+    /// The rooms' store knows each room's channel rows from the list's.
+    private func handRowsToMuc2() {
+        for (owner, items) in viewModel.chats {
+            env.muc2.setRows(items.map(\.entry), owner: owner)
+        }
+    }
+
     private func openRoom(owner: BareJID, room: BareJID) {
         router.showChat(in: chatPane, owner: owner, peer: room, ChatViewModel(
             appEnv: env,
@@ -117,7 +138,25 @@ struct ChatsListScreen: View {
                 if viewModel.chats.count > 1 {
                     SharedSectionTitle(text: owner.rawValue)
                 }
-                ForEach(viewModel.chats[owner] ?? []) { item in
+                if viewModel.searchString.isEmpty {
+                    BlockedStrangersCard(
+                        avatars: env.avatars,
+                        account: owner,
+                        senders: viewModel.blockedStrangers.rows(owner),
+                        name: { viewModel.strangerName($0, owner: owner) },
+                        onDismiss: { viewModel.dismissStranger($0, owner: owner) },
+                        onAdd: { addStranger($0, owner: owner) }
+                    )
+                }
+                // A room with channels is one row, its page on a tap (Muc2ListRows.swift).
+                Muc2GroupedRows(
+                    store: env.muc2,
+                    avatars: env.avatars,
+                    owner: owner,
+                    items: viewModel.chats[owner] ?? [],
+                    grouping: viewModel.searchString.isEmpty,
+                    onOpenRoom: openMuc2Room
+                ) { item in
                     chatRow(item, live: true)
                 }
             }
@@ -152,6 +191,9 @@ struct ChatsListScreen: View {
             },
             onUnmute: {
                 Task { await viewModel.unmute(item) }
+            },
+            onNotify: { choice in
+                Task { await viewModel.setNotify(item, choice) }
             },
             onPin: { pinned in
                 Task { await viewModel.setPinned(item, pinned: pinned) }
@@ -245,67 +287,6 @@ struct ChatsListScreen: View {
                 Text(String(localized: "ChatsList.actions.block"))
             }
         }
-    }
-
-    private var emptyChatsView: some View {
-        ContentUnavailableView {
-            Label(String(localized: .chatsListEmptyTitle), systemImage: "bubble.left.and.bubble.right")
-        } description: {
-            Text(String(localized: .chatsListEmptySubtitle))
-        } actions: {
-            Button(String(localized: .chatsListNewChat), action: onNewChat)
-                .buttonStyle(.borderedProminent)
-        }
-        .containerRelativeFrame([.horizontal, .vertical])
-    }
-
-    /// A folder with nothing in it now (Unread once all is read), with the way back to every chat.
-    private func emptyFolderView(_ folder: String) -> some View {
-        ContentUnavailableView {
-            Label(
-                folder == ChatListFolder.unreadID
-                    ? String(localized: "ChatsList.folder.empty.unreadTitle", defaultValue: "All caught up")
-                    : String(localized: "ChatsList.folder.empty.title", defaultValue: "No chats here"),
-                systemImage: folder == ChatListFolder.unreadID ? "checkmark.message" : "tray"
-            )
-        } description: {
-            Text(
-                folder == ChatListFolder.unreadID
-                    ? String(localized: "ChatsList.folder.empty.unreadSubtitle", defaultValue: "There are no unread messages")
-                    : String(localized: "ChatsList.folder.empty.subtitle", defaultValue: "No chat is in this folder right now")
-            )
-        } actions: {
-            Button(String(localized: "ChatsList.folder.showAll", defaultValue: "Show all chats")) {
-                viewModel.selectFolder(ChatListFolder.allID)
-            }
-            .buttonStyle(.bordered)
-        }
-        .containerRelativeFrame([.horizontal, .vertical])
-    }
-
-    private var emptySearchResultsView: some View {
-        ContentUnavailableView {
-            Label(String(localized: .chatsListSearchEmptyTitle), systemImage: "magnifyingglass")
-        } description: {
-            Text(String(localized: .chatsListSearchEmptySubtitle))
-        }
-        .containerRelativeFrame([.horizontal, .vertical])
-    }
-
-    private var errorView: some View {
-        ContentUnavailableView {
-            Label(String(localized: .chatsListErrorTitle), systemImage: "exclamationmark.triangle")
-        } description: {
-            Text(viewModel.loadError ?? String(localized: .chatsListErrorSubtitle))
-        } actions: {
-            Button(String(localized: .globalRetry)) {
-                Task {
-                    await viewModel.refresh()
-                }
-            }
-            .buttonStyle(.borderedProminent)
-        }
-        .containerRelativeFrame([.horizontal, .vertical])
     }
 }
 
@@ -406,6 +387,18 @@ private extension ChatsListScreen {
         withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) { swipedRow = nil }
     }
 
+    /// Add contact, its address filled in, for a stranger whose messages were dropped.
+    private func addStranger(_ jid: BareJID, owner: BareJID) {
+        let model = AddContactViewModel(appEnv: env)
+        model.ownerCredentials = owner
+        model.contactJID = jid.rawValue
+        router.showScreen(.sheet) { _ in
+            AddContactScreen(viewModel: model) { selfChat in
+                router.showChat(in: chatPane, ChatViewModel(appEnv: env, owner: selfChat, peer: selfChat))
+            }
+        }
+    }
+
     var newChatMenu: some View {
         Menu {
             Button(String(localized: .chatsListNewChat), systemImage: "person", action: onNewChat)
@@ -414,6 +407,9 @@ private extension ChatsListScreen {
             }
             Button(String(localized: "Rooms.join.title", defaultValue: "Join a group"), systemImage: "rectangle.portrait.and.arrow.forward") {
                 showsJoinGroup = true
+            }
+            Button(String(localized: "Muc2.menu", defaultValue: "Room with channels…"), systemImage: "square.stack.3d.up") {
+                showsMuc2Join = true
             }
             Button(String(localized: "Invite.menu", defaultValue: "Invite a contact…"), systemImage: "qrcode") {
                 showsInvite = true
@@ -434,5 +430,69 @@ private extension ChatsListScreen {
                 }
         }
         .accessibilityLabel(String(localized: .chatsListNewChat))
+    }
+}
+
+// MARK: - What the list shows when it has no rows
+private extension ChatsListScreen {
+    var emptyChatsView: some View {
+        ContentUnavailableView {
+            Label(String(localized: .chatsListEmptyTitle), systemImage: "bubble.left.and.bubble.right")
+        } description: {
+            Text(String(localized: .chatsListEmptySubtitle))
+        } actions: {
+            Button(String(localized: .chatsListNewChat), action: onNewChat)
+                .buttonStyle(.borderedProminent)
+        }
+        .containerRelativeFrame([.horizontal, .vertical])
+    }
+
+    /// A folder with nothing in it now (Unread once all is read), with the way back to every chat.
+    func emptyFolderView(_ folder: String) -> some View {
+        ContentUnavailableView {
+            Label(
+                folder == ChatListFolder.unreadID
+                    ? String(localized: "ChatsList.folder.empty.unreadTitle", defaultValue: "All caught up")
+                    : String(localized: "ChatsList.folder.empty.title", defaultValue: "No chats here"),
+                systemImage: folder == ChatListFolder.unreadID ? "checkmark.message" : "tray"
+            )
+        } description: {
+            Text(
+                folder == ChatListFolder.unreadID
+                    ? String(localized: "ChatsList.folder.empty.unreadSubtitle", defaultValue: "There are no unread messages")
+                    : String(localized: "ChatsList.folder.empty.subtitle", defaultValue: "No chat is in this folder right now")
+            )
+        } actions: {
+            Button(String(localized: "ChatsList.folder.showAll", defaultValue: "Show all chats")) {
+                viewModel.selectFolder(ChatListFolder.allID)
+            }
+            .buttonStyle(.bordered)
+        }
+        .containerRelativeFrame([.horizontal, .vertical])
+    }
+
+    var emptySearchResultsView: some View {
+        ContentUnavailableView {
+            Label(String(localized: .chatsListSearchEmptyTitle), systemImage: "magnifyingglass")
+        } description: {
+            Text(String(localized: .chatsListSearchEmptySubtitle))
+        }
+        .containerRelativeFrame([.horizontal, .vertical])
+    }
+
+    var errorView: some View {
+        ContentUnavailableView {
+            Label(String(localized: .chatsListErrorTitle), systemImage: "exclamationmark.triangle")
+        } description: {
+            Text(viewModel.loadError ?? String(localized: .chatsListErrorSubtitle))
+        } actions: {
+            Button(String(localized: .globalRetry)) {
+                Task {
+                    await viewModel.refresh()
+                }
+            }
+            .buttonStyle(.borderedProminent)
+        }
+        .containerRelativeFrame([.horizontal, .vertical])
     }
 }

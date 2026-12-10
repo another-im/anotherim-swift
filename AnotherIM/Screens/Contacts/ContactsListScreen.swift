@@ -95,7 +95,7 @@ struct ContactsListScreen: View {
     private var addMenu: some View {
         Menu {
             Button(String(localized: .contactsAddTitle), systemImage: "person.badge.plus") {
-                router.showScreen(.fullScreenCover) { _ in
+                router.showScreen(.sheet) { _ in
                     AddContactScreen(
                         viewModel: .init(appEnv: env),
                         onOpenSelfChat: openSelfChat

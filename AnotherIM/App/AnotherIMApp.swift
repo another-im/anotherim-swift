@@ -6,7 +6,7 @@ struct AnotherIMApp: App {
     @Environment(\.scenePhase) private var scenePhase
 
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    @AppStorage("AppAppearance") private var appearance: AppAppearance = .system
+    @AppStorage(AppAppearance.defaultsKey) private var appearance: AppAppearance = .system
     @AppStorage(AppAccent.defaultsKey) private var accent: AppAccent = .blue
 
     init() {

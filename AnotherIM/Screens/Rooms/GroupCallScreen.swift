@@ -4,8 +4,9 @@ import SwiftUI
 /// A group call (GROUPCHATS-SPEC.md §3.7): who is in it and how each leg
 /// stands, mute, speaker, camera, leave. The legs' media runs through the
 /// same `media HostCommand`s as a 1:1 call; the audio session follows the
-/// call's `groupcall Joined`/`Left` in `CallsModel`. Video tiles are not drawn yet: the renderer
-/// registry holds one remote track (a 1:1 call's).
+/// call's `groupcall Joined`/`Left` in `CallsModel`. Every leg hears our one microphone; the camera
+/// goes to one leg only and video tiles are not drawn yet: the renderer registry holds one remote
+/// track (a 1:1 call's).
 struct GroupCallScreen: View {
     @Environment(\.router) private var router
     @EnvironmentObject private var env: AppEnvironment
@@ -23,12 +24,19 @@ struct GroupCallScreen: View {
                 Text(statusLine)
                     .font(SharedStyle.Fonts.subheadline)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
+                if room.state.call.joined, room.state.call.unencrypted {
+                    // Something of the call went unencrypted on the user's yes
+                    // (`<State>` unencrypted, libtacky 1.3.0-rc9): said for the rest of it.
+                    Label(String(localized: "Rooms.call.notEncrypted", defaultValue: "Not end-to-end encrypted"), systemImage: "lock.open")
+                        .font(SharedStyle.Fonts.caption)
+                        .foregroundStyle(SharedStyle.Colors.Text.sub)
+                }
             }
             .padding(.top, SharedStyle.Space.x16)
 
-            List(participants, id: \.nick) { participant in
+            List(others, id: \.nick) { participant in
                 HStack {
-                    Text(participant.nick)
+                    Text(name(participant))
                     Spacer()
                     if participant.video {
                         Image(systemName: "video.fill").accessibilityLabel(String(localized: "Rooms.call.video", defaultValue: "Camera on"))
@@ -66,6 +74,15 @@ struct GroupCallScreen: View {
             router.showStatusToast(.normal(iconName: "phone", title: toast))
             room.toast = nil
         }
+        .onChange(of: room.clearLegAsk) { _, nick in
+            // libtacky 1.3.0-rc9: a participant's leg failed closed for want
+            // of encryption; only a yes lets it go unencrypted.
+            guard nick != nil else { return }
+            router.askCallWithoutEncryption(
+                onYes: { Task { await room.allowClearInCall() } },
+                onNo: { room.clearLegAsk = nil }
+            )
+        }
     }
 
     private var statusLine: String {
@@ -77,6 +94,21 @@ struct GroupCallScreen: View {
             return String(localized: "Rooms.call.joining", defaultValue: "Joining…")
         }
         return String(localized: "Rooms.call.ended", defaultValue: "The call has ended")
+    }
+
+    /// everyone but us, as `<State>` lists them
+    private var others: [TackyTypes.GroupcallParticipant] {
+        participants.filter { bare($0.jid) != room.owner.rawValue.lowercased() }
+    }
+
+    /// what they are called in the group the call belongs to; the call room's nick only when their address is hidden
+    private func name(_ participant: TackyTypes.GroupcallParticipant) -> String {
+        let jid = bare(participant.jid)
+        return jid.isEmpty ? participant.nick : room.displayName(ofJID: jid)
+    }
+
+    private func bare(_ jid: String?) -> String {
+        (jid ?? "").split(separator: "/", maxSplits: 1).first.map { $0.lowercased() } ?? ""
     }
 
     private func legText(_ participant: TackyTypes.GroupcallParticipant) -> String {
@@ -163,5 +195,29 @@ private struct GroupCallControls: View {
                 .background(SharedStyle.Colors.Elements.inactive.opacity(0.15), in: Circle())
         }
         .accessibilityLabel(label)
+    }
+}
+
+extension AnyRouter {
+    /// "Call without encryption?" (libtacky 1.3.0-rc9: a Muji call never
+    /// goes unencrypted without the user's yes), anotherim-js's words.
+    @MainActor
+    func askCallWithoutEncryption(onYes: @escaping @MainActor () -> Void, onNo: @escaping @MainActor () -> Void = {}) {
+        showAlert(
+            .alert,
+            title: String(localized: "Rooms.call.clear.title", defaultValue: "Call without encryption?"),
+            subtitle: String(localized: "Rooms.call.clear.message", defaultValue: "Someone's app cannot encrypt this call.")
+        ) {
+            Button(role: .cancel) {
+                onNo()
+            } label: {
+                Text(String(localized: .globalCancel))
+            }
+            Button(role: .destructive) {
+                onYes()
+            } label: {
+                Text(String(localized: "Rooms.call.clear.confirm", defaultValue: "Call anyway"))
+            }
+        }
     }
 }

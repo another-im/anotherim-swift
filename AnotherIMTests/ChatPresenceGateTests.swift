@@ -24,6 +24,17 @@ final class ChatPresenceGateTests: XCTestCase {
         )
     }
 
+    /// anotherim-js issue #177: the gateway delivers, only a bounce asks
+    func testAContactBehindAGatewayKeepsTheComposer() {
+        let standing = ChatPresenceGateState.Standing(subscription: "none", ask: "")
+        let state = { (bounced: Bool) in
+            ChatPresenceGateState.state(standing: standing, isRoom: false, isSelfChat: false, bounced: bounced, askFirst: true, behindGateway: true)
+        }
+        XCTAssertEqual(state(false), .open)
+        XCTAssertEqual(state(true), .bounced)
+        XCTAssertEqual(ChatPresenceGateState.state(standing: standing, isRoom: false, isSelfChat: false, bounced: false, askFirst: true), .ask)
+    }
+
     func testOffKeepsTheComposerForStrangers() {
         XCTAssertEqual(gate(entry(), askFirst: false), .open)
     }

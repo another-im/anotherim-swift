@@ -330,13 +330,6 @@ final actor WebRTCWrapper {
 // MARK: - The commands, one by one
 private extension WebRTCWrapper {
     func createPeer(_ command: MediaHostCommand) async {
-        // A group call's peer (groupcall.tcl) names its room. This client
-        // has no rooms and no group call screen, so it refuses the peer as
-        // a fatal error and the backend tears that call down.
-        if !command.args["room"].stringValue.isEmpty {
-            emitError(command.pc, op: "createPeer", reason: "group calls are not supported", fatal: true)
-            return
-        }
         if peers[command.pc] != nil {
             await closePeer(command.pc)
         }
@@ -518,14 +511,15 @@ private extension WebRTCWrapper {
             emitError(command.pc, op: "attachAudio", reason: "no audio transceiver for \(command.track)", fatal: true)
             return
         }
+        // one microphone for every leg of a group call (media_host.tcl `sharedCapture`)
         let track: RTCAudioTrack
-        if let existing = peer.localAudioTrack {
+        if let existing = peer.localAudioTrack ?? peers.values.lazy.compactMap(\.localAudioTrack).first {
             track = existing
         } else {
             let source = factory.audioSource(with: RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil))
             track = factory.audioTrack(with: source, trackId: "audio-\(UUID().uuidString)")
-            peer.localAudioTrack = track
         }
+        peer.localAudioTrack = track
         track.isEnabled = !muted
         transceiver.sender.track = track
         transceiver.setDirection(.sendRecv, error: nil)
@@ -537,6 +531,12 @@ private extension WebRTCWrapper {
         guard let peer = peers[command.pc] else { return }
         guard let transceiver = transceiver(for: command.track, kind: .video, peer: peer) else {
             emitError(command.pc, op: "attachVideoSender", reason: "no video transceiver for \(command.track)", fatal: false)
+            return
+        }
+        // the camera runs for one leg only: another leg of a group call goes without our video, as
+        // media_host.tcl asks of an app that cannot share it
+        if peer.localVideoTrack == nil, peers.values.contains(where: { $0 !== peer && $0.capturer != nil }) {
+            emitError(command.pc, op: "attachVideoSender", reason: "the camera is in use by another leg", fatal: false)
             return
         }
         let track: RTCVideoTrack

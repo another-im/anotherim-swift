@@ -26,6 +26,7 @@ struct RoomInfoScreen: View {
     @State private var editingNick = false
     @State private var showsInvite = false
     @State private var showsQRCode = false
+    @State private var showsHats = false
     @State private var showsDestroy = false
     @State private var destroyConfirmation = ""
     @State private var showsRemove = false
@@ -47,7 +48,7 @@ struct RoomInfoScreen: View {
             membersSection
             chatSection
             notificationsSection
-            if room.abilities.canConfigure || room.abilities.canSeeBanList {
+            if room.abilities.canConfigure || room.abilities.canSeeBanList || room.abilities.canManageHats || !(room.entry?.muc2Room ?? "").isEmpty {
                 managementSection
             }
             dangerSection
@@ -432,6 +433,15 @@ private extension RoomInfoScreen {
                     action: showSettings
                 )
             }
+            if room.abilities.canManageHats {
+                InfoLinkRow(systemImage: "crown", title: String(localized: "Rooms.hats.title", defaultValue: "Hats")) { showsHats = true }
+            }
+            if let muc2Room = room.entry?.muc2Room, !muc2Room.isEmpty {
+                // A channel: its room's page, with the other channels and the voice ones.
+                InfoLinkRow(systemImage: "square.stack.3d.up", title: String(localized: "Muc2.list.openRoom", defaultValue: "Room page")) {
+                    router.showPage(in: modal) { Muc2RoomScreen(env: env, owner: room.owner, room: muc2Room) }
+                }
+            }
             if room.abilities.canSeeBanList {
                 InfoLinkRow(systemImage: "nosign", title: String(localized: "Rooms.banned", defaultValue: "Banned")) {
                     router.showPage(in: modal) { RoomBanListScreen(room: room) }
@@ -444,6 +454,9 @@ private extension RoomInfoScreen {
             }
         } header: {
             InfoSectionHeader(title: String(localized: "Rooms.management", defaultValue: "Management"))
+        }
+        .sheet(isPresented: $showsHats) {
+            RoomHatsSheet(api: try? env.api(), owner: room.owner, room: room.roomJID)
         }
     }
 
@@ -552,9 +565,23 @@ private extension RoomInfoScreen {
                 ? await room.joinCall(video: false)
                 : await room.startCall(video: false)
             if started {
-                router.showScreen(.fullScreenCover) { _ in GroupCallScreen(room: room) }
+                showCall()
+            } else if room.clearCallAsk != nil {
+                // libtacky 1.3.0-rc9: a call that could not be encrypted waits for the user's yes.
+                router.askCallWithoutEncryption(
+                    onYes: {
+                        Task {
+                            if await room.callWithoutEncryption() { showCall() }
+                        }
+                    },
+                    onNo: { room.clearCallAsk = nil }
+                )
             }
         }
+    }
+
+    func showCall() {
+        router.showScreen(.fullScreenCover) { _ in GroupCallScreen(room: room) }
     }
 
     func copyAddress() {
@@ -574,7 +601,9 @@ enum RoomAvatarEncoding {
         guard let image = AvatarService.sourceImage(data) else { return nil }
         let scale = min(1, edge / max(image.size.width, image.size.height))
         let size = CGSize(width: max(1, image.size.width * scale), height: max(1, image.size.height * scale))
-        let renderer = UIGraphicsImageRenderer(size: size)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let renderer = UIGraphicsImageRenderer(size: size, format: format)
         return renderer.pngData { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
     }
 }

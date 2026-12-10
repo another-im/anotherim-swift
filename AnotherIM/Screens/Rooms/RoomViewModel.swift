@@ -52,6 +52,10 @@ final class RoomViewModel: ObservableObject {
     @Published var lastError: String?
     /// A one-time line for a toast (a decline, a subject change, a call problem).
     @Published var toast: String?
+    /// A call refused as unencrypted, waiting for the user's yes (RoomViewModel+Calls.swift).
+    @Published var clearCallAsk: ClearCallAsk?
+    /// A participant's leg refused as unencrypted mid-call, by nick (RoomViewModel+Calls.swift).
+    @Published var clearLegAsk: String?
 
     let owner: BareJID
     let room: BareJID
@@ -289,6 +293,7 @@ final class RoomViewModel: ObservableObject {
         case .groupCall(let callEvent):
             var next = state
             if next.apply(callEvent) { set(next) }
+            noteUnsealedLeg(callEvent, raw: event.raw)
 
         case .chatListItem(let row) where RoomAddress.sameChat(row.jid, chatJID):
             entry = row
@@ -682,16 +687,27 @@ extension RoomViewModel {
     }
 
     @discardableResult
-    func startCall(video: Bool) async -> Bool {
+    func startCall(video: Bool, allowClear: Bool = false) async -> Bool {
         guard lineIsFree() else { return false }
-        return await run { try await $0.api.groupcallStart(self.owner.rawValue, chat: self.roomJID, video: video) }
+        return await run(clearRetry: allowClear ? nil : ClearCallAsk.start(video: video)) {
+            try await $0.api.groupcallStart(self.owner.rawValue, chat: self.roomJID, video: video, allowClear: allowClear)
+        }
     }
 
     @discardableResult
-    func joinCall(video: Bool) async -> Bool {
+    func joinCall(video: Bool, allowClear: Bool = false) async -> Bool {
         guard lineIsFree() else { return false }
         let callRoom = state.call.room.isEmpty ? roomJID : state.call.room
-        return await run { try await $0.api.groupcallJoin(self.owner.rawValue, room: callRoom, video: video) }
+        return await run(clearRetry: allowClear ? nil : ClearCallAsk.join(video: video)) {
+            try await $0.api.groupcallJoin(self.owner.rawValue, room: callRoom, video: video, allowClear: allowClear)
+        }
+    }
+
+    /// The yes mid-call: the legs refused for want of encryption are dialled again unencrypted.
+    func allowClearInCall() async {
+        clearLegAsk = nil
+        guard !state.call.room.isEmpty, state.call.joined else { return }
+        await run { [callRoom = state.call.room] service in try await service.api.groupcallAllowClear(self.owner.rawValue, room: callRoom) }
     }
 
     func leaveCall() async {
@@ -703,8 +719,9 @@ extension RoomViewModel {
 
     /// One action: whether it went through. A failure is said once in
     /// `lastError`; success is never judged by an older error still shown.
+    /// With `clearRetry`, libtacky's "cannot be encrypted" is the question `clearCallAsk` instead.
     @discardableResult
-    private func run(_ body: @escaping (RoomService) async throws -> Void) async -> Bool {
+    private func run(clearRetry: ClearCallAsk? = nil, _ body: @escaping (RoomService) async throws -> Void) async -> Bool {
         guard let service else {
             lastError = XMPPError.notRunning.message
             return false
@@ -715,7 +732,7 @@ extension RoomViewModel {
             try await body(service)
             return true
         } catch {
-            report(error)
+            if let clearRetry, GroupCallClear.isRefusal(error) { clearCallAsk = clearRetry } else { report(error) }
             return false
         }
     }

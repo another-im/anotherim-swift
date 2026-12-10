@@ -18,6 +18,8 @@ struct ChatListRow: View {
     let isBlocked: Bool
     let onMute: (MuteChoice) -> Void
     let onUnmute: () -> Void
+    /// A level from the Notifications menu.
+    var onNotify: (ChatNotifyChoice) -> Void = { _ in }
     let onPin: (Bool) -> Void
     let onBlock: (() -> Void)?
     let onUnblock: (() -> Void)?
@@ -109,6 +111,8 @@ struct ChatListRow: View {
                     }
                 }
 
+                strangerAddressLine
+
                 if entry.invited, let onAcceptInvite, let onDeclineInvite {
                     HStack(spacing: SharedStyle.Space.x6) {
                         Text(String(localized: "Rooms.invite.title", defaultValue: "Group invitation"))
@@ -174,6 +178,8 @@ struct ChatListRow: View {
                     .font(SharedStyle.Fonts.rowDate)
                     .foregroundStyle(subColor)
                     .accessibilityLabel(String(localized: "ChatsList.muted", defaultValue: "Muted"))
+            } else {
+                ChatRowNotifyMark(entry: entry, color: subColor)
             }
 
             if entry.unreadMentions > 0 {
@@ -217,7 +223,7 @@ struct ChatListRow: View {
         return (leadingMark + preview.words)
             .foregroundStyle(isContactRequest ? (isOpenInPane ? .white : SharedStyle.Colors.Elements.active) : subColor)
             .font(SharedStyle.Fonts.rowPreview)
-            .lineLimit(SharedStyle.ChatList.previewLines, reservesSpace: true)
+            .lineLimit(previewLines, reservesSpace: true)
             .accessibilityLabel(preview.spoken)
     }
 
@@ -244,7 +250,7 @@ struct ChatListRow: View {
         }
 
         if !item.isSelfChat {
-            MuteMenuContent(isMuted: isMuted, roomLevel: roomLevel, onMute: onMute, onUnmute: onUnmute)
+            NotifyLevelMenu(level: ChatNotifyLevel(entry: entry), isRoom: entry.isRoom, until: entry.muteEnd, onPick: onNotify)
         }
 
         // A room's leave is its close (web's "Leave and close…"), below.
@@ -315,7 +321,7 @@ struct ChatListRow: View {
             + Text(verbatim: " \(firstDraftLine)")
             .foregroundStyle(subColor))
             .font(SharedStyle.Fonts.rowPreview)
-            .lineLimit(SharedStyle.ChatList.previewLines, reservesSpace: true)
+            .lineLimit(previewLines, reservesSpace: true)
     }
 
     private var hasDraft: Bool {
@@ -563,6 +569,25 @@ extension ChatListRow: @MainActor Equatable {
 }
 
 extension ChatListRow {
+    /// the second of the row's three lines, the last message taking one
+    @ViewBuilder private var strangerAddressLine: some View {
+        if let address = strangerAddress {
+            StrangerAddress(address: address, font: SharedStyle.Fonts.rowPreview)
+        }
+    }
+
+    private var previewLines: Int {
+        SharedStyle.ChatList.previewLines - (strangerAddress == nil ? 0 : 1)
+    }
+
+    /// the address under a stranger's own name; none behind a gateway, whose mark is on the picture
+    private var strangerAddress: String? {
+        guard let address = entry.strangerAddress, address != displayName,
+              GatewayDomains.shared.knownNetwork(of: address, acc: item.owner.rawValue) == nil
+        else { return nil }
+        return address
+    }
+
     /// Whether the row shows its draft (anotherim-js state/drafts.ts
     /// `draftShown`): there are words, newer than the last message (in
     /// microseconds, 0 for none) -- one that came after the draft is the

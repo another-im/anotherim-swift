@@ -57,6 +57,8 @@ struct ChatScreenViewMessage: View {
     var onMessagePrivately: () -> Void = {}
     var onModerate: () -> Void = {}
     var onOpenAuthor: () -> Void = {}
+    /// An address or a mention tapped in the words (`BodyLinks`).
+    var onOpenLink: (URL) -> OpenURLAction.Result = { _ in .systemAction }
     /// The views line of our room message's menu: who read it (ChatRoomViews.swift).
     var onShowReaders: () -> Void = {}
     var onAcceptInvite: () -> Void = {}
@@ -67,9 +69,12 @@ struct ChatScreenViewMessage: View {
     var callBack: ChatCallBack = .none
     /// "Edit history": the earlier forms libtacky kept (`has_history`).
     var onShowHistory: () -> Void = {}
-    /// Pin / Unpin for this account (ChatPins.swift); the row's config says which.
-    var canPin = false
-    var onTogglePin: () -> Void = {}
+    /// "View XML": the stanza libtacky stored (MessageXMLSheet.swift).
+    var onViewXML: () -> Void = {}
+    /// Pin / Unpin, for this account and for both or everyone (ChatPins.swift).
+    var pins = ChatPinMenu()
+    var onPin: (Bool) -> Void = { _ in }
+    var onUnpin: (Bool) -> Void = { _ in }
     /// The menu's Select, and a tap on the row in selection mode: picks or unpicks it.
     var onToggleSelection: () -> Void = {}
     /// Report… its author (ReportSheet.swift): someone else's message only.
@@ -315,6 +320,8 @@ private extension ChatScreenViewMessage {
             // A sticker's words are its name, the picture's alt, not a body.
             if !message.body.isEmpty && !isSticker {
                 ChatMessageBodyText(plain: $container.bodyText, styled: $container.styledBody, color: metaColor, rule: ruleColor)
+                    .tint(isOwn ? SharedStyle.Colors.Chat.outboundAttr : SharedStyle.Colors.Elements.active)
+                    .environment(\.openURL, OpenURLAction(handler: onOpenLink))
             } else if message.attachments.isEmpty {
                 Text(fallbackText)
                     .font(SharedStyle.Fonts.messageText)
@@ -331,7 +338,7 @@ private extension ChatScreenViewMessage {
     /// "Message deleted", or who moderated it and why (XEP-0425).
     var tombstoneText: String {
         let moderator = message.moderatedBy
-        guard !moderator.isEmpty else { return String(localized: .chatMessageDeleted) }
+        guard !moderator.isEmpty else { return message.retractedWords }
         let who = RoomAddress.nick(ofOccupant: moderator) ?? moderator
         let base = String(localized: "Rooms.message.moderated", defaultValue: "Deleted by moderator \(who)")
         let reason = message.moderationReason
@@ -420,6 +427,10 @@ private extension ChatScreenViewMessage {
 
             if container.config.isPinned {
                 ChatPinGlyph(color: metaTint)
+            }
+
+            if message.isDisappearing && !message.retracted {
+                ChatTimerPie(ttl: message.ttl, expiresAt: message.expiresAt, color: metaTint)
             }
 
             if message.isEncrypted && !message.retracted {
@@ -531,7 +542,9 @@ private extension ChatScreenViewMessage {
             )
         }
 
-        ChatMarkMenuItems(message: message, canPin: canPin, isPinned: container.config.isPinned, onSelect: onToggleSelection, onTogglePin: onTogglePin)
+        ChatMarkMenuItems(message: message, pins: pins, onSelect: onToggleSelection, onPin: onPin, onUnpin: onUnpin)
+
+        Button(String(localized: "Chat.message.actions.viewXML", defaultValue: "View XML"), systemImage: "chevron.left.forwardslash.chevron.right", action: onViewXML)
 
         if canRetract || canDeleteForMe {
             Divider()
@@ -678,21 +691,24 @@ struct ChatBubbleRow {
         let message = wrappedValue.message
         // Our own bubble is the accent in Night: a mention on it in the bubble's words' colour.
         let mentionTint = message.isOutgoing ? SharedStyle.Colors.Chat.outboundAttr : SharedStyle.Colors.Elements.active
+        let words = message.isOutgoing ? SharedStyle.Colors.Chat.outboundAttr : SharedStyle.Colors.Chat.inboundAttr
+        let ink = StyledInk(marker: words.opacity(0.55), mention: mentionTint, underlinesLinks: message.isOutgoing)
+        let mentions = message.mentions + wrappedValue.config.nickMentions
+        // a search hit's words are marked on its plain text, as the styled pieces carry no ranges
+        let matches = wrappedValue.config.searchMatches
+        let plain = BodyLinks.plain(message.body, mentions: mentions, ink: ink)
         projectedValue = Derived(
             isSticker: !message.retracted && message.attachments.contains(where: \.isSticker),
             reactionKinds: message.retracted ? [] : ChatReactionKind.kinds(message.reactions),
-            bodyText: message.mentions.isEmpty
-                ? AttributedString(message.body)
-                : MentionText.attributed(message.body, mentions: message.mentions, tint: mentionTint),
-            styledBody: MessageStyling.blocks(of: message).map { blocks in
-                let words = message.isOutgoing ? SharedStyle.Colors.Chat.outboundAttr : SharedStyle.Colors.Chat.inboundAttr
-                return MessageStyling.pieces(
+            bodyText: matches.isEmpty ? plain : BodyLinks.marked(plain, body: message.body, ranges: matches),
+            styledBody: matches.isEmpty ? MessageStyling.blocks(of: message).map { blocks in
+                MessageStyling.pieces(
                     blocks,
-                    mentions: MessageStyling.mentionWords(message.body, mentions: message.mentions),
-                    ink: StyledInk(marker: words.opacity(0.55), mention: mentionTint),
+                    mentions: MessageStyling.mentionWords(message.body, mentions: mentions),
+                    ink: ink,
                     lead: message.raw["me"].boolValue ? "/me " : ""
                 )
-            },
+            } : nil,
             forwardWhen: message.isForward && message.forwardDate > 0
                 ? Date(timeIntervalSince1970: TimeInterval(message.forwardDate)).formatted(date: .abbreviated, time: .shortened)
                 : nil

@@ -3,7 +3,7 @@ import SwiftUI
 
 struct InterfaceSettingsScreen: View {
     @EnvironmentObject private var env: AppEnvironment
-    @AppStorage("AppAppearance") private var appearance: AppAppearance = .system
+    @AppStorage(AppAppearance.defaultsKey) private var appearance: AppAppearance = .system
     @AppStorage(AppAccent.defaultsKey) private var accent: AppAccent = .blue
     /// XEP-0393 styling drawn in the bubbles (`MessageStyling`), on by default.
     @AppStorage(MessageStyling.defaultsKey) private var messageStyling = true
@@ -50,6 +50,20 @@ struct InterfaceSettingsScreen: View {
                 )
                 .accessibilityIdentifier("settings.messageStyling")
             }
+
+            #if targetEnvironment(macCatalyst)
+            SharedSection {
+                SharedListAttributedRow(
+                    leadingItem: { SharedSettingsItemSystemIcon(iconName: "menubar.rectangle") },
+                    title: String(localized: "Settings.General.menuBarIcon", defaultValue: "Show icon in the menu bar"),
+                    trailingItem: {
+                        Toggle("", isOn: Binding(get: { env.showsMenuBarIcon }, set: { env.setMenuBarIconShown($0) }))
+                            .labelsHidden()
+                            .tint(SharedStyle.Colors.Elements.active)
+                    }
+                )
+            }
+            #endif
         }
         .background(SharedStyle.Colors.Background.light)
         .sharedTopBar(

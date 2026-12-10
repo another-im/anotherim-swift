@@ -15,6 +15,7 @@ struct ChatScreen: View {
     @Environment(\.router) private var router
     @Environment(\.chatPane) private var chatPane
     @Environment(\.isChatPaneRoot) private var isChatPaneRoot
+    @Environment(\.replaceChat) private var replaceChat
     @Environment(\.isChatPaneCovered) private var isChatPaneCovered
     @Environment(\.isWideWindow) private var isWideWindow
     @EnvironmentObject private var env: AppEnvironment
@@ -37,19 +38,28 @@ struct ChatScreen: View {
     @State private var scrollCommand: ScrollEngineScrollCommand<ChatScreenItem.ID> = .none
     @State private var scrollCommandToken: UInt64 = 0
     @State private var isAtBottom = true
+    @State private var isDropTargeted = false
     @State private var editingMessage: TackyMessage?
     @State private var replyingToMessage: TackyMessage?
     @State private var reactionPickerMessage: TackyMessage?
     @State private var historyMessage: TackyMessage?
+    @State private var xmlMessage: TackyMessage?
     @State private var moderatingMessage: TackyMessage?
     @State private var moderationReason = ""
     @State private var rejoinPrompt: RoomJoinError?
     /// Report…'s sheet, from the menu, a message or the gate (ReportSheet.swift).
     @State private var reportRequest: ReportRequest?
+    /// Decline's question: decline alone, or decline and report them.
+    @State private var confirmingDecline = false
+    /// A room's channel: what of it reaches us (Muc2ChannelNotify.swift).
+    @State private var showsChannelNotify = false
     /// Settings › Interface's "Format text" (`MessageStyling`), read here so
     /// the list measures every row again when it is turned over.
     @AppStorage(MessageStyling.defaultsKey) private var stylingOn = true
     @State private var rejoinText = ""
+
+    /// the most files the composer's tray holds
+    static let attachmentLimit = 8
 
     init(viewModel: ChatViewModel) {
         _viewModel = StateObject(wrappedValue: viewModel)
@@ -96,10 +106,23 @@ struct ChatScreen: View {
                 .padding(.top, SharedStyle.TopBar.barHeight + securityStatusHeight + SharedStyle.Space.x8)
         }
         .overlay {
-            if showsJumpButton {
+            if showsJumpButton, !viewModel.search.isOpen {
                 jumpButton
             }
         }
+        .overlay(alignment: .bottomTrailing) {
+            if viewModel.search.isOpen {
+                ChatSearchSteps(search: viewModel.search)
+                    .padding(.trailing, SharedStyle.Space.x12)
+                    .padding(.bottom, inputHeight + SharedStyle.Space.x8)
+            } else if !viewModel.mentions.isEmpty {
+                MentionJumpButton(count: viewModel.mentions.count, action: viewModel.gotoNextMention, markAllRead: viewModel.markMentionsRead)
+                    .padding(.trailing, SharedStyle.Space.x12)
+                    // over jump to latest when it shows, else in its place
+                    .padding(.bottom, inputHeight + SharedStyle.Space.x8 + (showsJumpButton ? 44 + SharedStyle.Space.x12 : 0))
+            }
+        }
+        .animation(.default, value: viewModel.mentions.isEmpty)
         .overlay(alignment: .bottom) {
             mentionOverlay
         }
@@ -109,13 +132,19 @@ struct ChatScreen: View {
         .sharedTopBar(
             background: .material(.ultraThinMaterial),
             leading: {
-                headerLeading
+                if !viewModel.search.isOpen {
+                    headerLeading
+                }
             },
             identity: {
-                headerIdentity
+                if viewModel.search.isOpen {
+                    ChatSearchField(search: viewModel.search)
+                } else {
+                    headerIdentity
+                }
             },
             trailing: {
-                if !isSelecting {
+                if !isSelecting, !viewModel.search.isOpen {
                     headerTrailing
                 }
             },
@@ -128,6 +157,23 @@ struct ChatScreen: View {
                 ProgressView()
             }
         }
+        .overlay {
+            if isDropTargeted {
+                SharedStyle.Colors.Background.light
+                    .opacity(0.6)
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+            }
+        }
+        .onDrop(
+            of: [.item],
+            delegate: ChatDropTarget(
+                isTargeted: $isDropTargeted,
+                offeredTypes: takesDroppedFiles ? (env.attachmentSettings.accessFromFiles ? ChatDrop.offeredTypes : [.image]) : [],
+                onDrop: takeDropped
+            )
+        )
         .animation(.spring(response: 0.32, dampingFraction: 0.9), value: showsTopSurface)
         .onChange(of: showsTopSurface) { _, isVisible in
             guard !isVisible else { return }
@@ -137,6 +183,31 @@ struct ChatScreen: View {
             guard let request else { return }
             scrollCommand = .scrollToItem(id: request.id, position: request.position, animated: request.animated)
             scrollCommandToken &+= 1
+        }
+        // ⌘F: from inside the chat, or with no list beside it, this chat's search
+        .focusedValue(\.chatSearchOpener, ChatSearchOpener(open: viewModel.search.open))
+        .focusedSceneValue(\.chatSearchOpener, isWideWindow ? nil : ChatSearchOpener(open: viewModel.search.open))
+        .sheet(isPresented: $showsChannelNotify) {
+            if let room = channelNotifyRoom {
+                Muc2ChannelNotifySheet(
+                    api: try? env.api(), owner: viewModel.owner, room: room, channel: RoomAddress.room(viewModel.chatJID),
+                    roomHasDefaults: env.muc2.room(viewModel.owner, room)?.features?.contains(Muc2Abilities.defaultsFeature) == true
+                )
+            }
+        }
+        .confirmationDialog(
+            String(localized: "Chat.request.declineTitle", defaultValue: "Decline the contact request?"),
+            isPresented: $confirmingDecline, titleVisibility: .visible
+        ) {
+            Button(String(localized: "Chat.request.decline", defaultValue: "Decline"), role: .destructive) {
+                Task { await viewModel.contactRequest.decline() }
+            }
+            if ReportTarget.isReportable(viewModel.peer, account: viewModel.owner) {
+                Button(String(localized: "Chat.request.declineReport", defaultValue: "Decline and Report…"), role: .destructive) {
+                    Task { await viewModel.contactRequest.decline() }
+                    reportChat()
+                }
+            }
         }
         .onChange(of: viewModel.lastError) { _, error in
             guard let error else { return }
@@ -166,9 +237,17 @@ struct ChatScreen: View {
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         }
+        .sheet(item: $xmlMessage) { message in
+            MessageXMLSheet(load: { try await viewModel.rawXML(of: message) })
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+        }
         .onAppear {
             hasAppeared = true
             showOrCover()
+        }
+        .onChange(of: viewModel.search.isOpen) { _, isOpen in
+            if isOpen { isInputFocused = false }
         }
         .task {
             await env.avatars.watch(viewModel.peer, account: viewModel.owner)
@@ -285,7 +364,7 @@ private extension ChatScreen {
                 avatars: env.avatars,
                 owner: viewModel.owner,
                 chat: viewModel.peer,
-                container: container,
+                container: withNickMentions(container),
                 canRetry: viewModel.canRetry(message),
                 canReply: viewModel.canReply(message),
                 canReact: viewModel.canReact(message),
@@ -355,6 +434,7 @@ private extension ChatScreen {
                     guard viewModel.isGroupChat, !message.nick.isEmpty else { return }
                     showMemberCard(message.nick)
                 },
+                onOpenLink: openBodyLink,
                 onShowReaders: { showReaders(container.config.readBy) },
                 onAcceptInvite: {
                     viewModel.acceptInvite(message)
@@ -363,9 +443,7 @@ private extension ChatScreen {
                     viewModel.declineInvite(message)
                 },
                 onJoinCall: { video in
-                    if viewModel.joinCall(from: message, video: video) {
-                        showGroupCall()
-                    }
+                    joinCall(from: message, video: video)
                 },
                 onDeclineCall: {
                     viewModel.declineCall(message)
@@ -377,10 +455,10 @@ private extension ChatScreen {
                         historyMessage = message
                     }
                 },
-                canPin: ChatPinsModel.canPin(message),
-                onTogglePin: {
-                    if container.config.isPinned { viewModel.pins.unpin(message) } else { viewModel.pins.pin(message) }
-                },
+                onViewXML: { showXML(of: message) },
+                pins: pinMenu(message),
+                onPin: { shared in shared ? viewModel.pins.pinShared(message) : viewModel.pins.pin(message) },
+                onUnpin: { shared in shared ? confirmUnpinShared { viewModel.pins.unpinShared(message) } : viewModel.pins.unpin(message) },
                 onToggleSelection: {
                     isInputFocused = false
                     viewModel.selection.toggle(message)
@@ -394,12 +472,20 @@ private extension ChatScreen {
             // A cell's hosting configuration starts from an environment of its own.
             .environment(\.chatCardActions, .chat(router: router, chatPane: chatPane, env: env, owner: viewModel.owner))
             .environment(\.attachmentStates, viewModel.attachmentStates)
+            .environment(\.chatAudio, viewModel.audio)
+            .environment(\.chatForGoto, viewModel)
 
         case .unreadableRun(let run):
             ChatScreenRowViewUnreadableRun(run: run)
+                // messages this device cannot read on screen: the account's other devices are asked for this chat first
+                .onAppear { env.historySync.askChat(viewModel.owner, chat: viewModel.chatJID) }
 
         case .notice(let notice):
-            ChatScreenRowViewNotice(notice: notice)
+            let pinned = ChatPinsModel.pinnedTimestamp(of: notice.message)
+            ChatScreenRowViewNotice(
+                notice: notice, peerName: viewModel.title,
+                onTap: pinned > 0 ? { viewModel.goto(timestamp: pinned) } : nil
+            )
 
         case .daySeparator(let separator):
             ChatScreenRowViewDateSeparator(separator: separator)
@@ -417,6 +503,8 @@ private extension ChatScreen {
         Group {
             if isSelecting {
                 selectionBar
+            } else if viewModel.search.isOpen {
+                ChatSearchPanel(search: viewModel.search)
             } else if viewModel.isBlocked {
                 ChatBlockedGate {
                     Task { await viewModel.unblock() }
@@ -455,7 +543,7 @@ private extension ChatScreen {
                         canAttach: viewModel.canAttach,
                         allowsFileAttachments: env.attachmentSettings.accessFromFiles,
                         autofocusAllowed: env.interfaceSettings.chatAutofocus,
-                        attachmentLimit: 8,
+                        attachmentLimit: Self.attachmentLimit,
                         tray: viewModel.tray,
                         editingMessage: editingMessage,
                         replyingToMessage: replyingToMessage,
@@ -492,14 +580,18 @@ private extension ChatScreen {
                         ),
                         stickers: ComposerStickers(library: viewModel.stickerLibrary, send: viewModel.sendSticker),
                         forwarding: viewModel.pendingForward,
-                        onCancelForwarding: { viewModel.pendingForward = nil }
+                        onCancelForwarding: { viewModel.pendingForward = nil },
+                        onDropFiles: takeDropped,
+                        sendAsFace: viewModel.sendAs.others.isEmpty
+                            ? nil
+                            : ChatSendAsFace(sendAs: viewModel.sendAs, avatars: env.avatars, onPick: sendAs)
                     )
                     .environment(\.composerLinkPreviews, viewModel.linkPreviews)
                 }
             }
         }
         .padding(.horizontal, SharedStyle.Space.x16)
-        .padding(.vertical, SharedStyle.Composer.barPadding)
+        .padding(.vertical, viewModel.search.isOpen && !isSelecting ? 0 : SharedStyle.Composer.barPadding)
         // One bar under the composer, down to the screen's edge: without it
         // the rows scrolled between and around the field's and buttons' pills.
         .background {
@@ -515,6 +607,18 @@ private extension ChatScreen {
         }
     }
 
+    /// where the composer would take a picked or a pasted file
+    var takesDroppedFiles: Bool {
+        !isSelecting && !viewModel.isBlocked && presenceGate == .open && viewModel.room?.gate == nil
+            && editingMessage == nil && viewModel.pendingForward == nil
+            && viewModel.canSend && viewModel.canAttach
+    }
+
+    func takeDropped(_ providers: [NSItemProvider]) {
+        let allowsFiles = env.attachmentSettings.accessFromFiles
+        Task { await viewModel.takeDropped(providers, allowsFiles: allowsFiles, limit: Self.attachmentLimit) }
+    }
+
     /// Settings' "Ask to be a contact before messaging", or a bounce (ChatPresenceGate.swift).
     var presenceGate: ChatPresenceGateState {
         .state(
@@ -522,7 +626,8 @@ private extension ChatScreen {
             isRoom: viewModel.isGroupChat,
             isSelfChat: viewModel.isSelfChat,
             bounced: viewModel.strangerBounced,
-            askFirst: env.privacySettings.isOn(.contactsFirst)
+            askFirst: env.privacySettings.isOn(.contactsFirst),
+            behindGateway: viewModel.isBehindGateway
         )
     }
 
@@ -576,12 +681,7 @@ private extension ChatScreen {
             }
             if let room = viewModel.room, room.isOnline, room.state.me.isPresent, !room.state.call.joined {
                 SharedTopBarButton(image: Image(systemName: "phone")) {
-                    Task {
-                        let started = room.state.call.active
-                            ? await room.joinCall(video: false)
-                            : await room.startCall(video: false)
-                        if started { showGroupCall() }
-                    }
+                    callInRoom(room, join: room.state.call.active)
                 }
                 .accessibilityLabel(String(localized: "Rooms.call.start", defaultValue: "Group call"))
             }
@@ -636,6 +736,7 @@ private extension ChatScreen {
         } else {
             ChatHeaderIdentity(
                 name: viewModel.title,
+                address: viewModel.entry?.strangerAddress.flatMap { $0 == viewModel.title ? nil : $0 },
                 line: headerLine,
                 infoLabel: viewModel.room != nil
                     ? String(localized: "Rooms.info.title", defaultValue: "Group info")
@@ -651,11 +752,15 @@ private extension ChatScreen {
     }
 
     var headerLine: ChatHeaderLine {
+        var line: ChatHeaderLine
         if let room = viewModel.room {
-            return .room(subtitle: room.subtitle, typists: room.state.typingNicks(now: room.now))
+            line = .room(subtitle: room.subtitle, typists: room.state.typingNicks(now: room.now))
+        } else {
+            let presence = viewModel.peerPresence
+            line = .contact(presence: presence.line, isTyping: presence.isTyping, isBlocked: viewModel.isBlocked)
         }
-        let presence = viewModel.peerPresence
-        return .contact(presence: presence.line, isTyping: presence.isTyping, isBlocked: viewModel.isBlocked)
+        line.timer = viewModel.disappearingSeconds
+        return line
     }
 
     /// The padlock's long press: the chat's encryption, the one in force ticked.
@@ -704,6 +809,7 @@ private extension ChatScreen {
         Button(String(localized: "Rooms.members.title", defaultValue: "Members"), systemImage: "person.3") {
             showMembers(room)
         }
+        Button(String(localized: "Chat.search.menu", defaultValue: "Search"), systemImage: "magnifyingglass", action: viewModel.search.open)
         scheduledMessagesItem
         if room.state.call.joined {
             Button(String(localized: "Rooms.call.open", defaultValue: "Return to the call"), systemImage: "phone.arrow.up.right", action: showGroupCall)
@@ -716,17 +822,41 @@ private extension ChatScreen {
         ) {
             Task { await viewModel.setPinned(!viewModel.isPinned) }
         }
-        MuteMenuContent(
-            isMuted: viewModel.isMuted,
-            roomLevel: viewModel.roomNotificationMode,
-            onMute: { choice in Task { await viewModel.mute(choice) } },
-            onUnmute: { Task { await viewModel.unmute() } }
-        )
+        notifyMenu
+        disappearingItem
         Button(String(localized: .omemoSecurityTitle), systemImage: "key", action: showEncryptionDetails)
+        clearHistoryItem
         Divider()
         Button(String(localized: "Rooms.leave", defaultValue: "Leave group"), systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
             confirmLeave(room)
         }
+    }
+
+    @ViewBuilder
+    var notifyMenu: some View {
+        if channelNotifyRoom != nil {
+            Button(String(localized: "Muc2.notify.menu", defaultValue: "Channel notifications…"), systemImage: "bell.badge") {
+                showsChannelNotify = true
+            }
+        }
+        NotifyLevelMenu(
+            level: viewModel.notifyLevel, isRoom: viewModel.isGroupChat, until: viewModel.entry?.muteEnd,
+            onPick: { choice in Task { await viewModel.setNotify(choice) } }
+        )
+    }
+
+    /// The room of a channel whose notifications we choose: a text or voice channel of a room we are a
+    /// member of, with no requirements (its client subscribes those whole, and the room's rules skip them).
+    var channelNotifyRoom: String? {
+        guard let entry = viewModel.entry, !entry.muc2Room.isEmpty, ["text", "voice", ""].contains(entry.muc2Kind),
+              entry.requires.isEmpty
+        else { return nil }
+        let room = RoomAddress.room(entry.muc2Room).lowercased()
+        guard env.muc2.isMember(viewModel.owner, room) else { return nil }
+        if let channel = env.muc2.channel(viewModel.owner, room: room, jid: viewModel.chatJID), !(channel.requires ?? []).isEmpty {
+            return nil
+        }
+        return room
     }
 
     @ViewBuilder
@@ -738,6 +868,7 @@ private extension ChatScreen {
             systemImage: "person.crop.circle",
             action: showConversationInfo
         )
+        Button(String(localized: "Chat.search.menu", defaultValue: "Search"), systemImage: "magnifyingglass", action: viewModel.search.open)
         scheduledMessagesItem
 
         Button(
@@ -750,20 +881,17 @@ private extension ChatScreen {
         }
 
         if !viewModel.isSelfChat {
-            MuteMenuContent(
-                isMuted: viewModel.isMuted,
-                onMute: { choice in
-                    Task { await viewModel.mute(choice) }
-                },
-                onUnmute: {
-                    Task { await viewModel.unmute() }
-                }
-            )
+            notifyMenu
+            disappearingItem
 
             if viewModel.supportsOMEMO {
                 Button(String(localized: .omemoSecurityTitle), systemImage: "key", action: showEncryptionDetails)
             }
+        }
 
+        clearHistoryItem
+
+        if !viewModel.isSelfChat {
             // Not a domain's chat (a server's notices, a gateway): its block
             // would take everyone on it (`ReportTarget.isReportable`).
             if ReportTarget.isReportable(viewModel.peer, account: viewModel.owner) {
@@ -790,7 +918,54 @@ private extension ChatScreen {
         }
     }
 
+    /// a line of its own, not red: red is for what removes or blocks the contact (anotherim-js local-delete.ts)
+    @ViewBuilder
+    var clearHistoryItem: some View {
+        if viewModel.canClearHistory {
+            Divider()
+            Button(ClearHistory.menuTitle, systemImage: "eraser", action: confirmClearHistory)
+        }
+    }
+
     /// The chat's scheduled messages, while it has any (ScheduledMessagesScreen.swift).
+    /// The chat's disappearing-messages timer, the one in force ticked: a
+    /// contact's, or a room's we moderate.
+    @ViewBuilder
+    var disappearingItem: some View {
+        if viewModel.canSetDisappearing {
+            let disappearing = viewModel.disappearing
+            Menu {
+                // a submenu shows no section headings: the note is a line of its own
+                Text(disappearingNote)
+                Picker(selection: Binding(get: { disappearing.seconds }, set: { value in
+                    Task { await disappearing.set(value) }
+                })) {
+                    ForEach(disappearing.choices, id: \.self) { seconds in
+                        Text(DisappearingWords.label(seconds)).tag(seconds)
+                    }
+                } label: {
+                    EmptyView()
+                }
+                .pickerStyle(.inline)
+            } label: {
+                Text(String(localized: "Chat.disappearing.title", defaultValue: "Disappearing Messages"))
+                Text(DisappearingWords.label(disappearing.seconds))
+                Image(systemName: "timer")
+            }
+        }
+    }
+
+    /// What a timer does here: with full history on this device keeps a copy;
+    /// only moderators see a room's, so it need not say so.
+    var disappearingNote: String {
+        if env.privacySettings.isOn(.preserveHistory) {
+            return String(localized: "Chat.disappearing.note.kept", defaultValue: "Messages vanish this long after sending. A copy stays here.")
+        }
+        return viewModel.room != nil
+            ? String(localized: "Chat.disappearing.note.room", defaultValue: "Messages vanish for every member this long after sending.")
+            : String(localized: "Chat.disappearing.note", defaultValue: "Messages vanish on both sides this long after sending.")
+    }
+
     @ViewBuilder
     var scheduledMessagesItem: some View {
         if !viewModel.schedule.messages.isEmpty {
@@ -813,7 +988,7 @@ private extension ChatScreen {
     }
 
     var showsTopSurface: Bool {
-        showsSecurityStatus || roomBanner != nil || viewModel.pins.current != nil
+        showsSecurityStatus || roomBanner != nil || viewModel.pins.current != nil || viewModel.contactRequest.asking != nil
     }
 
     /// Everything above the history in one measured stack: its height is the
@@ -823,6 +998,14 @@ private extension ChatScreen {
     var topSurface: some View {
         if showsTopSurface {
             VStack(spacing: 0) {
+                ChatRequestBar(request: viewModel.contactRequest, chatName: viewModel.title) {
+                    // a gateway the account's server lists is not reported
+                    if viewModel.contactRequest.gateway != nil {
+                        Task { await viewModel.contactRequest.decline() }
+                    } else {
+                        confirmingDecline = true
+                    }
+                }
                 if showsSecurityStatus, let state = viewModel.securityState {
                     ChatScreenSecurityStatusView(
                         state: state,
@@ -835,9 +1018,7 @@ private extension ChatScreen {
                         nameOfJID: room.displayName(ofJID:),
                         onRejoin: { rejoin(room) },
                         onJoinCall: {
-                            Task {
-                                if await room.joinCall(video: false) { showGroupCall() }
-                            }
+                            callInRoom(room, join: true)
                         },
                         onShowEncryption: showEncryptionDetails,
                         onShowInfo: showConversationInfo
@@ -864,7 +1045,7 @@ private extension ChatScreen {
             let everyone = RoomMentions.everyoneMatches(query.text, label: MentionSuggestionsView.everyoneLabel)
             if !candidates.isEmpty || everyone {
                 MentionSuggestionsView(candidates: candidates, offersEveryone: everyone, colorOf: room.authors.color(forNick:)) { nick in
-                    viewModel.setDraftText(RoomMentions.complete(viewModel.draftText, query: query, nick: nick))
+                    viewModel.pickMention(nick, for: query)
                 }
                 .padding(.horizontal, SharedStyle.Space.x16)
                 .padding(.bottom, inputHeight + SharedStyle.Space.x8)
@@ -977,6 +1158,8 @@ private extension ChatScreen {
         guard !Self.isWindowCovered else { return }
         if isSelecting {
             viewModel.selection.clear()
+        } else if viewModel.search.isOpen {
+            viewModel.search.close()
         } else if editingMessage != nil || replyingToMessage != nil {
             editingMessage = nil
             replyingToMessage = nil
@@ -1050,6 +1233,37 @@ private extension ChatScreen {
 
 // MARK: - Navigation and confirmations
 private extension ChatScreen {
+    /// "View XML", once the menu that asked for it is down
+    func showXML(of message: TackyMessage) {
+        Task { @MainActor in
+            await Task.yield()
+            xmlMessage = message
+        }
+    }
+
+    func pinMenu(_ message: TackyMessage) -> ChatPinMenu {
+        let pins = viewModel.pins
+        return ChatPinMenu(
+            canPin: ChatPinsModel.canPin(message),
+            mine: pins.isPinnedForMe(message),
+            shared: pins.isPinnedShared(message),
+            canShare: viewModel.canPinShared,
+            forEveryone: pins.sharedIsForEveryone
+        )
+    }
+
+    /// a shared pin goes for the other side or the whole room too: asked first (anotherim-js pin-entries.ts)
+    func confirmUnpinShared(_ unpin: @escaping () -> Void) {
+        router.showAlert(.alert, title: ChatPinWords.unpinSharedQuestion(forEveryone: viewModel.pins.sharedIsForEveryone), subtitle: nil) {
+            Button(role: .cancel) {} label: {
+                Text(String(localized: .globalCancel))
+            }
+            Button(role: .destructive, action: unpin) {
+                Text(String(localized: "ChatsList.actions.unpin", defaultValue: "Unpin"))
+            }
+        }
+    }
+
     /// The chat's info: the wide window's panel opened or shut, beside the
     /// chat or over its right side, else the modal over the window.
     func showConversationInfo() {
@@ -1059,7 +1273,7 @@ private extension ChatScreen {
             return
         }
         if viewModel.isSelfChat, !env.accounts.contains(where: { $0.bareJID == viewModel.owner }) { return }
-        router.showModal { [viewModel, env] in
+        router.showModal(chat: viewModel) { [viewModel, env] in
             ChatInfoPage(chat: viewModel, env: env, onMention: mention)
         }
     }
@@ -1157,6 +1371,17 @@ private extension ChatScreen {
         }
     }
 
+    /// this same chat on another of the user's accounts
+    func sendAs(_ account: BareJID) {
+        guard account != viewModel.owner else { return }
+        let chat = ChatViewModel(appEnv: env, owner: account, peer: viewModel.peer, isRoom: viewModel.isGroupChat)
+        if chatPane == nil, let replaceChat {
+            replaceChat(chat)
+        } else {
+            router.showChat(in: chatPane, chat)
+        }
+    }
+
     /// The one chat picked opens, the forward waiting over its composer.
     func pendForward(_ messages: [TackyMessage], to target: ForwardTarget) {
         guard let peer = try? BareJID(chat: target.jid),
@@ -1178,6 +1403,53 @@ private extension ChatScreen {
     func mention(_ nick: String) {
         viewModel.mention(nick)
         isInputFocused = true
+    }
+
+    /// The room's call, started or joined (the header's phone, the banner's
+    /// Join). A call libtacky can tell would not be encrypted is refused
+    /// until the user says yes (1.3.0-rc9), asked here.
+    func callInRoom(_ room: RoomViewModel, join: Bool) {
+        Task {
+            let started = join ? await room.joinCall(video: false) : await room.startCall(video: false)
+            if started {
+                showGroupCall()
+                return
+            }
+            guard room.clearCallAsk != nil else { return }
+            router.askCallWithoutEncryption(
+                onYes: {
+                    Task {
+                        if await room.callWithoutEncryption() { showGroupCall() }
+                    }
+                },
+                onNo: { room.clearCallAsk = nil }
+            )
+        }
+    }
+
+    /// Join the call a `call_invite` row points at, then its screen; the
+    /// question first when libtacky refuses it as unencrypted (1.3.0-rc9).
+    func joinCall(from message: TackyMessage, video: Bool, allowClear: Bool = false) {
+        Task {
+            switch await viewModel.joinCall(from: message, video: video, allowClear: allowClear) {
+            case .joined:
+                if let invite = message.callInvite, invite.voice { showVoiceCall(channel: invite.room) } else { showGroupCall() }
+
+            case .notEncrypted:
+                router.askCallWithoutEncryption(onYes: { joinCall(from: message, video: video, allowClear: true) })
+
+            case .failed:
+                break
+            }
+        }
+    }
+
+    /// A voice channel's call, joined from its invite (libtacky 1.3).
+    func showVoiceCall(channel: String) {
+        let owner = viewModel.owner
+        router.showScreen(.fullScreenCover) { [env] _ in
+            Muc2VoiceCallScreen(env: env, owner: owner, channel: channel, title: env.muc2Voice.info(owner, channel)?.name ?? channel)
+        }
     }
 
     func showGroupCall() {
@@ -1208,6 +1480,49 @@ private extension ChatScreen {
             router.showModal(size: .list) {
                 ChatReadersPage(room: room, owner: owner, readBy: readBy, onMention: { mention($0) })
             }
+        }
+    }
+
+    /// A room member's `@nick` the sender's app sent as words only, marked
+    /// as a mention (`RoomMentions.mentions`).
+    func withNickMentions(_ container: ChatMessageContainerItem) -> ChatMessageContainerItem {
+        let body = container.message.body
+        guard let room = viewModel.room, body.contains("@") else { return container }
+        var config = container.config
+        config.nickMentions = RoomMentions.mentions(in: body, room: room.roomJID, nicks: room.state.mentionCandidates.map(\.nick))
+        return ChatMessageContainerItem(message: container.message, config: config)
+    }
+
+    /// A link in a bubble's words: a mention opens the person, an `xmpp:`
+    /// address goes to the app's own links, the rest to the system.
+    func openBodyLink(_ url: URL) -> OpenURLAction.Result {
+        if let uri = BodyLinks.mentionURI(of: url) {
+            openMention(uri)
+            return .handled
+        }
+        if url.scheme?.lowercased() == "xmpp" {
+            env.links.receive(text: url.absoluteString)
+            return .handled
+        }
+        return .systemAction
+    }
+
+    /// In a room, the occupant's or the member's card; else the contact's page.
+    func openMention(_ uri: String) {
+        if let room = viewModel.room, let nick = RoomMentions.nick(fromURI: uri, room: room.roomJID) {
+            showMemberCard(nick)
+            return
+        }
+        let address = uri.dropFirst("xmpp:".count).prefix { $0 != "?" }
+        guard uri.lowercased().hasPrefix("xmpp:"), let jid = try? BareJID(String(address)), jid != viewModel.owner else { return }
+        if let room = viewModel.room, let member = room.state.mentionCandidates.first(where: { $0.jid == jid.rawValue }) {
+            router.showModal {
+                RoomMemberCard(room: room, nick: member.isPresent ? member.nick : "", memberJID: member.jid, onMention: { mention($0) })
+            }
+            return
+        }
+        router.showScreen(.push) { _ in
+            ContactInfoScreen(viewModel: .init(appEnv: env, owner: viewModel.owner, peerJID: jid))
         }
     }
 
@@ -1322,6 +1637,19 @@ private extension ChatScreen {
     }
 
     /// NOTIFY.md §4: Block is confirmed.
+    func confirmClearHistory() {
+        router.showAlert(.alert, title: ClearHistory.question, subtitle: ClearHistory.message(keeps: viewModel.keepsClearedHistory)) {
+            Button(role: .cancel) {} label: {
+                Text(String(localized: .globalCancel))
+            }
+            Button(role: .destructive) {
+                Task { await viewModel.clearHistory() }
+            } label: {
+                Text(ClearHistory.confirm)
+            }
+        }
+    }
+
     func confirmBlock() {
         router.showAlert(
             .alert,

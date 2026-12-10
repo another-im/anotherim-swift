@@ -22,6 +22,8 @@ struct ChatHeaderLine: Equatable {
     let style: Style
     /// `PersonLine.tone` for the dot after the name; nil for none (a room, a blocked contact).
     let dotTone: String?
+    /// The disappearing-messages timer in seconds, its mark before the words; 0 for none.
+    var timer = 0
 
     /// A 1:1 chat's (or the chat with ourselves): blocked, else typing, else the presence line.
     static func contact(presence: PersonLine, isTyping: Bool, isBlocked: Bool) -> ChatHeaderLine {
@@ -108,6 +110,8 @@ enum ChatHeaderPadlock: Equatable {
 /// not only with clicking on exact chat name but in whole header").
 struct ChatHeaderIdentity<Avatar: View>: View {
     let name: String
+    /// a stranger's address under the name they chose (`ChatEntry.strangerAddress`)
+    var address: String?
     let line: ChatHeaderLine
     /// What the button opens, for VoiceOver ("Contact info", "Group info").
     let infoLabel: String
@@ -116,7 +120,7 @@ struct ChatHeaderIdentity<Avatar: View>: View {
 
     var body: some View {
         Button(action: action) {
-            ChatHeaderIdentityLabel(name: name, line: line, avatar: avatar)
+            ChatHeaderIdentityLabel(name: name, address: address, line: line, avatar: avatar)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -129,6 +133,7 @@ struct ChatHeaderIdentity<Avatar: View>: View {
 /// bar once its big picture has scrolled away (`SharedPagePeer`).
 struct ChatHeaderIdentityLabel<Avatar: View>: View {
     let name: String
+    var address: String?
     let line: ChatHeaderLine
     /// Drawn in the middle of a bar whose title is centred (a modal's page):
     /// as wide as it needs, not across the whole row from its leading edge.
@@ -152,10 +157,63 @@ struct ChatHeaderIdentityLabel<Avatar: View>: View {
                     }
                 }
 
-                ChatHeaderLineView(line: line)
+                if let address {
+                    // under the name, as anotherim-js chat-view.ts `#strangerLine`: the address gives way
+                    // first, down to its tail, then the line
+                    HStack(spacing: SharedStyle.Space.x4) {
+                        StrangerAddress(address: address, font: SharedStyle.Fonts.caption, keepsTail: true)
+                        HStack(spacing: SharedStyle.Space.x4) {
+                            Text(verbatim: "·")
+                                .accessibilityHidden(true)
+                            ChatHeaderLineView(line: line)
+                        }
+                        .font(SharedStyle.Fonts.caption)
+                        .foregroundStyle(SharedStyle.Colors.Text.sub)
+                        .layoutPriority(1)
+                    }
+                } else {
+                    ChatHeaderLineView(line: line)
+                }
             }
             .frame(maxWidth: centred ? nil : .infinity, alignment: .leading)
         }
+    }
+}
+
+/// The address with a name the person chose themselves (anotherim-js
+/// views/address-tag.ts): dim, one line, cut in the middle so the domain stays.
+struct StrangerAddress: View {
+    let address: String
+    var font = SharedStyle.Fonts.rowDate
+    /// never narrower than "…" and its tail (anotherim-js `splitAddress`), so the domain is always read
+    var keepsTail = false
+
+    var body: some View {
+        ZStack(alignment: .leading) {
+            if keepsTail {
+                Text(verbatim: "…" + Self.tail(of: address))
+                    .fixedSize()
+                    .hidden()
+            }
+            Text(address)
+                .lineLimit(1)
+                .truncationMode(.middle)
+        }
+        .font(font)
+        .foregroundStyle(SharedStyle.Colors.Text.sub)
+        .environment(\.layoutDirection, .leftToRight)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(address)
+    }
+
+    /// "@domain" when it is short enough, else the last ten characters, as anotherim-js `splitAddress`
+    static func tail(of address: String) -> String {
+        guard address.count > 14 else { return address }
+        if let at = address.lastIndex(of: "@"), at != address.startIndex,
+           address.distance(from: at, to: address.endIndex) <= 18 {
+            return String(address[at...])
+        }
+        return String(address.suffix(10))
     }
 }
 
@@ -168,6 +226,11 @@ private struct ChatHeaderLineView: View {
 
     var body: some View {
         HStack(spacing: SharedStyle.Space.x4) {
+            if line.timer > 0 {
+                ChatHeaderTimerMark(seconds: line.timer)
+                Text(verbatim: "·")
+                    .accessibilityHidden(true)
+            }
             if line.style == .typing {
                 ChatTypingDots()
                     .transition(.opacity)
@@ -188,6 +251,24 @@ private struct ChatHeaderLineView: View {
         case .typing: SharedStyle.Colors.Elements.active
         case .alert: SharedStyle.Colors.Status.red
         }
+    }
+}
+
+/// The timer's mark while one runs: the glyph and its length ("1d").
+private struct ChatHeaderTimerMark: View {
+    let seconds: Int
+
+    var body: some View {
+        HStack(spacing: SharedStyle.Space.x2) {
+            Image(systemName: "timer")
+            Text(DisappearingWords.short(seconds))
+                .monospacedDigit()
+        }
+        .foregroundStyle(SharedStyle.Colors.Text.sub)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(String(
+            localized: "Chat.disappearing.mark", defaultValue: "Disappearing messages: \(DisappearingWords.label(seconds))"
+        ))
     }
 }
 

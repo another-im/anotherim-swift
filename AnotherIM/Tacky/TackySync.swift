@@ -470,6 +470,10 @@ extension TackyTypes {
         var messageId: String?
         /// The stored message's timestamp on this device, 0 while the message is not stored here.
         var timestamp: Int64
+        /// A pin for both or for everyone (`chats shared_pins`, ChatPins.swift): who pinned it (a bare
+        /// JID in a 1:1 chat, a nick in a room), and whether we did; empty for the account's own pins.
+        var by = ""
+        var own = false
     }
 
     /// A chat's own pins changed, here or on another device: `pins` nil

@@ -597,8 +597,9 @@ private extension ScrollEngineCoordinator {
     }
 
     /// Every row's height from the cache or kept as an estimate, and the
-    /// cells on screen made again: each measures itself as it is laid out,
-    /// moving the offset so the reader stays put.
+    /// cells on screen measured again where they are: their views are kept,
+    /// so a picture already drawn stays on screen, and the offset moves so
+    /// the reader stays put. The others measure themselves as they show.
     func reloadRows(_ controller: ScrollEngineController) {
         let layout = controller.layout
         var heights: [CGFloat] = []
@@ -615,7 +616,9 @@ private extension ScrollEngineCoordinator {
             }
         }
         layout.rows.replace(heights: heights, measured: measured)
-        controller.collectionView.reloadData()
+        let collectionView = controller.collectionView
+        layout.invalidateLayout()
+        measureReconfigured(collectionView.indexPathsForVisibleItems.sorted(), in: controller)
     }
 }
 

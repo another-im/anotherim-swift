@@ -375,11 +375,7 @@ struct ChatListTitle: View {
                     if let workspace, !workspace.isEverything {
                         ChatWorkspaceSquare(workspace: workspace)
                     }
-                    KitBarTitle(title: title, subtitle: subtitle)
-                    Image(systemName: "chevron.down")
-                        .font(SharedStyle.Fonts.caption.weight(.semibold))
-                        .foregroundStyle(SharedStyle.Colors.Text.sub)
-                        .accessibilityHidden(true)
+                    KitBarTitle(title: title, subtitle: subtitle, opensMenu: true)
                 }
             })
         }

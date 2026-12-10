@@ -26,14 +26,17 @@ extension View {
 struct ContactMediaSection: View {
     @StateObject private var viewModel: ContactAttachmentsViewModel
     @Binding private var shown: ContactMediaShown
+    private let autoFetches: Bool
 
-    /// `chatJID`: a group's chat, where it is not the peer's address
-    init(env: AppEnvironment, owner: BareJID, peer: BareJID, chatJID: String? = nil, shown: Binding<ContactMediaShown>) {
-        self.init(viewModel: ContactAttachmentsViewModel(appEnv: env, owner: owner, peerJID: peer, chatJID: chatJID), shown: shown)
+    /// `chatJID`: a group's chat, where it is not the peer's address; `autoFetches`: a contact's, whose media load
+    /// by themselves
+    init(env: AppEnvironment, owner: BareJID, peer: BareJID, chatJID: String? = nil, autoFetches: Bool = false, shown: Binding<ContactMediaShown>) {
+        self.init(viewModel: ContactAttachmentsViewModel(appEnv: env, owner: owner, peerJID: peer, chatJID: chatJID), autoFetches: autoFetches, shown: shown)
     }
 
-    init(viewModel: @escaping @autoclosure () -> ContactAttachmentsViewModel, shown: Binding<ContactMediaShown>) {
+    init(viewModel: @escaping @autoclosure () -> ContactAttachmentsViewModel, autoFetches: Bool = false, shown: Binding<ContactMediaShown>) {
         _viewModel = StateObject(wrappedValue: viewModel())
+        self.autoFetches = autoFetches
         _shown = shown
     }
 
@@ -56,6 +59,7 @@ struct ContactMediaSection: View {
         }
         // each row runs these; the model stops with the card (its deinit), not with a row scrolled away
         .task { await viewModel.activate() }
+        .onChange(of: autoFetches, initial: true) { _, on in viewModel.autoFetches = on }
         .onChange(of: viewModel.tab) { _, _ in
             Task { await viewModel.loadFirstPageIfNeeded() }
         }
@@ -272,7 +276,7 @@ struct ContactMediaRows: View {
                 photos = ChatPhotoViewerRequest(
                     source: PhotoViewerSource(opened: opened, api: api, owner: viewModel.owner, chat: viewModel.chatJID),
                     openedID: opened.id,
-                    load: PhotoViewerScreen.loader(attachments: attachments, owner: viewModel.owner, chat: chat)
+                    load: PhotoViewerScreen.loader(attachments: attachments, owner: viewModel.owner, chat: chat, isContact: viewModel.autoFetches)
                 )
             } else {
                 viewerURL = fileURL

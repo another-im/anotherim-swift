@@ -64,6 +64,22 @@ final class ChatListPartsShotsTests: XCTestCase {
         model.stop()
     }
 
+    /// the title menu's chevron stays by "Chats" while the wider "Synchronizing…" stands under it
+    func testTheTitleWhileSynchronizing() async throws {
+        let rows = Self.rows()
+        let fed = try await ChatListFixture.model(rows: rows)
+        let model = fed.model
+        await waitUntil { await MainActor.run { (model.chats.values.first ?? []).count == rows.count } }
+        fed.transport.emit("message", "CatchupStarted", ["acc": .string(ChatListFixture.account), "jid": ""])
+        await waitUntil { await MainActor.run { model.isSynchronizing } }
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            try shoot("list-title-syncing-\(style == .dark ? "dark" : "light")", env: fed.env, style: style, size: CGSize(width: 393, height: 400)) {
+                NavigationStack { ChatsListScreen(viewModel: model, onNewChat: {}) }
+            }
+        }
+        model.stop()
+    }
+
     private func shoot(_ name: String, env: AppEnvironment, style: UIUserInterfaceStyle, size: CGSize, @ViewBuilder _ screen: @escaping () -> some View) throws {
         let window = ChatListFixture.host(env, style: style, size: size, screen)
         RunLoop.main.run(until: Date().addingTimeInterval(2))

@@ -29,8 +29,9 @@ struct KitCloseButton: View {
     }
 }
 
-/// A form in a sheet: its title, Cancel at the leading edge, the confirming word at the trailing edge (bold, red when
-/// it destroys, off until the form allows it, a spinner while it works), and a red line under the form for an error.
+/// A form in a sheet: its title, Cancel (or `cancelTitle`, none without `onCancel`) at the leading edge, the confirming
+/// word at the trailing edge (bold, red when it destroys, off until the form allows it, a spinner while it works), a
+/// red line under the form for an error, and the system's search in the bar with `search`.
 struct KitFormSheet<Content: View>: View {
     let title: String
     let confirmTitle: String
@@ -38,7 +39,9 @@ struct KitFormSheet<Content: View>: View {
     var isDestructive = false
     var isWorking = false
     var error: String?
-    let onCancel: () -> Void
+    var cancelTitle: String?
+    var search: Binding<String>?
+    let onCancel: (() -> Void)?
     let onConfirm: () -> Void
     @ViewBuilder var content: () -> Content
 
@@ -52,11 +55,14 @@ struct KitFormSheet<Content: View>: View {
                     }
                 }
             }
+            .modifier(KitFormSearch(text: search))
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(String(localized: .globalCancel), action: onCancel)
+                    if let onCancel {
+                        Button(cancelTitle ?? String(localized: .globalCancel), action: onCancel)
+                    }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     if isWorking {
@@ -71,6 +77,18 @@ struct KitFormSheet<Content: View>: View {
             }
         }
         .tint(SharedStyle.Colors.Elements.active)
+    }
+}
+
+private struct KitFormSearch: ViewModifier {
+    let text: Binding<String>?
+
+    func body(content: Content) -> some View {
+        if let text {
+            content.searchable(text: text)
+        } else {
+            content
+        }
     }
 }
 

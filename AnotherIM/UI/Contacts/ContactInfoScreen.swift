@@ -41,7 +41,7 @@ struct ContactInfoScreen: View {
             factsSection
             sharingSection
             lastSection
-            ContactMediaSection(env: env, owner: viewModel.owner, peer: viewModel.peerJID, shown: $media)
+            ContactMediaSection(env: env, owner: viewModel.owner, peer: viewModel.peerJID, autoFetches: viewModel.isInRoster, shown: $media)
         }
         .contactMediaCovers($media)
         .listSectionSpacing(.compact)

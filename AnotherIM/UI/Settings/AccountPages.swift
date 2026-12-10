@@ -279,42 +279,33 @@ struct BackupExportSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
+        KitFormSheet(
+            title: model.result == nil
+                ? String(localized: "Backup.title", defaultValue: "Back up")
+                : String(localized: "Backup.done.title", defaultValue: "Backed up"),
+            confirmTitle: model.result == nil
+                ? String(localized: "Backup.action", defaultValue: "Back up")
+                : String(localized: "Backup.done", defaultValue: "Done"),
+            canConfirm: model.result != nil || model.canBackUp,
+            isWorking: model.busy,
+            error: model.busy ? nil : model.error,
+            onCancel: model.result == nil ? { dismiss() } : nil,
+            onConfirm: {
+                if model.result == nil {
+                    Task { await backUp() }
+                } else {
+                    dismiss()
+                }
+            },
+            content: {
                 if let result = model.result, let file = model.file {
                     summary(result, file: file)
                 } else {
                     form
                 }
             }
-            .navigationTitle(model.result == nil
-                ? String(localized: "Backup.title", defaultValue: "Back up")
-                : String(localized: "Backup.done.title", defaultValue: "Backed up"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    if model.result == nil {
-                        Button(.globalCancel) { dismiss() }
-                            .disabled(model.busy)
-                    }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    if model.busy {
-                        ProgressView()
-                    } else if model.result == nil {
-                        Button(String(localized: "Backup.action", defaultValue: "Back up")) {
-                            Task { await backUp() }
-                        }
-                        .fontWeight(.semibold)
-                        .disabled(!model.canBackUp)
-                    } else {
-                        Button(String(localized: "Backup.done", defaultValue: "Done")) { dismiss() }
-                            .fontWeight(.semibold)
-                    }
-                }
-            }
-        }
-        .tint(SharedStyle.Colors.Elements.active)
+        )
+        .disabled(model.busy)
         .interactiveDismissDisabled(model.busy)
         .sheet(item: $sharing) { item in
             KitActivitySheet(items: [item.url])
@@ -365,10 +356,6 @@ struct BackupExportSheet: View {
         if model.busy {
             Section {
                 SettingsQuietRow(text: String(localized: "Backup.writing", defaultValue: "Writing \(model.fileName)…"), isWorking: true)
-            }
-        } else if !model.error.isEmpty {
-            Section {
-                KitFormError(text: model.error)
             }
         }
     }

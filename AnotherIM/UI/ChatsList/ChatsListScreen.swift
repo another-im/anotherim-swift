@@ -322,11 +322,11 @@ struct ChatsListScreen: View {
         }
     }
 
-    /// the Chats tab tapped again: the list to its start, and from there to the first tab; the rail's items only
-    /// send it to the start
+    /// the Chats tab, or the rail's workspace in front, tapped again: the list to its start, and from there to the
+    /// first tab
     private func retap(_ proxy: ScrollViewProxy) {
-        let tabs = !isWideWindow && viewModel.hasAnyChats && viewModel.searchString.isEmpty
-        switch ChatListRetap.step(isAtTop: isAtTop, activeFolder: viewModel.activeFolderID, firstFolder: tabs ? viewModel.folders.first?.id : nil) {
+        let first = ChatListRetap.firstFolder(viewModel.folders.map(\.id), hasAnyChats: viewModel.hasAnyChats, search: viewModel.searchString)
+        switch ChatListRetap.step(isAtTop: isAtTop, activeFolder: viewModel.activeFolderID, firstFolder: first) {
         case .toTop:
             toTop(proxy)
 
@@ -427,11 +427,17 @@ private extension ChatsListScreen {
     }
 }
 
-/// What the Chats tab tapped again does, one step each tap: a list scrolled down goes to its start, a list at its
-/// start goes to the first tab (`firstFolder`, nil where the tabs are not shown).
+/// What the Chats tab (or in the wide window the rail's workspace in front) tapped again does, one step each tap:
+/// a list scrolled down goes to its start, a list at its start goes to the first tab (`firstFolder`, nil where the
+/// tabs are not shown).
 enum ChatListRetap: Equatable {
     case toTop
     case firstTab(String)
+
+    /// the first tab while the tabs are shown, under the bar on the phone and under the search in the wide window
+    static func firstFolder(_ folders: [String], hasAnyChats: Bool, search: String) -> String? {
+        hasAnyChats && search.isEmpty ? folders.first : nil
+    }
 
     static func step(isAtTop: Bool, activeFolder: String, firstFolder: String?) -> ChatListRetap {
         guard isAtTop, let firstFolder, firstFolder != activeFolder else { return .toTop }

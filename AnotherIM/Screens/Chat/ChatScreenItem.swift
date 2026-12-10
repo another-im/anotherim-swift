@@ -115,6 +115,8 @@ struct ChatUnreadableRunItem: Equatable, Sendable {
     var count: Int { message.content?.count ?? 0 }
     /// How many of `count` were encrypted for this device and would not decrypt.
     var crypto: Int { message.content?.crypto ?? 0 }
+    /// Whether the account's other devices may hold some of them: any not from an unknown sender
+    var asksHistory: Bool { (message.content?.notForUs ?? 0) + crypto > 0 }
 }
 
 // MARK: - Notice

@@ -15,6 +15,9 @@ extension ChatScreen {
 
         case .unreadableRun(let run):
             ChatUnreadableRunRow(run: run)
+                .onAppear {
+                    if run.asksHistory { env.historySync.askChat(viewModel.owner, chat: viewModel.chatJID) }
+                }
 
         case .notice(let notice):
             let pinned = ChatPinsModel.pinnedTimestamp(of: notice.message)

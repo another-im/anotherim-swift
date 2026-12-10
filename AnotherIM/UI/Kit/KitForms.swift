@@ -281,8 +281,8 @@ struct KitFactRow<Trailing: View>: View {
             .accessibilityElement(children: .combine)
             trailing()
         }
-        .contextMenu {
-            Button(String(localized: .chatMessageActionsCopy), systemImage: "document.on.document", action: onCopy)
+        .kitHoldMenu {
+            [.item(KitMenuItem(id: "copy", title: String(localized: .chatMessageActionsCopy), systemImage: "document.on.document", action: onCopy))]
         }
     }
 }

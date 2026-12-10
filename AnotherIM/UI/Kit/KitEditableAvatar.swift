@@ -49,25 +49,15 @@ private extension KitEditableAvatar {
     @ViewBuilder
     var avatarControl: some View {
         if hasAvatar {
-            Menu {
-                Button {
-                    showsPicker = true
-                } label: {
-                    Label(String(localized: .settingsProfileSetAvatar), systemImage: "photo")
-                }
-
-                Divider()
-
-                Button(role: .destructive) {
-                    clearAction()
-                } label: {
-                    Label(String(localized: .settingsProfileClearAvatar), systemImage: "trash")
-                }
-            } label: {
+            KitMenuButton(entries: {
+                [
+                    .item(KitMenuItem(id: "set", title: String(localized: .settingsProfileSetAvatar), systemImage: "photo") { showsPicker = true }),
+                    .separator("clear"),
+                    .item(KitMenuItem(id: "clear", title: String(localized: .settingsProfileClearAvatar), systemImage: "trash", role: .destructive, action: clearAction))
+                ]
+            }, label: {
                 avatarLabel
-            }
-            .menuStyle(.button)
-            .buttonStyle(.plain)
+            })
         } else {
             Button {
                 showsPicker = true

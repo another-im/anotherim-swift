@@ -22,6 +22,8 @@ struct KitMenuItem: Identifiable {
 enum KitMenuEntry: Identifiable {
     case item(KitMenuItem)
     case separator(String)
+    /// words the menu only shows (`KitMenuNote`), the system menu's section heading
+    case note(String, String)
     /// a line of the caller's own: the reactions over a message's menu
     case custom(String, AnyView)
 
@@ -29,6 +31,7 @@ enum KitMenuEntry: Identifiable {
         switch self {
         case .item(let item): item.id
         case .separator(let id): "separator." + id
+        case .note(let id, _): "note." + id
         case .custom(let id, _): "custom." + id
         }
     }
@@ -59,6 +62,7 @@ struct KitMenuPanel: View {
                     switch entry {
                     case .item(let item): row(item)
                     case .separator: separator
+                    case .note(_, let text): KitMenuNote(text: text)
                     case .custom(_, let view): view
                     }
                 }
@@ -198,7 +202,8 @@ extension EnvironmentValues {
 }
 
 /// The same lines as the system's menu, for a right click on the mac and wherever the system draws the menu:
-/// a submenu a `Menu`, a separator a `Divider`; a custom line has no system form and is left out.
+/// a submenu a `Menu`, a separator a `Divider`, a note a section's heading; a custom line has no system form and is
+/// left out.
 struct KitSystemMenu: View {
     let entries: [KitMenuEntry]
 
@@ -207,6 +212,7 @@ struct KitSystemMenu: View {
             switch entry {
             case .item(let item): Self.item(item)
             case .separator: Divider()
+            case .note(_, let text): Section(text) {}
             case .custom: EmptyView()
             }
         }

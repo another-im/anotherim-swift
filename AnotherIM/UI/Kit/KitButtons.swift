@@ -48,6 +48,46 @@ extension ButtonStyle where Self == KitButtonStyle {
     static var kitDestructive: KitButtonStyle { KitButtonStyle(kind: .destructive) }
 }
 
+/// A small button inside a row or a strip, its words on a capsule: `primary` white on the accent, `secondary` the
+/// accent's words on its pale wash, `destructive` red words on a red wash.
+struct KitChipButtonStyle: ButtonStyle {
+    var kind: KitButtonStyle.Kind = .primary
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(SharedStyle.Fonts.subheadline.weight(.semibold))
+            .lineLimit(1)
+            .foregroundStyle(foreground)
+            .padding(SharedStyle.Label.chip)
+            .background(fill, in: Capsule())
+            .opacity(configuration.isPressed ? 0.7 : (isEnabled ? 1 : SharedStyle.Dim.muted))
+            .contentShape(Capsule())
+    }
+
+    private var foreground: Color {
+        switch kind {
+        case .primary: .white
+        case .secondary: SharedStyle.Colors.Elements.active
+        case .destructive: SharedStyle.Colors.Status.red
+        }
+    }
+
+    private var fill: Color {
+        switch kind {
+        case .primary: SharedStyle.Colors.Elements.activeFill
+        case .secondary: SharedStyle.Colors.Elements.active.opacity(0.12)
+        case .destructive: SharedStyle.Colors.Status.red.opacity(0.12)
+        }
+    }
+}
+
+extension ButtonStyle where Self == KitChipButtonStyle {
+    static var kitChip: KitChipButtonStyle { KitChipButtonStyle(kind: .primary) }
+    static var kitChipSecondary: KitChipButtonStyle { KitChipButtonStyle(kind: .secondary) }
+    static var kitChipDestructive: KitChipButtonStyle { KitChipButtonStyle(kind: .destructive) }
+}
+
 /// A round button floating over a list: to the latest message, to a mention. A count rides its top.
 struct KitFloatingButton: View {
     let systemImage: String

@@ -184,17 +184,16 @@ struct KitSwipeRow<Content: View>: View {
             .buttonStyle(.plain)
             .accessibilityHidden(true)
         } else {
-            Menu {
-                ForEach(action.choices) { choice in
-                    Button(choice.title) {
+            KitMenuButton(entries: {
+                action.choices.map { choice in
+                    .item(KitMenuItem(id: choice.id, title: choice.title) {
                         withAnimation(KitSwipe.settle) { onOpenChange(nil) }
                         choice.action()
-                    }
+                    })
                 }
-            } label: {
+            }, label: {
                 label
-            }
-            .buttonStyle(.plain)
+            })
             .accessibilityHidden(true)
         }
     }

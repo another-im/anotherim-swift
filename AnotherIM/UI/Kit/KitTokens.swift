@@ -55,6 +55,8 @@ extension SharedStyle {
         static let menu = Animation.spring(response: 0.3, dampingFraction: 0.86)
         /// a fade
         static let fade = Animation.easeInOut(duration: 0.2)
+        /// how long a press is held for the own menu (style guide 4в8)
+        static let hold: TimeInterval = 0.4
     }
 
     enum Dim {

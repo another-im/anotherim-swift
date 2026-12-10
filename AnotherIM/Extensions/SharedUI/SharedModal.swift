@@ -25,10 +25,13 @@ import SwiftUI
 final class SharedModal {
     /// The router of the page that opened the modal.
     let opener: AnyRouter
+    /// the chat it was opened over, if any
+    let chat: ChatViewModel?
     private var afterClose: ((AnyRouter) -> Void)?
 
-    init(opener: AnyRouter) {
+    init(opener: AnyRouter, chat: ChatViewModel? = nil) {
         self.opener = opener
+        self.chat = chat
     }
 
     /// Down from any of its pages (`router` is the page's), then `next` on
@@ -76,6 +79,7 @@ extension AnyRouter {
     func showModal<Content: View>(
         in modal: SharedModal? = nil,
         size: SharedModalSize = .page,
+        chat: ChatViewModel? = nil,
         @ViewBuilder _ content: @escaping () -> Content
     ) {
         if let modal {
@@ -85,7 +89,7 @@ extension AnyRouter {
             }
             return
         }
-        let modal = SharedModal(opener: self)
+        let modal = SharedModal(opener: self, chat: chat)
         showScreen(.sheet, onDismiss: {
             MainActor.assumeIsolated { modal.didClose() }
         }, destination: { _ in

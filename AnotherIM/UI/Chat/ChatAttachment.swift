@@ -24,12 +24,15 @@ struct ChatAttachment: View {
     @Environment(\.scrollEngineRowResized) private var rowResized
     @Environment(\.chatAudio) private var chatAudio
     @Environment(\.chatAutoFetchesAsContact) private var autoFetchesAsContact
+    @Environment(\.showInChat) private var showInChat
     @State private var state: AttachmentState = .notLoaded
     @State private var preview: UIImage?
     @State private var viewerURL: URL?
     @State private var photos: ChatPhotoViewerRequest?
     @State private var stickerPack: StickerPackRequest?
     @State private var shareItem: AttachmentFileItem?
+    /// the viewer's Show in Chat, done once the viewer is down
+    @State private var afterViewer: (() -> Void)?
 
     var body: some View {
         content
@@ -37,15 +40,16 @@ struct ChatAttachment: View {
             .task(id: previewSource) { await decodePreview() }
             .onChange(of: aspect) { _, _ in rowResized() }
             .quickLookPreview($viewerURL)
-            .fullScreenCover(item: $photos) { request in
+            .fullScreenCover(item: $photos, onDismiss: { afterViewer?(); afterViewer = nil }, content: { request in
                 PhotoViewerScreen(
                     source: request.source,
                     openedID: request.openedID,
                     load: request.load,
+                    onShowInChat: showInChat.map { show in { stamp in afterViewer = { show(stamp) } } },
                     onClose: { photos = nil }
                 )
-            }
-            .modifier(ChatAttachmentStandalone(isOn: standalone, attachment: attachment, owner: owner, state: state, onOpen: open, onFetch: fetch, shareItem: $shareItem))
+            })
+            .modifier(ChatAttachmentStandalone(isOn: standalone, attachment: attachment, message: message, owner: owner, state: state, onOpen: open, onFetch: fetch, onShowInChat: showInChat, shareItem: $shareItem))
     }
 
     @ViewBuilder private var content: some View {
@@ -623,10 +627,12 @@ struct ChatStickerPackSheet: View {
 private struct ChatAttachmentStandalone: ViewModifier {
     let isOn: Bool
     let attachment: TackyAttachment
+    let message: TackyMessage
     let owner: BareJID
     let state: AttachmentState
     let onOpen: (URL) -> Void
     let onFetch: () -> Void
+    let onShowInChat: (@MainActor (Int64) -> Void)?
     @Binding var shareItem: AttachmentFileItem?
 
     @EnvironmentObject private var env: AppEnvironment
@@ -635,8 +641,12 @@ private struct ChatAttachmentStandalone: ViewModifier {
         if isOn {
             content
                 .kitHoldMenu {
-                    ChatAttachmentActions.items(attachment, state: state, open: onOpen, fetch: onFetch, save: save, share: { shareItem = AttachmentFileItem(url: $0) }, remove: remove)
-                        .map { .item($0) }
+                    var items = ChatAttachmentActions.items(attachment, state: state, open: onOpen, fetch: onFetch, save: save, share: { shareItem = AttachmentFileItem(url: $0) }, remove: remove)
+                    if let onShowInChat {
+                        let stamp = message.timestamp
+                        items.append(.showInChat { onShowInChat(stamp) })
+                    }
+                    return items.map { .item($0) }
                 }
                 .sheet(item: $shareItem) { item in
                     KitActivitySheet(items: [item.url])
@@ -781,6 +791,7 @@ struct ChatPhotoViewerRequest: Identifiable {
     let source: PhotoViewerSource
     let openedID: String
     let load: PhotoViewerLoader
+    var showInChat: (@MainActor (Int64) -> Void)?
 
     var id: String { openedID }
 }

@@ -178,7 +178,7 @@ struct PhotoViewerScreen: View {
     private func more(_ fileURL: URL?) -> [KitMenuEntry] {
         var entries: [KitMenuEntry] = []
         if let onShowInChat, let stamp = item?.message.timestamp {
-            entries.append(.item(KitMenuItem(id: "show", title: String(localized: "Gallery.showInChat", defaultValue: "Show in Chat"), systemImage: "bubble.left") {
+            entries.append(.item(.showInChat {
                 onClose()
                 onShowInChat(stamp)
             }))
@@ -387,5 +387,12 @@ struct PhotoViewerPage: View {
         let reachX = max(0, (shown.width * scale - room.width) / 2)
         let reachY = max(0, (shown.height * scale - room.height) / 2)
         return CGSize(width: min(reachX, max(-reachX, wanted.width)), height: min(reachY, max(-reachY, wanted.height)))
+    }
+}
+
+extension KitMenuItem {
+    /// a picture's, a file's or a link's way back to its message
+    static func showInChat(_ action: @escaping () -> Void) -> KitMenuItem {
+        KitMenuItem(id: "show", title: String(localized: "Gallery.showInChat", defaultValue: "Show in Chat"), systemImage: "bubble.left", action: action)
     }
 }

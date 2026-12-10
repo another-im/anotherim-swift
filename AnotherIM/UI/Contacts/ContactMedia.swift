@@ -9,14 +9,26 @@ import UIKit
 struct ContactMediaShown {
     var viewerURL: URL?
     var photos: ChatPhotoViewerRequest?
+    /// the viewer's Show in Chat, done once the viewer is down
+    var afterViewer: (() -> Void)?
 }
 
 extension View {
     func contactMediaCovers(_ shown: Binding<ContactMediaShown>) -> some View {
         quickLookPreview(shown.viewerURL)
-            .fullScreenCover(item: shown.photos) { request in
-                PhotoViewerScreen(source: request.source, openedID: request.openedID, load: request.load, onClose: { shown.wrappedValue.photos = nil })
-            }
+            .fullScreenCover(item: shown.photos, onDismiss: {
+                let next = shown.wrappedValue.afterViewer
+                shown.wrappedValue.afterViewer = nil
+                next?()
+            }, content: { request in
+                PhotoViewerScreen(
+                    source: request.source,
+                    openedID: request.openedID,
+                    load: request.load,
+                    onShowInChat: request.showInChat.map { show in { stamp in shown.wrappedValue.afterViewer = { show(stamp) } } },
+                    onClose: { shown.wrappedValue.photos = nil }
+                )
+            })
     }
 }
 
@@ -95,6 +107,9 @@ struct ContactMediaRows: View {
     @Binding var viewerURL: URL?
     @Binding var photos: ChatPhotoViewerRequest?
     @Environment(\.openURL) private var openURL
+    @Environment(\.router) private var router
+    @Environment(\.sharedModal) private var modal
+    @Environment(\.chatPane) private var chatPane
 
     var body: some View {
         if viewModel.items.isEmpty, !viewModel.isLoading {
@@ -153,7 +168,7 @@ struct ContactMediaRows: View {
                     .accessibilityLabel(attachment.isVideo
                         ? String(localized: "ContactAttachments.video", defaultValue: "Video, \(rowCaption(item))")
                         : String(localized: "ContactAttachments.photo", defaultValue: "Photo, \(rowCaption(item))"))
-                    .kitHoldMenu { attachmentMenu(attachment) }
+                    .kitHoldMenu { attachmentMenu(attachment) + [.item(.showInChat { showInChat(at: item.message.timestamp) })] }
                 }
             }
         }
@@ -216,6 +231,7 @@ struct ContactMediaRows: View {
         if let attachment = item.attachment {
             VStack(alignment: .leading, spacing: SharedStyle.Space.x4) {
                 ChatAttachment(attachment: attachment, message: item.message, owner: viewModel.owner, chat: item.chat, standalone: true)
+                    .environment(\.showInChat) { showInChat(at: $0) }
                 Text(rowCaption(item))
                     .font(SharedStyle.Fonts.caption)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
@@ -239,9 +255,12 @@ struct ContactMediaRows: View {
         }
         .buttonStyle(.plain)
         .kitHoldMenu {
-            [.item(KitMenuItem(id: "copy", title: String(localized: .chatMessageActionsCopy), systemImage: "doc.on.doc") {
-                UIPasteboard.general.setPrivateString(item.link)
-            })]
+            [
+                .item(KitMenuItem(id: "copy", title: String(localized: .chatMessageActionsCopy), systemImage: "doc.on.doc") {
+                    UIPasteboard.general.setPrivateString(item.link)
+                }),
+                .item(.showInChat { showInChat(at: item.message.timestamp) })
+            ]
         }
     }
 
@@ -276,7 +295,8 @@ struct ContactMediaRows: View {
                 photos = ChatPhotoViewerRequest(
                     source: PhotoViewerSource(opened: opened, api: api, owner: viewModel.owner, chat: viewModel.chatJID),
                     openedID: opened.id,
-                    load: PhotoViewerScreen.loader(attachments: attachments, owner: viewModel.owner, chat: chat, isContact: viewModel.autoFetches)
+                    load: PhotoViewerScreen.loader(attachments: attachments, owner: viewModel.owner, chat: chat, isContact: viewModel.autoFetches),
+                    showInChat: { showInChat(at: $0) }
                 )
             } else {
                 viewerURL = fileURL
@@ -287,6 +307,23 @@ struct ContactMediaRows: View {
 
         case .notLoaded, .failed:
             Task { await viewModel.fetch(attachment) }
+        }
+    }
+
+    /// the chat, out of the card first: the one it was opened over goes to the message,
+    /// else it is opened landed on it, as a search hit is
+    private func showInChat(at timestamp: Int64) {
+        let (owner, peer) = (viewModel.owner, viewModel.peerJID)
+        if let open = modal?.chat ?? chatPane?.chat, open.owner == owner, open.peer == peer {
+            if modal == nil { chatPane?.closeInfo() }
+            router.leaveModal(modal) { _ in open.goto(timestamp: timestamp) }
+            return
+        }
+        let isRoom = viewModel.chatJID.hasSuffix(RoomAddress.joinSuffix)
+        router.leaveModal(modal) { [env, chatPane] router in
+            let chat = ChatViewModel(appEnv: env, owner: owner, peer: peer, isRoom: isRoom)
+            chat.landingTimestamp = timestamp
+            router.showChat(in: chatPane, chat)
         }
     }
 

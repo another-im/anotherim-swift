@@ -30,6 +30,8 @@ struct ChatScreen: View {
     @State var scrollCommand: ScrollEngineScrollCommand<ChatScreenItem.ID> = .none
     @State var scrollCommandToken: UInt64 = 0
     @State var isAtBottom = true
+    /// something the chat takes is dragged over it
+    @State var isDropTargeted = false
 
     @State var editingMessage: TackyMessage?
     @State var replyingToMessage: TackyMessage?
@@ -53,6 +55,9 @@ struct ChatScreen: View {
     @State var confirmingDecline = false
     /// "Format text": turned over, every styled row is another height
     @AppStorage(MessageStyling.defaultsKey) var stylingOn = true
+
+    /// the most files the composer's tray holds
+    static let attachmentLimit = 8
 
     init(viewModel: ChatViewModel) {
         _viewModel = StateObject(wrappedValue: viewModel)
@@ -95,6 +100,23 @@ struct ChatScreen: View {
                 trailing: { if !isSelecting && !isSearching { barTrailing } },
                 strip: { barStrips },
                 onHeight: { barHeight = $0 }
+            )
+            .overlay {
+                if isDropTargeted {
+                    SharedStyle.Colors.Background.light
+                        .opacity(0.6)
+                        .ignoresSafeArea()
+                        .allowsHitTesting(false)
+                        .transition(.opacity)
+                }
+            }
+            .onDrop(
+                of: [.item],
+                delegate: ChatDropTarget(
+                    isTargeted: $isDropTargeted,
+                    offeredTypes: takesDroppedFiles ? (env.attachmentSettings.accessFromFiles ? ChatDrop.offeredTypes : [.image]) : [],
+                    onDrop: takeDropped
+                )
             )
             .overlay { messageMenu }
             .sensoryFeedback(.impact(weight: .medium), trigger: menuTarget) { _, now in now != nil }

@@ -88,10 +88,13 @@ enum ComposerPaste {
     static func pasted(from pasteboard: UIPasteboard) -> [Pasted] {
         let count = pasteboard.numberOfItems
         guard count > 0, let typesByItem = pasteboard.types(forItemSet: IndexSet(integersIn: 0 ..< count)) else { return [] }
+        let choices = typesByItem.map(choice(for:))
+        // finder puts each copied file's icon beside it, as an item of its own
+        let hasFiles = choices.contains(.file)
         var pasted: [Pasted] = []
-        for (index, types) in typesByItem.enumerated() {
+        for (index, choice) in choices.enumerated() {
             let item = IndexSet(integer: index)
-            switch choice(for: types) {
+            switch choice {
             case .text:
                 continue
 
@@ -103,7 +106,7 @@ enum ComposerPaste {
                 }
 
             case let .image(type, mime):
-                if let data = pasteboard.data(forPasteboardType: type, inItemSet: item)?.first, !data.isEmpty {
+                if !hasFiles, let data = pasteboard.data(forPasteboardType: type, inItemSet: item)?.first, !data.isEmpty {
                     pasted.append(.image(data, type: type, mime: mime, index: index))
                 }
             }
@@ -163,6 +166,8 @@ struct ChatComposerField: UIViewRepresentable {
     let onSubmit: () -> Void
     /// Pasted files and pictures; nil where the chat takes no attachment (they are then not pasted).
     let onPasteAttachments: (([PickedAttachment]) -> Void)?
+    /// files dropped on the field, as on the rest of the chat; nil where it takes none
+    var onDropFiles: (([NSItemProvider]) -> Void)?
 
     /// SharedStyle.Fonts.composer for UIKit, which the phone's field and
     /// the prompt over this one are drawn in, at the reader's text size.
@@ -177,6 +182,7 @@ struct ChatComposerField: UIViewRepresentable {
     func makeUIView(context: Context) -> ComposerTextView {
         let view = ComposerTextView()
         view.delegate = context.coordinator
+        view.textDropDelegate = view
         view.font = Self.font
         view.adjustsFontForContentSizeCategory = false
         view.textColor = UIColor(resource: .Material.Text.main)
@@ -203,6 +209,7 @@ struct ChatComposerField: UIViewRepresentable {
         }
         view.onSubmit = onSubmit
         view.onPasteAttachments = onPasteAttachments
+        view.onDropFiles = onDropFiles
         view.onStepChat = context.environment.stepChat
         if view.text != text {
             view.text = text
@@ -294,6 +301,7 @@ struct ChatComposerField: UIViewRepresentable {
 final class ComposerTextView: UITextView {
     var onSubmit: () -> Void = {}
     var onPasteAttachments: (([PickedAttachment]) -> Void)?
+    var onDropFiles: (([NSItemProvider]) -> Void)?
     /// Next and Previous Chat, while the window has the list beside the chat.
     var onStepChat: (@MainActor (Int) -> Void)?
     /// Where a paste comes from: the general pasteboard but in tests.
@@ -441,5 +449,25 @@ final class ComposerTextView: UITextView {
                 onPasteAttachments(attachments)
             }
         }
+    }
+}
+
+/// a file dropped on the field goes where one dropped on the chat goes, never in as its path;
+/// words dropped stay the field's
+extension ComposerTextView: UITextDropDelegate {
+    func textDroppableView(_: UIView & UITextDroppable, proposalForDrop drop: UITextDropRequest) -> UITextDropProposal {
+        let hasFiles = drop.dropSession.items.contains { ChatDrop.plan(for: $0.itemProvider) != .skip }
+        guard hasFiles else { return drop.suggestedProposal }
+        guard onDropFiles != nil, isEditable else { return UITextDropProposal(operation: .forbidden) }
+        let proposal = UITextDropProposal(operation: .copy)
+        proposal.dropPerformer = .delegate
+        return proposal
+    }
+
+    func textDroppableView(_: UIView & UITextDroppable, willPerformDrop drop: UITextDropRequest) {
+        guard let onDropFiles else { return }
+        let providers = drop.dropSession.items.map(\.itemProvider)
+        guard providers.contains(where: { ChatDrop.plan(for: $0) != .skip }) else { return }
+        onDropFiles(providers)
     }
 }

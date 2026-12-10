@@ -20568,6 +20568,28 @@
           }
         }
       }
+    },
+    "Chat.drop.unreadable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not read %@"
+          }
+        }
+      }
+    },
+    "Chat.drop.unreadableFile" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not read the dropped file"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

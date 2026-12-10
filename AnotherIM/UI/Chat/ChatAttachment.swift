@@ -24,12 +24,17 @@ struct ChatAttachment: View {
     @Environment(\.scrollEngineRowResized) private var rowResized
     @Environment(\.chatAudio) private var chatAudio
     @Environment(\.chatAutoFetchesAsContact) private var autoFetchesAsContact
+    @Environment(\.showInChat) private var showInChat
     @State private var state: AttachmentState = .notLoaded
     @State private var preview: UIImage?
     @State private var viewerURL: URL?
     @State private var photos: ChatPhotoViewerRequest?
     @State private var stickerPack: StickerPackRequest?
     @State private var shareItem: AttachmentFileItem?
+    /// the viewer's Show in Chat, done once the viewer is down
+    @State private var afterViewer: (() -> Void)?
+    @State private var mediaFrame = PhotoViewerOriginFrame()
+    @State private var hiddenForViewer = false
 
     var body: some View {
         content
@@ -37,15 +42,17 @@ struct ChatAttachment: View {
             .task(id: previewSource) { await decodePreview() }
             .onChange(of: aspect) { _, _ in rowResized() }
             .quickLookPreview($viewerURL)
-            .fullScreenCover(item: $photos) { request in
+            .photoViewerCover(item: $photos, onDismiss: { afterViewer?(); afterViewer = nil }, content: { request in
                 PhotoViewerScreen(
                     source: request.source,
                     openedID: request.openedID,
                     load: request.load,
-                    onClose: { photos = nil }
+                    onShowInChat: showInChat.map { show in { stamp in afterViewer = { show(stamp) } } },
+                    origin: request.origin,
+                    onClose: { $photos.setQuietly(nil) }
                 )
-            }
-            .modifier(ChatAttachmentStandalone(isOn: standalone, attachment: attachment, owner: owner, state: state, onOpen: open, onFetch: fetch, shareItem: $shareItem))
+            })
+            .modifier(ChatAttachmentStandalone(isOn: standalone, attachment: attachment, message: message, owner: owner, state: state, onOpen: open, onFetch: fetch, onShowInChat: showInChat, shareItem: $shareItem))
     }
 
     @ViewBuilder private var content: some View {
@@ -60,6 +67,8 @@ struct ChatAttachment: View {
             ChatAudioBubbleAlone(attachment: attachment, state: state, isOutgoing: message.isOutgoing, onLoad: fetch, onCancel: cancel)
         } else if attachment.isImage || attachment.isVideo {
             ChatMediaBox(attachment: attachment, image: preview ?? thumb, aspect: cellAspect ?? aspect, fills: cellAspect != nil, state: state, corners: corners, action: primary)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { mediaFrame.rect = $0 }
+                .opacity(hiddenForViewer ? 0 : 1)
         } else {
             ChatFileRow(attachment: attachment, state: state, isOutgoing: message.isOutgoing, action: primary)
         }
@@ -138,11 +147,13 @@ struct ChatAttachment: View {
             return
         }
         let opened = PhotoViewerItem(message: message, attachment: attachment)
-        photos = ChatPhotoViewerRequest(
+        let origin = standalone ? nil : PhotoViewerOrigin(frame: mediaFrame.rect, corners: corners, image: preview ?? thumb) { hiddenForViewer = $0 }
+        $photos.setQuietly(ChatPhotoViewerRequest(
             source: PhotoViewerSource(opened: opened, api: api, owner: owner, chat: chat.rawValue),
             openedID: opened.id,
-            load: PhotoViewerScreen.loader(attachments: attachments, owner: owner, chat: chat, isContact: autoFetchesAsContact)
-        )
+            load: PhotoViewerScreen.loader(attachments: attachments, owner: owner, chat: chat, isContact: autoFetchesAsContact),
+            origin: origin
+        ))
     }
 
     private func fetch() {
@@ -623,10 +634,12 @@ struct ChatStickerPackSheet: View {
 private struct ChatAttachmentStandalone: ViewModifier {
     let isOn: Bool
     let attachment: TackyAttachment
+    let message: TackyMessage
     let owner: BareJID
     let state: AttachmentState
     let onOpen: (URL) -> Void
     let onFetch: () -> Void
+    let onShowInChat: (@MainActor (Int64) -> Void)?
     @Binding var shareItem: AttachmentFileItem?
 
     @EnvironmentObject private var env: AppEnvironment
@@ -635,8 +648,12 @@ private struct ChatAttachmentStandalone: ViewModifier {
         if isOn {
             content
                 .kitHoldMenu {
-                    ChatAttachmentActions.items(attachment, state: state, open: onOpen, fetch: onFetch, save: save, share: { shareItem = AttachmentFileItem(url: $0) }, remove: remove)
-                        .map { .item($0) }
+                    var items = ChatAttachmentActions.items(attachment, state: state, open: onOpen, fetch: onFetch, save: save, share: { shareItem = AttachmentFileItem(url: $0) }, remove: remove)
+                    if let onShowInChat {
+                        let stamp = message.timestamp
+                        items.append(.showInChat { onShowInChat(stamp) })
+                    }
+                    return items.map { .item($0) }
                 }
                 .sheet(item: $shareItem) { item in
                     KitActivitySheet(items: [item.url])
@@ -726,11 +743,11 @@ enum AttachmentPhotoSaver {
             throw XMPPError(.unsupported, String(localized: "Chat.Attachments.photosDenied", defaultValue: "Allow access to Photos in Settings to save"))
         }
         try await PHPhotoLibrary.shared().performChanges {
-            if isVideo {
-                PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: fileURL)
-            } else {
-                PHAssetChangeRequest.creationRequestForAssetFromImage(atFileURL: fileURL)
-            }
+            let request = isVideo
+                ? PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: fileURL)
+                : PHAssetChangeRequest.creationRequestForAssetFromImage(atFileURL: fileURL)
+            // dated when saved, so it is at the end of the library, not where it was taken
+            request?.creationDate = .now
         }
     }
 }
@@ -774,13 +791,4 @@ struct AttachmentFileItem: Identifiable, Equatable, Sendable {
     let url: URL
 
     var id: String { url.absoluteString }
-}
-
-/// the own photo viewer opened from a bubble
-struct ChatPhotoViewerRequest: Identifiable {
-    let source: PhotoViewerSource
-    let openedID: String
-    let load: PhotoViewerLoader
-
-    var id: String { openedID }
 }

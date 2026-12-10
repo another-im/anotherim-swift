@@ -19,6 +19,7 @@ struct PhotoViewerScreen: View {
     let openedID: String
     let load: PhotoViewerLoader
     var onShowInChat: ((Int64) -> Void)?
+    var origin: PhotoViewerOrigin?
     let onClose: () -> Void
 
     @State private var items: [PhotoViewerItem]
@@ -28,15 +29,35 @@ struct PhotoViewerScreen: View {
     @State private var isZoomed = false
     @State private var pull: CGFloat = 0
     @State private var notice: String?
+    /// the picture between the bubble and the viewer
+    @State private var flight: PhotoViewerFlight?
+    /// how much of the black ground and the chrome is in: 0 while the picture grows from its bubble
+    @State private var ground: Double
+    @State private var showsPages: Bool
+    @State private var isClosing = false
+    @State private var room: CGRect = .zero
+    /// the opened picture as the viewer rests it, for its way back into the bubble
+    @State private var opened: (image: UIImage, size: CGSize)?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(source: PhotoViewerSource, openedID: String, load: @escaping PhotoViewerLoader, onShowInChat: ((Int64) -> Void)? = nil, onClose: @escaping () -> Void) {
+    init(
+        source: PhotoViewerSource,
+        openedID: String,
+        load: @escaping PhotoViewerLoader,
+        onShowInChat: ((Int64) -> Void)? = nil,
+        origin: PhotoViewerOrigin? = nil,
+        onClose: @escaping () -> Void
+    ) {
         self.source = source
         self.openedID = openedID
         self.load = load
         self.onShowInChat = onShowInChat
+        self.origin = origin
         self.onClose = onClose
         _items = State(initialValue: source.items)
         _current = State(initialValue: openedID)
+        _ground = State(initialValue: origin == nil ? 1 : 0)
+        _showsPages = State(initialValue: origin == nil)
     }
 
     var body: some View {
@@ -51,7 +72,10 @@ struct PhotoViewerScreen: View {
                             pull: item.id == current ? $pull : .constant(0),
                             onTap: { withAnimation(SharedStyle.Motion.fade) { showsChrome.toggle() } },
                             onLoaded: { files[item.id] = $0 },
-                            onClose: onClose
+                            onRest: { image, size in
+                                if item.id == openedID { rested(image, size: size) }
+                            },
+                            onClose: dragClose
                         )
                         .frame(width: geometry.size.width, height: geometry.size.height)
                         .id(item.id)
@@ -63,9 +87,12 @@ struct PhotoViewerScreen: View {
             .scrollPosition(id: $current)
             .scrollIndicators(.hidden)
             .scrollDisabled(isZoomed)
+            .opacity(showsPages ? 1 : 0)
         }
         .ignoresSafeArea()
-        .background(Color.black.opacity(1 - min(1, abs(pull) / 80)).ignoresSafeArea())
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { room = $0 }
+        .background(Color.black.opacity((1 - min(1, abs(pull) / 80)) * ground).ignoresSafeArea())
+        .overlay { flight.map(PhotoViewerFlightView.init) }
         .overlay(alignment: .top) { if showsChrome { top } }
         .overlay(alignment: .bottom) { if showsChrome { bottom } }
         .environment(\.colorScheme, .dark)
@@ -75,7 +102,10 @@ struct PhotoViewerScreen: View {
             items = source.items
             current = openedID
         }
+        .task { await grow() }
         .onChange(of: current) { _, id in
+            // the bubble shows again while another picture is in front
+            if showsPages { origin?.setHidden(id == openedID) }
             isZoomed = false
             guard let id, id == items.first?.id else { return }
             Task {
@@ -90,7 +120,7 @@ struct PhotoViewerScreen: View {
     }
 
     private var chromeOpacity: Double {
-        1 - min(1, abs(pull) / 50)
+        (1 - min(1, abs(pull) / 50)) * ground
     }
 
     private var top: some View {
@@ -108,7 +138,7 @@ struct PhotoViewerScreen: View {
                 .padding(.horizontal, SharedStyle.Space.x48 + SharedStyle.Space.x12)
                 .accessibilityElement(children: .combine)
             }
-            KitCloseButton(tint: .white, action: onClose)
+            KitCloseButton(tint: .white, action: close)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.leading, SharedStyle.Space.x4)
         }
@@ -178,8 +208,8 @@ struct PhotoViewerScreen: View {
     private func more(_ fileURL: URL?) -> [KitMenuEntry] {
         var entries: [KitMenuEntry] = []
         if let onShowInChat, let stamp = item?.message.timestamp {
-            entries.append(.item(KitMenuItem(id: "show", title: String(localized: "Gallery.showInChat", defaultValue: "Show in Chat"), systemImage: "bubble.left") {
-                onClose()
+            entries.append(.item(.showInChat {
+                close()
                 onShowInChat(stamp)
             }))
         }
@@ -206,6 +236,77 @@ struct PhotoViewerScreen: View {
             try? await Task.sleep(for: .seconds(2))
             if notice == words { notice = nil }
         }
+    }
+}
+
+// MARK: - Coming and going
+
+private extension PhotoViewerScreen {
+    /// out of the bubble: the bubble's picture where the bubble is, grown to where the viewer rests the picture once
+    /// it is read (or fitted, if it takes longer), the ground coming in under it
+    func grow() async {
+        guard let origin, !showsPages else { return }
+        guard let image = origin.image, !reduceMotion else {
+            withAnimation(SharedStyle.Motion.fade) { ground = 1 }
+            showsPages = true
+            return
+        }
+        origin.setHidden(true)
+        flight = PhotoViewerFlight(image: image, frame: origin.frame, corners: origin.corners)
+        for _ in 0 ..< 15 where opened == nil || room.isEmpty {
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        guard !isClosing else { return }
+        let target = opened.map { PhotoViewerFlight.rest($0.size, in: room) } ?? PhotoViewerFlight.fitted(image, in: room)
+        withAnimation(PhotoViewerFlight.motion) {
+            flight?.frame = target
+            flight?.corners = .none
+            ground = 1
+        } completion: {
+            showsPages = true
+            flight = nil
+        }
+    }
+
+    func rested(_ image: UIImage, size: CGSize) {
+        opened = (image, size)
+    }
+
+    /// into the bubble when the picture on screen is the one it came out of, else faded out
+    func close() {
+        guard !isClosing else { return }
+        guard let origin else { return onClose() }
+        isClosing = true
+        guard current == openedID, !isZoomed, !reduceMotion, let opened else {
+            withAnimation(SharedStyle.Motion.fade) {
+                ground = 0
+                showsPages = false
+                flight = nil
+            } completion: { finish() }
+            return
+        }
+        flight = PhotoViewerFlight(image: opened.image, frame: PhotoViewerFlight.rest(opened.size, in: room).offsetBy(dx: 0, dy: pull), corners: .none)
+        showsPages = false
+        withAnimation(PhotoViewerFlight.motion) {
+            flight?.frame = origin.frame
+            flight?.corners = origin.corners
+            ground = 0
+        } completion: { finish() }
+    }
+
+    /// dragged far or fast enough: the picture goes on its way off the screen
+    func dragClose() {
+        guard origin != nil, !isClosing else { return close() }
+        isClosing = true
+        withAnimation(.linear(duration: 0.2)) {
+            pull = pull < 0 ? -room.height : room.height
+            ground = 0
+        } completion: { finish() }
+    }
+
+    func finish() {
+        origin?.setHidden(false)
+        onClose()
     }
 }
 
@@ -242,6 +343,8 @@ struct PhotoViewerPage: View {
     @Binding var pull: CGFloat
     let onTap: () -> Void
     let onLoaded: (URL) -> Void
+    /// the picture and its size at rest, once read
+    var onRest: (UIImage, CGSize) -> Void = { _, _ in }
     let onClose: () -> Void
 
     @State private var image: UIImage?
@@ -266,6 +369,7 @@ struct PhotoViewerPage: View {
                         .accessibilityLabel(item.attachment.name)
                         .gesture(zoom(shown: shown, room: room))
                         .simultaneousGesture(drag(shown: shown, room: room))
+                        .onAppear { onRest(image, shown) }
                 } else if didFail {
                     Button(asked ? String(localized: "Gallery.retry", defaultValue: "Try again") : String(localized: "Chat.Attachments.download", defaultValue: "Download")) {
                         asked = true
@@ -387,5 +491,12 @@ struct PhotoViewerPage: View {
         let reachX = max(0, (shown.width * scale - room.width) / 2)
         let reachY = max(0, (shown.height * scale - room.height) / 2)
         return CGSize(width: min(reachX, max(-reachX, wanted.width)), height: min(reachY, max(-reachY, wanted.height)))
+    }
+}
+
+extension KitMenuItem {
+    /// a picture's, a file's or a link's way back to its message
+    static func showInChat(_ action: @escaping () -> Void) -> KitMenuItem {
+        KitMenuItem(id: "show", title: String(localized: "Gallery.showInChat", defaultValue: "Show in Chat"), systemImage: "bubble.left", action: action)
     }
 }

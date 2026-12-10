@@ -5,6 +5,8 @@ extension EnvironmentValues {
     @Entry var chatAudio: ChatAudioPlayer?
     /// the open chat is a contact's, where pictures load by themselves (`ChatViewModel.autoFetchesAsContact`)
     @Entry var chatAutoFetchesAsContact = false
+    /// takes the chat to the message at this stamp: the photo viewer's and a card's Show in Chat
+    @Entry var showInChat: (@MainActor (Int64) -> Void)?
 }
 
 /// A voice note or any sound in a bubble, played through the chat's one player (style guide 4в24): starting one

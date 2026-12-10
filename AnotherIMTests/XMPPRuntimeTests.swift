@@ -465,6 +465,16 @@ extension XMPPRuntimeTests {
         await waitUntil { await !covers(room) }
     }
 
+    func testARoomsCatchupClosesHoweverItsDoneSpellsTheRoom() async throws {
+        let (runtime, transport) = try await makeRuntime()
+        let account = jid
+        let covers: @Sendable (String) async -> Bool = { chat in await runtime.isCatchingUp(account, chat: chat) }
+        transport.emit("message", "CatchupStarted", accArgs(["jid": "Room@muc.example.org?join"]))
+        await waitUntil { await covers("room@muc.example.org") }
+        transport.emit("message", "CatchupDone", accArgs(["jid": "room@muc.example.org", "count": 1]))
+        await waitUntil { await !covers("room@muc.example.org?join") }
+    }
+
     // MARK: - Subscription requests
 
     /// BUG_84: the requests said at login, before any screen listens, are

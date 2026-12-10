@@ -114,7 +114,7 @@ final class NewMessagesLineTests: XCTestCase {
     /// store holds what was read, the run's newest page, and a hole between
     /// that the walk fills later; libtacky draws the newest page over it.
     private func openUnderCatchup(
-        store: Locked<[JSONValue]>, readPoint: Int64, unread: Int
+        store: Locked<[JSONValue]>, readPoint: Int64, unread: Int, running: Bool = true
     ) async throws -> (ChatViewModel, FakeTransport) {
         let transport = FakeTransport()
         let env = AppEnvironment.makeForTesting(transport: transport)
@@ -144,9 +144,11 @@ final class NewMessagesLineTests: XCTestCase {
             }
         }
         // The run started before the chat was opened: the screen never hears its start.
-        transport.emit("message", "CatchupStarted", ["acc": "me@example.org", "jid": ""])
         let owner = owner
-        await waitUntil { await runtime.isCatchingUp(owner, chat: "ann@example.org") }
+        if running {
+            transport.emit("message", "CatchupStarted", ["acc": "me@example.org", "jid": ""])
+            await waitUntil { await runtime.isCatchingUp(owner, chat: "ann@example.org") }
+        }
         let entry = ChatEntry(.object(["jid": "ann@example.org", "kind": "chat", "source": "roster", "subscription": "both"]))
         let model = ChatViewModel(appEnv: env, owner: owner, peer: peer, entry: entry)
         hold = ChatScreenHold(chat: model)
@@ -180,6 +182,37 @@ final class NewMessagesLineTests: XCTestCase {
 
         // Reading counts from here: the rows fit, the list is at its newest row.
         await waitUntil { await MainActor.run { !transport.calls("message", "mark_own_read").isEmpty } }
+    }
+
+    func testTheRowsARefillBringsToTheTailAreRead() async throws {
+        let stamps = (0 ... 6).map { base + Int64($0) * minute }
+        let store = Locked([1, 2, 3].map { row(stamps[$0]) })
+        let (model, transport) = try await openUnderCatchup(store: store, readPoint: stamps[2], unread: 1, running: false)
+        let marked: @Sendable (Int64) -> Bool = { timestamp in
+            transport.calls("message", "mark_own_read").contains { $0.args["id"].stringValue == "r\(timestamp)" }
+        }
+        await waitUntil { marked(stamps[3]) }
+
+        // A catch-up starts with the chat open and read; a row lands live under it.
+        transport.emit("message", "CatchupStarted", ["acc": "me@example.org", "jid": ""])
+        store.value.append(row(stamps[4]))
+        transport.emit("message", "New", ["acc": "me@example.org", "jid": "ann@example.org", "message": row(stamps[4])])
+        await waitUntil { marked(stamps[4]) }
+
+        // The newest page asked again under the run: drawn under it, read again when it is over.
+        model.resetToBottom()
+        await waitUntil {
+            let initials = transport.calls("message", "history").filter { $0.args["tag"].stringValue.hasSuffix("/init") }
+            return await MainActor.run { initials.count == 2 && model.messages.count == 4 }
+        }
+
+        // The walk brings two rows with no New and ends; the tail is known,
+        // so no reconcile page follows: the refill alone reads them.
+        store.value += [5, 6].map { row(stamps[$0]) }
+        transport.emit("message", "Tail", ["acc": "me@example.org", "jid": "ann@example.org", "timestamp": .number(Double(stamps[6]))])
+        transport.emit("message", "CatchupDone", ["acc": "me@example.org", "jid": "", "count": 2])
+        await waitUntil { await MainActor.run { model.messages.count == 6 } }
+        await waitUntil { marked(stamps[6]) }
     }
 
     func testOurAnswerTakesTheLineAway() async throws {

@@ -1,0 +1,55 @@
+import UIKit
+import XCTest
+@testable import AnotherIM
+
+/// Rows handed over while UIKit moves the list (after an inset changed)
+/// waited for an update that might never come.
+@MainActor
+final class ScrollEngineHeldRowsTests: XCTestCase {
+    private var host: ScrollEngineHost?
+
+    override func tearDown() async throws {
+        host?.close()
+        host = nil
+        try await super.tearDown()
+    }
+
+    func testRowsHandedOverDuringUIKitsOwnScrollLandWhenItEnds() {
+        let host = ScrollEngineHost()
+        self.host = host
+        host.pump(0.1)
+        host.model.items = ChatScreenLayout.buildItems(ScrollEngineFixtures.messages(count: 60))
+        host.pump(0.2)
+        let list = host.collectionView
+        list.setContentOffset(CGPoint(x: 0, y: list.contentOffset.y - 600), animated: true)
+        XCTAssertTrue(list.isScrollAnimating)
+        let more = ChatScreenLayout.buildItems(ScrollEngineFixtures.messages(count: 63))
+        host.model.items = more
+        host.turn()
+        XCTAssertLessThan(list.numberOfItems(inSection: 0), more.count, "held while the list moves")
+        // nothing else is handed over: the rows land on their own
+        host.pump(until: { list.numberOfItems(inSection: 0) == more.count })
+        XCTAssertEqual(list.numberOfItems(inSection: 0), more.count)
+    }
+
+    func testRowsHeldAndThenOvertakenAreNotPutBack() {
+        let host = ScrollEngineHost()
+        self.host = host
+        host.pump(0.1)
+        host.model.items = ChatScreenLayout.buildItems(ScrollEngineFixtures.messages(count: 60))
+        host.pump(0.2)
+        let list = host.collectionView
+        list.setContentOffset(CGPoint(x: 0, y: list.contentOffset.y - 600), animated: true)
+        host.model.items = ChatScreenLayout.buildItems(ScrollEngineFixtures.messages(count: 63))
+        host.turn()
+        // the move is cut short and newer rows are handed over while the held ones still wait
+        list.setContentOffset(list.contentOffset, animated: false)
+        XCTAssertFalse(list.isScrollAnimating)
+        let newer = ChatScreenLayout.buildItems(ScrollEngineFixtures.messages(count: 66))
+        host.model.items = newer
+        host.turn()
+        XCTAssertEqual(list.numberOfItems(inSection: 0), newer.count)
+        host.pump(0.5)
+        XCTAssertEqual(list.numberOfItems(inSection: 0), newer.count, "the held rows came back over the newer ones")
+    }
+}

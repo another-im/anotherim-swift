@@ -583,6 +583,10 @@ extension TackyAPI {
         try await backend.request(TackyWire.Message.history(acc: acc, chat: chat, after: after, before: before, limit: limit, tag: tag)).arrayValue.map(TackyMessage.init)
     }
 
+    func messagePullTail(_ acc: String, chat: String) async {
+        await backend.tell(TackyWire.Message.pull(acc: acc, event: "Tail", jid: chat))
+    }
+
     func messageGoto(_ acc: String, chat: String, date: Int64, limit: Int = 50, tag: String, source: String = "local") async throws -> GotoResult {
         GotoResult(try await backend.request(TackyWire.Message.goto(acc: acc, chat: chat, date: date, limit: limit, source: source, tag: tag)))
     }

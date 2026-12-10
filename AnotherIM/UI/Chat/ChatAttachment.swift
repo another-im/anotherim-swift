@@ -45,9 +45,6 @@ struct ChatAttachment: View {
                 )
             }
             .modifier(ChatAttachmentStandalone(isOn: standalone, attachment: attachment, owner: owner, state: state, onOpen: open, onFetch: fetch, shareItem: $shareItem))
-            .sheet(item: $shareItem) { item in
-                KitActivitySheet(items: [item.url])
-            }
     }
 
     @ViewBuilder private var content: some View {
@@ -133,15 +130,10 @@ struct ChatAttachment: View {
         }
     }
 
-    /// a picture opens in the own viewer over the chat's pictures (plan item 17), a file quick look draws safely
-    /// in quick look, anything else in the share sheet
+    /// a picture opens in the own viewer over the chat's pictures (plan item 17), anything else in quick look
     private func open(_ file: URL) {
         guard PhotoViewerItem.shows(attachment), let api = try? env.api(), let attachments = try? env.attachmentService() else {
-            if AttachmentQuickLook.opens(file) {
-                viewerURL = file
-            } else {
-                shareItem = AttachmentFileItem(url: file)
-            }
+            viewerURL = file
             return
         }
         let opened = PhotoViewerItem(message: message, attachment: attachment)
@@ -647,6 +639,9 @@ private struct ChatAttachmentStandalone: ViewModifier {
                             Label(item.title, systemImage: item.systemImage ?? "")
                         }
                     }
+                }
+                .sheet(item: $shareItem) { item in
+                    KitActivitySheet(items: [item.url])
                 }
         } else {
             content

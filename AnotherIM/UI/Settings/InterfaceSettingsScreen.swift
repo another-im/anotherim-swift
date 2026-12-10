@@ -41,6 +41,14 @@ struct InterfaceSettingsScreen: View {
                 ))
                     .accessibilityIdentifier("settings.messageStyling")
             }
+            #if targetEnvironment(macCatalyst)
+            Section {
+                SettingsToggleRow(icon: .menuBar, title: String(localized: "Settings.General.menuBarIcon", defaultValue: "Show icon in the menu bar"), isOn: Binding(
+                    get: { env.showsMenuBarIcon },
+                    set: { env.setMenuBarIconShown($0) }
+                ))
+            }
+            #endif
         }
         .settingsPage(SettingsPage.appearance.title)
     }

@@ -132,6 +132,9 @@ final class AppEnvironment: ObservableObject {
     private var macPowerEvents: MacPowerEvents?
     private var macLifecycleQueue: Task<Void, Never>?
     private var macPower = MacPowerState()
+    private(set) lazy var menuBar = MacMenuBar { [weak self] status in
+        Task { await self?.setMenuBarStatus(status) }
+    }
 
     private init(
         rootState: RootState,
@@ -433,6 +436,7 @@ extension AppEnvironment {
         let task = Task { @MainActor in
             // A backup staged when the app was last killed (BackupExportSheet).
             BackupExportModel.sweepStaged()
+            menuBar.show(showsMenuBarIcon)
             do {
                 guard let runtime else {
                     throw runtimeCreationError ?? XMPPError.notRunning
@@ -1881,6 +1885,7 @@ extension AppEnvironment {
         try? muteMirror.save()
         calls?.forgetCallers()
         showUnread([:])
+        menuBar.setUnread(false)
     }
 
     private func saveMuteMirror(_ mirror: AppMuteMirror) {

@@ -166,3 +166,22 @@ struct ChatLongPressGesture: UIGestureRecognizerRepresentable {
         onPress(CGRect(origin: CGPoint(x: inWindow.x - local.x, y: inWindow.y - local.y), size: size()))
     }
 }
+
+/// on the mac a double click on the row, the bubble and the width beside it, starts a reply;
+/// on the words a double click still selects a word
+struct ChatMacDoubleClickReply: ViewModifier {
+    private static let isMac = ProcessInfo.processInfo.isMacCatalystApp
+
+    let isEnabled: Bool
+    let onReply: () -> Void
+
+    func body(content: Content) -> some View {
+        if Self.isMac {
+            content.onTapGesture(count: 2) {
+                if isEnabled { onReply() }
+            }
+        } else {
+            content
+        }
+    }
+}

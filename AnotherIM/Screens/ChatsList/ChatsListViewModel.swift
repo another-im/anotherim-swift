@@ -825,6 +825,8 @@ private extension ChatsListViewModel {
         let now = Date()
         var total: UInt64 = 0
         var byThread: [String: Int] = [:]
+        // the mac's menu bar dot, anotherim-js's tray rule: a muted chat counts by its mentions
+        var menuBarUnread = false
         var soonest: Date?
         for (owner, rows) in allChats {
             for entry in rows.values.lazy.map(\.entry) where entry.muted {
@@ -833,7 +835,12 @@ private extension ChatsListViewModel {
                 }
             }
             for entry in rows.values.lazy.map(\.entry)
-            where entry.unread > 0 && !entry.isMuted(at: now) && ChatsListViewModel.isListed(entry) && !isBlocked(entry.bareJID, owner: owner) {
+            where entry.unread > 0 && ChatsListViewModel.isListed(entry) && !isBlocked(entry.bareJID, owner: owner) {
+                if entry.isMuted(at: now) {
+                    menuBarUnread = menuBarUnread || entry.unreadMentions > 0
+                    continue
+                }
+                menuBarUnread = true
                 let (value, overflow) = total.addingReportingOverflow(UInt64(entry.unread))
                 total = overflow ? UInt64.max : value
                 byThread[ChatNotificationWithdrawal.thread(account: owner, chat: entry.bareJID), default: 0] += entry.unread
@@ -847,6 +854,7 @@ private extension ChatsListViewModel {
             // the app icon and the app group's copy a push counts on from
             if hasLoaded { appEnv.showUnread(byThread) }
         }
+        appEnv.menuBar.setUnread(menuBarUnread)
         scheduleMuteExpiry(soonest)
     }
 

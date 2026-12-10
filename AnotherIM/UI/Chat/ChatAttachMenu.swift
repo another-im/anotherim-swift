@@ -28,12 +28,14 @@ struct ChatAttachMenu<Face: View>: View {
                 .presentationDetents([.fraction(2.0 / 3.0), .large])
                 .presentationDragIndicator(.visible)
         }
-        .fullScreenCover(isPresented: $showsCamera) {
-            ChatSystemCamera(onCapture: cameraCaptured, onCancel: { showsCamera = false }, onError: { error in
-                onError(error)
-                showsCamera = false
-            })
-            .ignoresSafeArea()
+        .fullScreenCover(isPresented: SharedStyle.isMac ? .constant(false) : $showsCamera) {
+            ChatSystemCamera(onCapture: cameraCaptured, onCancel: { showsCamera = false }, onError: cameraFailed)
+                .ignoresSafeArea()
+        }
+        // the mac has no system camera: ours, in a sheet
+        .sheet(isPresented: SharedStyle.isMac ? $showsCamera : .constant(false)) {
+            ChatMacCamera(onCapture: cameraCaptured, onCancel: { showsCamera = false }, onError: cameraFailed)
+                .presentationSizing(SharedModalSize(width: 720, height: 560))
         }
         .alert(String(localized: "Chat.Attachments.cameraOff", defaultValue: "Camera access is off"), isPresented: $showsCameraOff) {
             Button(String(localized: "DeviceLinkScan.camera.settings", defaultValue: "Open Settings")) {
@@ -60,7 +62,8 @@ struct ChatAttachMenu<Face: View>: View {
     }
 
     private var cameraItem: [KitMenuEntry] {
-        guard UIImagePickerController.isSourceTypeAvailable(.camera) else { return [] }
+        // the mac's camera screen is ours and says when there is none (continuity may bring one)
+        guard SharedStyle.isMac || UIImagePickerController.isSourceTypeAvailable(.camera) else { return [] }
         return [.item(KitMenuItem(id: "camera", title: String(localized: "Chat.Attachments.camera", defaultValue: "Camera…"), systemImage: "camera", action: openCamera))]
     }
 
@@ -73,6 +76,11 @@ struct ChatAttachMenu<Face: View>: View {
             }
             if status == .authorized { showsCamera = true } else { showsCameraOff = true }
         }
+    }
+
+    private func cameraFailed(_ error: any Error) {
+        onError(error)
+        showsCamera = false
     }
 
     private func cameraCaptured(_ url: URL) {

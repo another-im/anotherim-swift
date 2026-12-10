@@ -11298,6 +11298,17 @@
         }
       }
     },
+    "Rooms.join.error.unsupported" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "This app cannot join this group yet"
+          }
+        }
+      }
+    },
     "Rooms.join.error.withReason" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {

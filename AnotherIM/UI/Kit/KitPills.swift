@@ -49,6 +49,8 @@ struct KitSearchField: View {
     /// counted up to put the keys in the field (⌘F)
     var focusRequests = 0
     var onSubmit: () -> Void = {}
+    /// shift+return on a hardware keyboard, when it means something else than return
+    var onShiftSubmit: (() -> Void)?
 
     @FocusState private var isFocused: Bool
 
@@ -64,6 +66,11 @@ struct KitSearchField: View {
                 .submitLabel(.search)
                 .focused($isFocused)
                 .onSubmit(onSubmit)
+                .onKeyPress(.return, phases: .down) { press in
+                    guard let onShiftSubmit, press.modifiers.contains(.shift) else { return .ignored }
+                    onShiftSubmit()
+                    return .handled
+                }
                 .onChange(of: focusRequests) { isFocused = true }
             if !text.isEmpty {
                 Button {

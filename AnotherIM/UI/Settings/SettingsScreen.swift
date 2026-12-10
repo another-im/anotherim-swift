@@ -314,18 +314,19 @@ struct NotificationsSettingsScreen: View {
         .settingsPage(SettingsPage.notifications.title)
     }
 
+    private var muteAllEntries: [KitMenuEntry] {
+        if env.isAllMuted {
+            return [.item(KitMenuItem(id: "unmute", title: String(localized: "Settings.General.unmuteAll", defaultValue: "Unmute all chats"), systemImage: "bell") {
+                env.setMuteAll(nil)
+            })]
+        }
+        return MuteChoice.all.map { choice in
+            .item(KitMenuItem(id: "mute." + choice.id, title: choice.title) { env.setMuteAll(choice) })
+        }
+    }
+
     private var muteAllRow: some View {
-        Menu {
-            if env.isAllMuted {
-                Button(String(localized: "Settings.General.unmuteAll", defaultValue: "Unmute all chats"), systemImage: "bell") {
-                    env.setMuteAll(nil)
-                }
-            } else {
-                ForEach(MuteChoice.all) { choice in
-                    Button(choice.title) { env.setMuteAll(choice) }
-                }
-            }
-        } label: {
+        KitMenuButton(entries: { muteAllEntries }, identifier: "settings.muteAll", label: {
             // read again each minute, so a span that ran out shows Off
             TimelineView(.everyMinute) { _ in
                 KitRow(
@@ -340,9 +341,7 @@ struct NotificationsSettingsScreen: View {
                     }
                 )
             }
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("settings.muteAll")
+        })
     }
 
     /// Off, for ever, or until when: today's time alone, a later day's date too

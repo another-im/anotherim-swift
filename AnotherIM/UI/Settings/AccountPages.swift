@@ -114,12 +114,11 @@ struct SessionsScreen: View {
                 }
             }
         }
-        .contextMenu {
-            if session.canRevoke {
-                Button(String(localized: "Sessions.revoke", defaultValue: "Revoke"), systemImage: "xmark.circle", role: .destructive) {
-                    revoking = session
-                }
-            }
+        .kitHoldMenu {
+            guard session.canRevoke else { return [] }
+            return [.item(KitMenuItem(id: "revoke", title: String(localized: "Sessions.revoke", defaultValue: "Revoke"), systemImage: "xmark.circle", role: .destructive) {
+                revoking = session
+            })]
         }
     }
 }

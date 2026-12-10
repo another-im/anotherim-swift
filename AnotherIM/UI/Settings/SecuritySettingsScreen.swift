@@ -189,10 +189,10 @@ struct AccountCertificatesSection: View {
                         removing = entry.host
                     }
                 }
-                .contextMenu {
-                    Button(String(localized: "Certificates.remove", defaultValue: "Remove"), systemImage: "trash", role: .destructive) {
+                .kitHoldMenu {
+                    [.item(KitMenuItem(id: "remove", title: String(localized: "Certificates.remove", defaultValue: "Remove"), systemImage: "trash", role: .destructive) {
                         removing = entry.host
-                    }
+                    })]
                 }
             }
             if let error = model.error {

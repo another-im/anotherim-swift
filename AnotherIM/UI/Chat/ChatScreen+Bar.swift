@@ -130,7 +130,14 @@ extension ChatScreen {
             request: viewModel.contactRequest,
             chatName: viewModel.title,
             headerAddress: viewModel.entry?.strangerAddress,
-            onDeclineRequest: { confirmingDecline = true }
+            onDeclineRequest: {
+                // a gateway the account's server lists is not reported
+                if viewModel.contactRequest.gateway != nil {
+                    Task { await viewModel.contactRequest.decline() }
+                } else {
+                    confirmingDecline = true
+                }
+            }
         )
     }
 }

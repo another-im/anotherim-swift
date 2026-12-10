@@ -98,6 +98,7 @@ private extension CallsListScreen {
             }
         }
         .listStyle(.plain)
+        .scrollsToTopOnReselect()
         .scrollContentBackground(.hidden)
         .refreshable {
             guard isActive else { return }

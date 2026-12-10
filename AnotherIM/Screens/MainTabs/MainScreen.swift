@@ -34,6 +34,8 @@ struct MainScreen: View {
     @State private var settingsPane = SettingsPane()
     /// ⌘F's so far (`MainCommands`), for the chat list's search field.
     @State private var searchRequests = 0
+    /// The rail's or the tab bar's selected item clicked again so far, per tab, for its list (`listTopRequests`).
+    @State private var listTopRequests: [MainTab: Int] = [:]
 
     init(appEnv: AppEnvironment) {
         self.appEnv = appEnv
@@ -61,7 +63,8 @@ struct MainScreen: View {
                         selectedTab: $selectedTab,
                         chats: chatsListViewModel,
                         calls: callsListViewModel,
-                        topRoom: titlebarRoom
+                        topRoom: titlebarRoom,
+                        onReselect: { tab in listTopRequests[tab, default: 0] &+= 1 }
                     )
                     .frame(width: Self.railWidth)
                     PaneSeparator()
@@ -72,7 +75,9 @@ struct MainScreen: View {
                         contacts: contactsViewModel,
                         chats: chatsListViewModel,
                         calls: callsListViewModel,
-                        settings: settingsViewModel
+                        settings: settingsViewModel,
+                        listTopRequests: listTopRequests,
+                        onReselect: { tab in listTopRequests[tab, default: 0] &+= 1 }
                     )
                     .xmppLinks(.main)
                 }
@@ -453,6 +458,9 @@ extension EnvironmentValues {
     /// look of Telegram for macOS's -- their titles at the leading edge, bare
     /// buttons, a search field over the list, the folders in the rail.
     @Entry var isWideWindow = false
+    /// The rail's or the tab bar's selected item clicked again so far: the list shown sent back to its top
+    /// (`scrollsToTop(on:)`).
+    @Entry var listTopRequests = 0
     /// Set on the page at the root of the info panel: it closes the panel
     /// where a pushed page would go back.
     @Entry var isInfoPanelRoot = false

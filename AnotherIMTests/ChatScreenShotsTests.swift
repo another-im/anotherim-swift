@@ -37,7 +37,8 @@ final class ChatScreenShotsTests: XCTestCase {
                 NavigationStack { ChatScreen(viewModel: model) }
             }
         }
-        for message in model.messages.suffix(5).prefix(2) {
+        // one of our own and one of theirs: the wash must leave both bubbles their edges
+        for message in model.messages.suffix(6).prefix(2) {
             model.selection.toggle(message)
         }
         try await Task.sleep(for: .milliseconds(300))

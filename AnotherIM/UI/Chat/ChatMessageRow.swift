@@ -252,7 +252,7 @@ extension ChatMessageRow {
     /// cell's whole height: the cell is measured up to the next whole point, and two picked rows meet with no
     /// line between them.
     static func wash(_ container: ChatMessageContainerItem, isGroupChat: Bool) -> Color {
-        if container.config.selection == .picked { return SharedStyle.Colors.Elements.active.opacity(0.1) }
+        if container.config.selection == .picked { return SharedStyle.Colors.Elements.active.opacity(0.05) }
         if isGroupChat && container.message.mentionsMe { return SharedStyle.Colors.Elements.active.opacity(0.06) }
         return .clear
     }

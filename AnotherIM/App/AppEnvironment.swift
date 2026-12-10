@@ -202,7 +202,19 @@ final class AppEnvironment: ObservableObject {
         NotificationCenter.default.addObserver(
             forName: UIApplication.protectedDataWillBecomeUnavailableNotification, object: nil, queue: .main
         ) { [weak self] _ in
-            Task { @MainActor [weak self] in await self?.closeMainWhileAway() }
+            Task { @MainActor [weak self] in
+                await self?.attachments?.setDeviceLocked(true)
+                await self?.closeMainWhileAway()
+            }
+        }
+        // the cache of downloaded files is closed while the phone is locked
+        NotificationCenter.default.addObserver(
+            forName: UIApplication.protectedDataDidBecomeAvailableNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in await self?.attachments?.setDeviceLocked(false) }
+        }
+        if !UIApplication.shared.isProtectedDataAvailable {
+            Task { [attachments] in await attachments?.setDeviceLocked(true) }
         }
         // The Mac's sleep, wake and screen lock, which its scene phase does
         // not show (`handleMacPowerEvent`).

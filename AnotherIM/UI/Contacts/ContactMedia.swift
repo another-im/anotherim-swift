@@ -3,17 +3,38 @@ import SwiftfulRouting
 import SwiftUI
 import UIKit
 
+/// What a card's media opens over the card: a file in Quick Look, the photo viewer. Held by the
+/// card and presented from its form: a form hands a modifier of the section to each of its rows, and one request
+/// presented from several rows at once is closed as soon as it opens.
+struct ContactMediaShown {
+    var viewerURL: URL?
+    var photos: ChatPhotoViewerRequest?
+}
+
+extension View {
+    func contactMediaCovers(_ shown: Binding<ContactMediaShown>) -> some View {
+        quickLookPreview(shown.viewerURL)
+            .fullScreenCover(item: shown.photos) { request in
+                PhotoViewerScreen(source: request.source, openedID: request.openedID, load: request.load, onClose: { shown.wrappedValue.photos = nil })
+            }
+    }
+}
+
 /// A chat's media at the foot of a contact's or a group's card (style guide 4в14): the tabs Media, Files, Voice and Links with their counts,
 /// then the tab's months, newest first: the pictures in a grid of three, the files and voice notes as they are drawn
 /// in a bubble, the links as rows. The next page comes by itself at the foot. A chat with nothing has no tabs.
 struct ContactMediaSection: View {
     @StateObject private var viewModel: ContactAttachmentsViewModel
-    @State private var viewerURL: URL?
-    @State private var photos: ChatPhotoViewerRequest?
+    @Binding private var shown: ContactMediaShown
 
     /// `chatJID`: a group's chat, where it is not the peer's address
-    init(env: AppEnvironment, owner: BareJID, peer: BareJID, chatJID: String? = nil) {
-        _viewModel = StateObject(wrappedValue: ContactAttachmentsViewModel(appEnv: env, owner: owner, peerJID: peer, chatJID: chatJID))
+    init(env: AppEnvironment, owner: BareJID, peer: BareJID, chatJID: String? = nil, shown: Binding<ContactMediaShown>) {
+        self.init(viewModel: ContactAttachmentsViewModel(appEnv: env, owner: owner, peerJID: peer, chatJID: chatJID), shown: shown)
+    }
+
+    init(viewModel: @escaping @autoclosure () -> ContactAttachmentsViewModel, shown: Binding<ContactMediaShown>) {
+        _viewModel = StateObject(wrappedValue: viewModel())
+        _shown = shown
     }
 
     var body: some View {
@@ -23,7 +44,7 @@ struct ContactMediaSection: View {
                     ContactMediaTabs(viewModel: viewModel)
                         .listRowInsets(EdgeInsets())
                 }
-                ContactMediaRows(viewModel: viewModel, viewerURL: $viewerURL, photos: $photos)
+                ContactMediaRows(viewModel: viewModel, viewerURL: $shown.viewerURL, photos: $shown.photos)
             } else {
                 // a form drops an empty group and its task with it: a clear line carries the task until counts come
                 Color.clear
@@ -33,14 +54,10 @@ struct ContactMediaSection: View {
                     .accessibilityHidden(true)
             }
         }
+        // each row runs these; the model stops with the card (its deinit), not with a row scrolled away
         .task { await viewModel.activate() }
         .onChange(of: viewModel.tab) { _, _ in
             Task { await viewModel.loadFirstPageIfNeeded() }
-        }
-        .onDisappear { viewModel.stop() }
-        .quickLookPreview($viewerURL)
-        .fullScreenCover(item: $photos) { request in
-            PhotoViewerScreen(source: request.source, openedID: request.openedID, load: request.load, onClose: { photos = nil })
         }
     }
 }

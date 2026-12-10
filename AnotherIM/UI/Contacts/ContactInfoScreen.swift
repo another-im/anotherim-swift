@@ -27,6 +27,7 @@ struct ContactInfoScreen: View {
     @State private var reportRequest: ReportRequest?
     @State private var nameDraft = ""
     @State private var sharing: AttachmentFileItem?
+    @State private var media = ContactMediaShown()
 
     /// made once, with the page: a parent drawn again passes the expression, not a new model
     init(viewModel: @escaping @autoclosure () -> ContactInfoViewModel) {
@@ -40,8 +41,9 @@ struct ContactInfoScreen: View {
             factsSection
             sharingSection
             lastSection
-            ContactMediaSection(env: env, owner: viewModel.owner, peer: viewModel.peerJID)
+            ContactMediaSection(env: env, owner: viewModel.owner, peer: viewModel.peerJID, shown: $media)
         }
+        .contactMediaCovers($media)
         .listSectionSpacing(.compact)
         .scrollContentBackground(.hidden)
         .background(Color(.systemGroupedBackground).ignoresSafeArea())

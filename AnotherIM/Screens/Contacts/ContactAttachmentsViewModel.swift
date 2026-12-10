@@ -116,15 +116,14 @@ final class ContactAttachmentsViewModel: ObservableObject {
         return out
     }
 
+    /// read in a task of the model's own: the form drops the row that carried the view's task as the counts
+    /// bring the tabs, and the page asked for from that task was cancelled with it
     func activate() async {
         startAttachmentEvents()
-        await loadCounts()
-        await loadFirstPageIfNeeded()
-    }
-
-    func stop() {
-        eventsTask?.cancel()
-        eventsTask = nil
+        await Task {
+            await loadCounts()
+            await loadFirstPageIfNeeded()
+        }.value
     }
 
     /// The first page of the current tab, unless it is already showing.

@@ -28,6 +28,15 @@ enum ChatListSwipe {
     /// A release faster than this (points a second) opens or shuts the row whatever its travel.
     static let flingSpeed: CGFloat = 500
 
+    /// With tabs to swipe, a row moves only from a quarter of the width at each side; the middle swipes the tabs.
+    static func edgeWidth(_ width: CGFloat) -> CGFloat {
+        width / 4
+    }
+
+    static func isAtEdge(_ x: CGFloat, width: CGFloat) -> Bool {
+        width > 0 && (x < edgeWidth(width) || x > width - edgeWidth(width))
+    }
+
     /// The side whose actions show: leading under a row dragged to the right.
     enum Edge: Equatable, Sendable {
         case leading
@@ -66,6 +75,8 @@ struct ChatListSwipeRow<Content: View>: View {
     let leading: [ChatListSwipeAction]
     let trailing: [ChatListSwipeAction]
     let openEdge: ChatListSwipe.Edge?
+    /// Tabs swipe across the list: a closed row moves only from the edges.
+    var edgesOnly = false
     let onOpenChange: (ChatListSwipe.Edge?) -> Void
     @ViewBuilder let content: Content
 
@@ -132,6 +143,7 @@ struct ChatListSwipeRow<Content: View>: View {
                     hasLeading: !leading.isEmpty,
                     hasTrailing: !trailing.isEmpty,
                     isOpen: openEdge != nil,
+                    edgesOnly: edgesOnly,
                     onBegan: began,
                     onChanged: changed,
                     onEnded: ended
@@ -305,17 +317,23 @@ private struct ChatListSwipeGesture: UIGestureRecognizerRepresentable {
         var hasLeading: Bool
         var hasTrailing: Bool
         var isOpen: Bool
+        var edgesOnly: Bool
 
-        init(converter: UIGestureRecognizerRepresentableCoordinateSpaceConverter, hasLeading: Bool, hasTrailing: Bool, isOpen: Bool) {
+        init(converter: UIGestureRecognizerRepresentableCoordinateSpaceConverter, hasLeading: Bool, hasTrailing: Bool, isOpen: Bool, edgesOnly: Bool) {
             self.converter = converter
             self.hasLeading = hasLeading
             self.hasTrailing = hasTrailing
             self.isOpen = isOpen
+            self.edgesOnly = edgesOnly
         }
 
-        func gestureRecognizerShouldBegin(_: UIGestureRecognizer) -> Bool {
+        func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
             guard hasLeading || hasTrailing else { return false }
             let translation = converter.localTranslation ?? .zero
+            if edgesOnly, !isOpen, let view = recognizer.view {
+                let start = recognizer.location(in: view).x - ((recognizer as? UIPanGestureRecognizer)?.translation(in: view).x ?? 0)
+                guard ChatListSwipe.isAtEdge(start, width: view.bounds.width) else { return false }
+            }
             let motion = translation == .zero ? (converter.localVelocity ?? .zero) : translation
             guard motion.x != 0, abs(motion.x) >= ChatListSwipe.axisRatio * abs(motion.y) else { return false }
             return isOpen || (motion.x < 0 ? hasTrailing : hasLeading)
@@ -329,12 +347,13 @@ private struct ChatListSwipeGesture: UIGestureRecognizerRepresentable {
     let hasLeading: Bool
     let hasTrailing: Bool
     let isOpen: Bool
+    let edgesOnly: Bool
     let onBegan: () -> Void
     let onChanged: (CGFloat) -> Void
     let onEnded: (_ translation: CGFloat, _ velocity: CGFloat, _ cancelled: Bool) -> Void
 
     func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator {
-        Coordinator(converter: converter, hasLeading: hasLeading, hasTrailing: hasTrailing, isOpen: isOpen)
+        Coordinator(converter: converter, hasLeading: hasLeading, hasTrailing: hasTrailing, isOpen: isOpen, edgesOnly: edgesOnly)
     }
 
     func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
@@ -348,6 +367,7 @@ private struct ChatListSwipeGesture: UIGestureRecognizerRepresentable {
         context.coordinator.hasLeading = hasLeading
         context.coordinator.hasTrailing = hasTrailing
         context.coordinator.isOpen = isOpen
+        context.coordinator.edgesOnly = edgesOnly
     }
 
     func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context: Context) {

@@ -131,6 +131,8 @@ final class ChatsListViewModel: ObservableObject {
     /// Each folder's filter as it came (`TagFilter.raw`), applied here to the
     /// rows (`ChatListTagFilter`): nothing is asked per burst.
     private var folderFilters: [String: JSONValue] = [:]
+    /// The folders beside the shown one as the tab swipe drew them, until the rows change (`chatsShown`).
+    private var neighborChats: [String: [BareJID: [ChatListItem]]] = [:]
     /// The chats whose read point moved since the last burst landed, as their
     /// notification threads: withdrawn together when it lands (`flushChanges`).
     private var pendingReadThreads: Set<String> = []
@@ -806,6 +808,7 @@ private extension ChatsListViewModel {
     /// The rows drawn: listed, not blocked, matching the search; published
     /// only when they changed.
     func applyFilter() {
+        neighborChats.removeAll()
         let query = searchString
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .lowercased()
@@ -858,6 +861,27 @@ private extension ChatsListViewModel {
 // MARK: - Folders
 
 extension ChatsListViewModel {
+    /// Another folder's rows by the same rules as the shown one's, for the tab swipe to draw beside the
+    /// list; worked out once per folder until the rows change (`applyFilter` forgets them), not on each
+    /// frame of the swipe.
+    func chatsShown(in folder: String) -> [BareJID: [ChatListItem]] {
+        if let kept = neighborChats[folder] { return kept }
+        let filter = folderFilters[folder]
+        let now = Date()
+        var result: [BareJID: [ChatListItem]] = [:]
+        for (owner, rows) in allChats {
+            let shown = rows.values.filter { item in
+                ChatsListViewModel.isShown(item.entry, searching: false) && !isBlocked(item.entry.bareJID, owner: owner)
+                    && ChatsListViewModel.folder(folder, shows: item, filter: filter, at: now)
+            }
+            if !shown.isEmpty {
+                result[owner] = ChatsListViewModel.sorted(shown)
+            }
+        }
+        neighborChats[folder] = result
+        return result
+    }
+
     /// Draw another folder: at once here, and as this device's choice in the
     /// backend (`tags select`, whose `tags Changed` comes back the same).
     func selectFolder(_ id: String) {

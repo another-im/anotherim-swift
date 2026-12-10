@@ -57,6 +57,15 @@ struct ChatsListScreen: View {
                 listContent
             }
         )
+        .chatListTabSwipe(
+            tabs: viewModel.folders.map(\.id),
+            activeID: viewModel.activeFolderID,
+            // while there is a list to sort, no search over it and no row open
+            isEnabled: viewModel.hasAnyChats && viewModel.searchString.isEmpty && swipedRow == nil,
+            onSelect: selectSwipedTab,
+            neighbor: neighborList
+        )
+        .scrollsToTopOnReselect()
         .onScrollPhaseChange(closeSwipeOnScroll)
         .refreshable {
             await viewModel.refresh()
@@ -109,48 +118,7 @@ struct ChatsListScreen: View {
                     SharedSectionTitle(text: owner.rawValue)
                 }
                 ForEach(viewModel.chats[owner] ?? []) { item in
-                    ChatListRow(
-                        avatars: env.avatars,
-                        item: item,
-                        displayName: viewModel.displayName(for: item),
-                        isBlocked: viewModel.isBlocked(item),
-                        onMute: { choice in
-                            Task { await viewModel.mute(item, choice: choice) }
-                        },
-                        onUnmute: {
-                            Task { await viewModel.unmute(item) }
-                        },
-                        onPin: { pinned in
-                            Task { await viewModel.setPinned(item, pinned: pinned) }
-                        },
-                        onBlock: item.isSelfChat ? nil : {
-                            confirmBlock(item)
-                        },
-                        onUnblock: item.isSelfChat ? nil : {
-                            // Typed: inside the ternary the Task initialisers are ambiguous.
-                            Task<Void, Never> { await viewModel.unblock(item) }
-                        },
-                        onClose: item.isClosable ? { close(item) } : nil,
-                        onMarkRead: (item.entry.unread > 0 && item.entry.lastMessage != nil) || item.entry.markedUnread ? {
-                            Task<Void, Never> { await viewModel.markRead(item) }
-                        } : nil,
-                        onMarkUnread: item.entry.unread == 0 && !item.entry.markedUnread && !item.isSelfChat ? {
-                            Task<Void, Never> { await viewModel.markUnread(item) }
-                        } : nil,
-                        swipeOpenEdge: swipedRow?.rowID == item.id ? swipedRow?.edge : nil,
-                        isAnySwipeOpen: swipedRow != nil,
-                        onSwipeOpenChange: { edge in
-                            swipedRow = edge.map { ChatListSwipe.Open(rowID: item.id, edge: $0) }
-                        },
-                        onAcceptInvite: {
-                            Task { await viewModel.acceptRoomInvite(item) }
-                        },
-                        onDeclineInvite: {
-                            Task { await viewModel.declineRoomInvite(item) }
-                        }
-                    )
-                    // Drawn again only when what it draws changed (`ChatListRow.==`).
-                    .equatable()
+                    chatRow(item, live: true)
                 }
             }
             if !viewModel.messageHits.isEmpty {
@@ -170,6 +138,54 @@ struct ChatsListScreen: View {
             }
         }
         .background(SharedStyle.Colors.Background.light)
+    }
+
+    /// One chat's row; `live` false for the tab drawn beside a swiped list, which nothing touches.
+    func chatRow(_ item: ChatListItem, live: Bool) -> some View {
+        ChatListRow(
+            avatars: env.avatars,
+            item: item,
+            displayName: viewModel.displayName(for: item),
+            isBlocked: viewModel.isBlocked(item),
+            onMute: { choice in
+                Task { await viewModel.mute(item, choice: choice) }
+            },
+            onUnmute: {
+                Task { await viewModel.unmute(item) }
+            },
+            onPin: { pinned in
+                Task { await viewModel.setPinned(item, pinned: pinned) }
+            },
+            onBlock: item.isSelfChat ? nil : {
+                confirmBlock(item)
+            },
+            onUnblock: item.isSelfChat ? nil : {
+                // Typed: inside the ternary the Task initialisers are ambiguous.
+                Task<Void, Never> { await viewModel.unblock(item) }
+            },
+            onClose: item.isClosable ? { close(item) } : nil,
+            onMarkRead: (item.entry.unread > 0 && item.entry.lastMessage != nil) || item.entry.markedUnread ? {
+                Task<Void, Never> { await viewModel.markRead(item) }
+            } : nil,
+            onMarkUnread: item.entry.unread == 0 && !item.entry.markedUnread && !item.isSelfChat ? {
+                Task<Void, Never> { await viewModel.markUnread(item) }
+            } : nil,
+            swipeOpenEdge: live && swipedRow?.rowID == item.id ? swipedRow?.edge : nil,
+            isAnySwipeOpen: live && swipedRow != nil,
+            // the Mac's tabs go by the trackpad, so a mouse drag moves the row from anywhere
+            swipesFromEdges: live && viewModel.searchString.isEmpty && !SharedPagingPan.isMac,
+            onSwipeOpenChange: { edge in
+                swipedRow = edge.map { ChatListSwipe.Open(rowID: item.id, edge: $0) }
+            },
+            onAcceptInvite: {
+                Task { await viewModel.acceptRoomInvite(item) }
+            },
+            onDeclineInvite: {
+                Task { await viewModel.declineRoomInvite(item) }
+            }
+        )
+        // Drawn again only when what it draws changed (`ChatListRow.==`).
+        .equatable()
     }
 
     /// A found message: its chat, landed on the message.
@@ -244,17 +260,17 @@ struct ChatsListScreen: View {
     }
 
     /// A folder with nothing in it now (Unread once all is read), with the way back to every chat.
-    private var emptyFolderView: some View {
+    private func emptyFolderView(_ folder: String) -> some View {
         ContentUnavailableView {
             Label(
-                viewModel.activeFolderID == ChatListFolder.unreadID
+                folder == ChatListFolder.unreadID
                     ? String(localized: "ChatsList.folder.empty.unreadTitle", defaultValue: "All caught up")
                     : String(localized: "ChatsList.folder.empty.title", defaultValue: "No chats here"),
-                systemImage: viewModel.activeFolderID == ChatListFolder.unreadID ? "checkmark.message" : "tray"
+                systemImage: folder == ChatListFolder.unreadID ? "checkmark.message" : "tray"
             )
         } description: {
             Text(
-                viewModel.activeFolderID == ChatListFolder.unreadID
+                folder == ChatListFolder.unreadID
                     ? String(localized: "ChatsList.folder.empty.unreadSubtitle", defaultValue: "There are no unread messages")
                     : String(localized: "ChatsList.folder.empty.subtitle", defaultValue: "No chat is in this folder right now")
             )
@@ -301,6 +317,15 @@ private extension ChatsListScreen {
         ScrollView {
             listContent
         }
+        .chatListTabSwipe(
+            tabs: viewModel.folders.map(\.id),
+            activeID: viewModel.activeFolderID,
+            // while there is a list to sort, no search over it and no row open
+            isEnabled: viewModel.hasAnyChats && viewModel.searchString.isEmpty && swipedRow == nil,
+            onSelect: selectSwipedTab,
+            neighbor: neighborList
+        )
+        .scrollsToTopOnReselect()
         .onScrollPhaseChange(closeSwipeOnScroll)
         .sharedTopBar(
             title: wideTitle,
@@ -331,13 +356,48 @@ private extension ChatsListScreen {
             if !viewModel.searchString.isEmpty {
                 emptySearchResultsView
             } else if viewModel.hasAnyChats {
-                emptyFolderView
+                emptyFolderView(viewModel.activeFolderID)
             } else {
                 emptyChatsView
             }
         } else {
             chatsView
         }
+    }
+
+    /// Enough rows of the tab beside to fill the tallest window while it is swiped in.
+    static let neighborRows = 30
+
+    /// The tab beside the list while it is swiped: its rows as the list will draw them, nothing to touch.
+    func neighborList(_ folder: String) -> some View {
+        let chats = viewModel.chatsShown(in: folder)
+        return Group {
+            if chats.isEmpty {
+                emptyFolderView(folder)
+                    .frame(maxHeight: .infinity)
+            } else {
+                // at their own height, as the list's scroll view gives them: in a bounded stack a row's
+                // text column, pinned to the top with an unbounded height, would share the height out
+                VStack(spacing: 0) {
+                    ForEach(chats.keys.sorted(), id: \.self) { owner in
+                        if chats.count > 1 {
+                            SharedSectionTitle(text: owner.rawValue)
+                        }
+                        ForEach((chats[owner] ?? []).prefix(Self.neighborRows)) { item in
+                            chatRow(item, live: false)
+                        }
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .background(SharedStyle.Colors.Background.light)
+    }
+
+    /// The tab a swipe settled on: drawn at once, any open row shut.
+    func selectSwipedTab(_ id: String) {
+        swipedRow = nil
+        viewModel.selectFolder(id)
     }
 
     /// Scrolling the list shuts an open row.

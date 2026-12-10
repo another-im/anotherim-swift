@@ -9,7 +9,8 @@ import UIKit
 final class ContactMediaPlace: ObservableObject {
     /// the tabs have scrolled up to the bar: a copy of them stays there (style guide 4в14)
     @Published private(set) var isPinned = false
-    /// the tabs' row across the list and its height, and the bar's foot, for the copy, in the list's own space
+    /// where the copy stands in the window: the tabs' row across the list and its height, at the foot of the bar,
+    /// read from the list itself so the copy stands exactly where the row reaches the bar, in a sheet as well
     @Published private(set) var pinnedFrame: CGRect = .zero
 
     private weak var probe: UIView?
@@ -74,10 +75,13 @@ final class ContactMediaPlace: ObservableObject {
     private func measureTabs() {
         guard let scrollView else { return }
         if let probe, probe.window != nil {
-            let row = probe.convert(probe.bounds, to: scrollView)
+            // the row's cell, not the tabs in it: the list keeps a row at least its minimum height
+            let cell = sequence(first: probe as UIView, next: \.superview).first { $0 is UICollectionViewCell } ?? probe
+            let row = cell.convert(cell.bounds, to: scrollView)
             tabsY = row.minY
-            let frame = CGRect(x: row.minX, y: scrollView.adjustedContentInset.top, width: row.width, height: row.height)
-            if frame != pinnedFrame { pinnedFrame = frame }
+            let barFoot = scrollView.contentOffset.y + scrollView.adjustedContentInset.top
+            let copy = scrollView.convert(CGRect(x: row.minX, y: barFoot, width: row.width, height: row.height), to: nil)
+            if copy != pinnedFrame { pinnedFrame = copy }
         }
         guard let tabsY else { return }
         let pinned = scrollView.contentOffset.y + scrollView.adjustedContentInset.top > tabsY
@@ -149,18 +153,23 @@ struct ContactMediaPinned {
 struct ContactMediaPinnedTabs: View {
     @ObservedObject var viewModel: ContactAttachmentsViewModel
     @ObservedObject var place: ContactMediaPlace
+    @State private var own = KitWindowFrame()
 
     var body: some View {
-        if place.isPinned {
-            let frame = place.pinnedFrame
-            ContactMediaTabs(viewModel: viewModel)
-                .frame(width: frame.width, height: frame.height)
-                .background(Color(.secondarySystemGroupedBackground), in: Capsule())
-                .padding(.leading, frame.minX)
-                .padding(.bottom, SharedStyle.Space.x8)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color(.systemGroupedBackground))
-                .padding(.top, frame.minY)
-        }
+        Color.clear
+            .background(KitWindowFrameProbe(frame: own))
+            .overlay(alignment: .topLeading) {
+                let origin = own.rect.origin
+                if place.isPinned, own.rect != .zero {
+                    let frame = place.pinnedFrame.offsetBy(dx: -origin.x, dy: -origin.y)
+                    ContactMediaTabs(viewModel: viewModel)
+                        .frame(width: frame.width, height: frame.height)
+                        .background(Color(.secondarySystemGroupedBackground), in: Capsule())
+                        .padding(.leading, frame.minX)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color(.systemGroupedBackground))
+                        .padding(.top, frame.minY)
+                }
+            }
     }
 }

@@ -47,10 +47,26 @@ enum XMPPEventKind: Equatable, Sendable {
     case chatListChanged
     /// `chats Updated {jid}`: a genuinely new message arrived in the chat.
     case chatUpdated(jid: String)
-    /// `chats Draft {jid, text, ts}` (NOTIFY.md §3); `text` empty when the draft went.
+    /// `chatlist Moved {from, to}` (libtacky 1.3.9): a chat is another chat
+    /// JID from now on (a room's private chat following its occupant's
+    /// nick), told before its rows' `Remove` and `Item`.
+    case chatListMoved(from: String, to: String)
+    /// Another device's draft for a chat (the sync store's `draft/<chat>`,
+    /// libtacky 1.3; 1.2's `chats Draft`); `text` empty when the draft went.
+    /// Told by XMPPRuntime from `sync Changed`.
     case draft(jid: String, text: String, stamp: String)
-    /// `chats PinnedMessages {jid, pins}`: the chat's own pins changed, here or on another of our devices.
+    /// A chat's draft in the sync store changed, here or on another device:
+    /// the chat list's row shows it (1.2's row carried `draft`).
+    case draftStored(jid: String, text: String, stamp: String)
+    /// The chat's own pins changed, here or on another of our devices (the
+    /// sync store's `pins/<chat>`; 1.2's `chats PinnedMessages`). `pins` is
+    /// nil: the reader reads the list again (`TackyAPI.chatPinnedMessages`).
     case pinnedMessages(TackyTypes.ChatsPinnedMessagesEvent)
+    /// `sync Changed {ns, key, …}`: an entry of the account's sync store
+    /// changed (XMPPRuntime keeps the copy and tells the kinds above).
+    case syncChanged(key: String, remote: Bool)
+    /// `sync Synced`: the account's store is in step with the server.
+    case syncSynced
     /// `notify Settings {jid, muted, mentions, until}` (NOTIFY.md §2).
     case notifySettings(jid: String, muted: Bool, mentions: Bool, until: String)
     /// `notify Notify {jid, timestamp, nick, body, unread, mention}`: a message worth an alert.
@@ -165,7 +181,8 @@ enum XMPPEventKind: Equatable, Sendable {
     /// `captcha Challenge`: a room (or a server) wants a CAPTCHA answered.
     case captchaChallenge(TackyTypes.CaptchaChallengeEvent)
 
-    /// `tags Changed`: the chat list's folders or the active one, from any device (install-wide).
+    /// The chat list's folders (the sync store's `workspaces`, libtacky 1.3;
+    /// 1.2's `tags Changed`) or the active one: told by XMPPRuntime (install-wide).
     case tagsChanged(TackyTypes.TagsChangedEvent)
 
     /// Anything not named above; `XMPPEvent.raw` has the frame.
@@ -248,10 +265,14 @@ struct XMPPEvent: Equatable, Sendable {
         case ("chatlist", "Changed"): return .chatListChanged
         case ("chats", "Updated"): return .chatUpdated(jid: jid)
 
-        case ("chats", "Draft"):
-            return .draft(jid: jid, text: args["text"].stringValue, stamp: args["ts"].stringValue)
+        case ("chatlist", "Moved"): return .chatListMoved(from: args["from"].stringValue, to: args["to"].stringValue)
 
-        case ("chats", "PinnedMessages"): return event.decode(TackyTypes.ChatsPinnedMessagesEvent.self).map(XMPPEventKind.pinnedMessages) ?? .other
+        case ("sync", "Changed"):
+            // Read by XMPPRuntime, which keeps the store's copy and tells the
+            // drafts, pins and folders kept there as their own kinds.
+            return .syncChanged(key: args["key"].stringValue, remote: args["remote"].boolValue)
+
+        case ("sync", "Synced"): return .syncSynced
 
         case ("notify", "Settings"):
             return .notifySettings(jid: jid, muted: args["muted"].boolValue, mentions: args["mentions"].boolValue, until: args["until"].stringValue)
@@ -383,8 +404,6 @@ struct XMPPEvent: Equatable, Sendable {
             var names = args["authors"].objectValue.mapValues(\.stringValue)
             if !args["from"].stringValue.isEmpty { names[args["from"].stringValue] = args["name"].stringValue }
             return .authorChanged(chat: jid.isEmpty ? args["chat"].stringValue : jid, names: names)
-
-        case ("tags", "Changed"): return event.decode(TackyTypes.TagsChangedEvent.self).map(XMPPEventKind.tagsChanged) ?? .other
 
         case ("captcha", "Challenge"):
             return event.decode(TackyTypes.CaptchaChallengeEvent.self).map(XMPPEventKind.captchaChallenge) ?? .other

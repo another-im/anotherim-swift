@@ -24,21 +24,23 @@ extension TackyAPI {
     /// `message send` with the composer's say on the link preview: `false`
     /// sends the words with none attached and nothing fetched (the chip's
     /// cross); `nil` leaves it to the setting `link_previews`. Otherwise as
-    /// `messageSend(_:chat:body:replyToTimestamp:mentions:silent:)`.
+    /// `messageSend(_:chat:body:replyToID:mentions:silent:)`.
     @discardableResult
     func messageSend(
         _ acc: String,
         chat: String,
         body: String,
-        replyToTimestamp: Int64? = nil,
+        replyToID: String? = nil,
         mentions: [TackyTypes.Mention] = [],
         silent: Bool = false,
         linkPreview: Bool?
     ) async throws -> Int64 {
-        try await backend.call(TackyWire.Message.send(
+        let stamp = try await backend.call(TackyWire.Message.send(
             acc: acc, body: body, chat: chat, linkPreview: linkPreview,
-            mentions: mentions.isEmpty ? nil : mentions, replyToTs: replyToTimestamp, silent: silent ? true : nil
+            mentions: mentions.isEmpty ? nil : mentions, replyToId: replyToID, silent: silent ? true : nil
         ))
+        await clearDraftAfterSend(acc, chat: chat)
+        return stamp
     }
 
     /// `linkmeta preview`: the preview libtacky would attach to a message

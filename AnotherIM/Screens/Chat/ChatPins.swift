@@ -236,30 +236,35 @@ final class ChatPinsModel: ObservableObject {
     }
 
     func pin(_ message: TackyMessage) {
-        guard Self.canPin(message), let key = TackyMessageKey(message) else { return }
-        change(key, pin: true)
+        guard Self.canPin(message) else { return }
+        change(pin: true) { api, acc, jid in try await api.chatPinMessage(acc, jid: jid, message: message) }
     }
 
     func unpin(_ message: TackyMessage) {
-        guard let key = TackyMessageKey(message) else { return }
-        change(key, pin: false)
+        guard TackyMessageKey(message) != nil else { return }
+        // The pin is found by the message's ids, or by its row on this device.
+        let pinned = pins.first { TackyMessageKey($0) == TackyMessageKey(message) }
+        change(pin: false) { api, acc, jid in
+            if let pinned { return try await api.chatUnpinMessage(acc, jid: jid, pin: pinned) }
+            return try await api.chatUnpinMessage(acc, jid: jid, message: message)
+        }
     }
 
     /// The bar's cross: the pin it shows is unpinned.
     func unpin(_ pin: TackyTypes.PinnedMessage) {
-        guard let key = TackyMessageKey(pin) else { return }
-        change(key, pin: false)
+        change(pin: false) { api, acc, jid in try await api.chatUnpinMessage(acc, jid: jid, pin: pin) }
     }
 
-    private func change(_ key: TackyMessageKey, pin: Bool) {
+    private func change(
+        pin: Bool,
+        _ write: @escaping @Sendable (TackyAPI, String, String) async throws -> [TackyTypes.PinnedMessage]
+    ) {
         guard let api else { return }
         let acc = owner.rawValue
         let jid = chatJID
         Task { [weak self] in
             do {
-                let list = pin
-                    ? try await api.chatPinMessage(acc, jid: jid, key: key)
-                    : try await api.chatUnpinMessage(acc, jid: jid, key: key)
+                let list = try await write(api, acc, jid)
                 self?.set(list)
             } catch {
                 self?.onError(pin
@@ -349,7 +354,8 @@ final class ChatPinsModel: ObservableObject {
     func handle(_ kind: XMPPEventKind) {
         switch kind {
         case .pinnedMessages(let changed):
-            set(changed.pins ?? [])
+            // libtacky 1.3: the sync store tells the ids alone; the list is read again.
+            if let pins = changed.pins { set(pins) } else { refresh() }
 
         case .connectionState(.ready):
             refresh()

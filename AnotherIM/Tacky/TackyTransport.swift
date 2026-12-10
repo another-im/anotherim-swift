@@ -48,8 +48,29 @@ private final class EmitSink: Sendable {
 }
 
 /// `tacky.h` in process: `tacky_create` with the backend's arguments,
-/// `tacky_send` per frame, `tacky_destroy` at the end.
+/// `tacky_send` per frame, `tacky_destroy_wait` at the end.
 final class LibraryTransport: TackyTransport, @unchecked Sendable {
+    /// The C ABI this app is built against (`TACKY_ABI_VERSION`, libtacky
+    /// 1.3): the framing of the three calls and the emit callback. A
+    /// library of another ABI is a build error, never a runtime surprise:
+    /// the package is linked statically from the pinned submodule.
+    static let abiVersion = 1
+    static let headerABIVersion = Int(TACKY_ABI_VERSION)
+
+    /// How long a stop waits for the backend to finish (its destructor, a
+    /// store commit among it) before the library leaves it running with its
+    /// callback disarmed (tacky.h, `tacky_destroy_wait`; 1.3's
+    /// `tacky_destroy` waits two seconds only). Generous, as the header
+    /// asks of a host whose store must be committed.
+    static let destroyBoundMilliseconds: UInt32 = 15_000
+
+    /// The end-to-end protocols the linked library was built with
+    /// (`tacky_protocols`, `TACKY_PROTOCOL_*`): callable from any thread,
+    /// with or without a handle.
+    static var builtProtocols: UInt32 {
+        tacky_protocols()
+    }
+
     private let arguments: [String]
     /// Guards `handle` and `sink`, and is held across `tacky_send`: a `stop`
     /// on another thread must not free the handle under a send in progress.
@@ -122,10 +143,23 @@ final class LibraryTransport: TackyTransport, @unchecked Sendable {
         self.sink = nil
         lock.unlock()
         guard let handle else { return }
-        // destroy joins the backend thread, so no callback is in flight
-        // afterwards and the sink is ours to release again.
-        tacky_destroy(handle)
-        sink?.release()
+        // The handle is out of `send`'s reach now (nil under the lock), so
+        // nothing else touches it. `tacky_destroy_wait` returns with no
+        // callback running and none to come, even when it gives up on a
+        // backend still finishing (that one is leaked by the library with
+        // its callback disarmed), so the sink is ours to release after it,
+        // and only after it. It can wait up to the bound: never on the main
+        // thread, where it would hang the interface.
+        let bound = Self.destroyBoundMilliseconds
+        let teardown = {
+            tacky_destroy_wait(handle, bound)
+            sink?.release()
+        }
+        if Thread.isMainThread {
+            DispatchQueue.global(qos: .userInitiated).async(execute: teardown)
+        } else {
+            teardown()
+        }
     }
 }
 

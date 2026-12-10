@@ -1,0 +1,114 @@
+import Foundation
+
+// The account's sync store as the runtime keeps it (TackySync.swift):
+// `sync <Changed>` goes into the copy in the backend's order, before any
+// screen hears the frame, and the drafts, pins and folders the store holds
+// are told as the kinds the screens knew from libtacky 1.2 (`chats
+// <Draft>`, `<PinnedMessages>`, `tags <Changed>`). A whole read of an
+// account's store (when it is first ready, and at `sync <Synced>`) runs
+// off this actor and tells what it changed the same way.
+
+extension XMPPRuntime {
+    /// Keep the frame's part of the store, put the stored draft on a chat
+    /// row, and answer the events the change makes.
+    func takeSync(_ event: inout XMPPEvent) -> [XMPPEvent] {
+        guard let account = event.account else {
+            if case .storageDestroyed = event.kind { api.sync.reset() }
+            return []
+        }
+        let acc = account.rawValue
+        switch event.kind {
+        case .syncChanged(let key, let remote):
+            let args = event.raw.args
+            guard args["ns"].stringValue == TackyAPI.syncShared, !key.isEmpty else { return [] }
+            let value = args["deleted"].boolValue ? nil : TackySyncCache.Value(value: args["value"].stringValue, ts: args["ts"].int64Value)
+            api.sync.take(acc, key, value)
+            return derivedEvents(account, keys: [key], remote: remote, raw: event.raw)
+
+        case .chatListItem(let entry):
+            let withDraft = api.withStoredDraft(acc, entry)
+            if withDraft != entry {
+                event = XMPPEvent(account: account, kind: .chatListItem(withDraft), raw: event.raw)
+            }
+
+        case .chatListMoved(let from, let to):
+            moveDraft(acc, from: from, to: to)
+
+        case .syncSynced:
+            loadSync(account)
+
+        case .connectionState(.ready):
+            if !api.sync.isLoaded(acc) { loadSync(account) }
+
+        case .accountRemoved:
+            api.sync.forget(acc)
+
+        default:
+            break
+        }
+        return []
+    }
+
+    /// The events a change of these keys makes: another device's draft for
+    /// the open chat, every draft for the chat list's row, a chat's pins
+    /// read again, the folders.
+    func derivedEvents(_ account: BareJID, keys: Set<String>, remote: Bool, raw: TackyEvent) -> [XMPPEvent] {
+        let acc = account.rawValue
+        var out: [XMPPEvent] = []
+        var folders = false
+        for key in keys.sorted() {
+            if key.hasPrefix(TackyAPI.draftPrefix) {
+                let chat = String(key.dropFirst(TackyAPI.draftPrefix.count))
+                guard !chat.isEmpty, !api.sync.isSecret(acc, chat: chat) else { continue }
+                let stored = api.sync.value(acc, key)
+                let text = stored.map { TackyAPI.draftText($0.value) } ?? ""
+                let stamp = stored.map { String($0.ts) } ?? "0"
+                out.append(XMPPEvent(account: account, kind: .draftStored(jid: chat, text: text, stamp: stamp), raw: raw))
+                if remote {
+                    out.append(XMPPEvent(account: account, kind: .draft(jid: chat, text: text, stamp: stamp), raw: raw))
+                }
+            } else if key.hasPrefix(TackyAPI.pinsPrefix) {
+                let chat = String(key.dropFirst(TackyAPI.pinsPrefix.count))
+                guard !chat.isEmpty else { continue }
+                out.append(XMPPEvent(account: account, kind: .pinnedMessages(TackyTypes.ChatsPinnedMessagesEvent(acc: acc, jid: chat, pins: nil)), raw: raw))
+            } else if key == TackyAPI.workspacesKey {
+                folders = true
+            }
+        }
+        if folders {
+            let active = api.sync.activeFolder ?? "all"
+            let tags = TackyAPI.builtinTags + TackyAPI.workspaceTags(api.sync.values(of: TackyAPI.workspacesKey))
+            out.append(XMPPEvent(account: nil, kind: .tagsChanged(TackyTypes.TagsChangedEvent(active: active, tags: tags)), raw: raw))
+        }
+        return out
+    }
+
+    /// Read the account's store whole, off this actor; what changed is told.
+    private func loadSync(_ account: BareJID) {
+        let api = api
+        Task { [weak self] in
+            guard let keys = await api.syncLoad(account.rawValue), !keys.isEmpty else { return }
+            await self?.tellLoaded(account, keys: keys)
+        }
+    }
+
+    private func tellLoaded(_ account: BareJID, keys: Set<String>) {
+        let raw = TackyEvent(module: "sync", name: "Read", args: .object(["acc": .string(account.rawValue)]))
+        for event in derivedEvents(account, keys: keys, remote: true, raw: raw) {
+            publish(event)
+        }
+    }
+
+    /// A chat that is another JID now takes its draft along, unless the new
+    /// one holds a draft of its own (anotherim-js `Drafts.move`).
+    private func moveDraft(_ acc: String, from: String, to: String) {
+        guard !from.isEmpty, !to.isEmpty, from != to,
+              let draft = api.sync.value(acc, TackyAPI.draftPrefix + from),
+              api.sync.value(acc, TackyAPI.draftPrefix + to) == nil else { return }
+        let api = api
+        Task {
+            try? await api.syncSet(acc, key: TackyAPI.draftPrefix + to, value: draft.value)
+            try? await api.syncDelete(acc, key: TackyAPI.draftPrefix + from)
+        }
+    }
+}

@@ -86,6 +86,8 @@ struct ChatPendingForward: Equatable {
     let sourceChat: String
     /// Their stamps, oldest first.
     let timestamps: [Int64]
+    /// Their row ids (Message.id), in the same order: what `message forward` names them by.
+    let ids: [String]
     /// Who wrote them, one name or several joined.
     let author: String
     /// One message's words; "3 messages" for several.
@@ -100,6 +102,7 @@ struct ChatPendingForward: Equatable {
         guard let first = kept.first else { return nil }
         self.sourceChat = sourceChat
         timestamps = kept.map(\.timestamp)
+        ids = kept.map(\.rowID)
         var names: [String] = []
         for message in kept {
             let name = author(message)

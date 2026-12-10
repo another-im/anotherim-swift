@@ -34,10 +34,10 @@ final class MessageExtrasTests: XCTestCase {
             default: return ""
             }
         }
-        try await api.messageSetCaption(account, chat: "bob@x", timestamp: 7, caption: "")
-        XCTAssertEqual(transport.last("message", "set_caption")?.args, ["acc": .string(account), "chat": "bob@x", "timestamp": 7, "caption": ""])
+        try await api.messageSetCaption(account, chat: "bob@x", id: "r7", caption: "")
+        XCTAssertEqual(transport.last("message", "set_caption")?.args, ["acc": .string(account), "chat": "bob@x", "id": "r7", "caption": ""])
 
-        let revisions = try await api.messageRevisions(account, chat: "bob@x", timestamp: 7)
+        let revisions = try await api.messageRevisions(account, chat: "bob@x", id: "r7")
         XCTAssertEqual(revisions.map(\.body), ["helo", "hello"])
         XCTAssertEqual(MessageHistorySheet.label(revisions[0], first: true), "Original")
         XCTAssertEqual(MessageHistorySheet.label(revisions[1], first: false), "Edited")

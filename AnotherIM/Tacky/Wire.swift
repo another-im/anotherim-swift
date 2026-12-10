@@ -307,6 +307,16 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
         dateFromWireStamp(.string(draftStamp))
     }
 
+    /// The row with a draft: since libtacky 1.3 the row carries none, and
+    /// the host's sync store does (`TackyAPI.withStoredDraft`).
+    func withDraft(_ text: String, stamp: String) -> ChatEntry {
+        guard text != draft || stamp != draftStamp else { return self }
+        var fields = raw.objectValue
+        fields["draft"] = .string(text)
+        fields["draft_ts"] = .string(stamp)
+        return ChatEntry(.object(fields))
+    }
+
     var lastActivityDate: Date? {
         lastActivity > 0 ? dateFromMicroseconds(lastActivity) : nil
     }

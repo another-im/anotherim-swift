@@ -72,3 +72,70 @@ extension FakeTransport {
         sent.map { "\($0.module) \($0.method)" }
     }
 }
+
+/// The account's sync store as libtacky 1.3 answers it (`sync list`, `set`,
+/// `delete`, `get`), held in memory for a test: what the app keeps there
+/// (drafts, pins, workspaces) is read back by key. `answer` takes the
+/// store's frames and passes every other one to `other`.
+final class FakeSyncStore: @unchecked Sendable {
+    private let lock = NSLock()
+    private var entries: [String: (value: String, ts: Int64)] = [:]
+    private var clock: Int64 = 1_700_000_000_000_000
+
+    init(_ seed: [String: String] = [:]) {
+        for (key, value) in seed {
+            clock += 1
+            entries[key] = (value, clock)
+        }
+    }
+
+    func value(_ key: String) -> String? {
+        lock.lock()
+        defer { lock.unlock() }
+        return entries[key]?.value
+    }
+
+    /// The reply to a `sync` request, `nil` for any other frame.
+    func reply(_ frame: FakeTransport.SentFrame) -> JSONValue? {
+        guard frame.module == "sync" else { return nil }
+        let key = frame.args["key"].stringValue
+        lock.lock()
+        defer { lock.unlock() }
+        func entry(_ key: String) -> JSONValue {
+            guard let held = entries[key] else {
+                return ["ns": "shared", "key": .string(key), "exists": false, "ts": 0, "value": ""]
+            }
+            return ["ns": "shared", "key": .string(key), "exists": true, "ts": .number(Double(held.ts)), "value": .string(held.value)]
+        }
+        switch frame.method {
+        case "list":
+            let prefix = frame.args["prefix"].stringValue
+            let rows = entries.keys.sorted().filter { $0.hasPrefix(prefix) }.map(entry)
+            return ["entries": .array(rows), "more": false, "last": .string(entries.keys.sorted().last ?? "")]
+
+        case "get":
+            return entry(key)
+
+        case "set":
+            clock += 1
+            entries[key] = (frame.args["value"].stringValue, clock)
+            return entry(key)
+
+        case "delete":
+            entries[key] = nil
+            clock += 1
+            return ["ns": "shared", "key": .string(key), "exists": false, "deleted": true, "ts": .number(Double(clock)), "value": ""]
+
+        default:
+            return .null
+        }
+    }
+}
+
+extension FakeTransport {
+    /// Answer the sync store's frames from `store`, and every other request
+    /// with what `other` returns (`nil` leaves it pending).
+    func answerRequests(store: FakeSyncStore, _ other: @escaping @Sendable (SentFrame) -> JSONValue? = { _ in nil }) {
+        answerRequests { frame in store.reply(frame) ?? other(frame) }
+    }
+}

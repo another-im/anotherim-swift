@@ -93,6 +93,8 @@ final class ChatsListViewModel: ObservableObject {
     /// One row change, in the order the events came.
     enum RowChange: Equatable, Sendable {
         case item(ChatEntry)
+        /// The chat's draft as the sync store holds it now (libtacky 1.3: no longer on the row).
+        case draft(jid: String, text: String, stamp: String)
         case remove(jid: String)
         /// `message Cleared`: the chat's history left the view (`""`: every chat's).
         case cleared(jid: String)
@@ -268,11 +270,11 @@ final class ChatsListViewModel: ObservableObject {
         // A message's stamp only (as web): `mark_displayed` finds no row at
         // a bare activity stamp and would send nothing. A mark goes with the
         // read (libtacky takes it away on `mark_own_read`).
-        guard item.entry.unread > 0, !isBlocked(item), let timestamp = item.entry.lastMessage?.timestamp, timestamp > 0,
+        guard item.entry.unread > 0, !isBlocked(item), let last = item.entry.lastMessage, last.timestamp > 0, !last.rowID.isEmpty,
               let api = try? appEnv.api() else { return }
-        await api.messageMarkOwnRead(item.owner.rawValue, chat: item.entry.jid, timestamp: timestamp)
+        await api.messageMarkOwnRead(item.owner.rawValue, chat: item.entry.jid, id: last.rowID)
         // The peer's XEP-0333 marker in a 1:1, the XEP-0490 read point in a room.
-        await api.messageMarkDisplayed(item.owner.rawValue, chat: item.entry.jid, timestamp: timestamp)
+        await api.messageMarkDisplayed(item.owner.rawValue, chat: item.entry.jid, id: last.rowID)
         ChatNotificationWithdrawal.withdraw(account: item.owner, chat: item.entry.bareJID)
     }
 
@@ -304,7 +306,7 @@ final class ChatsListViewModel: ObservableObject {
     func acceptRoomInvite(_ item: ChatListItem) async {
         guard let peer = item.peer, let api = try? appEnv.api() else { return }
         if let last = item.entry.lastMessage, last.invite != nil {
-            guard (try? await api.mucAcceptInvite(item.owner.rawValue, chat: item.entry.jid, timestamp: last.timestamp)) != nil else { return }
+            guard (try? await api.mucAcceptInvite(item.owner.rawValue, chat: item.entry.jid, id: last.rowID)) != nil else { return }
         } else {
             await api.bookmarksJoin(item.owner.rawValue, jid: peer.rawValue)
         }
@@ -314,7 +316,7 @@ final class ChatsListViewModel: ObservableObject {
     func declineRoomInvite(_ item: ChatListItem) async {
         guard let api = try? appEnv.api() else { return }
         if let last = item.entry.lastMessage, last.invite != nil {
-            try? await api.mucDeclineInvite(item.owner.rawValue, chat: item.entry.jid, timestamp: last.timestamp)
+            try? await api.mucDeclineInvite(item.owner.rawValue, chat: item.entry.jid, id: last.rowID)
         } else {
             await api.chatClose(item.owner.rawValue, jid: item.entry.jid)
         }
@@ -544,7 +546,7 @@ extension ChatsListViewModel {
     /// presence, OMEMO and message traffic never wakes the list.
     nonisolated static func wants(_ event: XMPPEvent) -> Bool {
         switch event.kind {
-        case .tagsChanged, .chatListItem, .chatListRemove, .chatListChanged, .messageCleared, .blockingChanged, .connectionState, .messageOwnRead:
+        case .tagsChanged, .chatListItem, .draftStored, .chatListRemove, .chatListChanged, .messageCleared, .blockingChanged, .connectionState, .messageOwnRead:
             return true
 
         case .messageCatchupStarted(let jid), .messageCatchupDone(let jid, _):
@@ -581,6 +583,9 @@ private extension ChatsListViewModel {
 
         case .chatListRemove(let jid):
             enqueue(.remove(jid: jid), for: owner)
+
+        case .draftStored(let jid, let text, let stamp):
+            enqueue(.draft(jid: jid, text: text, stamp: stamp), for: owner)
 
         case .chatListChanged:
             // What came before lands first; the list asked for then replaces it.
@@ -702,6 +707,10 @@ private extension ChatsListViewModel {
 
         case .remove(let jid):
             allChats[owner]?.removeValue(forKey: jid)
+
+        case .draft(let jid, let text, let stamp):
+            guard let old = allChats[owner]?[jid]?.entry else { return }
+            allChats[owner]?[jid] = ChatListItem(owner: owner, entry: old.withDraft(text, stamp: stamp))
 
         case .cleared(let jid):
             let bare = ChatEntry.stripJoin(jid)

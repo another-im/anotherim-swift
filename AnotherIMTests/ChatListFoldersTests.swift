@@ -54,6 +54,12 @@ final class ChatListFoldersTests: XCTestCase {
         [tag("all", "All", builtin: true), tag("unread", "Unread", builtin: true), tag("groupchats", "Groups", builtin: true)]
     }
 
+    /// `sync <Changed>` of the account's `workspaces` (libtacky 1.3; 1.2's `tags <Changed>`).
+    private func workspaces(_ records: [JSONValue], on transport: FakeTransport) {
+        let value = JSONValue.object(["workspaces": .array(records), "removed": [], "gone": []]).serialized()
+        transport.emit("sync", "Changed", ["acc": .string(account), "ns": "shared", "key": "workspaces", "value": .string(value), "ts": 10, "remote": true])
+    }
+
     private func model(_ server: FolderServer) async throws -> (ChatsListViewModel, FakeTransport) {
         let account = account
         let transport = FakeTransport()
@@ -132,7 +138,11 @@ final class ChatListFoldersTests: XCTestCase {
         model.selectFolder("unread")
         XCTAssertEqual(model.activeFolderID, "unread")
         XCTAssertEqual(jids(model), ["ann@example.org"])
-        await eventually { transport.last("tags", "select")?.args["id"].stringValue == "unread" }
+        // The device's own choice, an installation setting: never synced (sync-0.md §7.1).
+        await eventually {
+            let set = transport.last("setting", "set")
+            return set?.args["key"].stringValue == TackyAPI.activeFolderSetting && set?.args["value"].stringValue == "unread"
+        }
 
         // A search looks through every chat whatever the folder.
         model.searchString = "bob"
@@ -147,11 +157,10 @@ final class ChatListFoldersTests: XCTestCase {
         server.rows = [row("ann@example.org", activity: 300), row("bob@example.org", activity: 200)]
         let (model, transport) = try await model(server)
 
-        transport.emit("tags", "Changed", [
-            "active": "work",
-            "tags": .array(builtInTags + [tag("work", "Work", builtin: false, filter: ["jid": "bob@*", "chats": ["carol@example.org"]])])
-        ])
+        workspaces([["id": "work", "name": "Work", "ts": 1, "filter": ["jid": "bob@*", "chats": ["carol@example.org"]]]], on: transport)
         await eventually { model.folders.map(\.id) == ["all", "unread", "groupchats", "work"] }
+        // The active folder is this device's own: chosen here.
+        model.selectFolder("work")
         XCTAssertEqual(model.activeFolderID, "work")
         XCTAssertEqual(model.folders.last?.title, "Work")
         await eventually { jids(model) == ["bob@example.org"] }
@@ -165,9 +174,10 @@ final class ChatListFoldersTests: XCTestCase {
         XCTAssertEqual(model.folderUnreadCounts["work"], 1)
         try await Task.sleep(for: .milliseconds(300))
         XCTAssertTrue(transport.calls("tags", "match").isEmpty)
+        XCTAssertTrue(transport.calls("sync", "set").isEmpty)
 
         // The folder removed elsewhere: back to every chat.
-        transport.emit("tags", "Changed", ["active": "work", "tags": .array(builtInTags)])
+        workspaces([], on: transport)
         await eventually { model.activeFolderID == "all" }
         XCTAssertEqual(jids(model), ["carol@example.org", "ann@example.org", "bob@example.org"])
     }

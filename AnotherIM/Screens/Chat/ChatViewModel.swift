@@ -264,6 +264,8 @@ final class ChatViewModel: ObservableObject {
     private var drawnUnderCatchup = false
     /// That read (`fresh`) is out: the line is placed again when it lands.
     private var refilling = false
+    // a read again for the window's own span: what is newer is the tail's check (`reconcile`)
+    private var refillCeiling: Int64?
     /// The row the catch-up page out was asked after: a row vouched live
     /// while it was out is past the hole the page may leave.
     private var catchupAfter: Int64 = 0
@@ -1047,7 +1049,7 @@ final class ChatViewModel: ObservableObject {
     /// `message history`): the window is read again from its oldest row,
     /// as much as it held and what the run brought, which fills the holes
     /// the drawing spanned. Not while a jump is out: its landing asks again.
-    private func refill(more: Int) {
+    private func refill(more: Int, upTo ceiling: Int64? = nil) {
         guard inflight[.goto] == nil else { return }
         drawnUnderCatchup = false
         guard !messages.isEmpty else {
@@ -1056,6 +1058,7 @@ final class ChatViewModel: ObservableObject {
         }
         cancel(.fresh)
         refilling = true
+        refillCeiling = ceiling
         freshExtra = more
         issue(.fresh)
         freshExtra = 0
@@ -1069,6 +1072,7 @@ final class ChatViewModel: ObservableObject {
     /// catch-up.
     private func refilled() {
         refilling = false
+        refillCeiling = nil
         if let point = visitReadPoint, inflight[.goto] == nil,
            let first = ChatScreenLayout.firstUnread(in: messages, after: point), first != firstUnread {
             let unmoved = readerIsWhereTheOpeningPutThem
@@ -1163,7 +1167,10 @@ final class ChatViewModel: ObservableObject {
         }
         inflightTasks.removeValue(forKey: direction)?.cancel()
         inflight[direction] = nil
-        if direction == .fresh { refilling = false }
+        if direction == .fresh {
+            refilling = false
+            refillCeiling = nil
+        }
         clearFailure(direction)
     }
 
@@ -1343,12 +1350,15 @@ final class ChatViewModel: ObservableObject {
 
     /// The bracket closed: the window drawn under it is read again, else
     /// its tail is checked against the pushed one.
-    private func catchupDone(count: Int) {
+    private func catchupDone(count: Int, ownRun: Bool) {
         catchupEvents &+= 1
         endCatchup()
         seekMentions()
         if drawnUnderCatchup {
             refill(more: count)
+        } else if ownRun, count > 0, !messages.isEmpty, inflight[.goto] == nil {
+            // a room's walk fills the span under its peek in a bracket of its own, after the window may have been drawn
+            refill(more: count, upTo: newestTimestamp)
         } else {
             reconcile()
         }
@@ -1558,7 +1568,9 @@ final class ChatViewModel: ObservableObject {
     /// sits past a full read's end, where the read did not look, or it
     /// landed live while the read was out.
     private func swapIn(_ page: [TackyMessage]) {
-        let rows = page.filter { $0.timestamp > 0 }.sorted { $0.timestamp < $1.timestamp }
+        let ceiling = refillCeiling ?? .max
+        refillCeiling = nil
+        let rows = page.filter { $0.timestamp > 0 && $0.timestamp <= ceiling }.sorted { $0.timestamp < $1.timestamp }
         let full = page.count >= freshLimit
         let top = rows.last?.timestamp ?? 0
         let read = Set(rows.map(\.timestamp))
@@ -2831,7 +2843,7 @@ final class ChatViewModel: ObservableObject {
             if jid.isEmpty || isThisChat(jid) { catchupStarted() }
 
         case .messageCatchupDone(let jid, let count):
-            if jid.isEmpty || isThisChat(jid) { catchupDone(count: count) }
+            if jid.isEmpty || isThisChat(jid) { catchupDone(count: count, ownRun: !jid.isEmpty) }
 
         case .messageNew(let jid, let message):
             guard isThisChat(jid) else { return }

@@ -281,11 +281,8 @@ actor TackyBackend {
 
         case "error":
             guard let token = parts.count > 1 ? parts[1].int : nil else { return }
-            var message = parts.count > 2 ? (parts[2].string ?? parts[2].serialized()) : "error"
+            let message = parts.count > 2 ? (parts[2].string ?? parts[2].serialized()) : "error"
             if let request = pending[token] {
-                // a message led by the request it answers says nothing more for it (anotherim-js `errorText`)
-                let lead = "\(request.module).\(request.method): "
-                if message.hasPrefix(lead) { message = String(message.dropFirst(lead.count)) }
                 logger.log(
                     "[tacky]", .warn, "request failed",
                     ["module": request.module, "method": request.method, "error": message]

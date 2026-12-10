@@ -23,7 +23,7 @@ enum ScrollEngineScrollCommand<ItemID: Hashable>: Equatable {
     case scrollToItem(id: ItemID, position: ScrollEngineScrollPosition, animated: Bool)
 }
 
-/// Where the reader is, at the newest row too: the row under the top
+/// Where the reader is when not at the newest row: the row under the top
 /// edge and how far its top is from it. What a list tells the screen as
 /// it moves, and what a list made anew is handed to open where the last
 /// one was left.
@@ -81,32 +81,15 @@ extension EnvironmentValues {
     /// The list has been laid out at a size: its offset says where the reader is.
     var isLaidOut: Bool { lastSize != .zero }
 
-    /// how far the keyboard covers the list above the bottom safe area: the list keeps its size
-    /// under the keyboard and takes it as an inset, so a keyboard dragged down lays nothing out again
-    var keyboardOverlap: CGFloat {
-        // before the list is in a window at a size the guide has no frame, and the whole height would read as covered
-        let guide = view.keyboardLayoutGuide.layoutFrame
-        guard view.window != nil, !view.bounds.isEmpty, !guide.isEmpty else { return 0 }
-        return max(0, view.bounds.height - view.safeAreaInsets.bottom - guide.minY)
-    }
-
     override func viewDidLoad() {
         super.viewDidLoad()
         view.addSubview(collectionView)
         collectionView.translatesAutoresizingMaskIntoConstraints = false
-        let keyboardTracker = UIView()
-        keyboardTracker.isHidden = true
-        keyboardTracker.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(keyboardTracker)
         NSLayoutConstraint.activate([
             collectionView.topAnchor.constraint(equalTo: view.topAnchor),
             collectionView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             collectionView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            collectionView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-            keyboardTracker.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            keyboardTracker.widthAnchor.constraint(equalToConstant: 1),
-            keyboardTracker.heightAnchor.constraint(equalToConstant: 1),
-            keyboardTracker.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor)
+            collectionView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
     }
 
@@ -124,9 +107,7 @@ extension EnvironmentValues {
         // rows handed over before the list had a size were laid out in none,
         // and no offset was theirs: the list opens where it is told to
         if lastSize == .zero, view.bounds.size != .zero, !layout.rows.heights.isEmpty, anchorAcrossLayout == nil {
-            let birth = anchorAtBirth()
-            anchorAcrossLayout = birth
-            if case .row = birth { layout.heldAnchor = birth }
+            anchorAcrossLayout = anchorAtBirth()
         }
         lastSize = view.bounds.size
         if let anchor = anchorAcrossLayout {
@@ -145,6 +126,8 @@ extension EnvironmentValues {
     var cellContent: (Item) -> CellContent
 
     // optional
+    /// A row's ground across the whole cell, the slack its measure was rounded up by included.
+    var cellGround: (Item) -> Color = { _ in .clear }
     var isLoadingOlder: Bool = false
     /// On top of the device's safe area, which the list adds itself.
     var contentInsets: UIEdgeInsets = .zero
@@ -159,7 +142,7 @@ extension EnvironmentValues {
     /// Where a list made with its rows opens; nil is the newest row.
     var readerPlace: ScrollEngineReaderPlace<Item.ID>?
     var onReaderPlaceChanged: (ScrollEngineReaderPlace<Item.ID>?) -> Void = { _ in }
-    /// the rows between the bars, told with the reader's place
+    /// The rows in view, measured ones only, told with the reader's place when they changed.
     var onRowsShown: ([Item.ID]) -> Void = { _ in }
 
     func makeCoordinator() -> ScrollEngineCoordinator<Item, CellContent> {
@@ -199,7 +182,7 @@ extension EnvironmentValues {
         let width: CGFloat
         let height: CGFloat
     }
-    /// The mean measured height per estimate class.
+    /// The mean measured height per estimate class, a row measured again counted once.
     private var estimates: [Int: (total: CGFloat, count: Int)] = [:]
     private var pendingParent: Props?
     private var isDrainScheduled = false
@@ -253,6 +236,7 @@ extension EnvironmentValues {
                 .environment(\.scrollEngineRowResized, resized)
         }
         .margins(.all, 0)
+        .background { parent.cellGround(item) }
         return cell
     }
 
@@ -277,7 +261,6 @@ extension EnvironmentValues {
 
     /// A finger takes the list from an animation.
     func scrollViewWillBeginDragging(_: UIScrollView) {
-        controller?.layout.heldAnchor = nil
         scrollAnimation?.cancel()
         scrollAnimation = nil
     }
@@ -322,14 +305,12 @@ private extension ScrollEngineCoordinator {
         }
         controller.layout.onMeasured = { [weak self] index, height in
             self?.remember(index: index, height: height)
-            self?.publishReaderPlace()
         }
         controller.layout.isPassedOver = { [weak self] index in
             self?.rendered[safe: index]?.isPassedOver ?? false
         }
-        controller.didLayoutBlock = { [weak self, weak controller] in
+        controller.didLayoutBlock = { [weak self] in
             self?.remeasureIfWidthChanged()
-            if let controller { self?.applyInsetsIfNeeded(to: controller) }
         }
         controller.anchorAtBirth = { [weak self] in
             guard let self, let place = parent.readerPlace, let index = rendered.firstIndex(where: { $0.id == place.id }) else {
@@ -366,7 +347,7 @@ private extension ScrollEngineCoordinator {
             drainWhenFree()
             return
         }
-        // what was held is behind what is applied now
+        // these props are newer than any held while busy: a later drain must not put the old ones back
         pendingParent = nil
         applyItemsIfNeeded(to: controller)
         applyMeasureTokenIfNeeded()
@@ -408,16 +389,13 @@ private extension ScrollEngineCoordinator {
         let collectionView = controller.collectionView
         // the dismiss starts where the finger meets the composer, which rides on the keyboard
         collectionView.keyboardLayoutGuide.keyboardDismissPadding = parent.contentInsets.bottom
-        var newInsets = parent.contentInsets
-        newInsets.bottom += controller.keyboardOverlap
+        let newInsets = parent.contentInsets
         guard collectionView.contentInset != newInsets else { return }
         let layout = controller.layout
         let scrolling = isUserScrolling
         let anchor = layout.rows.anchor(in: layout.viewport, allowBottom: !scrolling, passing: layout.isPassedOver)
         collectionView.contentInset = newInsets
         collectionView.scrollIndicatorInsets = newInsets
-        // a short chat sits at the foot of the viewport, which the inset just moved
-        layout.invalidateLayout()
         guard !scrolling, !rendered.isEmpty, let wanted = layout.rows.offset(restoring: anchor, in: layout.viewport) else { return }
         collectionView.contentOffset.y = wanted
     }
@@ -452,7 +430,7 @@ private extension ScrollEngineCoordinator {
         let scrolling = isUserScrolling
         let viewport = layout.viewport
         let wasAtBottom = layout.rows.isAtBottom(viewport)
-        let anchorBefore = layout.heldAnchor ?? layout.rows.anchor(in: viewport, allowBottom: !scrolling, passing: layout.isPassedOver)
+        let anchorBefore = layout.rows.anchor(in: viewport, allowBottom: !scrolling, passing: layout.isPassedOver)
         var anchorID: Item.ID?
         if case .row(let index, _) = anchorBefore, let row = rendered[safe: index] {
             anchorID = row.id
@@ -483,9 +461,6 @@ private extension ScrollEngineCoordinator {
                 }
                 layout.pendingAnchor = anchor
                 layout.clampsAnchor = !scrolling
-                if layout.heldAnchor != nil {
-                    if case .row = anchor { layout.heldAnchor = anchor } else { layout.heldAnchor = nil }
-                }
                 collectionView.deleteItems(at: diff.deletes.map { IndexPath(item: $0, section: 0) })
                 collectionView.insertItems(at: diff.inserts.map { IndexPath(item: $0, section: 0) })
             }
@@ -497,11 +472,14 @@ private extension ScrollEngineCoordinator {
         }
         isApplyingUpdate = false
 
-        // A page that did not fill the room above: the next one.
-        if let topRow, let index = items.firstIndex(where: { $0.id == topRow.id }), index > topRow.index,
-           !parent.isLoadingOlder, isInTopTriggerZone(collectionView) {
-            hasTriggeredTopLoad = true
-            parent.onReachedTop()
+        // A page that did not fill the room above: the next one. One that did: the next visit to the top asks again
+        if let topRow, let index = items.firstIndex(where: { $0.id == topRow.id }), index > topRow.index, !parent.isLoadingOlder {
+            if isInTopTriggerZone(collectionView) {
+                hasTriggeredTopLoad = true
+                parent.onReachedTop()
+            } else {
+                hasTriggeredTopLoad = false
+            }
         }
     }
 
@@ -569,9 +547,9 @@ private extension ScrollEngineCoordinator {
             let kept = Set(rendered.map(\.id))
             heightCache = heightCache.filter { kept.contains($0.key) }
         }
-        heightCache[item.id] = CachedHeight(item: item, width: controller?.collectionView.bounds.width ?? renderedWidth, height: height)
+        let old = heightCache.updateValue(CachedHeight(item: item, width: controller?.collectionView.bounds.width ?? renderedWidth, height: height), forKey: item.id).flatMap { $0.item.estimateClass == item.estimateClass ? $0.height : nil }
         let mean = estimates[item.estimateClass] ?? (0, 0)
-        estimates[item.estimateClass] = (mean.total + height, mean.count + 1)
+        estimates[item.estimateClass] = old.map { (mean.total - $0 + height, mean.count) } ?? (mean.total + height, mean.count + 1)
     }
 
     /// The list is another width than the rows were measured at (its first
@@ -619,8 +597,9 @@ private extension ScrollEngineCoordinator {
     }
 
     /// Every row's height from the cache or kept as an estimate, and the
-    /// cells on screen made again: each measures itself as it is laid out,
-    /// moving the offset so the reader stays put.
+    /// cells on screen measured again where they are: their views are kept,
+    /// so a picture already drawn stays on screen, and the offset moves so
+    /// the reader stays put. The others measure themselves as they show.
     func reloadRows(_ controller: ScrollEngineController) {
         let layout = controller.layout
         var heights: [CGFloat] = []
@@ -637,7 +616,9 @@ private extension ScrollEngineCoordinator {
             }
         }
         layout.rows.replace(heights: heights, measured: measured)
-        controller.collectionView.reloadData()
+        let collectionView = controller.collectionView
+        layout.invalidateLayout()
+        measureReconfigured(collectionView.indexPathsForVisibleItems.sorted(), in: controller)
     }
 }
 
@@ -646,7 +627,6 @@ private extension ScrollEngineCoordinator {
     func applyScrollCommandIfNeeded(to controller: ScrollEngineController) {
         guard lastAppliedScrollCommandToken != parent.scrollCommandToken else { return }
         lastAppliedScrollCommandToken = parent.scrollCommandToken
-        controller.layout.heldAnchor = nil
 
         switch parent.scrollCommand {
         case .none:
@@ -666,10 +646,10 @@ private extension ScrollEngineCoordinator {
     }
 
     func scrollToItem(_ controller: ScrollEngineController, id: Item.ID, position: ScrollEngineScrollPosition, animated: Bool) {
-        guard rendered.contains(where: { $0.id == id }) else { return }
+        guard let index = rendered.firstIndex(where: { $0.id == id }) else { return }
         scroll(to: { [weak self] layout in
-            guard let self, let index = self.rendered.firstIndex(where: { $0.id == id }) else { return nil }
-            return self.offset(showing: index, at: position, in: layout)
+            guard let self, let at = self.rendered[safe: index]?.id == id ? index : self.rendered.firstIndex(where: { $0.id == id }) else { return nil }
+            return self.offset(showing: at, at: position, in: layout)
         }, animated: animated)
     }
 
@@ -708,11 +688,11 @@ private extension ScrollEngineCoordinator {
 
     /// Land where `wanted` says, reading the rows that come into view on
     /// the way until nothing moves: a row measured as it shows moves the
-    /// ones below it.
+    /// ones below it. A pass that moves the list measured a row for the first time, so it ends.
     func settle(_ wanted: (ScrollEngineLayout) -> CGFloat?) {
         guard let controller else { return }
         let collectionView = controller.collectionView
-        for _ in 0 ..< 4 {
+        for _ in 0 ... rendered.count {
             guard let offset = wanted(controller.layout), abs(collectionView.contentOffset.y - offset) > 0.5 else { return }
             collectionView.contentOffset.y = offset
             collectionView.layoutIfNeeded()
@@ -756,8 +736,6 @@ private extension ScrollEngineCoordinator {
         return scrollView.contentOffset.y <= topThreshold
     }
 
-    /// Whether the list is at its newest row, told once per turn and only
-    /// when it changed.
     /// Where the reader is, told once a turn of the main loop at most and
     /// only when it changed; not before the list has a size, nor once it
     /// is off the window, when its offset is nobody's place.
@@ -770,29 +748,25 @@ private extension ScrollEngineCoordinator {
             guard let controller, controller.isLaidOut, controller.collectionView.window != nil, !rendered.isEmpty else { return }
             let layout = controller.layout
             var place: ScrollEngineReaderPlace<Item.ID>?
-            // at the end too the place is the row read last: the rows that come while away go under it
-            if case .row(let index, let offset) = layout.rows.anchor(in: layout.viewport, allowBottom: false, passing: layout.isPassedOver),
+            if case .row(let index, let offset) = layout.rows.anchor(in: layout.viewport, passing: layout.isPassedOver),
                let row = rendered[safe: index] {
                 place = ScrollEngineReaderPlace(id: row.id, offset: offset)
             }
-            let viewport = layout.viewport
-            // a row still at its estimate may stand where it will not: the rows from the first one end there
-            let inView = layout.rows.indices(in: CGRect(x: 0, y: viewport.visibleTop, width: 1, height: viewport.visibleHeight), viewport: viewport)
-            let shown = inView
-                .prefix { layout.rows.measured[safe: $0] == true }
-                .compactMap { rendered[safe: $0]?.id }
-            // the opening has landed once every row in view is measured: from here the end is the end again
-            if layout.heldAnchor != nil, !inView.isEmpty, shown.count == inView.count {
-                layout.heldAnchor = nil
-            }
-            if shown != lastShownRows {
-                lastShownRows = shown
-                parent.onRowsShown(shown)
-            }
+            publishRowsShown(layout)
             guard lastPublishedPlace != .some(place) else { return }
             lastPublishedPlace = .some(place)
             parent.onReaderPlaceChanged(place)
         }
+    }
+
+    /// a row still at its estimate may stand where it will not: the rows from the first such one are left out
+    private func publishRowsShown(_ layout: ScrollEngineLayout) {
+        let viewport = layout.viewport
+        let inView = layout.rows.indices(in: CGRect(x: 0, y: viewport.visibleTop, width: 1, height: viewport.visibleHeight), viewport: viewport)
+        let shown = inView.prefix { layout.rows.measured[safe: $0] == true }.compactMap { rendered[safe: $0]?.id }
+        guard shown != lastShownRows else { return }
+        lastShownRows = shown
+        parent.onRowsShown(shown)
     }
 
     func publishViewportSignals() {

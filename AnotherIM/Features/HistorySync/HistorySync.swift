@@ -1,4 +1,4 @@
-import SwiftUI
+import Foundation
 
 /// A verified device of the account asking to fetch this one's encrypted history (`history <Asked>`).
 struct HistoryAsk: Identifiable, Equatable, Sendable {
@@ -149,6 +149,17 @@ final class HistorySync: ObservableObject {
         await refresh(account)
     }
 
+    /// The account page's one line for it: off, on, or on with how many of the verified devices may
+    /// fetch; nil until read.
+    func summary(_ account: BareJID) -> String? {
+        guard let isOn = on[account] else { return nil }
+        guard isOn else { return String(localized: "History.summary.off", defaultValue: "Off") }
+        let list = devices[account] ?? []
+        guard !list.isEmpty else { return String(localized: "History.summary.on", defaultValue: "On") }
+        let allowed = list.filter { $0.allowed == "yes" }.count
+        return String(localized: "History.summary.devices", defaultValue: "On · \(allowed) of \(list.count)")
+    }
+
     func line(_ account: BareJID) -> HistoryLine? {
         guard on[account] != false, let status = status[account], status.mode != "off" else { return nil }
         guard status.verified > 0 else { return status.online > 0 || status.unreadable > 0 ? .verify : nil }
@@ -180,7 +191,7 @@ final class HistorySync: ObservableObject {
 
     // MARK: The question
 
-    /// Allow: the device's own unlock, then `history allow`; backed out of, the question stays.
+    /// Allow: the device's own unlock, then `history allow`; backed out of or failed, the question stays.
     func allow() async {
         guard let ask = pending, let api = api() else { return }
         notice = ""
@@ -188,13 +199,25 @@ final class HistorySync: ObservableObject {
             notice = String(localized: "History.ask.notConfirmed", defaultValue: "It was not confirmed that it is you")
             return
         }
-        try? await api.historyAllow(ask.account.rawValue, device: ask.device)
+        do {
+            try await api.historyAllow(ask.account.rawValue, device: ask.device)
+        } catch {
+            notice = ErrorText.message(error)
+            return
+        }
         next(ask)
     }
 
+    /// Don't allow; a refusal that did not go through keeps the question.
     func deny() async {
         guard let ask = pending, let api = api() else { return }
-        try? await api.historyDeny(ask.account.rawValue, device: ask.device)
+        notice = ""
+        do {
+            try await api.historyDeny(ask.account.rawValue, device: ask.device)
+        } catch {
+            notice = ErrorText.message(error)
+            return
+        }
         next(ask)
     }
 
@@ -220,159 +243,5 @@ final class HistorySync: ObservableObject {
         if let last = chatAsked[key], now.timeIntervalSince(last) < Self.chatPause { return }
         chatAsked[key] = now
         Task { await api.historyAsk(account.rawValue, jid: chat) }
-    }
-}
-
-/// The question on the device that is asked, one at a time, from the root screen: Allow runs the
-/// device's own unlock first; Don't Allow is `deny`; Later decides nothing.
-struct HistoryAskAlert: ViewModifier {
-    @ObservedObject var sync: HistorySync
-    /// Only over the tabs, and after the other questions (a certificate, a key).
-    let isActive: Bool
-
-    func body(content: Content) -> some View {
-        let ask = isActive ? sync.pending : nil
-        content.alert(
-            String(localized: "History.ask.title", defaultValue: "Allow this device to fetch encrypted history?"),
-            isPresented: Binding(get: { ask != nil }, set: { _ in }),
-            presenting: ask
-        ) { _ in
-            Button(String(localized: "History.ask.allow", defaultValue: "Allow")) {
-                Task { await sync.allow() }
-            }
-            Button(String(localized: "History.ask.deny", defaultValue: "Don’t Allow"), role: .destructive) {
-                Task { await sync.deny() }
-            }
-            Button(String(localized: "History.ask.later", defaultValue: "Later"), role: .cancel) {
-                sync.later()
-            }
-        } message: { ask in
-            let key = HistorySync.shortFingerprint(ask.fingerprint)
-            let notice = sync.notice.isEmpty ? "" : "\n\n\(sync.notice)"
-            Text(String(
-                localized: "History.ask.message",
-                defaultValue: "\(ask.name) (\(key)), a device of \(ask.account.rawValue) you verified, asks for the messages kept here. You will be asked to confirm it is you."
-            ) + notice)
-        }
-    }
-}
-
-/// The account page's rows (anotherim-js account-fields.ts `historyRows`): the switch, one line on
-/// where it stands, then each verified device with whether it may fetch from this one (turning one
-/// on asks for the person's unlock first). Nothing until the switch is read.
-struct HistorySyncSection: View {
-    @ObservedObject var sync: HistorySync
-    let account: BareJID
-    let onVerify: () -> Void
-
-    var body: some View {
-        if let on = sync.on[account] {
-            SharedSection {
-                InfoToggleRow(
-                    title: String(localized: "History.switch", defaultValue: "Share history between my devices"),
-                    subtitle: String(localized: "History.switch.subtitle", defaultValue: "Only with devices you verified"),
-                    isOn: Binding(get: { on }, set: { value in Task { await sync.set(account, on: value) } })
-                )
-                if on, let line = sync.line(account) {
-                    lineRow(line)
-                }
-                if on {
-                    ForEach(sync.devices[account] ?? [], id: \.device) { device in
-                        InfoToggleRow(
-                            title: String(
-                                localized: "History.device.allow",
-                                defaultValue: "Let \(HistorySync.deviceName(device.label, device: device.device)) fetch history"
-                            ),
-                            subtitle: HistorySync.shortFingerprint(device.fingerprint),
-                            isOn: Binding(
-                                get: { device.allowed == "yes" },
-                                set: { yes in Task { await sync.setAllowed(account, device: device.device, yes) } }
-                            )
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func lineRow(_ line: HistoryLine) -> some View {
-        switch line {
-        case .verify:
-            Button(String(localized: "History.line.verify", defaultValue: "Verify another device to get older messages"), action: onVerify)
-                .font(SharedStyle.Fonts.callout)
-
-        case .waiting(let name):
-            note(String(localized: "History.line.waiting", defaultValue: "Waiting for approval on \(name)"))
-
-        case .fetching(let done, let total):
-            note(total > 0
-                ? String(localized: "History.line.fetchingCount", defaultValue: "Fetching encrypted history… \(done) of \(total) chats")
-                : String(localized: "History.line.fetching", defaultValue: "Fetching encrypted history…"))
-
-        case .current:
-            note(String(localized: "History.line.current", defaultValue: "Up to date"))
-        }
-    }
-
-    private func note(_ text: String) -> some View {
-        Text(text)
-            .font(SharedStyle.Fonts.subheadline)
-            .foregroundStyle(SharedStyle.Colors.Text.sub)
-    }
-}
-
-/// The account page's one line for the history its devices share: off, on, or on with how many of the
-/// verified devices may fetch; a tap opens the page with the switch and each device
-struct HistorySyncRow: View {
-    @ObservedObject var sync: HistorySync
-    let account: BareJID
-    let action: () -> Void
-
-    var body: some View {
-        if let on = sync.on[account] {
-            SharedListAttributedRow(
-                leadingItem: { SharedSettingsItemSystemIcon(iconName: "clock.arrow.2.circlepath") },
-                title: String(localized: "History.section", defaultValue: "Encrypted history"),
-                trailingItem: {
-                    HStack(spacing: SharedStyle.Space.x4) {
-                        Text(summary(on))
-                            .font(SharedStyle.Fonts.subheadline)
-                            .foregroundStyle(SharedStyle.Colors.Text.sub)
-                        SharedSettingsAccessoryItem(type: .app)
-                    }
-                },
-                action: action
-            )
-        }
-    }
-
-    private func summary(_ on: Bool) -> String {
-        guard on else { return String(localized: "History.summary.off", defaultValue: "Off") }
-        let devices = sync.devices[account] ?? []
-        guard !devices.isEmpty else { return String(localized: "History.summary.on", defaultValue: "On") }
-        let allowed = devices.filter { $0.allowed == "yes" }.count
-        return String(localized: "History.summary.devices", defaultValue: "On · \(allowed) of \(devices.count)")
-    }
-}
-
-/// The history's own page: the switch, where it stands, and each verified device
-struct HistorySyncScreen: View {
-    @ObservedObject var sync: HistorySync
-    let account: BareJID
-    let onVerify: () -> Void
-
-    var body: some View {
-        Form {
-            HistorySyncSection(sync: sync, account: account, onVerify: onVerify)
-        }
-        .background(SharedStyle.Colors.Background.light)
-        .sharedTopBar(
-            title: String(localized: "History.section", defaultValue: "Encrypted history"),
-            subtitle: nil,
-            leading: {
-                PageBackButton()
-            }
-        )
     }
 }

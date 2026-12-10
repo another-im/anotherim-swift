@@ -81,7 +81,7 @@ struct RoomService: Sendable {
             try await api.mucSetRole(account, jid: room, nick: nick, role: role, reason: reason)
 
         case (.affiliation, let affiliation)?:
-            let target = JIDText.bare(jid).lowercased()
+            let target = jid.split(separator: "/", maxSplits: 1).first.map { String($0).lowercased() } ?? ""
             guard !target.isEmpty else { throw RoomServiceError.unknownJID }
             try await api.mucSetAffiliation(account, jid: room, target: target, affiliation: affiliation, nick: nick.isEmpty ? nil : nick, reason: reason)
         }
@@ -102,7 +102,7 @@ struct RoomService: Sendable {
                 do {
                     try await api.mucSetAffiliation(account, jid: room, target: jid, affiliation: "member")
                 } catch {
-                    failed[jid] = ErrorText.message(error)
+                    failed[jid] = XMPPError.from(error).message
                     continue
                 }
             }
@@ -305,13 +305,13 @@ struct RoomCreator: Sendable {
         do {
             try await api.bookmarksSave(account, jid: room, autojoin: true, name: name, nick: request.nick, password: request.password)
         } catch {
-            warnings.append(ErrorText.message(error))
+            warnings.append(XMPPError.from(error).message)
         }
         if let avatar = request.avatar {
             do {
                 try await api.mucSetAvatar(account, jid: room, data: avatar)
             } catch {
-                warnings.append(ErrorText.message(error))
+                warnings.append(XMPPError.from(error).message)
             }
         }
 
@@ -361,7 +361,7 @@ struct RoomCreator: Sendable {
                 // No history: should the address be someone's room, nothing of it is stored here.
                 _ = try await api.mucJoin(account, jid: room, nick: request.nick, password: request.password, history: TackyTypes.MucHistory(maxstanzas: 0))
             } catch {
-                let reason = RoomJoinError(ErrorText.message(error))
+                let reason = RoomJoinError(XMPPError.from(error).message)
                 switch reason {
                 case .nickConflict, .membersOnly, .passwordRequired, .banned:
                     // Someone is already there: the address is not free.
@@ -417,7 +417,7 @@ struct RoomCreator: Sendable {
         } catch {
             try? await api.mucDestroyRoom(account, jid: room)
             if let creation = error as? RoomCreationError { throw creation }
-            throw RoomCreationError.configFailed(ErrorText.message(error))
+            throw RoomCreationError.configFailed(XMPPError.from(error).message)
         }
     }
 }

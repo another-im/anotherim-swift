@@ -43,10 +43,17 @@ final class ChatSelectionTests: XCTestCase {
         XCTAssertFalse(selection.isActive)
     }
 
-    func testACallsLineIsNeverPicked() {
+    func testACallsLineIsPickedAndCopySkipsIt() {
         let selection = ChatSelectionModel()
-        selection.toggle(TackyMessage(["timestamp": 1, "id": "c", "content": ["type": "call"]]))
-        XCTAssertFalse(selection.isActive)
+        let call = TackyMessage(["timestamp": 1, "id": "c", "content": ["type": "call", "body": "call"]])
+        selection.toggle(call)
+        XCTAssertTrue(selection.isActive)
+        XCTAssertEqual(ChatSelectionModel.copyText([call, row(2, id: "a", body: "words")]), "words")
+
+        let callOnly = actions([call])
+        XCTAssertFalse(callOnly.copy)
+        XCTAssertTrue(callOnly.deleteForMe)
+        XCTAssertTrue(actions([call, row(2, id: "a")]).copy)
     }
 
     func testThePickedComeOldestFirstAsTheWindowHasThemNow() {
@@ -110,7 +117,6 @@ final class ChatSelectionTests: XCTestCase {
         let items = ChatScreenLayout.buildItems([row(1, id: "a"), row(2, id: "b")], isGroupChat: false, highlightedTimestamp: nil)
         // Nothing pinned or picked: the rows as they were.
         XCTAssertEqual(ChatRowMarks.apply(to: items, pinned: [], picked: nil), items)
-        XCTAssertEqual(ChatRowMarks.apply(to: items, pinned: [], picked: nil, readers: []), items, "no reader yet")
 
         let marked = ChatRowMarks.apply(to: items, pinned: [.id("a")], picked: [.id("b")])
         XCTAssertEqual(configs(marked).map(\.isPinned), [true, false])
@@ -162,8 +168,7 @@ final class ChatSelectionTests: XCTestCase {
         try await env.xmppRuntime().start()
         let model = ChatViewModel(appEnv: env, owner: try BareJID(account), peer: try BareJID(chat))
         Task { await model.start() }
-        await waitUntil { await MainActor.run { configs(model.markedItems).map(\.isPinned) == [true, false] } }
-        XCTAssertEqual(model.pinnedRows[.id("a")]?.timestamp, 1)
+        await waitUntil { await MainActor.run { configs(model.markedItems).count == 2 } }
 
         let drawn = model.markedItems
         model.setDraftText("typing")

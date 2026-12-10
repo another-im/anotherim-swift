@@ -11,10 +11,13 @@ import Foundation
 ///                                                  /meta.json
 ///
 /// An `aesgcm://` share is decrypted on the way in and kept plain: the
-/// directory sits under `completeUntilFirstUserAuthentication` data
-/// protection, is excluded from backups, and lives beside the backend's own
-/// store; the key of a share stays in the message row. A download lands in
-/// a `.part` file in the account's directory and is moved in atomically.
+/// directory sits under `complete` data protection (its files cannot be read
+/// or written while the phone is locked), is excluded from backups, and
+/// lives beside the backend's own store; the key of a share stays in the
+/// message row. A file in flight is not the cache yet: a download's `.part`
+/// and an upload's copies sit in the account's `outgoing` directory, open
+/// until the first unlock, so a transfer goes on with the phone locked; a
+/// download is decrypted and moved in atomically once it is unlocked.
 actor AttachmentStore {
     struct Metadata: Codable, Equatable, Sendable {
         let url: String
@@ -52,10 +55,10 @@ actor AttachmentStore {
     /// The plaintext file, when the store has it.
     func fileURL(key: String, account: BareJID) -> URL? {
         let contentURL = directoryURL(key: key, account: account).appendingPathComponent("content", isDirectory: true)
+        // hidden files too: the folder holds the one file, and a share named `.env` is that file
         guard let entries = try? FileManager.default.contentsOfDirectory(
             at: contentURL,
-            includingPropertiesForKeys: [.isRegularFileKey],
-            options: [.skipsHiddenFiles]
+            includingPropertiesForKeys: [.isRegularFileKey]
         ) else {
             return nil
         }
@@ -67,6 +70,16 @@ actor AttachmentStore {
         return FileManager.default.fileExists(atPath: url.path) ? url : nil
     }
 
+    func metadata(key: String, account: BareJID) -> Metadata? {
+        let url = directoryURL(key: key, account: account).appendingPathComponent("meta.json", isDirectory: false)
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        return try? JSONDecoder().decode(Metadata.self, from: data)
+    }
+
+    func contains(key: String, account: BareJID) -> Bool {
+        fileURL(key: key, account: account) != nil
+    }
+
     // MARK: - Writing
 
     /// A fresh `.part` path in the account's directory for a download in flight.
@@ -74,6 +87,14 @@ actor AttachmentStore {
         let accountURL = accountDirectoryURL(account)
         try Self.prepareDirectory(accountURL)
         return accountURL.appendingPathComponent(UUID().uuidString.lowercased() + ".part", isDirectory: false)
+    }
+
+    /// The same for a file in flight, in or out, where a locked phone can still read and write it.
+    func outgoingURL(account: BareJID) throws -> URL {
+        let directory = outgoingDirectoryURL(account)
+        try Self.prepareDirectory(accountDirectoryURL(account))
+        try Self.prepareDirectory(directory, protection: .completeUntilFirstUserAuthentication)
+        return directory.appendingPathComponent(UUID().uuidString.lowercased() + ".part", isDirectory: false)
     }
 
     func removeTemporary(_ url: URL) {
@@ -100,6 +121,19 @@ actor AttachmentStore {
         try encoder.encode(metadata).write(to: metadataURL, options: .atomic)
         try Self.protect(metadataURL)
         return destinationURL
+    }
+
+    /// The same, from bytes in memory.
+    @discardableResult
+    func install(data: Data, key: String, account: BareJID, url: String, name: String, mediaType: String) throws -> URL {
+        let temporary = try temporaryURL(account: account)
+        try data.write(to: temporary, options: .atomic)
+        do {
+            return try install(fileAt: temporary, key: key, account: account, url: url, name: name, mediaType: mediaType)
+        } catch {
+            removeTemporary(temporary)
+            throw error
+        }
     }
 
     @discardableResult
@@ -135,12 +169,60 @@ actor AttachmentStore {
         for url in urls where url.pathExtension == "part" {
             try? FileManager.default.removeItem(at: url)
         }
+        try? FileManager.default.removeItem(at: outgoingDirectoryURL(account))
+    }
+
+    // MARK: - Protection
+
+    /// Files kept by a build that left the cache open after the first unlock are closed with the rest, once:
+    /// every file and directory but the outgoing ones. Only with the phone unlocked; `false` when something
+    /// did not take the class, to be tried again.
+    @discardableResult
+    func raiseProtection() -> Bool {
+        let marker = rootURL.appendingPathComponent(Self.raisedMarkerName, isDirectory: false)
+        let fileManager = FileManager.default
+        guard !fileManager.fileExists(atPath: marker.path) else { return true }
+        guard let enumerator = fileManager.enumerator(at: rootURL, includingPropertiesForKeys: [.isDirectoryKey]) else { return false }
+        var raised = true
+        for case let url as URL in enumerator {
+            if url.lastPathComponent == Self.outgoingDirectoryName {
+                enumerator.skipDescendants()
+                continue
+            }
+            do {
+                try Self.protect(url)
+            } catch {
+                raised = false
+            }
+        }
+        return raised && fileManager.createFile(atPath: marker.path, contents: nil, attributes: [.protectionKey: FileProtectionType.complete])
+    }
+
+    /// Bytes on disk under this account, for a settings row.
+    func byteCount(account: BareJID) -> Int64 {
+        guard let enumerator = FileManager.default.enumerator(
+            at: accountDirectoryURL(account),
+            includingPropertiesForKeys: [.fileSizeKey],
+            options: [.skipsHiddenFiles]
+        ) else {
+            return 0
+        }
+        var total: Int64 = 0
+        for case let url as URL in enumerator {
+            let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
+            total += Int64(size)
+        }
+        return total
     }
 
     // MARK: - Paths
 
     private func accountDirectoryURL(_ account: BareJID) -> URL {
         rootURL.appendingPathComponent(Self.digest(account.rawValue), isDirectory: true)
+    }
+
+    private func outgoingDirectoryURL(_ account: BareJID) -> URL {
+        accountDirectoryURL(account).appendingPathComponent(Self.outgoingDirectoryName, isDirectory: true)
     }
 
     private func directoryURL(key: String, account: BareJID) -> URL {
@@ -153,23 +235,20 @@ actor AttachmentStore {
             .joined()
     }
 
-    private static func prepareDirectory(_ url: URL) throws {
-        try FileManager.default.createDirectory(
-            at: url,
-            withIntermediateDirectories: true,
-            attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication]
-        )
-        try protect(url)
+    private static let outgoingDirectoryName = "outgoing"
+    private static let raisedMarkerName = ".protection-complete"
+
+    /// only the directory itself is insisted on: one that is there keeps its class when the phone is locked
+    private static func prepareDirectory(_ url: URL, protection: FileProtectionType = .complete) throws {
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true, attributes: [.protectionKey: protection])
+        try? FileManager.default.setAttributes([.protectionKey: protection], ofItemAtPath: url.path)
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
         var mutableURL = url
-        try mutableURL.setResourceValues(values)
+        try? mutableURL.setResourceValues(values)
     }
 
     private static func protect(_ url: URL) throws {
-        try FileManager.default.setAttributes(
-            [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
-            ofItemAtPath: url.path
-        )
+        try FileManager.default.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: url.path)
     }
 }

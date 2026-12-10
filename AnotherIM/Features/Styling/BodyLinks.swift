@@ -49,8 +49,8 @@ enum BodyLinks {
         return text
     }
 
-    /// The words a search matched, behind them the highlight and over it black
-    /// (`ranges` in code points of `body`).
+    /// The words a search matched, behind them the highlight and over it black (`ranges` in code points of
+    /// `body`).
     static func marked(_ text: AttributedString, body: String, ranges: [Range<Int>]) -> AttributedString {
         var text = text
         for range in ranges {

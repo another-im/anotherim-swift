@@ -64,7 +64,7 @@ struct XMPPLinkPresenter: ViewModifier {
         content
             .onReceive(env.links.$pending) { pending in
                 guard pending != nil else { return }
-                // `$pending` speaks before the inbox holds the link: it is read on the next turn
+                // the publisher speaks before the value is stored: read it on the next turn
                 Task { @MainActor in handleNext() }
             }
             .task {
@@ -86,7 +86,7 @@ struct XMPPLinkPresenter: ViewModifier {
                         .environmentObject(env)
 
                 case .join(let room, let password, let owner):
-                    JoinRoomSheet(initialAddress: room, initialPassword: password, initialOwner: owner, onJoined: openRoom)
+                    RoomJoinSheet(initialAddress: room, initialPassword: password, initialOwner: owner, onJoined: openRoom)
                         .environmentObject(env)
                 }
             }
@@ -106,7 +106,7 @@ struct XMPPLinkPresenter: ViewModifier {
                 // said once, and asked about again at the next connect.
                 if !pending.quiet {
                     env.links.hush(pending.id)
-                    showProblem(ErrorText.message(error))
+                    showProblem(XMPPError.from(error).message)
                 }
                 working = false
                 return
@@ -178,7 +178,7 @@ struct XMPPLinkPresenter: ViewModifier {
                     do {
                         _ = try await env.loginFromUri(uri)
                     } catch {
-                        showProblem(ErrorText.message(error))
+                        showProblem(XMPPError.from(error).message)
                     }
                 }
             }
@@ -194,7 +194,7 @@ struct XMPPLinkPresenter: ViewModifier {
             do {
                 _ = try await env.api().accountAddFromUri(uri)
             } catch {
-                showProblem(ErrorText.message(error))
+                showProblem(XMPPError.from(error).message)
                 return
             }
         }
@@ -244,8 +244,8 @@ struct XMPPLinkPresenter: ViewModifier {
         model.contactJID = jidText
         // The link author's name for them is offered, never filled in unasked.
         model.suggestedName = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        router.showScreen(.sheet) { _ in
-            AddContactScreen(viewModel: model) { owner in
+        router.showScreen(.fullScreenCover) { _ in
+            AddContactSheet(viewModel: model) { owner in
                 openChat(owner: owner, peer: owner)
             }
         }
@@ -263,7 +263,7 @@ struct XMPPLinkPresenter: ViewModifier {
     /// has for `target`: the link's authority when it names an enabled
     /// account, else one whose chat list or roster holds the address.
     private func linkOwner(for target: BareJID?, authority: BareJID?) async -> (account: BareJID, entry: ChatEntry?)? {
-        let enabled = (try? await env.enabledAccounts()) ?? []
+        let enabled = ((try? await env.accounts()) ?? []).filter(\.enabled).map(\.bareJID).sorted()
         guard !enabled.isEmpty, let runtime = try? env.xmppRuntime() else {
             showProblem(String(localized: "Links.noAccount", defaultValue: "Turn on an account to open this link"))
             return nil

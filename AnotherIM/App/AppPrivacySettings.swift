@@ -15,6 +15,11 @@ struct AppPrivacySettings: Equatable {
     var callsFromStrangersWritten = false
 
     /// The switch as last read or written; its default before either.
+    /// XEP-0184 and XEP-0333 sent (`send_chat_markers`), as the legacy screens read it.
+    var deliveryReceipts: Bool { isOn(.sendChatMarkers) }
+    /// XEP-0085 sent (`send_chat_states`), as the legacy screens read it.
+    var typingStatus: Bool { isOn(.sendChatStates) }
+
     func isOn(_ setting: PrivacySwitch) -> Bool {
         backend[setting] ?? setting.defaultOn
     }

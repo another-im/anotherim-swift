@@ -244,6 +244,18 @@ final class AvatarService: ObservableObject {
         PeerImageDecoder.image(from: data, maxPixelSize: sourcePixelSize, limit: .picture)
     }
 
+    /// The bytes a photo picker hands over; the same as `publishAvatar`.
+    func publish(_ sourceData: Data, account: BareJID) async throws {
+        guard let image = Self.sourceImage(sourceData) else {
+            throw XMPPError.invalidArgument("The picture could not be read.")
+        }
+        try await publishAvatar(image, account: account)
+    }
+
+    func clear(account: BareJID) async throws {
+        try await clearAvatar(account: account)
+    }
+
     // MARK: - Forgetting
 
     func removeAccount(_ account: BareJID) {
@@ -540,7 +552,10 @@ private extension AvatarService {
         }
         guard let root = try? AppSharedPaths.applicationSupportURL() else { return nil }
         let directory = root.appendingPathComponent("avatars", isDirectory: true)
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        if !FileManager.default.fileExists(atPath: directory.path) {
+            try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try? AppSharedPaths.excludeFromBackup(directory)
+        }
         return directory.appendingPathComponent(hash, isDirectory: false)
     }
 

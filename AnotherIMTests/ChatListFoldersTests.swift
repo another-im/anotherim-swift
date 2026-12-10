@@ -141,6 +141,19 @@ final class ChatListFoldersTests: XCTestCase {
         XCTAssertEqual(jids(model), ["bob@example.org"])
     }
 
+    func testTheTabBesideASwipedListHasItsOwnRowsAndTheShownOneStays() async throws {
+        let server = FolderServer()
+        server.rows = [row("ann@example.org", activity: 300, unread: 2), row("bob@example.org", activity: 200)]
+        let (model, _) = try await model(server)
+        let beside = model.linesShown(in: "unread").compactMap { line -> String? in
+            if case .chat(let item) = line { return item.entry.jid }
+            return nil
+        }
+        XCTAssertEqual(beside, ["ann@example.org"])
+        XCTAssertEqual(model.activeFolderID, ChatListFolder.allID)
+        XCTAssertEqual(jids(model), ["ann@example.org", "bob@example.org"])
+    }
+
     // A workspace made while the list is up: it holds what its rules take, a new row too; contact-group tabs
     // only in everything.
     func testAWorkspaceHoldsWhatItsRulesTakeWithContactGroupTabsOnlyInChats() async throws {
@@ -233,6 +246,27 @@ final class ChatListFoldersTests: XCTestCase {
         XCTAssertEqual(ChatWorkspaceStore.workspaces(saved.raw).map(\.name), ["Again", "B"])
 
         XCTAssertEqual(ChatWorkspaceStore.workspaces(ChatWorkspaceStore.removing(saved.raw, id: "a")).map(\.id), ["b"])
+    }
+
+    func testTheEditorKeepsTheRulesItDoesNotShowAndWritesTheSetting() async throws {
+        let server = FolderServer()
+        server.windows = windows([workspace("w", "Work", filter: ["color": "teal", "domains": ["example.org"]])])
+        let (model, transport) = try await model(server)
+        await eventually { model.workspaces.map(\.id) == ["all", "w"] }
+        let editor = model.workspaceEditor(for: model.workspaces[1])
+        editor.name = " Office "
+        editor.kinds = ["people"]
+        transport.answerRequests { frame in
+            "\(frame.module) \(frame.method)" == "setting get" ? .string(server.windows) : .null
+        }
+        let id = await editor.save()
+        XCTAssertEqual(id, "w")
+        let written = try XCTUnwrap(transport.last("setting", "set"))
+        XCTAssertEqual(written.args["key"], "windows")
+        let saved = ChatWorkspaceStore.workspaces(written.args["value"].stringValue)
+        XCTAssertEqual(saved.map(\.name), ["Office"])
+        XCTAssertEqual(saved.first?.filter["domains"], ["example.org"])
+        XCTAssertEqual(saved.first?.filter["types"], ["people"])
     }
 
     func testAStoredWorkspaceWithoutAnIdOrANameOrMetTwiceIsDropped() {

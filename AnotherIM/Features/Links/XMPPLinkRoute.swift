@@ -29,7 +29,7 @@ enum XMPPLinkRoute: Equatable, Sendable {
 
     /// The route for what `account parse_uri` answered about `uri`.
     static func make(_ link: TackyTypes.XmppLink, uri: String) -> XMPPLinkRoute {
-        let bare = JIDText.bare(link.jid)
+        let bare = bareAddress(link.jid)
         switch link.action {
         case "login":
             return .login(uri: uri, jid: bare)
@@ -77,7 +77,7 @@ enum XMPPLinkRoute: Equatable, Sendable {
             rest = rest[..<hash]
         }
         guard !rest.contains("?"), let decoded = String(rest).removingPercentEncoding else { return nil }
-        guard let jid = try? BareJID(JIDText.bare(decoded)) else { return nil }
+        guard let jid = try? BareJID(bareAddress(decoded)) else { return nil }
         return .chat(jid: jid.rawValue, body: nil)
     }
 
@@ -106,7 +106,7 @@ enum XMPPLinkRoute: Equatable, Sendable {
         rest = rest.dropFirst(7)
         let end = rest.firstIndex { $0 == "/" || $0 == "?" || $0 == "#" } ?? rest.endIndex
         guard let decoded = String(rest[..<end]).removingPercentEncoding else { return nil }
-        return try? BareJID(JIDText.bare(decoded))
+        return try? BareJID(bareAddress(decoded))
     }
 
     /// Whether a screen of the welcome, before any account is signed in,
@@ -120,6 +120,11 @@ enum XMPPLinkRoute: Equatable, Sendable {
         default:
             false
         }
+    }
+
+    private static func bareAddress(_ jid: String) -> String {
+        guard let slash = jid.firstIndex(of: "/") else { return jid }
+        return String(jid[..<slash])
     }
 
     private static func nonEmpty(_ value: String?) -> String? {

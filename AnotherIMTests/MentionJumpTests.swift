@@ -83,15 +83,21 @@ final class MentionJumpTests: XCTestCase {
         XCTAssertEqual(model.scrollRequest?.id, ChatScreenItem.messageID(base + 4 * minute))
     }
 
-    func testARowOnScreenIsReadWithEverythingAboveIt() async throws {
+    /// A mention on screen is seen; the read point is not moved by the rows shown (reading as the list
+    /// scrolls is not on this line).
+    func testAMentionOnScreenIsSeenAndMarkingThemReadMovesTheReadPointToTheNewest() async throws {
         let rows = [row(1), row(2, mentionsMe: true), row(3), row(4, mentionsMe: true), row(5)]
         let (model, transport) = try await open(rows: rows, readStep: 1, unread: 4)
         await waitUntil { await MainActor.run { model.unreadMentions.count == 2 } }
-        model.rowsShown([ChatScreenItem.messageID(base + 3 * minute)])
-        // counted once the list has landed
-        await waitUntil { await MainActor.run { !transport.calls("message", "mark_own_read").isEmpty } }
+        model.rowsShown([ChatScreenItem.messageID(base + 2 * minute)])
+        // seen once the list has landed
+        await waitUntil { await MainActor.run { model.unreadMentions.count == 1 } }
         XCTAssertEqual(steps(model.unreadMentions), [4])
-        XCTAssertEqual(transport.last("message", "mark_own_read")?.args["id"].stringValue, "m\(base + 3 * minute)")
+        transport.clear()
+        model.markMentionsRead()
+        XCTAssertTrue(model.unreadMentions.isEmpty)
+        await waitUntil { await MainActor.run { !transport.calls("message", "mark_own_read").isEmpty } }
+        XCTAssertEqual(transport.last("message", "mark_own_read")?.args["id"].stringValue, "m\(base + 4 * minute)")
     }
 
     func testAChatTheListCountsNoMentionInIsNotSearched() async throws {

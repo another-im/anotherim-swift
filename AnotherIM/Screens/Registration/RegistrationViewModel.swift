@@ -46,6 +46,7 @@ final class RegistrationViewModel: ObservableObject {
     private(set) var dialHost = ""
     private(set) var dialPort: Int?
     private(set) var directTLS = false
+    @Published var showsAdvanced = false
     @Published private(set) var phase: RegistrationPhase = .idle
     /// The server's questions, once they came; hidden fields are kept and never drawn.
     @Published private(set) var form: DataForm?
@@ -403,7 +404,7 @@ private extension RegistrationViewModel {
             phase = .ready
         } catch {
             guard asked == formAsked else { return }
-            phase = .error(ErrorText.message(error))
+            phase = .error(XMPPError.from(error).message)
         }
     }
 
@@ -483,11 +484,10 @@ private extension RegistrationViewModel {
 }
 
 // MARK: - Supporting types
-struct RegistrationServer: Identifiable, Equatable, Hashable, UniversalInputSelectionElement {
+struct RegistrationServer: Identifiable, Equatable, Hashable {
     let id: String
     let domain: String
     let text: String?
-    let icon: Image? = nil
 
     static let anotherIM = RegistrationServer(id: "another.im", domain: "another.im", text: "another.im")
     static let conversationsIM = RegistrationServer(id: "conversations.im", domain: "conversations.im", text: "conversations.im")
@@ -503,10 +503,9 @@ struct RegistrationServer: Identifiable, Equatable, Hashable, UniversalInputSele
 }
 
 /// One `list-single` option, for the drop-down.
-struct RegistrationOption: Identifiable, Equatable, Hashable, UniversalInputSelectionElement {
+struct RegistrationOption: Identifiable, Equatable, Hashable {
     let id: String
     let text: String?
-    let icon: Image? = nil
 
     init(_ option: DataFormOption) {
         id = option.value

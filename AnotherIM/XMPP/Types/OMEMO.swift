@@ -157,6 +157,11 @@ struct OMEMODevice: Equatable, Hashable, Identifiable, Sendable {
         hasKey ? OMEMOTrustChoice.allCases : [.undecided, .untrusted]
     }
 
+    /// The fingerprint in 8-hex groups.
+    var fingerprintGroups: [String] {
+        OMEMOFingerprint.groups(fingerprint)
+    }
+
     /// The key a compromised device claims now, in 8-hex groups; empty otherwise.
     var newFingerprintGroups: [String] {
         if case .compromised(let newFingerprint) = trust {

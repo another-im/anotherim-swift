@@ -55,10 +55,11 @@ final class CallsListViewModel: ObservableObject {
     private let appEnv: AppEnvironment
     private var histories: [BareJID: OwnerHistory] = [:]
     private var rosterNames: [BareJID: [BareJID: String]] = [:]
+    private var enabledOwners: Set<BareJID> = []
     private var reloadingOwners: Set<BareJID> = []
     private var eventsTask: Task<Void, Never>?
     private var refreshRequested = false
-    private var scope = AccountScope()
+    private var accountScopeGeneration: UInt64 = 0
     /// Microseconds: missed calls up to here have been seen.
     private var seenUpTo: Int64
 
@@ -71,12 +72,16 @@ final class CallsListViewModel: ObservableObject {
         eventsTask?.cancel()
     }
 
+    var hasMore: Bool {
+        histories.values.contains { $0.hasMore }
+    }
+
     func activate() async {
         await refresh()
     }
 
     func accountsDidChange() async {
-        scope.invalidate()
+        accountScopeGeneration &+= 1
         await refresh()
     }
 
@@ -99,7 +104,7 @@ final class CallsListViewModel: ObservableObject {
                 isRefreshing = false
                 return
             } catch {
-                loadError = ErrorText.message(error)
+                loadError = error.localizedDescription
             }
 
             hasLoaded = true
@@ -114,17 +119,17 @@ final class CallsListViewModel: ObservableObject {
         do {
             runtime = try appEnv.xmppRuntime()
         } catch {
-            loadError = ErrorText.message(error)
+            loadError = error.localizedDescription
             return
         }
 
-        let generation = scope.generation
+        let generation = accountScopeGeneration
         isLoadingMore = true
         defer { isLoadingMore = false }
 
         var firstError: (any Error)?
-        for owner in scope.owners.sorted() {
-            guard scope.isCurrent(generation), !Task.isCancelled else { return }
+        for owner in enabledOwners.sorted() {
+            guard generation == accountScopeGeneration, !Task.isCancelled else { return }
             guard
                 !reloadingOwners.contains(owner),
                 histories[owner]?.hasMore == true
@@ -141,7 +146,7 @@ final class CallsListViewModel: ObservableObject {
             }
         }
 
-        loadError = firstError.map(ErrorText.message)
+        loadError = firstError?.localizedDescription
     }
 
     /// The tab was looked at: every missed call listed so far counts as seen.
@@ -164,7 +169,7 @@ final class CallsListViewModel: ObservableObject {
         do {
             try await runtime.api.callsHide(item.owner.rawValue, chat: item.peer.rawValue, id: item.entry.message.rowID)
         } catch {
-            loadError = ErrorText.message(error)
+            loadError = XMPPError.from(error).message
             await reloadHistory(for: item.owner, runtime: runtime)
         }
     }
@@ -198,13 +203,17 @@ private extension CallsListViewModel {
     }
 
     func reloadAll(runtime: XMPPRuntime) async throws {
-        let owners = try await appEnv.enabledAccounts()
-        let generation = scope.reset(to: owners)
-        pruneOwners(keeping: scope.owners)
+        let accounts = try await appEnv.accounts().filter(\.enabled)
+        let owners = Set(accounts.map(\.bareJID))
+        accountScopeGeneration &+= 1
+        let generation = accountScopeGeneration
+        enabledOwners = owners
+        pruneOwners(keeping: owners)
 
         var firstError: (any Error)?
-        for owner in owners {
+        for account in accounts {
             try Task.checkCancellation()
+            let owner = account.bareJID
             let pageCount = max(histories[owner]?.loadedPageCount ?? 0, 1)
 
             do {
@@ -224,7 +233,7 @@ private extension CallsListViewModel {
     }
 
     func handle(_ event: XMPPEvent, runtime: XMPPRuntime) async {
-        guard let owner = event.account, scope.contains(owner) else { return }
+        guard let owner = event.account, enabledOwners.contains(owner) else { return }
 
         switch event.kind {
         case .messageNew(_, let message) where message.call != nil:
@@ -234,7 +243,7 @@ private extension CallsListViewModel {
             await reloadHistory(for: owner, runtime: runtime)
 
         case .rosterChanged:
-            await reloadRosterNames(for: owner, runtime: runtime, generation: scope.generation)
+            await reloadRosterNames(for: owner, runtime: runtime, generation: accountScopeGeneration)
 
         default:
             break
@@ -246,7 +255,7 @@ private extension CallsListViewModel {
             refreshRequested = true
             return
         }
-        let generation = scope.generation
+        let generation = accountScopeGeneration
         let pageCount = max(histories[owner]?.loadedPageCount ?? 0, 1)
         reloadingOwners.insert(owner)
         defer { reloadingOwners.remove(owner) }
@@ -258,8 +267,8 @@ private extension CallsListViewModel {
         } catch is CancellationError {
             return
         } catch {
-            guard scope.isCurrent(generation, owner: owner) else { return }
-            loadError = ErrorText.message(error)
+            guard generation == accountScopeGeneration, enabledOwners.contains(owner) else { return }
+            loadError = error.localizedDescription
         }
     }
 
@@ -326,7 +335,9 @@ private extension CallsListViewModel {
     }
 
     func isCurrent(owner: BareJID, generation: UInt64) -> Bool {
-        scope.isCurrent(generation, owner: owner) && !Task.isCancelled
+        generation == accountScopeGeneration
+            && enabledOwners.contains(owner)
+            && !Task.isCancelled
     }
 
     func pruneOwners(keeping owners: Set<BareJID>) {
@@ -343,7 +354,7 @@ private extension CallsListViewModel {
                 guard seen.insert(entry.id).inserted else { return nil }
                 return CallHistoryListItem(
                     entry: entry,
-                    displayName: PeerName.resolve(jid: entry.peer.rawValue, roster: rosterNames[owner]?[entry.peer])
+                    displayName: rosterNames[owner]?[entry.peer] ?? entry.peer.rawValue
                 )
             }
         }

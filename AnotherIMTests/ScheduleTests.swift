@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 @testable import AnotherIM
 
-/// Scheduled messages (https://ns.another.im/schedule/0; web `state/schedule.ts`,
+/// Scheduled messages (urn:tacky:schedule:0; web `state/schedule.ts`,
 /// `views/schedule-sheet.ts`): the sheet's presets and checks, the reasons
 /// "Schedule message…" is greyed, the refusals in words, the `schedule`
 /// frames, and the per-chat list kept by `schedule <Changed>`.
@@ -24,20 +24,20 @@ final class ScheduleTests: XCTestCase {
 
     func testPresetsAreAnHourEightHoursAndTomorrowAtNine() throws {
         let presets = ScheduleRules.presets(now: now, calendar: utc)
-        let nowUS = microseconds(from: now)
+        let nowUS = ScheduleRules.microseconds(now)
         XCTAssertEqual(presets.inOneHour, nowUS + 3_600_000_000)
         XCTAssertEqual(presets.inEightHours, nowUS + 8 * 3_600_000_000)
-        let morning = dateFromMicroseconds(presets.tomorrowMorning)
+        let morning = ScheduleRules.date(presets.tomorrowMorning)
         XCTAssertEqual(utc.dateComponents([.day, .hour, .minute], from: morning), DateComponents(day: 11, hour: 9, minute: 0))
 
         // Late in the evening "tomorrow" is still the next calendar day.
         let lateNight = try XCTUnwrap(utc.date(bySettingHour: 23, minute: 50, second: 0, of: now))
-        let late = dateFromMicroseconds(ScheduleRules.presets(now: lateNight, calendar: utc).tomorrowMorning)
+        let late = ScheduleRules.date(ScheduleRules.presets(now: lateNight, calendar: utc).tomorrowMorning)
         XCTAssertEqual(utc.dateComponents([.day, .hour], from: late), DateComponents(day: 11, hour: 9))
     }
 
     func testAPickedTimeMustBeAheadAndWithinTheHorizon() {
-        let nowUS = microseconds(from: now)
+        let nowUS = ScheduleRules.microseconds(now)
         XCTAssertEqual(ScheduleRules.problem(at: nowUS, now: now, maxAt: 0), "Pick a time in the future")
         XCTAssertEqual(ScheduleRules.problem(at: nowUS - 1, now: now, maxAt: 0), "Pick a time in the future")
         XCTAssertNil(ScheduleRules.problem(at: nowUS + 60_000_000, now: now, maxAt: 0))
@@ -79,7 +79,7 @@ final class ScheduleTests: XCTestCase {
     }
 
     func testWhenItGoesIsTodayTomorrowOrTheDay() {
-        let nowUS = microseconds(from: now)
+        let nowUS = ScheduleRules.microseconds(now)
         XCTAssertTrue(ScheduleRules.laterLabel(nowUS + 3_600_000_000, now: now, calendar: utc).hasPrefix("Today at "))
         XCTAssertTrue(ScheduleRules.laterLabel(nowUS + 24 * 3_600_000_000, now: now, calendar: utc).hasPrefix("Tomorrow at "))
         let later = ScheduleRules.laterLabel(nowUS + 5 * 24 * 3_600_000_000, now: now, calendar: utc)
@@ -90,7 +90,7 @@ final class ScheduleTests: XCTestCase {
     }
 
     func testTheListIsCutIntoDays() {
-        let nowUS = microseconds(from: now)
+        let nowUS = ScheduleRules.microseconds(now)
         let rows = [0, 1, 24, 25, 72].map { hours in
             Self.row(timestamp: Int64(hours), at: nowUS + Int64(hours) * 3_600_000_000)
         }
@@ -98,13 +98,13 @@ final class ScheduleTests: XCTestCase {
     }
 
     func testTheHorizonIsASpanFromWhenItWasAsked() {
-        let nowUS = microseconds(from: now)
+        let nowUS = ScheduleRules.microseconds(now)
         let week: Int64 = 7 * 86_400 * 1_000_000
         let horizon = ScheduleRules.horizon(maxAt: nowUS + week, askedAt: now)
         XCTAssertEqual(horizon, week)
         // Three days into the connection the whole week is still offered.
         let later = now.addingTimeInterval(3 * 86_400)
-        XCTAssertEqual(ScheduleRules.maxAt(horizon: horizon, now: later), microseconds(from: later) + week)
+        XCTAssertEqual(ScheduleRules.maxAt(horizon: horizon, now: later), ScheduleRules.microseconds(later) + week)
         XCTAssertNil(ScheduleRules.problem(at: nowUS + week + 86_400_000_000, now: later, maxAt: ScheduleRules.maxAt(horizon: horizon, now: later)))
         // No limit known stays none; one already past still limits.
         XCTAssertEqual(ScheduleRules.horizon(maxAt: 0, askedAt: now), 0)
@@ -150,11 +150,11 @@ final class ScheduleTests: XCTestCase {
         try await api.scheduleEdit(Self.account, chat: Self.chat, timestamp: 2, body: "new")
         XCTAssertEqual(transport.last("schedule", "edit")?.args, ["acc": .string(Self.account), "chat": .string(Self.chat), "timestamp": 2, "body": "new"])
 
-        let stamp = try await api.messageSchedule(Self.account, chat: Self.chat, body: "hi", at: 5_000, replyToID: "row-1", silent: true)
+        let stamp = try await api.messageSchedule(Self.account, chat: Self.chat, body: "hi", at: 5_000, replyToID: "r42", silent: true)
         XCTAssertEqual(stamp, 777)
         XCTAssertEqual(
             transport.last("message", "send")?.args,
-            ["acc": .string(Self.account), "chat": .string(Self.chat), "body": "hi", "at": 5_000, "reply_to_id": "row-1", "silent": 1]
+            ["acc": .string(Self.account), "chat": .string(Self.chat), "body": "hi", "at": 5_000, "reply_to_id": "r42", "silent": 1]
         )
         _ = try await api.messageSchedule(Self.account, chat: Self.chat, body: "plain", at: 6_000)
         XCTAssertEqual(transport.last("message", "send")?.args, ["acc": .string(Self.account), "chat": .string(Self.chat), "body": "plain", "at": 6_000])

@@ -1,0 +1,405 @@
+import QuickLook
+import SwiftfulRouting
+import SwiftUI
+import UIKit
+
+/// What a card's media opens over the card: a file in Quick Look, the photo viewer. Held by the
+/// card and presented from its form: a form hands a modifier of the section to each of its rows, and one request
+/// presented from several rows at once is closed as soon as it opens.
+struct ContactMediaShown {
+    var viewerURL: URL?
+    var photos: ChatPhotoViewerRequest?
+    /// a picture's Share… from its hold menu
+    var share: AttachmentFileItem?
+    /// the viewer's Show in Chat, done once the viewer is down
+    var afterViewer: (() -> Void)?
+    /// the tabs' copy under the card's bar, drawn over the card's form
+    var pinned: ContactMediaPinned?
+}
+
+extension View {
+    func contactMediaCovers(_ shown: Binding<ContactMediaShown>) -> some View {
+        overlay(alignment: .topLeading) {
+            if let pinned = shown.wrappedValue.pinned {
+                ContactMediaPinnedTabs(viewModel: pinned.viewModel, place: pinned.place)
+            }
+        }
+        .quickLookPreview(shown.viewerURL)
+            .sheet(item: shown.share) { item in
+                KitActivitySheet(items: [item.url])
+            }
+            .fullScreenCover(item: shown.photos, onDismiss: {
+                let next = shown.wrappedValue.afterViewer
+                shown.wrappedValue.afterViewer = nil
+                next?()
+            }, content: { request in
+                PhotoViewerScreen(
+                    source: request.source,
+                    openedID: request.openedID,
+                    load: request.load,
+                    onShowInChat: request.showInChat.map { show in { stamp in shown.wrappedValue.afterViewer = { show(stamp) } } },
+                    onClose: { shown.wrappedValue.photos = nil }
+                )
+            })
+    }
+}
+
+/// A chat's media at the foot of a contact's or a group's card (style guide 4в14): the tabs Media, Files, Voice and Links with their counts,
+/// then the tab's months, newest first: the pictures in a grid of three, the files and voice notes as they are drawn
+/// in a bubble, the links as rows. The next page comes by itself at the foot. A chat with nothing has no tabs.
+struct ContactMediaSection: View {
+    @StateObject private var viewModel: ContactAttachmentsViewModel
+    @StateObject private var swipe = KitPageOffset()
+    @StateObject private var place = ContactMediaPlace()
+    @StateObject private var pager = ContactMediaPager()
+    @Binding private var shown: ContactMediaShown
+    private let autoFetches: Bool
+
+    /// `chatJID`: a group's chat, where it is not the peer's address; `autoFetches`: a contact's, whose media load
+    /// by themselves
+    init(env: AppEnvironment, owner: BareJID, peer: BareJID, chatJID: String? = nil, autoFetches: Bool = false, shown: Binding<ContactMediaShown>) {
+        self.init(viewModel: ContactAttachmentsViewModel(appEnv: env, owner: owner, peerJID: peer, chatJID: chatJID), autoFetches: autoFetches, shown: shown)
+    }
+
+    init(viewModel: @escaping @autoclosure () -> ContactAttachmentsViewModel, autoFetches: Bool = false, shown: Binding<ContactMediaShown>) {
+        _viewModel = StateObject(wrappedValue: viewModel())
+        self.autoFetches = autoFetches
+        _shown = shown
+    }
+
+    var body: some View {
+        Group {
+            if viewModel.counts.values.contains(where: { $0 > 0 }) || !viewModel.items.isEmpty {
+                Section {
+                    ContactMediaTabs(viewModel: viewModel)
+                        .background(ContactMediaPlaceProbe(place: place))
+                        .listRowInsets(EdgeInsets())
+                }
+                ContactMediaRows(viewModel: viewModel, swipe: swipe, viewerURL: $shown.viewerURL, photos: $shown.photos, share: $shown.share)
+            } else {
+                // a form drops an empty group and its task with it: a clear line carries the task until counts come
+                Color.clear
+                    .frame(height: 0)
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+                    .accessibilityHidden(true)
+            }
+        }
+        // each row runs these; the model stops with the card (its deinit), not with a row scrolled away
+        .task { await viewModel.activate() }
+        .onAppear {
+            pager.viewModel = viewModel
+            pager.offset = swipe
+            pager.place = place
+            place.connect(pager)
+            if shown.pinned?.place !== place {
+                shown.pinned = ContactMediaPinned(viewModel: viewModel, place: place)
+            }
+        }
+        .onChange(of: autoFetches, initial: true) { _, on in viewModel.autoFetches = on }
+        .onChange(of: viewModel.tab) { _, _ in
+            place.tabChanging()
+            Task { await viewModel.loadFirstPageIfNeeded() }
+        }
+    }
+}
+
+/// The four tabs as the kit's segments, a tab's count after its name.
+struct ContactMediaTabs: View {
+    @ObservedObject var viewModel: ContactAttachmentsViewModel
+
+    var body: some View {
+        KitSegments(items: ContactAttachmentsTab.allCases.map { (id: $0, title: title($0)) }, selection: $viewModel.tab)
+            .padding(.horizontal, SharedStyle.Space.x8)
+            .accessibilityLabel(String(localized: .contactAttachmentsFilter))
+    }
+
+    private func title(_ tab: ContactAttachmentsTab) -> String {
+        let title: String = switch tab {
+        case .media: String(localized: .contactAttachmentsMedia)
+        case .files: String(localized: .contactAttachmentsFiles)
+        case .voice: String(localized: "ContactAttachments.voice", defaultValue: "Voice")
+        case .links: String(localized: "ContactAttachments.links", defaultValue: "Links")
+        }
+        guard let count = viewModel.counts[tab.countKey], count > 0 else { return title }
+        return "\(title) \(count)"
+    }
+}
+
+/// The open tab's months as a form's sections, and the next page asked for once the foot shows.
+struct ContactMediaRows: View {
+    @EnvironmentObject private var env: AppEnvironment
+    @ObservedObject var viewModel: ContactAttachmentsViewModel
+    let swipe: KitPageOffset
+    @Binding var viewerURL: URL?
+    @Binding var photos: ChatPhotoViewerRequest?
+    @Binding var share: AttachmentFileItem?
+    @Environment(\.openURL) private var openURL
+    @Environment(\.router) private var router
+    @Environment(\.sharedModal) private var modal
+    @Environment(\.chatPane) private var chatPane
+
+    var body: some View {
+        if viewModel.items.isEmpty, !viewModel.isLoading {
+            Section {
+                KitEmptyState(title: String(localized: .contactAttachmentsEmpty), systemImage: emptyIcon)
+                    .contactMediaShift(swipe)
+                    .listRowBackground(Color.clear)
+            }
+        }
+        ForEach(viewModel.sections) { section in
+            KitSection(title: monthTitle(section.month)) {
+                switch viewModel.tab {
+                case .media:
+                    grid(section.items)
+                        .contactMediaShift(swipe)
+                        .listRowInsets(EdgeInsets())
+
+                case .files, .voice:
+                    ForEach(section.items) { fileRow($0).contactMediaShift(swipe) }
+
+                case .links:
+                    ForEach(section.items) { linkRow($0).contactMediaShift(swipe) }
+                }
+            }
+        }
+        if viewModel.isLoading || (viewModel.hasMore && !viewModel.items.isEmpty) {
+            Section {
+                ProgressView()
+                    .frame(maxWidth: .infinity)
+                    .listRowBackground(Color.clear)
+                    .onAppear {
+                        guard !viewModel.isLoading else { return }
+                        Task { await viewModel.loadMore() }
+                    }
+            }
+        }
+    }
+
+    private var emptyIcon: String {
+        switch viewModel.tab {
+        case .media: "photo.on.rectangle.angled"
+        case .files: "folder"
+        case .voice: "waveform"
+        case .links: "link"
+        }
+    }
+
+    private func grid(_ items: [ContactAttachmentsItem]) -> some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 0), spacing: 1), count: 3), spacing: 1) {
+            ForEach(items) { item in
+                if let attachment = item.attachment {
+                    // a tap of its own, not a button: in a form's row a button acts on release even after the hold
+                    // that opened its menu
+                    mediaCell(attachment)
+                        .onTapGesture { open(attachment, of: item.message) }
+                        .accessibilityAddTraits(.isButton)
+                        .accessibilityAction { open(attachment, of: item.message) }
+                        .accessibilityLabel(attachment.isVideo
+                            ? String(localized: "ContactAttachments.video", defaultValue: "Video, \(rowCaption(item))")
+                            : String(localized: "ContactAttachments.photo", defaultValue: "Photo, \(rowCaption(item))"))
+                        .kitHoldMenu { attachmentMenu(item, attachment) }
+                }
+            }
+        }
+    }
+
+    private func mediaCell(_ attachment: TackyAttachment) -> some View {
+        let state = viewModel.state(of: attachment)
+        return Color(.tertiarySystemFill)
+            .aspectRatio(1, contentMode: .fit)
+            .overlay {
+                ZStack {
+                    ContactMediaThumbnail(attachment: attachment, state: state)
+                    switch state {
+                    case .loading(let fraction):
+                        AttachmentProgressRing(fraction: fraction, size: 32, lineWidth: 3)
+
+                    case .notLoaded:
+                        Image(systemName: "arrow.down.circle.fill")
+                            .font(SharedStyle.Fonts.title2)
+                            .foregroundStyle(.white)
+                            .shadow(radius: 2)
+
+                    case .failed:
+                        Image(systemName: "exclamationmark.circle.fill")
+                            .font(SharedStyle.Fonts.title2)
+                            .foregroundStyle(SharedStyle.Colors.Status.red)
+                            .shadow(radius: 2)
+
+                    case .loaded:
+                        if attachment.isVideo {
+                            videoMarks(attachment)
+                        }
+                    }
+                }
+            }
+            .clipped()
+            .contentShape(Rectangle())
+    }
+
+    private func videoMarks(_ attachment: TackyAttachment) -> some View {
+        ZStack(alignment: .bottomTrailing) {
+            Image(systemName: "play.fill")
+                .font(SharedStyle.Fonts.title3)
+                .foregroundStyle(.white)
+                .shadow(radius: 2)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            if attachment.durationMilliseconds > 0 {
+                Text(AttachmentFormatting.duration(milliseconds: attachment.durationMilliseconds))
+                    .font(SharedStyle.Fonts.caption2)
+                    .foregroundStyle(.white)
+                    .padding(SharedStyle.Label.badge)
+                    .background(.black.opacity(0.5), in: Capsule())
+                    .padding(SharedStyle.Space.x4)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func fileRow(_ item: ContactAttachmentsItem) -> some View {
+        if let attachment = item.attachment {
+            VStack(alignment: .leading, spacing: SharedStyle.Space.x4) {
+                ChatAttachment(attachment: attachment, message: item.message, owner: viewModel.owner, chat: item.chat, standalone: true)
+                    .environment(\.showInChat) { showInChat(at: $0) }
+                Text(rowCaption(item))
+                    .font(SharedStyle.Fonts.caption)
+                    .foregroundStyle(SharedStyle.Colors.Text.sub)
+            }
+            .padding(.vertical, SharedStyle.Space.x4)
+        }
+    }
+
+    private func linkRow(_ item: ContactAttachmentsItem) -> some View {
+        Button {
+            // a link a peer sent: only the schemes libtacky draws as links open, never tel:, sms: or an app's
+            if let url = URL(string: item.link), let scheme = url.scheme?.lowercased(), ["http", "https", "mailto", "xmpp", "geo"].contains(scheme) {
+                openURL(url)
+            }
+        } label: {
+            KitRow(title: item.link, subtitle: rowCaption(item), titleColor: SharedStyle.Colors.Elements.active, leading: {
+                KitIconTile(systemImage: "link", tint: Color(.systemTeal))
+            }, trailing: { EmptyView() })
+            .lineLimit(2)
+            .truncationMode(.middle)
+        }
+        .buttonStyle(.plain)
+        .kitHoldMenu {
+            [
+                .item(KitMenuItem(id: "copy", title: String(localized: .chatMessageActionsCopy), systemImage: "doc.on.doc") {
+                    UIPasteboard.general.setPrivateString(item.link)
+                }),
+                .item(.showInChat { showInChat(at: item.message.timestamp) })
+            ]
+        }
+    }
+
+    /// a picture's or a video's hold menu: Show in Chat, then what the bubble's menu has for a file
+    private func attachmentMenu(_ item: ContactAttachmentsItem, _ attachment: TackyAttachment) -> [KitMenuEntry] {
+        let actions = ChatAttachmentActions.items(
+            attachment,
+            state: viewModel.state(of: attachment),
+            open: { _ in open(attachment, of: item.message) },
+            fetch: { Task { await viewModel.fetch(attachment) } },
+            cancel: { Task { await viewModel.cancel(attachment) } },
+            save: { file in
+                let isVideo = attachment.isVideo
+                Task { try? await AttachmentPhotoSaver.save(file, isVideo: isVideo) }
+            },
+            share: { share = AttachmentFileItem(url: $0) },
+            remove: { Task { await viewModel.remove(attachment) } }
+        )
+        return [.item(.showInChat { showInChat(at: item.message.timestamp) })] + actions.map { .item($0) }
+    }
+
+    private func open(_ attachment: TackyAttachment, of message: TackyMessage? = nil) {
+        switch viewModel.state(of: attachment) {
+        case .loaded(let fileURL, _):
+            if let message, PhotoViewerItem.shows(attachment), let api = try? env.api(), let attachments = try? env.attachmentService(),
+               let chat = try? BareJID(chat: viewModel.chatJID) {
+                let opened = PhotoViewerItem(message: message, attachment: attachment)
+                photos = ChatPhotoViewerRequest(
+                    source: PhotoViewerSource(opened: opened, api: api, owner: viewModel.owner, chat: viewModel.chatJID),
+                    openedID: opened.id,
+                    load: PhotoViewerScreen.loader(attachments: attachments, owner: viewModel.owner, chat: chat, isContact: viewModel.autoFetches),
+                    showInChat: { showInChat(at: $0) }
+                )
+            } else {
+                viewerURL = fileURL
+            }
+
+        case .loading:
+            Task { await viewModel.cancel(attachment) }
+
+        case .notLoaded, .failed:
+            Task { await viewModel.fetch(attachment) }
+        }
+    }
+
+    /// the chat, out of the card first: the one it was opened over goes to the message,
+    /// else it is opened landed on it, as a search hit is
+    private func showInChat(at timestamp: Int64) {
+        let (owner, peer) = (viewModel.owner, viewModel.peerJID)
+        if let open = modal?.chat ?? chatPane?.chat, open.owner == owner, open.peer == peer {
+            if modal == nil { chatPane?.closeInfo() }
+            router.leaveModal(modal) { _ in open.goto(timestamp: timestamp) }
+            return
+        }
+        let isRoom = viewModel.chatJID.hasSuffix(RoomAddress.joinSuffix)
+        router.leaveModal(modal) { [env, chatPane] router in
+            let chat = ChatViewModel(appEnv: env, owner: owner, peer: peer, isRoom: isRoom)
+            chat.landingTimestamp = timestamp
+            router.showChat(in: chatPane, chat)
+        }
+    }
+
+    private func rowCaption(_ item: ContactAttachmentsItem) -> String {
+        let date = item.date.formatted(date: .abbreviated, time: .shortened)
+        let sender = item.message.isOutgoing
+            ? String(localized: .chatMessageYou)
+            : (item.message.nick.isEmpty ? item.message.fromJID : item.message.nick)
+        return sender.isEmpty ? date : "\(sender) · \(date)"
+    }
+
+    private func monthTitle(_ month: Date) -> String {
+        let calendar = Calendar.autoupdatingCurrent
+        if calendar.isDate(month, equalTo: Date.now, toGranularity: .month) {
+            return String(localized: "This Month")
+        }
+        if let previous = calendar.date(byAdding: .month, value: -1, to: Date.now), calendar.isDate(month, equalTo: previous, toGranularity: .month) {
+            return String(localized: "Last Month")
+        }
+        return month.formatted(.dateTime.month(.wide).year())
+    }
+}
+
+/// A grid cell's picture: the store's preview, else the sender's thumbnail, never decoded past the cell.
+private struct ContactMediaThumbnail: View {
+    let attachment: TackyAttachment
+    let state: AttachmentState
+
+    @State private var image: UIImage?
+
+    var body: some View {
+        Group {
+            if let picture = image ?? AttachmentThumbCache.thumb(attachment) {
+                Image(uiImage: picture)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                Image(systemName: attachment.isVideo ? "video" : "photo")
+                    .font(SharedStyle.Fonts.title2)
+                    .foregroundStyle(SharedStyle.Colors.Text.sub)
+            }
+        }
+        .task(id: state) {
+            guard case .loaded(let fileURL, let previewURL) = state else {
+                image = nil
+                return
+            }
+            guard let source = previewURL ?? (attachment.isVideo ? nil : fileURL) else { return }
+            image = await PeerImageDecoder.image(at: source, maxPixelSize: 320, limit: .picture)
+        }
+    }
+}

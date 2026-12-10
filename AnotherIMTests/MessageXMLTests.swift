@@ -11,12 +11,12 @@ final class MessageXMLTests: XCTestCase {
             "  <active xmlns='http://jabber.org/protocol/chatstates'/>",
             "</message>"
         ]
-        XCTAssertEqual(MessageXMLSheet.formatted(stanza), lines.joined(separator: "\n"))
+        XCTAssertEqual(MessageXML.formatted(stanza), lines.joined(separator: "\n"))
     }
 
     func testWhatIsNotWellFormedComesBackAsItWas() {
-        XCTAssertEqual(MessageXMLSheet.formatted("<message><body>x</body>"), "<message><body>x</body>")
-        XCTAssertEqual(MessageXMLSheet.formatted("</message>"), "</message>")
-        XCTAssertEqual(MessageXMLSheet.formatted(""), "")
+        XCTAssertEqual(MessageXML.formatted("<message><body>x</body>"), "<message><body>x</body>")
+        XCTAssertEqual(MessageXML.formatted("</message>"), "</message>")
+        XCTAssertEqual(MessageXML.formatted(""), "")
     }
 }

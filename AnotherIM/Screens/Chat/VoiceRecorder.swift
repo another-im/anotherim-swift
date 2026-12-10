@@ -243,7 +243,7 @@ final class VoiceRecorder: ObservableObject {
             try? FileManager.default.removeItem(at: url)
             notice = String(
                 localized: "Chat.voice.failed",
-                defaultValue: "The voice message could not be recorded: \(ErrorText.message(error))"
+                defaultValue: "The voice message could not be recorded: \(error.localizedDescription)"
             )
             return
         }

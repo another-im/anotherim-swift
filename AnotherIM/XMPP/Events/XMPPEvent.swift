@@ -17,6 +17,12 @@ enum XMPPEventKind: Equatable, Sendable {
     case storageUnlocked(tier: String)
     case storageLocked(reason: String)
     case storageDestroyed
+    /// `storage FoundPlaintext {keyrings}`: accounts.db opened plaintext beside its keyrings, moved aside
+    case storageFoundPlaintext(keyrings: [String])
+    /// `storage Upgrading {acc, done, total, step}`: an account's store doing its one-time work before it starts
+    case storageUpgrading(done: Int, total: Int, step: String)
+    /// `storage Upgraded {acc, step}`: that work is over
+    case storageUpgraded
     case settingChanged(key: String, value: String)
 
     // -- accounts and connection --
@@ -26,8 +32,8 @@ enum XMPPEventKind: Equatable, Sendable {
     case accountDisabled
     /// `conn State`, already folded into the app's state enum.
     case connectionState(XMPPConnectionState)
-    /// `conn AuthError {message}`: a bad password or a refused token.
-    case authError(String)
+    /// `conn AuthError {message, code, relink, replaced}`: sign-in refused.
+    case authError(AuthFailure)
     /// `conn ConnError {message}`: a failure being retried.
     case connError(String)
     /// `conn Disconnected {message}`: a final one.
@@ -130,10 +136,6 @@ enum XMPPEventKind: Equatable, Sendable {
     /// encrypt to until the user decides (blind trust off, or a device of
     /// that JID verified); `own` for one of our own account's.
     case omemoNewDevice(TackyTypes.OmemoNewDeviceEvent)
-    /// A verified device of the account asks to fetch encrypted history from this one (libtacky `history`).
-    case historyAsked(TackyTypes.HistoryAskedEvent)
-    /// The history's asking moved on: `Progress` (chats `done` of `total`), `Pulled`, `Waiting`, `Received`.
-    case historyChanged(name: String, done: Int, total: Int)
     /// A message OMEMO could not open. The event's `reason` is a code word
     /// (not_for_us, crypto, payload, malformed, untrusted, downgrade, sce,
     /// unknown_sender) and its `text` the placeholder; nothing here reads
@@ -167,8 +169,12 @@ enum XMPPEventKind: Equatable, Sendable {
     case room(RoomEvent)
     /// Every `groupcall` event.
     case groupCall(GroupCallEvent)
-    /// Every `muc2` event and `muc2voice <Moved>` (libtacky 1.3, MUC2 rooms).
+    /// Every `mux` and `muxvoice` event (libtacky 1.3, rooms with channels).
     case muc2(Muc2Event)
+    /// A verified device of the account asks to fetch encrypted history from this one (libtacky `history`).
+    case historyAsked(TackyTypes.HistoryAskedEvent)
+    /// The history's asking moved on: `Progress` (chats `done` of `total`), `Pulled`, `Waiting`, `Received`.
+    case historyChanged(name: String, done: Int, total: Int)
     /// `author Changed {chat, from, name}`, or `{chat, authors}` for several at
     /// once (since 1.1.0: an archive page, a catch-up): author JID to name.
     case authorChanged(chat: String, names: [String: String])
@@ -184,6 +190,12 @@ struct XMPPEvent: Equatable, Sendable {
     let account: BareJID?
     let kind: XMPPEventKind
     let raw: TackyEvent
+
+    init(account: BareJID?, kind: XMPPEventKind, raw: TackyEvent) {
+        self.account = account
+        self.kind = kind
+        self.raw = raw
+    }
 
     /// The frame folded into the app's vocabulary.
     init(_ raw: TackyEvent) {
@@ -222,6 +234,15 @@ struct XMPPEvent: Equatable, Sendable {
         case ("storage", "Destroyed"):
             return .storageDestroyed
 
+        case ("storage", "FoundPlaintext"):
+            return .storageFoundPlaintext(keyrings: args["keyrings"].stringArray)
+
+        case ("storage", "Upgrading"):
+            return .storageUpgrading(done: args["done"].intValue, total: args["total"].intValue, step: args["step"].stringValue)
+
+        case ("storage", "Upgraded"):
+            return .storageUpgraded
+
         case ("setting", "Changed"):
             return .settingChanged(key: args["key"].stringValue, value: args["value"].stringValue)
 
@@ -237,7 +258,7 @@ struct XMPPEvent: Equatable, Sendable {
                 attempt: args["attempt"].intValue
             ))
 
-        case ("conn", "AuthError"): return .authError(args["message"].stringValue)
+        case ("conn", "AuthError"): return .authError(AuthFailure(args))
         case ("conn", "ConnError"): return .connError(args["message"].stringValue)
         case ("conn", "Disconnected"): return .disconnected(args["message"].stringValue)
         case ("conn", "Features"): return .features(args["features"].stringArray)
@@ -360,13 +381,6 @@ struct XMPPEvent: Equatable, Sendable {
         case ("omemo", "NewDevice"):
             return event.decode(TackyTypes.OmemoNewDeviceEvent.self).map(XMPPEventKind.omemoNewDevice) ?? .other
 
-        case ("history", "Asked"):
-            return event.decode(TackyTypes.HistoryAskedEvent.self).map(XMPPEventKind.historyAsked) ?? .other
-
-        case ("history", "Progress"), ("history", "Pulled"), ("history", "Waiting"), ("history", "Received"):
-            return .historyChanged(name: event.name.trimmingCharacters(in: CharacterSet(charactersIn: "<>")),
-                                   done: args["done"].intValue, total: args["total"].intValue)
-
         case ("omemo", "DecryptFailed"): return .omemoDecryptFailed(jid: jid, device: args["device"].intValue)
 
         case ("omemo", "IdentityReady"):
@@ -386,6 +400,12 @@ struct XMPPEvent: Equatable, Sendable {
 
         case ("groupcall", _):
             return GroupCallEvent.from(event).map(XMPPEventKind.groupCall) ?? .other
+
+        case ("history", "Asked"):
+            return event.decode(TackyTypes.HistoryAskedEvent.self).map(XMPPEventKind.historyAsked) ?? .other
+
+        case ("history", "Progress"), ("history", "Pulled"), ("history", "Waiting"), ("history", "Received"):
+            return .historyChanged(name: event.name, done: args["done"].intValue, total: args["total"].intValue)
 
         case ("mux", _), ("muxvoice", _):
             return Muc2Event.from(event).map(XMPPEventKind.muc2) ?? .other

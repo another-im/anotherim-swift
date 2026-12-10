@@ -1,6 +1,8 @@
 import Combine
 import Foundation
 
+// swiftlint:disable file_length
+
 /// What a room's model needs from the app, injected so the model runs (and
 /// is tested) over any runtime: the app builds it from `AppEnvironment`
 /// (`RoomViewModel+App.swift`), the tests from a fake transport.
@@ -33,7 +35,10 @@ final class RoomViewModel: ObservableObject {
     /// reads. Published by hand (`set`): a burst of other people's presences
     /// lands as one redraw, not one per presence (`publishWait`).
     private(set) var state: RoomState {
-        didSet { jidNames = nil }
+        didSet {
+            jidNames = nil
+            if state.occupants != oldValue.occupants || state.members != oldValue.members { mentions = nil }
+        }
     }
     /// Ticks while someone is typing, so a stale `composing` falls away.
     @Published private(set) var now = Date()
@@ -52,9 +57,8 @@ final class RoomViewModel: ObservableObject {
     @Published var lastError: String?
     /// A one-time line for a toast (a decline, a subject change, a call problem).
     @Published var toast: String?
-    /// A call refused as unencrypted, waiting for the user's yes (RoomViewModel+Calls.swift).
+    /// The questions before a call goes unencrypted; nil to dismiss (RoomViewModel+Calls.swift).
     @Published var clearCallAsk: ClearCallAsk?
-    /// A participant's leg refused as unencrypted mid-call, by nick (RoomViewModel+Calls.swift).
     @Published var clearLegAsk: String?
 
     let owner: BareJID
@@ -80,6 +84,9 @@ final class RoomViewModel: ObservableObject {
     /// bare JID → nick for `displayName(ofJID:)`, worked out when first
     /// asked after a change: the readers' names ask per marker.
     private var jidNames: [String: String]?
+    /// the `@` autocomplete's candidates and their nicks, worked out when first asked after the occupants or the
+    /// members change: the composer asks per keystroke and the history per row with an `@`
+    private var mentions: (candidates: [MentionCandidate], nicks: [String])?
     private struct SectionsKey: Hashable {
         let query: String
         let blocked: Set<String>
@@ -253,7 +260,7 @@ final class RoomViewModel: ObservableObject {
         var jids: [String: String] = [:]
         for occupant in state.occupants.values {
             if let jid = occupant.jid, !jid.isEmpty {
-                jids[occupant.nick] = JIDText.bare(jid).lowercased()
+                jids[occupant.nick] = String(jid.split(separator: "/", maxSplits: 1).first ?? Substring(jid)).lowercased()
             }
         }
         authors.setRealJIDs(jids)
@@ -293,7 +300,7 @@ final class RoomViewModel: ObservableObject {
         case .groupCall(let callEvent):
             var next = state
             if next.apply(callEvent) { set(next) }
-            noteUnsealedLeg(callEvent, raw: event.raw)
+            noteUnsealedLeg(callEvent)
 
         case .chatListItem(let row) where RoomAddress.sameChat(row.jid, chatJID):
             entry = row
@@ -410,12 +417,12 @@ extension RoomViewModel {
     /// The display name of a bare JID for the encryption lines and the
     /// readers: a present occupant's nick, else a member's, else the JID.
     func displayName(ofJID jid: String) -> String {
-        let bare = JIDText.bare(jid).lowercased()
+        let bare = jid.split(separator: "/", maxSplits: 1).first.map { $0.lowercased() } ?? ""
         if let names = jidNames { return names[bare] ?? jid }
         // A present occupant's nick (of two devices, the first by nick), then the member list's.
         var names: [String: String] = [:]
         for occupant in state.occupants.values.sorted(by: { $0.nick < $1.nick }) {
-            guard let key = occupant.jid.map { JIDText.bare($0).lowercased() }, !key.isEmpty, names[key] == nil else { continue }
+            guard let key = occupant.jid?.split(separator: "/", maxSplits: 1).first?.lowercased(), !key.isEmpty, names[key] == nil else { continue }
             names[key] = occupant.nick
         }
         for member in state.members ?? [] {
@@ -424,6 +431,21 @@ extension RoomViewModel {
         }
         jidNames = names
         return names[bare] ?? jid
+    }
+}
+
+extension RoomViewModel {
+    /// everyone the `@` autocomplete can offer (`RoomState.mentionCandidates`)
+    var mentionCandidates: [MentionCandidate] { mentionLists().candidates }
+
+    var mentionNicks: [String] { mentionLists().nicks }
+
+    private func mentionLists() -> (candidates: [MentionCandidate], nicks: [String]) {
+        if let mentions { return mentions }
+        let candidates = state.mentionCandidates
+        let lists = (candidates: candidates, nicks: candidates.map(\.nick))
+        mentions = lists
+        return lists
     }
 }
 
@@ -689,25 +711,22 @@ extension RoomViewModel {
     @discardableResult
     func startCall(video: Bool, allowClear: Bool = false) async -> Bool {
         guard lineIsFree() else { return false }
-        return await run(clearRetry: allowClear ? nil : ClearCallAsk.start(video: video)) {
-            try await $0.api.groupcallStart(self.owner.rawValue, chat: self.roomJID, video: video, allowClear: allowClear)
-        }
+        return await run(clearRetry: allowClear ? nil : .start(video: video)) { try await $0.api.groupcallStart(self.owner.rawValue, chat: self.roomJID, video: video, allowClear: allowClear) }
     }
 
     @discardableResult
     func joinCall(video: Bool, allowClear: Bool = false) async -> Bool {
         guard lineIsFree() else { return false }
         let callRoom = state.call.room.isEmpty ? roomJID : state.call.room
-        return await run(clearRetry: allowClear ? nil : ClearCallAsk.join(video: video)) {
-            try await $0.api.groupcallJoin(self.owner.rawValue, room: callRoom, video: video, allowClear: allowClear)
-        }
+        return await run(clearRetry: allowClear ? nil : .join(video: video)) { try await $0.api.groupcallJoin(self.owner.rawValue, room: callRoom, video: video, allowClear: allowClear) }
     }
 
     /// The yes mid-call: the legs refused for want of encryption are dialled again unencrypted.
     func allowClearInCall() async {
         clearLegAsk = nil
         guard !state.call.room.isEmpty, state.call.joined else { return }
-        await run { [callRoom = state.call.room] service in try await service.api.groupcallAllowClear(self.owner.rawValue, room: callRoom) }
+        let callRoom = state.call.room
+        await run { try await $0.api.groupcallAllowClear(self.owner.rawValue, room: callRoom) }
     }
 
     func leaveCall() async {
@@ -719,8 +738,8 @@ extension RoomViewModel {
 
     /// One action: whether it went through. A failure is said once in
     /// `lastError`; success is never judged by an older error still shown.
-    /// With `clearRetry`, libtacky's "cannot be encrypted" is the question `clearCallAsk` instead.
     @discardableResult
+    /// With `clearRetry`, libtacky's "cannot be encrypted" is the question `clearCallAsk` instead.
     private func run(clearRetry: ClearCallAsk? = nil, _ body: @escaping (RoomService) async throws -> Void) async -> Bool {
         guard let service else {
             lastError = XMPPError.notRunning.message
@@ -732,13 +751,17 @@ extension RoomViewModel {
             try await body(service)
             return true
         } catch {
-            if let clearRetry, GroupCallClear.isRefusal(error) { clearCallAsk = clearRetry } else { report(error) }
+            if let clearRetry, GroupCallClear.isRefusal(error) {
+                clearCallAsk = clearRetry
+            } else {
+                report(error)
+            }
             return false
         }
     }
 
     private func report(_ error: any Error) {
-        lastError = ErrorText.message(error)
+        lastError = XMPPError.from(error).message
         environment.log("room", owner, room, error)
     }
 }

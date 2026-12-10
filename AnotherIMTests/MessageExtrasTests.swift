@@ -34,13 +34,13 @@ final class MessageExtrasTests: XCTestCase {
             default: return ""
             }
         }
-        try await api.messageSetCaption(account, chat: "bob@x", id: "m7", caption: "")
-        XCTAssertEqual(transport.last("message", "set_caption")?.args, ["acc": .string(account), "chat": "bob@x", "id": "m7", "caption": ""])
+        try await api.messageSetCaption(account, chat: "bob@x", id: "r7", caption: "")
+        XCTAssertEqual(transport.last("message", "set_caption")?.args, ["acc": .string(account), "chat": "bob@x", "id": "r7", "caption": ""])
 
-        let revisions = try await api.messageRevisions(account, chat: "bob@x", id: "m7")
+        let revisions = try await api.messageRevisions(account, chat: "bob@x", id: "r7")
         XCTAssertEqual(revisions.map(\.body), ["helo", "hello"])
-        XCTAssertEqual(MessageHistorySheet.label(revisions[0], first: true), "Original")
-        XCTAssertEqual(MessageHistorySheet.label(revisions[1], first: false), "Edited")
+        XCTAssertEqual(ChatHistorySheet.label(revisions[0], first: true), "Original")
+        XCTAssertEqual(ChatHistorySheet.label(revisions[1], first: false), "Edited")
 
         let last = try await api.rosterLastActivity(account, jid: "bob@x")
         XCTAssertEqual(last.seconds, 90)
@@ -49,10 +49,10 @@ final class MessageExtrasTests: XCTestCase {
 
     func testARetractionReadsAsOneAndAFileFormByItsNames() {
         let retract = TackyTypes.MessageRevision(attachments: [], body: "", encryption: "", kind: "retract", timestamp: 3)
-        XCTAssertEqual(MessageHistorySheet.label(retract, first: false), "Retracted")
-        XCTAssertEqual(MessageHistorySheet.text(retract), "Message retracted")
+        XCTAssertEqual(ChatHistorySheet.label(retract, first: false), "Retracted")
+        XCTAssertEqual(ChatHistorySheet.text(retract), "Message retracted")
         let file = TackyTypes.MessageRevision(attachments: [["name": "a.jpg"], ["name": "b.png"]], body: "", encryption: "", kind: "original", timestamp: 1)
-        XCTAssertEqual(MessageHistorySheet.text(file), "a.jpg, b.png")
+        XCTAssertEqual(ChatHistorySheet.text(file), "a.jpg, b.png")
     }
 
     func testAFileIsCaptionedAndASticker() {

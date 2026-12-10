@@ -24,8 +24,6 @@ struct RootScreen: View {
     var body: some View {
         ZStack {
             content
-                // compact rows by default: the system's 44, not the taller rows ios 26 gives a form
-                .environment(\.defaultMinListRowHeight, SharedStyle.Row.minHeight)
                 // An OMEMO key question waits for the app to be open and
                 // for a certificate question to be answered first. It is
                 // closed by its own buttons only (Later among them): a write
@@ -37,6 +35,10 @@ struct RootScreen: View {
                     OMEMOPromptSheet(prompt: prompt)
                         .environmentObject(env)
                 }
+                .modifier(HistoryAskQuestion(
+                    sync: env.historySync,
+                    isActive: env.rootState == .main && env.pendingCertificate == nil && env.pendingOMEMOPrompt == nil
+                ))
             if let calls = env.calls {
                 CallOverlay(calls: calls)
             }
@@ -51,10 +53,6 @@ struct RootScreen: View {
             CertificatePromptSheet(certificate: certificate)
                 .environmentObject(env)
         }
-        .modifier(HistoryAskAlert(
-            sync: env.historySync,
-            isActive: env.rootState == .main && env.pendingCertificate == nil && env.pendingOMEMOPrompt == nil
-        ))
     }
 
     /// The welcome card (a sign-in's server) and the tabs ask about a certificate; the PIN screens do not.
@@ -72,13 +70,13 @@ struct RootScreen: View {
             StartScreen()
 
         case .setupLock:
-            DeviceLockScreen(model: DeviceLockModel(mode: .setup, env: env))
+            DeviceLockScreen(model: DeviceLockModel(mode: .setup, env: env), notices: env.storageNotices)
 
         case .locked:
             // The phone's own lock (Face ID, Touch ID, the passcode); the PIN
             // only for a store from before whose device slots cannot open it.
             if env.canUnlockWithDevice {
-                DeviceLockScreen(model: DeviceLockModel(mode: .unlock, env: env))
+                DeviceLockScreen(model: DeviceLockModel(mode: .unlock, env: env), notices: env.storageNotices)
             } else {
                 PinCodeScreen(viewModel: PinCodeViewModel(mode: .unlock, env: env))
             }

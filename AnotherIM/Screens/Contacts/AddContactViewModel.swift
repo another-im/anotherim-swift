@@ -109,7 +109,10 @@ final class AddContactViewModel: ObservableObject {
 
     func start() async {
         do {
-            activeAccounts = try await appEnv.enabledAccounts()
+            activeAccounts = try await appEnv.accounts()
+                .filter(\.enabled)
+                .map(\.bareJID)
+                .sorted()
             ownerCredentials = ownerCredentials ?? activeAccounts.first
             await readGateways()
         } catch {
@@ -250,7 +253,7 @@ final class AddContactViewModel: ObservableObject {
             } catch is CancellationError {
                 addPhase = .idle
             } catch {
-                let message = ErrorText.message(error)
+                let message = XMPPError.from(error).message
                 addPhase = .failed(message.isEmpty ? String(localized: .contactsAddErrorPerforming) : message)
             }
         }
@@ -277,7 +280,10 @@ final class AddContactViewModel: ObservableObject {
                         throw XMPPError(.backend, message)
                     }
 
-                case .authError(let message), .connError(let message), .disconnected(let message):
+                case .authError(let failure):
+                    throw XMPPError(.connectionFailed, failure.text ?? (failure.message.isEmpty ? XMPPError.offline.message : failure.message))
+
+                case .connError(let message), .disconnected(let message):
                     throw XMPPError(.connectionFailed, message.isEmpty ? XMPPError.offline.message : message)
 
                 default:
@@ -304,16 +310,6 @@ final class AddContactViewModel: ObservableObject {
         let bareJID = try? BareJID(trimmedText)
         guard bareJID?.localpart != nil else { return nil }
         return bareJID
-    }
-}
-
-extension BareJID: UniversalInputSelectionElement {
-    var icon: Image? {
-        nil
-    }
-
-    var text: String? {
-        rawValue
     }
 }
 

@@ -48,11 +48,6 @@ final class AppEnvironment: ObservableObject {
     /// The OMEMO key question the root screen asks now (a new device, a
     /// changed key: Features/OMEMOPrompts); the rest wait in `omemoPromptQueue`.
     @Published var pendingOMEMOPrompt: OMEMOPrompt?
-    /// Encrypted history between the account's devices: the switch, the line, the question (HistorySync.swift).
-    private(set) lazy var historySync = HistorySync(
-        api: { [weak self] in try? self?.api() },
-        confirm: { [weak self] name in await self?.confirmPersonForHistory(name) ?? false }
-    )
     var omemoPromptQueue: [OMEMOPrompt] = []
     /// The `xmpp:` links handed to the app, waiting for a screen that can
     /// act on them (Features/Links).
@@ -61,30 +56,34 @@ final class AppEnvironment: ObservableObject {
     let logger: AppLogger
     private var bootstrapTask: Task<Void, Never>?
     private var runtimeEventTask: Task<Void, Never>?
-    /// This device's push tokens and their targets on the accounts' servers.
-    private(set) lazy var pushTargets = PushTargets(
-        logger: logger,
-        backend: { [weak self] in self?.runtime },
-        isStoreOpen: { [weak self] in self?.storageStatus?.isOpen == true },
-        enabledAccounts: { [weak self] in self?.enabledAccounts ?? [] }
-    )
+    private var regularPushTokenHex: String?
+    private var voIPPushTokenHex: String?
 
     private let runtime: XMPPRuntime?
     private let callKit: CallKitController
     private(set) var calls: CallsModel?
     /// The rooms destroyed or found gone this session, whose chats offer no Join.
     let destroyedRooms = DestroyedRooms()
-    /// MUC2 rooms and their voice channels (libtacky 1.3), one of each for
-    /// the app: the chat list's grouping and the room page read the same.
-    private(set) lazy var muc2 = Muc2Store(runtime: runtime)
-    private(set) lazy var muc2Voice = Muc2VoiceStore(runtime: runtime)
     /// The accounts' sync stores: drafts and pinned messages, shared with the user's other clients.
     private(set) lazy var sync = SyncStore(runtime: runtime)
+    /// Rooms with channels and their voice channels (libtacky 1.3 MUX), one of each for the app: the
+    /// chat list's grouping and the room page read the same.
+    private(set) lazy var muc2 = Muc2Store(runtime: runtime)
+    private(set) lazy var muc2Voice = Muc2VoiceStore(runtime: runtime)
+    /// Encrypted history between the account's devices: the switch, the line, the question (HistorySync.swift).
+    private(set) lazy var historySync = HistorySync(
+        api: { [weak self] in try? self?.api() },
+        confirm: { [weak self] name in await self?.confirmPersonForHistory(name) ?? false }
+    )
+    /// A store found plaintext at start, and the accounts' stores at their one-time work after an upgrade.
+    let storageNotices = StorageNotices()
     /// The files queued over each chat's composer, for the session, each
     /// uploaded as it is added (ComposerTray.swift).
     private(set) lazy var composerTrays = ComposerTrays { [weak self] in try? self?.attachmentService() }
-    /// Each account's block list, the one every screen reads (`BlockingStore`).
-    let blocking: BlockingStore
+    /// Each account's block list, lowercased, as `blocking Changed` last
+    /// said it (libtacky sends it on every connect) or a read noted it: a
+    /// chat opened takes its standing from here, not `blocking list` whole.
+    private(set) var blockedJIDs: [BareJID: Set<String>] = [:]
     /// The chat list's row for an account's chat, as the list holds it
     /// (`MainScreen` hands it the list's): a chat opened from the contacts,
     /// a search or a link takes its row here, not from `chatlist get` whole.
@@ -93,12 +92,10 @@ final class AppEnvironment: ObservableObject {
     private let attachmentCreationError: Error?
     private let attachments: AttachmentService?
     private var networkChangeMonitor: NetworkChangeMonitor?
-    private var lifecycle = AppLifecycle()
+    private var isForeground = false
     private var muteMirror = AppMuteMirror.load()
     /// K2, the key that needs the person (`AppPresenceKey`; a test's fake).
     let presence: PresenceKeys
-    /// The person behind an unlock, and the key their presence opens.
-    private var person: PersonCheck { PersonCheck(presence: presence, logger: logger) }
     /// Whether the person has passed the PIN (or Face ID) since the store
     /// was last locked. Kept apart from the store's own state (review
     /// 2026-09-29, H2): a VoIP wake opens the store with the device key
@@ -134,6 +131,7 @@ final class AppEnvironment: ObservableObject {
     /// connection back but not the messages.
     private var macPowerEvents: MacPowerEvents?
     private var macLifecycleQueue: Task<Void, Never>?
+    private var macPower = MacPowerState()
     private(set) lazy var menuBar = MacMenuBar { [weak self] status in
         Task { await self?.setMenuBarStatus(status) }
     }
@@ -152,8 +150,6 @@ final class AppEnvironment: ObservableObject {
         let callKit = CallKitController()
         self.callKit = callKit
         avatars = AvatarService(runtime: runtime, logger: logger)
-        blocking = BlockingStore(runtime: runtime)
-        blocking.start()
         privacySettings = AppPrivacySettings()
         interfaceSettings = AppInterfaceSettings.load()
         let attachmentSettings = AppAttachmentSettings.load()
@@ -209,7 +205,26 @@ final class AppEnvironment: ObservableObject {
         NotificationCenter.default.addObserver(
             forName: UIApplication.protectedDataWillBecomeUnavailableNotification, object: nil, queue: .main
         ) { [weak self] _ in
-            Task { @MainActor [weak self] in await self?.closeMainWhileAway() }
+            Task { @MainActor [weak self] in
+                await self?.attachments?.setDeviceLocked(true)
+                await self?.closeMainWhileAway()
+            }
+        }
+        // the cache of downloaded files is closed while the phone is locked
+        NotificationCenter.default.addObserver(
+            forName: UIApplication.protectedDataDidBecomeAvailableNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in await self?.attachments?.setDeviceLocked(false) }
+        }
+        // an unlock the suspended app did not hear is read on its way back to the front
+        NotificationCenter.default.addObserver(
+            forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            let locked = !UIApplication.shared.isProtectedDataAvailable
+            Task { @MainActor [weak self] in await self?.attachments?.setDeviceLocked(locked) }
+        }
+        if !UIApplication.shared.isProtectedDataAvailable {
+            Task { [attachments] in await attachments?.setDeviceLocked(true) }
         }
         // The Mac's sleep, wake and screen lock, which its scene phase does
         // not show (`handleMacPowerEvent`).
@@ -251,7 +266,7 @@ final class AppEnvironment: ObservableObject {
             )
         } catch {
             return AppEnvironment(
-                rootState: .failed(ErrorText.message(error)),
+                rootState: .failed(error.localizedDescription),
                 runtime: nil,
                 runtimeCreationError: error,
                 logger: logger
@@ -300,6 +315,16 @@ extension AppEnvironment {
     /// the next start. Turning `preserve_history` off purges what was kept;
     /// the screen asks first. With no backend to take it nothing is written,
     /// and the switch goes back to what it was.
+    /// The legacy privacy page's switches, now libtacky's `send_chat_markers` and `send_chat_states`
+    /// (`setPrivacySwitch`), kept for the screens that still call them.
+    func setDeliveryReceiptsEnabled(_ enabled: Bool) async {
+        await setPrivacySwitch(.sendChatMarkers, on: enabled)
+    }
+
+    func setTypingStatusEnabled(_ enabled: Bool) async {
+        await setPrivacySwitch(.sendChatStates, on: enabled)
+    }
+
     func setPrivacySwitch(_ setting: PrivacySwitch, on: Bool) async {
         guard let runtime, await runtime.isBackendRunning else {
             objectWillChange.send()
@@ -406,6 +431,7 @@ extension AppEnvironment {
             return
         }
         guard rootState == .loading else { return }
+        Self.removeLeftoverRestoreCopies()
 
         let task = Task { @MainActor in
             // A backup staged when the app was last killed (BackupExportSheet).
@@ -417,14 +443,14 @@ extension AppEnvironment {
                 }
                 await attachments?.start()
                 calls?.setCallsFromUnknownEnabled(privacySettings.isOn(.callsFromStrangers))
-                calls?.start()
+                await calls?.start()
                 try await runtime.start()
                 avatars.start()
                 startRuntimeEventConsumer(runtime: runtime)
                 await refreshAppState()
             } catch {
                 await calls?.stop()
-                rootState = .failed(ErrorText.message(error))
+                rootState = .failed(error.localizedDescription)
             }
         }
         bootstrapTask = task
@@ -440,7 +466,7 @@ extension AppEnvironment {
             do {
                 try await runtime.restartBackend()
             } catch {
-                rootState = .failed(ErrorText.message(error))
+                rootState = .failed(error.localizedDescription)
                 return
             }
         }
@@ -458,7 +484,7 @@ extension AppEnvironment {
         do {
             rootState = try await resolveRootState()
         } catch {
-            rootState = .failed(ErrorText.message(error))
+            rootState = .failed(error.localizedDescription)
         }
         // Again from `call` to `unlocked`: libtacky built the accounts'
         // full sessions beside the call's, and they want the same.
@@ -510,7 +536,11 @@ extension AppEnvironment {
         // offers the device's own address.
         await runtime.api.settingSet("file_transfer_p2p", value: "0")
         await runtime.api.settingSet("attachment_autofetch_max", value: "0")
-        if lifecycle.isForeground { await comeOnline(runtime, onScreen: true) }
+        if isForeground {
+            await runtime.resumeAccounts()
+            await runtime.setApplicationActive(true)
+            await IdleReport.shared.cameBack(self)
+        }
     }
 
     private func resolveRootState() async throws -> RootState {
@@ -528,7 +558,12 @@ extension AppEnvironment {
         case .plaintext:
             // A fresh install: the store is encrypted with this device's
             // keys first (`setupDeviceLock`), behind the system's own lock.
+            // A store found plaintext beside its keyrings goes the same way,
+            // the person told (`StorageNotices`).
             lockInfo = nil
+            if let info = try? await runtime.api.storageLockInfo() {
+                storageNotices.take(info)
+            }
             return .setupLock
 
         case .locked:
@@ -584,6 +619,16 @@ extension AppEnvironment {
         case notPresent(String)
     }
 
+    /// The person did not confirm (`askForThePerson`), with the words to show.
+    private struct PresenceDeclined: Error {
+        let text: String
+    }
+
+    /// The sheet's line for the one prompt of an unlock or of the PIN setup.
+    private static var presenceReason: String {
+        String(localized: "PinCode.biometrics.reason", defaultValue: "Unlock another.im")
+    }
+
     /// A fresh install, as the Android app sets one up: no PIN of the app's
     /// own, the phone's lock instead. The store is encrypted with this
     /// device's key as its only slot (K1, `AppDeviceKey`; `storage encrypt
@@ -608,7 +653,7 @@ extension AppEnvironment {
             var presenceKey: Data?
             if presence.isAvailable() {
                 let context = LAContext()
-                try await person.ask(context)
+                try await askForThePerson(context, policy: .deviceOwnerAuthentication)
                 // As at the unlock of an unsplit store (`presenceKey`): a key
                 // the device will not make leaves the store one tier, and the
                 // next unlock tries the split again.
@@ -627,14 +672,15 @@ extension AppEnvironment {
             }
             try? await runtime.api.storageSetAutolock(seconds: 0)
             pinGatePassed = true
+            storageNotices.plaintextHandled()
             await onUnlocked()
             return nil
-        } catch let declined as PersonCheck.Declined {
+        } catch let declined as PresenceDeclined {
             return declined.text
         } catch {
             logger.log("[storage]", .error, "device lock setup failed", ["error": error.localizedDescription])
             await refreshAppState()
-            return ErrorText.message(error)
+            return XMPPError.from(error).message
         }
     }
 
@@ -677,9 +723,9 @@ extension AppEnvironment {
             }
             let context = LAContext()
             if info.split || presence.isAvailable() {
-                try await person.ask(context)
+                try await askForThePerson(context, policy: .deviceOwnerAuthentication)
             }
-            let presenceKey = try person.key(context, split: info.split)
+            let presenceKey = try presenceKey(context, split: info.split)
             try await runtime.api.storageUnlock(pin: pin, deviceKey: deviceKey, mainDeviceKey: presenceKey, mainKey: presenceKey)
             if !info.split, let presenceKey {
                 await splitAfterUnlock(runtime, onSplitting: onSplitting) {
@@ -692,11 +738,11 @@ extension AppEnvironment {
             pinGatePassed = true
             await onUnlocked()
             return .opened
-        } catch let declined as PersonCheck.Declined {
+        } catch let declined as PresenceDeclined {
             return .notPresent(declined.text)
         } catch {
             logger.log("[storage]", .warn, "unlock failed", ["error": error.localizedDescription])
-            return .refused(ErrorText.message(error))
+            return .refused(XMPPError.from(error).message)
         }
     }
 
@@ -725,7 +771,7 @@ extension AppEnvironment {
             let runtime = try xmppRuntime()
             let info = try await runtime.api.storageLockInfo()
             if info.split || presence.isAvailable() {
-                try await person.ask(context)
+                try await askForThePerson(context, policy: .deviceOwnerAuthentication)
             }
             guard let deviceKey = try AppDeviceKey.load() else {
                 return String(
@@ -736,7 +782,7 @@ extension AppEnvironment {
             if let refusal = try await relockForThePerson(runtime) {
                 return refusal
             }
-            let presenceKey = try person.key(context, split: info.split)
+            let presenceKey = try presenceKey(context, split: info.split)
             try await runtime.api.storageUnlock(deviceKey: deviceKey, mainKey: presenceKey)
             if !info.split, let presenceKey {
                 await splitAfterUnlock(runtime, onSplitting: onSplitting) {
@@ -749,7 +795,7 @@ extension AppEnvironment {
             pinGatePassed = true
             await onUnlocked()
             return nil
-        } catch let declined as PersonCheck.Declined {
+        } catch let declined as PresenceDeclined {
             return declined.text
         } catch {
             logger.log("[storage]", .warn, "device unlock failed", ["error": error.localizedDescription])
@@ -757,7 +803,7 @@ extension AppEnvironment {
             // not decrypt with what it gave (a store another build of the app
             // changed, a restore from elsewhere). Nothing on this phone opens
             // it any more, so the way out is named rather than the raw words.
-            let message = ErrorText.message(error)
+            let message = XMPPError.from(error).message
             guard message.contains("storage key is incorrect") else { return message }
             return String(
                 localized: "DeviceLock.wrongKey",
@@ -790,12 +836,65 @@ extension AppEnvironment {
         }
     }
 
-    /// Before this device hands its history to another of the account's: whoever holds it unlocked
-    /// could otherwise hand the history to a device of their own. Face ID, Touch ID or the passcode;
-    /// a device with neither cannot be asked, and says no.
-    func confirmPersonForHistory(_ deviceName: String) async -> Bool {
-        let reason = String(localized: "History.ask.reason", defaultValue: "Let \(deviceName) fetch your encrypted history")
-        return await person.confirm(reason)
+    /// The one prompt of a person's unlock. Throws `PresenceDeclined` with
+    /// the words to show: none when the person cancelled.
+    private func askForThePerson(_ context: LAContext, policy: LAPolicy) async throws {
+        do {
+            try await presence.authenticate(context, policy, Self.presenceReason)
+        } catch {
+            if let refusal = error as? LAError {
+                switch refusal.code {
+                case .userCancel, .systemCancel, .appCancel, .userFallback:
+                    throw PresenceDeclined(text: "")
+
+                case .passcodeNotSet:
+                    throw PresenceDeclined(text: String(
+                        localized: "DeviceLock.presence.noPasscode",
+                        defaultValue: "Turn on the iPhone passcode in Settings"
+                    ))
+
+                default:
+                    break
+                }
+            }
+            logger.log("[storage]", .warn, "the person was not confirmed", ["error": error.localizedDescription])
+            throw PresenceDeclined(text: String(
+                localized: "PinCode.presence.failed",
+                defaultValue: "Couldn’t confirm it’s you"
+            ))
+        }
+    }
+
+    /// K2 from a context the person evaluated. A split store needs it: a
+    /// key that is gone (or that the enclave will not open) is said so, and
+    /// is not a PIN miss. An unsplit store gets one made, for the split that
+    /// follows the unlock -- unless the phone cannot ask for the person (no
+    /// passcode) or the enclave would not make one: nil then, logged, and the
+    /// store stays one tier as before.
+    private func presenceKey(_ context: LAContext, split: Bool) throws -> Data? {
+        if split {
+            let key: Data?
+            do {
+                key = try presence.load(context)
+            } catch {
+                logger.log("[storage]", .error, "the presence key did not open", ["error": error.localizedDescription])
+                key = nil
+            }
+            guard let key else {
+                throw PresenceDeclined(text: String(
+                    localized: "DeviceLock.presence.missing",
+                    defaultValue: "Couldn’t open your messages. “Can’t unlock?” starts over"
+                ))
+            }
+            return key
+        }
+        guard presence.isAvailable() else { return nil }
+        do {
+            return try presence.loadOrCreate(context)
+        } catch {
+            logger.log("[storage]", .error, "no presence key: the store stays one tier", ["error": error.localizedDescription])
+            return nil
+        }
     }
 
     /// The one-time move of an unsplit store to two tiers, on the person's
@@ -876,13 +975,13 @@ extension AppEnvironment {
         }
         await refreshAppState()
         if let runtime {
-            await runtime.pullStates(enabledAccounts)
+            await runtime.pullStates(accounts.filter(\.enabled).map(\.bareJID))
         }
         // The devices that waited for the user's word while the app was not
         // listening: libtacky tells each once as it comes, and again only
         // when pulled.
-        await pullOMEMOPrompts(enabledAccounts)
-        await pushTargets.sync()
+        await pullOMEMOPrompts(accounts.filter(\.enabled).map(\.bareJID))
+        await syncPushRegistrations()
     }
 
     /// Lock now: the backend drops every session and the key.
@@ -910,6 +1009,20 @@ extension AppEnvironment {
     /// was kept out of backups (review 2026-09-29, M3); `storage destroy`
     /// had no caller. Returns the error text, or nil.
     @discardableResult
+    /// What the app keeps of the store's beside it, which a start over must not leave behind: the
+    /// downloaded files, the avatar cache, the stickers' pictures and the callers' copy.
+    nonisolated static func eraseLocalCopies() {
+        let fileManager = FileManager.default
+        var places: [URL] = []
+        if let attachments = try? AppSharedPaths.attachmentsRootURL() { places.append(attachments) }
+        if let support = try? AppSharedPaths.applicationSupportURL() { places.append(support.appendingPathComponent("avatars", isDirectory: true)) }
+        places.append(fileManager.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("Stickers", isDirectory: true))
+        if let callers = CallerMirror.defaultURL() { places.append(callers) }
+        for place in places where fileManager.fileExists(atPath: place.path) {
+            try? fileManager.removeItem(at: place)
+        }
+    }
+
     func resetStore() async -> String? {
         do {
             let runtime = try xmppRuntime()
@@ -924,13 +1037,14 @@ extension AppEnvironment {
             accounts = []
             avatars.removeAll()
             forgetMirrors()
+            Self.eraseLocalCopies()
             clientScopeRevision &+= 1
             accountsRevision &+= 1
             await refreshAppState()
             return nil
         } catch {
             logger.log("[storage]", .error, "store reset failed", ["error": error.localizedDescription])
-            return ErrorText.message(error)
+            return XMPPError.from(error).message
         }
     }
 
@@ -961,7 +1075,7 @@ extension AppEnvironment {
             copy = try Self.copyForRestore(source)
         } catch {
             logger.log("[storage]", .error, "the backup could not be read", ["error": error.localizedDescription])
-            return ErrorText.message(error)
+            return XMPPError.from(error).message
         }
         defer { try? FileManager.default.removeItem(at: copy) }
         do {
@@ -976,7 +1090,7 @@ extension AppEnvironment {
             var presenceKey: Data?
             if presence.isAvailable() {
                 let context = LAContext()
-                try await person.ask(context)
+                try await askForThePerson(context, policy: .deviceOwnerAuthentication)
                 do {
                     presenceKey = try presence.loadOrCreate(context)
                 } catch {
@@ -1010,11 +1124,11 @@ extension AppEnvironment {
             pinGatePassed = true
             await onUnlocked()
             return nil
-        } catch let declined as PersonCheck.Declined {
+        } catch let declined as PresenceDeclined {
             return declined.text
         } catch {
             logger.log("[storage]", .error, "restore failed", ["error": error.localizedDescription])
-            return ErrorText.message(error)
+            return XMPPError.from(error).message
         }
     }
 
@@ -1033,6 +1147,16 @@ extension AppEnvironment {
         }
     }
 
+    /// A backup's copy a restore cut short by a kill left in tmp: the whole store, sealed or not, goes.
+    nonisolated static func removeLeftoverRestoreCopies(in directory: URL = FileManager.default.temporaryDirectory) {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
+        for name in names where name.hasPrefix(restorePrefix) {
+            try? FileManager.default.removeItem(at: directory.appendingPathComponent(name))
+        }
+    }
+
+    private nonisolated static let restorePrefix = "restore-"
+
     /// The file the picker gave, copied where the backend can open it (the
     /// picker's URL is security scoped and may be a provider's).
     private static func copyForRestore(_ source: URL) throws -> URL {
@@ -1041,7 +1165,7 @@ extension AppEnvironment {
             if scoped { source.stopAccessingSecurityScopedResource() }
         }
         let suffix = source.pathExtension.isEmpty ? "" : ".\(source.pathExtension)"
-        let copy = FileManager.default.temporaryDirectory.appendingPathComponent("restore-\(UUID().uuidString)\(suffix)")
+        let copy = FileManager.default.temporaryDirectory.appendingPathComponent("\(restorePrefix)\(UUID().uuidString)\(suffix)")
         try FileManager.default.copyItem(at: source, to: copy)
         return copy
     }
@@ -1053,7 +1177,7 @@ extension AppEnvironment {
             try await runtime?.api.storageSetAutolock(seconds: seconds)
             return nil
         } catch {
-            return ErrorText.message(error)
+            return XMPPError.from(error).message
         }
     }
 }
@@ -1076,21 +1200,19 @@ extension AppEnvironment {
         return accounts
     }
 
-    /// The enabled accounts, as last read.
-    var enabledAccounts: [BareJID] {
-        accounts.filter(\.enabled).map(\.bareJID)
-    }
-
-    /// The enabled accounts, read from the backend when none was read yet.
-    func enabledAccounts() async throws -> [BareJID] {
-        try await accounts().filter(\.enabled).map(\.bareJID)
-    }
-
     func ensureAccountCanBeAdded(_ bareJID: BareJID) async throws {
         let runtime = try xmppRuntime()
         guard try await runtime.containsAccount(bareJID) == false else {
             throw AccountManagementError.alreadyExists(bareJID)
         }
+    }
+
+    /// Sign in: add and enable, wait for the first verdict. Throws the
+    /// backend's reason; the account is removed again on failure.
+    func login(_ bareJID: BareJID, password: String, websocketURL: String? = nil) async throws {
+        let runtime = try xmppRuntime()
+        try await runtime.login(bareJID, password: password, websocketURL: websocketURL)
+        await accountsDidChange(bareJID)
     }
 
     /// The same with the connection named by hand (the sign-in's provider screen).
@@ -1133,7 +1255,7 @@ extension AppEnvironment {
     private func accountsDidChange(_ bareJID: BareJID) async {
         await attachments?.resumeAccount(bareJID)
         await publishAccountsChange()
-        await pushTargets.declare(for: bareJID)
+        await syncPushRegistration(for: bareJID)
     }
 
     func updateAccountPassword(_ password: String, for bareJID: BareJID) async throws {
@@ -1151,7 +1273,7 @@ extension AppEnvironment {
             if calls?.activeAccount == bareJID {
                 await calls?.terminateActiveCall()
             }
-            await pushTargets.disable(for: bareJID)
+            await disablePushRegistration(for: bareJID)
             await runtime.setAccountEnabled(false, for: bareJID)
             await attachments?.suspendAccount(bareJID)
         }
@@ -1164,7 +1286,7 @@ extension AppEnvironment {
         if calls?.activeAccount == account.bareJID {
             await calls?.terminateActiveCall()
         }
-        await pushTargets.disable(for: account.bareJID)
+        await disablePushRegistration(for: account.bareJID)
         await attachments?.suspendAccount(account.bareJID)
         await runtime.removeAccount(account.bareJID)
         await attachments?.removeAccount(account.bareJID)
@@ -1214,15 +1336,39 @@ extension AppEnvironment {
     }
 
     func registerPushToken(_ token: Data) async {
-        await pushTargets.setRegular(token)
+        let tokenHex = token.lowerHexString
+        if tokenHex == regularPushTokenHex {
+            return
+        }
+        logger.log("[push]", .trace, "APNs token changed", ["token": tokenHex])
+        #if DEBUG
+            AppPushDiagnosticsStore.clearRegistration(.regular)
+        #endif
+        regularPushTokenHex = tokenHex
+        await syncPushRegistrations()
     }
 
     func registerVoIPPushToken(_ token: Data) async {
-        await pushTargets.setVoIP(token)
+        let tokenHex = token.lowerHexString
+        if tokenHex == voIPPushTokenHex {
+            return
+        }
+        logger.log("[push]", .trace, "VoIP token changed", ["token": tokenHex])
+        #if DEBUG
+            AppPushDiagnosticsStore.clearRegistration(.voIP)
+        #endif
+        voIPPushTokenHex = tokenHex
+        await syncPushRegistrations()
     }
 
     func invalidateVoIPPushToken() async {
-        await pushTargets.invalidateVoIP()
+        guard let voIPPushTokenHex else { return }
+        logger.log("[push]", .warn, "VoIP token invalidated", ["token": voIPPushTokenHex])
+        #if DEBUG
+            AppPushDiagnosticsStore.clearRegistration(.voIP)
+        #endif
+        self.voIPPushTokenHex = nil
+        await removePushTarget(voIPPushTokenHex)
     }
 
     func handleIncomingVoIPPush(_ encryptedEnvelope: String?) async {
@@ -1321,10 +1467,12 @@ extension AppEnvironment {
     }
 
     private func reportFailedIncomingVoIPPush(name: String = "another.im", video: Bool = false, reason: CXCallEndedReason = .failed) async {
+        let callID = UUID()
         do {
-            try await callKit.ringOut(name: name, video: video, reason: reason)
+            try await callKit.reportIncoming(callID: callID, name: name, video: video)
+            callKit.reportEnded(callID: callID, reason: reason)
         } catch {
-            logger.log("[push]", .error, "failed VoIP push CallKit report failed", ["error": error.localizedDescription])
+            logger.log("[push]", .error, "failed VoIP push CallKit report failed", ["call": callID.uuidString, "error": error.localizedDescription])
         }
     }
 
@@ -1353,7 +1501,8 @@ extension AppEnvironment {
             await relockAfterBackgroundWake()
         }
         guard (try? await runtime.api.storageStatus())?.isReadable == true else { return }
-        await bringAccountsUp(runtime)
+        await runtime.resumeAccounts()
+        await runtime.networkChanged()
     }
 
     /// The person answered a call the push rang while the store was locked:
@@ -1376,11 +1525,110 @@ extension AppEnvironment {
             logger.log("[push]", .error, "answer: unlock failed", ["error": error.localizedDescription])
             return false
         }
-        await bringAccountsUp(runtime)
+        await runtime.resumeAccounts()
+        await runtime.networkChanged()
         return true
     }
 
     /// The push module lives in the per-account stores: not in `call`.
+    private func removePushTarget(_ node: String) async {
+        guard let runtime, storageStatus?.isOpen == true else { return }
+        for account in accounts where account.enabled {
+            await runtime.api.pushRemoveTarget(account.bareJID.rawValue, serviceJID: AppPushConfiguration.serviceJID, node: node)
+        }
+    }
+
+    private func syncPushRegistrations() async {
+        guard runtime != nil, storageStatus?.isOpen == true else {
+            logger.log("[push]", .trace, "push sync skipped: store not open")
+            return
+        }
+        await removeReplacedPushTarget(current: regularPushTokenHex, key: "push.declaredToken.regular")
+        await removeReplacedPushTarget(current: voIPPushTokenHex, key: "push.declaredToken.voIP")
+        for account in accounts where account.enabled {
+            await syncPushRegistration(for: account.bareJID)
+        }
+    }
+
+    /// Removes the target of the token declared before this one, in this
+    /// launch or an earlier one (iOS issued a new token, or this build was
+    /// installed over one signed for the other APNs environment). libtacky
+    /// keeps a declared target and enables it again on every fresh session,
+    /// so a dead one stays registered: APNs answers it BadDeviceToken and
+    /// the server drops the registration. A token declared by a build
+    /// without this is not known here; deleting the app clears it.
+    private func removeReplacedPushTarget(current: String?, key: String) async {
+        guard let current else { return }
+        let defaults = UserDefaults.standard
+        if let previous = defaults.string(forKey: key), previous != current {
+            logger.log("[push]", .trace, "replaced push token removed", ["token": previous])
+            await removePushTarget(previous)
+        }
+        defaults.set(current, forKey: key)
+    }
+
+    /// Declare both targets (APNs, PushKit) to the backend's push module,
+    /// which persists the intent and re-sends them together on every fresh
+    /// session so the server correlates them (push.tcl, D7: the app's own
+    /// X25519 key rides along and the extension keeps decrypting). Each
+    /// target names its own apushd module (`AppPushConfiguration`): the
+    /// PushKit token can only be delivered through a `voip` module, and
+    /// mod_apush sends it calls only (`apushCalls: only`).
+    private func syncPushRegistration(for account: BareJID) async {
+        guard let runtime else { return }
+        var registrations: [(token: String, isVoIP: Bool)] = []
+        if let regularPushTokenHex {
+            registrations.append((regularPushTokenHex, false))
+        }
+        if let voIPPushTokenHex {
+            registrations.append((voIPPushTokenHex, true))
+        }
+        guard !registrations.isEmpty else { return }
+
+        let publicKey: String
+        do {
+            publicKey = try AppPushEncryption.publicKeyBase64()
+        } catch {
+            logger.log("[push]", .error, "push registration key failed", ["jid": account.rawValue, "error": error.localizedDescription])
+            return
+        }
+
+        for registration in registrations {
+            let options = AppPushConfiguration.registrationOptions(voIP: registration.isVoIP, encryptionPublicKey: publicKey)
+            await runtime.api.pushSetTarget(
+                account.rawValue,
+                serviceJID: AppPushConfiguration.serviceJID,
+                node: registration.token,
+                options: options
+            )
+            #if DEBUG
+                AppPushDiagnosticsStore.recordRegistration(registration.isVoIP ? .voIP : .regular, account: account.rawValue, success: true)
+            #endif
+            logger.log(
+                "[push]",
+                .trace,
+                "push target declared",
+                [
+                    "call_push": registration.isVoIP ? "exclusive" : "<none>",
+                    "jid": account.rawValue,
+                    "push_module": AppPushConfiguration.module(voIP: registration.isVoIP),
+                    "token": registration.token
+                ]
+            )
+        }
+    }
+
+    private func disablePushRegistration(for account: BareJID) async {
+        guard let runtime else { return }
+        for node in [regularPushTokenHex, voIPPushTokenHex].compactMap({ $0 }) {
+            await runtime.api.pushRemoveTarget(account.rawValue, serviceJID: AppPushConfiguration.serviceJID, node: node)
+        }
+        #if DEBUG
+            AppPushDiagnosticsStore.clearRegistration(.regular)
+            AppPushDiagnosticsStore.clearRegistration(.voIP)
+        #endif
+    }
+
     #if DEBUG
         func pushDiagnosticsSnapshot() async -> AppPushDiagnosticsSnapshot {
             let settings = await UNUserNotificationCenter.current().notificationSettings()
@@ -1390,8 +1638,8 @@ extension AppEnvironment {
                 authorization: Self.authorizationLabel(settings.authorizationStatus),
                 alerts: Self.notificationSettingLabel(settings.alertSetting),
                 sounds: Self.notificationSettingLabel(settings.soundSetting),
-                regularToken: Self.shortPushToken(pushTargets.regularToken),
-                voIPToken: Self.shortPushToken(pushTargets.voIPToken),
+                regularToken: Self.shortPushToken(regularPushTokenHex),
+                voIPToken: Self.shortPushToken(voIPPushTokenHex),
                 serviceJID: AppPushConfiguration.serviceJID,
                 pushModule: AppPushConfiguration.pushModule,
                 voipPushModule: AppPushConfiguration.voipPushModule,
@@ -1466,6 +1714,7 @@ extension AppEnvironment {
 extension AppEnvironment {
     private func startRuntimeEventConsumer(runtime: XMPPRuntime) {
         guard runtimeEventTask == nil else { return }
+        storageNotices.start(runtime: runtime)
         runtimeEventTask = Task { @MainActor [weak self] in
             let events = await runtime.events(where: AppEnvironment.handlesRuntimeEvent)
             for await event in events {
@@ -1481,7 +1730,7 @@ extension AppEnvironment {
         case .storageLocked, .storageUnlocked, .storageDestroyed, .accountAdded, .accountRemoved, .accountEnabled, .accountDisabled:
             return true
 
-        case .chatListItem, .notifySettings, .certificateUntrusted, .backendDead:
+        case .chatListItem, .notifySettings, .certificateUntrusted, .backendDead, .blockingChanged:
             return true
 
         case .omemoNewDevice, .omemoFingerprintChanged, .omemoTrustChanged:
@@ -1497,6 +1746,19 @@ extension AppEnvironment {
             return true
 
         default:
+            return false
+        }
+    }
+
+    /// Before this device hands its history to another of the account's: whoever holds it unlocked
+    /// could otherwise hand the history to a device of their own. Face ID, Touch ID or the passcode;
+    /// a device with neither cannot be asked, and says no.
+    func confirmPersonForHistory(_ deviceName: String) async -> Bool {
+        let reason = String(localized: "History.ask.reason", defaultValue: "Let \(deviceName) fetch your encrypted history")
+        do {
+            try await presence.authenticate(LAContext(), .deviceOwnerAuthentication, reason)
+            return true
+        } catch {
             return false
         }
     }
@@ -1519,6 +1781,7 @@ extension AppEnvironment {
                 pinGatePassed = false
             }
             avatars.removeAll()
+            blockedJIDs.removeAll()
             // Asked again by the pull after the next unlock.
             dropOMEMOPrompts()
             await refreshAppState()
@@ -1546,9 +1809,10 @@ extension AppEnvironment {
             await refreshAppState()
 
         case .accountAdded, .accountRemoved, .accountEnabled, .accountDisabled:
+            if let account = event.account { blockedJIDs[account] = nil }
             _ = try? await reloadAccounts()
             accountsRevision &+= 1
-            let enabled = Set(enabledAccounts)
+            let enabled = Set(accounts.filter(\.enabled).map(\.bareJID))
             dropOMEMOPrompts { enabled.contains($0.account) }
             // An account switched on asks about what waited while it was off.
             if case .accountEnabled = event.kind, let account = event.account {
@@ -1582,6 +1846,9 @@ extension AppEnvironment {
 
         case .certificateUntrusted(let certificate):
             noteUntrustedCertificate(certificate)
+
+        case .blockingChanged(let list):
+            if let account = event.account { noteBlocked(account: account, list: list) }
 
         case .backendDead(let reason):
             rootState = .failed(reason.isEmpty ? "The backend stopped." : reason)
@@ -1629,6 +1896,11 @@ extension AppEnvironment {
         } catch {
             logger.log("[notify]", .error, "mute mirror save failed", ["error": error.localizedDescription])
         }
+    }
+
+    /// An account's block list as read or heard (`blockedJIDs`).
+    func noteBlocked(account: BareJID, list: [String]) {
+        blockedJIDs[account] = Set(list.map { $0.lowercased() })
     }
 
     /// Whether a chat is muted, as the app last saw it.
@@ -1728,65 +2000,28 @@ extension AppEnvironment {
     }
 
     private func applyScenePhase(_ phase: ScenePhase) async {
-        #if targetEnvironment(macCatalyst)
-        await applyMacScenePhase(phase)
-        #else
         switch phase {
-        case .active: await turn(.active)
-        case .background: await turn(.background)
-        case .inactive: break
-        @unknown default: break
-        }
-        #endif
-    }
+        case .active:
+            #if targetEnvironment(macCatalyst)
+            macPower.windowHidden = false
+            // A window can come forward while the screen is locked or the
+            // Mac asleep; the unlock or the wake brings the app back then.
+            guard macPower.isAtTheMac else { return }
+            #endif
+            await cameBack()
 
-    /// The Mac's scene phases: a hidden window is not away. Built on iOS too, for the lifecycle's tests.
-    func applyMacScenePhase(_ phase: ScenePhase) async {
-        switch phase {
-        case .active: await turn(.windowShown)
-        case .background: await turn(.windowHidden)
-        case .inactive: break
-        @unknown default: break
-        }
-    }
+        case .background:
+            #if targetEnvironment(macCatalyst)
+            await macWindowHidden()
+            #else
+            await wentAway()
+            #endif
 
-    /// What the scene phase is on iPhone, for a Mac whose window stays
-    /// `active` through a sleep. The lock is the phone's lock: the messages
-    /// close and we go idle, while the connection stays up, so a call
-    /// still rings and a network change is still followed. The sleep drops
-    /// the sockets cleanly, so the server keeps the sessions and pushes at
-    /// once instead of after its timeout. The wake resumes them and has
-    /// them probed; the messages wait for the unlock if the screen is
-    /// locked.
-    func handleMacPowerEvent(_ event: MacPowerEvents.Event) async {
-        logger.log("[power]", .trace, "mac power event", ["event": "\(event)"])
-        switch event {
-        case .screenLocked: await turn(.screenLocked)
-        case .screenUnlocked: await turn(.screenUnlocked)
-        case .willSleep: await turn(.willSleep)
-        case .didWake: await turn(.didWake)
-        }
-    }
+        case .inactive:
+            break
 
-    private func turn(_ event: AppLifecycle.Event) async {
-        for step in lifecycle.step(event) {
-            await perform(step)
-        }
-    }
-
-    private func perform(_ step: AppLifecycle.Step) async {
-        switch step {
-        case .foreground(let foreground): calls?.setForeground(foreground)
-        case .startAutolockCount: startAutolockCount()
-        case .scheduleAwayClose: scheduleAwayClose()
-        case .relockAfterWake: await relockAfterBackgroundWake()
-        case .leaveScreen: await leaveScreen()
-        case .notOnScreen: if let runtime, isStoreOpen { await runtime.setApplicationActive(false) }
-        case .suspend: await suspendAccountsWhileAway()
-        case .closeMain: await closeMainWhileAway()
-        case .comeBack(let onScreen): await cameBack(onScreen: onScreen)
-        case .bringAccountsUp: if let runtime, isStoreOpen { await bringAccountsUp(runtime) }
-        case .networkChanged: if let runtime, isStoreOpen { await runtime.networkChanged() }
+        @unknown default:
+            break
         }
     }
 
@@ -1796,6 +2031,9 @@ extension AppEnvironment {
     /// Mac back with the app's window still hidden: the auto-lock waits for
     /// the window, and the server still hears we are not on screen.
     private func cameBack(onScreen: Bool = true) async {
+        isForeground = true
+        ChatNotificationWithdrawal.forget()
+        calls?.setForeground(true)
         if onScreen {
             await autolockIfAway()
             AppSwitcherCover.hide()
@@ -1803,20 +2041,25 @@ extension AppEnvironment {
         await reopenAfterAway()
         await bootstrap()
         await relockAfterBackgroundWake()
-        if let runtime, isStoreOpen { await comeOnline(runtime, onScreen: onScreen) }
+        if let runtime, isStoreOpen {
+            await runtime.resumeAccounts()
+            await runtime.setApplicationActive(onScreen)
+            await IdleReport.shared.cameBack(self)
+        }
     }
 
-    /// The accounts connect again, the server hears whether we are on screen, the idle stamp is cleared.
-    private func comeOnline(_ runtime: XMPPRuntime, onScreen: Bool) async {
-        await runtime.resumeAccounts()
-        await runtime.setApplicationActive(onScreen)
-        await IdleReport.shared.cameBack(self)
-    }
-
-    /// The accounts connect again and look at the network afresh: a wake, or a store a push opened.
-    private func bringAccountsUp(_ runtime: XMPPRuntime) async {
-        await runtime.resumeAccounts()
-        await runtime.networkChanged()
+    /// The app went to the background: the auto-lock starts counting, the
+    /// server hears we are not on screen and since when we are idle, the
+    /// sockets drop (a live call's account stays) and the messages close
+    /// after `awayCloseDelay`.
+    private func wentAway() async {
+        isForeground = false
+        calls?.setForeground(false)
+        startAutolockCount()
+        scheduleAwayClose()
+        await relockAfterBackgroundWake()
+        await leaveScreen()
+        await suspendAccountsWhileAway()
     }
 
     /// From the first of the ways away (the background; on the Mac a hidden
@@ -1841,6 +2084,19 @@ extension AppEnvironment {
         }
     }
 
+    // MARK: The Mac's sleep, wake, screen lock and hidden window
+
+    /// A Mac window minimised, hidden or closed: off screen, but the app
+    /// goes on as a Mac app does, connected, its messages open and its
+    /// calls ringing. The server hears it is not on screen, and the
+    /// auto-lock counts from here, as from a phone's background; the sleep
+    /// and the lock are the Mac's away.
+    private func macWindowHidden() async {
+        macPower.windowHidden = true
+        startAutolockCount()
+        if let runtime, isStoreOpen { await runtime.setApplicationActive(false) }
+    }
+
     /// One step of the Mac's lifecycle after the one before it.
     @discardableResult
     private func enqueueMacLifecycle(_ step: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
@@ -1851,6 +2107,52 @@ extension AppEnvironment {
         }
         macLifecycleQueue = task
         return task
+    }
+
+    /// What the scene phase is on iPhone, for a Mac whose window stays
+    /// `active` through a sleep. The lock is the phone's lock: the messages
+    /// close and we go idle, while the connection stays up, so a call
+    /// still rings and a network change is still followed. The sleep drops
+    /// the sockets cleanly, so the server keeps the sessions and pushes at
+    /// once instead of after its timeout. The wake resumes them and has
+    /// them probed; the messages wait for the unlock if the screen is
+    /// locked.
+    private func handleMacPowerEvent(_ event: MacPowerEvents.Event) async {
+        logger.log("[power]", .trace, "mac power event", ["event": "\(event)"])
+        switch event {
+        case .screenLocked:
+            guard !macPower.screenLocked else { return }
+            macPower.screenLocked = true
+            guard !macPower.asleep else { return }
+            startAutolockCount()
+            await leaveScreen()
+            await closeMainWhileAway()
+
+        case .willSleep:
+            guard !macPower.asleep else { return }
+            macPower.asleep = true
+            isForeground = false
+            startAutolockCount()
+            if !macPower.screenLocked { await leaveScreen() }
+            await suspendAccountsWhileAway()
+            await closeMainWhileAway()
+
+        case .didWake:
+            guard macPower.asleep else { return }
+            macPower.asleep = false
+            isForeground = true
+            if macPower.screenLocked {
+                if let runtime, isStoreOpen { await runtime.resumeAccounts() }
+            } else {
+                await cameBack(onScreen: !macPower.windowHidden)
+            }
+            if let runtime, isStoreOpen { await runtime.networkChanged() }
+
+        case .screenUnlocked:
+            guard macPower.screenLocked else { return }
+            macPower.screenLocked = false
+            if !macPower.asleep { await cameBack(onScreen: !macPower.windowHidden) }
+        }
     }
 
     /// How long the app may stay in the background with its messages open:
@@ -1976,7 +2278,7 @@ extension AppEnvironment {
     }
 
     private func handleNetworkPathChange(_ change: NetworkPathChange) async {
-        guard lifecycle.isForeground || calls?.hasLiveCall == true, isStoreOpen, let runtime else { return }
+        guard isForeground || calls?.hasLiveCall == true, isStoreOpen, let runtime else { return }
         logger.log("[network]", .trace, "path changed", ["from": change.previous.description, "to": change.current.description])
         await runtime.networkChanged()
     }

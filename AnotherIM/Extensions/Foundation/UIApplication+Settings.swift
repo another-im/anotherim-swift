@@ -5,7 +5,6 @@ extension UIApplication {
     enum PrivacyPane: String {
         case all = "Privacy"
         case camera = "Privacy_Camera"
-        case photos = "Privacy_Photos"
     }
 
     /// The app's page in Settings on iPhone and iPad, where the camera,

@@ -264,7 +264,7 @@ enum RoomPresentation {
         let member: TackyTypes.MucMember?
 
         var id: String { occupant != nil ? "o:\(nick)" : "m:\(jid)" }
-        var displayName: String { nick.isEmpty ? JIDText.localpart(jid) : nick }
+        var displayName: String { nick.isEmpty ? (jid.split(separator: "@").first.map(String.init) ?? jid) : nick }
     }
 
     /// One section of the member list and its rows.
@@ -273,7 +273,7 @@ enum RoomPresentation {
     /// `blocked`: the bare JIDs this account blocks (XEP-0191), whose rows go under `.ignored`.
     static func memberSections(_ state: RoomState, query: String, blocked: Set<String> = []) -> [MemberGroup] {
         var rows: [MemberRow] = state.occupants.values.map { occupant in
-            let jid = JIDText.bare(occupant.jid ?? "").lowercased()
+            let jid = (occupant.jid ?? "").split(separator: "/", maxSplits: 1).first.map { String($0).lowercased() } ?? ""
             return MemberRow(
                 nick: occupant.nick, jid: jid,
                 rank: RoomRank(affiliation: occupant.affiliation ?? "", role: occupant.role ?? ""),
@@ -351,12 +351,14 @@ enum RoomPresentation {
         case mentions
         case none
 
-        /// The room's level as its menus read it (`ChatNotifyLevel`), quiet being every message.
+        /// What the room's chat-list row says (`notify`, the mute's expiry
+        /// applied): the level its bell, its menus and Group info all show.
+        /// libtacky's word for a room nobody set is mentions only.
         init(entry: ChatEntry, now: Date = Date()) {
-            switch ChatNotifyLevel(entry: entry, now: now) {
-            case .off: self = .none
-            case .mentions: self = .mentions
-            case .all, .quiet: self = .all
+            if !entry.isMuted(at: now) {
+                self = .all
+            } else {
+                self = entry.notify == "none" ? .none : .mentions
             }
         }
     }

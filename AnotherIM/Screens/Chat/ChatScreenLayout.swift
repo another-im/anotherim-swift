@@ -133,12 +133,11 @@ enum ChatScreenLayout {
         let previous = index > messages.startIndex ? messages[index - 1] : nil
         let next = index + 1 < messages.endIndex ? messages[index + 1] : nil
         // the new messages line stands between two rows, so no run goes through it
-        let groupPosition = makeGroupPosition(
-            joinsPrevious: sameDayAsPrevious && current.timestamp != firstUnread
-                && canGroup(lhs: previous, rhs: current, isGroupChat: isGroupChat),
-            joinsNext: sameDayAsNext && next?.timestamp != firstUnread
-                && canGroup(lhs: current, rhs: next, isGroupChat: isGroupChat)
-        )
+        let joinsPrevious = sameDayAsPrevious && current.timestamp != firstUnread
+            && canGroup(lhs: previous, rhs: current, isGroupChat: isGroupChat)
+        let joinsNext = sameDayAsNext && next?.timestamp != firstUnread
+            && canGroup(lhs: current, rhs: next, isGroupChat: isGroupChat)
+        let groupPosition = makeGroupPosition(joinsPrevious: joinsPrevious, joinsNext: joinsNext)
         let isOwn = current.isOutgoing
 
         return .message(
@@ -149,7 +148,9 @@ enum ChatScreenLayout {
                     showsSenderName: shouldShowSenderName(isGroupChat: isGroupChat, isOwn: isOwn, groupPosition: groupPosition),
                     showsAvatar: shouldShowAvatar(current, groupPosition: groupPosition),
                     reservesAvatarSpace: true,
-                    isHighlighted: highlightedTimestamp == current.timestamp
+                    isHighlighted: highlightedTimestamp == current.timestamp,
+                    joinsAbove: joinsPrevious,
+                    joinsBelow: joinsNext
                 )
             )
         )
@@ -288,15 +289,15 @@ enum ChatScreenLayout {
             if !message.occupantID.isEmpty { return "id:\(message.occupantID)" }
             return sender.contains("/") ? sender : "nick:\(message.nick)"
         }
-        return JIDText.bare(sender)
+        return String(sender.split(separator: "/", maxSplits: 1).first ?? Substring(sender))
     }
 
     private static func senderDisplayName(for message: TackyMessage, isGroupChat: Bool) -> String {
         if !message.nick.isEmpty { return message.nick }
         let sender = message.fromJID.isEmpty ? message.jid : message.fromJID
         if isGroupChat, let nick = RoomAddress.nick(ofOccupant: sender) { return nick }
-        let bare = JIDText.bare(sender)
-        return JIDText.localpart(bare)
+        let bare = String(sender.split(separator: "/", maxSplits: 1).first ?? Substring(sender))
+        return String(bare.split(separator: "@", maxSplits: 1).first ?? Substring(bare))
     }
 
     private static func standsAlone(_ message: TackyMessage) -> Bool {

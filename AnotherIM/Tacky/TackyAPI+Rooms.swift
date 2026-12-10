@@ -126,7 +126,7 @@ extension TackyAPI {
         await backend.notify(TackyWire.Muc.invite(acc: acc, jid: jid, to: to, reason: reason.flatMap { $0.isEmpty ? nil : $0 }))
     }
 
-    /// Accept the invite stored at `chat`/`id` (the row id; `-timestamp` left the methods in libtacky 1.3): the room is bookmarked with autojoin.
+    /// Accept the invite stored at `chat`/`id`: the room is bookmarked with autojoin.
     func mucAcceptInvite(_ acc: String, chat: String, id: String) async throws {
         _ = try await backend.request(TackyWire.Muc.acceptInvite(acc: acc, chat: chat, id: id))
     }
@@ -250,9 +250,8 @@ extension TackyAPI {
 
 extension TackyAPI {
     /// Start a call from a chat (a room of its own is made for it); joins an existing one instead.
-    /// `allowClear` (libtacky 1.3.0-rc9) only after the user said yes to
-    /// "Call without encryption?": a call that cannot be encrypted is
-    /// refused without it ({TACKY GROUPCALL ENCRYPTED}, `GroupCallClear`).
+    /// `allowClear` only after the user said yes to a call without encryption: a call libtacky can
+    /// tell would not be encrypted is refused without it (`GroupCallClear`).
     func groupcallStart(_ acc: String, chat: String, video: Bool, allowClear: Bool = false) async throws {
         _ = try await backend.request(TackyWire.Groupcall.start(acc: acc, chat: chat, allowClear: allowClear ? true : nil, video: video))
     }
@@ -262,17 +261,15 @@ extension TackyAPI {
         _ = try await backend.request(TackyWire.Groupcall.join(acc: acc, allowClear: allowClear ? true : nil, jid: room, video: video))
     }
 
-    /// Join the call a stored `call_invite` row points at, which also settles the row; `allowClear` as for `groupcallStart`.
-    func groupcallJoin(_ acc: String, chat: String, messageID: String, video: Bool, allowClear: Bool = false) async throws {
-        _ = try await backend.request(TackyWire.Groupcall.join(
-            acc: acc, allowClear: allowClear ? true : nil, chat: chat, messageId: messageID, video: video
-        ))
+    /// Join the call a stored `call_invite` row points at, which also settles the row; `allowClear`
+    /// as for `groupcallStart`.
+    func groupcallJoin(_ acc: String, chat: String, id: String, video: Bool, allowClear: Bool = false) async throws {
+        _ = try await backend.request(TackyWire.Groupcall.join(acc: acc, allowClear: allowClear ? true : nil, chat: chat, messageId: id, video: video))
     }
 
-    /// The user's yes in a call we are in, after a `<Warning>` code
-    /// `unsealed` (1.3.0-rc9): every leg refused for want of encryption is
-    /// dialled again unencrypted (`join -jid room -allow_clear 1`). `in_call`
-    /// (1.3.0-rc11): refused once we are out of that call, where it would join the room afresh.
+    /// The user's yes in the call we are in after a `<Warning>` code `unsealed`: every leg refused for
+    /// want of encryption is dialled again unencrypted. `in_call` makes a yes that raced the call's
+    /// end a refusal rather than a new join (libtacky 1.3.0).
     func groupcallAllowClear(_ acc: String, room: String) async throws {
         _ = try await backend.request(TackyWire.Groupcall.join(acc: acc, allowClear: true, inCall: true, jid: room))
     }
@@ -330,36 +327,5 @@ extension TackyAPI {
 
     func chatReopen(_ acc: String, jid: String) async {
         await backend.tell(TackyWire.Chatlist.reopen(acc: acc, jid: jid))
-    }
-}
-
-// MARK: - Hats (XEP-0317)
-
-extension TackyAPI {
-    /// The room's hats.
-    func mucHats(_ acc: String, jid: String) async throws -> [TackyTypes.Hat] {
-        try await backend.call(TackyWire.Muc.hats(acc: acc, jid: jid))
-    }
-
-    /// Who wears which: one entry per address and hat.
-    func mucAssignedHats(_ acc: String, jid: String) async throws -> [TackyTypes.Hat] {
-        try await backend.call(TackyWire.Muc.assignedHats(acc: acc, jid: jid))
-    }
-
-    /// Make a hat, or change the title and colour of the one with that URI.
-    func mucCreateHat(_ acc: String, jid: String, title: String, uri: String, hue: Double?) async throws {
-        _ = try await backend.call(TackyWire.Muc.createHat(acc: acc, jid: jid, title: title, uri: uri, hue: hue))
-    }
-
-    /// Take the hat off everyone and remove it.
-    func mucDestroyHat(_ acc: String, jid: String, uri: String) async throws {
-        _ = try await backend.call(TackyWire.Muc.destroyHat(acc: acc, jid: jid, uri: uri))
-    }
-
-    /// Put the hat on `user` (a bare address), or take it off.
-    func mucWearHat(_ acc: String, jid: String, uri: String, user: String, on: Bool) async throws {
-        _ = try await backend.call(on
-            ? TackyWire.Muc.assignHat(acc: acc, jid: jid, uri: uri, user: user)
-            : TackyWire.Muc.unassignHat(acc: acc, jid: jid, uri: uri, user: user))
     }
 }

@@ -2,10 +2,8 @@ import Foundation
 import XCTest
 @testable import AnotherIM
 
-/// A Muji call never goes unencrypted without the user's yes (libtacky
-/// 1.3.0-rc9, `GroupCallClear`): the refusal that is a question, the
-/// mid-call warning that asks, and `<State>`'s `unencrypted` on the room.
-/// Written blind on 2026-11-30 (TACKY-MIGRATION.md §13).
+/// A Muji call never goes unencrypted without the user's yes (`GroupCallClear`): the refusal that is a
+/// question, the mid-call warning that asks, and the call marked unencrypted once something went so.
 final class GroupCallClearTests: XCTestCase {
     private let roomJID = "room@conf.example"
 
@@ -19,28 +17,25 @@ final class GroupCallClearTests: XCTestCase {
     }
 
     func testOnlyAnUnsealedLegInACallOfThreeAsks() {
-        XCTAssertTrue(GroupCallClear.asksMidCall(code: "unsealed", kind: nil, count: 3))
-        XCTAssertFalse(GroupCallClear.asksMidCall(code: "unsealed", kind: nil, count: 2), "a call of two: the toast says it")
-        XCTAssertFalse(GroupCallClear.asksMidCall(code: "unencrypted", kind: nil, count: 3))
+        XCTAssertTrue(GroupCallClear.asksMidCall(code: "unsealed", kind: "", count: 3))
+        XCTAssertFalse(GroupCallClear.asksMidCall(code: "unsealed", kind: "", count: 2), "a call of two: the toast says it")
+        XCTAssertFalse(GroupCallClear.asksMidCall(code: "unencrypted", kind: "", count: 3))
         XCTAssertFalse(GroupCallClear.asksMidCall(code: "unsealed", kind: "muxvoice", count: 3), "a Muji call's alone")
-        XCTAssertFalse(GroupCallClear.asksMidCall(code: nil, kind: nil, count: 5))
+        XCTAssertFalse(GroupCallClear.asksMidCall(code: "", kind: "", count: 5))
     }
 
-    private func stateEvent(jid: String, phase: String, unencrypted: Bool?, kind: String? = nil) -> GroupCallEvent {
-        var args: [String: JSONValue] = [
-            "acc": "me@example.org", "jid": .string(jid), "chat": .string(roomJID), "phase": .string(phase),
-            "participants": [], "count": 3, "hosted": false, "camera": false, "video": false
-        ]
-        if let unencrypted { args["unencrypted"] = .bool(unencrypted) }
-        if let kind { args["kind"] = .string(kind) }
-        return .state(TackyTypes.GroupcallStateEvent(fromWire: .object(args)))
+    func testAWarningsCodeKindAndNickAreRead() {
+        let event = GroupCallEvent.from(TackyEvent(module: "groupcall", name: "Warning", args: [
+            "acc": "me@example.org", "jid": "call@conf", "reason": "no omemo", "code": "unsealed", "nick": "dino"
+        ]))
+        XCTAssertEqual(event, .warning(room: "call@conf", reason: "no omemo", code: "unsealed", kind: "", nick: "dino"))
     }
 
-    func testStateUnencryptedFoldsUntilTheCallEnds() {
+    func testAnUnencryptedWarningMarksTheCallUntilItEnds() {
         var state = RoomState(room: roomJID, account: "me@example.org")
         state.apply(GroupCallEvent.joined(room: "call@conf", chat: roomJID))
         XCTAssertFalse(state.call.unencrypted)
-        XCTAssertTrue(state.apply(stateEvent(jid: "call@conf", phase: "live", unencrypted: true)))
+        XCTAssertTrue(state.apply(GroupCallEvent.warning(room: "call@conf", reason: "sent in the clear", code: "unencrypted")))
         XCTAssertTrue(state.call.unencrypted)
         state.apply(GroupCallEvent.changed(room: "call@conf", chat: roomJID, active: true, count: 4, joined: true))
         XCTAssertTrue(state.call.unencrypted, "a count change keeps it")
@@ -48,10 +43,10 @@ final class GroupCallClearTests: XCTestCase {
         XCTAssertFalse(state.call.unencrypted)
     }
 
-    func testAVoiceChannelsStateIsNotFolded() {
+    func testAVoiceChannelsWarningDoesNotMarkIt() {
         var state = RoomState(room: roomJID, account: "me@example.org")
         state.apply(GroupCallEvent.joined(room: "call@conf", chat: roomJID))
-        state.apply(stateEvent(jid: "call@conf", phase: "live", unencrypted: true, kind: "muxvoice"))
+        state.apply(GroupCallEvent.warning(room: "call@conf", reason: "x", code: "unencrypted", kind: "muxvoice"))
         XCTAssertFalse(state.call.unencrypted)
     }
 }

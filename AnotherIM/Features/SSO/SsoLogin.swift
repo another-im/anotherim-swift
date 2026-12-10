@@ -28,6 +28,8 @@ struct SsoProfile: Equatable, Sendable {
             .filter { !$0.isEmpty }
             .joined(separator: " ")
     }
+
+    static let empty = SsoProfile(displayName: "", givenName: "", familyName: "", photo: nil)
 }
 
 /// The broker's answer, once the account is stored: whose profile to offer.
@@ -416,7 +418,7 @@ extension SsoLogin {
         do {
             api = try env.api()
         } catch {
-            fail(ErrorText.message(error))
+            fail(error.localizedDescription)
             return
         }
         // The backend makes the POST (`http request`: Tacky's client over
@@ -442,7 +444,7 @@ extension SsoLogin {
                 return
             } catch {
                 guard let self, self.run == thisRun, !Task.isCancelled else { return }
-                self.fail(ErrorText.message(error))
+                self.fail(error.localizedDescription)
             }
         }
     }
@@ -507,7 +509,7 @@ extension SsoLogin {
             stage = .done
         } catch {
             guard run == thisRun else { return }
-            fail(ErrorText.message(error))
+            fail(error.localizedDescription)
         }
     }
 

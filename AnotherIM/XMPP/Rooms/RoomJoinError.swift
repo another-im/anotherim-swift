@@ -27,8 +27,7 @@ enum RoomJoinError: Equatable, Sendable {
     case timeout
     /// `not-allowed`: the room may not be made (creation refused) or entered.
     case notAllowed
-    /// `feature-not-implemented`: the room needs something this app lacks
-    /// (libtacky 1.3.0-rc6: a MUX MLS channel needing more than MLS) --
+    /// `feature-not-implemented`: the room needs something this app lacks;
     /// no nickname gets past it.
     case unsupported
     /// Anything else, in the backend's words.

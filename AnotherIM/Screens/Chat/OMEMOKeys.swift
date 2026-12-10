@@ -189,7 +189,7 @@ enum OMEMOKeyCode {
         guard trimmed.lowercased().hasPrefix("xmpp:"), let query = trimmed.firstIndex(of: "?") else { return nil }
         let start = trimmed.index(trimmed.startIndex, offsetBy: 5)
         guard start < query, let address = String(trimmed[start ..< query]).removingPercentEncoding else { return nil }
-        let jid = JIDText.bare(address).lowercased()
+        let jid = (address.split(separator: "/").first.map(String.init) ?? address).lowercased()
         var keys: [Int: String] = [:]
         for part in trimmed[trimmed.index(after: query)...].split(separator: ";") {
             guard let decoded = String(part).removingPercentEncoding, decoded.lowercased().hasPrefix("omemo-sid-"),

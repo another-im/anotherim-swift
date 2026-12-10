@@ -60,6 +60,7 @@ enum SharedStyle {
         }
 
         enum Chat {
+            static let attachmentAttr = Color(.Material.Chat.attachmentAttr)
             static let inbound = Color(.Material.Chat.inbound)
             static let inboundAttr = Color(.Material.Chat.inboundAttr)
             static let outboundAttr = Color(.Material.Chat.outboundAttr)
@@ -69,7 +70,7 @@ enum SharedStyle {
             static let systemText = Color(.Material.Chat.systemText)
             /// The reply quote on our own bubble: its bar, name and wash, deep blue on the light bubble, white on the dark.
             static var outboundQuote: Color { AppAccent.color(light: \.light, dark: .white) }
-            /// Behind the words a search matched, the text over it black.
+            /// behind the words a chat's search matched (style guide 4в22)
             static let searchMatch = Color(.Material.Chat.searchMatch)
         }
 
@@ -114,16 +115,18 @@ enum SharedStyle {
             static let orange = Color(.Status.orange)
             static let red = Color(.Status.red)
             static let yellow = Color(.Status.yellow)
+            static let blue = Color(.Palette.indigoInk)
 
-            /// The presence dot's colour for an XMPP show (anotherim-js muc-details.ts `showTone`):
-            /// free to chat lighter than plain available, away yellow, extended away orange, busy red.
+            /// The presence dot's colour for an XMPP show (`chat`, `away`,
+            /// `xa`, `dnd`; anything else is plain available), as the
+            /// contacts list, the contact's page and our own status draw it.
             static func presence(_ show: String) -> Color {
                 switch show {
-                case "chat": greenLight
+                case "chat": green
                 case "away": yellow
                 case "xa": orange
                 case "dnd": red
-                default: green
+                default: greenLight
                 }
             }
         }
@@ -285,11 +288,6 @@ enum SharedStyle {
         static let medium: CGFloat = 24
         static let big: CGFloat = 32
     }
-
-    enum Input {
-        static let padding: CGFloat = 8
-        static let externalPadding: CGFloat = 24
-    }
 }
 
 // MARK: - The Mac's measure
@@ -312,25 +310,9 @@ extension SharedStyle {
         return ProcessInfo.processInfo.isMacCatalystApp
     }()
 
-    enum TopBar {
-        static let height: CGFloat = 52
-        /// The whole bar below the status bar: the row and the gap under it.
-        static let barHeight: CGFloat = height + Space.x4
-        /// Over a sheet's bar, which has no status bar above it: the
-        /// grabber's room, clear of the sheet's rounded top.
-        static let sheetTopRoom: CGFloat = 12
-        /// A bar button's box: a finger's, the Mac's a toolbar item's
-        /// (anotherim-js's `--tool-button`).
-        static let actionsHeight: CGFloat = isMac ? 28 : 44
-        /// The wide window's bar: a Mac toolbar's height, no gap under it.
-        static let wideHeight: CGFloat = 52
-    }
-
     enum SearchBar {
         static let height: CGFloat = isMac ? 46 : 60
         static let fieldHeight: CGFloat = isMac ? 30 : 44
-        /// Above and below the field.
-        static let verticalPadding: CGFloat = isMac ? 8 : 12
     }
 
     /// A chat list row (`ChatListRow`); its avatar is `SharedListRowIconSize.chatList`.
@@ -351,7 +333,7 @@ extension SharedStyle {
         static let titleSpacing: CGFloat = isMac ? 2 : 4
     }
 
-    /// A message's bubble (`ChatScreenViewMessage`): the same room over
+    /// A message's bubble (`ChatBubble`): the same room over
     /// the first line, a sender's name too, as beside it, so no line
     /// touches the bubble's edge; rows closer on the Mac.
     enum Bubble {
@@ -365,23 +347,15 @@ extension SharedStyle {
         static let bottom: CGFloat = isMac ? Space.x6 : Space.x8
     }
 
-    /// The composer's bar (`ChatScreenInputBox`): about 46 high on the Mac,
+    /// The composer's bar (`ChatComposer`): about 46 high on the Mac,
     /// a thin line under the chat.
     enum Composer {
         /// Above and below the field and buttons.
         static let barPadding: CGFloat = isMac ? Space.x6 : Space.x8
         /// The field's, above and below the words.
         static let fieldPadding: CGFloat = 8
-        /// Round a button's glyph.
-        static let buttonPadding: CGFloat = 8
-        /// The square a button's glyph stands in, whichever glyph it is.
-        static let glyphSide: CGFloat = isMac ? 20 : 24
         static let gapAbove: CGFloat = 8
-        /// From the field's edge to the sender's picture in it, and from the picture to the first line's words.
-        static let faceInset: CGFloat = 6
-        /// the list of accounts to send as; an address longer than it fades out at its edge
-        static let accountsWidth: CGFloat = 260
-        /// The bar in the composer's place while the chat is searched: one line, no field.
+        /// the least height of the line in the composer's place while a chat is searched (style guide 4в22)
         static let searchHeight: CGFloat = 40
     }
 }

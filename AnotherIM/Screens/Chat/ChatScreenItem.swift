@@ -84,6 +84,9 @@ struct ChatMessageContainerItem: Equatable, Sendable {
         let reservesAvatarSpace: Bool
         /// The row a jump landed on, tinted until the fade.
         let isHighlighted: Bool
+        /// The author's bubble above and below in one run: the bubble's corners on its side are small there.
+        var joinsAbove = false
+        var joinsBelow = false
         /// Pinned for this account (`ChatRowMarks`, ChatPins.swift).
         var isPinned = false
         /// The check circle of selection mode (`ChatRowMarks`, ChatSelection.swift).
@@ -112,6 +115,8 @@ struct ChatUnreadableRunItem: Equatable, Sendable {
     var count: Int { message.content?.count ?? 0 }
     /// How many of `count` were encrypted for this device and would not decrypt.
     var crypto: Int { message.content?.crypto ?? 0 }
+    /// Whether the account's other devices may hold some of them: any not from an unknown sender
+    var asksHistory: Bool { (message.content?.notForUs ?? 0) + crypto > 0 }
 }
 
 // MARK: - Notice

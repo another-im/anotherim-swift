@@ -49,4 +49,9 @@ struct ChatMentions {
     mutating func read(upTo timestamp: Int64) {
         unread.removeAll { $0 <= timestamp }
     }
+
+    // the @ button's words
+
+    static var nextTitle: String { String(localized: "Chat.nextMention", defaultValue: "Next mention") }
+    static var markReadTitle: String { String(localized: "Chat.mentions.markRead", defaultValue: "Mark all mentions as read") }
 }

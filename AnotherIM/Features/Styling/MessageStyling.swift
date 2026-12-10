@@ -109,21 +109,22 @@ extension MessageStyling {
         }
     }
 
-    /// Where the mentions' words stand in a line's text (code and markers
-    /// blanked), in characters: each place once, not inside a longer word,
-    /// never over another (anotherim-js `mentionRangesIn`).
-    static func mentionRanges(in characters: [Character], words: [String]) -> [Range<Int>] {
-        mentionPlaces(in: characters, words: words).map(\.range)
-    }
+    /// The longest words a mention is looked for by: a nick or an address, never a page of text.
+    static let maxMentionWord = 128
 
-    /// `mentionRanges` with the index of the word found at each place.
+    /// Where the mentions' words stand in a line's text (code and markers blanked), in characters: each place
+    /// once, not inside a longer word, never over another (anotherim-js `mentionRangesIn`), with the index of the
+    /// word found at each place. A word is looked for once and
+    /// only up to `maxMentionWord` characters: both are the sender's, and a long line with many long
+    /// mentions froze the row's build.
     static func mentionPlaces(in characters: [Character], words: [String]) -> [(range: Range<Int>, word: Int)] {
         var out: [(range: Range<Int>, word: Int)] = []
         // Each place taken by a mention so far: the overlap check in one
         // read, as the words and the line are both the sender's and a long
         // line of a short word found often is cheap to send.
         var taken = [Bool](repeating: false, count: characters.count)
-        for (index, word) in words.enumerated() {
+        var looked: Set<String> = []
+        for (index, word) in words.enumerated() where word.count <= maxMentionWord && looked.insert(word).inserted {
             let needle = Array(word)
             guard let first = needle.first, needle.count <= characters.count else { continue }
             for start in 0 ... (characters.count - needle.count)

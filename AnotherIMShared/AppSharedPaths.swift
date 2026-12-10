@@ -108,17 +108,20 @@ enum AppSharedPaths {
         return true
     }
 
-    private static func excludeFromBackup(_ url: URL) throws {
+    /// Kept out of the device's backups: an atomic write makes a new file, so it is said after each one.
+    static func excludeFromBackup(_ url: URL) throws {
         var url = url
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
         try url.setResourceValues(values)
     }
 
-    /// Where the app keeps the files it downloads (the attachment cache).
+    /// Where the app keeps the files it downloads (the attachment cache): closed while the phone is locked
+    /// (`AttachmentStore`), so its class is not insisted on then.
     static func attachmentsRootURL() throws -> URL {
         let url = try applicationSupportURL().appendingPathComponent(attachmentsDirectoryName, isDirectory: true)
-        try createProtectedDirectory(at: url)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        try? FileManager.default.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: url.path)
         return url
     }
 
@@ -188,36 +191,12 @@ enum AppSharedPaths {
     }
 }
 
-// MARK: - The mirrors
-
-/// A small JSON file the app keeps beside libtacky's store for when the store is shut (a push, a
-/// call on the lock screen): readable after the first unlock since boot.
-protocol AppMirrorFile: Codable {
-    init()
-}
-
-extension AppMirrorFile {
-    /// An empty one when the file is missing or unreadable.
-    static func load(from url: URL?) -> Self {
-        guard let url, let data = try? Data(contentsOf: url),
-              let mirror = try? JSONDecoder().decode(Self.self, from: data)
-        else { return Self() }
-        return mirror
-    }
-
-    func save(to url: URL?) throws {
-        guard let url else { return }
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try JSONEncoder().encode(self).write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-    }
-}
-
 // MARK: - The mute mirror
 
 /// The mute list as the extension reads it (NOTIFY.md §2, the JS `mutes`
 /// object store): a muted chat's notice is shown silent, never dropped,
 /// since the push promised a visible notice.
-struct AppMuteMirror: AppMirrorFile, Equatable, Sendable {
+struct AppMuteMirror: Codable, Equatable, Sendable {
     /// account → chat → `never` or an RFC 3339 instant.
     var accounts: [String: [String: String]] = [:]
     /// account → the bare JIDs of its group chats, so a push from
@@ -260,11 +239,24 @@ struct AppMuteMirror: AppMirrorFile, Equatable, Sendable {
     }
 
     static func load() -> AppMuteMirror {
-        load(from: try? AppSharedPaths.muteMirrorURL())
+        guard let url = try? AppSharedPaths.muteMirrorURL(),
+              let data = try? Data(contentsOf: url),
+              let mirror = try? JSONDecoder().decode(AppMuteMirror.self, from: data)
+        else {
+            return AppMuteMirror()
+        }
+        return mirror
     }
 
     func save() throws {
-        try save(to: AppSharedPaths.muteMirrorURL())
+        let url = try AppSharedPaths.muteMirrorURL()
+        let data = try JSONEncoder().encode(self)
+        try data.write(to: url, options: [.atomic])
+        try? FileManager.default.setAttributes(
+            [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
+            ofItemAtPath: url.path
+        )
+        try? AppSharedPaths.excludeFromBackup(url)
     }
 
     /// Whether a chat is muted now: listed, and its instant not yet passed.
@@ -345,20 +337,37 @@ struct AppMuteMirror: AppMirrorFile, Equatable, Sendable {
 
 /// the app icon's count by chat thread (`AppPushThread`): the app writes it from the chat list,
 /// the push extension sets its chat's count, so the icon counts while the app is not running
-struct AppUnreadMirror: AppMirrorFile, Equatable, Sendable {
+struct AppUnreadMirror: Codable, Equatable, Sendable {
     var chats: [String: Int] = [:]
 
-    var total: Int { chats.values.reduce(0, +) }
+    var total: Int {
+        chats.values.reduce(0) { sum, count in
+            let (added, overflow) = sum.addingReportingOverflow(max(count, 0))
+            return overflow ? Int.max : added
+        }
+    }
 
     mutating func set(_ thread: String, _ count: Int) {
         chats[thread] = count > 0 ? count : nil
     }
 
     static func load() -> AppUnreadMirror {
-        load(from: try? AppSharedPaths.unreadMirrorURL())
+        guard let url = try? AppSharedPaths.unreadMirrorURL(),
+              let data = try? Data(contentsOf: url),
+              let mirror = try? JSONDecoder().decode(AppUnreadMirror.self, from: data)
+        else {
+            return AppUnreadMirror()
+        }
+        return mirror
     }
 
     func save() throws {
-        try save(to: AppSharedPaths.unreadMirrorURL())
+        let url = try AppSharedPaths.unreadMirrorURL()
+        try JSONEncoder().encode(self).write(to: url, options: [.atomic])
+        try? FileManager.default.setAttributes(
+            [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
+            ofItemAtPath: url.path
+        )
+        try? AppSharedPaths.excludeFromBackup(url)
     }
 }

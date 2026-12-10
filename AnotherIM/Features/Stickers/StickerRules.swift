@@ -195,16 +195,10 @@ enum StickerRules {
         return ownPacks.contains { $0.id == pack.id }
     }
 
-    /// Whether `url` is a picture one of the account's own packs names:
+    /// Every picture URL the account's own packs name: one of them is
     /// fetched as the reader's own ask. Never decided by a pack's id, which
     /// is the publisher's word (anotherim-js `ownsUrl`, the audit of
-    /// 2026-10-27, U1).
-    static func ownsURL(_ url: String, ownPacks: [TackyTypes.StickerPack]) -> Bool {
-        ownURLs(ownPacks).contains(url)
-    }
-
-    /// Every picture URL the account's own packs name, for `ownsURL` asked
-    /// once per cell without walking every held sticker each time.
+    /// 2026-10-27, U1). Worked out once per cell, not per sticker.
     static func ownURLs(_ ownPacks: [TackyTypes.StickerPack]) -> Set<String> {
         Set(ownPacks.flatMap { pack in pack.stickers.compactMap(\.url) })
     }

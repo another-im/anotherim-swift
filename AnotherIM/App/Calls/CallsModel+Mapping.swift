@@ -5,7 +5,7 @@ extension CallsModel {
     /// The bare JID of a `from`/`to` field, which the backend sends bare
     /// already; a resource is dropped if one ever appears.
     func bareJID(_ fullJID: String) -> BareJID? {
-        let raw = JIDText.bare(fullJID)
+        let raw = fullJID.split(separator: "/", maxSplits: 1).first.map(String.init) ?? fullJID
         return try? BareJID(raw)
     }
 

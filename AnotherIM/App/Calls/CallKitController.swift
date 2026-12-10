@@ -5,6 +5,10 @@ import Foundation
 struct CallKitActionStore {
     private(set) var actions: [UUID: CXAction] = [:]
 
+    var count: Int {
+        actions.count
+    }
+
     mutating func store(_ action: CXAction) {
         actions[action.uuid] = action
     }
@@ -246,6 +250,7 @@ protocol CallKitReporting: AnyObject, Sendable {
     func requestStart(_ call: ActiveCall)
     func requestAnswer(_ call: ActiveCall)
     func requestEnd(_ call: ActiveCall)
+    func requestEnd(callID: UUID)
     func requestMute(_ call: ActiveCall, muted: Bool)
     func reportIncoming(callID: UUID, name: String, video: Bool) async throws
     func updateIncoming(_ call: ActiveCall)
@@ -258,13 +263,5 @@ protocol CallKitReporting: AnyObject, Sendable {
 extension CallKitReporting {
     func reportIncoming(_ call: ActiveCall) async throws {
         try await reportIncoming(callID: call.callKitID, name: call.name, video: call.isVideo)
-    }
-
-    /// PushKit wants every VoIP push reported as a call: one that must not ring is reported and
-    /// ended at once.
-    func ringOut(name: String = "another.im", video: Bool = false, reason: CXCallEndedReason) async throws {
-        let callID = UUID()
-        try await reportIncoming(callID: callID, name: name, video: video)
-        reportEnded(callID: callID, reason: reason)
     }
 }

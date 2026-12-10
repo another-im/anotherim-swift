@@ -128,9 +128,9 @@ final class TackyAPITests: XCTestCase {
         XCTAssertNil(frame.args.objectValue["reply_to_id"])
         XCTAssertNil(frame.args.objectValue["jid"])
 
-        try await api.messageSend("ann@example.org", chat: "reed@example.org", body: "again", replyToID: "row-1")
+        try await api.messageSend("ann@example.org", chat: "reed@example.org", body: "again", replyToID: "r1")
         let reply = try XCTUnwrap(transport.last("message", "send"))
-        XCTAssertEqual(reply.args["reply_to_id"], "row-1")
+        XCTAssertEqual(reply.args["reply_to_id"], "r1")
         XCTAssertNil(reply.args.objectValue["reply_to_ts"])
     }
 
@@ -158,7 +158,7 @@ final class TackyAPITests: XCTestCase {
         XCTAssertNil(frame.args.objectValue["thumb_width"])
         XCTAssertNil(frame.args.objectValue["kind"])
         XCTAssertNil(frame.args.objectValue["duration"])
-        XCTAssertNil(frame.args.objectValue["reply_to_id"])
+        XCTAssertNil(frame.args.objectValue["reply_to_ts"])
 
         await api.messageSendFile("ann@example.org", chat: "reed@example.org", url: "https://x/v.ogg", kind: "voice", durationMilliseconds: 1500)
         let voice = try XCTUnwrap(transport.last("message", "send_file"))
@@ -168,33 +168,34 @@ final class TackyAPITests: XCTestCase {
         XCTAssertEqual(voice.args["thumb-width"], 0)
     }
 
-    func testAFileAndAnAlbumGoAsAReply() async throws {
-        let (api, transport) = try await makeAPI()
-        await api.messageSendFile("ann@example.org", chat: "reed@example.org", url: "https://x/a.pdf", caption: "this one", replyToID: "row-1")
-        let file = try XCTUnwrap(transport.last("message", "send_file"))
-        XCTAssertEqual(file.args["reply_to_id"], "row-1")
-        XCTAssertEqual(file.args["caption"], "this one")
-
-        await api.messageSendAlbum("ann@example.org", chat: "reed@example.org", files: [], caption: "these", replyToID: "row-2")
-        let album = try XCTUnwrap(transport.last("message", "send_album"))
-        XCTAssertEqual(album.args["reply_to_id"], "row-2")
-    }
-
-    /// a correction the backend refuses is an error, not a quiet nothing (2026-11-20: on the mac an edit went at the second try)
+    /// a correction the backend refuses is an error, not a quiet nothing; one refused while the keys are fetched waits
     func testARefusedEditIsThrown() async throws {
         let (api, transport) = try await makeAPI()
         transport.onSend = { [weak transport] frame in
             guard let token = frame.token, frame.module == "message", frame.method == "edit" else { return }
-            transport?.fail(token, "The correction could not be encrypted: fetching keys for reed@example.org")
+            transport?.fail(token, "fetching keys for reed@example.org")
         }
 
         do {
-            try await api.messageEdit("ann@example.org", chat: "reed@example.org", id: "m1", body: "fixed")
+            try await api.messageEdit("ann@example.org", chat: "reed@example.org", id: "r1", body: "fixed")
             XCTFail("the refusal was not thrown")
         } catch {
             XCTAssertTrue(ChatViewModel.waitsForKeys(error))
         }
+        XCTAssertEqual(transport.last("message", "edit")?.args, ["acc": "ann@example.org", "chat": "reed@example.org", "id": "r1", "body": "fixed"])
         XCTAssertFalse(ChatViewModel.waitsForKeys(TackyError.backend("TACKY_MESSAGE EDIT NOT_OURS")))
+    }
+
+    func testAFileAndAnAlbumGoAsAReply() async throws {
+        let (api, transport) = try await makeAPI()
+        await api.messageSendFile("ann@example.org", chat: "reed@example.org", url: "https://x/a.pdf", caption: "this one", replyToID: "r1")
+        let file = try XCTUnwrap(transport.last("message", "send_file"))
+        XCTAssertEqual(file.args["reply_to_id"], "r1")
+        XCTAssertEqual(file.args["caption"], "this one")
+
+        await api.messageSendAlbum("ann@example.org", chat: "reed@example.org", files: [], caption: "these", replyToID: "r2")
+        let album = try XCTUnwrap(transport.last("message", "send_album"))
+        XCTAssertEqual(album.args["reply_to_id"], "r2")
     }
 
     func testMessageHistoryLeavesTheWindowBoundsOutWhenNil() async throws {
@@ -212,12 +213,12 @@ final class TackyAPITests: XCTestCase {
     func testMessageReactIsARequestAndThrowsTheRefusal() async throws {
         let (api, transport) = try await makeAPI()
         transport.answerRequests { _ in "" }
-        try await api.messageReact("ann@example.org", chat: "reed@example.org", id: "m1", emoji: "👍")
+        try await api.messageReact("ann@example.org", chat: "reed@example.org", id: "r1", emoji: "👍")
         let frame = try XCTUnwrap(transport.last("message", "react"))
         XCTAssertNotNil(frame.token)
         XCTAssertEqual(
             frame.args,
-            ["acc": "ann@example.org", "chat": "reed@example.org", "id": "m1", "emoji": "👍"]
+            ["acc": "ann@example.org", "chat": "reed@example.org", "id": "r1", "emoji": "👍"]
         )
 
         // Text, or two emoji, is refused by the backend and nothing is sent.
@@ -226,14 +227,14 @@ final class TackyAPITests: XCTestCase {
             transport?.fail(token, "a reaction is one emoji")
         }
         do {
-            try await api.messageReact("ann@example.org", chat: "reed@example.org", id: "m1", emoji: "+1")
+            try await api.messageReact("ann@example.org", chat: "reed@example.org", id: "r1", emoji: "+1")
             XCTFail("the refusal should have thrown")
         } catch {
             XCTAssertEqual(error as? TackyError, .backend("a reaction is one emoji"))
         }
     }
 
-    // MARK: - Mute and drafts (NOTIFY.md §2-§3)
+    // MARK: - Mute (NOTIFY.md §2)
 
     func testChatMuteSendsUntilAsSecondsOrNever() async throws {
         let (api, transport) = try await makeAPI()

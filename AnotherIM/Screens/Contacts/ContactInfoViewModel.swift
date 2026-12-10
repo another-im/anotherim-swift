@@ -70,10 +70,12 @@ final class ContactInfoViewModel: ObservableObject {
     // MARK: - What the screen reads
 
     var displayName: String {
-        PeerName.resolve(
-            jid: peerJID.rawValue, roster: rosterItem?.name, nick: nickName,
-            vcardFullName: card?.fullName, vcardNickname: card?.nickname
-        )
+        normalized(rosterItem?.name)
+            ?? normalized(nickName)
+            ?? normalized(card?.fullName)
+            ?? normalized(card?.nickname)
+            ?? peerJID.localpart
+            ?? peerJID.rawValue
     }
 
     /// The facts under the header: what their card says.
@@ -145,6 +147,21 @@ final class ContactInfoViewModel: ObservableObject {
         }
     }
 
+    var resources: [PresenceResourceSnapshot] {
+        presence?.resources.sorted { lhs, rhs in
+            if lhs.priority != rhs.priority {
+                return lhs.priority > rhs.priority
+            }
+            return lhs.resource.localizedCaseInsensitiveCompare(rhs.resource) == .orderedAscending
+        } ?? []
+    }
+
+    /// The chat header's line, with the last seen this page asked for
+    /// (XEP-0012) where the line has only the state to say.
+    func headerLine(_ line: PersonLine) -> PersonLine {
+        Self.headerLine(line, lastSeen: lastSeen)
+    }
+
     static func headerLine(_ line: PersonLine, lastSeen: Date?, now: Date = Date()) -> PersonLine {
         guard line.kind == .state, line.tone == "offline", let lastSeen else { return line }
         let ago = max(0, now.timeIntervalSince(lastSeen))
@@ -161,7 +178,7 @@ final class ContactInfoViewModel: ObservableObject {
             peerPresence.start(api: runtime.api, connected: await runtime.state(for: owner).permitsOnlineActions)
             await reload(runtime: runtime)
         } catch {
-            errorMessage = ErrorText.message(error)
+            errorMessage = XMPPError.from(error).message
         }
     }
 
@@ -205,25 +222,36 @@ final class ContactInfoViewModel: ObservableObject {
         }
     }
 
+    /// Ask for their presence: `roster subscribe` for a contact in the
+    /// roster, whose item (name, groups) stays as it is; `roster add` for
+    /// one who is not (web's contact-info.ts).
     func requestSubscription() async {
         let inRoster = rosterItem != nil
         _ = await perform { runtime in
-            await ContactActions.askForPresence(runtime.api, owner: self.owner, jid: self.peerJID, inRoster: inRoster)
+            if inRoster {
+                await runtime.api.rosterSubscribe(self.owner.rawValue, jid: self.peerJID.rawValue)
+            } else {
+                await runtime.api.rosterAdd(self.owner.rawValue, jid: self.peerJID.rawValue)
+            }
         }
     }
 
     func approveSubscription() async {
+        // One action: approve asks back by itself (ContactsListViewModel.accept).
         let succeeded = await perform { runtime in
-            await ContactActions.approve(runtime, owner: self.owner, jid: self.peerJID)
+            await ContactsListViewModel.accept(runtime.api, owner: self.owner, jid: self.peerJID)
+            await runtime.forgetSubscriptionRequest(self.peerJID, account: self.owner)
         }
         if succeeded {
             hasIncomingRequest = false
         }
     }
 
+    /// Decline their request, or stop sharing presence: `roster deny`.
     func denySubscription() async {
         let succeeded = await perform { runtime in
-            await ContactActions.deny(runtime, owner: self.owner, jid: self.peerJID)
+            await runtime.api.rosterDeny(self.owner.rawValue, jid: self.peerJID.rawValue)
+            await runtime.forgetSubscriptionRequest(self.peerJID, account: self.owner)
         }
         if succeeded {
             hasIncomingRequest = false
@@ -267,7 +295,7 @@ final class ContactInfoViewModel: ObservableObject {
         do {
             try await appEnv.api().messageClearHistory(owner.rawValue, chat: peerJID.rawValue)
         } catch {
-            errorMessage = ErrorText.message(error)
+            errorMessage = XMPPError.from(error).message
         }
     }
 }
@@ -288,7 +316,7 @@ extension ContactInfoViewModel {
             return isPeer(jid)
 
         case .presenceChanged(let jid):
-            return event.raw.args["action"].stringValue == "clear" || jid.isEmpty || (try? BareJID(JIDText.bare(jid))) == peer
+            return event.raw.args["action"].stringValue == "clear" || jid.isEmpty || (try? BareJID(bare(jid))) == peer
 
         case .vcardUpdate:
             return event.raw.jid.isEmpty || isPeer(event.raw.jid)
@@ -361,7 +389,7 @@ private extension ContactInfoViewModel {
         }
         guard generation == loadGeneration else { return }
         presence = best.isOnline
-            ? .online(jid: peerJID, best: best, resources: resources)
+            ? Self.makePresence(jid: peerJID, best: best, resources: resources)
             : PresenceContactSnapshot.offline(peerJID)
         devices = resources.filter { $0.value.isOnline }
             .map { ContactDevice(resource: $0.key, presence: $0.value) }
@@ -473,7 +501,7 @@ private extension ContactInfoViewModel {
                 presence = PresenceContactSnapshot.offline(peerJID)
                 devices = []
                 forgetLastSeen()
-            } else if jidText.isEmpty || (try? BareJID(JIDText.bare(jidText))) == peerJID {
+            } else if jidText.isEmpty || (try? BareJID(Self.bare(jidText))) == peerJID {
                 await reloadPresence(runtime: runtime, generation: generation)
             }
 
@@ -522,10 +550,8 @@ private extension ContactInfoViewModel {
         syncRosterName()
     }
 
-    /// The list into the app's (`AppEnvironment.blocking`), the contact's standing read from it.
     func applyBlocking(_ list: [String]) {
-        appEnv.blocking.apply(list, account: owner)
-        isBlocked = appEnv.blocking.isBlocked(peerJID, account: owner)
+        isBlocked = list.compactMap { try? BareJID($0) }.contains(peerJID)
     }
 
     func syncRosterNameIfPristine() {
@@ -534,12 +560,51 @@ private extension ContactInfoViewModel {
     }
 
     func syncRosterName() {
-        let value = PeerName.known(
-            jid: peerJID.rawValue, roster: rosterItem?.name, nick: nickName,
-            vcardFullName: card?.fullName, vcardNickname: card?.nickname
-        ) ?? ""
+        let value = normalized(rosterItem?.name)
+            ?? normalized(nickName)
+            ?? normalized(card?.fullName)
+            ?? normalized(card?.nickname)
+            ?? ""
         rosterName = value
         savedRosterName = value
+    }
+
+    /// `presence resources` keys by resource name, not full JID.
+    static func makePresence(jid: BareJID, best: TackyPresence, resources: [String: TackyPresence]) -> PresenceContactSnapshot {
+        var list = resources
+            .filter { $0.value.isOnline }
+            .map { resource, presence in
+                PresenceResourceSnapshot(
+                    fullJID: resource.isEmpty ? jid.rawValue : "\(jid.rawValue)/\(resource)",
+                    resource: resource,
+                    show: PresenceShow(wire: presence.show),
+                    status: presence.status.isEmpty ? nil : presence.status,
+                    priority: presence.priority
+                )
+            }
+            .sorted { $0.priority > $1.priority }
+        if list.isEmpty {
+            list = [PresenceResourceSnapshot(
+                fullJID: jid.rawValue,
+                resource: "",
+                show: PresenceShow(wire: best.show),
+                status: best.status.isEmpty ? nil : best.status,
+                priority: best.priority
+            )]
+        }
+        return PresenceContactSnapshot(
+            jid: jid,
+            selectedFullJID: list.first?.fullJID,
+            show: PresenceShow(wire: best.show),
+            status: best.status.isEmpty ? nil : best.status,
+            priority: best.priority,
+            resources: list
+        )
+    }
+
+    nonisolated static func bare(_ jid: String) -> String {
+        guard let slash = jid.firstIndex(of: "/") else { return jid }
+        return String(jid[..<slash])
     }
 
     func normalized(_ value: String?) -> String? {
@@ -564,7 +629,7 @@ extension ContactInfoViewModel {
             try await operation(runtime)
             return true
         } catch {
-            errorMessage = ErrorText.message(error)
+            errorMessage = XMPPError.from(error).message
             return false
         }
     }

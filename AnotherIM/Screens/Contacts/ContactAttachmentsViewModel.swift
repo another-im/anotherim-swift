@@ -1,49 +1,90 @@
+import QuickLook
+import SwiftfulRouting
 import SwiftUI
+import UIKit
+
+// MARK: - Model
+
+enum ContactAttachmentsTab: String, CaseIterable, Identifiable, Sendable {
+    case media
+    case files
+    case voice
+    case links
+
+    var id: String {
+        rawValue
+    }
+
+    /// The `kind` `message media` takes for the tab.
+    var queryKind: String {
+        switch self {
+        case .media: "media"
+        case .files: "file"
+        case .voice: "audio"
+        case .links: "link"
+        }
+    }
+
+    /// The key of `message media_counts` for the tab's count.
+    var countKey: String {
+        queryKind
+    }
+}
+
+/// One cell or row: an attachment of a message, or one link out of its body.
+struct ContactAttachmentsItem: Equatable, Identifiable, Sendable {
+    let id: String
+    let timestamp: Int64
+    let chat: BareJID
+    let message: TackyMessage
+    /// The attachment, or `nil` for a link.
+    let attachment: TackyAttachment?
+    /// The link, or `""` for an attachment.
+    let link: String
+
+    var date: Date {
+        dateFromMicroseconds(timestamp)
+    }
+}
+
+struct ContactAttachmentsSection: Equatable, Identifiable, Sendable {
+    let month: Date
+    let items: [ContactAttachmentsItem]
+
+    var id: Date {
+        month
+    }
+}
 
 @MainActor
 final class ContactAttachmentsViewModel: ObservableObject {
     static let pageSize = 60
 
-    @Published var tab: ContactAttachmentsTab = .media {
-        willSet { holdsStrip = newValue != tab && isAtStrip }
-    }
-    /// each tab's rows, kept while the card is open, so a swipe shows the next tab's at once
-    @Published private(set) var pages: [ContactAttachmentsTab: ContactAttachmentsPage] = [:] {
-        didSet { rowCache = [:] }
-    }
+    @Published var tab: ContactAttachmentsTab = .media
+    @Published private(set) var items: [ContactAttachmentsItem] = []
     @Published private(set) var counts: [String: Int] = [:]
-    @Published private(set) var loading: Set<ContactAttachmentsTab> = []
+    @Published private(set) var hasMore = true
+    @Published private(set) var isLoading = false
     @Published var errorMessage: String?
-    /// a file QuickLook shows over the card
-    @Published var viewerURL: URL?
-    /// the tabs have scrolled under the card's bar: a copy of them stays there
-    @Published private(set) var isStripPinned = false
-    /// the tabs' place across the card and their size, for the pinned copy
-    @Published private(set) var stripFrame: CGRect = .zero
-    /// what a short tab is padded with under its rows, so the tabs can still reach the bar, as telegram's panes do
-    @Published private(set) var filler: CGFloat = 0
-
-    /// the rows' sideways travel under a finger, kept apart so a drag redraws the rows alone
-    let swipe = ContactAttachmentsSwipe()
-    private var rowCache: [ContactAttachmentsTab: [ContactAttachmentsRow]] = [:]
-    private var isActive = false
-    /// the tabs' place in the scrolled content, kept once they leave the screen
-    private var stripContentY: CGFloat?
-    /// a view inside the tabs' row: the list tells a row's place only through UIKit once it is laid out
-    weak var probe: UIView? {
-        didSet { measure() }
-    }
-    private weak var scrollView: UIScrollView?
-    /// another tab was picked with the tabs at the bar: they stay there under the new rows
-    private var holdsStrip = false
-    private var settleTask: Task<Void, Never>?
 
     let owner: BareJID
     let peerJID: BareJID
+    /// a contact's card: its media load by themselves under the bubbles' autofetch rule
+    var autoFetches = false {
+        didSet {
+            if autoFetches, !oldValue { autoFetch(items) }
+        }
+    }
 
     private let appEnv: AppEnvironment
     private let attachmentService: AttachmentService?
     private var states: [String: AttachmentState] = [:]
+    private var before: Int64?
+    private var loadedTab: ContactAttachmentsTab?
+    /// each tab's first pages, kept while the card is open, so a swipe shows the next tab's rows at once
+    private var pages: [ContactAttachmentsTab: Page] = [:]
+    private var preloading: Set<ContactAttachmentsTab> = []
+    private var generation = 0
     private var eventsTask: Task<Void, Never>?
 
     /// The `chat` of the media queries: the peer's bare JID, or a room's `?join` chat.
@@ -61,22 +102,12 @@ final class ContactAttachmentsViewModel: ObservableObject {
         eventsTask?.cancel()
     }
 
-    var items: [ContactAttachmentsItem] { items(of: tab) }
-
-    func items(of tab: ContactAttachmentsTab) -> [ContactAttachmentsItem] {
-        pages[tab]?.items ?? []
-    }
-
-    func hasMore(_ tab: ContactAttachmentsTab) -> Bool {
-        pages[tab]?.hasMore ?? true
-    }
-
     /// Items in month sections, newest month first, keeping the rows' order.
-    func sections(of tab: ContactAttachmentsTab) -> [ContactAttachmentsSection] {
+    var sections: [ContactAttachmentsSection] {
         let calendar = Calendar.autoupdatingCurrent
         var out: [ContactAttachmentsSection] = []
         var current: (month: Date, items: [ContactAttachmentsItem])?
-        for item in items(of: tab) {
+        for item in items {
             let components = calendar.dateComponents([.year, .month], from: item.date)
             let month = calendar.date(from: components) ?? item.date
             if let open = current, open.month == month {
@@ -94,128 +125,60 @@ final class ContactAttachmentsViewModel: ObservableObject {
         return out
     }
 
-    /// whether the chat has anything to show: a card of a chat with none has no tabs at all
-    var hasAny: Bool {
-        counts.values.contains { $0 > 0 }
-    }
-
-    /// the counts, as the card opens: they say whether to draw the tabs
-    func prepare() async {
-        await loadCounts()
-    }
-
-    /// the tabs came on screen: the first pages, and the downloads' progress from here on
+    /// read in a task of the model's own: the form drops the row that carried the view's task as the counts
+    /// bring the tabs, and the page asked for from that task was cancelled with it
     func activate() async {
-        guard !isActive else { return }
-        isActive = true
         startAttachmentEvents()
-        await loadFirstPageIfNeeded()
+        await Task {
+            await loadCounts()
+            await loadFirstPageIfNeeded()
+        }.value
     }
 
-    /// the rows a tab draws in the card's list: months, the pictures three to a row, a row a file or a link
-    func rows(of tab: ContactAttachmentsTab) -> [ContactAttachmentsRow] {
-        if let cached = rowCache[tab] { return cached }
-        var out: [ContactAttachmentsRow] = []
-        for section in sections(of: tab) {
-            out.append(.month(section.month))
-            if tab == .media {
-                for start in stride(from: 0, to: section.items.count, by: ContactAttachmentsRow.columns) {
-                    out.append(.media(Array(section.items[start ..< min(start + ContactAttachmentsRow.columns, section.items.count)])))
-                }
-            } else {
-                out.append(contentsOf: section.items.map(ContactAttachmentsRow.item))
-            }
-        }
-        rowCache[tab] = out
-        return out
-    }
-
-    // MARK: - The tabs' place
-
-    /// the room over and under the tabs in their row and in the pinned copy
-    static let stripPadding = SharedStyle.Space.x8
-
-    /// where the tabs are now, read from the list itself: whether they have reached the bar, and how much
-    /// to pad a short tab with so the scroll stops with them there, as telegram's panes do.
-    /// asked on every scroll and whenever the tabs' row is laid out
-    func measure() {
-        measureNow()
-        // the list moves its rows after it has told of a change: once more when it has settled
-        settleTask?.cancel()
-        settleTask = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(150))
-            guard !Task.isCancelled else { return }
-            self?.measureNow()
-        }
-    }
-
-    private func measureNow() {
-        if let probe, probe.window != nil {
-            if scrollView == nil {
-                scrollView = sequence(first: probe.superview, next: { $0?.superview }).compactMap { $0 as? UIScrollView }.first
-            }
-            if let scrollView {
-                let frame = probe.convert(probe.bounds, to: scrollView)
-                stripContentY = frame.minY - Self.stripPadding
-                let place = CGRect(x: frame.minX, y: 0, width: frame.width, height: frame.height)
-                if stripFrame != place {
-                    stripFrame = place
-                }
-            }
-        }
-        guard let scrollView, let stripContentY else { return }
-        let top = scrollView.contentOffset.y + scrollView.adjustedContentInset.top
-        let pinned = top >= stripContentY
-        if pinned != isStripPinned {
-            isStripPinned = pinned
-        }
-        let end = scrollView.contentSize.height - scrollView.bounds.height + scrollView.adjustedContentInset.bottom
-        let target = stripContentY - scrollView.adjustedContentInset.top
-        let wanted = max(0, filler + target - end)
-        if abs(wanted - filler) > 0.5 {
-            filler = wanted
-        } else if holdsStrip, end >= target - 1 {
-            holdsStrip = false
-            if abs(scrollView.contentOffset.y - target) > 0.5 {
-                scrollView.setContentOffset(CGPoint(x: scrollView.contentOffset.x, y: target), animated: false)
-            }
-        }
-    }
-
-    /// the tabs are at the bar, or within the gap over their card of it
-    private var isAtStrip: Bool {
-        guard let scrollView, let stripContentY else { return false }
-        return scrollView.contentOffset.y + scrollView.adjustedContentInset.top >= stripContentY - SharedStyle.Space.x16
-    }
-
-    /// the window's y under which the media are: the bar's foot once the tabs are pinned, else their own top
-    var paneTop: CGFloat {
-        guard let scrollView, let stripContentY else { return .greatestFiniteMagnitude }
-        let top = scrollView.contentOffset.y + scrollView.adjustedContentInset.top
-        return scrollView.convert(CGPoint(x: 0, y: max(top, stripContentY)), to: nil).y
-    }
-
-    // MARK: - Pages
-
-    /// The first page of the current tab and of its neighbours, the ones a swipe shows next.
+    /// The first page of the current tab, unless it is already showing, then those of its neighbours, the ones a
+    /// swipe shows next.
     func loadFirstPageIfNeeded() async {
+        guard loadedTab != tab else { return }
+        loadedTab = tab
+        generation += 1
+        if let page = pages[tab] {
+            items = page.items
+            before = page.before
+            hasMore = page.hasMore
+            await refreshStates(for: items)
+            autoFetch(items)
+        } else {
+            items = []
+            before = nil
+            hasMore = true
+            await loadMore()
+        }
         let all = ContactAttachmentsTab.allCases
         guard let index = all.firstIndex(of: tab) else { return }
-        for near in [index, index + 1, index - 1] where all.indices.contains(near) {
-            await loadFirstPage(of: all[near])
+        for near in [index + 1, index - 1] where all.indices.contains(near) {
+            await preload(all[near])
         }
     }
 
-    private func loadFirstPage(of tab: ContactAttachmentsTab) async {
-        guard pages[tab] == nil else { return }
-        pages[tab] = ContactAttachmentsPage()
-        await loadMore(tab)
+    /// a tab's first page read ahead into `pages`, the open tab's rows left as they are
+    private func preload(_ tab: ContactAttachmentsTab) async {
+        guard pages[tab] == nil, !preloading.contains(tab), let runtime = try? appEnv.xmppRuntime() else { return }
+        preloading.insert(tab)
+        defer { preloading.remove(tab) }
+        guard let rows = try? await runtime.api.messageMedia(owner.rawValue, chat: chatJID, kind: tab.queryKind, limit: Self.pageSize, before: nil),
+              pages[tab] == nil
+        else { return }
+        let incoming = Self.items(of: rows, tab: tab, chat: peerJID)
+        pages[tab] = Page(items: incoming, before: rows.last?.timestamp, hasMore: rows.count >= Self.pageSize)
+        await refreshStates(for: incoming)
     }
 
-    func loadMore(_ tab: ContactAttachmentsTab) async {
-        guard !loading.contains(tab), let page = pages[tab], page.hasMore else { return }
-        loading.insert(tab)
-        defer { loading.remove(tab) }
+    func loadMore() async {
+        guard !isLoading, hasMore else { return }
+        isLoading = true
+        defer { isLoading = false }
+        let generation = generation
+        let tab = tab
         do {
             let runtime = try appEnv.xmppRuntime()
             let rows = try await runtime.api.messageMedia(
@@ -223,22 +186,21 @@ final class ContactAttachmentsViewModel: ObservableObject {
                 chat: chatJID,
                 kind: tab.queryKind,
                 limit: Self.pageSize,
-                before: page.before
+                before: before
             )
-            let existing = Set(page.items.map(\.id))
+            guard generation == self.generation else { return }
+            hasMore = rows.count >= Self.pageSize
+            before = rows.last?.timestamp
+            let existing = Set(items.map(\.id))
             let incoming = Self.items(of: rows, tab: tab, chat: peerJID).filter { !existing.contains($0.id) }
-            pages[tab] = ContactAttachmentsPage(
-                items: page.items + incoming,
-                before: rows.last?.timestamp,
-                hasMore: rows.count >= Self.pageSize
-            )
+            items.append(contentsOf: incoming)
+            pages[tab] = Page(items: items, before: before, hasMore: hasMore)
             await refreshStates(for: incoming)
-        } catch is CancellationError {
-            // the row that asked went off screen; the next one to show asks again
-            return
+            autoFetch(incoming)
         } catch {
-            pages[tab]?.hasMore = false
-            errorMessage = ErrorText.message(error)
+            guard generation == self.generation else { return }
+            hasMore = false
+            errorMessage = XMPPError.from(error).message
         }
     }
 
@@ -341,6 +303,14 @@ final class ContactAttachmentsViewModel: ObservableObject {
     }
 }
 
+private extension ContactAttachmentsViewModel {
+    struct Page {
+        let items: [ContactAttachmentsItem]
+        let before: Int64?
+        let hasMore: Bool
+    }
+}
+
 private extension ContactAttachmentsTab {
     func shows(_ attachment: TackyAttachment) -> Bool {
         switch self {
@@ -360,7 +330,7 @@ private extension ContactAttachmentsViewModel {
             for await event in events {
                 guard !Task.isCancelled else { return }
                 guard let self, !event.isUpload, event.account == owner else { continue }
-                guard pages.values.contains(where: { $0.items.contains { $0.attachment?.url == event.url } }) else { continue }
+                guard items.contains(where: { $0.attachment?.url == event.url }) else { continue }
                 states[event.url] = event.state
                 objectWillChange.send()
             }
@@ -374,6 +344,23 @@ private extension ContactAttachmentsViewModel {
         }
     }
 
+    /// the pictures and videos not here yet, as their bubbles would fetch them
+    func autoFetch(_ items: [ContactAttachmentsItem]) {
+        guard autoFetches, let attachmentService else { return }
+        let owner = owner
+        var seen = Set<String>()
+        let wanted = items.filter { item in
+            guard let attachment = item.attachment, attachment.isImage || attachment.isVideo, !state(of: attachment).isLoaded else { return false }
+            return seen.insert("\(item.chat.rawValue):\(item.timestamp)").inserted
+        }
+        guard !wanted.isEmpty else { return }
+        Task {
+            for item in wanted {
+                await attachmentService.autoFetchIfAllowed(item.message, account: owner, chat: item.chat, isContact: true)
+            }
+        }
+    }
+
     func refreshStates(for items: [ContactAttachmentsItem]) async {
         guard let attachmentService else { return }
         for item in items {
@@ -382,10 +369,4 @@ private extension ContactAttachmentsViewModel {
         }
         objectWillChange.send()
     }
-}
-
-/// the media rows' sideways travel while a finger swipes to the next tab
-@MainActor
-final class ContactAttachmentsSwipe: ObservableObject {
-    @Published var offset: CGFloat = 0
 }

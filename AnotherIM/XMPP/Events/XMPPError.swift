@@ -14,8 +14,11 @@ struct XMPPError: Error, Equatable, Sendable, CustomStringConvertible, Localized
         case notRunning
         /// The session is not connected, so an online action cannot go out.
         case offline
-        /// `conn AuthError`.
+        /// `conn AuthError`: the password or token refused.
         case authenticationFailed
+        /// `conn AuthError` for anything else (`AuthFailure.code`, a session replaced, a dead link):
+        /// `message` is the app's words for it.
+        case signInRefused
         /// `conn ConnError` / `conn Disconnected`.
         case connectionFailed
         /// No reply, or a connect that never finished.
@@ -66,6 +69,11 @@ struct XMPPError: Error, Equatable, Sendable, CustomStringConvertible, Localized
     static let notRunning = XMPPError(.notRunning, "The backend is not running.")
     static let offline = XMPPError(.offline, "Not connected.")
     static let cancelled = XMPPError(.cancelled, "Cancelled.")
+    static let internalError = XMPPError(.internalError, "Internal error.")
+
+    static func notFound(_ what: String) -> XMPPError {
+        XMPPError(.notFound, "\(what) not found.")
+    }
 
     static func alreadyExists(_ jid: String) -> XMPPError {
         XMPPError(.alreadyExists, "\(jid) is already configured.")
@@ -73,6 +81,10 @@ struct XMPPError: Error, Equatable, Sendable, CustomStringConvertible, Localized
 
     static func timeout(_ what: String) -> XMPPError {
         XMPPError(.timeout, "\(what) timed out.")
+    }
+
+    static func unsupported(_ what: String) -> XMPPError {
+        XMPPError(.unsupported, "\(what) is not supported.")
     }
 
     /// The backend's refusal, or the transport's fault, as one of these.

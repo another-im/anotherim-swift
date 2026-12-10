@@ -40,10 +40,6 @@ final class ScrollEngineLayout: UICollectionViewLayout {
     /// (a drag past the ends is not fought).
     var pendingAnchor: ScrollEngineAnchor?
     var clampsAnchor = true
-    /// The row a list made anew opened on, kept while the rows in view are
-    /// measured or until the reader moves: rows still at their estimate under it
-    /// would otherwise make it look like the end, and the end would be kept.
-    var heldAnchor: ScrollEngineAnchor?
     /// A row's cell measured it: the row and its height, for the cache.
     var onMeasured: ((Int, CGFloat) -> Void)?
     /// The width the rows' heights are for; another width measures again.
@@ -126,9 +122,9 @@ final class ScrollEngineLayout: UICollectionViewLayout {
         let viewport = self.viewport
         let heightBefore = rows.contentHeight(in: viewport)
         let scrolling = isUserScrolling()
-        var anchor = heldAnchor ?? rows.anchor(in: viewport, allowBottom: !scrolling, passing: isPassedOver)
+        var anchor = rows.anchor(in: viewport, allowBottom: !scrolling, passing: isPassedOver)
         let delta = rows.setHeight(ceil(preferredAttributes.size.height), at: index)
-        if heldAnchor == nil, case .row(let anchorIndex, let offset) = anchor, anchorIndex == index, offset < 0 {
+        if case .row(let anchorIndex, let offset) = anchor, anchorIndex == index, offset < 0 {
             // The row under the top edge, cut by it, grew: its bottom stays
             // where it is (it is scrolling in from above), so its top moves up.
             anchor = .row(index: index, offset: offset - delta)

@@ -179,8 +179,8 @@ actor XMPPRuntime {
                     lastConnectionErrors.removeValue(forKey: account)
                 }
 
-            case .authError(let message):
-                lastConnectionErrors[account] = XMPPError(.authenticationFailed, message.isEmpty ? "Sign-in failed." : message)
+            case .authError(let failure):
+                lastConnectionErrors[account] = failure.error
 
             case .connError(let message), .disconnected(let message):
                 lastConnectionErrors[account] = XMPPError(.connectionFailed, message.isEmpty ? "Connection failed." : message)
@@ -257,6 +257,11 @@ actor XMPPRuntime {
             }
         }
         return out.sorted { $0.bareJID < $1.bareJID }
+    }
+
+    func account(_ jid: BareJID) async throws -> AccountRecord? {
+        guard try await api.accountExists(jid.rawValue) else { return nil }
+        return AccountRecord(try await api.accountGet(jid.rawValue))
     }
 
     func containsAccount(_ jid: BareJID) async throws -> Bool {
@@ -366,8 +371,8 @@ actor XMPPRuntime {
                 case .connectionState(.ready):
                     return
 
-                case .authError(let message):
-                    throw XMPPError(.authenticationFailed, message.isEmpty ? "Sign-in failed." : message)
+                case .authError(let failure):
+                    throw failure.error
 
                 case .connError(let message), .disconnected(let message):
                     throw XMPPError(.connectionFailed, message.isEmpty ? "Connection failed." : message)

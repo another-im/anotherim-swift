@@ -187,7 +187,7 @@ struct ContactDevice: Identifiable, Equatable, Sendable {
     /// "was seen 4 hours ago" while idle (state/idle.ts `wasSeen`); nil in use.
     func seenText(now: Date = Date()) -> String? {
         guard idleSince > 0 else { return nil }
-        let then = dateFromMicroseconds(idleSince)
+        let then = Date(timeIntervalSince1970: TimeInterval(idleSince) / 1_000_000)
         let ago = max(0, now.timeIntervalSince(then))
         let minutes = max(1, Int(ago / 60))
         if minutes < 60 {
@@ -222,6 +222,11 @@ struct ContactLocalTime: Equatable, Sendable {
         guard let zone = Self.seconds(tzo: reply.tzo) else { return nil }
         zoneOffset = zone
         clockOffset = TimeInterval(reply.offsetMs) / 1000
+    }
+
+    init(zoneOffset: Int, clockOffset: TimeInterval = 0) {
+        self.zoneOffset = zoneOffset
+        self.clockOffset = clockOffset
     }
 
     /// "Z", "+03:00", "-05:30" as seconds east of UTC.

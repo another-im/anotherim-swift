@@ -9,7 +9,7 @@ import Foundation
 /// with. Kept as the mute mirror is, a file of the app's own beside the
 /// store, readable after the first unlock since boot, as a call on the lock
 /// screen needs it; the extension never reads it.
-struct CallerMirror: AppMirrorFile, Equatable, Sendable {
+struct CallerMirror: Codable, Equatable, Sendable {
     /// account → contact → the roster's name ('' for none), all bare and
     /// lowercased.
     var accounts: [String: [String: String]] = [:]
@@ -52,5 +52,19 @@ struct CallerMirror: AppMirrorFile, Equatable, Sendable {
         try? AppSharedPaths.privateApplicationSupportURL()
             .appendingPathComponent("anotherim", isDirectory: true)
             .appendingPathComponent("callers.json")
+    }
+
+    static func load(from url: URL?) -> CallerMirror {
+        guard let url, let data = try? Data(contentsOf: url),
+              let mirror = try? JSONDecoder().decode(CallerMirror.self, from: data)
+        else { return CallerMirror() }
+        return mirror
+    }
+
+    func save(to url: URL?) throws {
+        guard let url else { return }
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try JSONEncoder().encode(self).write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        try? AppSharedPaths.excludeFromBackup(url)
     }
 }

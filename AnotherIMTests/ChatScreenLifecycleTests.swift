@@ -14,7 +14,7 @@ final class ChatScreenLifecycleTests: XCTestCase {
 
     private func row(_ timestamp: Int64, outgoing: Bool = false) -> JSONValue {
         [
-            "timestamp": .number(Double(timestamp)), "is_outgoing": .bool(outgoing), "jid": "ann@example.org", "id": .string("m\(timestamp)"),
+            "timestamp": .number(Double(timestamp)), "id": .string("r\(timestamp)"), "is_outgoing": .bool(outgoing), "jid": "ann@example.org",
             "from_jid": outgoing ? "me@example.org" : "ann@example.org",
             "server_status": "sent", "content": ["type": "text", "body": "hi"]
         ]
@@ -37,9 +37,6 @@ final class ChatScreenLifecycleTests: XCTestCase {
 
             case ("blocking", "list"), ("chatlist", "get"), ("roster", "get"):
                 return .array([])
-
-            case ("blocking", "supported"):
-                return .bool(true)
 
             default:
                 return .null
@@ -160,7 +157,7 @@ final class ChatScreenLifecycleTests: XCTestCase {
 
     func testTheBlockListHeardIsTheOneAChatOpensWith() async throws {
         let (env, transport) = try await makeEnvironment(rows: [row(base)])
-        env.blocking.apply(["ANN@example.org"], account: owner)
+        env.noteBlocked(account: owner, list: ["ANN@example.org"])
         let model = ChatViewModel(appEnv: env, owner: owner, peer: peer, entry: entry())
         await model.start()
         await waitUntil { await MainActor.run { model.isBlocked } }
@@ -168,7 +165,7 @@ final class ChatScreenLifecycleTests: XCTestCase {
 
         transport.emit("blocking", "Changed", ["acc": "me@example.org", "list": []])
         await waitUntil { await MainActor.run { !model.isBlocked } }
-        XCTAssertEqual(env.blocking.blocked(account: owner), [])
+        XCTAssertEqual(env.blockedJIDs[owner], [])
         model.stop()
     }
 
@@ -252,5 +249,17 @@ final class ChatScreenLifecycleTests: XCTestCase {
         let room = ChatEntry(.object(["jid": "room@muc.example.org?join", "kind": "groupchat", "groupchat": true, "source": "bookmark"]))
         XCTAssertFalse(ChatViewModel.autoFetchesAsContact(room), "libtacky never takes an occupant for a contact")
         XCTAssertFalse(ChatViewModel.autoFetchesAsContact(nil))
+    }
+
+    /// the first page is asked before the pins, the uploads and the readers are read (audit R5)
+    func testTheFirstPageGoesBeforeTheRestIsAsked() async throws {
+        let (env, transport) = try await makeEnvironment(rows: [row(base)])
+        let model = ChatViewModel(appEnv: env, owner: owner, peer: peer, entry: entry())
+        await model.start()
+        let sent = transport.sentMethods
+        let history = try XCTUnwrap(sent.firstIndex(of: "message history"))
+        XCTAssertLessThan(history, try XCTUnwrap(sent.firstIndex(of: "chats shared_pins")), "\(sent)")
+        XCTAssertLessThan(history, try XCTUnwrap(sent.firstIndex(of: "message readers")), "\(sent)")
+        model.stop()
     }
 }

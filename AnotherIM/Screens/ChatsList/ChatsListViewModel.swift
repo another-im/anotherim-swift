@@ -2,6 +2,7 @@
 // would make that state module-internal for the sake of a line count.
 // swiftlint:disable file_length
 
+import Combine
 import Foundation
 import SwiftUI
 @preconcurrency import UserNotifications
@@ -27,9 +28,14 @@ struct ChatListItem: Identifiable, Equatable, Sendable {
         id = "\(owner.rawValue)|\(entry.jid)"
         peer = try? BareJID(chat: entry.jid)
         isSelfChat = entry.selfChat || entry.bareJID == owner.rawValue
-        displayName = isSelfChat
-            ? String(localized: .chatsListSelfNotes)
-            : PeerName.resolve(jid: peer?.rawValue ?? entry.bareJID, chatName: entry.name)
+        let name = entry.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if isSelfChat {
+            displayName = String(localized: .chatsListSelfNotes)
+        } else if !name.isEmpty {
+            displayName = name
+        } else {
+            displayName = peer?.localpart ?? entry.bareJID
+        }
     }
 }
 
@@ -51,9 +57,9 @@ final class ChatsListViewModel: ObservableObject {
     @Published private(set) var totalUnreadCount: UInt64 = 0
     /// the same by chat thread (`AppPushThread`), for the app icon
     @Published private(set) var unreadByThread: [String: Int] = [:]
-    /// the mac's menu bar dot, anotherim-js's tray rule: a muted chat counts by its mentions
-    @Published private(set) var hasMenuBarUnread = false
-    @Published private(set) var hasLoaded = false
+    @Published private(set) var hasLoaded = false {
+        didSet { if hasLoaded, !oldValue { appEnv.showUnread(unreadByThread) } }
+    }
     @Published private(set) var isRefreshing = false
     @Published private(set) var isSynchronizing = false
     @Published private(set) var loadError: String?
@@ -64,24 +70,31 @@ final class ChatsListViewModel: ObservableObject {
             scheduleMessageSearch()
         }
     }
-    /// the workspaces (`workspaces list`): everything, then the user's own, synced across devices
+    /// the workspaces: everything, then the user's own, kept on this device (`ChatWorkspaceStore`)
     @Published private(set) var workspaces: [ChatWorkspace] = [.everything]
-    /// a workspace to make or change, asked from outside the list (the wide window's rail); the list opens the editor
-    @Published var workspaceEditRequest: ChatWorkspaceEditRequest?
-    /// the workspace drawn, this device's (`workspaces active`)
+    /// the workspace drawn, this device's choice
     @Published private(set) var activeWorkspaceID = ChatWorkspace.everythingID
+    /// a workspace the rail asks the list to make or change
+    @Published var workspaceEditRequest: ChatWorkspaceEditRequest?
     /// the tabs inside the workspace: all, unread, groups, then each contact group its chats are in
     @Published private(set) var folders: [ChatListFolder] = ChatListFolder.builtIn
     /// The tab drawn; a search ignores it.
     @Published private(set) var activeFolderID = ChatListFolder.allID
     /// Per folder, how many of its chats have something unread that alerts.
     @Published private(set) var folderUnreadCounts: [String: Int] = [:]
-    /// the same per workspace, for the wide window's rail
+    /// the same per workspace, for the title menu
     @Published private(set) var workspaceUnreadCounts: [String: Int] = [:]
     /// Messages the search found (`message search`, local), newest first.
     @Published private(set) var messageHits: [ChatListMessageHit] = []
     /// Strangers whose messages were dropped, a notice each over the chats (BlockedStrangers.swift).
-    @Published private(set) var blockedStrangers = BlockedStrangers()
+    @Published private(set) var blockedStrangers = BlockedStrangers() {
+        didSet { rebuildLines() }
+    }
+    /// the accounts whose strangers' notices are all shown, not the first few alone
+    @Published private(set) var strangersExpanded: Set<BareJID> = []
+    /// the list as one flat run of rows, the accounts' titles and the strangers among them, worked out where what
+    /// it shows changes, not on every publish
+    @Published private(set) var lines: [ChatListLine] = []
 
     /// How long a burst of rows gathers before it lands: one frame (web's
     /// batch.ts `BATCH_MS`).
@@ -107,23 +120,38 @@ final class ChatsListViewModel: ObservableObject {
     }
 
     private let appEnv: AppEnvironment
-    /// Every row the backend gave, and the order its reads land in.
-    private var rows = ChatListRows()
-    /// the tabs beside the shown one as the swipe drew them, until the rows change (`chatsShown`)
-    private var neighborChats: [String: [BareJID: [ChatListItem]]] = [:]
-    private var allChats: [BareJID: [String: ChatListItem]] { rows.all }
+    /// Every row the backend gave, per account, unsorted and unfiltered:
+    /// a row the list does not draw (`isListed`) is kept all the same.
+    private var allChats: [BareJID: [String: ChatListItem]] = [:]
+    /// the tabs beside the shown one as the swipe drew them, until the rows change (`linesShown`)
+    private var neighborLines: [String: [ChatListLine]] = [:]
+    private var blockedJIDs: [BareJID: Set<String>] = [:]
+    private var enabledOwners: Set<BareJID> = []
     private var readyOwners: Set<BareJID> = []
     private var synchronizingOwners: Set<BareJID> = []
     private var eventsTask: Task<Void, Never>?
     private var draftListener: UUID?
     private var reloadTasks: [BareJID: Task<Void, Never>] = [:]
     private var refreshRequested = false
-    private var scope = AccountScope()
+    private var accountScopeGeneration: UInt64 = 0
     /// The burst gathering, oldest first, and the run that lands it.
     private var pendingChanges: [(owner: BareJID, change: RowChange)] = []
     private var flushTask: Task<Void, Never>?
     /// When the last timed burst landed (`flushWait`).
     private var lastTimedFlush: ContinuousClock.Instant?
+    /// The changes that landed while a `chatlist get` of the account was out:
+    /// laid again over its answer (`loadChats`).
+    private var reloadLogs: [BareJID: [RowChange]] = [:]
+    private var reloadsInFlight: [BareJID: Int] = [:]
+    private var reloadTicket: UInt64 = 0
+    private var landedTicket: [BareJID: UInt64] = [:]
+    /// The answer that landed last per account (`chatListRead`'s `read`), and
+    /// when: a shared read lands once, and a session coming up right after
+    /// a full read does not ask again. Forgotten when a read fails or comes
+    /// back empty, so the next `connected` reseeds.
+    private var landedRead: [BareJID: (read: Int, at: ContinuousClock.Instant)] = [:]
+    /// a room's channels change its row's grouping (`listItems`)
+    private var muc2Watch: AnyCancellable?
     /// The chats whose read point moved since the last burst landed, as their
     /// notification threads: withdrawn together when it lands (`flushChanges`).
     private var pendingReadThreads: Set<String> = []
@@ -172,9 +200,15 @@ final class ChatsListViewModel: ObservableObject {
         blockedStrangers.dismiss(jid, account: owner)
     }
 
+    func toggleStrangers(_ owner: BareJID) {
+        if strangersExpanded.contains(owner) { strangersExpanded.remove(owner) } else { strangersExpanded.insert(owner) }
+        rebuildLines()
+    }
+
     /// What a stranger's notice calls them: the name a chat of ours gives them, else their address.
     func strangerName(_ jid: BareJID, owner: BareJID) -> String {
-        PeerName.resolve(jid: jid.rawValue, chatName: entry(owner: owner, jid: jid.rawValue)?.name)
+        let name = entry(owner: owner, jid: jid.rawValue)?.name ?? ""
+        return name.isEmpty ? jid.rawValue : name
     }
 
     func isBlocked(_ item: ChatListItem) -> Bool {
@@ -203,7 +237,7 @@ final class ChatsListViewModel: ObservableObject {
     }
 
     func accountsDidChange() async {
-        scope.invalidate()
+        accountScopeGeneration &+= 1
         await refresh()
     }
 
@@ -234,12 +268,28 @@ final class ChatsListViewModel: ObservableObject {
                 isRefreshing = false
                 return
             } catch {
-                loadError = ErrorText.message(error)
+                loadError = XMPPError.from(error).message
                 hasLoaded = true
             }
 
             isRefreshing = false
         } while refreshRequested && !Task.isCancelled
+    }
+
+    func stop() {
+        eventsTask?.cancel()
+        eventsTask = nil
+        if let draftListener {
+            appEnv.sync.forget(draftListener)
+            self.draftListener = nil
+        }
+        flushChanges()
+        for task in reloadTasks.values {
+            task.cancel()
+        }
+        reloadTasks.removeAll()
+        synchronizingOwners.removeAll()
+        updateSynchronizingState()
     }
 
     // MARK: - Row actions
@@ -255,6 +305,12 @@ final class ChatsListViewModel: ObservableObject {
         try? await api.unblock(item.owner.rawValue, jids: [item.entry.bareJID])
     }
 
+    /// A row's level from its Notifications menu (`ChatNotifyLevel(entry:)` says the one in force).
+    func setNotify(_ item: ChatListItem, _ choice: ChatNotifyChoice) async {
+        guard let api = try? appEnv.api() else { return }
+        await MuteActions.apply(choice, api: api, owner: item.owner, jid: item.entry.jid)
+    }
+
     func mute(_ item: ChatListItem, choice: MuteChoice) async {
         guard let api = try? appEnv.api() else { return }
         await MuteActions.mute(api: api, owner: item.owner, jid: item.entry.jid, choice: choice)
@@ -265,11 +321,6 @@ final class ChatsListViewModel: ObservableObject {
         await MuteActions.unmute(api: api, owner: item.owner, jid: item.entry.jid)
     }
 
-    func setNotify(_ item: ChatListItem, _ choice: ChatNotifyChoice) async {
-        guard let api = try? appEnv.api() else { return }
-        await MuteActions.apply(choice, api: api, owner: item.owner, jid: item.entry.jid)
-    }
-
     /// "Mark as read" from the row: the read point moves to the newest
     /// message as if the chat had been read to its end (`ChatViewModel`'s
     /// `markReadIfReading`); the backend's row brings the count down.
@@ -278,14 +329,13 @@ final class ChatsListViewModel: ObservableObject {
         if item.entry.unread == 0, item.entry.markedUnread {
             return (try? await appEnv.api().chatlistMarkUnread(item.owner.rawValue, jid: item.entry.jid, on: false)) ?? ()
         }
-        // A message's row id (as web; the methods take `-id` alone since
-        // libtacky 1.3), never a bare activity stamp. A mark goes with the
+        // The newest message's row, named by its id. A mark goes with the
         // read (libtacky takes it away on `mark_own_read`).
-        guard item.entry.unread > 0, !isBlocked(item), let id = item.entry.lastMessage?.rowID, !id.isEmpty,
+        guard item.entry.unread > 0, !isBlocked(item), let last = item.entry.lastMessage, last.timestamp > 0, !last.rowID.isEmpty,
               let api = try? appEnv.api() else { return }
-        await api.messageMarkOwnRead(item.owner.rawValue, chat: item.entry.jid, id: id)
+        await api.messageMarkOwnRead(item.owner.rawValue, chat: item.entry.jid, id: last.rowID)
         // The peer's XEP-0333 marker in a 1:1, the XEP-0490 read point in a room.
-        await api.messageMarkDisplayed(item.owner.rawValue, chat: item.entry.jid, id: id)
+        await api.messageMarkDisplayed(item.owner.rawValue, chat: item.entry.jid, id: last.rowID)
         ChatNotificationWithdrawal.withdraw(account: item.owner, chat: item.entry.bareJID)
     }
 
@@ -416,18 +466,22 @@ private extension ChatsListViewModel {
     /// as they were and the others still load (web's per-account `.catch`);
     /// its `connected` reseeds it.
     func loadAll(runtime: XMPPRuntime) async throws {
-        let owners = try await appEnv.enabledAccounts()
-        let generation = scope.reset(to: owners)
-        pruneOwners(keeping: scope.owners)
+        let accounts = try await appEnv.accounts().filter(\.enabled)
+        let owners = Set(accounts.map(\.bareJID))
+        accountScopeGeneration &+= 1
+        let generation = accountScopeGeneration
+        enabledOwners = owners
+        pruneOwners(keeping: owners)
 
         var failure: (any Error)?
-        for owner in owners {
+        for account in accounts {
             guard !Task.isCancelled else { throw CancellationError() }
+            let owner = account.bareJID
             if case .ready = await runtime.state(for: owner) {
                 readyOwners.insert(owner)
             }
             let blockingChanged = await loadBlocking(for: owner, runtime: runtime)
-            guard scope.isCurrent(generation, owner: owner) else { return }
+            guard generation == accountScopeGeneration, enabledOwners.contains(owner) else { return }
             var landed = false
             do {
                 landed = try await loadChats(for: owner, runtime: runtime)
@@ -436,7 +490,7 @@ private extension ChatsListViewModel {
             } catch {
                 failure = failure ?? error
             }
-            guard scope.isCurrent(generation, owner: owner) else { return }
+            guard generation == accountScopeGeneration, enabledOwners.contains(owner) else { return }
             // A list that landed counted with the block list already.
             if blockingChanged, !landed {
                 updateUnreadCount()
@@ -459,20 +513,52 @@ private extension ChatsListViewModel {
     @discardableResult
     func loadChats(for owner: BareJID, runtime: XMPPRuntime) async throws -> Bool {
         flushChanges()
-        let read = rows.beginRead(owner)
-        defer { rows.endRead(read) }
+        reloadTicket &+= 1
+        let ticket = reloadTicket
+        let start = reloadLogs[owner]?.count ?? 0
+        reloadLogs[owner] = reloadLogs[owner] ?? []
+        reloadsInFlight[owner, default: 0] += 1
+        defer {
+            reloadsInFlight[owner, default: 1] -= 1
+            if reloadsInFlight[owner] == 0 {
+                reloadsInFlight[owner] = nil
+                reloadLogs[owner] = nil
+            }
+        }
 
         let answer: (read: Int, rows: [ChatEntry])
         do {
             answer = try await runtime.api.chatListRead(owner.rawValue)
         } catch {
-            rows.readFailed(owner)
+            landedRead[owner] = nil
             throw error
         }
         let entries = answer.rows
-        // what came while the answer was on its way lands now, and is logged
+        // What came while the answer was on its way lands now, and is logged.
         flushChanges()
-        guard scope.contains(owner), rows.land(read, answer: answer, at: .now) else { return false }
+        guard enabledOwners.contains(owner), ticket > landedTicket[owner, default: 0] else { return false }
+        guard landedRead[owner]?.read != answer.read else { return false }
+        if entries.isEmpty, !(allChats[owner] ?? [:]).isEmpty {
+            landedRead[owner] = nil
+            return false
+        }
+        landedTicket[owner] = ticket
+        landedRead[owner] = (answer.read, ContinuousClock.now)
+
+        // A row read again unchanged stays the reading the screen holds.
+        let held = allChats[owner] ?? [:]
+        var rows: [String: ChatListItem] = [:]
+        for entry in entries where !entry.jid.isEmpty {
+            if let old = held[entry.jid], old.entry == entry {
+                rows[entry.jid] = old
+            } else {
+                rows[entry.jid] = ChatListItem(owner: owner, entry: entry)
+            }
+        }
+        allChats[owner] = rows
+        for change in (reloadLogs[owner] ?? []).dropFirst(start) {
+            apply(change, for: owner)
+        }
         appEnv.noteMutes(account: owner, entries: entries)
         updateUnreadCount()
         applyFilter()
@@ -480,35 +566,36 @@ private extension ChatsListViewModel {
         return true
     }
 
-    /// The account's block list read into the app's (`AppEnvironment.blocking`); the caller recounts
-    /// (a list read next counts with it). Read once per load: the backend fetches the server's list on
-    /// every connect and says it in `blocking Changed`. True when it changed.
+    /// The account's block list, kept; the caller recounts (a list read
+    /// next counts with it). Read once per load: the backend fetches the
+    /// server's list on every connect and says it in `blocking Changed`.
+    /// True when it changed.
     func loadBlocking(for owner: BareJID, runtime: XMPPRuntime) async -> Bool {
         guard let list = try? await runtime.api.blockingList(owner.rawValue) else { return false }
-        guard scope.contains(owner) else { return false }
-        let blocking = appEnv.blocking
-        let before = blocking.blocked(account: owner)
-        blocking.apply(list, account: owner)
-        return blocking.blocked(account: owner) != before
+        guard enabledOwners.contains(owner) else { return false }
+        let blocked = Set(list.map { $0.lowercased() })
+        guard blockedJIDs[owner] != blocked else { return false }
+        blockedJIDs[owner] = blocked
+        return true
     }
 
     /// Reload one account's list once, however often it is asked for meanwhile.
     func scheduleReload(for owner: BareJID, runtime: XMPPRuntime, delay: Duration = ChatsListViewModel.reloadDelay) {
         guard reloadTasks[owner] == nil else { return }
-        let generation = scope.generation
+        let generation = accountScopeGeneration
         reloadTasks[owner] = Task { [weak self] in
             if delay > .zero {
                 try? await Task.sleep(for: delay)
             }
             guard let self, !Task.isCancelled else { return }
             reloadTasks[owner] = nil
-            guard scope.isCurrent(generation, owner: owner) else { return }
+            guard generation == accountScopeGeneration, enabledOwners.contains(owner) else { return }
             do {
                 try await loadChats(for: owner, runtime: runtime)
                 loadError = nil
             } catch {
-                guard scope.isCurrent(generation) else { return }
-                loadError = ErrorText.message(error)
+                guard generation == accountScopeGeneration else { return }
+                loadError = XMPPError.from(error).message
             }
         }
     }
@@ -553,14 +640,14 @@ private extension ChatsListViewModel {
     /// Never awaits: a backend read is a task of its own (`scheduleReload`),
     /// so the events behind this one are not held up by it.
     func handle(_ event: XMPPEvent, runtime: XMPPRuntime) {
-        // The workspaces are the installation's, no account's.
+        // the workspaces are the installation's, no account's
         if case .settingChanged(let key, let value) = event.kind {
-            if key == ChatWorkspaceStore.setting {
+            if event.account == nil, key == ChatWorkspaceStore.setting {
                 takeFolders(ChatWorkspaceStore.workspaces(value), active: activeWorkspaceID)
             }
             return
         }
-        guard let owner = event.account, scope.contains(owner) else { return }
+        guard let owner = event.account, enabledOwners.contains(owner) else { return }
 
         switch event.kind {
         case .chatListItem(let entry):
@@ -594,7 +681,7 @@ private extension ChatsListViewModel {
             scheduleReload(for: owner, runtime: runtime)
 
         case .blockingChanged(let list):
-            appEnv.blocking.apply(list, account: owner)
+            blockedJIDs[owner] = Set(list.map { $0.lowercased() })
             updateUnreadCount()
             applyFilter()
 
@@ -677,8 +764,11 @@ private extension ChatsListViewModel {
         let batch = pendingChanges
         pendingChanges = []
         var touched: Set<BareJID> = []
-        for (owner, change) in batch where scope.contains(owner) {
-            rows.apply(change, for: owner)
+        for (owner, change) in batch where enabledOwners.contains(owner) {
+            apply(change, for: owner)
+            if reloadsInFlight[owner, default: 0] > 0 {
+                reloadLogs[owner, default: []].append(change)
+            }
             touched.insert(owner)
         }
         guard !touched.isEmpty else { return }
@@ -686,12 +776,35 @@ private extension ChatsListViewModel {
         applyFilter()
         hasLoaded = true
     }
+
+    /// One change to the account's rows. A row is only ever dropped by a
+    /// `chatlist Remove`, never because it is not listed for now.
+    func apply(_ change: RowChange, for owner: BareJID) {
+        switch change {
+        case .item(let entry):
+            guard !entry.jid.isEmpty else { return }
+            let old = allChats[owner]?[entry.jid]?.entry
+            allChats[owner, default: [:]][entry.jid] = ChatListItem(owner: owner, entry: ChatsListViewModel.merged(entry, over: old))
+
+        case .remove(let jid):
+            allChats[owner]?.removeValue(forKey: jid)
+
+        case .cleared(let jid):
+            let bare = ChatEntry.stripJoin(jid)
+            for (key, item) in allChats[owner] ?? [:] where bare.isEmpty || item.entry.bareJID == bare {
+                allChats[owner]?[key] = ChatListItem(owner: owner, entry: ChatsListViewModel.withoutTail(item.entry))
+            }
+        }
+    }
 }
 
 // MARK: - Derived state
 private extension ChatsListViewModel {
     func pruneOwners(keeping owners: Set<BareJID>) {
-        rows.prune(keeping: owners)
+        allChats = allChats.filter { owners.contains($0.key) }
+        blockedJIDs = blockedJIDs.filter { owners.contains($0.key) }
+        landedTicket = landedTicket.filter { owners.contains($0.key) }
+        landedRead = landedRead.filter { owners.contains($0.key) }
         readyOwners.formIntersection(owners)
         synchronizingOwners.formIntersection(owners)
         for (owner, task) in reloadTasks where !owners.contains(owner) {
@@ -709,17 +822,47 @@ private extension ChatsListViewModel {
     /// quiet whatever it holds. The folder chips count differently on
     /// purpose (`alertsUnread`: chats, a muted one for a mention).
     func updateUnreadCount() {
-        let tally = ChatListTally(rows: allChats, at: Date()) { self.isBlocked($0, owner: $1) }
-        if totalUnreadCount != tally.total {
-            totalUnreadCount = tally.total
+        let now = Date()
+        var total: UInt64 = 0
+        var byThread: [String: Int] = [:]
+        // the mac's menu bar dot, anotherim-js's tray rule: a muted chat counts by its mentions
+        var menuBarUnread = false
+        var soonest: Date?
+        for (owner, rows) in allChats {
+            for entry in rows.values.lazy.map(\.entry) where entry.muted {
+                if let end = ChatsListViewModel.timedMuteEnd(entry, after: now), soonest.map({ end < $0 }) ?? true {
+                    soonest = end
+                }
+            }
+            for entry in rows.values.lazy.map(\.entry)
+            where entry.unread > 0 && ChatsListViewModel.isListed(entry) && !isBlocked(entry.bareJID, owner: owner) {
+                if entry.isMuted(at: now) {
+                    menuBarUnread = menuBarUnread || entry.unreadMentions > 0
+                    continue
+                }
+                menuBarUnread = true
+                let (value, overflow) = total.addingReportingOverflow(UInt64(entry.unread))
+                total = overflow ? UInt64.max : value
+                byThread[ChatNotificationWithdrawal.thread(account: owner, chat: entry.bareJID), default: 0] += entry.unread
+            }
         }
-        if unreadByThread != tally.byThread {
-            unreadByThread = tally.byThread
+        if totalUnreadCount != total {
+            totalUnreadCount = total
         }
-        if hasMenuBarUnread != tally.menuBar {
-            hasMenuBarUnread = tally.menuBar
+        if unreadByThread != byThread {
+            unreadByThread = byThread
+            // the app icon and the app group's copy a push counts on from
+            if hasLoaded { appEnv.showUnread(byThread) }
         }
-        scheduleMuteExpiry(tally.soonestMuteEnd)
+        appEnv.menuBar.setUnread(menuBarUnread)
+        scheduleMuteExpiry(soonest)
+    }
+
+    /// When a row's timed mute ends, if it is still to come.
+    nonisolated static func timedMuteEnd(_ entry: ChatEntry, after now: Date) -> Date? {
+        guard !entry.mutedUntil.isEmpty, entry.mutedUntil != "never",
+              let end = dateFromWireStamp(.string(entry.mutedUntil)), end > now else { return nil }
+        return end
     }
 
     /// Recount and redraw just after the soonest timed mute ends.
@@ -752,15 +895,11 @@ private extension ChatsListViewModel {
         items.sorted { precedes($0.entry, $1.entry) }
     }
 
-    /// The rows drawn: listed, not blocked, matching the search; published
-    /// only when they changed.
+    /// The rows drawn: listed, not blocked, in the workspace and its tab, matching the search;
+    /// published only when they changed.
     func applyFilter() {
-        neighborChats.removeAll()
-        let view = ChatListView(ChatListView.Input(
-            rows: allChats, search: searchString, folder: activeFolderID, workspaces: workspaces,
-            workspace: activeWorkspaceID, now: Date(),
-            isBlocked: { self.isBlocked($0, owner: $1) }, draftWords: { self.draftWords($0) }
-        ))
+        neighborLines.removeAll()
+        let view = ChatListView(listInput(folder: activeFolderID, search: searchString))
         if folders != view.folders {
             folders = view.folders
         }
@@ -775,17 +914,30 @@ private extension ChatsListViewModel {
         }
         if chats != view.chats {
             chats = view.chats
+            // a room with channels knows its channels' rows from the list's
+            for (owner, items) in view.chats {
+                appEnv.muc2.setRows(items.map(\.entry), owner: owner)
+            }
+            rebuildLines()
         }
+    }
+
+    private func listInput(folder: String, search: String) -> ChatListView.Input {
+        ChatListView.Input(
+            rows: allChats, search: search, folder: folder, workspaces: workspaces,
+            workspace: activeWorkspaceID, now: Date(),
+            isBlocked: { self.isBlocked($0, owner: $1) }, draftWords: { self.draftWords($0) }
+        )
     }
 
     /// Whether the account's list landed from a full read within `reseedFreshness`.
     func hasFreshList(_ owner: BareJID) -> Bool {
-        guard let landed = rows.landedAt(owner) else { return false }
-        return ContinuousClock.now - landed < ChatsListViewModel.reseedFreshness
+        guard let landed = landedRead[owner] else { return false }
+        return ContinuousClock.now - landed.at < ChatsListViewModel.reseedFreshness
     }
 
     func isBlocked(_ jid: String, owner: BareJID) -> Bool {
-        appEnv.blocking.isBlocked(jid, account: owner)
+        jid.lowercased() != owner.rawValue && blockedJIDs[owner, default: []].contains(jid.lowercased())
     }
 }
 
@@ -793,19 +945,6 @@ private extension ChatsListViewModel {
 
 extension ChatsListViewModel {
     /// another tab inside the workspace: this window's alone
-    /// another tab's rows by the same rules as the shown one's, for the swipe to draw beside it; worked out
-    /// once per tab until the rows change, not on each frame of the swipe
-    func chatsShown(in folder: String) -> [BareJID: [ChatListItem]] {
-        if let kept = neighborChats[folder] { return kept }
-        let chats = ChatListView(ChatListView.Input(
-            rows: allChats, search: "", folder: folder, workspaces: workspaces,
-            workspace: activeWorkspaceID, now: Date(),
-            isBlocked: { self.isBlocked($0, owner: $1) }, draftWords: { self.draftWords($0) }
-        )).chats
-        neighborChats[folder] = chats
-        return chats
-    }
-
     func selectFolder(_ id: String) {
         guard id != activeFolderID, folders.contains(where: { $0.id == id }) else { return }
         activeFolderID = id
@@ -828,18 +967,16 @@ extension ChatsListViewModel {
         return Set(names).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
     }
 
-    /// The name and address of the chat a found message sits in, as its row would draw them.
-    func chat(of hit: ChatListMessageHit) -> (entry: ChatEntry?, name: String) {
-        let rows = allChats[hit.owner] ?? [:]
-        if let item = rows[hit.chatJID] ?? rows[RoomAddress.chat(ChatEntry.stripJoin(hit.chatJID))] {
-            return (item.entry, item.displayName)
-        }
-        let bare = ChatEntry.stripJoin(hit.chatJID)
-        return (nil, (try? BareJID(bare))?.localpart ?? bare)
+    /// the editor's model for a new workspace (nil) or one to change
+    func workspaceEditor(for workspace: ChatWorkspace?) -> ChatWorkspaceEditorModel {
+        ChatWorkspaceEditorModel(
+            workspace: workspace,
+            rosterGroups: allRosterGroups,
+            accounts: enabledOwners.map(\.rawValue).sorted(),
+            api: { [appEnv] in try appEnv.api() }
+        )
     }
-}
 
-private extension ChatsListViewModel {
     /// the workspaces as this device keeps them
     func loadFolders() async {
         let keys = [ChatWorkspaceStore.setting, ChatWorkspaceStore.activeSetting]
@@ -855,6 +992,7 @@ private extension ChatsListViewModel {
         if workspaces != list {
             workspaces = list
         }
+        // the tab libtacky's tags module kept as the active one
         if active == ChatListFolder.unreadID || active == ChatListFolder.groupsID {
             activeFolderID = active
         }
@@ -864,6 +1002,16 @@ private extension ChatsListViewModel {
             activeFolderID = ChatListFolder.allID
         }
         applyFilter()
+    }
+
+    /// The name and address of the chat a found message sits in, as its row would draw them.
+    func chat(of hit: ChatListMessageHit) -> (entry: ChatEntry?, name: String) {
+        let rows = allChats[hit.owner] ?? [:]
+        if let item = rows[hit.chatJID] ?? rows[RoomAddress.chat(ChatEntry.stripJoin(hit.chatJID))] {
+            return (item.entry, item.displayName)
+        }
+        let bare = ChatEntry.stripJoin(hit.chatJID)
+        return (nil, (try? BareJID(bare))?.localpart ?? bare)
     }
 }
 
@@ -891,7 +1039,7 @@ private extension ChatsListViewModel {
     func searchMessages(_ query: String) async {
         guard let api = try? appEnv.api() else { return }
         var hits: [ChatListMessageHit] = []
-        for owner in scope.owners.sorted() {
+        for owner in enabledOwners.sorted() {
             // One account's failure leaves its messages unfound, nothing worse.
             guard let page = try? await api.messageSearch(
                 owner.rawValue, chat: nil, query: query, limit: ChatListMessageHit.pageSize, tag: "chatlist/search"
@@ -935,12 +1083,34 @@ enum ChatNotificationWithdrawal {
         delivered.filter { threads.contains($0.thread) }.map(\.identifier)
     }
 
+    @MainActor
     static func withdraw(account: BareJID, chat: String) {
         withdraw(threads: [Self.thread(account: account, chat: chat)])
     }
 
+    /// How long a thread looked up stays clear: a chat read message by message asks the
+    /// notification centre once in that time, not at every message. A return to the app forgets it.
+    static let quiet: TimeInterval = 30
+    @MainActor private static var cleared: [String: Date] = [:]
+
+    /// The threads worth a lookup now, those cleared lately left out; they count as cleared from `now`.
+    @MainActor
+    static func due(_ threads: Set<String>, at now: Date = Date()) -> Set<String> {
+        let due = threads.filter { cleared[$0].map { now.timeIntervalSince($0) >= quiet } ?? true }
+        for thread in due { cleared[thread] = now }
+        return due
+    }
+
+    /// The app came back: notices may have been delivered while it was away.
+    @MainActor
+    static func forget() {
+        cleared.removeAll()
+    }
+
     /// The delivered notices in any of `threads`, looked up once for them all.
+    @MainActor
     static func withdraw(threads: Set<String>) {
+        let threads = due(threads)
         guard !threads.isEmpty else { return }
         let center = UNUserNotificationCenter.current()
         center.getDeliveredNotifications { delivered in
@@ -951,5 +1121,54 @@ enum ChatNotificationWithdrawal {
             guard !withdrawn.isEmpty else { return }
             UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: withdrawn)
         }
+    }
+}
+
+extension ChatsListViewModel {
+    /// The rows drawn for an account with a room's channels as one row (`Muc2ListItem`): its newest
+    /// message from any channel, the unread of the channels not muted (anotherim-js chat-list rows).
+    func listItems(_ items: [ChatListItem], owner: BareJID) -> [Muc2ListItem] {
+        Muc2Rules.group(items, owner: owner, source: appEnv.muc2.groupingSource(owner))
+    }
+
+    func rebuildLines() {
+        if muc2Watch == nil {
+            muc2Watch = appEnv.muc2.$revision.dropFirst().receive(on: DispatchQueue.main).sink { [weak self] _ in self?.rebuildLines() }
+        }
+        neighborLines.removeAll()
+        let next = makeLines(of: chats)
+        if next != lines { lines = next }
+    }
+
+    /// another tab's lines by the same rules as the shown one's, for the swipe to draw beside it; worked out
+    /// once per tab until the rows change, not on each frame of the swipe
+    func linesShown(in folder: String) -> [ChatListLine] {
+        if let kept = neighborLines[folder] { return kept }
+        let shown = makeLines(of: ChatListView(listInput(folder: folder, search: "")).chats)
+        neighborLines[folder] = shown
+        return shown
+    }
+
+    private func makeLines(of chats: [BareJID: [ChatListItem]]) -> [ChatListLine] {
+        let owners = chats.keys.sorted()
+        var next: [ChatListLine] = []
+        for owner in owners {
+            if owners.count > 1 {
+                next.append(.account(owner))
+            }
+            let strangers = blockedStrangers.rows(owner)
+            let expanded = strangersExpanded.contains(owner)
+            next += strangers.prefix(expanded ? strangers.count : BlockedStrangers.shown).map { ChatListLine.stranger(owner, $0.jid) }
+            if strangers.count > BlockedStrangers.shown {
+                next.append(.strangersMore(owner))
+            }
+            next += listItems(chats[owner] ?? [], owner: owner).map { item in
+                switch item {
+                case .row(let chat): ChatListLine.chat(chat)
+                case .head(let head): ChatListLine.room(head)
+                }
+            }
+        }
+        return next
     }
 }

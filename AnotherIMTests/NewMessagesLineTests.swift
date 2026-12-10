@@ -17,7 +17,7 @@ final class NewMessagesLineTests: XCTestCase {
 
     private func row(_ timestamp: Int64, outgoing: Bool = false, type: String = "text") -> JSONValue {
         [
-            "timestamp": .number(Double(timestamp)), "is_outgoing": .bool(outgoing), "jid": "ann@example.org", "id": .string("m\(timestamp)"),
+            "timestamp": .number(Double(timestamp)), "id": .string("r\(timestamp)"), "is_outgoing": .bool(outgoing), "jid": "ann@example.org",
             "from_jid": outgoing ? "me@example.org" : "ann@example.org",
             "server_status": "sent", "content": ["type": .string(type), "body": "hi"]
         ]
@@ -189,7 +189,7 @@ final class NewMessagesLineTests: XCTestCase {
         let store = Locked([1, 2, 3].map { row(stamps[$0]) })
         let (model, transport) = try await openUnderCatchup(store: store, readPoint: stamps[2], unread: 1, running: false)
         let marked: @Sendable (Int64) -> Bool = { timestamp in
-            transport.calls("message", "mark_own_read").contains { $0.args["id"].stringValue == "m\(timestamp)" }
+            transport.calls("message", "mark_own_read").contains { $0.args["id"].stringValue == "r\(timestamp)" }
         }
         await waitUntil { marked(stamps[3]) }
 

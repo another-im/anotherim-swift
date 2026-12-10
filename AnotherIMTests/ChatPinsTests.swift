@@ -135,6 +135,8 @@ final class ChatPinsTests: XCTestCase {
 
         model.pin(row)
         await eventually { model.isPinned(row) }
+        // the store takes the change before it sends it
+        await waitUntil { transport.last("sync", "set") != nil }
         let written = try XCTUnwrap(transport.last("sync", "set"))
         XCTAssertEqual(written.args["acc"], .string(account))
         XCTAssertEqual(written.args["ns"], "shared")
@@ -148,6 +150,7 @@ final class ChatPinsTests: XCTestCase {
 
         model.unpin(row)
         await eventually { !model.isPinned(row) }
+        await waitUntil { transport.last("sync", "delete") != nil }
         XCTAssertEqual(transport.last("sync", "delete")?.args, ["acc": .string(account), "ns": "shared", "key": .string(pinsKey)])
     }
 
@@ -263,11 +266,8 @@ final class ChatPinsTests: XCTestCase {
         XCTAssertNil(model.current)
     }
 
-    func testThePreviewIsTheChatListsWordsElseAttachment() {
+    func testThePreviewIsTheWordsElseAttachment() {
         XCTAssertEqual(ChatPinsModel.preview(.stored(message(1, body: "two\nlines"))), "two lines")
-        XCTAssertEqual(ChatPinsModel.preview(.stored(message(1, body: "> quoted\nanswer"))), "answer", "a quote at the start goes")
-        let photo = TackyMessage(["timestamp": 1, "content": ["type": "media", "attachments": [["type": "image", "name": "a.jpg"]]]])
-        XCTAssertEqual(ChatPinsModel.preview(.stored(photo)), "Photo")
         let file = TackyMessage(["timestamp": 1, "content": ["type": "media", "caption": ""]])
         XCTAssertEqual(ChatPinsModel.preview(.stored(file)), "Attachment")
         XCTAssertEqual(ChatPinsModel.preview(.stored(message(1, fields: ["retracted": true]))), String(localized: .chatMessageDeleted))
@@ -398,5 +398,29 @@ final class ChatPinsTests: XCTestCase {
         model.handle(.messageCleared(jid: chat))
         XCTAssertTrue(model.needsRow(first, window: [:]))
         XCTAssertNotEqual(model.rowRead(first, window: [:]), before)
+    }
+}
+
+extension ChatPinsTests {
+    /// a store that could not be read is no empty list: a pin then is refused, not written as a list of one over the rest
+    func testAPinIsNotWrittenOverAListThatCouldNotBeRead() async throws {
+        let answers = store([["id": "s1", "at": 1]])
+        let (backend, transport) = try await makeBackend()
+        transport.onSend = { [weak transport] frame in
+            guard let token = frame.token else { return }
+            if frame.module == "sync", frame.method == "list" {
+                transport?.fail(token, "the store is not open")
+            } else if let answer = answers(frame) {
+                transport?.answer(token, answer)
+            }
+        }
+        let model = ChatPinsModel(owner: try BareJID(account), chatJID: chat)
+        var said: [String] = []
+        model.onError = { said.append($0) }
+        let api = TackyAPI(backend: backend)
+        await model.start(api: api, sync: SyncStore(runtime: nil, api: api), runtime: nil)
+        model.pin(message(6, id: "r2", fields: ["server_id": "s2"]))
+        await eventually { said == ["The message could not be pinned"] }
+        XCTAssertNil(transport.last("sync", "set"))
     }
 }

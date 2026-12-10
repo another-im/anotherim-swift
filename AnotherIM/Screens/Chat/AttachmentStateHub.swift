@@ -10,6 +10,8 @@ final class AttachmentStateHub {
     private let account: BareJID
     private let service: () -> AttachmentService?
     private var listeners: [String: [UUID: AsyncStream<AttachmentState>.Continuation]] = [:]
+    /// the last state each file on screen was heard in, for the message menu
+    private var known: [String: AttachmentState] = [:]
     private var task: Task<Void, Never>?
 
     init(account: BareJID, service: @escaping () -> AttachmentService?) {
@@ -33,9 +35,22 @@ final class AttachmentStateHub {
         return stream
     }
 
+    /// A bubble read its file's state on its own.
+    func note(_ state: AttachmentState, url: String) {
+        known[url] = state
+    }
+
+    /// The last state a file on screen was in, nil for one never drawn.
+    func state(of url: String) -> AttachmentState? {
+        known[url]
+    }
+
     private func drop(_ id: UUID, url: String) {
         listeners[url]?[id] = nil
-        if listeners[url]?.isEmpty == true { listeners[url] = nil }
+        if listeners[url]?.isEmpty == true {
+            listeners[url] = nil
+            known[url] = nil
+        }
         if listeners.isEmpty {
             task?.cancel()
             task = nil
@@ -56,6 +71,7 @@ final class AttachmentStateHub {
     }
 
     private func deliver(_ state: AttachmentState, url: String) {
+        if listeners[url] != nil { known[url] = state }
         guard let continuations = listeners[url] else { return }
         for continuation in continuations.values {
             continuation.yield(state)

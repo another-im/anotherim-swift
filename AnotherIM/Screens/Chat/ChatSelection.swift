@@ -22,10 +22,10 @@ final class ChatSelectionModel: ObservableObject {
         TackyMessageKey(message).map { picked[$0] != nil } ?? false
     }
 
-    /// A call's line is not something anyone said, and a row with no key
-    /// cannot be named to the backend: neither is picked (web `selectable`).
+    /// A row with no key cannot be named to the backend, and a notice or a run nobody can read is no one's
+    /// message: none is picked. A call's line is, for Delete; Copy skips it.
     nonisolated static func isSelectable(_ message: TackyMessage) -> Bool {
-        message.call == nil && !message.isUnreadableRun && !message.isNotice && TackyMessageKey(message) != nil
+        !message.isUnreadableRun && !message.isNotice && TackyMessageKey(message) != nil
     }
 
     /// Pick or unpick one message.
@@ -61,9 +61,9 @@ final class ChatSelectionModel: ObservableObject {
         return current.values.sorted { $0.timestamp < $1.timestamp }
     }
 
-    /// What Copy puts on the clipboard: the bodies, oldest first, one per line.
+    /// What Copy puts on the clipboard: the bodies, oldest first, one per line; a call's line has none.
     nonisolated static func copyText(_ messages: [TackyMessage]) -> String {
-        messages.map(\.body).filter { !$0.isEmpty }.joined(separator: "\n")
+        messages.filter { $0.call == nil }.map(\.body).filter { !$0.isEmpty }.joined(separator: "\n")
     }
 
     /// Copy, which also ends the selection.
@@ -102,7 +102,8 @@ struct ChatSelectionActions: Equatable {
         reply = lone.map(canReply) ?? false
         retry = lone.map(canRetry) ?? false
         forward = messages.allSatisfy(canForward)
-        copy = messages.allSatisfy { !$0.retracted && !$0.body.isEmpty }
+        let words = messages.filter { $0.call == nil }
+        copy = !words.isEmpty && words.allSatisfy { !$0.retracted && !$0.body.isEmpty }
         deleteForMe = messages.allSatisfy(canDeleteForMe)
         deleteForEveryone = messages.allSatisfy(canRetract)
     }
@@ -133,7 +134,7 @@ extension ChatSelectionActions {
 enum ChatRowSelection: Equatable, Sendable {
     /// Not in selection mode.
     case off
-    /// In selection mode; the row cannot be picked (a call's line).
+    /// In selection mode; the row cannot be picked (a notice).
     case unavailable
     case unpicked
     case picked
@@ -220,8 +221,7 @@ struct ChatRowMarks {
         readers: [ChatRoomReader]? = nil,
         searchMark: ChatSearchMark? = nil
     ) -> [ChatScreenItem] {
-        // No reader marks nothing: a 1:1 chat's `[]` keeps the rows as drawn.
-        guard !pinned.isEmpty || picked != nil || !(readers?.isEmpty ?? true) || searchMark != nil else { return items }
+        guard !pinned.isEmpty || picked != nil || readers != nil || searchMark != nil else { return items }
         return items.map { item in
             guard case .message(let container) = item else { return item }
             let message = container.message
@@ -261,111 +261,6 @@ struct ChatRowMarks {
     }
 }
 
-// MARK: - The bar
-
-/// Selection mode's bar in the composer's place, as the system's own apps
-/// put a selection's actions under the list: Reply, Forward…, Copy and
-/// Delete, each dimmed where not every picked message allows it, and Retry
-/// beside them for a lone failed send of ours.
-struct ChatSelectionBar: View {
-    let actions: ChatSelectionActions
-    let onReply: () -> Void
-    let onForward: () -> Void
-    let onCopy: () -> Void
-    let onDelete: () -> Void
-    let onRetry: () -> Void
-
-    var body: some View {
-        HStack(spacing: 0) {
-            item(String(localized: .chatMessageActionsReply), "arrowshape.turn.up.left", actions.reply, "chat.selection.reply", onReply)
-            item(String(localized: "Chat.message.actions.forward", defaultValue: "Forward…"), "arrowshape.turn.up.right", actions.forward, "chat.selection.forward", onForward)
-            item(String(localized: .chatMessageActionsCopy), "document.on.document", actions.copy, "chat.selection.copy", onCopy)
-            if actions.retry {
-                item(String(localized: .chatMessageActionsRetry), "paperplane", true, "chat.selection.retry", onRetry)
-            }
-            item(String(localized: "Chat.message.actions.delete", defaultValue: "Delete"), "trash", actions.delete, "chat.selection.delete", onDelete, role: .destructive)
-        }
-        .padding(.vertical, SharedStyle.Space.x4)
-        .materialBackground(cornerRadius: SharedStyle.CornerRadius.medium)
-    }
-
-    private func item(
-        _ title: String,
-        _ systemImage: String,
-        _ enabled: Bool,
-        _ identifier: String,
-        _ action: @escaping () -> Void,
-        role: ButtonRole? = nil
-    ) -> some View {
-        Button(role: role, action: action) {
-            VStack(spacing: SharedStyle.Space.x2) {
-                Image(systemName: systemImage)
-                    .font(SharedStyle.Fonts.glyph)
-                Text(title)
-                    .font(SharedStyle.Fonts.caption2)
-                    .lineLimit(1)
-            }
-            .foregroundStyle(role == .destructive ? SharedStyle.Colors.Status.red : SharedStyle.Colors.Elements.active)
-            .frame(maxWidth: .infinity, minHeight: 44)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(!enabled)
-        .opacity(enabled ? 1 : 0.35)
-        .accessibilityIdentifier(identifier)
-    }
-}
-
-// MARK: - The row's parts
-
-/// Selection mode's check circle, before every row; a row that cannot be
-/// picked keeps the room so the bubbles stay in line.
-struct ChatSelectionCircle: View {
-    let mark: ChatRowSelection
-
-    var body: some View {
-        switch mark {
-        case .off:
-            EmptyView()
-
-        case .unavailable:
-            Color.clear.frame(width: 24, height: 24)
-
-        case .picked, .unpicked:
-            Image(systemName: mark == .picked ? "checkmark.circle.fill" : "circle")
-                .font(.system(size: 22))
-                .foregroundStyle(mark == .picked ? SharedStyle.Colors.Elements.active : SharedStyle.Colors.Elements.inactive)
-                .frame(width: 24, height: 24)
-                .padding(.bottom, SharedStyle.Space.x6)
-                .accessibilityHidden(true)
-        }
-    }
-}
-
-/// In selection mode a tap anywhere on a row picks or unpicks it, and
-/// nothing under it (a file, a link, the quote) opens.
-struct ChatSelectionTap: ViewModifier {
-    let mark: ChatRowSelection
-    let message: TackyMessage
-    let action: () -> Void
-
-    func body(content: Content) -> some View {
-        content.overlay {
-            if mark != .off {
-                Color.clear
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        if mark != .unavailable { action() }
-                    }
-                    .accessibilityElement()
-                    .accessibilityLabel(ChatMessagePreview.text(for: message))
-                    .accessibilityAddTraits(mark == .picked ? [.isButton, .isSelected] : .isButton)
-                    .accessibilityIdentifier("chat.selection.row")
-            }
-        }
-    }
-}
-
 /// What the message menu offers about pins: for this account, and for both or everyone where we may
 struct ChatPinMenu: Equatable {
     /// not a tombstone, not a logged call
@@ -376,51 +271,16 @@ struct ChatPinMenu: Equatable {
     var forEveryone = false
 }
 
-/// The message menu's Select and Pin / Unpin (anotherim-js chat-actions.ts
-/// and pinned-bar.ts): Select where the message can be picked, Pin where it
-/// can be pinned -- not a tombstone, not a logged call. Where a pin for both
-/// or for everyone may be made, Pin asks which (pinned-bar.ts `pinMenu`).
-struct ChatMarkMenuItems: View {
-    let message: TackyMessage
-    let pins: ChatPinMenu
-    let onSelect: () -> Void
-    /// `true`: for both or for everyone
-    let onPin: (Bool) -> Void
-    let onUnpin: (Bool) -> Void
-
-    var body: some View {
-        if ChatSelectionModel.isSelectable(message) {
-            Button(String(localized: "Chat.message.actions.select", defaultValue: "Select"), systemImage: "checkmark.circle", action: onSelect)
-        }
-        if pins.canPin {
-            if !pins.mine, !pins.shared, pins.canShare {
-                Menu(String(localized: "ChatsList.actions.pin", defaultValue: "Pin"), systemImage: "pin") {
-                    Button(String(localized: "Chat.pins.pinForMe", defaultValue: "Pin for me")) { onPin(false) }
-                    Button(ChatPinWords.pinShared(forEveryone: pins.forEveryone)) { onPin(true) }
-                }
-            } else if !pins.mine, !pins.shared {
-                Button(String(localized: "ChatsList.actions.pin", defaultValue: "Pin"), systemImage: "pin") { onPin(false) }
-            }
-            if pins.mine {
-                Button(
-                    pins.shared || pins.canShare
-                        ? String(localized: "Chat.pins.unpinForMe", defaultValue: "Unpin for me")
-                        : String(localized: "ChatsList.actions.unpin", defaultValue: "Unpin"),
-                    systemImage: "pin.slash"
-                ) { onUnpin(false) }
-            }
-            if pins.shared, pins.canShare {
-                Button(ChatPinWords.unpinShared(forEveryone: pins.forEveryone), systemImage: "pin.slash") { onUnpin(true) }
-            }
-            if pins.mine, !pins.shared, pins.canShare {
-                Button(ChatPinWords.pinShared(forEveryone: pins.forEveryone), systemImage: "pin") { onPin(true) }
-            }
-        }
-    }
-}
-
 /// a shared pin's words: for both in a 1:1 chat, for everyone in a room (anotherim-js pin-entries.ts)
 enum ChatPinWords {
+    /// The bar's title for the pin shown at `position` of `count`, 0 the newest.
+    static func title(count: Int, position: Int) -> String {
+        if position == 0 { return String(localized: "Chat.pins.title", defaultValue: "Pinned message") }
+        if count == 2 { return String(localized: "Chat.pins.previous", defaultValue: "Previous pinned message") }
+        let number = count - position
+        return String(localized: "Chat.pins.number", defaultValue: "Pinned message #\(number)")
+    }
+
     static func pinShared(forEveryone: Bool) -> String {
         forEveryone
             ? String(localized: "Chat.pins.pinForEveryone", defaultValue: "Pin for everyone")

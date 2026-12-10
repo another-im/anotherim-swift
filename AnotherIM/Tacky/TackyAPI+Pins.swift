@@ -6,10 +6,9 @@ import Foundation
 // Since libtacky 1.3 every method takes `-id` alone (`-timestamp` is gone);
 // the stamp case below stays for a key's local identity only.
 
-/// A row of a chat as a method names it: libtacky's `Message.id`, which
-/// never changes while the row lives, else its stamp for a row the backend
-/// gave no id, a local identity only: no method takes `-timestamp` since
-/// libtacky 1.3 (anotherim-js `MsgKey`, `keyArgs`).
+/// A row of a chat: libtacky's `Message.id`, which never changes while the
+/// row lives, else its stamp for a row the backend gave no id (anotherim-js
+/// `MsgKey`).
 enum TackyMessageKey: Hashable, Sendable {
     case id(String)
     case timestamp(Int64)
@@ -55,15 +54,6 @@ extension TackyAPI {
         let found = GotoResult(reply)
         guard found.anchor > 0 else { return nil }
         return (found.anchor, found.messages.first { $0.timestamp == found.anchor }?.rowID ?? "")
-    }
-
-    /// The `-id` a method names the row by: libtacky 1.3 took `-timestamp`
-    /// off every method, so a key that is a stamp alone (a row the backend
-    /// gave no id, which 1.3 no longer writes) cannot be named and is refused
-    /// here rather than sent as a frame the backend would refuse.
-    static func wireID(_ key: TackyMessageKey) throws -> String {
-        guard let id = key.id else { throw TackyError.badReply("message without an id") }
-        return id
     }
 
     /// The one stored row at `timestamp`, for a pin whose row the chat's

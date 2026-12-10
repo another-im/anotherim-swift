@@ -31,6 +31,7 @@ final class ContactsListViewModel: ObservableObject {
     @Published private(set) var displayNames: [BareJID: [BareJID: String]] = [:]
     @Published private(set) var presences: [BareJID: [BareJID: PresenceContactSnapshot]] = [:]
     @Published private(set) var subscriptionRequests: [BareJID: Set<BareJID>] = [:]
+    @Published private(set) var blockedJIDs: [BareJID: Set<BareJID>] = [:]
     @Published private(set) var blockingSupported: Set<BareJID> = []
     @Published private(set) var changingPhase: ContactsListScreenChangingPhase = .idle
     @Published private(set) var hasLoaded = false
@@ -48,13 +49,14 @@ final class ContactsListViewModel: ObservableObject {
 
     private let appEnv: AppEnvironment
     private var allContacts: [BareJID: [RosterContactSnapshot]] = [:]
+    private var enabledOwners: Set<BareJID> = []
     private var nicks: [ContactKey: String] = [:]
     private var vCards: [ContactKey: VCardSnapshot] = [:]
     private var vCardFetches: Set<ContactKey> = []
     private var eventsTask: Task<Void, Never>?
     private var refreshing = false
     private var refreshRequested = false
-    private var scope = AccountScope()
+    private var accountScopeGeneration: UInt64 = 0
     /// Group changes sent and not seen in the roster yet, by account and
     /// contact: drawn as asked until the roster push shows them (ContactGroups).
     private var pendingGroups: [BareJID: [BareJID: PendingGroups]] = [:]
@@ -90,7 +92,7 @@ final class ContactsListViewModel: ObservableObject {
                 }
             } catch {
                 hasLoaded = true
-                changingPhase = .changingError(ErrorText.message(error))
+                changingPhase = .changingError(XMPPError.from(error).message)
                 return
             }
         }
@@ -106,7 +108,7 @@ final class ContactsListViewModel: ObservableObject {
     }
 
     func accountsDidChange() async {
-        scope.invalidate()
+        accountScopeGeneration &+= 1
         await refresh()
     }
 
@@ -129,7 +131,7 @@ final class ContactsListViewModel: ObservableObject {
                 return
             } catch {
                 hasLoaded = true
-                changingPhase = .changingError(ErrorText.message(error))
+                changingPhase = .changingError(XMPPError.from(error).message)
             }
 
             refreshing = false
@@ -140,7 +142,7 @@ final class ContactsListViewModel: ObservableObject {
     /// request`), then re-read; the answer also arrives as `roster Changed`.
     func requestRosters() async {
         guard let runtime = try? appEnv.xmppRuntime() else { return }
-        for owner in scope.owners.sorted() {
+        for owner in enabledOwners.sorted() {
             await runtime.api.rosterRequest(owner.rawValue)
         }
         await refresh()
@@ -183,7 +185,7 @@ final class ContactsListViewModel: ObservableObject {
     }
 
     func isBlocked(_ jid: BareJID, owner: BareJID) -> Bool {
-        appEnv.blocking.isBlocked(jid, account: owner)
+        jid != owner && blockedJIDs[owner, default: []].contains(jid)
     }
 
     func isBlockingSupported(owner: BareJID) -> Bool {
@@ -197,25 +199,49 @@ final class ContactsListViewModel: ObservableObject {
 
 // MARK: - Subscriptions and contacts manipulating
 extension ContactsListViewModel {
+    /// Ask to see their presence as their page does: `roster subscribe` for a contact in the
+    /// roster, whose item (name, groups) stays as it is; `roster add` for one who is not.
     func requestSubscription(owner: BareJID, jid: BareJID) async {
         let inRoster = allContacts[owner, default: []].contains { $0.jid == jid }
         await perform(owner: owner) { runtime in
-            await ContactActions.askForPresence(runtime.api, owner: owner, jid: jid, inRoster: inRoster)
+            if inRoster {
+                await runtime.api.rosterSubscribe(owner.rawValue, jid: jid.rawValue)
+            } else {
+                await runtime.api.rosterAdd(owner.rawValue, jid: jid.rawValue)
+            }
         }
     }
 
+    /// Accept a request in one action (the user's report of 2026-11-18):
+    /// `roster approve` lets them see us and asks to see them back unless we
+    /// already do or asked (libtacky 1.2.23), and their client, or their
+    /// server's pre-approval, answers that without a question. A name we
+    /// know for someone not in the roster goes in first as their item's;
+    /// `roster add` beside it would ask a second time.
     func approveSubscription(owner: BareJID, jid: BareJID) async {
         let succeeded = await perform(owner: owner) { runtime in
-            await ContactActions.approve(runtime, owner: owner, jid: jid)
+            await Self.accept(runtime.api, owner: owner, jid: jid)
+            await runtime.forgetSubscriptionRequest(jid, account: owner)
         }
         if succeeded {
             subscriptionRequests[owner]?.remove(jid)
         }
     }
 
+    /// An accepted request is `approve` alone, which asks back by itself.
+    /// The name a stranger chose for themselves is never written into the
+    /// roster: it stays what they publish, shown until the user names them
+    /// (anotherim-js views/request-bar.ts).
+    nonisolated static func accept(_ api: TackyAPI, owner: BareJID, jid: BareJID) async {
+        await api.rosterApprove(owner.rawValue, jid: jid.rawValue)
+    }
+
+    /// Decline a request, stop sharing presence, or revoke a pre-approval:
+    /// all `roster deny`.
     func rejectSubscription(owner: BareJID, jid: BareJID) async {
         let succeeded = await perform(owner: owner) { runtime in
-            await ContactActions.deny(runtime, owner: owner, jid: jid)
+            await runtime.api.rosterDeny(owner.rawValue, jid: jid.rawValue)
+            await runtime.forgetSubscriptionRequest(jid, account: owner)
         }
         if succeeded {
             subscriptionRequests[owner]?.remove(jid)
@@ -241,7 +267,7 @@ extension ContactsListViewModel {
             try await runtime.api.block(owner.rawValue, jids: [jid.rawValue])
         }
         if succeeded {
-            markBlocked(jid, true, owner: owner)
+            blockedJIDs[owner, default: []].insert(jid)
         }
     }
 
@@ -250,7 +276,7 @@ extension ContactsListViewModel {
             try await runtime.api.unblock(owner.rawValue, jids: [jid.rawValue])
         }
         if succeeded {
-            markBlocked(jid, false, owner: owner)
+            blockedJIDs[owner]?.remove(jid)
         }
     }
 }
@@ -259,12 +285,16 @@ extension ContactsListViewModel {
 private extension ContactsListViewModel {
     func loadSnapshots() async throws {
         let runtime = try appEnv.xmppRuntime()
-        let owners = try await appEnv.enabledAccounts()
-        let generation = scope.reset(to: owners)
-        pruneOwners(keeping: scope.owners)
+        let accounts = try await appEnv.accounts().filter(\.enabled)
+        let owners = Set(accounts.map(\.bareJID))
+        accountScopeGeneration &+= 1
+        let generation = accountScopeGeneration
+        enabledOwners = owners
+        pruneOwners(keeping: owners)
 
-        for owner in owners {
+        for account in accounts {
             try Task.checkCancellation()
+            let owner = account.bareJID
             try await loadRoster(for: owner, runtime: runtime, generation: generation)
             await loadSubscriptionRequests(for: owner, runtime: runtime, generation: generation)
             hasLoaded = true
@@ -276,7 +306,7 @@ private extension ContactsListViewModel {
 
     /// Everything of one account again, as on a fresh `ready`.
     func reloadOwner(_ owner: BareJID, runtime: XMPPRuntime) async {
-        let generation = scope.generation
+        let generation = accountScopeGeneration
         try? await loadRoster(for: owner, runtime: runtime, generation: generation)
         await loadBlocking(for: owner, runtime: runtime, generation: generation)
         await refreshAllPresences(for: owner, runtime: runtime, generation: generation)
@@ -285,7 +315,7 @@ private extension ContactsListViewModel {
 
     func loadRoster(for owner: BareJID, runtime: XMPPRuntime, generation: UInt64) async throws {
         let rows = try await runtime.api.rosterGet(owner.rawValue)
-        guard scope.isCurrent(generation, owner: owner) else { return }
+        guard isCurrent(generation, owner: owner) else { return }
         let items = RosterSnapshot(rows).items.filter { $0.jid != owner }
         updateContacts(items: items, for: owner)
         // Approved elsewhere (another device): they see our presence now.
@@ -300,7 +330,7 @@ private extension ContactsListViewModel {
     /// through it first, and `loadRoster` has dropped the ones approved elsewhere.
     func loadSubscriptionRequests(for owner: BareJID, runtime: XMPPRuntime, generation: UInt64) async {
         let requests = await runtime.subscriptionRequests(for: owner)
-        guard scope.isCurrent(generation, owner: owner) else { return }
+        guard isCurrent(generation, owner: owner) else { return }
         subscriptionRequests[owner] = Set(requests.keys)
         for (jid, nick) in requests {
             let key = ContactKey(owner: owner, jid: jid)
@@ -312,21 +342,21 @@ private extension ContactsListViewModel {
 
     func loadBlocking(for owner: BareJID, runtime: XMPPRuntime, generation: UInt64) async {
         let supported = (try? await runtime.api.blockingSupported(owner.rawValue)) ?? false
-        guard scope.isCurrent(generation, owner: owner) else { return }
+        guard isCurrent(generation, owner: owner) else { return }
         if supported {
             blockingSupported.insert(owner)
-            if let list = try? await runtime.api.blockingList(owner.rawValue), scope.isCurrent(generation, owner: owner) {
+            if let list = try? await runtime.api.blockingList(owner.rawValue), isCurrent(generation, owner: owner) {
                 updateBlocking(list, for: owner)
             }
         } else {
             blockingSupported.remove(owner)
-            updateBlocking([], for: owner)
+            blockedJIDs[owner] = []
         }
     }
 
     func handle(_ event: XMPPEvent, runtime: XMPPRuntime) async {
-        guard let owner = event.account, scope.contains(owner) else { return }
-        let generation = scope.generation
+        guard let owner = event.account, enabledOwners.contains(owner) else { return }
+        let generation = accountScopeGeneration
 
         switch event.kind {
         case .connectionState(.ready):
@@ -361,14 +391,14 @@ private extension ContactsListViewModel {
                 presences[owner] = [:]
             } else if jidText.isEmpty {
                 await refreshAllPresences(for: owner, runtime: runtime, generation: generation)
-            } else if let jid = try? BareJID(JIDText.bare(jidText)), jid != owner {
+            } else if let jid = try? BareJID(Self.bare(jidText)), jid != owner {
                 await refreshPresence(of: jid, for: owner, runtime: runtime, generation: generation)
             }
 
         case .nickChanged(let jidText):
             guard let jid = try? BareJID(jidText), jid != owner else { return }
             let nick = try? await runtime.api.nickGet(owner.rawValue, jid: jid.rawValue)
-            guard scope.isCurrent(generation, owner: owner) else { return }
+            guard isCurrent(generation, owner: owner) else { return }
             nicks[ContactKey(owner: owner, jid: jid)] = normalized(nick) ?? ""
             recomputeDisplayNames(for: owner)
 
@@ -401,18 +431,18 @@ private extension ContactsListViewModel {
     func refreshAllPresences(for owner: BareJID, runtime: XMPPRuntime, generation: UInt64) async {
         var values: [BareJID: PresenceContactSnapshot] = [:]
         for item in allContacts[owner, default: []] {
-            guard !Task.isCancelled, scope.isCurrent(generation, owner: owner) else { return }
+            guard !Task.isCancelled, isCurrent(generation, owner: owner) else { return }
             if let snapshot = await readPresence(of: item.jid, for: owner, runtime: runtime) {
                 values[item.jid] = snapshot
             }
         }
-        guard scope.isCurrent(generation, owner: owner) else { return }
+        guard isCurrent(generation, owner: owner) else { return }
         presences[owner] = values
     }
 
     func refreshPresence(of jid: BareJID, for owner: BareJID, runtime: XMPPRuntime, generation: UInt64) async {
         let snapshot = await readPresence(of: jid, for: owner, runtime: runtime)
-        guard scope.isCurrent(generation, owner: owner) else { return }
+        guard isCurrent(generation, owner: owner) else { return }
         presences[owner, default: [:]][jid] = snapshot
     }
 
@@ -422,7 +452,45 @@ private extension ContactsListViewModel {
         guard let best = try? await runtime.api.presenceGet(owner.rawValue, jid: jid.rawValue) else { return nil }
         guard best.isOnline else { return PresenceContactSnapshot.offline(jid) }
         let resources = (try? await runtime.api.presenceResources(owner.rawValue, jid: jid.rawValue)) ?? [:]
-        return .online(jid: jid, best: best, resources: resources)
+        return Self.makePresence(jid: jid, best: best, resources: resources)
+    }
+
+    /// `presence resources` keys by resource name, not full JID.
+    static func makePresence(jid: BareJID, best: TackyPresence, resources: [String: TackyPresence]) -> PresenceContactSnapshot {
+        var list = resources
+            .filter { $0.value.isOnline }
+            .map { resource, presence in
+                PresenceResourceSnapshot(
+                    fullJID: resource.isEmpty ? jid.rawValue : "\(jid.rawValue)/\(resource)",
+                    resource: resource,
+                    show: PresenceShow(wire: presence.show),
+                    status: presence.status.isEmpty ? nil : presence.status,
+                    priority: presence.priority
+                )
+            }
+            .sorted { $0.priority > $1.priority }
+        if list.isEmpty {
+            list = [PresenceResourceSnapshot(
+                fullJID: jid.rawValue,
+                resource: "",
+                show: PresenceShow(wire: best.show),
+                status: best.status.isEmpty ? nil : best.status,
+                priority: best.priority
+            )]
+        }
+        return PresenceContactSnapshot(
+            jid: jid,
+            selectedFullJID: list.first?.fullJID,
+            show: PresenceShow(wire: best.show),
+            status: best.status.isEmpty ? nil : best.status,
+            priority: best.priority,
+            resources: list
+        )
+    }
+
+    static func bare(_ jid: String) -> String {
+        guard let slash = jid.firstIndex(of: "/") else { return jid }
+        return String(jid[..<slash])
     }
 
     // MARK: Names
@@ -444,17 +512,17 @@ private extension ContactsListViewModel {
         })
 
         for jid in jids.sorted() {
-            guard !Task.isCancelled, scope.isCurrent(generation, owner: owner) else { return }
+            guard !Task.isCancelled, isCurrent(generation, owner: owner) else { return }
             guard rosterNames[jid] == nil else { continue }
             let key = ContactKey(owner: owner, jid: jid)
             if nicks[key] == nil {
                 let nick = try? await runtime.api.nickGet(owner.rawValue, jid: jid.rawValue)
-                guard scope.isCurrent(generation, owner: owner) else { return }
+                guard isCurrent(generation, owner: owner) else { return }
                 nicks[key] = normalized(nick) ?? ""
             }
             if nicks[key]?.isEmpty == true, vCardFetches.insert(key).inserted {
                 if let info = try? await runtime.api.vcardFetch(owner.rawValue, jid: jid.rawValue) {
-                    guard scope.isCurrent(generation, owner: owner) else { return }
+                    guard isCurrent(generation, owner: owner) else { return }
                     vCards[key] = VCardSnapshot(jid: jid, info)
                 } else {
                     vCardFetches.remove(key)
@@ -462,7 +530,7 @@ private extension ContactsListViewModel {
             }
         }
 
-        guard scope.isCurrent(generation, owner: owner) else { return }
+        guard isCurrent(generation, owner: owner) else { return }
         recomputeDisplayNames(for: owner)
     }
 
@@ -483,10 +551,10 @@ private extension ContactsListViewModel {
     func knownName(for jid: BareJID, owner: BareJID) -> String? {
         let key = ContactKey(owner: owner, jid: jid)
         let rosterName = allContacts[owner, default: []].first(where: { $0.jid == jid })?.name
-        return PeerName.known(
-            jid: jid.rawValue, roster: rosterName, nick: nicks[key],
-            vcardFullName: vCards[key]?.fullName, vcardNickname: vCards[key]?.nickname
-        )
+        return normalized(rosterName)
+            ?? normalized(nicks[key])
+            ?? normalized(vCards[key]?.fullName)
+            ?? normalized(vCards[key]?.nickname)
     }
 
     // MARK: Writes
@@ -495,8 +563,8 @@ private extension ContactsListViewModel {
     /// here is the backend being gone or the account offline.
     @discardableResult
     func perform(owner: BareJID, operation: (XMPPRuntime) async throws -> Void) async -> Bool {
-        guard scope.contains(owner) else { return false }
-        let generation = scope.generation
+        guard enabledOwners.contains(owner) else { return false }
+        let generation = accountScopeGeneration
 
         do {
             let runtime = try appEnv.xmppRuntime()
@@ -504,10 +572,10 @@ private extension ContactsListViewModel {
                 throw XMPPError.offline
             }
             try await operation(runtime)
-            return scope.isCurrent(generation, owner: owner)
+            return isCurrent(generation, owner: owner)
         } catch {
-            if scope.isCurrent(generation, owner: owner) {
-                changingPhase = .changingError(ErrorText.message(error))
+            if isCurrent(generation, owner: owner) {
+                changingPhase = .changingError(XMPPError.from(error).message)
             }
             return false
         }
@@ -515,12 +583,17 @@ private extension ContactsListViewModel {
 
     // MARK: Bookkeeping
 
+    func isCurrent(_ generation: UInt64, owner: BareJID) -> Bool {
+        generation == accountScopeGeneration && enabledOwners.contains(owner)
+    }
+
     func pruneOwners(keeping owners: Set<BareJID>) {
         allContacts = allContacts.filter { owners.contains($0.key) }
         contacts = contacts.filter { owners.contains($0.key) }
         displayNames = displayNames.filter { owners.contains($0.key) }
         presences = presences.filter { owners.contains($0.key) }
         subscriptionRequests = subscriptionRequests.filter { owners.contains($0.key) }
+        blockedJIDs = blockedJIDs.filter { owners.contains($0.key) }
         blockingSupported = blockingSupported.filter { owners.contains($0) }
         nicks = nicks.filter { owners.contains($0.key.owner) }
         vCards = vCards.filter { owners.contains($0.key.owner) }
@@ -567,17 +640,8 @@ private extension ContactsListViewModel {
         return normalized.isEmpty ? nil : normalized
     }
 
-    /// The list into the app's (`AppEnvironment.blocking`), the rows redrawn.
     func updateBlocking(_ list: [String], for owner: BareJID) {
-        objectWillChange.send()
-        appEnv.blocking.apply(list, account: owner)
-    }
-
-    /// The app's list changed at once for a block or unblock that went through; the event confirms it.
-    func markBlocked(_ jid: BareJID, _ blocked: Bool, owner: BareJID) {
-        var list = Set(appEnv.blocking.blocked(account: owner))
-        if blocked { list.insert(jid.rawValue) } else { list.remove(jid.rawValue) }
-        updateBlocking(Array(list), for: owner)
+        blockedJIDs[owner] = Set(list.compactMap { try? BareJID($0) })
     }
 }
 

@@ -13,7 +13,7 @@ final class MacMenuBar: NSObject {
             case .available: String(localized: .contactsPresenceOnline)
             case .away: String(localized: .contactInfoPresenceAway)
             case .dnd: String(localized: .contactInfoPresenceDoNotDisturb)
-            case .offline: String(localized: .contactsPresenceOffline)
+            case .offline: String(localized: "Contacts.Presence.offline", defaultValue: "Offline")
             }
         }
     }

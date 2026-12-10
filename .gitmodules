@@ -8,4 +8,4 @@
 [submodule "libtacky"]
 	path = libtacky
 	url = ssh://git@dev.another.im:3022/another-im/libtacky.git
-	branch = develop
+	branch = master

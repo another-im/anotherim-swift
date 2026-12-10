@@ -205,6 +205,23 @@ final class OMEMODevicesModel: ObservableObject {
         }
     }
 
+    /// The per-chat switch: optimistic here, `omemo Enabled` confirms it.
+    func setEnabled(_ enabled: Bool) async {
+        guard !isOwn, let api = self.api() else { return }
+        isEnabled = enabled
+        await api.omemoSetEnabled(owner.rawValue, jid: peer.rawValue, enabled: enabled)
+    }
+
+    /// "Reset sessions": `omemo reset_sessions`, a request, so a refusal is shown.
+    func resetSessions() async {
+        guard !isOwn, let api = self.api() else { return }
+        do {
+            try await api.omemoResetSessions(owner.rawValue, jid: peer.rawValue)
+        } catch {
+            errorMessage = XMPPError.from(error).message
+        }
+    }
+
     /// Blind trust, per account: optimistic here, `omemo BlindTrust` confirms it.
     func setBlindTrust(_ enabled: Bool) async {
         guard let api = self.api() else { return }
@@ -233,7 +250,7 @@ final class OMEMODevicesModel: ObservableObject {
         do {
             return try env.api()
         } catch {
-            errorMessage = ErrorText.message(error)
+            errorMessage = XMPPError.from(error).message
             return nil
         }
     }

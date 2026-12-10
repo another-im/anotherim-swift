@@ -134,7 +134,7 @@ final class ChatPeerPresence: ObservableObject {
     /// our own presence in the chat with ourselves, and the one status of
     /// the peer or of ourselves.
     nonisolated static func wants(_ event: XMPPEvent, chatJID: String) -> Bool {
-        let bare = { (jid: String) in JIDText.bare(jid).lowercased() }
+        let bare = { (jid: String) in jid.split(separator: "/").first.map(String.init)?.lowercased() ?? "" }
         switch event.kind {
         case .presenceChanged(let jid):
             return jid.isEmpty || bare(jid) == chatJID.lowercased()
@@ -194,7 +194,7 @@ final class ChatPeerPresence: ObservableObject {
             redraw()
             return
         }
-        let bare = JIDText.bare(changed).lowercased()
+        let bare = changed.split(separator: "/").first.map(String.init)?.lowercased() ?? ""
         guard bare == jid else { return }
         Task { await readPresence() }
     }
@@ -396,10 +396,10 @@ final class GatewayDomains {
     }
 
     private static func place(of jid: String, acc: String) -> Place? {
-        let bare = JIDText.bare(jid).lowercased()
+        let bare = (jid.split(separator: "/").first.map(String.init) ?? jid).lowercased()
         let parts = bare.split(separator: "@", maxSplits: 1).map(String.init)
         let domain = parts.count == 2 ? parts[1] : bare
-        let ownDomain = JIDText.domain(acc).lowercased()
+        let ownDomain = acc.split(separator: "@").last.map(String.init)?.lowercased() ?? ""
         guard !domain.isEmpty, domain != ownDomain, bare != acc.lowercased() else { return nil }
         return Place(key: "\(acc)\n\(domain)", domain: domain, hasLocalpart: parts.count == 2)
     }

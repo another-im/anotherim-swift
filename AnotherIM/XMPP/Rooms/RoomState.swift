@@ -89,8 +89,8 @@ struct RoomCallState: Equatable, Sendable {
     var active = false
     var count = 0
     var joined = false
-    /// A Muji call of ours that went partly unencrypted on the user's yes
-    /// (`<State>`'s `unencrypted`, libtacky 1.3.0-rc9): said for the rest of the call.
+    /// Something of our Muji call went unencrypted on the user's yes (`<Warning>` code
+    /// `unencrypted`): said for the rest of the call.
     var unencrypted = false
     /// each participant's leg by nick, from `<State>`: the call screen reads them again when one moves
     var legs: [String: String] = [:]
@@ -171,6 +171,11 @@ struct RoomState: Equatable, Sendable {
         typing.filter { $0.key != me.nick && now.timeIntervalSince($0.value) < Self.typingTimeout }
             .sorted { $0.value < $1.value }
             .map(\.key)
+    }
+
+    /// The occupant whose messages carry `nick`, when present.
+    func occupant(nick: String) -> TackyTypes.Occupant? {
+        occupants[nick]
     }
 
     /// Everyone the `@` autocomplete can offer.
@@ -352,7 +357,8 @@ struct RoomState: Equatable, Sendable {
         case .startFailed(_, let reason):
             notify(.callFailed(reason: reason))
 
-        case .warning(_, let reason):
+        case .warning(_, let reason, let code, let kind, _):
+            if code == GroupCallClear.unencryptedCode, kind.isEmpty, call.joined { call.unencrypted = true }
             notify(.callWarning(reason: reason))
 
         case .state(let args) where (args.kind ?? "").isEmpty:
@@ -484,7 +490,7 @@ struct RoomState: Equatable, Sendable {
     }
 
     private func bare(_ jid: String) -> String {
-        JIDText.bare(jid).lowercased()
+        String(jid.split(separator: "/", maxSplits: 1).first ?? Substring(jid)).lowercased()
     }
 }
 

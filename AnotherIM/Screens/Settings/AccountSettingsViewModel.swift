@@ -13,7 +13,7 @@ final class AccountSettingsViewModel: ObservableObject {
     @Published private(set) var connection: XMPPConnectionState?
     @Published var nickname = ""
     @Published private(set) var savedNickname = ""
-    /// Our show and one status, and the sheet that sets them (OwnStatusSheet.swift).
+    /// Our show and one status, and the sheet that sets them (`OwnStatusSheet`).
     let ownStatus: OwnStatusModel
     /// Who sees our profile (`vcard visibility`); nil until read, or offline.
     @Published private(set) var visibility: ProfileVisibility?
@@ -45,6 +45,10 @@ final class AccountSettingsViewModel: ObservableObject {
         eventsTask?.cancel()
     }
 
+    var owner: BareJID {
+        bareJID
+    }
+
     /// The nick and the avatar are published over PEP: the session must be up.
     var canEditProfile: Bool {
         account?.enabled == true && connection?.permitsOnlineActions == true
@@ -71,7 +75,7 @@ final class AccountSettingsViewModel: ObservableObject {
         } catch is CancellationError {
             // A cancelled task (a restarted `.task`) is not the person's error.
         } catch {
-            errorMessage = ErrorText.message(error)
+            errorMessage = error.localizedDescription
         }
     }
 
@@ -94,7 +98,7 @@ final class AccountSettingsViewModel: ObservableObject {
         do {
             try await appEnv.avatars.publishAvatar(image, account: bareJID)
         } catch {
-            errorMessage = ErrorText.message(error)
+            errorMessage = XMPPError.from(error).message
         }
     }
 
@@ -103,7 +107,7 @@ final class AccountSettingsViewModel: ObservableObject {
         do {
             try await appEnv.avatars.clearAvatar(account: bareJID)
         } catch {
-            errorMessage = ErrorText.message(error)
+            errorMessage = XMPPError.from(error).message
         }
     }
 
@@ -177,7 +181,7 @@ final class AccountSettingsViewModel: ObservableObject {
             try await appEnv.removeAccountLocally(account)
             return true
         } catch {
-            errorMessage = ErrorText.message(error)
+            errorMessage = XMPPError.from(error).message
             return false
         }
     }
@@ -192,7 +196,7 @@ final class AccountSettingsViewModel: ObservableObject {
             try await appEnv.unregisterAccount(account)
             return true
         } catch {
-            errorMessage = ErrorText.message(error)
+            errorMessage = XMPPError.from(error).message
             return false
         }
     }
@@ -237,7 +241,7 @@ private extension AccountSettingsViewModel {
         } catch is CancellationError {
             // A cancelled task (a restarted `.task`) is not the person's error.
         } catch {
-            errorMessage = ErrorText.message(error)
+            errorMessage = XMPPError.from(error).message
         }
     }
 
@@ -332,7 +336,7 @@ private extension AccountSettingsViewModel {
             try await operation(runtime)
             return true
         } catch {
-            errorMessage = ErrorText.message(error)
+            errorMessage = XMPPError.from(error).message
             return false
         }
     }

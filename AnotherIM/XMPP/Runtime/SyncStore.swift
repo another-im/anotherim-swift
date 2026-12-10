@@ -209,7 +209,7 @@ final class SyncStore: ObservableObject {
 
     nonisolated static func wants(_ event: XMPPEvent) -> Bool {
         switch event.kind {
-        case .syncChanged, .syncSynced, .accountRemoved:
+        case .syncChanged, .syncSynced, .accountRemoved, .storageDestroyed:
             return true
 
         default:
@@ -229,6 +229,16 @@ final class SyncStore: ObservableObject {
     }
 
     func handle(_ event: XMPPEvent) {
+        if case .storageDestroyed = event.kind {
+            // every account went with the store: what was read from it is nobody's now
+            dropReads(Array(reading.keys))
+            data.removeAll()
+            loaded.removeAll()
+            pending.removeAll()
+            changedAt.removeAll()
+            changed()
+            return
+        }
         guard let owner = event.account else { return }
         switch event.kind {
         case .syncChanged(let change):
@@ -240,6 +250,7 @@ final class SyncStore: ObservableObject {
             Task { await load(owner, fresh: true) }
 
         case .accountRemoved:
+            dropReads([owner])
             data[owner] = nil
             loaded.remove(owner)
             pending[owner] = nil
@@ -248,6 +259,15 @@ final class SyncStore: ObservableObject {
 
         default:
             break
+        }
+    }
+
+    /// the reads out for these accounts will answer with what is gone: their answers are stale
+    private func dropReads(_ owners: [BareJID]) {
+        reads += 1
+        for owner in owners {
+            taken[owner] = reads
+            reading[owner] = nil
         }
     }
 }

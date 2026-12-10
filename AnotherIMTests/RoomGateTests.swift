@@ -48,8 +48,7 @@ final class RoomGateTests: XCTestCase {
         XCTAssertFalse(RoomJoinError(condition: "forbidden", text: "").offersNickChange)
     }
 
-    /// libtacky 1.3.0-rc6: an MLS channel this app cannot use fails
-    /// feature-not-implemented, which no nickname gets past (lane MC).
+    /// a room needing a feature this app lacks fails feature-not-implemented, which no nickname gets past
     func testAMissingFeatureIsNoNickProblem() {
         let error = RoomJoinError(condition: "feature-not-implemented", text: "")
         XCTAssertEqual(error, .unsupported)

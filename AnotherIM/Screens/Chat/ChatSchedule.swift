@@ -241,14 +241,22 @@ enum ScheduleRules {
         let tomorrowMorning: Int64
     }
 
+    static func microseconds(_ date: Date) -> Int64 {
+        Int64((date.timeIntervalSince1970 * 1_000_000).rounded())
+    }
+
+    static func date(_ microseconds: Int64) -> Date {
+        Date(timeIntervalSince1970: TimeInterval(microseconds) / 1_000_000)
+    }
+
     /// In an hour, in eight hours, tomorrow at nine in the local time.
     static func presets(now: Date, calendar: Calendar = .current) -> Presets {
         let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) ?? now
         let morning = calendar.date(bySettingHour: 9, minute: 0, second: 0, of: tomorrow) ?? tomorrow
         return Presets(
-            inOneHour: microseconds(from: now.addingTimeInterval(3600)),
-            inEightHours: microseconds(from: now.addingTimeInterval(8 * 3600)),
-            tomorrowMorning: microseconds(from: morning)
+            inOneHour: microseconds(now.addingTimeInterval(3600)),
+            inEightHours: microseconds(now.addingTimeInterval(8 * 3600)),
+            tomorrowMorning: microseconds(morning)
         )
     }
 
@@ -258,18 +266,18 @@ enum ScheduleRules {
     static func horizon(maxAt: Int64, askedAt: Date) -> Int64 {
         guard maxAt > 0 else { return 0 }
         // Already past: nothing ahead is taken, but a limit is still known.
-        return max(1, maxAt - microseconds(from: askedAt))
+        return max(1, maxAt - microseconds(askedAt))
     }
 
     /// The latest time the scheduler takes as of `now`; 0 for no limit known.
     static func maxAt(horizon: Int64, now: Date) -> Int64 {
-        horizon > 0 ? microseconds(from: now) + horizon : 0
+        horizon > 0 ? microseconds(now) + horizon : 0
     }
 
     /// Whether a picked time can be scheduled: ahead of now and not past the
     /// scheduler's horizon (`maxAt`, 0 for none known). `nil` when fine.
     static func problem(at: Int64, now: Date, maxAt: Int64) -> String? {
-        if at <= microseconds(from: now) {
+        if at <= microseconds(now) {
             return String(localized: "Chat.schedule.pastTime", defaultValue: "Pick a time in the future")
         }
         if maxAt > 0, at > maxAt {
@@ -311,7 +319,7 @@ enum ScheduleRules {
     /// A scheduling refused, in words: the scheduler's errorcodes as libtacky
     /// words them, else its own text.
     static func refusalText(_ error: any Error) -> String {
-        let why = ErrorText.message(error)
+        let why = (error as? TackyError)?.backendMessage ?? XMPPError.from(error).message
         func says(_ pattern: String) -> Bool {
             why.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil
         }
@@ -336,7 +344,7 @@ enum ScheduleRules {
 
     /// When it goes, in words: "Today at 18:00", "Tomorrow at 9:00", else the day and the time.
     static func laterLabel(_ at: Int64, now: Date, calendar: Calendar = .current) -> String {
-        let date = dateFromMicroseconds(at)
+        let date = date(at)
         let time = date.formatted(.dateTime.hour().minute())
         if calendar.isDate(date, inSameDayAs: now) {
             return String(localized: "Chat.schedule.todayAt", defaultValue: "Today at \(time)")
@@ -353,7 +361,7 @@ enum ScheduleRules {
 
     /// A day's heading over the list: "Today", "Tomorrow", else the weekday and the date.
     static func dayLabel(_ at: Int64, now: Date, calendar: Calendar = .current) -> String {
-        let date = dateFromMicroseconds(at)
+        let date = date(at)
         if calendar.isDate(date, inSameDayAs: now) {
             return String(localized: "Chat.schedule.today", defaultValue: "Today")
         }

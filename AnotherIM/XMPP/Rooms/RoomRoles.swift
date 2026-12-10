@@ -44,6 +44,10 @@ struct RoomSelf: Equatable, Sendable {
     var affiliation: String = ""
     var occupantID: String = ""
 
+    var rank: RoomRank {
+        RoomRank(affiliation: affiliation, role: role)
+    }
+
     var isOwner: Bool { affiliation.lowercased() == "owner" }
     var isAdminOrOwner: Bool { ["owner", "admin"].contains(affiliation.lowercased()) }
     var isModerator: Bool { role.lowercased() == "moderator" }
@@ -71,7 +75,6 @@ struct RoomAbilities: Equatable, Sendable {
     var canSetAvatar = false
     var canDestroy = false
     var canAppointAdmins = false
-    var canManageHats = false
 
     init() {}
 
@@ -102,7 +105,6 @@ struct RoomAbilities: Equatable, Sendable {
         canSetAvatar = me.isOwner
         canDestroy = me.isOwner
         canAppointAdmins = me.isOwner
-        canManageHats = adminOrOwner && info?.hats == true
     }
 }
 

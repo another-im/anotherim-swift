@@ -48,32 +48,6 @@ struct BareJID: Comparable, Hashable, Identifiable, Sendable, Codable {
     }
 }
 
-/// A JID as text, taken apart as written, nothing checked or lowercased:
-/// a full JID's bare part and resource, a bare JID's localpart and domain.
-enum JIDText {
-    /// Everything before the first `/`.
-    static func bare(_ jid: String) -> String {
-        jid.firstIndex(of: "/").map { String(jid[..<$0]) } ?? jid
-    }
-
-    /// Everything after the first `/`; nil when there is none or it is empty.
-    static func resource(_ jid: String) -> String? {
-        guard let slash = jid.firstIndex(of: "/") else { return nil }
-        let resource = String(jid[jid.index(after: slash)...])
-        return resource.isEmpty ? nil : resource
-    }
-
-    /// Everything before the first `@`, the whole text without one (a domain).
-    static func localpart(_ jid: String) -> String {
-        jid.firstIndex(of: "@").map { String(jid[..<$0]) } ?? jid
-    }
-
-    /// Everything after the first `@`, the whole text without one.
-    static func domain(_ jid: String) -> String {
-        jid.firstIndex(of: "@").map { String(jid[jid.index(after: $0)...]) } ?? jid
-    }
-}
-
 /// Where an account's session stands, from `conn State` and the errors
 /// around it (connection.tcl: `disconnected | connecting | authenticating |
 /// binding | connected | waiting | suspended`).
@@ -199,6 +173,10 @@ struct RosterContactSnapshot: Comparable, Equatable, Identifiable, Sendable {
 struct RosterSnapshot: Equatable, Sendable {
     let items: [RosterContactSnapshot]
 
+    init(items: [RosterContactSnapshot]) {
+        self.items = items
+    }
+
     init(_ rows: [RosterItem]) {
         items = rows.compactMap(RosterContactSnapshot.init).sorted()
     }
@@ -275,6 +253,41 @@ struct PresenceContactSnapshot: Equatable, Identifiable, Sendable {
         self.priority = priority
         self.resources = resources
     }
+
+    /// `resources` as `presence resources` answers it: keyed by the
+    /// **resource name** (presencemod.tcl), not the full JID; a key that
+    /// already carries the bare JID is taken as a full JID.
+    init(jid: BareJID, best: TackyPresence, resources: [String: TackyPresence]) {
+        let list = resources
+            .filter { $0.value.isOnline }
+            .map { key, presence -> PresenceResourceSnapshot in
+                let resource: String
+                let fullJID: String
+                if let slash = key.firstIndex(of: "/"), key.hasPrefix(jid.rawValue) {
+                    resource = String(key[key.index(after: slash)...])
+                    fullJID = key
+                } else {
+                    resource = key
+                    fullJID = key.isEmpty ? jid.rawValue : "\(jid.rawValue)/\(key)"
+                }
+                return PresenceResourceSnapshot(
+                    fullJID: fullJID,
+                    resource: resource,
+                    show: PresenceShow(wire: presence.show),
+                    status: presence.status.isEmpty ? nil : presence.status,
+                    priority: presence.priority
+                )
+            }
+            .sorted { $0.priority > $1.priority }
+        self.init(
+            jid: jid,
+            selectedFullJID: list.first?.fullJID,
+            show: PresenceShow(wire: best.show),
+            status: best.status.isEmpty ? nil : best.status,
+            priority: best.priority,
+            resources: best.isOnline ? list : []
+        )
+    }
 }
 
 struct VCardSnapshot: Equatable, Sendable {
@@ -294,5 +307,31 @@ struct VCardSnapshot: Equatable, Sendable {
             fullName: info.fullName.isEmpty ? nil : info.fullName,
             nickname: info.nickname.isEmpty ? nil : info.nickname
         )
+    }
+}
+
+/// A JID as text, taken apart as written, nothing checked or lowercased:
+/// a full JID's bare part and resource, a bare JID's localpart and domain.
+enum JIDText {
+    /// Everything before the first `/`.
+    static func bare(_ jid: String) -> String {
+        jid.firstIndex(of: "/").map { String(jid[..<$0]) } ?? jid
+    }
+
+    /// Everything after the first `/`; nil when there is none or it is empty.
+    static func resource(_ jid: String) -> String? {
+        guard let slash = jid.firstIndex(of: "/") else { return nil }
+        let resource = String(jid[jid.index(after: slash)...])
+        return resource.isEmpty ? nil : resource
+    }
+
+    /// Everything before the first `@`, the whole text without one (a domain).
+    static func localpart(_ jid: String) -> String {
+        jid.firstIndex(of: "@").map { String(jid[..<$0]) } ?? jid
+    }
+
+    /// Everything after the first `@`, the whole text without one.
+    static func domain(_ jid: String) -> String {
+        jid.firstIndex(of: "@").map { String(jid[jid.index(after: $0)...]) } ?? jid
     }
 }

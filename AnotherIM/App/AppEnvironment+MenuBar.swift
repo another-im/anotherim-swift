@@ -24,7 +24,7 @@ extension AppEnvironment {
         let defaults = UserDefaults.standard
         let taken = defaults.stringArray(forKey: Self.menuBarOfflineKey) ?? []
         if status == .offline {
-            let enabled = enabledAccounts
+            let enabled = accounts.filter(\.enabled).map(\.bareJID)
             defaults.set(Array(Set(taken + enabled.map(\.rawValue))), forKey: Self.menuBarOfflineKey)
             for account in enabled {
                 try? await setAccountEnabled(false, for: account)

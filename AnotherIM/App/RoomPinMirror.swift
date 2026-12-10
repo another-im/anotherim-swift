@@ -3,7 +3,7 @@ import Foundation
 /// A room's pin mirrored into its XEP-0402 bookmark as XEP-0469 Bookmark
 /// Pinning, so other clients of the account follow it (anotherim-js
 /// state/room-mirror.ts, its pin half). The chat list's own synced list
-/// (`chatlist pin`, https://ns.another.im/chatpins/0) stays the source and keeps the
+/// (`chatlist pin`, urn:tacky:chatpins:0) stays the source and keeps the
 /// order; this only copies a room's plain pinned/unpinned out, and takes
 /// another client's change back in.
 ///

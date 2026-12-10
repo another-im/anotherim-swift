@@ -66,4 +66,15 @@ final class VideoRendererRegistry {
             remoteTrack = track
         }
     }
+
+    func clear() {
+        if let local {
+            localTrack?.value.remove(local)
+        }
+        if let remote {
+            remoteTrack?.value.remove(remote)
+        }
+        localTrack = nil
+        remoteTrack = nil
+    }
 }

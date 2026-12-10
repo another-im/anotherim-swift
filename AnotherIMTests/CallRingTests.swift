@@ -193,9 +193,9 @@ final class CallRingTests: XCTestCase {
         let retract = { (caller: String) in
             AppCallEndPush(account: self.account.rawValue, caller: caller, sessionID: "tk-1", reason: .retracted)
         }
-        XCTAssertEqual(CallerBook.callEndName(retract(contact.rawValue), callers: callers), "Ann", "the roster's name")
-        XCTAssertEqual(CallerBook.callEndName(retract(stranger.rawValue), callers: callers), stranger.rawValue, "else the JID")
-        XCTAssertEqual(CallerBook.callEndName(retract(""), callers: callers), "another.im", "a push that names no one")
+        XCTAssertEqual(CallsModel.callEndName(retract(contact.rawValue), callers: callers), "Ann", "the roster's name")
+        XCTAssertEqual(CallsModel.callEndName(retract(stranger.rawValue), callers: callers), stranger.rawValue, "else the JID")
+        XCTAssertEqual(CallsModel.callEndName(retract(""), callers: callers), "another.im", "a push that names no one")
     }
 
     func testACallEndPushLeavesOtherCallsRinging() async throws {
@@ -362,7 +362,7 @@ final class CallRingTests: XCTestCase {
         }
         let model = CallsModel(runtime: runtime, logger: AppLogger(), callKit: callKit, callersURL: url)
         model.checkPermissions = { _ in CallPermissionResult(microphone: true, camera: true) }
-        model.start()
+        await model.start()
         addTeardownBlock { await model.stop() }
         return (model, transport)
     }
@@ -393,23 +393,6 @@ extension CallRingTests {
         model.toggleMute()
         await waitUntil { transport.last("calls", "set_mute")?.args["on"] == 0 }
         XCTAssertEqual(transport.last("calls", "set_mute")?.args["on"], 0)
-    }
-}
-
-extension CallRingTests {
-    func testAStoreThatIsGoneLeavesNoCallersOnTheDevice() async throws {
-        let (runtime, _) = try await makeRuntime()
-        let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString, isDirectory: true)
-            .appendingPathComponent("callers.json")
-        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
-        var mirror = CallerMirror()
-        mirror.set(account: account.rawValue, rows: [roster(contact.rawValue, name: "Ann")])
-        try mirror.save(to: url)
-
-        let model = CallsModel(runtime: runtime, logger: AppLogger(), callKit: FakeCallKit(), callersURL: url)
-        model.forgetCallers()
-        XCTAssertEqual(CallerMirror.load(from: url), CallerMirror())
     }
 }
 
@@ -451,6 +434,24 @@ extension CallRingTests {
         XCTAssertFalse(transport.sentMethods.contains("calls accept"))
     }
 
+    /// the backend's propose heard while CallKit is told of the push: the push is not parked again, and the answer goes to the call
+    func testAProposeHeardWhileThePushIsReportedIsNotParkedAgain() async throws {
+        let callKit = FakeCallKit()
+        let (model, transport) = try await makeModel(mirror: [contact.rawValue], callKit: callKit)
+        let propose: TackyArgs = ["acc": .string(account.rawValue), "sid": "tk-i", "from": .string(contact.rawValue), "video": false]
+        callKit.whileReporting = {
+            transport.emit("calls", "Incoming", propose)
+            await waitUntil { await MainActor.run { model.activeCall?.id == "tk-i" } }
+        }
+        let rang = await model.reportIncomingVoIPPush(push("tk-i"))
+        callKit.whileReporting = nil
+        XCTAssertTrue(rang)
+        let callID = try XCTUnwrap(model.activeCall?.callKitID)
+        XCTAssertEqual(model.activeCall?.id, "tk-i")
+        callKit.deliver(.action(.answer, callID, UUID()))
+        await waitUntil { transport.sentMethods.contains("calls accept") }
+    }
+
     func testAResetDropsAPushThatRang() async throws {
         let callKit = FakeCallKit()
         let (model, _) = try await makeModel(mirror: [contact.rawValue], callKit: callKit)
@@ -469,5 +470,62 @@ extension CallRingTests {
         await model.stop()
         XCTAssertFalse(model.hasLiveCall)
         XCTAssertFalse(model.hasCallKitCall)
+    }
+}
+
+extension CallRingTests {
+    /// callers.json stays readable for a lock-screen call but goes into no device backup
+    func testTheCallerCopyIsKeptOutOfBackups() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true).appendingPathComponent("callers.json")
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        var mirror = CallerMirror()
+        mirror.set(account: account.rawValue, rows: [roster(contact.rawValue, name: "Ann")])
+        try mirror.save(to: url)
+        XCTAssertEqual(try url.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup, true)
+        XCTAssertEqual(CallerMirror.load(from: url), mirror)
+    }
+}
+
+extension CallRingTests {
+    /// a ring the backend reported ends in CallKit before the push's handling goes on, not after the legs close and the store locks
+    func testACallEndPushTellsCallKitBeforeTheCleanup() async throws {
+        final class Flag {
+            var isSet = false
+        }
+        let callKit = FakeCallKit()
+        let (model, transport) = try await makeModel(mirror: [contact.rawValue], callKit: callKit)
+        transport.emit("calls", "Incoming", ["acc": .string(account.rawValue), "sid": "tk-1", "from": .string(contact.rawValue), "video": false])
+        await waitUntil { await MainActor.run { model.hasCallKitCall } }
+        let callID = try XCTUnwrap(model.activeCall?.callKitID)
+        let locked = Flag()
+        model.onCallOver = {
+            try? await Task.sleep(for: .milliseconds(500))
+            locked.isSet = true
+        }
+        let end = AppCallEndPush(account: account.rawValue, caller: contact.rawValue, sessionID: "tk-1", reason: .elsewhere)
+        let held = await model.endRingFromPush(end)
+        XCTAssertFalse(held)
+        XCTAssertTrue(callKit.reports.contains(.ended(callID, .answeredElsewhere)), "\(callKit.reports)")
+        XCTAssertFalse(locked.isSet, "the report waited for the store's lock")
+        await waitUntil { await MainActor.run { model.activeCall == nil } }
+        let ends = callKit.reports.filter { $0 == .ended(callID, .answeredElsewhere) || $0 == .ended(callID, .failed) }
+        XCTAssertEqual(ends.count, 1, "told once: \(callKit.reports)")
+    }
+}
+
+extension CallRingTests {
+    func testAStoreThatIsGoneLeavesNoCallersOnTheDevice() async throws {
+        let (runtime, _) = try await makeRuntime()
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+            .appendingPathComponent("callers.json")
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        var mirror = CallerMirror()
+        mirror.set(account: account.rawValue, rows: [roster(contact.rawValue, name: "Ann")])
+        try mirror.save(to: url)
+
+        let model = CallsModel(runtime: runtime, logger: AppLogger(), callKit: CallKitController(), callersURL: url)
+        model.forgetCallers()
+        XCTAssertEqual(CallerMirror.load(from: url), CallerMirror())
     }
 }

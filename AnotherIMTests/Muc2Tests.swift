@@ -213,7 +213,7 @@ final class Muc2Tests: XCTestCase {
         let (backend, transport) = try await makeBackend()
         let api = TackyAPI(backend: backend)
         transport.answerRequests { _ in "" }
-        try await api.groupcallJoin(account, chat: "ann@example.org", messageID: "m7", video: false)
+        try await api.groupcallJoin(account, chat: "ann@example.org", id: "m7", video: false)
         let frame = try XCTUnwrap(transport.last("groupcall", "join"))
         XCTAssertEqual(frame.args["message_id"], "m7")
         XCTAssertTrue(frame.args["timestamp"].isNull, "libtacky 1.3 took -timestamp off every method")

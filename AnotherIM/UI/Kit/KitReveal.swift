@@ -7,6 +7,8 @@ import SwiftUI
 struct KitRevealScroll<Reveal: View, Content: View>: View {
     var keeps: Bool = false
     var revealRequests = 0
+    /// how far the content is moved down under the line, kept up to date for whoever draws beside it
+    var shift: Binding<CGFloat> = .constant(0)
     @ViewBuilder let reveal: () -> Reveal
     @ViewBuilder let content: () -> Content
 
@@ -42,6 +44,7 @@ struct KitRevealScroll<Reveal: View, Content: View>: View {
                 .allowsHitTesting(isPinned && progress >= 1)
                 .accessibilityHidden(progress < 1)
         }
+        .onChange(of: isPinned ? height * progress : 0, initial: true) { _, value in shift.wrappedValue = value }
         .onChange(of: revealRequests) { pin() }
         .onChange(of: keeps) { _, keeps in
             if keeps { pin() }

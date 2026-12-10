@@ -24,6 +24,8 @@ struct ChatsListScreen: View {
     @State private var folderTopRequests = 0
     /// the list stands at its start, for the Chats tab tapped again (`ChatListRetap`)
     @State private var isAtTop = true
+    /// how far the phone's pulled search moves the list down, for the tab drawn beside it in a swipe
+    @State private var revealShift: CGFloat = 0
     /// a tab the list slides to as a swipe would take it there
     @State private var pageGo: KitPageGo<String>?
     /// the row held for its menu
@@ -33,6 +35,7 @@ struct ChatsListScreen: View {
     private let initialMenuRowID: String?
 
     private static let topID = "chats.top"
+    private static let neighborTopID = "chats.neighbor.top"
 
     init(viewModel: ChatsListViewModel, onNewChat: @escaping () -> Void, initialMenuRowID: String? = nil) {
         self.viewModel = viewModel
@@ -43,10 +46,9 @@ struct ChatsListScreen: View {
     var body: some View {
         ScrollViewReader { proxy in
             scroll {
-                Color.clear
-                    .frame(height: 0)
-                    .id(Self.topID)
-                listContent
+                listStack {
+                    listContent
+                }
             }
             .scrollDismissesKeyboard(.immediately)
             .kitPageSwipe(
@@ -132,12 +134,23 @@ struct ChatsListScreen: View {
         if isWideWindow {
             ScrollView(content: content)
         } else {
-            KitRevealScroll(keeps: !viewModel.searchString.isEmpty, revealRequests: searchRequests) {
+            KitRevealScroll(keeps: !viewModel.searchString.isEmpty, revealRequests: searchRequests, shift: $revealShift) {
                 searchField
                     .background(SharedStyle.Colors.Background.light)
             } content: {
                 content()
             }
+        }
+    }
+
+    /// the scroll's column: the mark the list goes back to, then the list, a stack's own gap between; the tab drawn
+    /// beside it in a swipe stands in the same column, so its rows land where the list draws them
+    func listStack(marksTop: Bool = true, @ViewBuilder _ content: () -> some View) -> some View {
+        VStack {
+            Color.clear
+                .frame(height: 0)
+                .id(marksTop ? Self.topID : Self.neighborTopID)
+            content()
         }
     }
 
@@ -399,12 +412,15 @@ private extension ChatsListScreen {
                 emptyFolderState(folder)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                VStack(spacing: 0) {
-                    ForEach(lines.prefix(Self.neighborLines)) { line in
-                        listLine(line, openChat: nil, live: false)
+                listStack(marksTop: false) {
+                    VStack(spacing: 0) {
+                        ForEach(lines.prefix(Self.neighborLines)) { line in
+                            listLine(line, openChat: nil, live: false)
+                        }
                     }
                 }
                 .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, revealShift)
             }
         }
         .background(SharedStyle.Colors.Background.light)

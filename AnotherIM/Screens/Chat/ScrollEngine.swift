@@ -599,10 +599,10 @@ private extension ScrollEngineCoordinator {
     }
 
     func scrollToItem(_ controller: ScrollEngineController, id: Item.ID, position: ScrollEngineScrollPosition, animated: Bool) {
-        guard rendered.contains(where: { $0.id == id }) else { return }
+        guard let index = rendered.firstIndex(where: { $0.id == id }) else { return }
         scroll(to: { [weak self] layout in
-            guard let self, let index = self.rendered.firstIndex(where: { $0.id == id }) else { return nil }
-            return self.offset(showing: index, at: position, in: layout)
+            guard let self, let at = self.rendered[safe: index]?.id == id ? index : self.rendered.firstIndex(where: { $0.id == id }) else { return nil }
+            return self.offset(showing: at, at: position, in: layout)
         }, animated: animated)
     }
 

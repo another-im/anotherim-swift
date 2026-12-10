@@ -10,6 +10,7 @@ enum UIFlow {
     /// Set the PIN on a fresh install (entered and confirmed), or enter it
     /// on a later launch. Does nothing when no PIN screen comes up.
     static func passPinScreen(_ app: XCUIApplication, pin: String = pin) throws {
+        answerNotificationsQuestion()
         let first = app.buttons[String(pin.prefix(1))]
         guard first.waitForExistence(timeout: 20) else { return }
         // A new PIN is asked for twice; an existing one once, after which
@@ -22,6 +23,16 @@ enum UIFlow {
             // The screen moves on (confirm, or unlock) after the last digit.
             _ = app.buttons[createAccount].waitForExistence(timeout: 3)
             if app.buttons[createAccount].exists { return }
+        }
+    }
+
+    /// A new install asks to send notifications over the PIN screen; the
+    /// tests answer no, as nothing in them needs one.
+    static func answerNotificationsQuestion() {
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let refuse = springboard.alerts.buttons["Don’t Allow"]
+        if refuse.waitForExistence(timeout: 5) {
+            refuse.tap()
         }
     }
 

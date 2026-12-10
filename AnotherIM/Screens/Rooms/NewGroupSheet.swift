@@ -587,8 +587,17 @@ struct JoinRoomSheet: View {
         }
         isJoining = true
         joinError = nil
+        let muc2 = env.muc2
         Task {
             defer { isJoining = false }
+            // A room with channels' link (libtacky 1.3): its password is an invite
+            // token, redeemed by the room's native join, which joins the lobby.
+            if await muc2.isKnownRoom(owner, room: room.rawValue) {
+                _ = await muc2.join(owner, room: room.rawValue, token: chosenPassword, nick: chosenNick)
+                dismiss()
+                onJoined(owner, room)
+                return
+            }
             do {
                 // The room is joined with what the link gave, then bookmarked
                 // without it unless it is the room's own password.

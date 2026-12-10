@@ -778,6 +778,8 @@ struct TackyMessageContent: Equatable, Sendable {
     let active: Bool
     /// `nil` while the call's room has not answered.
     let live: Bool?
+    /// A voice channel's invite (a room with channels, libtacky 1.3): `room` is the channel.
+    let voice: Bool
     // `unreadable` only: how many messages of the day this device could not
     // read, how many of them were not encrypted for it, how many were and
     // would not decrypt, and the oldest and newest stamp counted.
@@ -809,6 +811,7 @@ struct TackyMessageContent: Equatable, Sendable {
         active = value["active"].boolValue
         // `.null` reads as false through `bool`: absent means "not asked yet", not "over".
         live = value["live"].isNull ? nil : value["live"].bool
+        voice = value["voice"].boolValue
         notForUs = value["not_for_us"].intValue
         crypto = value["crypto"].intValue
         // `unknown_sender` (since libtacky 1.0.0-alpha12) is the third part of `count`.
@@ -876,6 +879,8 @@ struct TackyCallInvite: Equatable, Sendable {
     let active: Bool
     /// Someone is in the call; `nil` while unknown.
     let live: Bool?
+    /// A voice channel's invite: `room` is the channel, joined as any call.
+    let voice: Bool
 
     init(_ content: TackyMessageContent) {
         room = content.room
@@ -884,6 +889,7 @@ struct TackyCallInvite: Equatable, Sendable {
         state = State(rawValue: content.state) ?? .other
         active = content.active
         live = content.live
+        voice = content.voice
     }
 
     /// Whether Join is still worth offering.

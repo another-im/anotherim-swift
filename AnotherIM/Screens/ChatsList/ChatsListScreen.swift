@@ -11,6 +11,7 @@ struct ChatsListScreen: View {
     private let onNewChat: () -> Void
     @State private var showsNewGroup = false
     @State private var showsJoinGroup = false
+    @State private var showsMuc2Join = false
     @State private var showsInvite = false
     /// The row whose swipe is open on its buttons, and on which side: one at a time.
     @State private var swipedRow: ChatListSwipe.Open?
@@ -37,6 +38,12 @@ struct ChatsListScreen: View {
             JoinRoomSheet(onJoined: openRoom)
                 .environmentObject(env)
         }
+        .sheet(isPresented: $showsMuc2Join) {
+            Muc2JoinSheet(store: env.muc2, onJoined: openMuc2Room)
+                .environmentObject(env)
+        }
+        .onAppear(perform: handRowsToMuc2)
+        .onChange(of: viewModel.chats) { _, _ in handRowsToMuc2() }
         .sheet(isPresented: $showsInvite) {
             InviteContactSheet(env: env)
         }
@@ -85,6 +92,20 @@ struct ChatsListScreen: View {
     }
 
     /// A room just made or joined: straight into its chat.
+    /// A room with channels: its page, from its row in the list.
+    private func openMuc2Room(owner: BareJID, room: String) {
+        router.showScreen(.push) { [env] _ in
+            Muc2RoomScreen(env: env, owner: owner, room: room)
+        }
+    }
+
+    /// The rooms' store knows each room's channel rows from the list's.
+    private func handRowsToMuc2() {
+        for (owner, items) in viewModel.chats {
+            env.muc2.setRows(items.map(\.entry), owner: owner)
+        }
+    }
+
     private func openRoom(owner: BareJID, room: BareJID) {
         router.showChat(in: chatPane, owner: owner, peer: room, ChatViewModel(
             appEnv: env,
@@ -118,7 +139,15 @@ struct ChatsListScreen: View {
                         onAdd: { addStranger($0, owner: owner) }
                     )
                 }
-                ForEach(viewModel.chats[owner] ?? []) { item in
+                // A room with channels is one row, its page on a tap (Muc2ListRows.swift).
+                Muc2GroupedRows(
+                    store: env.muc2,
+                    avatars: env.avatars,
+                    owner: owner,
+                    items: viewModel.chats[owner] ?? [],
+                    grouping: viewModel.searchString.isEmpty,
+                    onOpenRoom: openMuc2Room
+                ) { item in
                     ChatListRow(
                         avatars: env.avatars,
                         item: item,
@@ -379,6 +408,9 @@ private extension ChatsListScreen {
             }
             Button(String(localized: "Rooms.join.title", defaultValue: "Join a group"), systemImage: "rectangle.portrait.and.arrow.forward") {
                 showsJoinGroup = true
+            }
+            Button(String(localized: "Muc2.menu", defaultValue: "Room with channels…"), systemImage: "square.stack.3d.up") {
+                showsMuc2Join = true
             }
             Button(String(localized: "Invite.menu", defaultValue: "Invite a contact…"), systemImage: "qrcode") {
                 showsInvite = true

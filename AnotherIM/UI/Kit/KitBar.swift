@@ -143,16 +143,26 @@ struct KitBarLayout: Layout {
     }
 }
 
-/// A bar's title: one line, and a smaller line under it when there is one.
+/// A bar's title: one line, and a smaller line under it when there is one. A title that opens a menu has its
+/// chevron right after the title's words, whatever the line under them.
 struct KitBarTitle: View {
     let title: String
     var subtitle: String?
+    var opensMenu = false
 
     var body: some View {
         VStack(spacing: 0) {
-            Text(title)
-                .font(SharedStyle.Fonts.screenTitle)
-                .foregroundStyle(SharedStyle.Colors.Text.main)
+            HStack(spacing: SharedStyle.Space.x6) {
+                Text(title)
+                    .font(SharedStyle.Fonts.screenTitle)
+                    .foregroundStyle(SharedStyle.Colors.Text.main)
+                if opensMenu {
+                    Image(systemName: "chevron.down")
+                        .font(SharedStyle.Fonts.caption.weight(.semibold))
+                        .foregroundStyle(SharedStyle.Colors.Text.sub)
+                        .accessibilityHidden(true)
+                }
+            }
             if let subtitle, !subtitle.isEmpty {
                 Text(subtitle)
                     .font(SharedStyle.Fonts.caption)

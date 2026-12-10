@@ -61,6 +61,8 @@ final class RoomNoticeTests: XCTestCase {
         XCTAssertEqual(noticeText(membership(1, ["kind": "removed", "nick": "troll", "jid": "", "body": "troll was removed"])), "troll was removed")
         XCTAssertEqual(noticeText(membership(1, ["kind": "banned", "nick": "troll", "jid": "", "body": "troll was banned"])), "troll was banned")
         XCTAssertEqual(noticeText(membership(1, ["kind": "renamed", "nick": "mira", "new_nick": "Mirabel", "jid": "", "body": "mira is now Mirabel"])), "mira is now Mirabel")
+        // A nick change reads by the nicks, whatever libtacky calls the person (1.3.0-rc4).
+        XCTAssertEqual(noticeText(membership(1, ["kind": "renamed", "name": "Carol", "nick": "carol", "new_nick": "Caz", "jid": "carol@example.org", "body": "carol is now Caz"])), "carol is now Caz")
     }
 
     func testAKindNotKnownHereIsLibtackysLine() {

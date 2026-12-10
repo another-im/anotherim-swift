@@ -37,7 +37,8 @@ struct KitMenuButton<Label: View>: View {
     private func runPicked() {
         let act = picked
         picked = nil
-        act?()
+        // a turn later: an act that takes this view off the screen would leave the cover's window over the app
+        DispatchQueue.main.async { act?() }
     }
 }
 
@@ -132,7 +133,8 @@ private struct KitHoldMenu<Lifted: View>: ViewModifier {
     private func runPicked() {
         let act = picked
         picked = nil
-        act?()
+        // a turn later: an act that takes this view off the screen would leave the cover's window over the app
+        DispatchQueue.main.async { act?() }
     }
 
     /// every line that acts, a submenu's too, for the accessibility actions

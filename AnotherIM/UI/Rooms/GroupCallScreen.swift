@@ -31,10 +31,11 @@ struct GroupCallScreen: View {
             .padding(.horizontal, SharedStyle.Space.x24)
             .accessibilityElement(children: .combine)
 
-            List(participants, id: \.nick) { participant in
-                KitRow(title: participant.nick, subtitle: legText(participant)) {
-                    if let key = room.authors.letterKey(forNick: participant.nick) {
-                        SharedAvatarView(iconType: .charCircle(key), iconSize: .small, letterSource: participant.nick)
+            List(others, id: \.nick) { participant in
+                let shown = name(participant)
+                KitRow(title: shown, subtitle: legText(participant)) {
+                    if let key = room.authors.letterKey(forNick: shown) {
+                        SharedAvatarView(iconType: .charCircle(key), iconSize: .small, letterSource: shown)
                             .accessibilityHidden(true)
                     }
                 } trailing: {
@@ -95,6 +96,21 @@ struct GroupCallScreen: View {
             return String(localized: "Rooms.call.joining", defaultValue: "Joining…")
         }
         return String(localized: "Rooms.call.ended", defaultValue: "The call has ended")
+    }
+
+    /// everyone but us, as `<State>` lists them
+    private var others: [TackyTypes.GroupcallParticipant] {
+        participants.filter { bare($0.jid) != room.owner.rawValue.lowercased() }
+    }
+
+    /// what they are called in the group the call belongs to; the call room's nick only when their address is hidden
+    private func name(_ participant: TackyTypes.GroupcallParticipant) -> String {
+        let jid = bare(participant.jid)
+        return jid.isEmpty ? participant.nick : room.displayName(ofJID: jid)
+    }
+
+    private func bare(_ jid: String?) -> String {
+        (jid ?? "").split(separator: "/", maxSplits: 1).first.map { $0.lowercased() } ?? ""
     }
 
     private func legText(_ participant: TackyTypes.GroupcallParticipant) -> String {

@@ -35,7 +35,10 @@ struct InterfaceSettingsScreen: View {
                 ))
             }
             Section {
-                SettingsToggleRow(icon: .styling, title: String(localized: .preferencesInterfaceMessageStylingHeader), isOn: $messageStyling)
+                SettingsToggleRow(icon: .styling, title: String(localized: .preferencesInterfaceMessageStylingHeader), isOn: Binding(
+                    get: { messageStyling },
+                    set: { on in Task { await env.setMessageStyling(on) } }
+                ))
                     .accessibilityIdentifier("settings.messageStyling")
             }
         }

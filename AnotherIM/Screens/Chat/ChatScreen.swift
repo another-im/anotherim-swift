@@ -1403,7 +1403,7 @@ private extension ChatScreen {
         Task {
             switch await viewModel.joinCall(from: message, video: video, allowClear: allowClear) {
             case .joined:
-                if let invite = message.callInvite, invite.voice { showVoiceCall(channel: invite.room) } else { showGroupCall() }
+                showGroupCall()
 
             case .notEncrypted:
                 router.askCallWithoutEncryption(onYes: { joinCall(from: message, video: video, allowClear: true) })

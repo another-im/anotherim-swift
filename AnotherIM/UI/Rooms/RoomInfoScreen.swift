@@ -32,6 +32,7 @@ struct RoomInfoScreen: View {
     @State private var avatarItem: PhotosPickerItem?
     @State private var inviteFailures: [String: String] = [:]
     @State private var showsHats = false
+    @State private var media = ContactMediaShown()
 
     init(room: RoomViewModel, onMention: ((String) -> Void)? = nil) {
         self.room = room
@@ -49,8 +50,9 @@ struct RoomInfoScreen: View {
             notificationsSection
             managementSection
             leaveSection
-            ContactMediaSection(env: env, owner: room.owner, peer: room.room, chatJID: room.chatJID)
+            ContactMediaSection(env: env, owner: room.owner, peer: room.room, chatJID: room.chatJID, shown: $media)
         }
+        .contactMediaCovers($media)
         .listSectionSpacing(.compact)
         .scrollContentBackground(.hidden)
         .background(Color(.systemGroupedBackground).ignoresSafeArea())

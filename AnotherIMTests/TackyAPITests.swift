@@ -171,14 +171,14 @@ final class TackyAPITests: XCTestCase {
 
     func testAFileAndAnAlbumGoAsAReply() async throws {
         let (api, transport) = try await makeAPI()
-        await api.messageSendFile("ann@example.org", chat: "reed@example.org", url: "https://x/a.pdf", caption: "this one", replyToTimestamp: 1_695_600_000_123_456)
+        await api.messageSendFile("ann@example.org", chat: "reed@example.org", url: "https://x/a.pdf", caption: "this one", replyToID: "r-file")
         let file = try XCTUnwrap(transport.last("message", "send_file"))
-        XCTAssertEqual(file.args["reply_to_ts"].int64, 1_695_600_000_123_456)
+        XCTAssertEqual(file.args["reply_to_id"], "r-file")
         XCTAssertEqual(file.args["caption"], "this one")
 
-        await api.messageSendAlbum("ann@example.org", chat: "reed@example.org", files: [], caption: "these", replyToTimestamp: 1_695_600_000_123_457)
+        await api.messageSendAlbum("ann@example.org", chat: "reed@example.org", files: [], caption: "these", replyToID: "r-album")
         let album = try XCTUnwrap(transport.last("message", "send_album"))
-        XCTAssertEqual(album.args["reply_to_ts"].int64, 1_695_600_000_123_457)
+        XCTAssertEqual(album.args["reply_to_id"], "r-album")
     }
 
     /// a correction the backend refuses is an error, not a quiet nothing (2026-11-20: on the mac an edit went at the second try)

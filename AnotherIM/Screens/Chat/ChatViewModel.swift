@@ -1816,9 +1816,9 @@ final class ChatViewModel: ObservableObject {
         let outgoing = ComposerTray.outgoing(words: text, items: tray.take())
         draftText = ""
         draftSync.onSent(acc: owner.rawValue, jid: chatJID)
-        let replyTimestamp = replyTo?.timestamp
+        let replyID = replyTo?.rowID
         Task { [weak self] in
-            await self?.sendAttachments(outgoing.files, albumCaption: outgoing.caption, replyTo: replyTimestamp)
+            await self?.sendAttachments(outgoing.files, albumCaption: outgoing.caption, replyTo: replyID)
         }
         return true
     }
@@ -1829,7 +1829,7 @@ final class ChatViewModel: ObservableObject {
     /// `albumCaption` under them, as anotherim-js sends a tray of two or
     /// more; one with its own caption. To `chatJID`, as text goes: a room's
     /// bare JID would be a 1:1 chat with the room (BUG_86).
-    func sendAttachments(_ picked: [PickedAttachment], albumCaption: String? = nil, replyTo: Int64? = nil) async {
+    func sendAttachments(_ picked: [PickedAttachment], albumCaption: String? = nil, replyTo: String? = nil) async {
         guard !picked.isEmpty else { return }
         guard let service = try? appEnv.attachmentService() else {
             lastError = XMPPError.notRunning.message

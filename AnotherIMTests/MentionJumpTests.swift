@@ -17,7 +17,7 @@ final class MentionJumpTests: XCTestCase {
 
     private func row(_ step: Int64, mentionsMe: Bool = false, outgoing: Bool = false) -> JSONValue {
         [
-            "timestamp": .number(Double(base + step * minute)), "is_outgoing": .bool(outgoing),
+            "timestamp": .number(Double(base + step * minute)), "id": .string("r\(step)"), "is_outgoing": .bool(outgoing),
             "jid": "team@conference.example.org?join",
             "from_jid": outgoing ? "team@conference.example.org/me" : "team@conference.example.org/ann",
             "mentions_me": .bool(mentionsMe), "server_status": "sent", "content": ["type": "text", "body": "hi"]

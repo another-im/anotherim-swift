@@ -5,12 +5,29 @@ import Foundation
 /// jumps (anotherim-js state/mention-jump.ts). A plain value the chat's
 /// model keeps; it never reads the store itself (`ChatMentions.seek`).
 struct ChatMentions: Equatable {
+    /// A row that names us: its stamp orders it, its id names it to the backend.
+    struct Row: Equatable, Sendable {
+        let timestamp: Int64
+        let id: String
+
+        init(timestamp: Int64, id: String) {
+            self.timestamp = timestamp
+            self.id = id
+        }
+
+        init(_ message: TackyMessage) {
+            self.init(timestamp: message.timestamp, id: message.rowID)
+        }
+    }
+
     /// How far past the read point mentions are looked for: pages of rows, so many of them.
     static let page = 200
     static let pages = 5
 
     private(set) var unread: [Int64] = []
     private var seen: Set<Int64> = []
+    /// the rows' ids by their stamps: the read point is moved by a row's id (libtacky 1.3)
+    private var rowIDs: [Int64: String] = [:]
 
     var count: Int { unread.count }
     var isEmpty: Bool { unread.isEmpty }
@@ -18,9 +35,10 @@ struct ChatMentions: Equatable {
     /// Takes the rows found that are past the read point and new to this
     /// visit; false when there was none.
     @discardableResult
-    mutating func add(_ timestamps: [Int64], after markedRead: Int64) -> Bool {
-        let fresh = Set(timestamps).filter { $0 > markedRead && !seen.contains($0) && !unread.contains($0) }
+    mutating func add(_ rows: [Row], after markedRead: Int64) -> Bool {
+        let fresh = Set(rows.map(\.timestamp)).filter { $0 > markedRead && !seen.contains($0) && !unread.contains($0) }
         guard !fresh.isEmpty else { return false }
+        for row in rows where !row.id.isEmpty { rowIDs[row.timestamp] = row.id }
         unread = (unread + fresh).sorted()
         return true
     }
@@ -34,11 +52,11 @@ struct ChatMentions: Equatable {
     }
 
     /// Every mention seen at once; the newest of them, to move the read point to.
-    mutating func readAll() -> Int64? {
+    mutating func readAll() -> Row? {
         guard let newest = unread.last else { return nil }
         seen.formUnion(unread)
         unread = []
-        return newest
+        return Row(timestamp: newest, id: rowIDs[newest] ?? "")
     }
 
     mutating func remove(_ timestamp: Int64) {
@@ -63,12 +81,12 @@ struct ChatMentions: Equatable {
         after readPoint: Int64,
         wanted: Int?,
         read: @Sendable (_ after: Int64, _ limit: Int) async throws -> [TackyMessage]
-    ) async -> [Int64] {
-        var found: [Int64] = []
+    ) async -> [Row] {
+        var found: [Row] = []
         var after = readPoint
         for _ in 0 ..< pages {
             guard let rows = try? await read(after, page) else { break }
-            found += rows.filter(counts).map(\.timestamp)
+            found += rows.filter(counts).map(Row.init)
             if let wanted, found.count >= wanted { break }
             guard rows.count >= page, let last = rows.map(\.timestamp).max(), last > after else { break }
             after = last

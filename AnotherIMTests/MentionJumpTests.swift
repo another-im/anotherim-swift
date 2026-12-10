@@ -105,14 +105,16 @@ final class MentionJumpTests: XCTestCase {
 
     func testAddKeepsOnlyNewRowsPastTheReadPointOldestFirst() {
         var mentions = ChatMentions()
-        XCTAssertTrue(mentions.add([30, 10, 20, 5], after: 9))
+        XCTAssertTrue(mentions.add([30, 10, 20, 5].map { ChatMentions.Row(timestamp: $0, id: "r\($0)") }, after: 9))
         XCTAssertEqual(mentions.unread, [10, 20, 30])
-        XCTAssertFalse(mentions.add([10, 20], after: 0), "already there")
+        XCTAssertFalse(mentions.add([10, 20].map { ChatMentions.Row(timestamp: $0, id: "") }, after: 0), "already there")
         XCTAssertEqual(mentions.next(), 10)
-        XCTAssertFalse(mentions.add([10], after: 0), "a mention jumped to is not counted again")
+        XCTAssertFalse(mentions.add([ChatMentions.Row(timestamp: 10, id: "")], after: 0), "a mention jumped to is not counted again")
+        XCTAssertEqual(mentions.readAll(), ChatMentions.Row(timestamp: 30, id: "r30"))
+        XCTAssertTrue(mentions.add([ChatMentions.Row(timestamp: 40, id: "r40")], after: 0))
         mentions.read(upTo: 20)
-        XCTAssertEqual(mentions.unread, [30])
-        mentions.remove(30)
+        XCTAssertEqual(mentions.unread, [40])
+        mentions.remove(40)
         XCTAssertTrue(mentions.isEmpty)
         XCTAssertNil(mentions.next())
     }
@@ -120,7 +122,7 @@ final class MentionJumpTests: XCTestCase {
     func testSeekStopsAtTheCountTheListGives() async {
         let pages = SeekPages(rows: (1 ... 1000).map { Int64($0) })
         let found = await ChatMentions.seek(after: 0, wanted: 2) { after, limit in await pages.read(after: after, limit: limit) }
-        XCTAssertEqual(Array(found.prefix(2)), [7, 14])
+        XCTAssertEqual(found.prefix(2).map(\.timestamp), [7, 14])
         let reads = await pages.reads
         XCTAssertEqual(reads, 1)
     }

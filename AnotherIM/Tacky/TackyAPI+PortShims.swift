@@ -8,4 +8,12 @@ extension TackyAPI {
     func messageRawXML(_ acc: String, chat: String, id: String) async throws -> String {
         try await backend.request(TackyWire.Message.rawXml(acc: acc, chat: chat, id: id)).stringValue
     }
+
+    func messageMarkOwnRead(_ acc: String, chat: String, id: String) async {
+        await backend.tell(TackyWire.Message.markOwnRead(acc: acc, chat: chat, id: id))
+    }
+
+    func messageMarkDisplayed(_ acc: String, chat: String, id: String) async {
+        await backend.tell(TackyWire.Message.markDisplayed(acc: acc, chat: chat, id: id))
+    }
 }

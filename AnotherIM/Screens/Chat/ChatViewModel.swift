@@ -1590,14 +1590,14 @@ final class ChatViewModel: ObservableObject {
     /// chat has one read point, so what came before it is read with them
     /// and what came after stays unread (anotherim-js `markMentionsRead`).
     func markMentionsRead() {
-        guard let newest = mentions.readAll(), let api = try? appEnv.api() else { return }
-        guard newest > markedRead else { return }
-        markedRead = newest
+        guard let newest = mentions.readAll(), !newest.id.isEmpty, let api = try? appEnv.api() else { return }
+        guard newest.timestamp > markedRead else { return }
+        markedRead = newest.timestamp
         let acc = owner.rawValue
         let chat = chatJID
         Task {
-            await api.messageMarkOwnRead(acc, chat: chat, timestamp: newest)
-            await api.messageMarkDisplayed(acc, chat: chat, timestamp: newest)
+            await api.messageMarkOwnRead(acc, chat: chat, id: newest.id)
+            await api.messageMarkDisplayed(acc, chat: chat, id: newest.id)
         }
     }
 
@@ -2648,7 +2648,7 @@ final class ChatViewModel: ObservableObject {
             guard isThisChat(jid) else { return }
             if !isGroupChat, !message.isOutgoing { peerPresence.typingLapsed() }
             if message.isOutgoing { dropNewMessages() }
-            if isGroupChat, ChatMentions.counts(message) { mentions.add([message.timestamp], after: markedRead) }
+            if isGroupChat, ChatMentions.counts(message) { mentions.add([ChatMentions.Row(message)], after: markedRead) }
             // Off the tail the row waits in the store for the forward
             // paging: inserting it would leave a gap for ever. An open
             // catch-up bracket is no reason to drop: the row is shown at

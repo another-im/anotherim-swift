@@ -15,9 +15,14 @@ extension ChatsListScreen {
                 swipedRow = nil
                 viewModel.selectWorkspace(id)
             },
-            onNew: { workspaceEditor = ChatWorkspaceEditing(model: viewModel.workspaceEditor(for: nil)) },
-            onEdit: { workspaceEditor = ChatWorkspaceEditing(model: viewModel.workspaceEditor(for: $0)) }
+            onNew: { editWorkspace(nil) },
+            onEdit: { editWorkspace($0) }
         )
+    }
+
+    /// the editor for a new workspace (nil) or one to change
+    func editWorkspace(_ workspace: ChatWorkspace?) {
+        workspaceEditor = ChatWorkspaceEditing(model: viewModel.workspaceEditor(for: workspace))
     }
 }
 

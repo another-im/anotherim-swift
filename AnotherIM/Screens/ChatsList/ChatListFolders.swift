@@ -1,5 +1,11 @@
 import SwiftUI
 
+/// a workspace to make or change, asked from outside the list (the wide window's rail)
+enum ChatWorkspaceEditRequest: Equatable {
+    case new
+    case edit(ChatWorkspace)
+}
+
 /// one workspace: a named set of rules with a symbol and a colour, kept on this device (`ChatWorkspaceStore`).
 /// everything is the built-in `all`; the other two built-ins are tabs inside a workspace
 struct ChatWorkspace: Identifiable, Equatable, Sendable {

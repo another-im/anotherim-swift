@@ -2,7 +2,7 @@ import SwiftfulRouting
 import SwiftUI
 
 /// The chat list on the kit: the own bar with the title, the new chat menu, the search field and the folders
-/// as capsules under it (in the wide window the folders are the rail's), the rows, the messages a search found.
+/// as capsules under it (in the wide window the workspaces are the rail's), the rows, the messages a search found.
 /// One subscriber, the list's model; every row is fed values and drawn again only when they change.
 struct ChatsListScreen: View {
     @EnvironmentObject var env: AppEnvironment
@@ -88,16 +88,21 @@ struct ChatsListScreen: View {
         .sheet(item: $workspaceEditor) { editor in
             ChatWorkspaceEditor(model: editor.model) { id in viewModel.selectWorkspace(id) }
         }
+        .onChange(of: viewModel.workspaceEditRequest, initial: true) { _, request in
+            guard let request else { return }
+            viewModel.workspaceEditRequest = nil
+            switch request {
+            case .new: editWorkspace(nil)
+            case .edit(let workspace): editWorkspace(workspace)
+            }
+        }
     }
 
     // MARK: - Bar
 
-    /// the workspace in front ("Chats" for everything), or in the wide window the folder the rail opened
+    /// the workspace in front ("Chats" for everything)
     private var title: String {
-        guard isWideWindow, viewModel.activeFolderID != ChatListFolder.allID,
-              let folder = viewModel.folders.first(where: { $0.id == viewModel.activeFolderID })
-        else { return activeWorkspace.title }
-        return folder.title
+        activeWorkspace.title
     }
 
     private var subtitle: String? {
@@ -129,9 +134,9 @@ struct ChatsListScreen: View {
             .padding(.vertical, SharedStyle.Space.x6)
     }
 
-    /// the tabs under the bar are swiped through on the list (style guide 4в0); the wide window's are the rail's
+    /// the tabs under the bar are swiped through on the list (style guide 4в0)
     private var swipesTabs: Bool {
-        !isWideWindow && viewModel.hasAnyChats && viewModel.searchString.isEmpty && viewModel.folders.count > 1
+        viewModel.hasAnyChats && viewModel.searchString.isEmpty && viewModel.folders.count > 1
     }
 
     private var strip: some View {
@@ -140,7 +145,7 @@ struct ChatsListScreen: View {
             if isWideWindow {
                 searchField
             }
-            if !isWideWindow, viewModel.hasAnyChats, viewModel.searchString.isEmpty {
+            if viewModel.hasAnyChats, viewModel.searchString.isEmpty {
                 KitTabs(
                     tabs: viewModel.folders.map { folder in
                         KitTabs.Tab(

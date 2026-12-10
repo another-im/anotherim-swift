@@ -4,7 +4,7 @@ import SwiftUI
 /// The window. Below `wideWidth` -- a phone, a narrow Mac or iPad window --
 /// there is room for one pane: the tabs on the system's bar, a chat pushed
 /// over them. A wide one is laid out as Telegram for macOS lays out its
-/// window: a rail of the chat folders and the other tabs, the selected tab's
+/// window: a rail of the workspaces and the other tabs, the selected tab's
 /// list, the open chat, and the chat's info as a panel at the right.
 ///
 /// The models are made here, once, so a resize across the line keeps them;

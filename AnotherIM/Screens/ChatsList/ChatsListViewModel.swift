@@ -74,6 +74,8 @@ final class ChatsListViewModel: ObservableObject {
     @Published private(set) var workspaces: [ChatWorkspace] = [.everything]
     /// the workspace drawn, this device's choice
     @Published private(set) var activeWorkspaceID = ChatWorkspace.everythingID
+    /// a workspace the rail asks the list to make or change
+    @Published var workspaceEditRequest: ChatWorkspaceEditRequest?
     /// the tabs inside the workspace: all, unread, groups, then each contact group its chats are in
     @Published private(set) var folders: [ChatListFolder] = ChatListFolder.builtIn
     /// The tab drawn; a search ignores it.

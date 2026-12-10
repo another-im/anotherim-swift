@@ -247,11 +247,6 @@ struct ContactLocalTime: Equatable, Sendable {
         let time = now.addingTimeInterval(clockOffset).formatted(style)
         return String(localized: "ContactInfo.localTime.there", defaultValue: "\(time) there")
     }
-
-    /// Whether it is another time there than here, worth saying.
-    func differs(from zone: TimeZone = .current, now: Date = Date()) -> Bool {
-        zone.secondsFromGMT(for: now) != zoneOffset
-    }
 }
 
 extension TackyAPI {

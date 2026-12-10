@@ -16,11 +16,6 @@ enum MessageXML {
         String(localized: "Chat.xml.note", defaultValue: "The record kept on this device, not what went over the network")
     }
 
-    /// the message menu's item
-    static var menuItem: String {
-        String(localized: "Chat.message.actions.viewXML", defaultValue: "View XML")
-    }
-
     /// One element a line, two spaces a level, an element holding only text on its own line; anything not
     /// well formed comes back as it was (anotherim-js `formatXml`)
     static func formatted(_ stanza: String) -> String {

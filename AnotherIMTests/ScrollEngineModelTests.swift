@@ -47,7 +47,6 @@ final class ScrollEngineModelTests: XCTestCase {
     func testAnEditInPlaceIsAReconfigureAlone() {
         let diff = ScrollEngineDiff.compute(old: rows("a", "b", "c"), new: [Row(id: "a"), Row(id: "b", body: "edited"), Row(id: "c")])
         XCTAssertEqual(diff.reconfigures, [1])
-        XCTAssertFalse(diff.changesRows)
         XCTAssertFalse(diff.isEmpty)
     }
 

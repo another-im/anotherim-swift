@@ -137,6 +137,19 @@ final class ContactGroupsTests: XCTestCase {
         model.deactivate()
     }
 
+    /// Asking to see a contact from the list leaves their name and groups alone, as their page does
+    @MainActor
+    func testAskingForPresenceFromTheListIsSubscribeAlone() async throws {
+        let harness = try await listModel()
+        let (model, transport, runtime, owner) = (harness.model, harness.transport, harness.runtime, harness.owner)
+        transport.emit("conn", "State", ["acc": .string(owner.rawValue), "state": "connected"])
+        await waitUntil { await runtime.state(for: owner) == .ready }
+        await model.requestSubscription(owner: owner, jid: try BareJID("a@x"))
+        XCTAssertEqual(transport.last("roster", "subscribe")?.args, ["acc": .string(owner.rawValue), "jid": "a@x"])
+        XCTAssertNil(transport.last("roster", "add"), "their groups and name are not written again")
+        model.deactivate()
+    }
+
     // MARK: - The frame
 
     func testAGroupChangeIsRosterItemWithTheWholeListAndNoName() async throws {

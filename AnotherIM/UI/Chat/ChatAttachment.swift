@@ -42,7 +42,11 @@ struct ChatAttachment: View {
             .task(id: previewSource) { await decodePreview() }
             .onChange(of: aspect) { _, _ in rowResized() }
             .quickLookPreview($viewerURL)
-            .photoViewerCover(item: $photos, onDismiss: { afterViewer?(); afterViewer = nil }, content: { request in
+            .photoViewerCover(item: $photos, onDismiss: {
+                hiddenForViewer = false
+                afterViewer?()
+                afterViewer = nil
+            }, content: { request in
                 PhotoViewerScreen(
                     source: request.source,
                     openedID: request.openedID,

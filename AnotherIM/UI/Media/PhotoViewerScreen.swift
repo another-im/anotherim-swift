@@ -105,9 +105,11 @@ struct PhotoViewerScreen: View {
             current = openedID
         }
         .task { await grow() }
+        // whatever way the viewer goes, the bubble shows again
+        .onDisappear { origin?.hiding.release() }
         .onChange(of: current) { _, id in
             // the bubble shows again while another picture is in front
-            if showsPages { origin?.setHidden(id == openedID) }
+            if showsPages, !isClosing { origin?.hiding.hide(id == openedID) }
             isZoomed = false
             guard let id, id == items.first?.id else { return }
             Task {
@@ -260,7 +262,8 @@ private extension PhotoViewerScreen {
             showsPages = true
             return
         }
-        origin.setHidden(true)
+        guard !isClosing else { return }
+        origin.hiding.hide(true)
         flight = PhotoViewerFlight(image: opened?.image ?? image, frame: start, corners: origin.corners)
         for _ in 0 ..< 25 where opened == nil {
             try? await Task.sleep(for: .milliseconds(20))
@@ -288,6 +291,7 @@ private extension PhotoViewerScreen {
     }
 
     func land() {
+        guard !isClosing else { return }
         showsPages = true
         flight = nil
     }
@@ -335,7 +339,7 @@ private extension PhotoViewerScreen {
     }
 
     func finish() {
-        origin?.setHidden(false)
+        origin?.hiding.release()
         onClose()
     }
 }

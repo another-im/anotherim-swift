@@ -18,11 +18,45 @@ struct PhotoViewerOrigin {
     let place: KitWindowFrame
     let corners: ChatMediaCorners
     let image: UIImage?
-    let setHidden: @MainActor (Bool) -> Void
+    let hiding: PhotoViewerHiding
+
+    @MainActor
+    init(place: KitWindowFrame, corners: ChatMediaCorners, image: UIImage?, setHidden: @escaping @MainActor (Bool) -> Void) {
+        self.place = place
+        self.corners = corners
+        self.image = image
+        hiding = PhotoViewerHiding(setHidden)
+    }
 
     /// where the bubble is now; empty once its row is gone from the screen
     @MainActor var frame: CGRect {
         place.rect
+    }
+}
+
+/// Whether the bubble is hidden behind its picture in the viewer. Once the viewer is done with it (`release`) the
+/// bubble shows and no late step of the viewer (a flight or a load still running, the page turning as the viewer
+/// goes) can hide it again.
+@MainActor
+final class PhotoViewerHiding {
+    private let setHidden: @MainActor (Bool) -> Void
+    private(set) var isHidden = false
+    private(set) var isReleased = false
+
+    init(_ setHidden: @escaping @MainActor (Bool) -> Void) {
+        self.setHidden = setHidden
+    }
+
+    func hide(_ hidden: Bool) {
+        guard !isReleased, hidden != isHidden else { return }
+        isHidden = hidden
+        setHidden(hidden)
+    }
+
+    func release() {
+        isReleased = true
+        isHidden = false
+        setHidden(false)
     }
 }
 

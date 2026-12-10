@@ -7,12 +7,29 @@ import UIKit
 /// the tabs at the foot of the screen.
 @MainActor
 final class ContactMediaPlace: ObservableObject {
+    /// the tabs have scrolled up to the bar: a copy of them stays there (style guide 4в14)
+    @Published private(set) var isPinned = false
+    /// the tabs' row across the list and its height, and the bar's foot, for the copy, in the list's own space
+    @Published private(set) var pinnedFrame: CGRect = .zero
+
     private weak var probe: UIView?
     private weak var scrollView: UIScrollView?
     private var observations: [NSKeyValueObservation] = []
     /// the tabs' top in the list's content, kept once they leave the screen
     private var tabsY: CGFloat?
     private var holdsTabs = false
+    /// the tabs' swipe, laid on the list once it is found
+    private weak var pager: ContactMediaPager?
+
+    func connect(_ pager: ContactMediaPager) {
+        self.pager = pager
+        if let scrollView { pager.install(on: scrollView) }
+    }
+
+    /// the tabs' top in the list's content
+    var tabsTop: CGFloat? {
+        tabsY
+    }
     private var holdTask: Task<Void, Never>?
 
     /// the tabs are under the bar, or near enough
@@ -40,6 +57,7 @@ final class ContactMediaPlace: ObservableObject {
         if scrollView == nil {
             scrollView = sequence(first: view.superview, next: { $0?.superview }).compactMap { $0 as? UIScrollView }.first
             if let scrollView {
+                pager?.install(on: scrollView)
                 observations = [
                     scrollView.observe(\.contentSize, options: [.new]) { [weak self] _, _ in
                         MainActor.assumeIsolated { self?.measure() }
@@ -54,8 +72,16 @@ final class ContactMediaPlace: ObservableObject {
     }
 
     private func measureTabs() {
-        guard let probe, probe.window != nil, let scrollView else { return }
-        tabsY = probe.convert(probe.bounds, to: scrollView).minY
+        guard let scrollView else { return }
+        if let probe, probe.window != nil {
+            let row = probe.convert(probe.bounds, to: scrollView)
+            tabsY = row.minY
+            let frame = CGRect(x: row.minX, y: scrollView.adjustedContentInset.top, width: row.width, height: row.height)
+            if frame != pinnedFrame { pinnedFrame = frame }
+        }
+        guard let tabsY else { return }
+        let pinned = scrollView.contentOffset.y + scrollView.adjustedContentInset.top > tabsY
+        if pinned != isPinned { isPinned = pinned }
     }
 
     /// the room is laid under the list's content as its own inset, so the list's content size never counts it
@@ -110,4 +136,31 @@ struct ContactMediaPlaceProbe: UIViewRepresentable {
     }
 
     func updateUIView(_: Probe, context _: Context) {}
+}
+
+/// What the card draws its tabs' copy from.
+struct ContactMediaPinned {
+    let viewModel: ContactAttachmentsViewModel
+    let place: ContactMediaPlace
+}
+
+/// The tabs' copy under the card's bar while their own row has scrolled past it, on a strip of the card's ground
+/// so the rows pass under it.
+struct ContactMediaPinnedTabs: View {
+    @ObservedObject var viewModel: ContactAttachmentsViewModel
+    @ObservedObject var place: ContactMediaPlace
+
+    var body: some View {
+        if place.isPinned {
+            let frame = place.pinnedFrame
+            ContactMediaTabs(viewModel: viewModel)
+                .frame(width: frame.width, height: frame.height)
+                .background(Color(.secondarySystemGroupedBackground), in: Capsule())
+                .padding(.leading, frame.minX)
+                .padding(.bottom, SharedStyle.Space.x8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color(.systemGroupedBackground))
+                .padding(.top, frame.minY)
+        }
+    }
 }

@@ -13,11 +13,18 @@ struct ContactMediaShown {
     var share: AttachmentFileItem?
     /// the viewer's Show in Chat, done once the viewer is down
     var afterViewer: (() -> Void)?
+    /// the tabs' copy under the card's bar, drawn over the card's form
+    var pinned: ContactMediaPinned?
 }
 
 extension View {
     func contactMediaCovers(_ shown: Binding<ContactMediaShown>) -> some View {
-        quickLookPreview(shown.viewerURL)
+        overlay(alignment: .topLeading) {
+            if let pinned = shown.wrappedValue.pinned {
+                ContactMediaPinnedTabs(viewModel: pinned.viewModel, place: pinned.place)
+            }
+        }
+        .quickLookPreview(shown.viewerURL)
             .sheet(item: shown.share) { item in
                 KitActivitySheet(items: [item.url])
             }
@@ -44,6 +51,7 @@ struct ContactMediaSection: View {
     @StateObject private var viewModel: ContactAttachmentsViewModel
     @StateObject private var swipe = KitPageOffset()
     @StateObject private var place = ContactMediaPlace()
+    @StateObject private var pager = ContactMediaPager()
     @Binding private var shown: ContactMediaShown
     private let autoFetches: Bool
 
@@ -79,6 +87,15 @@ struct ContactMediaSection: View {
         }
         // each row runs these; the model stops with the card (its deinit), not with a row scrolled away
         .task { await viewModel.activate() }
+        .onAppear {
+            pager.viewModel = viewModel
+            pager.offset = swipe
+            pager.place = place
+            place.connect(pager)
+            if shown.pinned?.place !== place {
+                shown.pinned = ContactMediaPinned(viewModel: viewModel, place: place)
+            }
+        }
         .onChange(of: autoFetches, initial: true) { _, on in viewModel.autoFetches = on }
         .onChange(of: viewModel.tab) { _, _ in
             place.tabChanging()
@@ -109,13 +126,6 @@ struct ContactMediaTabs: View {
     }
 }
 
-extension View {
-    /// a swipe sideways under the tabs goes to the next tab, the rows following the finger (style guide 4в0)
-    func contactMediaSwipe(_ viewModel: ContactAttachmentsViewModel, _ swipe: KitPageOffset) -> some View {
-        kitPageSwipe(pages: ContactAttachmentsTab.allCases, selection: viewModel.tab, sharing: swipe) { viewModel.tab = $0 }
-    }
-}
-
 /// The open tab's months as a form's sections, and the next page asked for once the foot shows.
 struct ContactMediaRows: View {
     @EnvironmentObject private var env: AppEnvironment
@@ -133,7 +143,7 @@ struct ContactMediaRows: View {
         if viewModel.items.isEmpty, !viewModel.isLoading {
             Section {
                 KitEmptyState(title: String(localized: .contactAttachmentsEmpty), systemImage: emptyIcon)
-                    .contactMediaSwipe(viewModel, swipe)
+                    .contactMediaShift(swipe)
                     .listRowBackground(Color.clear)
             }
         }
@@ -142,14 +152,14 @@ struct ContactMediaRows: View {
                 switch viewModel.tab {
                 case .media:
                     grid(section.items)
-                        .contactMediaSwipe(viewModel, swipe)
+                        .contactMediaShift(swipe)
                         .listRowInsets(EdgeInsets())
 
                 case .files, .voice:
-                    ForEach(section.items) { fileRow($0).contactMediaSwipe(viewModel, swipe) }
+                    ForEach(section.items) { fileRow($0).contactMediaShift(swipe) }
 
                 case .links:
-                    ForEach(section.items) { linkRow($0).contactMediaSwipe(viewModel, swipe) }
+                    ForEach(section.items) { linkRow($0).contactMediaShift(swipe) }
                 }
             }
         }

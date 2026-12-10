@@ -360,3 +360,27 @@ final class ScrollEngineBehaviourTests: XCTestCase {
         XCTAssertEqual(host.model.atBottomChanges, [false, true])
     }
 }
+
+extension ScrollEngineBehaviourTests {
+    /// a row not measured yet is the mean of the rows measured, each once however often it was measured again
+    func testAnEstimateIsTheMeanOfTheRowsMeasuredEachCountedOnce() throws {
+        let host = open(count: 50)
+        var messages = ScrollEngineFixtures.messages(count: 50)
+        for step in 0 ..< 20 {
+            messages[48] = ScrollEngineFixtures.message(index: 48, reactions: step % 2 == 0 ? ["👍": 3] : [:])
+            var rows = host.model.items
+            let at = try XCTUnwrap(rows.firstIndex { $0.rowTimestamp == messages[48].timestamp })
+            rows[at] = ChatScreenLayout.item(at: 48, in: messages, isGroupChat: false, highlightedTimestamp: nil)
+            host.model.items = rows
+            host.pump(0.03)
+        }
+        let layout = try XCTUnwrap(host.collectionView.collectionViewLayout as? ScrollEngineLayout)
+        let measured = layout.rows.heights.indices.filter { layout.rows.measured[$0] && host.model.items[$0].estimateClass == 0 }
+        let mean = measured.map { layout.rows.heights[$0] }.reduce(0, +) / CGFloat(measured.count)
+
+        host.model.items = ChatScreenLayout.buildItems(ScrollEngineFixtures.messages(count: 100, from: -50))
+        host.pump(0.05)
+        let estimated = try XCTUnwrap(host.model.items.indices.first { host.model.items[$0].estimateClass == 0 && !layout.rows.measured[$0] })
+        XCTAssertEqual(layout.rows.heights[estimated], mean, accuracy: 0.5, "\(measured.count) rows measured")
+    }
+}

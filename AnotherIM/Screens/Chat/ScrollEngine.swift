@@ -177,7 +177,7 @@ extension EnvironmentValues {
         let width: CGFloat
         let height: CGFloat
     }
-    /// The mean measured height per estimate class.
+    /// The mean measured height per estimate class, a row measured again counted once.
     private var estimates: [Int: (total: CGFloat, count: Int)] = [:]
     private var pendingParent: Props?
     private var isApplyingUpdate = false
@@ -527,9 +527,9 @@ private extension ScrollEngineCoordinator {
             let kept = Set(rendered.map(\.id))
             heightCache = heightCache.filter { kept.contains($0.key) }
         }
-        heightCache[item.id] = CachedHeight(item: item, width: renderedWidth, height: height)
+        let old = heightCache.updateValue(CachedHeight(item: item, width: renderedWidth, height: height), forKey: item.id).flatMap { $0.item.estimateClass == item.estimateClass ? $0.height : nil }
         let mean = estimates[item.estimateClass] ?? (0, 0)
-        estimates[item.estimateClass] = (mean.total + height, mean.count + 1)
+        estimates[item.estimateClass] = old.map { (mean.total - $0 + height, mean.count) } ?? (mean.total + height, mean.count + 1)
     }
 
     /// The list is another width than the rows were measured at (its first

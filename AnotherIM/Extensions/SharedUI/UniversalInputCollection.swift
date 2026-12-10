@@ -2,7 +2,6 @@ import SwiftUI
 
 // MARK: Public
 protocol UniversalInputSelectionElement: Identifiable, Equatable, Hashable {
-    var icon: Image? { get }
     var text: String? { get }
 }
 

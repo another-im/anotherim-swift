@@ -46,7 +46,6 @@ final class RegistrationViewModel: ObservableObject {
     private(set) var dialHost = ""
     private(set) var dialPort: Int?
     private(set) var directTLS = false
-    @Published var showsAdvanced = false
     @Published private(set) var phase: RegistrationPhase = .idle
     /// The server's questions, once they came; hidden fields are kept and never drawn.
     @Published private(set) var form: DataForm?
@@ -488,7 +487,6 @@ struct RegistrationServer: Identifiable, Equatable, Hashable, UniversalInputSele
     let id: String
     let domain: String
     let text: String?
-    let icon: Image? = nil
 
     static let anotherIM = RegistrationServer(id: "another.im", domain: "another.im", text: "another.im")
     static let conversationsIM = RegistrationServer(id: "conversations.im", domain: "conversations.im", text: "conversations.im")
@@ -507,7 +505,6 @@ struct RegistrationServer: Identifiable, Equatable, Hashable, UniversalInputSele
 struct RegistrationOption: Identifiable, Equatable, Hashable, UniversalInputSelectionElement {
     let id: String
     let text: String?
-    let icon: Image? = nil
 
     init(_ option: DataFormOption) {
         id = option.value

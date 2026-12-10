@@ -12,7 +12,6 @@ import UIKit
 /// welcome's, or the sign-in menu's.
 struct RegistrationScreen: View {
     @Environment(\.router) private var router
-    @EnvironmentObject private var appEnv: AppEnvironment
     @StateObject private var viewModel: RegistrationViewModel
     /// The sign-in card's, for its provider: the menu's own when opened from
     /// it, else one of the welcome's, made once for this screen.

@@ -407,11 +407,6 @@ final class ChatViewModel: ObservableObject {
         !isBlocked && (try? appEnv.attachmentService()) != nil
     }
 
-    /// Whether the jump-to-latest button has somewhere to go.
-    var isAwayFromLatest: Bool {
-        !atTail || !isAtBottom
-    }
-
     // MARK: - Lifecycle
 
     /// A screen holds the chat and shows it. The first opens it; another,
@@ -1828,11 +1823,7 @@ final class ChatViewModel: ObservableObject {
     /// Gone from this device only (`message delete`): the others keep it,
     /// nothing is sent. The view confirms first; `message Deleted` takes the
     /// row out.
-    func deleteForMe(_ message: TackyMessage) {
-        deleteForMe([message])
-    }
-
-    /// Several picked rows go in one `message delete` with all their ids.
+    /// Several picked rows go in one with all their ids.
     func deleteForMe(_ messages: [TackyMessage]) {
         guard !messages.isEmpty, messages.allSatisfy(canDeleteForMe), let api = try? appEnv.api() else { return }
         let acc = owner.rawValue
@@ -1869,12 +1860,7 @@ final class ChatViewModel: ObservableObject {
         Task { await api.messageResend(owner.rawValue, chat: chatJID, id: message.rowID, plaintext: true) }
     }
 
-    /// Forward from the backend's own row; the copy arrives as a `New` in `to`.
-    func forward(_ message: TackyMessage, to targets: [String]) {
-        forward([message], to: targets)
-    }
-
-    /// Several messages go oldest first to each chat in turn, from one task
+    /// Forward from the backend's own rows, each copy arriving as a `New` in its chat. Several messages go oldest first to each chat in turn, from one task
     /// so the order holds; a `comment` goes to each ahead of its forwards,
     /// as a message of its own (anotherim-js `forwardWithComment`).
     func forward(_ messages: [TackyMessage], to targets: [String], comment: String = "") {

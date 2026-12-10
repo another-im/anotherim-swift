@@ -33,11 +33,6 @@ final class AttachmentStateHub {
         return stream
     }
 
-    /// How many bubbles listen, for the tests.
-    var listenerCount: Int {
-        listeners.values.reduce(0) { $0 + $1.count }
-    }
-
     private func drop(_ id: UUID, url: String) {
         listeners[url]?[id] = nil
         if listeners[url]?.isEmpty == true { listeners[url] = nil }

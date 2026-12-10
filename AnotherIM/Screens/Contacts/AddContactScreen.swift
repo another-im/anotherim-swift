@@ -3,7 +3,6 @@ import SwiftUI
 
 struct AddContactScreen: View {
     @Environment(\.router) private var router
-    @EnvironmentObject private var env: AppEnvironment
     @StateObject private var viewModel: AddContactViewModel
     private let onOpenSelfChat: @MainActor (BareJID) -> Void
 

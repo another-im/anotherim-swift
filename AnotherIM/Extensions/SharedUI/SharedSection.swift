@@ -45,10 +45,6 @@ extension SharedSection where Header == EmptyView, Footer == EmptyView {
 }
 
 extension SharedSection where Footer == EmptyView {
-    init(header: Header, @ViewBuilder content: () -> Content) {
-        self.init(header: header, footer: EmptyView(), content: content)
-    }
-
     init(@ViewBuilder content: () -> Content, @ViewBuilder header: () -> Header) {
         self.init(content: content, header: header) { EmptyView() }
     }

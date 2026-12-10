@@ -128,7 +128,6 @@ struct ChatHeaderIdentity<Avatar: View>: View {
 /// The identity's face, which a page about the same peer wears in its own
 /// bar once its big picture has scrolled away (`SharedPagePeer`).
 struct ChatHeaderIdentityLabel<Avatar: View>: View {
-    @Environment(\.isWideWindow) private var isWideWindow
     let name: String
     let line: ChatHeaderLine
     /// Drawn in the middle of a bar whose title is centred (a modal's page):

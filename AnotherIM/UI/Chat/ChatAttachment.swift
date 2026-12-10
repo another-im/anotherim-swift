@@ -147,9 +147,11 @@ struct ChatAttachment: View {
             return
         }
         let opened = PhotoViewerItem(message: message, attachment: attachment)
+        // a room's pictures are its `?join` chat's, which the row names; the bare address is a private chat with it
+        let rowChat = message.raw["chat_jid"].stringValue
         let origin = standalone ? nil : PhotoViewerOrigin(place: mediaFrame, corners: corners, image: preview ?? thumb) { hiddenForViewer = $0 }
         $photos.setQuietly(ChatPhotoViewerRequest(
-            source: PhotoViewerSource(opened: opened, api: api, owner: owner, chat: chat.rawValue),
+            source: PhotoViewerSource(opened: opened, api: api, owner: owner, chat: rowChat.isEmpty ? chat.rawValue : rowChat),
             openedID: opened.id,
             load: PhotoViewerScreen.loader(attachments: attachments, owner: owner, chat: chat, isContact: autoFetchesAsContact),
             origin: origin

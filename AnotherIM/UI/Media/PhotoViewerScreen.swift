@@ -387,7 +387,7 @@ struct PhotoViewerPage: View {
                         .offset(x: offset.width, y: offset.height + pull)
                         .accessibilityLabel(item.attachment.name)
                         .gesture(zoom(shown: shown, room: room))
-                        .simultaneousGesture(drag(shown: shown, room: room))
+                        .gesture(drag(shown: shown, room: room))
                         .onAppear { onRest(image, shown) }
                 } else if didFail {
                     Button(asked ? String(localized: "Gallery.retry", defaultValue: "Try again") : String(localized: "Chat.Attachments.download", defaultValue: "Download")) {
@@ -449,28 +449,27 @@ struct PhotoViewerPage: View {
             .onEnded { _ in settle(shown: shown, room: room) }
     }
 
-    private func drag(shown: CGSize, room: CGSize) -> some Gesture {
-        DragGesture(minimumDistance: 16)
-            .onChanged { value in
-                if scale > 1 {
-                    let moved = CGSize(width: steadyOffset.width + value.translation.width, height: steadyOffset.height + value.translation.height)
-                    offset = clamped(moved, shown: shown, room: room)
-                } else if abs(value.translation.height) > abs(value.translation.width) || pull != 0 {
-                    pull = value.translation.height
+    /// a drag of the picture: zoomed it moves it about, unzoomed only an upward or downward one is taken, so a
+    /// sideways one is the pager's
+    private func drag(shown: CGSize, room: CGSize) -> PhotoViewerPan {
+        PhotoViewerPan(isZoomed: scale > 1, onChanged: { translation in
+            if scale > 1 {
+                let moved = CGSize(width: steadyOffset.width + translation.width, height: steadyOffset.height + translation.height)
+                offset = clamped(moved, shown: shown, room: room)
+            } else {
+                pull = translation.height
+            }
+        }, onEnded: { speed in
+            if scale > 1 {
+                steadyOffset = offset
+            } else if pull != 0 {
+                if abs(pull) > room.height / 4 || abs(speed) > 1000 {
+                    onClose()
+                } else {
+                    withAnimation(SharedStyle.Motion.fade) { pull = 0 }
                 }
             }
-            .onEnded { value in
-                if scale > 1 {
-                    steadyOffset = offset
-                } else if pull != 0 {
-                    let speed = value.velocity.height
-                    if abs(pull) > room.height / 4 || abs(speed) > 1000 {
-                        onClose()
-                    } else {
-                        withAnimation(SharedStyle.Motion.fade) { pull = 0 }
-                    }
-                }
-            }
+        })
     }
 
     private func toggleZoom(at point: CGPoint, room: CGSize) {
@@ -520,3 +519,55 @@ extension KitMenuItem {
     }
 }
 
+/// The picture's pan: any way while zoomed, else only clearly upward or downward, so the pager's scroll keeps the
+/// sideways swipe to the next picture.
+struct PhotoViewerPan: UIGestureRecognizerRepresentable {
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var isZoomed = false
+
+        func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+            guard let pan = recognizer as? UIPanGestureRecognizer else { return false }
+            if isZoomed { return true }
+            let velocity = pan.velocity(in: pan.view)
+            return abs(velocity.y) > abs(velocity.x)
+        }
+
+        func gestureRecognizer(_: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+            other is UIPinchGestureRecognizer
+        }
+    }
+
+    let isZoomed: Bool
+    let onChanged: (CGSize) -> Void
+    /// the vertical speed at the end
+    let onEnded: (CGFloat) -> Void
+
+    func makeCoordinator(converter _: CoordinateSpaceConverter) -> Coordinator {
+        Coordinator()
+    }
+
+    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+        let recognizer = UIPanGestureRecognizer()
+        recognizer.maximumNumberOfTouches = 1
+        recognizer.delegate = context.coordinator
+        return recognizer
+    }
+
+    func updateUIGestureRecognizer(_: UIPanGestureRecognizer, context: Context) {
+        context.coordinator.isZoomed = isZoomed
+    }
+
+    func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context: Context) {
+        let translation = context.converter.localTranslation ?? .zero
+        switch recognizer.state {
+        case .began, .changed:
+            onChanged(CGSize(width: translation.x, height: translation.y))
+
+        case .ended, .cancelled, .failed:
+            onEnded(recognizer.state == .ended ? context.converter.localVelocity?.y ?? 0 : 0)
+
+        default:
+            break
+        }
+    }
+}

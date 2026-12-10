@@ -24,11 +24,22 @@ struct ChatMessageMenuOverlay: View {
                 entries: entries,
                 onDismiss: onDismiss
             ) {
-                ChatBubble(model: ChatBubbleModel(target.container), context: context)
+                lifted
                     .allowsHitTesting(false)
             }
         }
         .ignoresSafeArea()
+    }
+
+    /// the bubble the row drew: a call's own bubble, or the message's
+    @ViewBuilder
+    private var lifted: some View {
+        let message = target.container.message
+        if let call = message.call {
+            ChatCallLogBubble(call: call, date: message.date, callBack: context.callBack)
+        } else {
+            ChatBubble(model: ChatBubbleModel(target.container), context: context)
+        }
     }
 }
 

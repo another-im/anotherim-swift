@@ -1,7 +1,7 @@
 import SwiftUI
 
 extension View {
-    /// A sheet's bar: the title centred, the cross that closes it at the leading edge (style guide 4в12, the modal
+    /// A sheet's bar: the title centred, the cross that closes it (and Esc) at the leading edge (style guide 4в12, the modal
     /// bar note of 2026-11-17), an action at the trailing edge when there is one.
     func kitSheetBar<Trailing: View>(
         _ title: String,
@@ -11,7 +11,7 @@ extension View {
     ) -> some View {
         kitBar(
             background: .bar,
-            leading: { KitCloseButton(action: close) },
+            leading: { KitCloseButton(action: close).keyboardShortcut(.cancelAction) },
             title: { KitBarTitle(title: title, subtitle: subtitle) },
             trailing: trailing
         )

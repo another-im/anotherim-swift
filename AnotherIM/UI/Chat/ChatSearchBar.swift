@@ -2,6 +2,7 @@ import SwiftUI
 
 /// The chat searched (style guide 4в22): in the bar the field and Cancel, where the composer was which hit of how
 /// many and "Server" where the archive can search, and over the list the steps to the older and the newer hit.
+/// Return steps to the older hit, Shift+Return to the newer.
 struct ChatSearchField: View {
     @ObservedObject var search: ChatSearchModel
     @FocusState private var isFocused: Bool
@@ -12,7 +13,8 @@ struct ChatSearchField: View {
                 prompt: String(localized: "Chat.search.placeholder", defaultValue: "Search this chat"),
                 text: $search.query,
                 focusRequests: search.focusRequest,
-                onSubmit: search.submit
+                onSubmit: search.submit,
+                onShiftSubmit: search.newer
             )
             .accessibilityIdentifier("chat.search.field")
             Button(String(localized: .globalCancel), action: search.close)

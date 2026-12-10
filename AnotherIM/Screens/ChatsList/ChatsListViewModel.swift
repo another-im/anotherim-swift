@@ -74,6 +74,8 @@ final class ChatsListViewModel: ObservableObject {
     @Published private(set) var workspaces: [ChatWorkspace] = [.everything]
     /// the workspace drawn, this device's choice
     @Published private(set) var activeWorkspaceID = ChatWorkspace.everythingID
+    /// a workspace the rail asks the list to make or change
+    @Published var workspaceEditRequest: ChatWorkspaceEditRequest?
     /// the tabs inside the workspace: all, unread, groups, then each contact group its chats are in
     @Published private(set) var folders: [ChatListFolder] = ChatListFolder.builtIn
     /// The tab drawn; a search ignores it.
@@ -121,6 +123,8 @@ final class ChatsListViewModel: ObservableObject {
     /// Every row the backend gave, per account, unsorted and unfiltered:
     /// a row the list does not draw (`isListed`) is kept all the same.
     private var allChats: [BareJID: [String: ChatListItem]] = [:]
+    /// the tabs beside the shown one as the swipe drew them, until the rows change (`linesShown`)
+    private var neighborLines: [String: [ChatListLine]] = [:]
     private var blockedJIDs: [BareJID: Set<String>] = [:]
     private var enabledOwners: Set<BareJID> = []
     private var readyOwners: Set<BareJID> = []
@@ -886,6 +890,7 @@ private extension ChatsListViewModel {
     /// The rows drawn: listed, not blocked, in the workspace and its tab, matching the search;
     /// published only when they changed.
     func applyFilter() {
+        neighborLines.removeAll()
         let view = ChatListView(listInput(folder: activeFolderID, search: searchString))
         if folders != view.folders {
             folders = view.folders
@@ -1114,14 +1119,29 @@ enum ChatNotificationWithdrawal {
 extension ChatsListViewModel {
     /// The rows drawn for an account with a room's channels as one row (`Muc2ListItem`): its newest
     /// message from any channel, the unread of the channels not muted (anotherim-js chat-list rows).
-    func listItems(_ owner: BareJID) -> [Muc2ListItem] {
-        Muc2Rules.group(chats[owner] ?? [], owner: owner, source: appEnv.muc2.groupingSource(owner))
+    func listItems(_ items: [ChatListItem], owner: BareJID) -> [Muc2ListItem] {
+        Muc2Rules.group(items, owner: owner, source: appEnv.muc2.groupingSource(owner))
     }
 
     func rebuildLines() {
         if muc2Watch == nil {
             muc2Watch = appEnv.muc2.$revision.dropFirst().receive(on: DispatchQueue.main).sink { [weak self] _ in self?.rebuildLines() }
         }
+        neighborLines.removeAll()
+        let next = makeLines(of: chats)
+        if next != lines { lines = next }
+    }
+
+    /// another tab's lines by the same rules as the shown one's, for the swipe to draw beside it; worked out
+    /// once per tab until the rows change, not on each frame of the swipe
+    func linesShown(in folder: String) -> [ChatListLine] {
+        if let kept = neighborLines[folder] { return kept }
+        let shown = makeLines(of: ChatListView(listInput(folder: folder, search: "")).chats)
+        neighborLines[folder] = shown
+        return shown
+    }
+
+    private func makeLines(of chats: [BareJID: [ChatListItem]]) -> [ChatListLine] {
         let owners = chats.keys.sorted()
         var next: [ChatListLine] = []
         for owner in owners {
@@ -1134,13 +1154,13 @@ extension ChatsListViewModel {
             if strangers.count > BlockedStrangers.shown {
                 next.append(.strangersMore(owner))
             }
-            next += listItems(owner).map { item in
+            next += listItems(chats[owner] ?? [], owner: owner).map { item in
                 switch item {
                 case .row(let chat): ChatListLine.chat(chat)
                 case .head(let head): ChatListLine.room(head)
                 }
             }
         }
-        if next != lines { lines = next }
+        return next
     }
 }

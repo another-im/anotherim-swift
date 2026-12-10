@@ -179,7 +179,7 @@ extension EnvironmentValues {
     @Entry var isChatPaneCovered = false
     /// The window is laid out in panes (`MainScreen`): the screens take the
     /// look of Telegram for macOS's -- their titles at the leading edge, bare
-    /// buttons, a search field over the list, the folders in the rail.
+    /// buttons, a search field over the list, the workspaces in the rail.
     @Entry var isWideWindow = false
     /// Set on the page at the root of the info panel: it closes the panel
     /// where a pushed page would go back.

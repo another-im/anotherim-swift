@@ -14,29 +14,60 @@ extension KitSwipe {
 extension View {
     /// The list dragged sideways from its middle goes to the next or the previous page (a workspace's tabs); a
     /// drag from an edge is the row's (`KitSwipeRow` under `kitSwipeEdgesOnly`). The list follows the finger, a third as
-    /// far past the first or the last page; let go past a quarter of the width (or flung) it slides out and the
-    /// next page slides in from the other side. On the Mac only a two-finger swipe on the trackpad does it.
-    func kitPageSwipe<ID: Hashable>(pages: [ID], selection: ID, isEnabled: Bool = true, onSelect: @escaping (ID) -> Void) -> some View {
-        modifier(KitPageSwipe(pages: pages, selection: selection, isEnabled: isEnabled, onSelect: onSelect))
+    /// far past the first or the last page. The page it goes to (`neighbor`) is drawn beside it while it moves,
+    /// scrolled as far; let go past a quarter of the width (or flung) the two go on until that page fills the
+    /// screen, and then it is the list. On the Mac only a two-finger swipe on the trackpad does it.
+    func kitPageSwipe<ID: Hashable>(
+        pages: [ID],
+        selection: ID,
+        isEnabled: Bool = true,
+        onSelect: @escaping (ID) -> Void,
+        @ViewBuilder neighbor: @escaping (ID) -> some View
+    ) -> some View {
+        modifier(KitPageSwipe(pages: pages, selection: selection, isEnabled: isEnabled, onSelect: onSelect, neighbor: neighbor))
     }
 }
 
-private struct KitPageSwipe<ID: Hashable>: ViewModifier {
+private struct KitPageSwipe<ID: Hashable, Neighbor: View>: ViewModifier {
     let pages: [ID]
     let selection: ID
     let isEnabled: Bool
     let onSelect: (ID) -> Void
+    let neighbor: (ID) -> Neighbor
 
     @State private var offset: CGFloat = 0
     @State private var width: CGFloat = 0
+    @State private var scrolled: CGFloat = 0
 
     private var index: Int? {
         pages.firstIndex(of: selection)
     }
 
+    /// the page beside the list, on the side it is dragged from; none past the first or the last
+    private var side: Int? {
+        guard let index, offset != 0 else { return nil }
+        let next = offset < 0 ? index + 1 : index - 1
+        return pages.indices.contains(next) ? next : nil
+    }
+
     func body(content: Content) -> some View {
         content
             .offset(x: offset)
+            .overlay(alignment: .top) {
+                if let side, let index {
+                    neighbor(pages[side])
+                        .offset(y: -scrolled)
+                        .frame(width: width)
+                        .frame(maxHeight: .infinity, alignment: .top)
+                        .clipped()
+                        .offset(x: offset + (side > index ? width : -width))
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+            .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, top in
+                scrolled = max(0, top)
+            }
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .gesture(KitPagePan(isEnabled: isEnabled && pages.count > 1, onChanged: changed, onEnded: ended))
     }
@@ -53,14 +84,13 @@ private struct KitPageSwipe<ID: Hashable>: ViewModifier {
         let target = index + step
         let far = abs(translation) > width / 4 || (abs(velocity) > KitSwipe.flingSpeed && (velocity < 0) == (step > 0))
         guard far, pages.indices.contains(target) else { return settle() }
-        withAnimation(.easeIn(duration: 0.12)) {
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.92)) {
             offset = CGFloat(-step) * width
         } completion: {
             onSelect(pages[target])
             var still = Transaction()
             still.disablesAnimations = true
-            withTransaction(still) { offset = CGFloat(step) * width }
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.92)) { offset = 0 }
+            withTransaction(still) { offset = 0 }
         }
     }
 

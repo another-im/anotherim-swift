@@ -94,9 +94,10 @@ struct MainTabScreen: View {
     }
 }
 
-/// The wide window's rail: the chat folders with their counts, then the contacts and the calls, the settings at
-/// the foot. The item already open clicked again sends its list to the top (style guide 4в2). The workspaces'
-/// place (style guide 4в13) is the folders' until workspaces exist.
+/// The wide window's rail: the workspaces with their counts and a new one, then the contacts and the calls, the
+/// settings at the foot (style guide 4в13); a workspace of one's own is edited from its context menu. The tabs
+/// inside a workspace are the list's capsules. The item already open clicked again sends its list to the top
+/// (style guide 4в2).
 struct MainRail: View {
     @Binding var selectedTab: MainTab
     @ObservedObject var chats: ChatsListViewModel
@@ -107,22 +108,23 @@ struct MainRail: View {
 
     var body: some View {
         VStack(spacing: SharedStyle.Space.x4) {
-            ForEach(chats.folders) { folder in
-                let isSelected = selectedTab == .chats && chats.activeFolderID == folder.id
-                item(
-                    title: folder.title,
-                    icon: Self.icon(of: folder),
-                    badge: chats.folderUnreadCounts[folder.id] ?? 0,
-                    isSelected: isSelected
-                ) {
-                    if isSelected {
-                        onReselect(.chats)
-                    } else {
-                        selectedTab = .chats
-                        chats.selectFolder(folder.id)
-                    }
-                }
+            ForEach(chats.workspaces) { workspace in
+                workspaceItem(workspace)
             }
+            item(
+                title: String(localized: "Workspace.newRail", defaultValue: "New"),
+                label: String(localized: "Workspace.new", defaultValue: "New workspace"),
+                badge: 0,
+                isSelected: false
+            ) {
+                selectedTab = .chats
+                chats.workspaceEditRequest = .new
+            } icon: {
+                symbol("plus")
+            }
+            Divider()
+                .padding(.horizontal, SharedStyle.Space.x8)
+                .padding(.vertical, SharedStyle.Space.x4)
             item(tab: .contacts)
             item(tab: .calls, badge: Int(clamping: calls.totalUnseenMissedCount))
             Spacer(minLength: 0)
@@ -135,21 +137,60 @@ struct MainRail: View {
         .background(SharedStyle.Colors.Background.light)
     }
 
+    private func workspaceItem(_ workspace: ChatWorkspace) -> some View {
+        let isSelected = selectedTab == .chats && chats.activeWorkspaceID == workspace.id
+        return item(title: workspace.title, badge: chats.workspaceUnreadCounts[workspace.id] ?? 0, isSelected: isSelected) {
+            if isSelected {
+                onReselect(.chats)
+            } else {
+                selectedTab = .chats
+                chats.selectWorkspace(workspace.id)
+            }
+        } icon: {
+            if workspace.isEverything {
+                symbol(MainTab.chats.icon)
+            } else {
+                ChatWorkspaceSquare(workspace: workspace)
+            }
+        }
+        .contextMenu {
+            if !workspace.isEverything {
+                Button(String(localized: "Workspace.editMenu", defaultValue: "Edit workspace…"), systemImage: "pencil") {
+                    selectedTab = .chats
+                    chats.workspaceEditRequest = .edit(workspace)
+                }
+            }
+        }
+    }
+
     private func item(tab: MainTab, badge: Int = 0) -> some View {
-        item(title: tab.title, icon: tab.icon, badge: badge, isSelected: selectedTab == tab) {
+        item(title: tab.title, badge: badge, isSelected: selectedTab == tab) {
             if selectedTab == tab {
                 onReselect(tab)
             } else {
                 selectedTab = tab
             }
+        } icon: {
+            symbol(tab.icon)
         }
     }
 
-    private func item(title: String, icon: String, badge: Int, isSelected: Bool, action: @escaping () -> Void) -> some View {
+    private func symbol(_ name: String) -> some View {
+        Image(systemName: name)
+            .font(SharedStyle.Fonts.title3)
+    }
+
+    private func item(
+        title: String,
+        label: String? = nil,
+        badge: Int,
+        isSelected: Bool,
+        action: @escaping () -> Void,
+        @ViewBuilder icon: () -> some View
+    ) -> some View {
         Button(action: action) {
             VStack(spacing: SharedStyle.Rail.titleSpacing) {
-                Image(systemName: icon)
-                    .font(SharedStyle.Fonts.title3)
+                icon()
                     .frame(minHeight: SharedStyle.Fonts.element(SharedStyle.Rail.iconHeight))
                     .overlay(alignment: .topTrailing) {
                         if badge > 0 {
@@ -175,18 +216,9 @@ struct MainRail: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(title)
+        .accessibilityLabel(label ?? title)
         .accessibilityValue(badge > 0 ? String(localized: "ChatsList.folder.unreadCount", defaultValue: "\(badge) unread") : "")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
-    }
-
-    private static func icon(of folder: ChatListFolder) -> String {
-        switch folder.id {
-        case ChatListFolder.allID: return "bubble.left.and.bubble.right"
-        case ChatListFolder.unreadID: return "text.bubble"
-        case ChatListFolder.groupsID: return "person.2"
-        default: return "folder"
-        }
     }
 }
 

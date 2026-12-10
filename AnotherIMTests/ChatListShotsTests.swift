@@ -183,6 +183,17 @@ final class ChatListShotsTests: XCTestCase {
                     ChatsListScreen(viewModel: model, onNewChat: {})
                 }
             }
+            let calls = CallsListViewModel(appEnv: env)
+            try shoot("workspace-wide-\(name(style))", env: env, style: style, size: CGSize(width: 400, height: 700)) {
+                HStack(spacing: 0) {
+                    MainRail(selectedTab: .constant(.chats), chats: model, calls: calls)
+                        .frame(width: SharedStyle.Rail.width)
+                    NavigationStack {
+                        ChatsListScreen(viewModel: model, onNewChat: {})
+                    }
+                }
+                .environment(\.isWideWindow, true)
+            }
             let editor = model.workspaceEditor(for: model.workspaces.first { $0.id == "w1" })
             try shoot("workspace-editor-\(name(style))", env: env, style: style, size: CGSize(width: 393, height: 852)) {
                 ChatWorkspaceEditor(model: editor, onSaved: { _ in })

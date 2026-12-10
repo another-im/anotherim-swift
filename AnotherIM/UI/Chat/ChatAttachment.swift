@@ -67,7 +67,7 @@ struct ChatAttachment: View {
             ChatAudioBubbleAlone(attachment: attachment, state: state, isOutgoing: message.isOutgoing, onLoad: fetch, onCancel: cancel)
         } else if attachment.isImage || attachment.isVideo {
             ChatMediaBox(attachment: attachment, image: preview ?? thumb, aspect: cellAspect ?? aspect, fills: cellAspect != nil, state: state, corners: corners, action: primary)
-                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { mediaFrame.rect = $0 }
+                .background(PhotoViewerOriginProbe(frame: mediaFrame))
                 .opacity(hiddenForViewer ? 0 : 1)
         } else {
             ChatFileRow(attachment: attachment, state: state, isOutgoing: message.isOutgoing, action: primary)
@@ -147,7 +147,7 @@ struct ChatAttachment: View {
             return
         }
         let opened = PhotoViewerItem(message: message, attachment: attachment)
-        let origin = standalone ? nil : PhotoViewerOrigin(frame: mediaFrame.rect, corners: corners, image: preview ?? thumb) { hiddenForViewer = $0 }
+        let origin = standalone ? nil : PhotoViewerOrigin(place: mediaFrame, corners: corners, image: preview ?? thumb) { hiddenForViewer = $0 }
         $photos.setQuietly(ChatPhotoViewerRequest(
             source: PhotoViewerSource(opened: opened, api: api, owner: owner, chat: chat.rawValue),
             openedID: opened.id,

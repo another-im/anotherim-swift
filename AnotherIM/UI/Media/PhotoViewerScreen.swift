@@ -38,6 +38,8 @@ struct PhotoViewerScreen: View {
     @State private var room: CGRect = .zero
     /// the opened picture as the viewer rests it, for its way back into the bubble
     @State private var opened: (image: UIImage, size: CGSize)?
+    /// the picture grew before it was read: it moves on to its place once it is
+    @State private var awaitsPicture = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(
@@ -242,34 +244,50 @@ struct PhotoViewerScreen: View {
 // MARK: - Coming and going
 
 private extension PhotoViewerScreen {
-    /// out of the bubble: the bubble's picture where the bubble is, grown to where the viewer rests the picture once
-    /// it is read (or fitted, if it takes longer), the ground coming in under it
+    /// out of the bubble: the picture read for the viewer laid where the bubble is, in the bubble's cut, then grown
+    /// in one motion to where the viewer rests it, the ground coming in under it. A picture slow to read grows from
+    /// the bubble's own and moves on to its place once it is read
     func grow() async {
         guard let origin, !showsPages else { return }
-        guard let image = origin.image, !reduceMotion else {
+        for _ in 0 ..< 10 where room.isEmpty {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        let start = origin.frame
+        guard let image = origin.image, !reduceMotion, !start.isEmpty, !room.isEmpty else {
             withAnimation(SharedStyle.Motion.fade) { ground = 1 }
             showsPages = true
             return
         }
         origin.setHidden(true)
-        flight = PhotoViewerFlight(image: image, frame: origin.frame, corners: origin.corners)
-        for _ in 0 ..< 15 where opened == nil || room.isEmpty {
+        flight = PhotoViewerFlight(image: opened?.image ?? image, frame: start, corners: origin.corners)
+        for _ in 0 ..< 25 where opened == nil {
             try? await Task.sleep(for: .milliseconds(20))
         }
         guard !isClosing else { return }
+        if let opened { flight?.image = opened.image }
         let target = opened.map { PhotoViewerFlight.rest($0.size, in: room) } ?? PhotoViewerFlight.fitted(image, in: room)
         withAnimation(PhotoViewerFlight.motion) {
             flight?.frame = target
             flight?.corners = .none
             ground = 1
         } completion: {
-            showsPages = true
-            flight = nil
+            if opened != nil { land() } else { awaitsPicture = true }
         }
     }
 
     func rested(_ image: UIImage, size: CGSize) {
         opened = (image, size)
+        guard awaitsPicture, !isClosing else { return }
+        awaitsPicture = false
+        flight?.image = image
+        withAnimation(PhotoViewerFlight.motion) {
+            flight?.frame = PhotoViewerFlight.rest(size, in: room)
+        } completion: { land() }
+    }
+
+    func land() {
+        showsPages = true
+        flight = nil
     }
 
     /// into the bubble when the picture on screen is the one it came out of, else faded out
@@ -277,7 +295,8 @@ private extension PhotoViewerScreen {
         guard !isClosing else { return }
         guard let origin else { return onClose() }
         isClosing = true
-        guard current == openedID, !isZoomed, !reduceMotion, let opened else {
+        let end = origin.frame
+        guard current == openedID, !isZoomed, !reduceMotion, !end.isEmpty, let opened else {
             withAnimation(SharedStyle.Motion.fade) {
                 ground = 0
                 showsPages = false
@@ -288,7 +307,7 @@ private extension PhotoViewerScreen {
         flight = PhotoViewerFlight(image: opened.image, frame: PhotoViewerFlight.rest(opened.size, in: room).offsetBy(dx: 0, dy: pull), corners: .none)
         showsPages = false
         withAnimation(PhotoViewerFlight.motion) {
-            flight?.frame = origin.frame
+            flight?.frame = end
             flight?.corners = origin.corners
             ground = 0
         } completion: { finish() }
@@ -500,3 +519,4 @@ extension KitMenuItem {
         KitMenuItem(id: "show", title: String(localized: "Gallery.showInChat", defaultValue: "Show in Chat"), systemImage: "bubble.left", action: action)
     }
 }
+

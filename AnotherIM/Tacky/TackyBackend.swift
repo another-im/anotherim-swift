@@ -318,9 +318,22 @@ actor TackyBackend {
     /// transfer, which the trace needs.
     static let accountSecretKeys: Set<String> = ["token"]
 
+    /// A sync store entry's `value` is the host's own data (libtacky 1.3: a
+    /// draft's words, the pinned ids, the workspaces): never in a log, in a
+    /// request or in a `sync <Changed>`.
+    static let syncSecretKeys: Set<String> = ["value"]
+
+    static func secretKeys(of module: String) -> Set<String> {
+        switch module {
+        case "account": return secretKeys.union(accountSecretKeys)
+        case "sync": return secretKeys.union(syncSecretKeys)
+        default: return secretKeys
+        }
+    }
+
     /// The frame as the log shows it, with every secret value replaced, at any depth.
     static func loggable(_ module: String, _ method: String, _ args: TackyArgs, token: Int?) -> String {
-        let secret = module == "account" ? secretKeys.union(accountSecretKeys) : secretKeys
+        let secret = secretKeys(of: module)
         func scrub(_ value: JSONValue) -> JSONValue {
             switch value {
             case .object(let fields):
@@ -375,9 +388,16 @@ actor TackyBackend {
             deadReason = reason.isEmpty ? "backend died" : reason
             logger.log("[tacky]", .error, "backend dead", ["error": deadReason ?? ""])
             failAllPending(with: .dead(deadReason ?? ""))
+        } else if event.module == "storage", event.name == "FoundPlaintext" {
+            // libtacky 1.3.5: accounts.db opened with no key beside its
+            // keyrings, which were moved aside; the store is plaintext now.
+            // This app keeps it encrypted: never a quiet trace line.
+            logger.log("[tacky]", .error, "store found in plaintext, keyrings moved aside", [
+                "keyrings": String(event.args["keyrings"].arrayValue.count)
+            ])
         } else if event.module == "error" {
             logger.log("[tacky]", .warn, "backend error event", ["frame": raw])
-        } else if AppLogger.logsFrames {
+        } else if AppLogger.logsFrames, event.module != "sync" {
             logger.log("[tacky]", .trace, "event", ["frame": Self.loggableEvent(module: event.module, raw: raw)])
         } else {
             logger.log("[tacky]", .trace, "event", ["event": "\(event.module) \(event.name)"])

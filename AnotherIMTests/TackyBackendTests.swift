@@ -311,6 +311,17 @@ final class TackyBackendTests: XCTestCase {
         XCTAssertTrue(line.contains("ann@example.org"))
     }
 
+    // libtacky 1.3: a sync store value is the host's data (a draft's words).
+    func testTheLoggedFrameHidesASyncStoreValue() {
+        let line = TackyBackend.loggable("sync", "set", [
+            "acc": "ann@example.org", "ns": "shared", "key": "draft/reed@example.org", "value": #"{"text":"meet at eight"}"#
+        ], token: 4)
+        XCTAssertFalse(line.contains("meet at eight"))
+        XCTAssertTrue(line.contains("shared"), "the rest of the frame stays")
+        // `value` is no secret elsewhere (a setting's).
+        XCTAssertTrue(TackyBackend.loggable("setting", "set", ["key": "k", "value": "v1"], token: nil).contains("v1"))
+    }
+
     // The TURN scan runs only where credentials can be, and a long frame is cut.
     func testOnlyACallsEventsAreScannedAndALongFrameIsCut() {
         let turn = #"["event","media","HostCommand",{"iceServers":["turn:u:p@198.51.100.4"]}]"#

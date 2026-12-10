@@ -15,7 +15,7 @@ struct ChatPhotoViewerRequest: Identifiable {
 /// The bubble a picture grows from into the viewer and goes back into (style guide 4в11): where it is on screen,
 /// its corners and its picture; it is hidden while the viewer shows that picture.
 struct PhotoViewerOrigin {
-    let place: PhotoViewerOriginFrame
+    let place: KitWindowFrame
     let corners: ChatMediaCorners
     let image: UIImage?
     let setHidden: @MainActor (Bool) -> Void
@@ -23,34 +23,6 @@ struct PhotoViewerOrigin {
     /// where the bubble is now; empty once its row is gone from the screen
     @MainActor var frame: CGRect {
         place.rect
-    }
-}
-
-/// Where a bubble's picture is in the window, read from a view laid under it when asked: a list cell is a hosting
-/// view of its own, where SwiftUI's global space is the cell's, not the window's.
-@MainActor
-final class PhotoViewerOriginFrame {
-    fileprivate weak var view: UIView?
-
-    var rect: CGRect {
-        guard let view, view.window != nil else { return .zero }
-        return view.convert(view.bounds, to: nil)
-    }
-}
-
-/// laid under a bubble's picture, for its place in the window
-struct PhotoViewerOriginProbe: UIViewRepresentable {
-    let frame: PhotoViewerOriginFrame
-
-    func makeUIView(context _: Context) -> UIView {
-        let view = UIView()
-        view.isUserInteractionEnabled = false
-        frame.view = view
-        return view
-    }
-
-    func updateUIView(_ view: UIView, context _: Context) {
-        frame.view = view
     }
 }
 

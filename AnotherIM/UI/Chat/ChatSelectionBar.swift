@@ -34,6 +34,7 @@ struct ChatSelectionBar: View {
             VStack(spacing: SharedStyle.Space.x2) {
                 Image(systemName: systemImage)
                     .font(SharedStyle.Fonts.glyph)
+                    .frame(height: SharedStyle.Fonts.element(SharedStyle.Space.x24))
                 Text(title)
                     .font(SharedStyle.Fonts.caption2)
                     .lineLimit(1)

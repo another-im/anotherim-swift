@@ -15,6 +15,7 @@ struct ChatsListScreen: View {
     let onNewChat: () -> Void
     @State var showsNewGroup = false
     @State var showsJoinGroup = false
+    @State var showsMuc2 = false
     @State var showsInvite = false
     @State var workspaceEditor: ChatWorkspaceEditing?
     /// the row whose swipe is open on its buttons, and on which side: one at a time
@@ -79,6 +80,10 @@ struct ChatsListScreen: View {
         }
         .sheet(isPresented: $showsJoinGroup) {
             RoomJoinSheet(onJoined: openRoom)
+                .environmentObject(env)
+        }
+        .sheet(isPresented: $showsMuc2) {
+            Muc2JoinSheet(store: env.muc2, onJoined: openMuc2Room)
                 .environmentObject(env)
         }
         .sheet(isPresented: $showsInvite) {
@@ -176,6 +181,9 @@ struct ChatsListScreen: View {
             }),
             .item(KitMenuItem(id: "new.join", title: String(localized: "Rooms.join.title", defaultValue: "Join a group"), systemImage: "rectangle.portrait.and.arrow.forward") {
                 showsJoinGroup = true
+            }),
+            .item(KitMenuItem(id: "new.muc2", title: String(localized: "Muc2.menu", defaultValue: "Room with channels…"), systemImage: "square.stack.3d.up") {
+                showsMuc2 = true
             }),
             .item(KitMenuItem(id: "new.invite", title: String(localized: "Invite.menu", defaultValue: "Invite a contact…"), systemImage: "qrcode") {
                 showsInvite = true

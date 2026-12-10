@@ -17533,6 +17533,72 @@
         }
       }
     },
+    "Muc2.create.description" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Description (optional)"
+          }
+        }
+      }
+    },
+    "Muc2.create.noService" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your server has no service for rooms with channels"
+          }
+        }
+      }
+    },
+    "Muc2.create.public" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Listed publicly"
+          }
+        }
+      }
+    },
+    "Muc2.create.server" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Server"
+          }
+        }
+      }
+    },
+    "Muc2.create.template" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Channels"
+          }
+        }
+      }
+    },
+    "Muc2.create.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Create"
+          }
+        }
+      }
+    },
     "Muc2.hat.admin" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -17584,6 +17650,61 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Owners"
+          }
+        }
+      }
+    },
+    "Muc2.join.byLink" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Join by link"
+          }
+        }
+      }
+    },
+    "Muc2.join.invalid" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That is not an invite link"
+          }
+        }
+      }
+    },
+    "Muc2.join.invitedBy" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invited by %@"
+          }
+        }
+      }
+    },
+    "Muc2.join.link" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invite link"
+          }
+        }
+      }
+    },
+    "Muc2.menu" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Room with channels…"
           }
         }
       }
@@ -17661,6 +17782,50 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Anyone can join"
+          }
+        }
+      }
+    },
+    "Muc2.sheet.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Room with channels"
+          }
+        }
+      }
+    },
+    "Muc2.template.community" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Community: general, announcements, random, voice"
+          }
+        }
+      }
+    },
+    "Muc2.template.group" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Group: one channel"
+          }
+        }
+      }
+    },
+    "Muc2.template.team" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Team: general, random, voice"
           }
         }
       }

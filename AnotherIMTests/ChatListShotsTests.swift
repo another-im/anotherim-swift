@@ -194,6 +194,19 @@ final class ChatListShotsTests: XCTestCase {
                 }
                 .environment(\.isWideWindow, true)
             }
+            try shoot("rail-badges-\(name(style))", env: env, style: style, size: CGSize(width: 320, height: 120)) {
+                HStack(spacing: SharedStyle.Space.x24) {
+                    ForEach([1, 27, 1000], id: \.self) { count in
+                        ChatWorkspaceSquare(workspace: model.workspaces.first { !$0.isEverything } ?? .everything)
+                            .railBadge(count)
+                    }
+                    Image(systemName: MainTab.chats.icon)
+                        .font(SharedStyle.Fonts.title3)
+                        .railBadge(27)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(SharedStyle.Colors.Background.light)
+            }
             let editor = model.workspaceEditor(for: model.workspaces.first { $0.id == "w1" })
             try shoot("workspace-editor-\(name(style))", env: env, style: style, size: CGSize(width: 393, height: 852)) {
                 ChatWorkspaceEditor(model: editor, onSaved: { _ in })

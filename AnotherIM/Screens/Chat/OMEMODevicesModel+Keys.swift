@@ -8,12 +8,11 @@ extension OMEMODevicesModel {
     /// `omemo chat_state` and `omemo mode`, kept unless a newer refresh began.
     func readChatState(epoch current: Int) async {
         guard let api = api() else { return }
-        if let state = try? await api.omemoChatState(owner.rawValue, jid: peer.rawValue), current == epoch {
-            chatState = state
-        }
-        if let mode = try? await api.omemoMode(owner.rawValue, jid: peer.rawValue), current == epoch {
-            self.mode = mode
-        }
+        let state = try? await api.omemoChatState(owner.rawValue, jid: peer.rawValue)
+        let mode = try? await api.omemoMode(owner.rawValue, jid: peer.rawValue)
+        guard current == epoch else { return }
+        if let state { update(\.chatState, state) }
+        if let mode { update(\.mode, mode) }
     }
 
     /// "Only devices with modern encryption" (views/modern-only.ts): on is

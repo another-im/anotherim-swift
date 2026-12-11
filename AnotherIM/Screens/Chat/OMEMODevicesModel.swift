@@ -149,44 +149,52 @@ final class OMEMODevicesModel: ObservableObject {
         guard let api = self.api() else { return }
         epoch += 1
         let current = epoch
-        isLoading = true
+        update(\.isLoading, true)
         defer {
-            if current == epoch { isLoading = false }
+            if current == epoch { update(\.isLoading, false) }
         }
 
+        var state: XMPPConnectionState?
         if let runtime = try? env.xmppRuntime() {
-            connection = await runtime.state(for: owner)
+            state = await runtime.state(for: owner)
         }
 
-        if let rows = try? await api.omemoTrustList(owner.rawValue, jid: peer.rawValue), current == epoch {
-            applyList(rows)
-        }
-        if let blind = try? await api.omemoBlindTrust(owner.rawValue), current == epoch {
-            blindTrust = blind
-        }
-        if let fingerprint = try? await api.omemoOwnFingerprint(owner.rawValue), current == epoch {
-            ownFingerprint = fingerprint
-        }
-        if let deviceID = try? await api.omemoDeviceID(owner.rawValue), current == epoch {
-            ownDeviceID = deviceID
-            // The list may have come first and still hold our own row.
-            devices = visible(all)
-            readOwnLabel()
-        }
+        // read whole, then set together: one change for the views, none for what they already show
+        let rows = try? await api.omemoTrustList(owner.rawValue, jid: peer.rawValue)
+        let blind = try? await api.omemoBlindTrust(owner.rawValue)
+        let fingerprint = try? await api.omemoOwnFingerprint(owner.rawValue)
+        let deviceID = try? await api.omemoDeviceID(owner.rawValue)
         // The label as set_device_label kept it: while OMEMO 2 is switched off
         // no row of the trust list carries one, ours included, and
         // device_label answers this device's own from libtacky's keeping.
-        if ownDeviceID != 0,
-           let label = try? await api.omemoDeviceLabel(owner.rawValue, jid: owner.rawValue, device: ownDeviceID),
-           current == epoch {
-            ownLabelRaw = label
+        let labelDevice = deviceID ?? ownDeviceID
+        let label = labelDevice == 0 ? nil : try? await api.omemoDeviceLabel(owner.rawValue, jid: owner.rawValue, device: labelDevice)
+        let enabled = isOwn ? nil : try? await api.omemoIsEnabled(owner.rawValue, jid: peer.rawValue)
+        let readsChat = !isOwn && isChat
+        let chatState = readsChat ? try? await api.omemoChatState(owner.rawValue, jid: peer.rawValue) : nil
+        let mode = readsChat ? try? await api.omemoMode(owner.rawValue, jid: peer.rawValue) : nil
+        guard current == epoch else { return }
+        if let state { update(\.connection, state) }
+        if let rows {
+            all = rows.map(OMEMODevice.init).sortedForDisplay()
         }
-        if !isOwn, let enabled = try? await api.omemoIsEnabled(owner.rawValue, jid: peer.rawValue), current == epoch {
-            isEnabled = enabled
+        if let blind { update(\.blindTrust, blind) }
+        if let fingerprint { update(\.ownFingerprint, fingerprint) }
+        if let deviceID { update(\.ownDeviceID, deviceID) }
+        if rows != nil || deviceID != nil {
+            // The list may have come first and still hold our own row.
+            update(\.devices, visible(all))
+            readOwnLabel()
         }
-        if !isOwn, isChat {
-            await readChatState(epoch: current)
-        }
+        if let label { update(\.ownLabelRaw, label) }
+        if let enabled { update(\.isEnabled, enabled) }
+        if let chatState { update(\.chatState, chatState) }
+        if let mode { update(\.mode, mode) }
+    }
+
+    /// set only a value that differs, so an answer the model already holds draws nothing again
+    func update<Value: Equatable>(_ keyPath: ReferenceWritableKeyPath<OMEMODevicesModel, Value>, _ value: Value) {
+        if self[keyPath: keyPath] != value { self[keyPath: keyPath] = value }
     }
 
     // MARK: - Writes
@@ -280,19 +288,19 @@ final class OMEMODevicesModel: ObservableObject {
 
         case .omemoEnabled(let jid, let enabled) where isPeer(jid):
             if !isOwn {
-                isEnabled = enabled
+                update(\.isEnabled, enabled)
                 if isChat { await readChatState(epoch: epoch) }
             }
 
         case .omemoBlindTrust(let enabled):
-            blindTrust = enabled
+            update(\.blindTrust, enabled)
 
         case .omemoIdentityReady(let device, let fingerprint):
             // A new account's identity, made after the connection was ready
             // and the refresh that followed read 0 and "".
-            ownDeviceID = device
-            ownFingerprint = fingerprint
-            devices = visible(all)
+            update(\.ownDeviceID, device)
+            update(\.ownFingerprint, fingerprint)
+            update(\.devices, visible(all))
             readOwnLabel()
 
         case .omemoTrustChanged(let jid, _) where isPeer(jid),
@@ -303,7 +311,7 @@ final class OMEMODevicesModel: ObservableObject {
             }
 
         case .connectionState(let state):
-            connection = state
+            update(\.connection, state)
             if case .ready = state {
                 await refresh()
             }
@@ -329,7 +337,7 @@ final class OMEMODevicesModel: ObservableObject {
 
     private func applyList(_ rows: [OmemoTrustRow]) {
         all = rows.map(OMEMODevice.init).sortedForDisplay()
-        devices = visible(all)
+        update(\.devices, visible(all))
         readOwnLabel()
     }
 
@@ -340,7 +348,7 @@ final class OMEMODevicesModel: ObservableObject {
     private func readOwnLabel() {
         guard isOwn, ownDeviceID != 0 else { return }
         if let mine = all.first(where: { $0.id == ownDeviceID }), !mine.label.isEmpty {
-            ownLabelRaw = mine.label
+            update(\.ownLabelRaw, mine.label)
         }
     }
 

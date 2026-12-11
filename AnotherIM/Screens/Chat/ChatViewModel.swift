@@ -2900,12 +2900,12 @@ extension ChatViewModel {
         return true
     }
 
-    /// The yes to "Call without encryption?" for the refused join.
+    /// The yes to "Call without encryption?" for the refused join: the invite's message, whose call screen opens.
     @discardableResult
-    func joinCallWithoutEncryption() -> Bool {
-        guard let ask = clearJoinAsk else { return false }
+    func joinCallWithoutEncryption() -> TackyMessage? {
+        guard let ask = clearJoinAsk else { return nil }
         clearJoinAsk = nil
         Task { [weak self] in _ = await self?.joinCall(from: ask.message, video: ask.video, allowClear: true) }
-        return true
+        return ask.message
     }
 }

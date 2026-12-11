@@ -59,3 +59,21 @@ final class ChatMenuActionsTests: XCTestCase {
         XCTAssertEqual(UIPasteboard.general.items.count, 1)
     }
 }
+
+extension ChatMenuActionsTests {
+    /// the yes to "Call without encryption?" hands back the invite it was asked for, so a voice channel's call opens
+    /// its own screen, and only once
+    func testTheYesToACallWithoutEncryptionHandsBackItsInvite() async throws {
+        let (model, _) = try await model(jid: "voice.team@muc2.example")
+        XCTAssertNil(model.joinCallWithoutEncryption())
+        let invite = TackyMessage(["timestamp": 1, "id": "m1", "content": [
+            "type": "call_invite", "room": "voice.team@muc2.example", "inviter": "ann@example.org", "state": "pending", "voice": true
+        ]])
+        model.clearJoinAsk = ChatViewModel.ClearJoinAsk(message: invite, video: false)
+        let joined = try XCTUnwrap(model.joinCallWithoutEncryption())
+        XCTAssertEqual(joined.callInvite?.voice, true)
+        XCTAssertEqual(joined.callInvite?.room, "voice.team@muc2.example")
+        XCTAssertNil(model.clearJoinAsk)
+        XCTAssertNil(model.joinCallWithoutEncryption())
+    }
+}

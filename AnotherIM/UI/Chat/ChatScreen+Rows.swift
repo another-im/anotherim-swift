@@ -66,11 +66,15 @@ extension ChatScreen {
             onAcceptInvite: { viewModel.acceptInvite($0) },
             onDeclineInvite: { viewModel.declineInvite($0) },
             onJoinCall: { message, video in
-                guard viewModel.joinCall(from: message, video: video) else { return }
-                if let invite = message.callInvite, invite.voice { showVoiceCall(channel: invite.room) } else { showGroupCall() }
+                if viewModel.joinCall(from: message, video: video) { showCall(for: message) }
             },
             onDeclineCall: { viewModel.declineCall($0) }
         )
+    }
+
+    /// the call screen of a call joined from its invite: a voice channel's own, else the group call
+    func showCall(for message: TackyMessage) {
+        if let invite = message.callInvite, invite.voice { showVoiceCall(channel: invite.room) } else { showGroupCall() }
     }
 
     /// a voice channel's call, joined from its invite; its Chat opens the channel's own chat

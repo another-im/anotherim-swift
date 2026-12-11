@@ -33,6 +33,23 @@ final class KitWindowFrameTests: XCTestCase {
         XCTAssertEqual(place.rect.minY, before.minY - 100, accuracy: 1)
     }
 
+    func testTheProbeKeepsTheEnvironmentItStandsIn() {
+        let place = KitWindowFrame()
+        let view = Text("menu")
+            .background(KitWindowFrameProbe(frame: place))
+            .environment(\.layoutDirection, .rightToLeft)
+            .environment(\.colorScheme, .dark)
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        window.windowScene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        window.rootViewController = UIHostingController(rootView: view)
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+        XCTAssertEqual(place.environment.layoutDirection, .rightToLeft)
+        XCTAssertEqual(place.environment.colorScheme, .dark)
+        XCTAssertTrue(place.window === window)
+    }
+
     func testAViewOffTheWindowHasNoPlace() {
         XCTAssertEqual(KitWindowFrame().rect, .zero)
     }

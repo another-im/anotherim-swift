@@ -86,7 +86,7 @@ extension ChatScreen {
         if chatPane == nil, let replaceChat {
             // the keys go back first: held by the leaving field, they never reached the one taking its place
             UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-            replaceChat(model())
+            replaceChat.replace(with: model())
         } else {
             router.showChat(in: chatPane, model())
         }

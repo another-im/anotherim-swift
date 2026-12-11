@@ -189,18 +189,42 @@ extension EnvironmentValues {
     /// (`sharedModal`) or a page presented over the window.
     @Entry var titlebarLift: CGFloat = 0
     /// A pushed chat gives its place to another (`PushedChat`); nil in the pane, which has `ChatPane.show`.
-    @Entry var replaceChat: (@MainActor (ChatViewModel) -> Void)?
+    @Entry var replaceChat: ChatReplacer?
+}
+
+/// The chat a push holds, which another can take the place of: one object for the push's life, so the chat
+/// under it reads the same value on every pass, where a closure made in each pass drew the whole chat again.
+@MainActor
+final class ChatReplacer: ObservableObject, Equatable {
+    @Published private(set) var chat: ChatViewModel
+
+    init(_ chat: ChatViewModel) {
+        self.chat = chat
+    }
+
+    /// the same object is the same value: unequal, the environment told every reader it changed
+    nonisolated static func == (lhs: ChatReplacer, rhs: ChatReplacer) -> Bool {
+        lhs === rhs
+    }
+
+    func replace(with chat: ChatViewModel) {
+        self.chat = chat
+    }
 }
 
 /// A pushed chat that another can take the place of (the same chat on another account, ChatSendAs.swift):
 /// back then leaves both, where a second push left the first under it.
 private struct PushedChat: View {
-    @State var chat: ChatViewModel
+    @StateObject private var place: ChatReplacer
+
+    init(chat: @autoclosure @escaping () -> ChatViewModel) {
+        _place = StateObject(wrappedValue: ChatReplacer(chat()))
+    }
 
     var body: some View {
-        ChatScreen(viewModel: chat)
-            .id(ObjectIdentifier(chat))
-            .environment(\.replaceChat) { chat = $0 }
+        ChatScreen(viewModel: place.chat)
+            .id(ObjectIdentifier(place.chat))
+            .environment(\.replaceChat, place)
     }
 }
 

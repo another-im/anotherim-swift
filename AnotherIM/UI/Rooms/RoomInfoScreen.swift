@@ -102,6 +102,15 @@ struct RoomInfoScreen: View {
             .environmentObject(env)
         }
         .roomInviteFailures($inviteFailures)
+        // a call that cannot be encrypted, asked here while the card is a sheet over the chat, whose own question waits
+        .alert(GroupCallClear.askTitle, isPresented: Binding(get: { modal != nil && room.clearCallAsk != nil }, set: { if !$0 { room.clearCallAsk = nil } })) {
+            Button(String(localized: .globalCancel), role: .cancel) {}
+            Button(GroupCallClear.askConfirm) {
+                Task { if await room.callWithoutEncryption() { showCall() } }
+            }
+        } message: {
+            Text(GroupCallClear.askMessage)
+        }
         .modifier(RoomInfoQuestions(
             room: room,
             subjectDraft: $subjectDraft,
@@ -364,7 +373,7 @@ private extension RoomInfoScreen {
     /// the owner's settings (web's `#settingsRow`), the banned and the followers
     @ViewBuilder
     var managementSection: some View {
-        if room.abilities.canConfigure || room.abilities.canSeeBanList {
+        if room.abilities.canConfigure || room.abilities.canSeeBanList || room.abilities.canManageHats || !(room.entry?.muc2Room ?? "").isEmpty {
             KitSection(title: String(localized: "Rooms.management", defaultValue: "Management")) {
                 if room.abilities.canConfigure {
                     managementRow(String(localized: "Rooms.people.settings", defaultValue: "Group settings"), systemImage: "gearshape", tint: Color(.systemGray), action: showSettings)
@@ -374,9 +383,15 @@ private extension RoomInfoScreen {
                         router.showPage(in: modal) { RoomBanListScreen(room: room) }
                     }
                 }
-                if room.abilities.canSeeBanList {
+                if room.abilities.canManageHats {
                     managementRow(String(localized: "Rooms.hats", defaultValue: "Hats"), systemImage: "crown", tint: Color(.systemOrange)) {
                         showsHats = true
+                    }
+                }
+                // a channel's room: its other channels, its voice channels, its invites
+                if let muc2Room = room.entry?.muc2Room, !muc2Room.isEmpty {
+                    managementRow(String(localized: "Muc2.list.openRoom", defaultValue: "Room page"), systemImage: "square.stack.3d.up", tint: Color(.systemBlue)) {
+                        router.showPage(in: modal) { Muc2RoomPage(env: env, owner: room.owner, room: muc2Room) }
                     }
                 }
                 if room.abilities.canSeeSubscribers, room.mucsubSupported {
@@ -485,10 +500,12 @@ private extension RoomInfoScreen {
             let started = room.state.call.active
                 ? await room.joinCall(video: false)
                 : await room.startCall(video: false)
-            if started {
-                router.showScreen(.fullScreenCover) { _ in GroupCallScreen(room: room) }
-            }
+            if started { showCall() }
         }
+    }
+
+    func showCall() {
+        router.showScreen(.fullScreenCover) { _ in GroupCallScreen(room: room) }
     }
 
     func copyAddress() {

@@ -124,14 +124,6 @@ struct ScrollEngineRows {
         return delta
     }
 
-    /// Every height an estimate again (the width or the type size changed):
-    /// kept as the estimate, so the rows stay about where they were.
-    mutating func invalidateMeasurements() {
-        for index in measured.indices {
-            measured[index] = false
-        }
-    }
-
     // MARK: Reading the rows
 
     /// The top of row `index`, or of the end when `index == count`.
@@ -256,7 +248,6 @@ struct ScrollEngineDiff: Equatable {
     var newCount = 0
 
     var isEmpty: Bool { deletes.isEmpty && inserts.isEmpty && reconfigures.isEmpty }
-    var changesRows: Bool { !deletes.isEmpty || !inserts.isEmpty }
 
     /// Whether every old row is kept and the new ones are all at the end.
     var isAppendOnly: Bool {

@@ -307,6 +307,27 @@ final class ScrollEngineBehaviourTests: XCTestCase {
         XCTAssertEqual(host.screenY(of: target) ?? 0, view.adjustedContentInset.top, accuracy: 1)
     }
 
+    /// a jump at once across rows never measured lands on its row: the settle reads the rows it lands among until nothing moves
+    func testAJumpWithoutAnimationAcrossUnmeasuredRowsLandsOnItsRow() {
+        for (count, index, position) in [(400, 40, ScrollEngineScrollPosition.center), (1000, 3, .top), (1000, 500, .bottom), (2000, 10, .center)] {
+            let host = open(count: count)
+            let target = host.model.items[index].id
+            host.model.scroll(.scrollToItem(id: target, position: position, animated: false))
+            host.pump(0.1)
+            let view = host.collectionView
+            let frame = view.layoutAttributesForItem(at: IndexPath(item: index, section: 0))?.frame ?? .zero
+            let top = view.contentOffset.y + view.adjustedContentInset.top
+            let bottom = view.contentOffset.y + view.bounds.height - view.adjustedContentInset.bottom
+            let landed: CGFloat = switch position {
+            case .top: frame.minY - top
+            case .center: frame.midY - (top + bottom) / 2
+            case .bottom: frame.maxY - bottom
+            }
+            XCTAssertEqual(landed, 0, accuracy: 2, "\(count) rows, row \(index) at \(position): \(host.geometry)")
+            host.close()
+        }
+    }
+
     func testReachingTheTopAsksForOlderRowsOnce() {
         let host = open(count: 50)
         XCTAssertEqual(host.model.reachedTop, 0)
@@ -337,5 +358,29 @@ final class ScrollEngineBehaviourTests: XCTestCase {
         host.pump(until: { host.model.atBottomChanges.count >= 2 })
         host.pump(0.05)
         XCTAssertEqual(host.model.atBottomChanges, [false, true])
+    }
+}
+
+extension ScrollEngineBehaviourTests {
+    /// a row not measured yet is the mean of the rows measured, each once however often it was measured again
+    func testAnEstimateIsTheMeanOfTheRowsMeasuredEachCountedOnce() throws {
+        let host = open(count: 50)
+        var messages = ScrollEngineFixtures.messages(count: 50)
+        for step in 0 ..< 20 {
+            messages[48] = ScrollEngineFixtures.message(index: 48, reactions: step % 2 == 0 ? ["👍": 3] : [:])
+            var rows = host.model.items
+            let at = try XCTUnwrap(rows.firstIndex { $0.rowTimestamp == messages[48].timestamp })
+            rows[at] = ChatScreenLayout.item(at: 48, in: messages, isGroupChat: false, highlightedTimestamp: nil)
+            host.model.items = rows
+            host.pump(0.03)
+        }
+        let layout = try XCTUnwrap(host.collectionView.collectionViewLayout as? ScrollEngineLayout)
+        let measured = layout.rows.heights.indices.filter { layout.rows.measured[$0] && host.model.items[$0].estimateClass == 0 }
+        let mean = measured.map { layout.rows.heights[$0] }.reduce(0, +) / CGFloat(measured.count)
+
+        host.model.items = ChatScreenLayout.buildItems(ScrollEngineFixtures.messages(count: 100, from: -50))
+        host.pump(0.05)
+        let estimated = try XCTUnwrap(host.model.items.indices.first { host.model.items[$0].estimateClass == 0 && !layout.rows.measured[$0] })
+        XCTAssertEqual(layout.rows.heights[estimated], mean, accuracy: 0.5, "\(measured.count) rows measured")
     }
 }

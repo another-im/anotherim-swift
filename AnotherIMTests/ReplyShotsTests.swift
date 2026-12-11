@@ -89,26 +89,23 @@ final class ReplyShotsTests: XCTestCase {
         let list = ScrollEngineListView(items: items, cellContent: { (item: ChatScreenItem) -> AnyView in
             guard case .message(let container) = item else { return AnyView(Color.clear.frame(height: 20)) }
             let message = container.message
-            return AnyView(ChatScreenViewMessage(
-                avatars: env.avatars, owner: owner, chat: peer, container: container,
-                canRetry: false, canReply: true, canReact: false, canEdit: false, canRetract: false, canForward: false,
-                allowsPlaintextFallback: false, replyAuthor: message.replyAuthorJID == owner.rawValue ? "You" : "koplenov",
-                onRetry: {}, onReply: {}, onOpenReply: {}, onReact: { _ in },
-                onMoreReactions: {}, onEdit: {}, onForward: {}, onDelete: {}, onPlaintextFallback: {}, onCopy: {},
-                replyTarget: messages.first { $0.timestamp == message.replyToTimestamp }
+            return AnyView(ChatMessageRow(
+                container: container,
+                context: ChatRowContext(
+                    avatars: env.avatars,
+                    owner: owner,
+                    chat: peer,
+                    canReply: { _ in true },
+                    replyAuthor: { message in message.replyAuthorJID == owner.rawValue ? "You" : "koplenov" },
+                    replyTarget: { message in messages.first { $0.timestamp == message.replyToTimestamp } }
+                )
             ))
         })
         .safeAreaInset(edge: .bottom) {
             // The composer's banners, replying and forwarding.
             VStack(alignment: .leading, spacing: SharedStyle.Space.x4) {
-                ChatReplyPreview(
-                    author: "koplenov", quotedBody: "", retracted: false, attachments: messages[0].attachments,
-                    leadingIcon: "arrowshape.turn.up.left", accentColor: SharedStyle.Colors.Elements.active, action: nil
-                )
-                ChatReplyPreview(
-                    author: "You", quotedBody: Self.long, retracted: false, attachments: [],
-                    leadingIcon: "arrowshape.turn.up.right", accentColor: SharedStyle.Colors.Elements.active, action: nil
-                )
+                ChatQuote(author: "koplenov", text: "", attachments: messages[0].attachments, tint: SharedStyle.Colors.Elements.active)
+                ChatQuote(author: "You", text: Self.long, tint: SharedStyle.Colors.Elements.active)
             }
             .padding(SharedStyle.Space.x8)
             .background(SharedStyle.Colors.Chat.inbound)

@@ -280,7 +280,10 @@ final class AddContactViewModel: ObservableObject {
                         throw XMPPError(.backend, message)
                     }
 
-                case .authError(let message), .connError(let message), .disconnected(let message):
+                case .authError(let failure):
+                    throw XMPPError(.connectionFailed, failure.text ?? (failure.message.isEmpty ? XMPPError.offline.message : failure.message))
+
+                case .connError(let message), .disconnected(let message):
                     throw XMPPError(.connectionFailed, message.isEmpty ? XMPPError.offline.message : message)
 
                 default:
@@ -307,16 +310,6 @@ final class AddContactViewModel: ObservableObject {
         let bareJID = try? BareJID(trimmedText)
         guard bareJID?.localpart != nil else { return nil }
         return bareJID
-    }
-}
-
-extension BareJID: UniversalInputSelectionElement {
-    var icon: Image? {
-        nil
-    }
-
-    var text: String? {
-        rawValue
     }
 }
 

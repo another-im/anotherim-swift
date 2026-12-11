@@ -102,7 +102,7 @@ final class ChatForwardTests: XCTestCase {
         let pending = try XCTUnwrap(ChatPendingForward([message(1, body: "hello")], sourceChat: source) { _ in "Ann" })
         XCTAssertEqual(pending.author, "Ann")
         XCTAssertEqual(pending.body, "hello")
-        XCTAssertEqual(pending.timestamps, [1])
+        XCTAssertEqual(pending.ids, ["r1"])
     }
 
     func testSeveralGoOldestFirstUnderTheirAuthorsOnceEachAndARetractedOneIsDropped() throws {
@@ -113,7 +113,7 @@ final class ChatForwardTests: XCTestCase {
             message(4)
         ]
         let pending = try XCTUnwrap(ChatPendingForward(messages, sourceChat: source) { $0.isOutgoing ? "You" : "Ann" })
-        XCTAssertEqual(pending.timestamps, [1, 3, 4])
+        XCTAssertEqual(pending.ids, ["r1", "r3", "r4"])
         XCTAssertEqual(pending.author, "Ann, You")
         XCTAssertEqual(pending.body, "3 messages")
         XCTAssertNil(ChatPendingForward([message(2, fields: ["retracted": true])], sourceChat: source) { _ in "" })

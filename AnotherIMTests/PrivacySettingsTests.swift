@@ -100,7 +100,7 @@ final class PrivacySettingsTests: XCTestCase {
         XCTAssertEqual(
             transport.last("setting", "get_many")?.args,
             ["keys": [
-                "contacts_first", "send_idle", "link_previews", "legacy_file_metadata", "preserve_history",
+                "send_chat_markers", "send_chat_states", "contacts_first", "send_idle", "link_previews", "legacy_file_metadata", "preserve_history",
                 "messages_from_strangers", "calls_from_strangers", "ice_relay_only", "room_markers_public"
             ]]
         )
@@ -133,7 +133,7 @@ final class PrivacySettingsTests: XCTestCase {
     }
 
     func testCallsFromStrangersFollowTheMessagesUntilWritten() {
-        var settings = AppPrivacySettings(deliveryReceipts: true, typingStatus: true)
+        var settings = AppPrivacySettings()
         settings.read(["messages_from_strangers": "1"])
         XCTAssertTrue(settings.isOn(.callsFromStrangers))
         settings.set(.messagesFromStrangers, on: false)
@@ -278,7 +278,7 @@ final class PrivacySettingsTests: XCTestCase {
     // MARK: - Link previews in libtacky's default
 
     func testLinkPreviewsSayWhetherOursAreFetched() {
-        var settings = AppPrivacySettings(deliveryReceipts: true, typingStatus: true)
+        var settings = AppPrivacySettings()
         settings.read(["link_previews": "sender"])
         XCTAssertTrue(settings.isOn(.linkPreviews))
         XCTAssertFalse(settings.linkPreviewsSent, "the default shows received ones and fetches nothing")

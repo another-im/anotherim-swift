@@ -108,17 +108,20 @@ enum AppSharedPaths {
         return true
     }
 
-    private static func excludeFromBackup(_ url: URL) throws {
+    /// Kept out of the device's backups: an atomic write makes a new file, so it is said after each one.
+    static func excludeFromBackup(_ url: URL) throws {
         var url = url
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
         try url.setResourceValues(values)
     }
 
-    /// Where the app keeps the files it downloads (the attachment cache).
+    /// Where the app keeps the files it downloads (the attachment cache): closed while the phone is locked
+    /// (`AttachmentStore`), so its class is not insisted on then.
     static func attachmentsRootURL() throws -> URL {
         let url = try applicationSupportURL().appendingPathComponent(attachmentsDirectoryName, isDirectory: true)
-        try createProtectedDirectory(at: url)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        try? FileManager.default.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: url.path)
         return url
     }
 
@@ -253,6 +256,7 @@ struct AppMuteMirror: Codable, Equatable, Sendable {
             [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
             ofItemAtPath: url.path
         )
+        try? AppSharedPaths.excludeFromBackup(url)
     }
 
     /// Whether a chat is muted now: listed, and its instant not yet passed.
@@ -336,7 +340,12 @@ struct AppMuteMirror: Codable, Equatable, Sendable {
 struct AppUnreadMirror: Codable, Equatable, Sendable {
     var chats: [String: Int] = [:]
 
-    var total: Int { chats.values.reduce(0, +) }
+    var total: Int {
+        chats.values.reduce(0) { sum, count in
+            let (added, overflow) = sum.addingReportingOverflow(max(count, 0))
+            return overflow ? Int.max : added
+        }
+    }
 
     mutating func set(_ thread: String, _ count: Int) {
         chats[thread] = count > 0 ? count : nil
@@ -359,5 +368,6 @@ struct AppUnreadMirror: Codable, Equatable, Sendable {
             [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
             ofItemAtPath: url.path
         )
+        try? AppSharedPaths.excludeFromBackup(url)
     }
 }

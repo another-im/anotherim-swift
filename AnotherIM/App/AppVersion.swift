@@ -16,12 +16,27 @@ enum AppVersion {
         return "libtacky version: \(version)"
     }
 
+    static var name: String {
+        Bundle.main.bundleIdentifier ?? "another.im"
+    }
+
     /// what a tap on the version copies: its two lines, then the system and the device
-    @MainActor static var report: String {
+    static var report: String {
         "\(version)\n\(tacky)\n\(system)"
     }
 
-    @MainActor private static var system: String {
+    /// Copy the report, this device only and for a while; the words a toast says after it.
+    @MainActor
+    static func copyReport() -> String {
+        UIPasteboard.general.setPrivateString(report)
+        return String(localized: "Settings.about.versionCopied", defaultValue: "Copied")
+    }
+
+    static var copyHint: String {
+        String(localized: "Settings.about.versionCopyHint", defaultValue: "Copies the version")
+    }
+
+    private static var system: String {
         if ProcessInfo.processInfo.isMacCatalystApp {
             let os = ProcessInfo.processInfo.operatingSystemVersion
             return "macOS \(os.majorVersion).\(os.minorVersion).\(os.patchVersion), \(sysctl("hw.model"))"

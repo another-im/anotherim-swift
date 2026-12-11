@@ -1,4 +1,4 @@
-import SwiftUI
+import Foundation
 
 /// Who sends, among several accounts (anotherim-js composer.ts "send as"): the sending account's picture
 /// in the field, and the other accounts that hold this same chat and are connected now, to open it on.
@@ -76,82 +76,5 @@ final class ChatSendAs: ObservableObject {
     /// the accounts switched on, in their order, that are connected and have this chat open in their list
     nonisolated static func others(owner: BareJID, enabled: [BareJID], connected: Set<BareJID>, holding: Set<BareJID>) -> [BareJID] {
         enabled.filter { $0 != owner && connected.contains($0) && holding.contains($0) }
-    }
-}
-
-extension EnvironmentValues {
-    /// puts another chat in a pushed chat's place, so back leaves both; nil in the pane, which swaps its own
-    @Entry var replaceChat: (@MainActor (ChatViewModel) -> Void)?
-}
-
-/// The sending account's picture at the start of the field's first line, shown while there is another account
-/// to send as; a tap lists the accounts with this chat, each with its picture, the one in use ticked.
-struct ChatSendAsFace: View {
-    @ObservedObject var sendAs: ChatSendAs
-    let avatars: AvatarService
-    let onPick: (BareJID) -> Void
-    @State private var showsAccounts = false
-
-    var body: some View {
-        Button {
-            showsAccounts = true
-        } label: {
-            PeerAvatarView(avatars: avatars, jid: sendAs.owner, account: sendAs.owner, iconSize: .extraSmall)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(String(localized: "Chat.sendAs.label", defaultValue: "Sending as \(sendAs.owner.rawValue)"))
-        .accessibilityIdentifier("chat.sendAs")
-        .popover(isPresented: $showsAccounts, arrowEdge: .bottom) {
-            VStack(spacing: 0) {
-                ForEach([sendAs.owner] + sendAs.others, id: \.self) { account in
-                    Button {
-                        showsAccounts = false
-                        if account != sendAs.owner { onPick(account) }
-                    } label: {
-                        row(account)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(account == sendAs.owner ? .isSelected : [])
-                }
-            }
-            .padding(.vertical, SharedStyle.Space.x4)
-            .frame(width: SharedStyle.Composer.accountsWidth)
-            .presentationCompactAdaptation(.popover)
-        }
-    }
-
-    private func row(_ account: BareJID) -> some View {
-        HStack(spacing: SharedStyle.Space.x8) {
-            PeerAvatarView(avatars: avatars, jid: account, account: account, iconSize: .extraSmall)
-            address(account)
-            Spacer(minLength: 0)
-            Image(systemName: "checkmark")
-                .font(SharedStyle.Fonts.body.weight(.semibold))
-                .foregroundStyle(SharedStyle.Colors.Text.main)
-                .opacity(account == sendAs.owner ? 1 : 0)
-        }
-        .padding(.horizontal, SharedStyle.Space.x12)
-        .padding(.vertical, SharedStyle.Space.x6)
-        .contentShape(Rectangle())
-    }
-
-    /// whole where it fits; else cut at the row's edge and faded out towards it
-    private func address(_ account: BareJID) -> some View {
-        let words = Text(account.rawValue)
-            .font(SharedStyle.Fonts.body)
-            .foregroundStyle(SharedStyle.Colors.Text.main)
-            .lineLimit(1)
-        return ViewThatFits(in: .horizontal) {
-            words
-            words
-                .fixedSize()
-                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-                .clipped()
-                .mask(LinearGradient(
-                    stops: [.init(color: .black, location: 0.8), .init(color: .clear, location: 1)],
-                    startPoint: .leading,
-                    endPoint: .trailing
-                ))
-        }
     }
 }

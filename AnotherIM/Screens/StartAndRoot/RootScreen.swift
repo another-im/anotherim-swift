@@ -37,6 +37,10 @@ struct RootScreen: View {
                     OMEMOPromptSheet(prompt: prompt)
                         .environmentObject(env)
                 }
+                .modifier(HistoryAskQuestion(
+                    sync: env.historySync,
+                    isActive: env.rootState == .main && env.pendingCertificate == nil && env.pendingOMEMOPrompt == nil
+                ))
             if let calls = env.calls {
                 CallOverlay(calls: calls)
             }
@@ -51,7 +55,7 @@ struct RootScreen: View {
             CertificatePromptSheet(certificate: certificate)
                 .environmentObject(env)
         }
-        .modifier(HistoryAskAlert(
+        .modifier(HistoryAskQuestion(
             sync: env.historySync,
             isActive: env.rootState == .main && env.pendingCertificate == nil && env.pendingOMEMOPrompt == nil
         ))
@@ -72,13 +76,13 @@ struct RootScreen: View {
             StartScreen()
 
         case .setupLock:
-            DeviceLockScreen(model: DeviceLockModel(mode: .setup, env: env))
+            DeviceLockScreen(model: DeviceLockModel(mode: .setup, env: env), notices: env.storageNotices)
 
         case .locked:
             // The phone's own lock (Face ID, Touch ID, the passcode); the PIN
             // only for a store from before whose device slots cannot open it.
             if env.canUnlockWithDevice {
-                DeviceLockScreen(model: DeviceLockModel(mode: .unlock, env: env))
+                DeviceLockScreen(model: DeviceLockModel(mode: .unlock, env: env), notices: env.storageNotices)
             } else {
                 PinCodeScreen(viewModel: PinCodeViewModel(mode: .unlock, env: env))
             }

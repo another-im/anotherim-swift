@@ -63,10 +63,10 @@ final class StickerTests: XCTestCase {
     /// A quoted sticker says its emoji and "Sticker", in a bubble's quote
     /// (libtacky's `reply_kind`) and in the composer's banner alike.
     func testAQuotedStickerIsItsEmojiAndSticker() {
-        XCTAssertEqual(ChatReplyPreview.stickerQuote("😺"), "😺 Sticker")
-        XCTAssertEqual(ChatReplyPreview.stickerQuote(" 👋🏽 "), "👋🏽 Sticker")
-        XCTAssertEqual(ChatReplyPreview.stickerQuote("cat"), "Sticker")
-        XCTAssertEqual(ChatReplyPreview.stickerQuote(""), "Sticker")
+        XCTAssertEqual(ChatQuote.stickerQuote("😺"), "😺 Sticker")
+        XCTAssertEqual(ChatQuote.stickerQuote(" 👋🏽 "), "👋🏽 Sticker")
+        XCTAssertEqual(ChatQuote.stickerQuote("cat"), "Sticker")
+        XCTAssertEqual(ChatQuote.stickerQuote(""), "Sticker")
     }
 
     func testPacksAndCatalogueReadAsPacks() async throws {
@@ -224,8 +224,8 @@ final class StickerTests: XCTestCase {
         XCTAssertTrue(StickerRules.holds(Self.pack, ownPacks: [Self.pack]))
 
         // A pack's id is the publisher's word; a URL is ours only when our own list names it.
-        XCTAssertTrue(StickerRules.ownsURL("https://up.example/1.webp", ownPacks: [Self.pack]))
-        XCTAssertFalse(StickerRules.ownsURL("https://evil.example/1.webp", ownPacks: [Self.pack]))
+        XCTAssertTrue(StickerRules.ownURLs([Self.pack]).contains("https://up.example/1.webp"))
+        XCTAssertFalse(StickerRules.ownURLs([Self.pack]).contains("https://evil.example/1.webp"))
     }
 
     func testOnlyAStillPictureIsFetched() {

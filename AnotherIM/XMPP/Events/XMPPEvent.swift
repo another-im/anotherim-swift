@@ -17,6 +17,12 @@ enum XMPPEventKind: Equatable, Sendable {
     case storageUnlocked(tier: String)
     case storageLocked(reason: String)
     case storageDestroyed
+    /// `storage FoundPlaintext {keyrings}`: accounts.db opened plaintext beside its keyrings, moved aside
+    case storageFoundPlaintext(keyrings: [String])
+    /// `storage Upgrading {acc, done, total, step}`: an account's store doing its one-time work before it starts
+    case storageUpgrading(done: Int, total: Int, step: String)
+    /// `storage Upgraded {acc, step}`: that work is over
+    case storageUpgraded
     case settingChanged(key: String, value: String)
 
     // -- accounts and connection --
@@ -26,8 +32,8 @@ enum XMPPEventKind: Equatable, Sendable {
     case accountDisabled
     /// `conn State`, already folded into the app's state enum.
     case connectionState(XMPPConnectionState)
-    /// `conn AuthError {message}`: a bad password or a refused token.
-    case authError(String)
+    /// `conn AuthError {message, code, relink, replaced}`: sign-in refused.
+    case authError(AuthFailure)
     /// `conn ConnError {message}`: a failure being retried.
     case connError(String)
     /// `conn Disconnected {message}`: a final one.
@@ -248,6 +254,15 @@ struct XMPPEvent: Equatable, Sendable {
         case ("storage", "Destroyed"):
             return .storageDestroyed
 
+        case ("storage", "FoundPlaintext"):
+            return .storageFoundPlaintext(keyrings: args["keyrings"].stringArray)
+
+        case ("storage", "Upgrading"):
+            return .storageUpgrading(done: args["done"].intValue, total: args["total"].intValue, step: args["step"].stringValue)
+
+        case ("storage", "Upgraded"):
+            return .storageUpgraded
+
         case ("setting", "Changed"):
             return .settingChanged(key: args["key"].stringValue, value: args["value"].stringValue)
 
@@ -263,7 +278,7 @@ struct XMPPEvent: Equatable, Sendable {
                 attempt: args["attempt"].intValue
             ))
 
-        case ("conn", "AuthError"): return .authError(args["message"].stringValue)
+        case ("conn", "AuthError"): return .authError(AuthFailure(args))
         case ("conn", "ConnError"): return .connError(args["message"].stringValue)
         case ("conn", "Disconnected"): return .disconnected(args["message"].stringValue)
         case ("conn", "Features"): return .features(args["features"].stringArray)

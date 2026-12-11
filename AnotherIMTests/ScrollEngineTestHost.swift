@@ -4,7 +4,7 @@ import XCTest
 @testable import AnotherIM
 
 // The chat list hosted in a window of its own, with the real rows
-// (`ChatScreenViewMessage` and the others), driven the way `ChatScreen`
+// (`ChatMessageRow` and the others), driven the way `ChatScreen`
 // drives it: the rows as `items`, the insets, a scroll command with its
 // token. What the width, anchoring and performance suites share.
 
@@ -25,6 +25,24 @@ enum ScrollEngineFixtures {
     /// short runs; every seventh row carries a reaction.
     static func messages(count: Int, from first: Int = 0) -> [TackyMessage] {
         (first ..< first + count).map { message(index: $0) }
+    }
+
+    /// `count` rows of pictures, videos and files of declared sizes, some with a caption, none fetched.
+    static func messagesWithFiles(count: Int) -> [TackyMessage] {
+        (0 ..< count).map { index in
+            let outgoing = (index / 2) % 2 == 0
+            let attachment: JSONValue = switch index % 3 {
+            case 0: ["url": .string("https://example.org/p\(index).jpg"), "type": "image", "mime": "image/jpeg", "name": "p.jpg", "size": 120_000, "thumb_width": 1200, "thumb_height": 900]
+            case 1: ["url": .string("https://example.org/v\(index).mp4"), "type": "video", "mime": "video/mp4", "name": "v.mp4", "size": 4_000_000, "thumb_width": 720, "thumb_height": 1280, "duration": 42000]
+            default: ["url": .string("https://example.org/d\(index).pdf"), "type": "file", "mime": "application/pdf", "name": "Quarterly report.pdf", "size": 812_000]
+            }
+            let body = index % 4 == 0 ? bodies[index % bodies.count] : ""
+            return TackyMessage(.object([
+                "timestamp": .number(Double(base + Int64(index) * minute)), "is_outgoing": .bool(outgoing), "jid": "ann@example.org",
+                "from_jid": outgoing ? "me@example.org" : "ann@example.org", "nick": "", "server_status": "sent",
+                "content": ["type": "media", "body": .string(body), "attachments": [attachment]]
+            ]))
+        }
     }
 
     static func message(index: Int, status: String = "sent", reactions: [String: Int] = [:]) -> TackyMessage {
@@ -98,24 +116,28 @@ private struct ScrollEngineHostView: View {
     private func row(_ item: ChatScreenItem) -> some View {
         switch item {
         case .message(let container):
-            ChatScreenViewMessage(
-                avatars: env.avatars, owner: owner, chat: peer, container: container,
-                canRetry: false, canReply: true, canReact: true, canEdit: false, canRetract: false, canForward: false,
-                allowsPlaintextFallback: false, replyAuthor: "", onRetry: {}, onReply: {}, onOpenReply: {}, onReact: { _ in },
-                onMoreReactions: {}, onEdit: {}, onForward: {}, onDelete: {}, onPlaintextFallback: {}, onCopy: {}
+            ChatMessageRow(
+                container: container,
+                context: ChatRowContext(
+                    avatars: env.avatars,
+                    owner: owner,
+                    chat: peer,
+                    canReply: { _ in true },
+                    canReact: { _ in true }
+                )
             )
 
         case .daySeparator(let separator):
-            ChatScreenRowViewDateSeparator(separator: separator)
+            ChatDayRow(title: separator.title)
 
         case .newMessages:
-            ChatScreenRowViewDateSeparator(title: "New messages")
+            ChatNewMessagesRow()
 
         case .notice(let notice):
-            ChatScreenRowViewNotice(notice: notice)
+            ChatNoticeRow(text: notice.text)
 
         case .unreadableRun(let run):
-            ChatScreenRowViewUnreadableRun(run: run)
+            ChatUnreadableRunRow(run: run)
         }
     }
 }

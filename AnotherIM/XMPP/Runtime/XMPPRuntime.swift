@@ -177,8 +177,8 @@ actor XMPPRuntime {
                     lastConnectionErrors.removeValue(forKey: account)
                 }
 
-            case .authError(let message):
-                lastConnectionErrors[account] = XMPPError(.authenticationFailed, message.isEmpty ? "Sign-in failed." : message)
+            case .authError(let failure):
+                lastConnectionErrors[account] = failure.error
 
             case .connError(let message), .disconnected(let message):
                 lastConnectionErrors[account] = XMPPError(.connectionFailed, message.isEmpty ? "Connection failed." : message)
@@ -370,8 +370,8 @@ actor XMPPRuntime {
                 case .connectionState(.ready):
                     return
 
-                case .authError(let message):
-                    throw XMPPError(.authenticationFailed, message.isEmpty ? "Sign-in failed." : message)
+                case .authError(let failure):
+                    throw failure.error
 
                 case .connError(let message), .disconnected(let message):
                     throw XMPPError(.connectionFailed, message.isEmpty ? "Connection failed." : message)
@@ -543,7 +543,14 @@ extension XMPPRuntime {
     /// or the chat's own.
     func isCatchingUp(_ account: BareJID, chat: String) -> Bool {
         guard let running = catchups[account] else { return false }
-        return running.contains { $0.isEmpty || RoomAddress.sameChat($0, chat) }
+        let key = Self.catchupKey(chat)
+        return running.contains("") || (!key.isEmpty && running.contains(key))
+    }
+
+    /// A bracket's chat as `catchups` keys it: a room's with or without
+    /// `?join`, any case, so a Done spelled unlike its Started still closes it.
+    nonisolated static func catchupKey(_ jid: String) -> String {
+        ChatEntry.stripJoin(jid.trimmingCharacters(in: .whitespacesAndNewlines)).lowercased()
     }
 
     /// `catchups` kept from the brackets. A catch-up cut off by a drop, or
@@ -556,10 +563,10 @@ extension XMPPRuntime {
         guard let account = event.account else { return }
         switch event.kind {
         case .messageCatchupStarted(let jid):
-            catchups[account, default: []].insert(jid)
+            catchups[account, default: []].insert(Self.catchupKey(jid))
 
         case .messageCatchupDone(let jid, _):
-            catchups[account]?.remove(jid)
+            catchups[account]?.remove(Self.catchupKey(jid))
 
         case .connectionState(let state) where !state.permitsOnlineActions:
             catchups.removeValue(forKey: account)

@@ -95,6 +95,11 @@ actor StickerPictures {
         }
     }
 
+    /// How many asks wait on the fetch of `url`.
+    func waiterCount(url: String) -> Int {
+        inFlight[url]?.waiters.count ?? 0
+    }
+
     /// Ask again for what failed: a picker or a sheet opened anew.
     func forgetFailures() {
         failed.removeAll()

@@ -48,6 +48,16 @@ final class RoomGateTests: XCTestCase {
         XCTAssertFalse(RoomJoinError(condition: "forbidden", text: "").offersNickChange)
     }
 
+    /// a room needing a feature this app lacks fails feature-not-implemented, which no nickname gets past
+    func testAMissingFeatureIsNoNickProblem() {
+        let error = RoomJoinError(condition: "feature-not-implemented", text: "")
+        XCTAssertEqual(error, .unsupported)
+        XCTAssertFalse(error.offersNickChange)
+        XCTAssertFalse(error.isRetryable)
+        XCTAssertEqual(error.message, "This app cannot join this group yet")
+        XCTAssertEqual(RoomJoinError("feature-not-implemented"), .unsupported, "the condition as the words")
+    }
+
     func testTheRowsConditionReachesTheState() {
         var state = RoomState(room: roomJID, account: "me@x")
         XCTAssertTrue(state.apply(entry: ChatEntry(["jid": "room@conf.example?join", "room_state": "error", "room_reason": "Conflict", "room_error": "conflict"])))

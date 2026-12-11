@@ -186,6 +186,47 @@ final class ChatComposerTests: XCTestCase {
         XCTAssertTrue(Self.runLoop(until: { view.isFirstResponder }), "the screen gave them back")
     }
 
+    /// Words typed while a send is still going (a forward's messages after its comment) stay in the field.
+    @MainActor
+    func testWordsTypedWhileASendGoesStayInTheField() throws {
+        let model = ComposerFocusModel()
+        model.text = "first"
+        var release: CheckedContinuation<Void, Never>?
+        var sent: [String] = []
+        let composer = ChatComposer(
+            isFocused: Binding(get: { model.isFocused }, set: { model.isFocused = $0 }),
+            text: Binding(get: { model.text }, set: { model.text = $0 }),
+            isEnabled: true, canAttach: false, allowsFileAttachments: false, takesKeysOnEntry: false, attachmentLimit: 8,
+            tray: ComposerTray(), editingMessage: nil, replyingToMessage: nil, replyAuthorName: { _ in "" },
+            onCancelBanner: {}, onPickerError: { _ in }, onEdit: { _, _ in true },
+            onSend: { words, _, _ in
+                sent.append(words)
+                model.text = ""
+                await withCheckedContinuation { release = $0 }
+                return true
+            }
+        )
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 400, height: 200))
+        window.windowScene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        window.rootViewController = UIHostingController(rootView: ComposerHost(model: model, composer: composer))
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+        let view = try XCTUnwrap(Self.descendants(of: window).compactMap { $0 as? ComposerTextView }.first)
+
+        view.onSubmit()
+        XCTAssertTrue(Self.runLoop(until: { release != nil }), "the send started")
+        XCTAssertEqual(sent, ["first"])
+        view.text = "second"
+        view.delegate?.textViewDidChange?(view)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        release?.resume()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+
+        XCTAssertEqual(model.text, "second")
+        XCTAssertEqual(view.text, "second")
+    }
+
     /// The main run loop turned until `done` holds or `timeout` passes.
     private static func runLoop(until done: () -> Bool, timeout: TimeInterval = 3) -> Bool {
         let end = Date().addingTimeInterval(timeout)
@@ -237,6 +278,16 @@ private struct ComposerFocusHost: View {
 
     var body: some View {
         ChatComposerField(text: $model.text, isFocused: $model.isFocused, isEnabled: true, onSubmit: {}, onPasteAttachments: nil)
+    }
+}
+
+/// The composer over the model's draft, drawn again as it changes, as the chat screen draws it.
+private struct ComposerHost: View {
+    @ObservedObject var model: ComposerFocusModel
+    let composer: ChatComposer
+
+    var body: some View {
+        composer
     }
 }
 

@@ -1,4 +1,4 @@
-import SwiftUI
+import Foundation
 
 /// One chat's disappearing-messages timer (XEP-0466, libtacky's `ephemeral`;
 /// anotherim-js `state/ephemeral.ts`, per chat rather than per store):
@@ -148,6 +148,17 @@ enum DisappearingWords {
         return Duration.seconds(count * unit.seconds).formatted(.units(allowed: [unit.unit], width: .wide))
     }
 
+    /// A disappearing message's mark as VoiceOver says it, with the time left once its count started
+    /// (`left` in seconds, nil before).
+    static func mark(ttl: Int, left: TimeInterval?) -> String {
+        let title = ttl > 0
+            ? String(localized: "Chat.disappearing.mark", defaultValue: "Disappearing messages: \(label(ttl))")
+            : String(localized: "Chat.disappearing.message", defaultValue: "Disappearing message")
+        guard let left else { return title }
+        let time = Duration.seconds(Int(left.rounded(.up))).formatted(.units(allowed: [.days, .hours, .minutes, .seconds], width: .abbreviated, maximumUnitCount: 2))
+        return "\(title), \(time)"
+    }
+
     /// The timer in a few characters: "5m", "1h", "1d", "1w"; Telegram's month "31d".
     static func short(_ seconds: Int) -> String {
         guard seconds > 0 else { return "" }
@@ -169,77 +180,5 @@ enum DisappearingWords {
             return (seconds / unit.seconds, unit)
         }
         return (seconds, Unit(seconds: 1, unit: .seconds))
-    }
-}
-
-/// A disappearing message's mark beside its time (anotherim-js `ttlPie`): a
-/// ring with a pie inside, whole until the count starts, then emptying as
-/// the time runs out; the words are for VoiceOver.
-struct ChatTimerPie: View {
-    let ttl: Int
-    /// Microseconds; 0 while the count has not started.
-    let expiresAt: Int64
-    let color: Color
-
-    var body: some View {
-        if expiresAt > 0 {
-            TimelineView(.periodic(from: .now, by: step)) { context in
-                pie(left: left(at: context.date))
-            }
-        } else {
-            pie(left: nil)
-        }
-    }
-
-    /// About fifty steps over the message's life, a second apart at the least, a minute at the most.
-    private var step: TimeInterval {
-        let whole = TimeInterval(ttl > 0 ? ttl : 60)
-        return min(60, max(1, (whole / 48).rounded()))
-    }
-
-    private func left(at date: Date) -> TimeInterval {
-        max(0, TimeInterval(expiresAt) / 1_000_000 - date.timeIntervalSince1970)
-    }
-
-    private func pie(left: TimeInterval?) -> some View {
-        let fraction = left.map { ttl > 0 ? min(1, $0 / TimeInterval(ttl)) : 1 } ?? 1
-        return ZStack {
-            Circle()
-                .stroke(color, lineWidth: 1.5)
-            PieSlice(fraction: fraction)
-                .fill(color)
-                .padding(2.4)
-        }
-        .frame(width: 11, height: 11)
-        .accessibilityElement()
-        .accessibilityLabel(words(left: left))
-    }
-
-    private func words(left: TimeInterval?) -> String {
-        let title = ttl > 0
-            ? String(localized: "Chat.disappearing.mark", defaultValue: "Disappearing messages: \(DisappearingWords.label(ttl))")
-            : String(localized: "Chat.disappearing.message", defaultValue: "Disappearing message")
-        guard let left else { return title }
-        let time = Duration.seconds(Int(left.rounded(.up))).formatted(.units(allowed: [.days, .hours, .minutes, .seconds], width: .abbreviated, maximumUnitCount: 2))
-        return "\(title), \(time)"
-    }
-}
-
-private struct PieSlice: Shape {
-    let fraction: Double
-
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        guard fraction > 0.001 else { return path }
-        let centre = CGPoint(x: rect.midX, y: rect.midY)
-        let radius = min(rect.width, rect.height) / 2
-        guard fraction < 0.999 else { return Path(ellipseIn: rect) }
-        path.move(to: centre)
-        path.addArc(
-            center: centre, radius: radius,
-            startAngle: .degrees(-90), endAngle: .degrees(-90 + 360 * fraction), clockwise: false
-        )
-        path.closeSubpath()
-        return path
     }
 }

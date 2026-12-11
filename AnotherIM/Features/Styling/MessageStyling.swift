@@ -16,12 +16,19 @@ import SwiftUI
 /// blocks drawn by the same rule, so quotes nest as deep as written.
 enum MessageStyling {
     /// "Format text (bold, italic, code)" in Settings › Interface: draw the
-    /// tree, or the body as written (anotherim-js `message_styling`). On by
-    /// default, so a row nobody told anything draws what libtacky parsed.
+    /// tree, or the body as written. libtacky's setting table holds it for
+    /// the profile, as anotherim-js keeps it: on unless `0`, so a row nobody
+    /// told anything draws what libtacky parsed.
+    static let settingKey = "message_styling"
+    /// libtacky's word as last read or written, which a bubble reads as it draws.
     static let defaultsKey = "MessageStyling"
 
     static func isOn(in defaults: UserDefaults = .standard) -> Bool {
         defaults.object(forKey: defaultsKey) as? Bool ?? true
+    }
+
+    static func keep(_ value: String, in defaults: UserDefaults = .standard) {
+        defaults.set(value != "0", forKey: defaultsKey)
     }
 
     /// The row's tree, or nil where it has none (no directive in the text,
@@ -109,14 +116,20 @@ extension MessageStyling {
         mentionPlaces(in: characters, words: words).map(\.range)
     }
 
-    /// `mentionRanges` with the index of the word found at each place.
+    /// The longest words a mention is looked for by: a nick or an address, never a page of text.
+    static let maxMentionWord = 128
+
+    /// `mentionRanges` with the index of the word found at each place. A word is looked for once and only up
+    /// to `maxMentionWord` characters: both are the sender's, and a long line with many long mentions froze
+    /// the row's build.
     static func mentionPlaces(in characters: [Character], words: [String]) -> [(range: Range<Int>, word: Int)] {
         var out: [(range: Range<Int>, word: Int)] = []
         // Each place taken by a mention so far: the overlap check in one
         // read, as the words and the line are both the sender's and a long
         // line of a short word found often is cheap to send.
         var taken = [Bool](repeating: false, count: characters.count)
-        for (index, word) in words.enumerated() {
+        var looked: Set<String> = []
+        for (index, word) in words.enumerated() where word.count <= maxMentionWord && looked.insert(word).inserted {
             let needle = Array(word)
             guard let first = needle.first, needle.count <= characters.count else { continue }
             for start in 0 ... (characters.count - needle.count)

@@ -74,6 +74,8 @@ final class AppEnvironment: ObservableObject {
     /// Rooms with channels (libtacky's `mux`, Muc2Store.swift) and their voice channels (Muc2VoiceStore.swift).
     private(set) lazy var muc2 = Muc2Store(runtime: runtime)
     private(set) lazy var muc2Voice = Muc2VoiceStore(runtime: runtime)
+    /// A store found plaintext at start, and the accounts' stores at their one-time work after an upgrade.
+    let storageNotices = StorageNotices()
     private(set) lazy var composerTrays = ComposerTrays { [weak self] in try? self?.attachmentService() }
     /// Each account's block list, lowercased, as `blocking Changed` last
     /// said it (libtacky sends it on every connect) or a read noted it: a
@@ -145,7 +147,7 @@ final class AppEnvironment: ObservableObject {
         let callKit = CallKitController()
         self.callKit = callKit
         avatars = AvatarService(runtime: runtime, logger: logger)
-        privacySettings = AppPrivacySettings.load()
+        privacySettings = AppPrivacySettings()
         interfaceSettings = AppInterfaceSettings.load()
         let attachmentSettings = AppAttachmentSettings.load()
         self.attachmentSettings = attachmentSettings
@@ -288,16 +290,12 @@ extension AppEnvironment {
     /// XEP-0184 and XEP-0333: the backend sends receipts and markers while
     /// `send_chat_markers` is on (unset is on).
     func setDeliveryReceiptsEnabled(_ enabled: Bool) async {
-        privacySettings.deliveryReceipts = enabled
-        privacySettings.save()
-        await runtime?.api.settingSet("send_chat_markers", value: enabled ? "1" : "0")
+        await setPrivacySwitch(.sendChatMarkers, on: enabled)
     }
 
     /// XEP-0085: the backend sends chat states while `send_chat_states` is on.
     func setTypingStatusEnabled(_ enabled: Bool) async {
-        privacySettings.typingStatus = enabled
-        privacySettings.save()
-        await runtime?.api.settingSet("send_chat_states", value: enabled ? "1" : "0")
+        await setPrivacySwitch(.sendChatStates, on: enabled)
     }
 
     /// One of the switches libtacky's setting table holds (`PrivacySwitch`),
@@ -320,6 +318,25 @@ extension AppEnvironment {
     /// open, and again when the privacy page shows, so a value another
     /// frontend or a restored backup wrote is what the page shows. An
     /// unanswered read keeps what was there.
+    /// "Format text": the bubbles read the word from this device as they draw, so it is kept here as
+    /// written to libtacky.
+    func setMessageStyling(_ on: Bool) async {
+        let value = on ? "1" : "0"
+        MessageStyling.keep(value)
+        await runtime?.api.settingSet(MessageStyling.settingKey, value: value)
+    }
+
+    /// libtacky's `message_styling` at each store open. Never written there yet, the word this device
+    /// kept before it lived in libtacky goes there once.
+    func readMessageStyling() async {
+        guard let runtime, let value = try? await runtime.api.settingGet(MessageStyling.settingKey) else { return }
+        if value.isEmpty, !MessageStyling.isOn() {
+            await runtime.api.settingSet(MessageStyling.settingKey, value: "0")
+            return
+        }
+        MessageStyling.keep(value)
+    }
+
     func reloadPrivacySwitches() async {
         guard isStoreOpen, let runtime,
               let values = try? await runtime.api.settingGetMany(PrivacySwitch.allCases.map(\.key))
@@ -394,6 +411,8 @@ extension AppEnvironment {
         }
         guard rootState == .loading else { return }
 
+        Self.removeLeftoverRestoreCopies()
+
         let task = Task { @MainActor in
             // A backup staged when the app was last killed (BackupExportSheet).
             BackupExportModel.sweepStaged()
@@ -404,7 +423,7 @@ extension AppEnvironment {
                 }
                 await attachments?.start()
                 calls?.setCallsFromUnknownEnabled(privacySettings.isOn(.callsFromStrangers))
-                calls?.start()
+                await calls?.start()
                 try await runtime.start()
                 avatars.start()
                 startRuntimeEventConsumer(runtime: runtime)
@@ -483,10 +502,9 @@ extension AppEnvironment {
             await runtime.api.logSetLevel("debug")
             await runtime.api.logSetEnabled(true)
         #endif
-        await runtime.api.settingSet("send_chat_states", value: privacySettings.typingStatus ? "1" : "0")
-        await runtime.api.settingSet("send_chat_markers", value: privacySettings.deliveryReceipts ? "1" : "0")
         // The switches the backend keeps are read, not written.
         await reloadPrivacySwitches()
+        await readMessageStyling()
         // A room's pin also lives in its bookmark, for the account's other clients.
         await RoomPinMirror.shared.attach(runtime)
         // libtacky's OTR secret chats (1.1.0) are on unless turned off, and
@@ -520,7 +538,12 @@ extension AppEnvironment {
         case .plaintext:
             // A fresh install: the store is encrypted with this device's
             // keys first (`setupDeviceLock`), behind the system's own lock.
+            // A store found plaintext beside its keyrings goes the same way,
+            // the person told (`StorageNotices`).
             lockInfo = nil
+            if let info = try? await runtime.api.storageLockInfo() {
+                storageNotices.take(info)
+            }
             return .setupLock
 
         case .locked:
@@ -629,6 +652,7 @@ extension AppEnvironment {
             }
             try? await runtime.api.storageSetAutolock(seconds: 0)
             pinGatePassed = true
+            storageNotices.plaintextHandled()
             await onUnlocked()
             return nil
         } catch let declined as PresenceDeclined {
@@ -978,6 +1002,20 @@ extension AppEnvironment {
     /// was kept out of backups (review 2026-09-29, M3); `storage destroy`
     /// had no caller. Returns the error text, or nil.
     @discardableResult
+    /// What the app keeps of the store's beside it, which a start over must not leave behind: the
+    /// downloaded files, the avatar cache, the stickers' pictures and the callers' copy.
+    nonisolated static func eraseLocalCopies() {
+        let fileManager = FileManager.default
+        var places: [URL] = []
+        if let attachments = try? AppSharedPaths.attachmentsRootURL() { places.append(attachments) }
+        if let support = try? AppSharedPaths.applicationSupportURL() { places.append(support.appendingPathComponent("avatars", isDirectory: true)) }
+        places.append(fileManager.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("Stickers", isDirectory: true))
+        if let callers = CallerMirror.defaultURL() { places.append(callers) }
+        for place in places where fileManager.fileExists(atPath: place.path) {
+            try? fileManager.removeItem(at: place)
+        }
+    }
+
     func resetStore() async -> String? {
         do {
             let runtime = try xmppRuntime()
@@ -995,6 +1033,7 @@ extension AppEnvironment {
             try? muteMirror.save()
             showUnread([:])
             menuBar.setUnread(false)
+            Self.eraseLocalCopies()
             clientScopeRevision &+= 1
             accountsRevision &+= 1
             await refreshAppState()
@@ -1106,6 +1145,14 @@ extension AppEnvironment {
 
     /// The file the picker gave, copied where the backend can open it (the
     /// picker's URL is security scoped and may be a provider's).
+    /// A backup's copy a restore cut short by a kill left in tmp: the whole store, sealed or not, goes.
+    nonisolated static func removeLeftoverRestoreCopies(in directory: URL = FileManager.default.temporaryDirectory) {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
+        for name in names where name.hasPrefix("restore-") {
+            try? FileManager.default.removeItem(at: directory.appendingPathComponent(name))
+        }
+    }
+
     private static func copyForRestore(_ source: URL) throws -> URL {
         let scoped = source.startAccessingSecurityScopedResource()
         defer {
@@ -1661,6 +1708,7 @@ extension AppEnvironment {
 extension AppEnvironment {
     private func startRuntimeEventConsumer(runtime: XMPPRuntime) {
         guard runtimeEventTask == nil else { return }
+        storageNotices.start(runtime: runtime)
         runtimeEventTask = Task { @MainActor [weak self] in
             let events = await runtime.events(where: AppEnvironment.handlesRuntimeEvent)
             for await event in events {
@@ -1684,6 +1732,9 @@ extension AppEnvironment {
 
         case .historyAsked, .historyChanged:
             return true
+
+        case .settingChanged(let key, _):
+            return key == MessageStyling.settingKey
 
         case .room(.destroyed), .room(.gone), .room(.joined):
             return true
@@ -1762,6 +1813,9 @@ extension AppEnvironment {
             if let account = event.account {
                 noteMute(account: account, entry: entry)
             }
+
+        case .settingChanged(let key, let value) where key == MessageStyling.settingKey && event.account == nil:
+            MessageStyling.keep(value)
 
         case .notifySettings(let jid, let muted, let mentions, let until):
             if let account = event.account {

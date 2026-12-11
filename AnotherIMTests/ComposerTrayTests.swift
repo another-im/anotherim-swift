@@ -187,7 +187,7 @@ final class ComposerTrayTests: XCTestCase {
     // MARK: - Paste
 
     /// A picture pasted with Cmd-V or Ctrl-V lands in the tray, as the
-    /// composer wires the field (ChatScreenInputBox.pasteAttachments);
+    /// composer wires the field (ChatComposer's paste);
     /// nothing is sent, and the words typed stay for the caption.
     func testAPastedPictureGoesIntoTheTrayNotOut() async throws {
         let renderer = UIGraphicsImageRenderer(size: CGSize(width: 4, height: 4))

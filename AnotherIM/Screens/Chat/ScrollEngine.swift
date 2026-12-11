@@ -1,6 +1,8 @@
 import SwiftUI
 import UIKit
 
+// swiftlint:disable file_length
+
 // The chat's list: a collection view over `ScrollEngineLayout`, hosting
 // SwiftUI rows, that keeps the reader where they are through everything
 // that changes under them. The screen hands it the rows and hears whether
@@ -124,6 +126,8 @@ extension EnvironmentValues {
     var cellContent: (Item) -> CellContent
 
     // optional
+    /// A row's ground across the whole cell, the slack its measure was rounded up by included.
+    var cellGround: (Item) -> Color = { _ in .clear }
     var isLoadingOlder: Bool = false
     /// On top of the device's safe area, which the list adds itself.
     var contentInsets: UIEdgeInsets = .zero
@@ -164,6 +168,9 @@ extension EnvironmentValues {
     /// The rows the list shows, and the width their heights are for.
     private var rendered: [Item] = []
     private var renderedWidth: CGFloat = 0
+    // a window being resized changes the width every frame: the rows are measured again once it stops
+    private var widthSettle: DispatchWorkItem?
+    static var widthSettleDelay: TimeInterval { 0.15 }
     /// Every height measured so far, by row id: the row as it was measured
     /// and the width it was measured at. A row that comes back as it was
     /// (paged out and in, a reaction toggled off) is not measured again.
@@ -173,9 +180,10 @@ extension EnvironmentValues {
         let width: CGFloat
         let height: CGFloat
     }
-    /// The mean measured height per estimate class.
+    /// The mean measured height per estimate class, a row measured again counted once.
     private var estimates: [Int: (total: CGFloat, count: Int)] = [:]
     private var pendingParent: Props?
+    private var isDrainScheduled = false
     private var isApplyingUpdate = false
     private var lastAppliedScrollCommandToken: UInt64 = 0
     private var lastAppliedMeasureToken: UInt64 = 0
@@ -225,6 +233,7 @@ extension EnvironmentValues {
                 .environment(\.scrollEngineRowResized, resized)
         }
         .margins(.all, 0)
+        .background { parent.cellGround(item) }
         return cell
     }
 
@@ -332,8 +341,11 @@ private extension ScrollEngineCoordinator {
         applyInsetsIfNeeded(to: controller)
         guard !isBusy else {
             pendingParent = parent
+            drainWhenFree()
             return
         }
+        // these props are newer than any held while busy: a later drain must not put the old ones back
+        pendingParent = nil
         applyItemsIfNeeded(to: controller)
         applyMeasureTokenIfNeeded()
         applyScrollCommandIfNeeded(to: controller)
@@ -348,6 +360,19 @@ private extension ScrollEngineCoordinator {
         remeasureEverything()
     }
 
+    /// UIKit's own move of the offset (after an inset changed) ends without a word:
+    /// what was held for it is looked at again until the list is free.
+    func drainWhenFree() {
+        guard !isDrainScheduled else { return }
+        isDrainScheduled = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+            guard let self else { return }
+            isDrainScheduled = false
+            guard pendingParent != nil else { return }
+            if isBusy { drainWhenFree() } else { drainPendingUpdate() }
+        }
+    }
+
     func drainPendingUpdate() {
         guard let pendingParent, !isBusy else { return }
         self.pendingParent = nil
@@ -359,6 +384,8 @@ private extension ScrollEngineCoordinator {
     /// place under the one and over the other.
     func applyInsetsIfNeeded(to controller: ScrollEngineController) {
         let collectionView = controller.collectionView
+        // the dismiss starts where the finger meets the composer, which rides on the keyboard
+        collectionView.keyboardLayoutGuide.keyboardDismissPadding = parent.contentInsets.bottom
         let newInsets = parent.contentInsets
         guard collectionView.contentInset != newInsets else { return }
         let layout = controller.layout
@@ -442,11 +469,14 @@ private extension ScrollEngineCoordinator {
         }
         isApplyingUpdate = false
 
-        // A page that did not fill the room above: the next one.
-        if let topRow, let index = items.firstIndex(where: { $0.id == topRow.id }), index > topRow.index,
-           !parent.isLoadingOlder, isInTopTriggerZone(collectionView) {
-            hasTriggeredTopLoad = true
-            parent.onReachedTop()
+        // A page that did not fill the room above: the next one. One that did: the next visit to the top asks again
+        if let topRow, let index = items.firstIndex(where: { $0.id == topRow.id }), index > topRow.index, !parent.isLoadingOlder {
+            if isInTopTriggerZone(collectionView) {
+                hasTriggeredTopLoad = true
+                parent.onReachedTop()
+            } else {
+                hasTriggeredTopLoad = false
+            }
         }
     }
 
@@ -514,9 +544,9 @@ private extension ScrollEngineCoordinator {
             let kept = Set(rendered.map(\.id))
             heightCache = heightCache.filter { kept.contains($0.key) }
         }
-        heightCache[item.id] = CachedHeight(item: item, width: renderedWidth, height: height)
+        let old = heightCache.updateValue(CachedHeight(item: item, width: controller?.collectionView.bounds.width ?? renderedWidth, height: height), forKey: item.id).flatMap { $0.item.estimateClass == item.estimateClass ? $0.height : nil }
         let mean = estimates[item.estimateClass] ?? (0, 0)
-        estimates[item.estimateClass] = (mean.total + height, mean.count + 1)
+        estimates[item.estimateClass] = old.map { (mean.total - $0 + height, mean.count) } ?? (mean.total + height, mean.count + 1)
     }
 
     /// The list is another width than the rows were measured at (its first
@@ -525,7 +555,31 @@ private extension ScrollEngineCoordinator {
     func remeasureIfWidthChanged() {
         guard let controller else { return }
         let width = controller.collectionView.bounds.width
-        guard width != renderedWidth else { return }
+        guard width != renderedWidth else {
+            widthSettle?.cancel()
+            widthSettle = nil
+            return
+        }
+        // the first width, and a rotation (laid out inside its animation), at once
+        guard renderedWidth > 0, !rendered.isEmpty, UIView.inheritedAnimationDuration == 0 else {
+            takeWidth(width, in: controller)
+            return
+        }
+        widthSettle?.cancel()
+        let settle = DispatchWorkItem { [weak self] in
+            guard let self, let controller = self.controller else { return }
+            widthSettle = nil
+            let width = controller.collectionView.bounds.width
+            guard width != renderedWidth else { return }
+            takeWidth(width, in: controller)
+        }
+        widthSettle = settle
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.widthSettleDelay, execute: settle)
+    }
+
+    private func takeWidth(_ width: CGFloat, in controller: ScrollEngineController) {
+        widthSettle?.cancel()
+        widthSettle = nil
         renderedWidth = width
         guard !rendered.isEmpty else { return }
         reloadRows(controller)
@@ -540,8 +594,9 @@ private extension ScrollEngineCoordinator {
     }
 
     /// Every row's height from the cache or kept as an estimate, and the
-    /// cells on screen made again: each measures itself as it is laid out,
-    /// moving the offset so the reader stays put.
+    /// cells on screen measured again where they are: their views are kept,
+    /// so a picture already drawn stays on screen, and the offset moves so
+    /// the reader stays put. The others measure themselves as they show.
     func reloadRows(_ controller: ScrollEngineController) {
         let layout = controller.layout
         var heights: [CGFloat] = []
@@ -558,7 +613,9 @@ private extension ScrollEngineCoordinator {
             }
         }
         layout.rows.replace(heights: heights, measured: measured)
-        controller.collectionView.reloadData()
+        let collectionView = controller.collectionView
+        layout.invalidateLayout()
+        measureReconfigured(collectionView.indexPathsForVisibleItems.sorted(), in: controller)
     }
 }
 
@@ -586,10 +643,10 @@ private extension ScrollEngineCoordinator {
     }
 
     func scrollToItem(_ controller: ScrollEngineController, id: Item.ID, position: ScrollEngineScrollPosition, animated: Bool) {
-        guard rendered.contains(where: { $0.id == id }) else { return }
+        guard let index = rendered.firstIndex(where: { $0.id == id }) else { return }
         scroll(to: { [weak self] layout in
-            guard let self, let index = self.rendered.firstIndex(where: { $0.id == id }) else { return nil }
-            return self.offset(showing: index, at: position, in: layout)
+            guard let self, let at = self.rendered[safe: index]?.id == id ? index : self.rendered.firstIndex(where: { $0.id == id }) else { return nil }
+            return self.offset(showing: at, at: position, in: layout)
         }, animated: animated)
     }
 
@@ -628,11 +685,11 @@ private extension ScrollEngineCoordinator {
 
     /// Land where `wanted` says, reading the rows that come into view on
     /// the way until nothing moves: a row measured as it shows moves the
-    /// ones below it.
+    /// ones below it. A pass that moves the list measured a row for the first time, so it ends.
     func settle(_ wanted: (ScrollEngineLayout) -> CGFloat?) {
         guard let controller else { return }
         let collectionView = controller.collectionView
-        for _ in 0 ..< 4 {
+        for _ in 0 ... rendered.count {
             guard let offset = wanted(controller.layout), abs(collectionView.contentOffset.y - offset) > 0.5 else { return }
             collectionView.contentOffset.y = offset
             collectionView.layoutIfNeeded()
@@ -676,8 +733,6 @@ private extension ScrollEngineCoordinator {
         return scrollView.contentOffset.y <= topThreshold
     }
 
-    /// Whether the list is at its newest row, told once per turn and only
-    /// when it changed.
     /// Where the reader is, told once a turn of the main loop at most and
     /// only when it changed; not before the list has a size, nor once it
     /// is off the window, when its offset is nobody's place.

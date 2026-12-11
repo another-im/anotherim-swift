@@ -8,8 +8,6 @@
 	<array>
 		<string>group.im.narayana.anotherim.ios</string>
 	</array>
-	<key>com.apple.security.network.client</key>
-	<true/>
 	<key>keychain-access-groups</key>
 	<array>
 		<string>$(AppIdentifierPrefix)im.narayana.anotherim.ios.NotificationService</string>

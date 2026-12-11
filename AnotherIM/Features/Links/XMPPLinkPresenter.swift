@@ -86,7 +86,7 @@ struct XMPPLinkPresenter: ViewModifier {
                         .environmentObject(env)
 
                 case .join(let room, let password, let owner):
-                    JoinRoomSheet(initialAddress: room, initialPassword: password, initialOwner: owner, onJoined: openRoom)
+                    RoomJoinSheet(initialAddress: room, initialPassword: password, initialOwner: owner, onJoined: openRoom)
                         .environmentObject(env)
                 }
             }
@@ -244,8 +244,8 @@ struct XMPPLinkPresenter: ViewModifier {
         model.contactJID = jidText
         // The link author's name for them is offered, never filled in unasked.
         model.suggestedName = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        router.showScreen(.sheet) { _ in
-            AddContactScreen(viewModel: model) { owner in
+        router.showScreen(.fullScreenCover) { _ in
+            AddContactSheet(viewModel: model) { owner in
                 openChat(owner: owner, peer: owner)
             }
         }

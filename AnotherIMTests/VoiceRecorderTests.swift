@@ -328,8 +328,8 @@ final class VoiceRecorderTests: XCTestCase {
 
     func testTheBarCountsMinutesAndSeconds() {
         let start = Date(timeIntervalSince1970: 0)
-        XCTAssertEqual(VoiceRecordingBar.elapsed(since: start, now: start.addingTimeInterval(5.7)), "0:05")
-        XCTAssertEqual(VoiceRecordingBar.elapsed(since: start, now: start.addingTimeInterval(125)), "2:05")
-        XCTAssertEqual(VoiceRecordingBar.elapsed(since: nil, now: start), "0:00")
+        XCTAssertEqual(ChatVoiceBar.elapsed(since: start, now: start.addingTimeInterval(5.7)), "0:05")
+        XCTAssertEqual(ChatVoiceBar.elapsed(since: start, now: start.addingTimeInterval(125)), "2:05")
+        XCTAssertEqual(ChatVoiceBar.elapsed(since: nil, now: start), "0:00")
     }
 }

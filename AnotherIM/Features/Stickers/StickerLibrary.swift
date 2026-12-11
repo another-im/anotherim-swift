@@ -155,7 +155,7 @@ final class StickerLibrary: ObservableObject {
     }
 
     /// Send a sticker to a chat or room, and keep it among the recent ones;
-    /// `replyToTimestamp` makes it a reply to that row.
+    /// `replyToID` makes it a reply to that row.
     func send(_ item: PackSticker, to jid: String, at: Int64? = nil, replyToID: String? = nil) async throws {
         guard let api = runtime()?.api else { throw XMPPError.notRunning }
         remember(item.sticker.id)

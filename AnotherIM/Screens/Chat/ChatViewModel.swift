@@ -62,6 +62,9 @@ final class ChatViewModel: ObservableObject {
     @Published private(set) var entry: ChatEntry?
     /// A group's mentions of us past the read point not jumped to yet: the @ button.
     @Published private(set) var mentions = ChatMentions()
+    /// a call invite's join refused as a call that could not be encrypted, waiting for the user's yes
+    /// (`joinCallWithoutEncryption`); nil to dismiss it
+    @Published var clearJoinAsk: ClearJoinAsk?
     @Published private(set) var isInitialLoading = false
     @Published private(set) var isLoadingOlder = false
     /// Why an `init` or `old` page failed, for the pill; `nil` otherwise.
@@ -2819,5 +2822,90 @@ private extension TackyMessage {
         var fields = raw.objectValue
         mutate(&fields)
         return TackyMessage(.object(fields))
+    }
+}
+
+// MARK: - What the rebuilt chat screen (AnotherIM/UI/Chat) asks of the model
+
+extension ChatViewModel {
+    /// What the message menu offers about pins: for this account, and for both or everyone where we may.
+    func pinMenu(_ message: TackyMessage) -> ChatPinMenu {
+        ChatPinMenu(
+            canPin: ChatPinsModel.canPin(message),
+            mine: pins.isPinnedForMe(message),
+            shared: pins.isPinnedShared(message),
+            canShare: canPinShared,
+            forEveryone: pins.sharedIsForEveryone
+        )
+    }
+
+    /// What a link tapped in a bubble's words opens (`BodyLinks`): a mention the person, an `xmpp:`
+    /// address the app's own links, anything else the system.
+    enum LinkTarget: Equatable {
+        /// a room's occupant or member, by nick
+        case member(String)
+        /// a member out of the room, by address
+        case memberAddress(String)
+        case contact(BareJID)
+        /// an `xmpp:` link for the app's own links (`AppEnvironment.links`)
+        case xmpp(String)
+        case system
+        /// a mention of the whole room, a role or ourselves: nothing to open
+        case nothing
+    }
+
+    func linkTarget(_ url: URL) -> LinkTarget {
+        if let uri = BodyLinks.mentionURI(of: url) {
+            if let room, let nick = RoomMentions.nick(fromURI: uri, room: room.roomJID) { return .member(nick) }
+            let address = uri.dropFirst("xmpp:".count).prefix { $0 != "?" }
+            guard uri.lowercased().hasPrefix("xmpp:"), let jid = try? BareJID(String(address)), jid != owner else { return .nothing }
+            if let room, room.state.mentionCandidates.contains(where: { $0.jid == jid.rawValue }) { return .memberAddress(jid.rawValue) }
+            return .contact(jid)
+        }
+        return url.scheme?.lowercased() == "xmpp" ? .xmpp(url.absoluteString) : .system
+    }
+
+    /// A room member's `@nick` the sender's app sent as words only, to be marked as a mention; none
+    /// outside a room.
+    func nickMentions(in body: String) -> [TackyTypes.Mention] {
+        guard let room, body.contains("@") else { return [] }
+        return RoomMentions.mentions(in: body, room: room.roomJID, nicks: room.state.mentionCandidates.map(\.nick))
+    }
+
+    /// The rows naming us past the read point, oldest first: the @ button's count.
+    var unreadMentions: [Int64] {
+        mentions.unread
+    }
+
+    struct ClearJoinAsk: Equatable {
+        let message: TackyMessage
+        let video: Bool
+    }
+
+    /// The join from a call invite's row, started here: whether it went out (the call screen opens then).
+    /// A refusal for want of encryption is `clearJoinAsk`.
+    @discardableResult
+    func joinCall(from message: TackyMessage, video: Bool) -> Bool {
+        guard let invite = message.callInvite, invite.isJoinable else { return false }
+        if appEnv.calls?.hasLiveOneToOneCall == true {
+            lastError = String(localized: "Rooms.call.busy", defaultValue: "Finish the current call first")
+            return false
+        }
+        Task { [weak self] in
+            guard let self else { return }
+            if await joinCall(from: message, video: video, allowClear: false) == .notEncrypted {
+                clearJoinAsk = ClearJoinAsk(message: message, video: video)
+            }
+        }
+        return true
+    }
+
+    /// The yes to "Call without encryption?" for the refused join.
+    @discardableResult
+    func joinCallWithoutEncryption() -> Bool {
+        guard let ask = clearJoinAsk else { return false }
+        clearJoinAsk = nil
+        Task { [weak self] in _ = await self?.joinCall(from: ask.message, video: ask.video, allowClear: true) }
+        return true
     }
 }

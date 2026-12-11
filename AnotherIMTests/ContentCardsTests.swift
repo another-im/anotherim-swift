@@ -259,11 +259,14 @@ final class ContentCardsTests: XCTestCase {
         let message = TackyMessage(fixture)
         let items = ChatScreenLayout.buildItems([message], isGroupChat: false, highlightedTimestamp: nil)
         guard case .message(let container) = try XCTUnwrap(items.last) else { throw XCTSkip("no message row") }
-        let row = ChatScreenViewMessage(
-            avatars: env.avatars, owner: try BareJID("me@example.org"), chat: try BareJID("mari@example.org"), container: container,
-            canRetry: false, canReply: true, canReact: false, canEdit: false, canRetract: false, canForward: false,
-            allowsPlaintextFallback: false, replyAuthor: "", onRetry: {}, onReply: {}, onOpenReply: {}, onReact: { _ in },
-            onMoreReactions: {}, onEdit: {}, onForward: {}, onDelete: {}, onPlaintextFallback: {}, onCopy: {}
+        let row = ChatMessageRow(
+            container: container,
+            context: ChatRowContext(
+                avatars: env.avatars,
+                owner: try BareJID("me@example.org"),
+                chat: try BareJID("mari@example.org"),
+                canReply: { _ in true }
+            )
         )
         let host = UIHostingController(rootView: row)
         return host.sizeThatFits(in: CGSize(width: 390, height: CGFloat.greatestFiniteMagnitude)).height

@@ -425,6 +425,11 @@ extension RoomViewModel {
         jidNames = names
         return names[bare] ?? jid
     }
+
+    /// everyone the `@` autocomplete can offer, for the kit's composer and rows
+    var mentionCandidates: [MentionCandidate] { state.mentionCandidates }
+
+    var mentionNicks: [String] { state.mentionCandidates.map(\.nick) }
 }
 
 // MARK: - The member list, and the redraws a presence burst makes

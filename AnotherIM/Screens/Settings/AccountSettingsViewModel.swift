@@ -13,7 +13,7 @@ final class AccountSettingsViewModel: ObservableObject {
     @Published private(set) var connection: XMPPConnectionState?
     @Published var nickname = ""
     @Published private(set) var savedNickname = ""
-    /// Our show and one status, and the sheet that sets them (OwnStatusSheet.swift).
+    /// Our show and one status, and the sheet that sets them (`OwnStatusSheet`).
     let ownStatus: OwnStatusModel
     /// Who sees our profile (`vcard visibility`); nil until read, or offline.
     @Published private(set) var visibility: ProfileVisibility?

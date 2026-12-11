@@ -552,7 +552,10 @@ private extension AvatarService {
         }
         guard let root = try? AppSharedPaths.applicationSupportURL() else { return nil }
         let directory = root.appendingPathComponent("avatars", isDirectory: true)
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        if !FileManager.default.fileExists(atPath: directory.path) {
+            try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try? AppSharedPaths.excludeFromBackup(directory)
+        }
         return directory.appendingPathComponent(hash, isDirectory: false)
     }
 

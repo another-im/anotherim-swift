@@ -65,5 +65,6 @@ struct CallerMirror: Codable, Equatable, Sendable {
         guard let url else { return }
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try JSONEncoder().encode(self).write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        try? AppSharedPaths.excludeFromBackup(url)
     }
 }

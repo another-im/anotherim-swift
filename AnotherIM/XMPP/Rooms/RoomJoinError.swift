@@ -27,6 +27,9 @@ enum RoomJoinError: Equatable, Sendable {
     case timeout
     /// `not-allowed`: the room may not be made (creation refused) or entered.
     case notAllowed
+    /// `feature-not-implemented`: the room needs something this app lacks;
+    /// no nickname gets past it.
+    case unsupported
     /// Anything else, in the backend's words.
     case other(String)
 
@@ -53,6 +56,8 @@ enum RoomJoinError: Equatable, Sendable {
         case "remote-server-not-found", "remote-server-timeout": self = .timeout
 
         case "not-allowed": self = .notAllowed
+
+        case "feature-not-implemented": self = .unsupported
 
         // The refusals another nickname may get past, as Conversations reads them (chat-actions.ts NICK_REFUSALS).
         case "jid-malformed", "policy-violation", "not-acceptable":
@@ -82,6 +87,8 @@ enum RoomJoinError: Equatable, Sendable {
             self = .unavailable
         } else if has("not-allowed") {
             self = .notAllowed
+        } else if has("feature-not-implemented") {
+            self = .unsupported
         } else {
             self = .other(text.trimmingCharacters(in: .whitespacesAndNewlines))
         }
@@ -119,6 +126,9 @@ enum RoomJoinError: Equatable, Sendable {
 
         case .notAllowed:
             return String(localized: "Rooms.join.error.notAllowed", defaultValue: "The server does not allow this")
+
+        case .unsupported:
+            return String(localized: "Rooms.join.error.unsupported", defaultValue: "This app cannot join this group yet")
 
         case .other(let text):
             return text.isEmpty

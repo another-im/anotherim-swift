@@ -389,3 +389,26 @@ final class ChatsListViewModelTests: XCTestCase {
         XCTAssertFalse(ChatsListViewModel.isListed(ChatEntry(["jid": "a@example.org", "last_activity": 5, "closed": 1])))
     }
 }
+
+extension ChatsListViewModelTests {
+    /// develop's Muc2ListRows: a search lists its hits as they come, every channel its own row and no strangers
+    func testASearchListsEveryChannelAsItsOwnRowAndNoStrangers() async throws {
+        let (model, transport) = try await model(ChatListServer())
+        let owner = try BareJID(account)
+        transport.emit("message", "Blocked", ["acc": .string(account), "from": "spam@example.net", "reason": "stranger"])
+        await eventually { !model.blockedStrangers.rows(owner).isEmpty }
+        let items = ["team@muc2.example?join", "dev.team@muc2.example?join"].map { jid in
+            ChatListItem(owner: owner, entry: ChatEntry([
+                "jid": .string(jid), "kind": "muc", "groupchat": true, "mux_room": "team@muc2.example", "mux_kind": "text"
+            ]))
+        }
+        let store = Muc2Store(runtime: nil)
+
+        let folded = model.lines(of: [owner: items], muc2: store, strangersExpanded: [])
+        XCTAssertTrue(folded.contains(.stranger(owner, try BareJID("spam@example.net"))))
+        XCTAssertTrue(folded.contains { if case .room = $0 { true } else { false } }, "outside a search a room's channels are one row")
+
+        model.searchString = "team"
+        XCTAssertEqual(model.lines(of: [owner: items], muc2: store, strangersExpanded: []), items.map { ChatListLine.chat($0) })
+    }
+}

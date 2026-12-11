@@ -30,18 +30,14 @@ struct Muc2VoiceCallScreen: View {
     private var info: TackyTypes.MuxVoiceInfo? { voice.info(owner, channel) }
 
     var body: some View {
-        Muc2VoiceCallFace(
-            title: title,
-            status: statusLine,
-            isEncrypted: own?.e2ee != "none",
-            occupants: voice.occupants(owner, channel) ?? [],
-            own: own,
-            offersChat: Muc2VoiceChat.offered(info),
-            offersCamera: info?.video != false,
-            isStage: info?.stage == true,
-            isSpeakerOn: calls?.isGroupCallSpeakerOn,
-            act: act
-        )
+        Group {
+            // the speaker's state is the calls model's, heard here so its button redraws
+            if let calls {
+                Muc2CallsSpeaker(calls: calls) { face(isSpeakerOn: $0) }
+            } else {
+                face(isSpeakerOn: nil)
+            }
+        }
         .onChange(of: voice.notice) { _, notice in
             guard let notice else { return }
             router.showStatusToast(.warning(title: notice))
@@ -51,6 +47,21 @@ struct Muc2VoiceCallScreen: View {
             // out of the call (our leave, a move, the room gone): the screen goes
             if gone { router.dismissScreen() }
         }
+    }
+
+    private func face(isSpeakerOn: Bool?) -> some View {
+        Muc2VoiceCallFace(
+            title: title,
+            status: statusLine,
+            isEncrypted: own?.e2ee != "none",
+            occupants: voice.occupants(owner, channel) ?? [],
+            own: own,
+            offersChat: Muc2VoiceChat.offered(info),
+            offersCamera: info?.video != false,
+            isStage: info?.stage == true,
+            isSpeakerOn: isSpeakerOn,
+            act: act
+        )
     }
 
     private var statusLine: String {
@@ -197,5 +208,14 @@ struct Muc2VoiceCallFace: View {
         .padding(.horizontal, SharedStyle.Space.x16)
         .padding(.vertical, SharedStyle.Space.x8)
         .background(Color(.systemGroupedBackground))
+    }
+}
+
+private struct Muc2CallsSpeaker<Content: View>: View {
+    @ObservedObject var calls: CallsModel
+    @ViewBuilder let content: (Bool) -> Content
+
+    var body: some View {
+        content(calls.isGroupCallSpeakerOn)
     }
 }

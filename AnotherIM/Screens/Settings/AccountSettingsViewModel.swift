@@ -45,10 +45,6 @@ final class AccountSettingsViewModel: ObservableObject {
         eventsTask?.cancel()
     }
 
-    var owner: BareJID {
-        bareJID
-    }
-
     /// The nick and the avatar are published over PEP: the session must be up.
     var canEditProfile: Bool {
         account?.enabled == true && connection?.permitsOnlineActions == true

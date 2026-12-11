@@ -23,6 +23,14 @@ import Foundation
 /// request hangs a screen with nothing logged.
 struct TackyAPI: Sendable {
     let backend: TackyBackend
+    /// The account's sync store as this device holds it (TackySync.swift):
+    /// the drafts, pins and workspaces libtacky 1.3 left to the host.
+    let sync: TackySyncCache
+
+    init(backend: TackyBackend, sync: TackySyncCache = TackySyncCache()) {
+        self.backend = backend
+        self.sync = sync
+    }
 }
 
 // MARK: - Accounts
@@ -490,6 +498,41 @@ extension TackyAPI {
         await backend.tell(TackyWire.Notify.set(acc: acc, chat: chat, muted: muted ? "1" : "0", quiet: quiet))
     }
 
+    /// Keep the chat's draft for the other devices (the sync store's
+    /// `draft/<chat>`, libtacky 1.3); an empty text deletes it. A secret
+    /// chat's never goes to the store, which every device of the account reads.
+    func chatDraft(_ acc: String, jid: String, text: String) async {
+        guard !sync.isSecret(acc, chat: jid) else { return }
+        // Never waits for the store's first read: a delete of an absent key
+        // does nothing (sync-0.md), so an unread copy only costs a frame.
+        let key = Self.draftPrefix + jid
+        do {
+            if text.isEmpty {
+                guard sync.value(acc, key) != nil || !sync.isLoaded(acc) else { return }
+                try await syncDelete(acc, key: key)
+            } else {
+                // DraftSync writes only words that changed; the copy here
+                // may lag a send's delete, so it is not asked.
+                try await syncSet(acc, key: key, value: JSONValue.object(["text": .string(text)]).serialized())
+            }
+        } catch {
+            // As 1.2's notify: a refused write (the store full, locked) is not the composer's to say.
+        }
+    }
+
+    /// `{jid: (text, stamp)}`: every draft the store holds for the account.
+    func chatDrafts(_ acc: String) async throws -> [String: (text: String, stamp: String)] {
+        await syncEnsureLoaded(acc)
+        var out: [String: (String, String)] = [:]
+        for (key, value) in sync.entries(acc, prefix: Self.draftPrefix) {
+            let jid = String(key.dropFirst(Self.draftPrefix.count))
+            let text = Self.draftText(value.value)
+            guard !text.isEmpty, !sync.isSecret(acc, chat: jid) else { continue }
+            out[jid] = (text, String(value.ts))
+        }
+        return out
+    }
+
     func blockingSupported(_ acc: String) async throws -> Bool {
         try await backend.request(TackyWire.Blocking.supported(acc: acc)).boolValue
     }
@@ -553,7 +596,9 @@ extension TackyAPI {
     func chatListRead(_ acc: String) async throws -> (read: Int, rows: [ChatEntry]) {
         let frame = TackyWire.Chatlist.get(acc: acc)
         let answer = try await backend.exchange(frame.module, frame.method, frame.args, sharedAs: "chatlist get \(acc)")
-        return (answer.token, answer.reply.arrayValue.map(ChatEntry.init))
+        // The drafts the copy holds now; one read later is told as
+        // `draftStored` per chat (XMPPRuntime+Sync), never waited for here.
+        return (answer.token, answer.reply.arrayValue.map { withStoredDraft(acc, ChatEntry($0)) })
     }
 
     /// Mark a chat unread, or take the mark away (libtacky 1.2.5): the row
@@ -581,10 +626,6 @@ extension TackyAPI {
         after: Int64? = nil
     ) async throws -> [TackyMessage] {
         try await backend.request(TackyWire.Message.history(acc: acc, chat: chat, after: after, before: before, limit: limit, tag: tag)).arrayValue.map(TackyMessage.init)
-    }
-
-    func messagePullTail(_ acc: String, chat: String) async {
-        await backend.tell(TackyWire.Message.pull(acc: acc, event: "Tail", jid: chat))
     }
 
     func messageGoto(_ acc: String, chat: String, date: Int64, limit: Int = 50, tag: String, source: String = "local") async throws -> GotoResult {
@@ -617,12 +658,21 @@ extension TackyAPI {
     @discardableResult
     /// `silent`: the recipient's client announces it with no sound (urn:tacky:silent:0, libtacky 1.1.4).
     func messageSend(_ acc: String, chat: String, body: String, replyToID: String? = nil, mentions: [TackyTypes.Mention] = [], silent: Bool = false) async throws -> Int64 {
-        try await backend.call(TackyWire.Message.send(acc: acc, body: body, chat: chat, mentions: mentions.isEmpty ? nil : mentions, replyToId: replyToID, silent: silent ? true : nil))
+        let stamp = try await backend.call(TackyWire.Message.send(acc: acc, body: body, chat: chat, mentions: mentions.isEmpty ? nil : mentions, replyToId: replyToID, silent: silent ? true : nil))
+        await clearDraftAfterSend(acc, chat: chat)
+        return stamp
     }
 
-    /// A request: since libtacky 1.2.9 a correction that cannot go is an error, thrown in the backend's words.
+    /// Since libtacky 1.3 a send no longer clears the chat's draft: the
+    /// host deletes it (anotherim-js draft-sync.ts `#onSent`).
+    func clearDraftAfterSend(_ acc: String, chat: String) async {
+        guard sync.value(acc, Self.draftPrefix + chat) != nil else { return }
+        try? await syncDelete(acc, key: Self.draftPrefix + chat)
+    }
+
+    /// a request: a correction that cannot go is an error, thrown in the backend's words
     func messageEdit(_ acc: String, chat: String, id: String, body: String) async throws {
-        _ = try await backend.request(TackyWire.Message.edit(acc: acc, body: body, chat: chat, id: id))
+        _ = try await backend.call(TackyWire.Message.edit(acc: acc, body: body, chat: chat, id: id))
     }
 
     /// Set, change or remove (`""`) the caption of one of our media rows
@@ -781,7 +831,7 @@ extension TackyAPI {
         try await backend.call(TackyWire.Message.threads(acc: acc, chat: chat))
     }
 
-    /// The thread the message `id` opens (THREADS.md §2): its id and
+    /// The thread the message at `timestamp` opens (THREADS.md §2): its id and
     /// the thread the message is itself in; `thread` is "" for a message that
     /// has no id yet and so cannot anchor one.
     func messageThreadID(_ acc: String, chat: String, id: String) async throws -> TackyTypes.MessageThreadAnchor {

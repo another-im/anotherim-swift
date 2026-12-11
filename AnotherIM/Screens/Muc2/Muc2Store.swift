@@ -75,6 +75,11 @@ final class Muc2Store: ObservableObject {
         return account.services
     }
 
+    /// The services where this account may make a room.
+    func creatable(_ owner: BareJID) -> [TackyTypes.MuxService]? {
+        services(owner)?.filter { $0.mayCreate != false }
+    }
+
     private func loadServices(_ owner: BareJID) async {
         guard let api, accounts[owner]?.servicesAsking != true else { return }
         accounts[owner, default: Account()].servicesAsking = true

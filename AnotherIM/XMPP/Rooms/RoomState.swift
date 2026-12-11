@@ -89,8 +89,8 @@ struct RoomCallState: Equatable, Sendable {
     var active = false
     var count = 0
     var joined = false
-    /// Something of our Muji call went unencrypted on the user's yes (`<Warning>` code
-    /// `unencrypted`): said for the rest of the call.
+    /// A Muji call of ours that went partly unencrypted on the user's yes
+    /// (`<State>`'s `unencrypted`, libtacky 1.3.0-rc9): said for the rest of the call.
     var unencrypted = false
     /// each participant's leg by nick, from `<State>`: the call screen reads them again when one moves
     var legs: [String: String] = [:]
@@ -357,8 +357,7 @@ struct RoomState: Equatable, Sendable {
         case .startFailed(_, let reason):
             notify(.callFailed(reason: reason))
 
-        case .warning(_, let reason, let code, let kind, _):
-            if code == GroupCallClear.unencryptedCode, kind.isEmpty, call.joined { call.unencrypted = true }
+        case .warning(_, let reason):
             notify(.callWarning(reason: reason))
 
         case .state(let args) where (args.kind ?? "").isEmpty:

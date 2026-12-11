@@ -196,12 +196,11 @@ enum GroupCallEvent: Equatable, Sendable {
     case left(room: String, chat: String, reason: String)
     case peerJoined(room: String, nick: String, peer: String, sid: String, video: Bool)
     case peerLeft(room: String, nick: String, peer: String, sid: String, reason: String)
-    /// `code` libtacky's word for it (`unsealed`, `unencrypted`, ...), `kind` empty for a Muji call,
-    /// `nick` the participant a leg warning is about
-    case warning(room: String, reason: String, code: String = "", kind: String = "", nick: String = "")
+    case warning(room: String, reason: String)
     case videoPreview(room: String, chat: String, id: String, name: String)
-    /// A call's whole frame (`<State>`), at most once per turn and only when it changed; a Muji
-    /// call's (`kind` empty) gives each leg's standing and whether something went unencrypted.
+    /// `<State>` (libtacky 1.3): the whole call as one frame, sent on every
+    /// change; a MUX voice channel's (`kind` muxvoice) carries who is in
+    /// it and their marks, which the voice screens read.
     case state(TackyTypes.GroupcallStateEvent)
     /// `<StreamWatch>`: a shared screen we watch in a voice channel's call plays, or no longer.
     case streamWatch(TackyTypes.GroupcallStreamWatchEvent)
@@ -246,21 +245,20 @@ enum GroupCallEvent: Equatable, Sendable {
 
         case "Warning":
             guard let args = event.decode(TackyTypes.GroupcallWarningEvent.self) else { return nil }
-            return .warning(room: bare(args.jid), reason: args.reason, code: args.code ?? "", kind: args.kind ?? "", nick: args.nick ?? "")
+            return .warning(room: bare(args.jid), reason: args.reason)
+
+        case "VideoPreview":
+            guard let args = event.decode(TackyTypes.GroupcallVideoPreviewEvent.self) else { return nil }
+            return .videoPreview(room: bare(args.jid), chat: bare(args.chat), id: args.id ?? "", name: args.name ?? "")
 
         case "State":
-            guard let args = event.decode(TackyTypes.GroupcallStateEvent.self) else { return nil }
-            return .state(args)
+            return event.decode(TackyTypes.GroupcallStateEvent.self).map(GroupCallEvent.state)
 
         case "StreamWatch":
             return event.decode(TackyTypes.GroupcallStreamWatchEvent.self).map(GroupCallEvent.streamWatch)
 
         case "ScreenShare":
             return event.decode(TackyTypes.GroupcallScreenShareEvent.self).map(GroupCallEvent.screenShare)
-
-        case "VideoPreview":
-            guard let args = event.decode(TackyTypes.GroupcallVideoPreviewEvent.self) else { return nil }
-            return .videoPreview(room: bare(args.jid), chat: bare(args.chat), id: args.id ?? "", name: args.name ?? "")
 
         default:
             return nil
@@ -278,6 +276,9 @@ enum GroupCallEvent: Equatable, Sendable {
         case .startFailed(let own, _):
             return own == chat
 
+        case .peerJoined(let room, _, _, _, _), .peerLeft(let room, _, _, _, _), .warning(let room, _):
+            return room == chat
+
         case .state(let args):
             return RoomAddress.room(args.jid) == chat || RoomAddress.room(args.chat) == chat
 
@@ -286,9 +287,6 @@ enum GroupCallEvent: Equatable, Sendable {
 
         case .screenShare(let args):
             return RoomAddress.room(args.jid) == chat
-
-        case .peerJoined(let room, _, _, _, _), .peerLeft(let room, _, _, _, _), .warning(let room, _, _, _, _):
-            return room == chat
         }
     }
 }

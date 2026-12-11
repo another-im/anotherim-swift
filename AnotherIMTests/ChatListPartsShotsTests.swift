@@ -61,7 +61,6 @@ final class ChatListPartsShotsTests: XCTestCase {
                 NavigationStack { ChatsListScreen(viewModel: model, onNewChat: {}, initialMenuRowID: held) }
             }
         }
-        model.stop()
     }
 
     /// the title menu's chevron stays by "Chats" while the wider "Synchronizing…" stands under it
@@ -77,7 +76,6 @@ final class ChatListPartsShotsTests: XCTestCase {
                 NavigationStack { ChatsListScreen(viewModel: model, onNewChat: {}) }
             }
         }
-        model.stop()
     }
 
     private func shoot(_ name: String, env: AppEnvironment, style: UIUserInterfaceStyle, size: CGSize, @ViewBuilder _ screen: @escaping () -> some View) throws {

@@ -4,8 +4,8 @@ import SwiftUI
 /// A group's OMEMO keys (web's encryption-info.ts `#renderRoom`) on the kit: encrypted, off, or why it cannot be
 /// (members-only and non-anonymous are needed), with Only devices with modern encryption while it is encrypted; who
 /// stopped the last send that failed; then every member's keys, each member's own section with the QR check. Every
-/// member's keys are heard while the page is open, not only those whose sections are drawn (`RoomKeysListener`,
-/// plan item 32). The switch is the padlock's long press, as for a contact.
+/// member's keys are heard while the page is open, not only those whose sections are drawn (plan item 32). The
+/// switch is the padlock's long press, as for a contact.
 struct RoomEncryptionScreen: View {
     @Environment(\.router) private var router
     @Environment(\.sharedModal) private var modal
@@ -15,7 +15,8 @@ struct RoomEncryptionScreen: View {
     @State private var mode: TackyTypes.OmemoMode?
     /// the members in the order first shown, so trusting a member's keys does not move their section under the finger
     @State private var order: [String] = []
-    @State private var listener: RoomKeysListener?
+    /// every member's keys heard while the window is open, not only while their card is on screen
+    @State private var listened: [String: OMEMODevicesModel] = [:]
 
     var body: some View {
         KitForm {
@@ -28,19 +29,17 @@ struct RoomEncryptionScreen: View {
         .background(Color(.systemGroupedBackground).ignoresSafeArea())
         .kitPageChrome(String(localized: "Omemo.keys.title", defaultValue: "OMEMO keys"), subtitle: room.title)
         .task {
+            listen(to: order)
             await room.start()
             mode = try? await env.api().omemoMode(room.owner.rawValue, jid: room.roomJID)
         }
         .onDisappear {
             room.stop()
-            listener?.stop()
-            listener = nil
+            stopListening()
         }
         .onChange(of: status?.members.map(\.jid) ?? [], initial: true) { _, jids in
             order += jids.filter { !order.contains($0) }
-            let keys = listener ?? RoomKeysListener(env: env, owner: room.owner)
-            listener = keys
-            keys.listen(to: jids)
+            listen(to: order)
         }
         .onChange(of: room.lastError) { _, error in
             guard let error else { return }
@@ -124,6 +123,20 @@ struct RoomEncryptionScreen: View {
         let fresh = members.map(\.jid).filter { !known.contains($0) }
         let byJID = Dictionary(members.map { ($0.jid, $0) }, uniquingKeysWith: { first, _ in first })
         return (order + fresh).compactMap { byJID[$0] }
+    }
+
+    private func listen(to jids: [String]) {
+        for jid in jids where listened[jid] == nil {
+            guard let peer = try? BareJID(jid) else { continue }
+            let model = OMEMODevicesModel.shared(env: env, owner: room.owner, peer: peer)
+            listened[jid] = model
+            Task { await model.attach(asChat: false) }
+        }
+    }
+
+    private func stopListening() {
+        listened.values.forEach { $0.detach() }
+        listened = [:]
     }
 
     private func setModernOnly(_ on: Bool) async {

@@ -92,7 +92,7 @@ struct ChatScreen: View {
                 }
             }
             .background { escapeKey }
-            .focusedSceneValue(\.openChatSearch, isOnTop ? viewModel.search.open : nil)
+            .focusedSceneValue(\.chatSearchOpener, isOnTop ? ChatSearchOpener(open: viewModel.search.open) : nil)
             .kitBar(
                 titleLeads: true,
                 leading: { barLeading },
@@ -193,8 +193,7 @@ struct ChatScreen: View {
                 viewModel.setAtBottom(atBottom)
             },
             readerPlace: viewModel.readerPlace,
-            onReaderPlaceChanged: { viewModel.readerPlace = $0 },
-            onRowsShown: viewModel.rowsShown
+            onReaderPlaceChanged: { viewModel.readerPlace = $0 }
         )
         .ignoresSafeArea(.container, edges: [.top, .bottom])
     }

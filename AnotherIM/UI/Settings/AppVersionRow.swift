@@ -8,7 +8,8 @@ struct AppVersionRow: View {
 
     var body: some View {
         Button {
-            router.showStatusToast(.normal(iconName: "document.on.document", title: AppVersion.copyReport()))
+            let title = AppVersion.copyReport()
+            router.showStatusToast(.normal(iconName: "document.on.document", title: title))
         } label: {
             VStack(spacing: SharedStyle.Space.x2) {
                 Text(verbatim: AppVersion.version)

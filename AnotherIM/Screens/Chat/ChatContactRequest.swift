@@ -1,9 +1,9 @@
 import Foundation
 
-/// A contact request answered in the asker's chat (anotherim-js views/request-bar.ts): shown while
-/// they wait for an answer, with Accept and Decline. Accept lets them see us and asks to see them;
-/// Decline refuses (the screen may offer to report them first). The asker's own name for themselves
-/// always stands with their address and is never saved.
+/// A contact request answered in the asker's chat (anotherim-js views/request-bar.ts): a slim bar under
+/// the header while they wait for an answer, with Accept and Decline. Accept lets them see us and asks
+/// to see them; Decline refuses, and asks first whether to report them, where they can be reported.
+/// The asker's own name for themselves always stands with their address and is never saved.
 @MainActor
 final class ChatContactRequest: ObservableObject {
     /// The request still unanswered; nil when there is none.
@@ -68,8 +68,8 @@ final class ChatContactRequest: ObservableObject {
             if asking != nil { asking = nil }
             return
         }
-        let found = Asking(nick: nick, line: await runtime.subscriptionRequestLine(peer, account: owner))
-        if asking != found { asking = found }
+        let next = Asking(nick: nick, line: await runtime.subscriptionRequestLine(peer, account: owner))
+        if asking != next { asking = next }
         findGateway(api: runtime.api)
     }
 
@@ -79,7 +79,8 @@ final class ChatContactRequest: ObservableObject {
         let owner = owner
         let peer = peer.rawValue.lowercased()
         let match = { [weak self] in
-            self?.gateway = gateways.gateways(of: owner).first { $0.jid == peer }
+            let found = gateways.gateways(of: owner).first { $0.jid == peer }
+            if self?.gateway != found { self?.gateway = found }
         }
         if gateways.isLoaded(owner) {
             match()
@@ -91,23 +92,26 @@ final class ChatContactRequest: ObservableObject {
         }
     }
 
+    /// Mutual in one action: `roster approve` lets them see us and asks back; no name a stranger chose is
+    /// saved, a gateway's goes in as its name.
     func accept() async {
         guard let runtime else { return }
         asking = nil
-        // no name a stranger chose is saved; a gateway's goes in as its name
         if let gateway {
             await runtime.api.rosterRename(owner.rawValue, jid: peer.rawValue, name: gateway.title)
         }
-        await ContactActions.approve(runtime, owner: owner, jid: peer)
+        await runtime.api.rosterApprove(owner.rawValue, jid: peer.rawValue)
+        await runtime.forgetSubscriptionRequest(peer, account: owner)
     }
 
     func decline() async {
         guard let runtime else { return }
         asking = nil
-        await ContactActions.deny(runtime, owner: owner, jid: peer)
+        await runtime.api.rosterDeny(owner.rawValue, jid: peer.rawValue)
+        await runtime.forgetSubscriptionRequest(peer, account: owner)
     }
 
-    /// Who asks: their own name always with their address, "Mom" alone could be anybody.
+    /// Who asks: their own name always with their address, "Mom" alone could be anybody; a gateway by its network.
     func who(chatName: String) -> String {
         if let gateway {
             let network = gateway.network.name
@@ -117,7 +121,10 @@ final class ChatContactRequest: ObservableObject {
         let address = peer.rawValue
         return claimed.isEmpty || claimed == address ? address : "\(claimed) · \(address)"
     }
+}
 
+// what the rebuilt chat's request bar (AnotherIM/UI/Chat) shows
+extension ChatContactRequest {
     /// The same, or nil when the header above already says all of it: this name over this address, or
     /// the address alone.
     func who(chatName: String, headerAddress: String?) -> String? {

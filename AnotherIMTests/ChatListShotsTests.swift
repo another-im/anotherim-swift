@@ -169,50 +169,6 @@ final class ChatListShotsTests: XCTestCase {
                 }
             }
         }
-        model.stop()
-    }
-
-    func testTheWorkspaces() async throws {
-        let fed = try await ChatListFixture.model(rows: ChatListFixture.rows(), settings: ChatListFixture.workspaces)
-        let env = fed.env
-        let model = fed.model
-        await waitUntil { await MainActor.run { model.activeWorkspaceID == "w1" && !(model.chats.values.first ?? []).isEmpty } }
-        for style in [UIUserInterfaceStyle.light, .dark] {
-            try shoot("workspace-\(name(style))", env: env, style: style, size: CGSize(width: 393, height: 852)) {
-                NavigationStack {
-                    ChatsListScreen(viewModel: model, onNewChat: {})
-                }
-            }
-            let calls = CallsListViewModel(appEnv: env)
-            try shoot("workspace-wide-\(name(style))", env: env, style: style, size: CGSize(width: 400, height: 700)) {
-                HStack(spacing: 0) {
-                    MainRail(selectedTab: .constant(.chats), chats: model, calls: calls)
-                        .frame(width: SharedStyle.Rail.width)
-                    NavigationStack {
-                        ChatsListScreen(viewModel: model, onNewChat: {})
-                    }
-                }
-                .environment(\.isWideWindow, true)
-            }
-            try shoot("rail-badges-\(name(style))", env: env, style: style, size: CGSize(width: 320, height: 120)) {
-                HStack(spacing: SharedStyle.Space.x24) {
-                    ForEach([1, 27, 1000], id: \.self) { count in
-                        ChatWorkspaceSquare(workspace: model.workspaces.first { !$0.isEverything } ?? .everything)
-                            .railBadge(count)
-                    }
-                    Image(systemName: MainTab.chats.icon)
-                        .font(SharedStyle.Fonts.title3)
-                        .railBadge(27)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(SharedStyle.Colors.Background.light)
-            }
-            let editor = model.workspaceEditor(for: model.workspaces.first { $0.id == "w1" })
-            try shoot("workspace-editor-\(name(style))", env: env, style: style, size: CGSize(width: 393, height: 852)) {
-                ChatWorkspaceEditor(model: editor, onSaved: { _ in })
-            }
-        }
-        model.stop()
     }
 
     func testTheStorageUpgrade() async throws {
@@ -229,7 +185,6 @@ final class ChatListShotsTests: XCTestCase {
                 }
             }
         }
-        model.stop()
     }
 
     func testTheRows() async throws {
@@ -256,7 +211,6 @@ final class ChatListShotsTests: XCTestCase {
                 .background(SharedStyle.Colors.Background.light)
             }
         }
-        model.stop()
     }
 
     private func name(_ style: UIUserInterfaceStyle) -> String {

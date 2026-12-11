@@ -112,9 +112,8 @@ final class ChatSchedule: ObservableObject {
         case .connectionState(let state):
             guard case .ready = state else { return }
             // What the schedulers said may have changed while away, and an
-            // answer given while signed out was never kept.
-            support = nil
-            await askSupport()
+            // answer given while signed out was never kept: asked again, the old one kept until it comes.
+            await askSupport(again: true)
             await read()
 
         default:
@@ -122,20 +121,23 @@ final class ChatSchedule: ObservableObject {
         }
     }
 
-    /// Ask `schedule supported` unless an answer is held.
-    func askSupport() async {
-        guard support == nil, !isAsking, let api = api() else { return }
+    /// Ask `schedule supported` unless an answer is held, or `again` for a new one.
+    func askSupport(again: Bool = false) async {
+        guard support == nil || again, !isAsking, let api = api() else { return }
         isAsking = true
         defer { isAsking = false }
         do {
             let answer = try await api.scheduleSupported(owner.rawValue, chat: chat)
             // An answer for an account signed out is not kept: asked again once online.
-            support = answer.reason == "offline" ? nil : answer
-            horizon = ScheduleRules.horizon(maxAt: answer.maxAt, askedAt: Date())
+            let kept = answer.reason == "offline" ? nil : answer
+            if support != kept { support = kept }
+            let reach = ScheduleRules.horizon(maxAt: answer.maxAt, askedAt: Date())
+            if horizon != reach { horizon = reach }
         } catch {
             // A refusal (a backend that has no scheduler): nothing can be scheduled.
-            support = TackyTypes.ScheduleSupport(maxAt: 0, reason: "unsupported", supported: false)
-            horizon = 0
+            let refused = TackyTypes.ScheduleSupport(maxAt: 0, reason: "unsupported", supported: false)
+            if support != refused { support = refused }
+            if horizon != 0 { horizon = 0 }
         }
     }
 

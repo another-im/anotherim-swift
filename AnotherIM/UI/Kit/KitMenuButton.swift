@@ -8,36 +8,32 @@ struct KitMenuButton<Label: View>: View {
     var identifier = "kit.menuButton"
     @ViewBuilder let label: () -> Label
 
-    @State private var frame: CGRect = .zero
-    @State private var isOpen = false
-    @State private var picked: (() -> Void)?
+    @State private var place = KitWindowFrame()
+    @State private var cover = KitMenuCover()
 
     var body: some View {
-        Button {
-            var plain = Transaction()
-            plain.disablesAnimations = true
-            withTransaction(plain) { isOpen = true }
-        } label: {
+        Button(action: open) {
             label()
         }
         .buttonStyle(.plain)
-        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame = $0 }
-        .fullScreenCover(isPresented: $isOpen, onDismiss: runPicked) {
-            KitMenuButtonCover(source: frame, entries: entries().map { $0.deferred { picked = $0 } }, label: label) {
-                var plain = Transaction()
-                plain.disablesAnimations = true
-                withTransaction(plain) { isOpen = false }
-            }
-            .presentationBackground(.clear)
-        }
+        .background(KitWindowFrameProbe(frame: place))
+        .onDisappear { cover.close() }
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier(identifier)
     }
 
-    private func runPicked() {
-        let act = picked
-        picked = nil
-        // a turn later: an act that takes this view off the screen would leave the cover's window over the app
+    private func open() {
+        var picked: (() -> Void)?
+        let lines = entries().map { $0.deferred { picked = $0 } }
+        let cover = cover
+        let menu = KitMenuButtonCover(source: place.rect, entries: lines, label: label) { cover.close() }
+        cover.open(menu, environment: place.environment, in: place.window) {
+            Self.run(picked)
+        }
+    }
+
+    /// a turn later: an act that takes this view off the screen would leave the cover over the app
+    static func run(_ act: (() -> Void)?) {
         DispatchQueue.main.async { act?() }
     }
 }
@@ -94,8 +90,7 @@ private struct KitHoldMenu<Lifted: View>: ViewModifier {
     let entries: () -> [KitMenuEntry]
 
     @State private var place = KitWindowFrame()
-    @State private var shown: KitHoldMenuShown?
-    @State private var picked: (() -> Void)?
+    @State private var cover = KitMenuCover()
 
     func body(content: Content) -> some View {
         #if targetEnvironment(macCatalyst)
@@ -104,16 +99,7 @@ private struct KitHoldMenu<Lifted: View>: ViewModifier {
             content
                 .background(KitWindowFrameProbe(frame: place))
                 .gesture(KitHoldGesture(onHold: open))
-                // the frame and lines go with the item: a cell in a scrolled list can present with the closure of
-                // a pass before the hold, where plain state still held the empty frame and no lines
-                .fullScreenCover(item: $shown, onDismiss: runPicked) { shown in
-                    KitHoldMenuCover(source: shown.source, entries: shown.entries, lifted: lifted) {
-                        var plain = Transaction()
-                        plain.disablesAnimations = true
-                        withTransaction(plain) { self.shown = nil }
-                    }
-                    .presentationBackground(.clear)
-                }
+                .onDisappear { cover.close() }
                 .accessibilityActions {
                     ForEach(KitHoldMenu.leaves(entries())) { item in
                         Button(item.title) { item.action?() }
@@ -125,17 +111,13 @@ private struct KitHoldMenu<Lifted: View>: ViewModifier {
     private func open() {
         let entries = entries()
         guard !entries.isEmpty else { return }
-        let shown = KitHoldMenuShown(source: place.rect, entries: entries.map { $0.deferred { picked = $0 } })
-        var plain = Transaction()
-        plain.disablesAnimations = true
-        withTransaction(plain) { self.shown = shown }
-    }
-
-    private func runPicked() {
-        let act = picked
-        picked = nil
-        // a turn later: an act that takes this view off the screen would leave the cover's window over the app
-        DispatchQueue.main.async { act?() }
+        var picked: (() -> Void)?
+        let lines = entries.map { $0.deferred { picked = $0 } }
+        let cover = cover
+        let menu = KitHoldMenuCover(source: place.rect, entries: lines, lifted: lifted) { cover.close() }
+        cover.open(menu, environment: place.environment, in: place.window) {
+            KitMenuButton<EmptyView>.run(picked)
+        }
     }
 
     /// every line that acts, a submenu's too, for the accessibility actions
@@ -145,13 +127,6 @@ private struct KitHoldMenu<Lifted: View>: ViewModifier {
             return item.children.isEmpty ? (item.action == nil ? [] : [item]) : leaves(item.children)
         }
     }
-}
-
-/// one showing of the hold menu: where the held view stood in the window and its lines
-private struct KitHoldMenuShown: Identifiable {
-    let id = UUID()
-    let source: CGRect
-    let entries: [KitMenuEntry]
 }
 
 /// the hold menu's cover: the view where it stands, its corners rounded as a lifted row's, and the own menu by it

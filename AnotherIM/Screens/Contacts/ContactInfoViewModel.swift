@@ -147,21 +147,8 @@ final class ContactInfoViewModel: ObservableObject {
         }
     }
 
-    var resources: [PresenceResourceSnapshot] {
-        presence?.resources.sorted { lhs, rhs in
-            if lhs.priority != rhs.priority {
-                return lhs.priority > rhs.priority
-            }
-            return lhs.resource.localizedCaseInsensitiveCompare(rhs.resource) == .orderedAscending
-        } ?? []
-    }
-
-    /// The chat header's line, with the last seen this page asked for
+    /// The chat header's line, with the last seen the page asked for
     /// (XEP-0012) where the line has only the state to say.
-    func headerLine(_ line: PersonLine) -> PersonLine {
-        Self.headerLine(line, lastSeen: lastSeen)
-    }
-
     static func headerLine(_ line: PersonLine, lastSeen: Date?, now: Date = Date()) -> PersonLine {
         guard line.kind == .state, line.tone == "offline", let lastSeen else { return line }
         let ago = max(0, now.timeIntervalSince(lastSeen))

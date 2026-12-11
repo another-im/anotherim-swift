@@ -51,10 +51,6 @@ final class BlockingStore: ObservableObject {
         blockedByAccount[account] ?? []
     }
 
-    func isBlocked(_ jid: BareJID, account: BareJID) -> Bool {
-        jid != account && blocked(account: account).contains(jid)
-    }
-
     // MARK: - Loading
 
     /// `blocking supported`, then `blocking list` when the server has it.
@@ -80,21 +76,6 @@ final class BlockingStore: ObservableObject {
     }
 
     // MARK: - Writing (requests; `blocking Changed` confirms the list)
-
-    func block(jid: BareJID, account: BareJID) async {
-        guard let runtime, jid != account else { return }
-        do {
-            try await runtime.api.block(account.rawValue, jids: [jid.rawValue])
-        } catch {
-            errorMessage = XMPPError.from(error).message
-            return
-        }
-        var list = blocked(account: account)
-        if !list.contains(jid) {
-            list.append(jid)
-            blockedByAccount[account] = list
-        }
-    }
 
     func unblock(jid: BareJID, account: BareJID) async {
         guard let runtime else { return }

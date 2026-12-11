@@ -309,3 +309,15 @@ extension Muc2Rules {
         }
     }
 }
+
+extension ChatEntry {
+    /// A room's channel, the lobby included (anotherim-js `isMuc2`).
+    var isMuc2: Bool {
+        !muc2Room.isEmpty
+    }
+
+    /// The room's lobby: the channel whose JID is the room's (`isLobby`).
+    var isMuc2Lobby: Bool {
+        isMuc2 && bareJID.lowercased() == ChatEntry.stripJoin(muc2Room).lowercased()
+    }
+}

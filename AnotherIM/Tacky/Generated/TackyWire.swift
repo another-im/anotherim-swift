@@ -6096,6 +6096,20 @@ enum TackyTypes {
         var raw: JSONValue = .null
     }
 
+    /// `chatlist Moved`: A chat is another chat JID from now on, its history, pin, unread mark and mute with it: a room's private chat (room/nick) following its occupant to a new nick (XEP-0045 status 303, or the same XEP-0421 occupant-id or real JID writing under another nick). Told before the rows' <Remove> (from) and <Item> (to), so a host carries over what it keeps per chat (a draft, the chat on screen, its loaded history) first.
+    struct ChatlistMovedEvent: Equatable, Sendable {
+        static let event = TackyEventName(module: "chatlist", name: "Moved")
+
+        /// The account the event is about.
+        var acc: String
+        /// The chat's JID until now.
+        var from: String
+        /// The chat's JID from now on.
+        var to: String
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
     /// `chatlist Remove`: A chat row went away.
     struct ChatlistRemoveEvent: Equatable, Sendable {
         static let event = TackyEventName(module: "chatlist", name: "Remove")
@@ -18563,6 +18577,33 @@ extension TackyTypes.ChatlistItemEvent: TackyEventArgs, Codable {
     }
 }
 
+extension TackyTypes.ChatlistMovedEvent: TackyEventArgs, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            acc: String(fromWire: value["acc"]),
+            from: String(fromWire: value["from"]),
+            to: String(fromWire: value["to"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["acc"] = self.acc.wireValue
+        out["from"] = self.from.wireValue
+        out["to"] = self.to.wireValue
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
 extension TackyTypes.ChatlistRemoveEvent: TackyEventArgs, Codable {
     init(fromWire value: JSONValue) {
         self.init(
@@ -25342,12 +25383,12 @@ enum TackyWire {
             return TackyRequestFrame<Int>(module: "debugtap", method: "on", args: args)
         }
 
-        /// Send a raw stanza through a tap, for the XML console. The XML text is read as the stream reads it, in the jabber:client namespace, so an <iq/> needs no xmlns; text that is not exactly one element is refused, with nothing sent (until now only a parsed node went out, and XML text from a JSON host was refused).
-        static func write(stanza: String, tap: Int) -> TackyNotifyFrame {
+        /// Send a raw stanza through a tap, for the XML console. The XML text is read as the stream reads it, in the jabber:client namespace, so an <iq/> needs no xmlns; text that is not exactly one element is refused, with nothing sent (until now only a parsed node went out, and XML text from a JSON host was refused). Since 1.3.9 a request: it answers 1 once the stanza is handed to the stream and the refusal as its error; before, a notify that answered a refusal only, so a host could not tell a stanza sent from one still waiting. A host that sends it as a notify still can.
+        static func write(stanza: String, tap: Int) -> TackyRequestFrame<Bool> {
             var args: TackyArgs = [:]
             args["stanza"] = JSONValue.string(stanza)
             args["tap"] = JSONValue.number(Double(tap))
-            return TackyNotifyFrame(module: "debugtap", method: "write", args: args)
+            return TackyRequestFrame<Bool>(module: "debugtap", method: "write", args: args)
         }
     }
 
@@ -30147,7 +30188,7 @@ enum TackyWire {
         "conn.suspend": .notify,
         "debugtap.off": .notify,
         "debugtap.on": .request,
-        "debugtap.write": .notify,
+        "debugtap.write": .request,
         "disco.info": .request,
         "disco.items": .request,
         "ephemeral.get_timer": .request,

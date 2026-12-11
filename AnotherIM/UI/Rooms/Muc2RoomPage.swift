@@ -140,7 +140,8 @@ struct Muc2RoomPage: View {
         case .notify(let channel):
             Muc2ChannelNotifySheet(
                 model: Muc2ChannelNotifyModel(owner: owner, room: room, channel: RoomAddress.room(channel.jid), api: api),
-                channelName: Muc2ChannelRow.title(channel)
+                channelName: Muc2ChannelRow.title(channel),
+                roomHasDefaults: abilities.keepsDefaults
             )
         }
     }

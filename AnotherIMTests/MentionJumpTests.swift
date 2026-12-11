@@ -17,7 +17,7 @@ final class MentionJumpTests: XCTestCase {
 
     private func row(_ step: Int64, mentionsMe: Bool = false, outgoing: Bool = false) -> JSONValue {
         [
-            "timestamp": .number(Double(base + step * minute)), "is_outgoing": .bool(outgoing), "id": .string("m\(base + step * minute)"),
+            "timestamp": .number(Double(base + step * minute)), "id": .string("r\(step)"), "is_outgoing": .bool(outgoing),
             "jid": "team@conference.example.org?join",
             "from_jid": outgoing ? "team@conference.example.org/me" : "team@conference.example.org/ann",
             "mentions_me": .bool(mentionsMe), "server_status": "sent", "content": ["type": "text", "body": "hi"]
@@ -67,37 +67,20 @@ final class MentionJumpTests: XCTestCase {
     func testTheMentionsPastTheReadPointAreFoundOldestFirst() async throws {
         let rows = [row(1, mentionsMe: true), row(2), row(3, mentionsMe: true), row(4, mentionsMe: true, outgoing: true), row(5, mentionsMe: true)]
         let (model, _) = try await open(rows: rows, readStep: 2, unread: 3)
-        await waitUntil { await MainActor.run { !model.unreadMentions.isEmpty } }
-        XCTAssertEqual(steps(model.unreadMentions), [3, 5], "read ones and our own are left out")
+        await waitUntil { await MainActor.run { !model.mentions.isEmpty } }
+        XCTAssertEqual(steps(model.mentions.unread), [3, 5], "read ones and our own are left out")
     }
 
     func testEachJumpTakesTheOldestAndLandsOnIt() async throws {
         let rows = [row(1), row(2, mentionsMe: true), row(3), row(4, mentionsMe: true)]
         let (model, _) = try await open(rows: rows, readStep: 1, unread: 3)
-        await waitUntil { await MainActor.run { model.unreadMentions.count == 2 } }
+        await waitUntil { await MainActor.run { model.mentions.count == 2 } }
         model.gotoNextMention()
-        XCTAssertEqual(steps(model.unreadMentions), [4])
+        XCTAssertEqual(steps(model.mentions.unread), [4])
         XCTAssertEqual(model.scrollRequest?.id, ChatScreenItem.messageID(base + 2 * minute))
         model.gotoNextMention()
-        XCTAssertTrue(model.unreadMentions.isEmpty)
+        XCTAssertTrue(model.mentions.isEmpty)
         XCTAssertEqual(model.scrollRequest?.id, ChatScreenItem.messageID(base + 4 * minute))
-    }
-
-    /// A mention on screen is seen; the read point is not moved by the rows shown (reading as the list
-    /// scrolls is not on this line).
-    func testAMentionOnScreenIsSeenAndMarkingThemReadMovesTheReadPointToTheNewest() async throws {
-        let rows = [row(1), row(2, mentionsMe: true), row(3), row(4, mentionsMe: true), row(5)]
-        let (model, transport) = try await open(rows: rows, readStep: 1, unread: 4)
-        await waitUntil { await MainActor.run { model.unreadMentions.count == 2 } }
-        model.rowsShown([ChatScreenItem.messageID(base + 2 * minute)])
-        // seen once the list has landed
-        await waitUntil { await MainActor.run { model.unreadMentions.count == 1 } }
-        XCTAssertEqual(steps(model.unreadMentions), [4])
-        transport.clear()
-        model.markMentionsRead()
-        XCTAssertTrue(model.unreadMentions.isEmpty)
-        await waitUntil { await MainActor.run { !transport.calls("message", "mark_own_read").isEmpty } }
-        XCTAssertEqual(transport.last("message", "mark_own_read")?.args["id"].stringValue, "m\(base + 4 * minute)")
     }
 
     func testAChatTheListCountsNoMentionInIsNotSearched() async throws {
@@ -105,16 +88,69 @@ final class MentionJumpTests: XCTestCase {
         let (model, transport) = try await open(rows: rows, readStep: 1, unread: 1, listMentions: 0)
         await settle()
         XCTAssertTrue(transport.calls("message", "history").allSatisfy { $0.args["after"].isNull })
-        XCTAssertTrue(model.unreadMentions.isEmpty)
+        XCTAssertTrue(model.mentions.isEmpty)
     }
 
     func testReadingToTheNewestRowLeavesNoMention() async throws {
         let rows = [row(1), row(2, mentionsMe: true)]
         let (model, transport) = try await open(rows: rows, readStep: 1, unread: 1)
-        await waitUntil { await MainActor.run { model.unreadMentions.count == 1 } }
+        await waitUntil { await MainActor.run { model.mentions.count == 1 } }
         await settle()
         model.setAtBottom(true)
         await waitUntil { await MainActor.run { !transport.calls("message", "mark_own_read").isEmpty } }
-        XCTAssertTrue(model.unreadMentions.isEmpty)
+        XCTAssertTrue(model.mentions.isEmpty)
+    }
+
+    // MARK: - ChatMentions alone
+
+    func testAddKeepsOnlyNewRowsPastTheReadPointOldestFirst() {
+        var mentions = ChatMentions()
+        XCTAssertTrue(mentions.add([30, 10, 20, 5].map { ChatMentions.Row(timestamp: $0, id: "r\($0)") }, after: 9))
+        XCTAssertEqual(mentions.unread, [10, 20, 30])
+        XCTAssertFalse(mentions.add([10, 20].map { ChatMentions.Row(timestamp: $0, id: "") }, after: 0), "already there")
+        XCTAssertEqual(mentions.next(), 10)
+        XCTAssertFalse(mentions.add([ChatMentions.Row(timestamp: 10, id: "")], after: 0), "a mention jumped to is not counted again")
+        XCTAssertEqual(mentions.readAll(), ChatMentions.Row(timestamp: 30, id: "r30"))
+        XCTAssertTrue(mentions.add([ChatMentions.Row(timestamp: 40, id: "r40")], after: 0))
+        mentions.read(upTo: 20)
+        XCTAssertEqual(mentions.unread, [40])
+        mentions.remove(40)
+        XCTAssertTrue(mentions.isEmpty)
+        XCTAssertNil(mentions.next())
+    }
+
+    func testSeekStopsAtTheCountTheListGives() async {
+        let pages = SeekPages(rows: (1 ... 1000).map { Int64($0) })
+        let found = await ChatMentions.seek(after: 0, wanted: 2) { after, limit in await pages.read(after: after, limit: limit) }
+        XCTAssertEqual(found.prefix(2).map(\.timestamp), [7, 14])
+        let reads = await pages.reads
+        XCTAssertEqual(reads, 1)
+    }
+
+    func testSeekPagesUntilTheEndWithoutACount() async {
+        let pages = SeekPages(rows: (1 ... 450).map { Int64($0) })
+        let found = await ChatMentions.seek(after: 0, wanted: nil) { after, limit in await pages.read(after: after, limit: limit) }
+        XCTAssertEqual(found.count, 450 / 7)
+        let reads = await pages.reads
+        XCTAssertEqual(reads, 3)
+    }
+}
+
+/// A store whose every seventh row names us.
+private actor SeekPages {
+    let rows: [Int64]
+    private(set) var reads = 0
+
+    init(rows: [Int64]) { self.rows = rows }
+
+    func read(after: Int64, limit: Int) -> [TackyMessage] {
+        reads += 1
+        return rows.filter { $0 > after }.prefix(limit).map { stamp in
+            TackyMessage(.object([
+                "timestamp": .number(Double(stamp)), "jid": "team@conference.example.org?join",
+                "from_jid": "team@conference.example.org/ann", "mentions_me": .bool(stamp % 7 == 0),
+                "content": ["type": "text", "body": "hi"]
+            ]))
+        }
     }
 }

@@ -35,10 +35,12 @@ extension TackyAPI {
         silent: Bool = false,
         linkPreview: Bool?
     ) async throws -> Int64 {
-        try await backend.call(TackyWire.Message.send(
+        let stamp = try await backend.call(TackyWire.Message.send(
             acc: acc, body: body, chat: chat, linkPreview: linkPreview,
             mentions: mentions.isEmpty ? nil : mentions, replyToId: replyToID, silent: silent ? true : nil
         ))
+        await clearDraftAfterSend(acc, chat: chat)
+        return stamp
     }
 
     /// `linkmeta preview`: the preview libtacky would attach to a message

@@ -141,3 +141,17 @@ struct ChatListRoomRow: View {
         }
     }
 }
+
+// the notice's words
+extension BlockedStrangers {
+    static func wrote(_ name: String) -> String {
+        String(localized: "ChatsList.strangers.wrote", defaultValue: "\(name) wrote to you")
+    }
+
+    static var why: String { String(localized: "ChatsList.strangers.why", defaultValue: "Messages from people not in your contacts are off") }
+    static var dismissTitle: String { String(localized: "ChatsList.strangers.dismiss", defaultValue: "Dismiss") }
+    static var addTitle: String { String(localized: "ChatsList.strangers.add", defaultValue: "Add") }
+    static var addLabel: String { String(localized: "ChatsList.strangers.addContact", defaultValue: "Add contact") }
+    static var moreTitle: String { String(localized: "ChatsList.strangers.more", defaultValue: "Show more") }
+    static var fewerTitle: String { String(localized: "ChatsList.strangers.fewer", defaultValue: "Show fewer") }
+}

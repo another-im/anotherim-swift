@@ -1,14 +1,14 @@
 import Foundation
 
-// A row of a chat as the methods name it, by the row's own id as
-// anotherim-js names every row since libtacky 1.2 (protocol/message-key.ts),
-// and the reads the account's own pinned messages need (`ChatPinStore`).
+// A row of a chat as the screens key it, by the row's own id as
+// anotherim-js names every row since libtacky 1.2 (protocol/message-key.ts).
 // Since libtacky 1.3 every method takes `-id` alone (`-timestamp` is gone);
-// the stamp case below stays for a key's local identity only.
+// the stamp case stays for a key's local identity only. The account's own
+// pins are the host's since 1.3, in the sync store (TackySync.swift).
 
-/// A row of a chat: libtacky's `Message.id`, which never changes while the
-/// row lives, else its stamp for a row the backend gave no id (anotherim-js
-/// `MsgKey`).
+/// A row of a chat as a method names it: libtacky's `Message.id`, which
+/// never changes while the row lives, else its stamp for a row the backend
+/// gave no id, a local identity only (anotherim-js `MsgKey`).
 enum TackyMessageKey: Hashable, Sendable {
     case id(String)
     case timestamp(Int64)
@@ -20,7 +20,7 @@ enum TackyMessageKey: Hashable, Sendable {
 
     /// The row a pin names on this device: `message_id`, else its stamp;
     /// `nil` while the message is not stored here (anotherim-js `pinKey`).
-    init?(_ pin: ChatPin) {
+    init?(_ pin: TackyTypes.PinnedMessage) {
         self.init(id: pin.messageId ?? "", timestamp: pin.timestamp)
     }
 
@@ -46,16 +46,6 @@ enum TackyMessageKey: Hashable, Sendable {
 }
 
 extension TackyAPI {
-    /// The stored row an id names (a stanza-id, an origin-id, our own send
-    /// id): `message goto_reply` by the id, one row; nil while the message is
-    /// not stored here (anotherim-js state/pins.ts `#lookUp`).
-    func messageStoredRow(_ acc: String, chat: String, id: String) async -> (timestamp: Int64, rowID: String)? {
-        guard let reply = try? await backend.request(TackyWire.Message.gotoReply(acc: acc, chat: chat, replyId: id, limit: 1)) else { return nil }
-        let found = GotoResult(reply)
-        guard found.anchor > 0 else { return nil }
-        return (found.anchor, found.messages.first { $0.timestamp == found.anchor }?.rowID ?? "")
-    }
-
     /// The one stored row at `timestamp`, for a pin whose row the chat's
     /// window does not hold: `message goto` from the store alone, nothing
     /// either side, never the archive (anotherim-js state/pins.ts `row`).

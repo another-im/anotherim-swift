@@ -57,7 +57,8 @@ final class ChatDisappearing: ObservableObject {
         eventsTask = task
         await read()
         if !chat.hasSuffix("?join"), !chat.contains("/") {
-            isTelegram = await GatewayDomains.shared.network(of: chat, acc: owner.rawValue, api: runtime.api) == .telegram
+            let telegram = await GatewayDomains.shared.network(of: chat, acc: owner.rawValue, api: runtime.api) == .telegram
+            if isTelegram != telegram { isTelegram = telegram }
         }
     }
 
@@ -85,8 +86,8 @@ final class ChatDisappearing: ObservableObject {
         switch event.kind {
         case .ephemeralTimerChanged(_, let seconds):
             generation &+= 1
-            isSupported = true
-            self.seconds = seconds
+            if !isSupported { isSupported = true }
+            if self.seconds != seconds { self.seconds = seconds }
 
         case .connectionState(let state):
             guard case .ready = state else { return }
@@ -102,12 +103,12 @@ final class ChatDisappearing: ObservableObject {
         let asked = generation
         do {
             let value = try await api.ephemeralTimer(owner.rawValue, jid: chat)
-            isSupported = true
-            guard asked == generation else { return }
+            if !isSupported { isSupported = true }
+            guard asked == generation, seconds != max(0, value) else { return }
             seconds = max(0, value)
         } catch {
             let why = (error as? TackyError)?.backendMessage ?? XMPPError.from(error).message
-            if why.range(of: "not implemented", options: .caseInsensitive) != nil { isSupported = false }
+            if isSupported, why.range(of: "not implemented", options: .caseInsensitive) != nil { isSupported = false }
         }
     }
 

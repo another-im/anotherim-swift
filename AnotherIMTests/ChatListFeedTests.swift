@@ -39,7 +39,6 @@ final class ChatListFeedTests: XCTestCase {
         }
         defer {
             window.isHidden = true
-            model.stop()
         }
         try await Task.sleep(for: .seconds(1))
         try await change(unread: 1, transport: transport, model: model)

@@ -54,7 +54,7 @@ extension TackyAPI {
 
     /// Send a sticker of a held pack to a chat or room; answers the row's
     /// stamp. `at` (microseconds) schedules it as `message schedule` would;
-    /// `replyToID` makes it a XEP-0461 reply to that row, as
+    /// `replyToID` (Message.id) makes it a XEP-0461 reply to that row, as
     /// `messageSend` does words (libtacky 1.2.22).
     @discardableResult
     func stickerSend(

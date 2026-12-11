@@ -1,14 +1,16 @@
 import SwiftUI
 
 /// The menu bar's commands on the Mac (and an iPad's keyboard): Settings
-/// (⌘,), New Chat (⌘N) and Search Chats (⌘F), as the main window has them,
+/// (⌘,), New Chat (⌘N) and Search Chats (⌘F), as the main window has them
+/// (⌘F searches the open chat instead from inside it, or where the list is
+/// not on screen: `ChatSearchOpener`),
 /// and the Window menu's Next Chat and Previous Chat (⌃Tab, ⌃⇧Tab), which
 /// step through the list as Telegram for macOS and anotherim-js do.
 /// The window says what each does (`focusedSceneValue`, `MainScreen`); with
 /// no main window up -- the lock screen, the welcome card -- they are off.
 struct MainCommands: Commands {
     @FocusedValue(\.mainActions) private var actions
-    @FocusedValue(\.openChatSearch) private var openChatSearch
+    @FocusedValue(\.chatSearchOpener) private var chatSearch
 
     var body: some Commands {
         CommandGroup(replacing: .appSettings) {
@@ -28,12 +30,11 @@ struct MainCommands: Commands {
             .keyboardShortcut("n")
             .disabled(actions == nil)
 
-            // a chat in front searches itself
             Button(String(localized: "Main.command.search", defaultValue: "Search Chats")) {
-                if let openChatSearch { openChatSearch() } else { actions?.searchChats() }
+                if let chatSearch { chatSearch.open() } else { actions?.searchChats() }
             }
             .keyboardShortcut("f")
-            .disabled(actions == nil && openChatSearch == nil)
+            .disabled(actions == nil && chatSearch == nil)
         }
         // Off in a narrow window, whose list and chat are not side by side.
         CommandGroup(before: .windowArrangement) {
@@ -64,10 +65,14 @@ struct MainActions {
     let stepChat: (@MainActor (Int) -> Void)?
 }
 
+/// The open chat's search, for ⌘F (anotherim-js chat-actions.ts `Ctrl+F`).
+struct ChatSearchOpener {
+    let open: @MainActor () -> Void
+}
+
 extension FocusedValues {
     @Entry var mainActions: MainActions?
-    /// the chat in front's own search, for ⌘F
-    @Entry var openChatSearch: (@MainActor () -> Void)?
+    @Entry var chatSearchOpener: ChatSearchOpener?
 }
 
 extension EnvironmentValues {

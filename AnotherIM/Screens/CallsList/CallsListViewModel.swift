@@ -72,10 +72,6 @@ final class CallsListViewModel: ObservableObject {
         eventsTask?.cancel()
     }
 
-    var hasMore: Bool {
-        histories.values.contains { $0.hasMore }
-    }
-
     func activate() async {
         await refresh()
     }

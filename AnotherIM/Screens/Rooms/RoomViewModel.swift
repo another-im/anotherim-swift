@@ -1,8 +1,6 @@
 import Combine
 import Foundation
 
-// swiftlint:disable file_length
-
 /// What a room's model needs from the app, injected so the model runs (and
 /// is tested) over any runtime: the app builds it from `AppEnvironment`
 /// (`RoomViewModel+App.swift`), the tests from a fake transport.
@@ -35,10 +33,7 @@ final class RoomViewModel: ObservableObject {
     /// reads. Published by hand (`set`): a burst of other people's presences
     /// lands as one redraw, not one per presence (`publishWait`).
     private(set) var state: RoomState {
-        didSet {
-            jidNames = nil
-            if state.occupants != oldValue.occupants || state.members != oldValue.members { mentions = nil }
-        }
+        didSet { jidNames = nil }
     }
     /// Ticks while someone is typing, so a stale `composing` falls away.
     @Published private(set) var now = Date()
@@ -57,8 +52,9 @@ final class RoomViewModel: ObservableObject {
     @Published var lastError: String?
     /// A one-time line for a toast (a decline, a subject change, a call problem).
     @Published var toast: String?
-    /// The questions before a call goes unencrypted; nil to dismiss (RoomViewModel+Calls.swift).
+    /// A call refused as unencrypted, waiting for the user's yes (RoomViewModel+Calls.swift).
     @Published var clearCallAsk: ClearCallAsk?
+    /// A participant's leg refused as unencrypted mid-call, by nick (RoomViewModel+Calls.swift).
     @Published var clearLegAsk: String?
 
     let owner: BareJID
@@ -84,9 +80,6 @@ final class RoomViewModel: ObservableObject {
     /// bare JID → nick for `displayName(ofJID:)`, worked out when first
     /// asked after a change: the readers' names ask per marker.
     private var jidNames: [String: String]?
-    /// the `@` autocomplete's candidates and their nicks, worked out when first asked after the occupants or the
-    /// members change: the composer asks per keystroke and the history per row with an `@`
-    private var mentions: (candidates: [MentionCandidate], nicks: [String])?
     private struct SectionsKey: Hashable {
         let query: String
         let blocked: Set<String>
@@ -300,7 +293,7 @@ final class RoomViewModel: ObservableObject {
         case .groupCall(let callEvent):
             var next = state
             if next.apply(callEvent) { set(next) }
-            noteUnsealedLeg(callEvent)
+            noteUnsealedLeg(callEvent, raw: event.raw)
 
         case .chatListItem(let row) where RoomAddress.sameChat(row.jid, chatJID):
             entry = row
@@ -432,21 +425,11 @@ extension RoomViewModel {
         jidNames = names
         return names[bare] ?? jid
     }
-}
 
-extension RoomViewModel {
-    /// everyone the `@` autocomplete can offer (`RoomState.mentionCandidates`)
-    var mentionCandidates: [MentionCandidate] { mentionLists().candidates }
+    /// everyone the `@` autocomplete can offer, for the kit's composer and rows
+    var mentionCandidates: [MentionCandidate] { state.mentionCandidates }
 
-    var mentionNicks: [String] { mentionLists().nicks }
-
-    private func mentionLists() -> (candidates: [MentionCandidate], nicks: [String]) {
-        if let mentions { return mentions }
-        let candidates = state.mentionCandidates
-        let lists = (candidates: candidates, nicks: candidates.map(\.nick))
-        mentions = lists
-        return lists
-    }
+    var mentionNicks: [String] { state.mentionCandidates.map(\.nick) }
 }
 
 // MARK: - The member list, and the redraws a presence burst makes
@@ -711,22 +694,25 @@ extension RoomViewModel {
     @discardableResult
     func startCall(video: Bool, allowClear: Bool = false) async -> Bool {
         guard lineIsFree() else { return false }
-        return await run(clearRetry: allowClear ? nil : .start(video: video)) { try await $0.api.groupcallStart(self.owner.rawValue, chat: self.roomJID, video: video, allowClear: allowClear) }
+        return await run(clearRetry: allowClear ? nil : ClearCallAsk.start(video: video)) {
+            try await $0.api.groupcallStart(self.owner.rawValue, chat: self.roomJID, video: video, allowClear: allowClear)
+        }
     }
 
     @discardableResult
     func joinCall(video: Bool, allowClear: Bool = false) async -> Bool {
         guard lineIsFree() else { return false }
         let callRoom = state.call.room.isEmpty ? roomJID : state.call.room
-        return await run(clearRetry: allowClear ? nil : .join(video: video)) { try await $0.api.groupcallJoin(self.owner.rawValue, room: callRoom, video: video, allowClear: allowClear) }
+        return await run(clearRetry: allowClear ? nil : ClearCallAsk.join(video: video)) {
+            try await $0.api.groupcallJoin(self.owner.rawValue, room: callRoom, video: video, allowClear: allowClear)
+        }
     }
 
     /// The yes mid-call: the legs refused for want of encryption are dialled again unencrypted.
     func allowClearInCall() async {
         clearLegAsk = nil
         guard !state.call.room.isEmpty, state.call.joined else { return }
-        let callRoom = state.call.room
-        await run { try await $0.api.groupcallAllowClear(self.owner.rawValue, room: callRoom) }
+        await run { [callRoom = state.call.room] service in try await service.api.groupcallAllowClear(self.owner.rawValue, room: callRoom) }
     }
 
     func leaveCall() async {
@@ -738,8 +724,8 @@ extension RoomViewModel {
 
     /// One action: whether it went through. A failure is said once in
     /// `lastError`; success is never judged by an older error still shown.
-    @discardableResult
     /// With `clearRetry`, libtacky's "cannot be encrypted" is the question `clearCallAsk` instead.
+    @discardableResult
     private func run(clearRetry: ClearCallAsk? = nil, _ body: @escaping (RoomService) async throws -> Void) async -> Bool {
         guard let service else {
             lastError = XMPPError.notRunning.message
@@ -751,11 +737,7 @@ extension RoomViewModel {
             try await body(service)
             return true
         } catch {
-            if let clearRetry, GroupCallClear.isRefusal(error) {
-                clearCallAsk = clearRetry
-            } else {
-                report(error)
-            }
+            if let clearRetry, GroupCallClear.isRefusal(error) { clearCallAsk = clearRetry } else { report(error) }
             return false
         }
     }

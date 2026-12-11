@@ -36,13 +36,6 @@ actor XMPPRuntime {
         api = TackyAPI(backend: backend)
     }
 
-    /// The library, started with the app's profile directories.
-    static func library(logger: AppLogger, clientForm: String) throws -> XMPPRuntime {
-        let directories = try TackyConfiguration.directories()
-        let arguments = TackyConfiguration.arguments(directories: directories, clientForm: clientForm)
-        return XMPPRuntime(logger: logger, transport: LibraryTransport(arguments: arguments))
-    }
-
     var isStarted: Bool {
         started
     }
@@ -103,6 +96,7 @@ actor XMPPRuntime {
         subscriptionRequests.removeAll()
         subscriptionRequestLines.removeAll()
         catchups.removeAll()
+        api.sync.reset()
         try await backend.start()
         pump(await backend.events())
     }
@@ -170,7 +164,11 @@ actor XMPPRuntime {
     }
 
     private func consume(_ raw: TackyEvent) {
-        let event = XMPPEvent(raw)
+        var event = XMPPEvent(raw)
+        // The sync store's copy first (XMPPRuntime+Sync.swift): a row told
+        // now carries the draft the store holds, and the drafts, pins and
+        // folders kept there are told after the frame that changed them.
+        let derived = takeSync(&event)
         if let account = event.account {
             switch event.kind {
             case .connectionState(let state):
@@ -205,8 +203,9 @@ actor XMPPRuntime {
             subscriptionRequestLines.removeAll()
         }
         trackCatchups(event)
-        for subscriber in subscribers.values where subscriber.wants(event) {
-            subscriber.continuation.yield(event)
+        publish(event)
+        for extra in derived {
+            publish(extra)
         }
     }
 
@@ -577,6 +576,27 @@ extension XMPPRuntime {
 
         default:
             break
+        }
+    }
+}
+
+extension XMPPRuntime {
+    /// The library, started with the app's profile directories.
+    static func library(logger: AppLogger, clientForm: String) throws -> XMPPRuntime {
+        let directories = try TackyConfiguration.directories()
+        let arguments = TackyConfiguration.arguments(directories: directories, clientForm: clientForm)
+        logger.log("[tacky]", .info, "library", [
+            "abi": String(LibraryTransport.headerABIVersion),
+            "protocols": String(LibraryTransport.builtProtocols, radix: 16)
+        ])
+        return XMPPRuntime(logger: logger, transport: LibraryTransport(arguments: arguments))
+    }
+
+    /// One event to every subscriber that wants it (`consume`, and what the
+    /// sync store's read tells, XMPPRuntime+Sync.swift).
+    func publish(_ event: XMPPEvent) {
+        for subscriber in subscribers.values where subscriber.wants(event) {
+            subscriber.continuation.yield(event)
         }
     }
 }

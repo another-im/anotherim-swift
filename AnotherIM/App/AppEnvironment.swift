@@ -48,6 +48,11 @@ final class AppEnvironment: ObservableObject {
     /// The OMEMO key question the root screen asks now (a new device, a
     /// changed key: Features/OMEMOPrompts); the rest wait in `omemoPromptQueue`.
     @Published var pendingOMEMOPrompt: OMEMOPrompt?
+    /// Encrypted history between the account's devices: the switch, the line, the question (HistorySync.swift).
+    private(set) lazy var historySync = HistorySync(
+        api: { [weak self] in try? self?.api() },
+        confirm: { [weak self] name in await self?.confirmPersonForHistory(name) ?? false }
+    )
     var omemoPromptQueue: [OMEMOPrompt] = []
     /// The `xmpp:` links handed to the app, waiting for a screen that can
     /// act on them (Features/Links).
@@ -64,21 +69,13 @@ final class AppEnvironment: ObservableObject {
     private(set) var calls: CallsModel?
     /// The rooms destroyed or found gone this session, whose chats offer no Join.
     let destroyedRooms = DestroyedRooms()
-    /// The accounts' sync stores: drafts and pinned messages, shared with the user's other clients.
-    private(set) lazy var sync = SyncStore(runtime: runtime)
-    /// Rooms with channels and their voice channels (libtacky 1.3 MUX), one of each for the app: the
-    /// chat list's grouping and the room page read the same.
-    private(set) lazy var muc2 = Muc2Store(runtime: runtime)
-    private(set) lazy var muc2Voice = Muc2VoiceStore(runtime: runtime)
-    /// Encrypted history between the account's devices: the switch, the line, the question (HistorySync.swift).
-    private(set) lazy var historySync = HistorySync(
-        api: { [weak self] in try? self?.api() },
-        confirm: { [weak self] name in await self?.confirmPersonForHistory(name) ?? false }
-    )
-    /// A store found plaintext at start, and the accounts' stores at their one-time work after an upgrade.
-    let storageNotices = StorageNotices()
     /// The files queued over each chat's composer, for the session, each
     /// uploaded as it is added (ComposerTray.swift).
+    /// Rooms with channels (libtacky's `mux`, Muc2Store.swift) and their voice channels (Muc2VoiceStore.swift).
+    private(set) lazy var muc2 = Muc2Store(runtime: runtime)
+    private(set) lazy var muc2Voice = Muc2VoiceStore(runtime: runtime)
+    /// A store found plaintext at start, and the accounts' stores at their one-time work after an upgrade.
+    let storageNotices = StorageNotices()
     private(set) lazy var composerTrays = ComposerTrays { [weak self] in try? self?.attachmentService() }
     /// Each account's block list, lowercased, as `blocking Changed` last
     /// said it (libtacky sends it on every connect) or a read noted it: a
@@ -205,26 +202,7 @@ final class AppEnvironment: ObservableObject {
         NotificationCenter.default.addObserver(
             forName: UIApplication.protectedDataWillBecomeUnavailableNotification, object: nil, queue: .main
         ) { [weak self] _ in
-            Task { @MainActor [weak self] in
-                await self?.attachments?.setDeviceLocked(true)
-                await self?.closeMainWhileAway()
-            }
-        }
-        // the cache of downloaded files is closed while the phone is locked
-        NotificationCenter.default.addObserver(
-            forName: UIApplication.protectedDataDidBecomeAvailableNotification, object: nil, queue: .main
-        ) { [weak self] _ in
-            Task { @MainActor [weak self] in await self?.attachments?.setDeviceLocked(false) }
-        }
-        // an unlock the suspended app did not hear is read on its way back to the front
-        NotificationCenter.default.addObserver(
-            forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
-        ) { [weak self] _ in
-            let locked = !UIApplication.shared.isProtectedDataAvailable
-            Task { @MainActor [weak self] in await self?.attachments?.setDeviceLocked(locked) }
-        }
-        if !UIApplication.shared.isProtectedDataAvailable {
-            Task { [attachments] in await attachments?.setDeviceLocked(true) }
+            Task { @MainActor [weak self] in await self?.closeMainWhileAway() }
         }
         // The Mac's sleep, wake and screen lock, which its scene phase does
         // not show (`handleMacPowerEvent`).
@@ -309,22 +287,23 @@ final class AppEnvironment: ObservableObject {
 
 // MARK: - Privacy settings
 extension AppEnvironment {
+    /// XEP-0184 and XEP-0333: the backend sends receipts and markers while
+    /// `send_chat_markers` is on (unset is on).
+    func setDeliveryReceiptsEnabled(_ enabled: Bool) async {
+        await setPrivacySwitch(.sendChatMarkers, on: enabled)
+    }
+
+    /// XEP-0085: the backend sends chat states while `send_chat_states` is on.
+    func setTypingStatusEnabled(_ enabled: Bool) async {
+        await setPrivacySwitch(.sendChatStates, on: enabled)
+    }
+
     /// One of the switches libtacky's setting table holds (`PrivacySwitch`),
     /// written as anotherim-js's Preferences writes it: the backend keeps
     /// it, so no copy goes to the defaults and nothing writes it again at
     /// the next start. Turning `preserve_history` off purges what was kept;
     /// the screen asks first. With no backend to take it nothing is written,
     /// and the switch goes back to what it was.
-    /// The legacy privacy page's switches, now libtacky's `send_chat_markers` and `send_chat_states`
-    /// (`setPrivacySwitch`), kept for the screens that still call them.
-    func setDeliveryReceiptsEnabled(_ enabled: Bool) async {
-        await setPrivacySwitch(.sendChatMarkers, on: enabled)
-    }
-
-    func setTypingStatusEnabled(_ enabled: Bool) async {
-        await setPrivacySwitch(.sendChatStates, on: enabled)
-    }
-
     func setPrivacySwitch(_ setting: PrivacySwitch, on: Bool) async {
         guard let runtime, await runtime.isBackendRunning else {
             objectWillChange.send()
@@ -335,6 +314,10 @@ extension AppEnvironment {
         calls?.setCallsFromUnknownEnabled(privacySettings.isOn(.callsFromStrangers))
     }
 
+    /// Read those switches from the backend in one request: at each store
+    /// open, and again when the privacy page shows, so a value another
+    /// frontend or a restored backup wrote is what the page shows. An
+    /// unanswered read keeps what was there.
     /// "Format text": the bubbles read the word from this device as they draw, so it is kept here as
     /// written to libtacky.
     func setMessageStyling(_ on: Bool) async {
@@ -354,10 +337,6 @@ extension AppEnvironment {
         MessageStyling.keep(value)
     }
 
-    /// Read those switches from the backend in one request: at each store
-    /// open, and again when the privacy page shows, so a value another
-    /// frontend or a restored backup wrote is what the page shows. An
-    /// unanswered read keeps what was there.
     func reloadPrivacySwitches() async {
         guard isStoreOpen, let runtime,
               let values = try? await runtime.api.settingGetMany(PrivacySwitch.allCases.map(\.key))
@@ -431,6 +410,7 @@ extension AppEnvironment {
             return
         }
         guard rootState == .loading else { return }
+
         Self.removeLeftoverRestoreCopies()
 
         let task = Task { @MainActor in
@@ -838,6 +818,19 @@ extension AppEnvironment {
 
     /// The one prompt of a person's unlock. Throws `PresenceDeclined` with
     /// the words to show: none when the person cancelled.
+    /// Before this device hands its history to another of the account's: whoever holds it unlocked
+    /// could otherwise hand the history to a device of their own. Face ID, Touch ID or the passcode;
+    /// a device with neither cannot be asked, and says no.
+    func confirmPersonForHistory(_ deviceName: String) async -> Bool {
+        let reason = String(localized: "History.ask.reason", defaultValue: "Let \(deviceName) fetch your encrypted history")
+        do {
+            try await presence.authenticate(LAContext(), .deviceOwnerAuthentication, reason)
+            return true
+        } catch {
+            return false
+        }
+    }
+
     private func askForThePerson(_ context: LAContext, policy: LAPolicy) async throws {
         do {
             try await presence.authenticate(context, policy, Self.presenceReason)
@@ -1036,7 +1029,10 @@ extension AppEnvironment {
             pinGatePassed = false
             accounts = []
             avatars.removeAll()
-            forgetMirrors()
+            muteMirror = AppMuteMirror()
+            try? muteMirror.save()
+            showUnread([:])
+            menuBar.setUnread(false)
             Self.eraseLocalCopies()
             clientScopeRevision &+= 1
             accountsRevision &+= 1
@@ -1147,25 +1143,23 @@ extension AppEnvironment {
         }
     }
 
+    /// The file the picker gave, copied where the backend can open it (the
+    /// picker's URL is security scoped and may be a provider's).
     /// A backup's copy a restore cut short by a kill left in tmp: the whole store, sealed or not, goes.
     nonisolated static func removeLeftoverRestoreCopies(in directory: URL = FileManager.default.temporaryDirectory) {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
-        for name in names where name.hasPrefix(restorePrefix) {
+        for name in names where name.hasPrefix("restore-") {
             try? FileManager.default.removeItem(at: directory.appendingPathComponent(name))
         }
     }
 
-    private nonisolated static let restorePrefix = "restore-"
-
-    /// The file the picker gave, copied where the backend can open it (the
-    /// picker's URL is security scoped and may be a provider's).
     private static func copyForRestore(_ source: URL) throws -> URL {
         let scoped = source.startAccessingSecurityScopedResource()
         defer {
             if scoped { source.stopAccessingSecurityScopedResource() }
         }
         let suffix = source.pathExtension.isEmpty ? "" : ".\(source.pathExtension)"
-        let copy = FileManager.default.temporaryDirectory.appendingPathComponent("\(restorePrefix)\(UUID().uuidString)\(suffix)")
+        let copy = FileManager.default.temporaryDirectory.appendingPathComponent("restore-\(UUID().uuidString)\(suffix)")
         try FileManager.default.copyItem(at: source, to: copy)
         return copy
     }
@@ -1750,19 +1744,6 @@ extension AppEnvironment {
         }
     }
 
-    /// Before this device hands its history to another of the account's: whoever holds it unlocked
-    /// could otherwise hand the history to a device of their own. Face ID, Touch ID or the passcode;
-    /// a device with neither cannot be asked, and says no.
-    func confirmPersonForHistory(_ deviceName: String) async -> Bool {
-        let reason = String(localized: "History.ask.reason", defaultValue: "Let \(deviceName) fetch your encrypted history")
-        do {
-            try await presence.authenticate(LAContext(), .deviceOwnerAuthentication, reason)
-            return true
-        } catch {
-            return false
-        }
-    }
-
     private func handleRuntimeEvent(_ event: XMPPEvent) async {
         if HistorySync.wants(event) { historySync.handle(event) }
         switch event.kind {
@@ -1805,7 +1786,6 @@ extension AppEnvironment {
             // Fresh and plaintext now: the PIN setup (resetStore, or a
             // destroy from elsewhere).
             pinGatePassed = false
-            forgetMirrors()
             await refreshAppState()
 
         case .accountAdded, .accountRemoved, .accountEnabled, .accountDisabled:
@@ -1877,15 +1857,6 @@ extension AppEnvironment {
         }
         mirror.setRooms(account: account.rawValue, entries.filter(\.isRoom).map(\.bareJID))
         saveMuteMirror(mirror)
-    }
-
-    /// The store is gone: the copies kept for it while shut go with it.
-    private func forgetMirrors() {
-        muteMirror = AppMuteMirror()
-        try? muteMirror.save()
-        calls?.forgetCallers()
-        showUnread([:])
-        menuBar.setUnread(false)
     }
 
     private func saveMuteMirror(_ mirror: AppMuteMirror) {
@@ -2032,7 +2003,6 @@ extension AppEnvironment {
     /// the window, and the server still hears we are not on screen.
     private func cameBack(onScreen: Bool = true) async {
         isForeground = true
-        ChatNotificationWithdrawal.forget()
         calls?.setForeground(true)
         if onScreen {
             await autolockIfAway()

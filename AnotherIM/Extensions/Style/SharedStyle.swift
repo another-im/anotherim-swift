@@ -60,36 +60,31 @@ enum SharedStyle {
         }
 
         enum Chat {
-            static let attachmentAttr = Color(.Material.Chat.attachmentAttr)
             static let inbound = Color(.Material.Chat.inbound)
             static let inboundAttr = Color(.Material.Chat.inboundAttr)
             static let outboundAttr = Color(.Material.Chat.outboundAttr)
-            /// our own bubble, from the accent in force (`AppAccent`)
-            static var outboundEndGradient: Color { AppAccent.color(light: \.lightBubble, dark: \.darkFill) }
-            static var outboundStartGradient: Color { AppAccent.color(light: \.lightBubble, dark: \.darkFill) }
+            /// our own bubble, from the accent in force (`AppAccent`): one flat dynamic colour, resolved at
+            /// draw time, so a bubble's body makes neither a colour nor a gradient
+            static let outbound = AppAccent.color(light: \.lightBubble, dark: \.darkFill)
             static let systemText = Color(.Material.Chat.systemText)
             /// The reply quote on our own bubble: its bar, name and wash, deep blue on the light bubble, white on the dark.
-            static var outboundQuote: Color { AppAccent.color(light: \.light, dark: .white) }
-            /// behind the words a chat's search matched (style guide 4в22)
+            /// Behind the words a search matched, the text over it black.
             static let searchMatch = Color(.Material.Chat.searchMatch)
+            static let outboundQuote = AppAccent.color(light: \.light, dark: .white)
         }
 
         enum ChatBackground {
-            static var base: Color { AppAccent.color(light: \.lightGround, darkHex: 0x242424) }
-            static var gradient1: Color { AppAccent.color(light: \.lightGround, darkHex: 0x242424) }
-            static var gradient2: Color { AppAccent.color(light: \.lightGround, darkHex: 0x242424) }
-            static var gradient3: Color { AppAccent.color(light: \.lightGround, darkHex: 0x242424) }
-            static var gradient4: Color { AppAccent.color(light: \.lightGround, darkHex: 0x242424) }
-            static var gradient5: Color { AppAccent.color(light: \.lightGround, darkHex: 0x242424) }
+            /// the accent a breath over grey in the light theme, so our bubble stands off it
+            static let base = AppAccent.color(light: \.lightGround, darkHex: 0x242424)
             static let overlay = Color(.Material.Chat.Background.overlay)
         }
 
         enum Elements {
             /// anotherim-js's `--accent`: the accent as words, icons and edges.
-            static var active: Color { AppAccent.color(light: \.light, dark: \.dark) }
+            static let active = AppAccent.color(light: \.light, dark: \.dark)
             /// Its `--accent-fill`: the accent under white words (a button,
             /// a badge, the open chat's row), deeper than `active` in Night.
-            static var activeFill: Color { AppAccent.color(light: \.light, dark: \.darkFill) }
+            static let activeFill = AppAccent.color(light: \.light, dark: \.darkFill)
             static let inactive = Color(.Material.Elements.inactive)
         }
 
@@ -115,18 +110,16 @@ enum SharedStyle {
             static let orange = Color(.Status.orange)
             static let red = Color(.Status.red)
             static let yellow = Color(.Status.yellow)
-            static let blue = Color(.Palette.indigoInk)
 
-            /// The presence dot's colour for an XMPP show (`chat`, `away`,
-            /// `xa`, `dnd`; anything else is plain available), as the
-            /// contacts list, the contact's page and our own status draw it.
+            /// The presence dot's colour for an XMPP show (anotherim-js muc-details.ts `showTone`):
+            /// free to chat lighter than plain available, away yellow, extended away orange, busy red.
             static func presence(_ show: String) -> Color {
                 switch show {
-                case "chat": green
+                case "chat": greenLight
                 case "away": yellow
                 case "xa": orange
                 case "dnd": red
-                default: greenLight
+                default: green
                 }
             }
         }
@@ -355,6 +348,10 @@ extension SharedStyle {
         /// The field's, above and below the words.
         static let fieldPadding: CGFloat = 8
         static let gapAbove: CGFloat = 8
+        /// From the field's edge to the sender's picture in it, and from the picture to the first line's words.
+        static let faceInset: CGFloat = 6
+        /// the list of accounts to send as; an address longer than it fades out at its edge
+        static let accountsWidth: CGFloat = 260
         /// the least height of the line in the composer's place while a chat is searched (style guide 4в22)
         static let searchHeight: CGFloat = 40
     }

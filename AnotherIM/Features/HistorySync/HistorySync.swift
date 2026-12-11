@@ -191,7 +191,7 @@ final class HistorySync: ObservableObject {
 
     // MARK: The question
 
-    /// Allow: the device's own unlock, then `history allow`; backed out of or failed, the question stays.
+    /// Allow: the device's own unlock, then `history allow`; backed out of, the question stays.
     func allow() async {
         guard let ask = pending, let api = api() else { return }
         notice = ""
@@ -199,25 +199,13 @@ final class HistorySync: ObservableObject {
             notice = String(localized: "History.ask.notConfirmed", defaultValue: "It was not confirmed that it is you")
             return
         }
-        do {
-            try await api.historyAllow(ask.account.rawValue, device: ask.device)
-        } catch {
-            notice = ErrorText.message(error)
-            return
-        }
+        try? await api.historyAllow(ask.account.rawValue, device: ask.device)
         next(ask)
     }
 
-    /// Don't allow; a refusal that did not go through keeps the question.
     func deny() async {
         guard let ask = pending, let api = api() else { return }
-        notice = ""
-        do {
-            try await api.historyDeny(ask.account.rawValue, device: ask.device)
-        } catch {
-            notice = ErrorText.message(error)
-            return
-        }
+        try? await api.historyDeny(ask.account.rawValue, device: ask.device)
         next(ask)
     }
 

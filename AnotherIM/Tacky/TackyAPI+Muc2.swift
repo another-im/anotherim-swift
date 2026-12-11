@@ -186,7 +186,7 @@ extension TackyAPI {
         _ = try await backend.request(TackyWire.Groupcall.setMute(acc: acc, enabled: muted, jid: room))
     }
 
-    /// Share our screen, or stop; the capture is the host's (HANDBOOK §groupcall set_screen_share).
+    /// Share our screen, or stop (the host's capture, TODO HANDBOOK §groupcall set_screen_share).
     func groupcallSetScreenShare(_ acc: String, room: String, on: Bool) async throws {
         _ = try await backend.request(TackyWire.Groupcall.setScreenShare(acc: acc, enabled: on, jid: room))
     }

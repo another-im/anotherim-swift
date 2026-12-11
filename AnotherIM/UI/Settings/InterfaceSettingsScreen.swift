@@ -108,11 +108,7 @@ private extension InterfaceSettingsScreen {
         .padding(.top, SharedStyle.Bubble.top)
         .padding(.bottom, SharedStyle.Bubble.gap)
         .background(
-            LinearGradient(
-                colors: [SharedStyle.Colors.Chat.outboundStartGradient, SharedStyle.Colors.Chat.outboundEndGradient],
-                startPoint: .top,
-                endPoint: .bottom
-            ),
+            SharedStyle.Colors.Chat.outbound,
             in: RoundedRectangle(cornerRadius: SharedStyle.Radius.bubble, style: .continuous)
         )
         .frame(maxWidth: .infinity, alignment: .trailing)

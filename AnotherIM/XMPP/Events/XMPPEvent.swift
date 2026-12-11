@@ -53,11 +53,27 @@ enum XMPPEventKind: Equatable, Sendable {
     case chatListChanged
     /// `chats Updated {jid}`: a genuinely new message arrived in the chat.
     case chatUpdated(jid: String)
+    /// `chatlist Moved {from, to}` (libtacky 1.3.9): a chat is another chat
+    /// JID from now on (a room's private chat following its occupant's
+    /// nick), told before its rows' `Remove` and `Item`.
+    case chatListMoved(from: String, to: String)
+    /// Another device's draft for a chat (the sync store's `draft/<chat>`,
+    /// libtacky 1.3; 1.2's `chats Draft`); `text` empty when the draft went.
+    /// Told by XMPPRuntime from `sync Changed`.
+    case draft(jid: String, text: String, stamp: String)
+    /// A chat's draft in the sync store changed, here or on another device:
+    /// the chat list's row shows it (1.2's row carried `draft`).
+    case draftStored(jid: String, text: String, stamp: String)
+    /// The chat's own pins changed, here or on another of our devices (the
+    /// sync store's `pins/<chat>`; 1.2's `chats PinnedMessages`). `pins` is
+    /// nil: the reader reads the list again (`TackyAPI.chatPinnedMessages`).
+    case pinnedMessages(TackyTypes.ChatsPinnedMessagesEvent)
+    /// `sync Changed {ns, key, …}`: an entry of the account's sync store
+    /// changed (XMPPRuntime keeps the copy and tells the kinds above).
+    case syncChanged(key: String, remote: Bool)
+    /// `sync Synced`: the account's store is in step with the server.
     /// `chats SharedPins`: the chat's pins for both or for everyone, every one of them, after a change.
     case chatSharedPins(TackyTypes.ChatsSharedPinsEvent)
-    /// `sync Changed`: a key of the account's sync store written or deleted, here or on another of our devices.
-    case syncChanged(TackyTypes.SyncChangedEvent)
-    /// `sync Synced`: this session's first read of the account's sync store is done.
     case syncSynced
     /// `notify Settings {jid, muted, mentions, until}` (NOTIFY.md §2).
     case notifySettings(jid: String, muted: Bool, mentions: Bool, until: String)
@@ -136,6 +152,10 @@ enum XMPPEventKind: Equatable, Sendable {
     /// encrypt to until the user decides (blind trust off, or a device of
     /// that JID verified); `own` for one of our own account's.
     case omemoNewDevice(TackyTypes.OmemoNewDeviceEvent)
+    /// A verified device of the account asks to fetch encrypted history from this one (libtacky `history`).
+    case historyAsked(TackyTypes.HistoryAskedEvent)
+    /// The history's asking moved on: `Progress` (chats `done` of `total`), `Pulled`, `Waiting`, `Received`.
+    case historyChanged(name: String, done: Int, total: Int)
     /// A message OMEMO could not open. The event's `reason` is a code word
     /// (not_for_us, crypto, payload, malformed, untrusted, downgrade, sce,
     /// unknown_sender) and its `text` the placeholder; nothing here reads
@@ -169,17 +189,17 @@ enum XMPPEventKind: Equatable, Sendable {
     case room(RoomEvent)
     /// Every `groupcall` event.
     case groupCall(GroupCallEvent)
-    /// Every `mux` and `muxvoice` event (libtacky 1.3, rooms with channels).
+    /// Every `mux` event and `muxvoice <Moved>` (libtacky 1.3, rooms with channels).
     case muc2(Muc2Event)
-    /// A verified device of the account asks to fetch encrypted history from this one (libtacky `history`).
-    case historyAsked(TackyTypes.HistoryAskedEvent)
-    /// The history's asking moved on: `Progress` (chats `done` of `total`), `Pulled`, `Waiting`, `Received`.
-    case historyChanged(name: String, done: Int, total: Int)
     /// `author Changed {chat, from, name}`, or `{chat, authors}` for several at
     /// once (since 1.1.0: an archive page, a catch-up): author JID to name.
     case authorChanged(chat: String, names: [String: String])
     /// `captcha Challenge`: a room (or a server) wants a CAPTCHA answered.
     case captchaChallenge(TackyTypes.CaptchaChallengeEvent)
+
+    /// The chat list's folders (the sync store's `workspaces`, libtacky 1.3;
+    /// 1.2's `tags Changed`) or the active one: told by XMPPRuntime (install-wide).
+    case tagsChanged(TackyTypes.TagsChangedEvent)
 
     /// Anything not named above; `XMPPEvent.raw` has the frame.
     case other
@@ -271,7 +291,13 @@ struct XMPPEvent: Equatable, Sendable {
         case ("chats", "Updated"): return .chatUpdated(jid: jid)
         case ("chats", "SharedPins"): return event.decode(TackyTypes.ChatsSharedPinsEvent.self).map(XMPPEventKind.chatSharedPins) ?? .other
 
-        case ("sync", "Changed"): return event.decode(TackyTypes.SyncChangedEvent.self).map(XMPPEventKind.syncChanged) ?? .other
+        case ("chatlist", "Moved"): return .chatListMoved(from: args["from"].stringValue, to: args["to"].stringValue)
+
+        case ("sync", "Changed"):
+            // Read by XMPPRuntime, which keeps the store's copy and tells the
+            // drafts, pins and folders kept there as their own kinds.
+            return .syncChanged(key: args["key"].stringValue, remote: args["remote"].boolValue)
+
         case ("sync", "Synced"): return .syncSynced
 
         case ("notify", "Settings"):
@@ -381,6 +407,13 @@ struct XMPPEvent: Equatable, Sendable {
         case ("omemo", "NewDevice"):
             return event.decode(TackyTypes.OmemoNewDeviceEvent.self).map(XMPPEventKind.omemoNewDevice) ?? .other
 
+        case ("history", "Asked"):
+            return event.decode(TackyTypes.HistoryAskedEvent.self).map(XMPPEventKind.historyAsked) ?? .other
+
+        case ("history", "Progress"), ("history", "Pulled"), ("history", "Waiting"), ("history", "Received"):
+            return .historyChanged(name: event.name.trimmingCharacters(in: CharacterSet(charactersIn: "<>")),
+                                   done: args["done"].intValue, total: args["total"].intValue)
+
         case ("omemo", "DecryptFailed"): return .omemoDecryptFailed(jid: jid, device: args["device"].intValue)
 
         case ("omemo", "IdentityReady"):
@@ -400,12 +433,6 @@ struct XMPPEvent: Equatable, Sendable {
 
         case ("groupcall", _):
             return GroupCallEvent.from(event).map(XMPPEventKind.groupCall) ?? .other
-
-        case ("history", "Asked"):
-            return event.decode(TackyTypes.HistoryAskedEvent.self).map(XMPPEventKind.historyAsked) ?? .other
-
-        case ("history", "Progress"), ("history", "Pulled"), ("history", "Waiting"), ("history", "Received"):
-            return .historyChanged(name: event.name, done: args["done"].intValue, total: args["total"].intValue)
 
         case ("mux", _), ("muxvoice", _):
             return Muc2Event.from(event).map(XMPPEventKind.muc2) ?? .other

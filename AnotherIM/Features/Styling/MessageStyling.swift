@@ -109,14 +109,19 @@ extension MessageStyling {
         }
     }
 
+    /// Where the mentions' words stand in a line's text (code and markers
+    /// blanked), in characters: each place once, not inside a longer word,
+    /// never over another (anotherim-js `mentionRangesIn`).
+    static func mentionRanges(in characters: [Character], words: [String]) -> [Range<Int>] {
+        mentionPlaces(in: characters, words: words).map(\.range)
+    }
+
     /// The longest words a mention is looked for by: a nick or an address, never a page of text.
     static let maxMentionWord = 128
 
-    /// Where the mentions' words stand in a line's text (code and markers blanked), in characters: each place
-    /// once, not inside a longer word, never over another (anotherim-js `mentionRangesIn`), with the index of the
-    /// word found at each place. A word is looked for once and
-    /// only up to `maxMentionWord` characters: both are the sender's, and a long line with many long
-    /// mentions froze the row's build.
+    /// `mentionRanges` with the index of the word found at each place. A word is looked for once and only up
+    /// to `maxMentionWord` characters: both are the sender's, and a long line with many long mentions froze
+    /// the row's build.
     static func mentionPlaces(in characters: [Character], words: [String]) -> [(range: Range<Int>, word: Int)] {
         var out: [(range: Range<Int>, word: Int)] = []
         // Each place taken by a mention so far: the overlap check in one

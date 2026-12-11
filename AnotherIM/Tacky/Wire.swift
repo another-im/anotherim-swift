@@ -215,6 +215,9 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
     let muted: Bool
     /// `""`, `never`, or an RFC 3339 stamp.
     let mutedUntil: String
+    /// NOTIFY.md §3: the draft other devices published, and its stamp.
+    let draft: String
+    let draftStamp: String
     let selfChat: Bool
     let pinned: Int
     let callable: Bool
@@ -228,11 +231,14 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
     let notify: String
     /// Every message with no sound unless it mentions us (libtacky 1.3 `quiet`); never with `muted`.
     let quiet: Bool
-    /// A room with channels' room (libtacky 1.3, `mux_room`): the room its channels group under in
-    /// the list, the lobby's being its own JID; "" for every other row.
+    /// A MUC2 channel's room (libtacky 1.3, `mux_room`): the room its
+    /// channels group under in the list, the lobby's being its own JID; ""
+    /// for every other row.
     let muc2Room: String
     /// Beside `muc2Room`: `text`, `voice` or `feed`.
     let muc2Kind: String
+    /// What a client needs to use the channel (`requires`, feature vars).
+    let requires: [String]
     let raw: JSONValue
     /// Which reading of the wire this is: a copy of the same one has the
     /// same, and every field is a `let`, so equal revisions are equal rows
@@ -265,6 +271,8 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
         lastMessage = value["last_message"].object == nil ? nil : TackyMessage(value["last_message"])
         muted = value["muted"].boolValue
         mutedUntil = value["muted_until"].stringValue
+        draft = value["draft"].stringValue
+        draftStamp = value["draft_ts"].stringValue
         selfChat = value["self"].boolValue
         pinned = value["pinned"].intValue
         callable = value["callable"].boolValue
@@ -275,6 +283,7 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
         quiet = value["quiet"].boolValue
         muc2Room = value["mux_room"].stringValue
         muc2Kind = value["mux_kind"].stringValue
+        requires = value["requires"].arrayValue.map(\.stringValue)
         raw = value
     }
 
@@ -289,11 +298,6 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
             && lhs.name == rhs.name && lhs.raw == rhs.raw
     }
 
-    /// The address that stands beside a name nobody vouched for (anotherim-js
-    /// state/stranger-name.ts): one the person chose and sent or published
-    /// themselves while not in the roster, so "Mom" from a stranger cannot pass
-    /// for the roster's Mom. nil where the name stands alone: the user's own
-    /// name for them, a contact's published nick, a room, no name at all.
     /// Their request to be a contact, still the last thing in the chat: the row's line says so in the
     /// accent (`Push.contactRequest`'s words) in place of a preview.
     var lastIsContactRequest: Bool {
@@ -312,6 +316,11 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
         return String(address.suffix(10))
     }
 
+    /// The address that stands beside a name nobody vouched for (anotherim-js
+    /// state/stranger-name.ts): one the person chose and sent or published
+    /// themselves while not in the roster, so "Mom" from a stranger cannot pass
+    /// for the roster's Mom. nil where the name stands alone: the user's own
+    /// name for them, a contact's published nick, a room, no name at all.
     var strangerAddress: String? {
         guard !isRoom, !jid.contains("/"), !name.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
         let unvouched = nameSource == "carried" || (nameSource == "pep" && source != "roster")
@@ -345,16 +354,6 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
         isRoom && notify == "mentions"
     }
 
-    /// A channel of a room with channels, the lobby included (anotherim-js `isMuc2`).
-    var isMuc2: Bool {
-        !muc2Room.isEmpty
-    }
-
-    /// The room's lobby: the channel whose JID is the room's.
-    var isMuc2Lobby: Bool {
-        isMuc2 && bareJID.lowercased() == ChatEntry.stripJoin(muc2Room).lowercased()
-    }
-
     /// Quiet, and not muted (a mute wins).
     func isQuiet(at now: Date = Date()) -> Bool {
         quiet && !isMuted(at: now)
@@ -370,6 +369,20 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
         guard !until.isEmpty, until != "never" else { return false }
         guard let date = dateFromWireStamp(.string(until)) else { return false }
         return date <= now
+    }
+
+    var draftDate: Date? {
+        dateFromWireStamp(.string(draftStamp))
+    }
+
+    /// The row with a draft: since libtacky 1.3 the row carries none, and
+    /// the host's sync store does (`TackyAPI.withStoredDraft`).
+    func withDraft(_ text: String, stamp: String) -> ChatEntry {
+        guard text != draft || stamp != draftStamp else { return self }
+        var fields = raw.objectValue
+        fields["draft"] = .string(text)
+        fields["draft_ts"] = .string(stamp)
+        return ChatEntry(.object(fields))
     }
 
     var lastActivityDate: Date? {
@@ -541,7 +554,7 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
             return true
 
         default:
-            // a timer's change and a pin's line are told on our own side's row too
+            // a timer's change and a pin's line may be told on our own side's row
             return content?.wireType == "ephemeral_timer" || content?.wireType == ChatPinsModel.lineType || isUnknownNotice
         }
     }
@@ -585,9 +598,7 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
     /// A group-call invite (`content.type == "call_invite"`), answered with `groupcall join` / `decline`.
     var callInvite: TackyCallInvite? {
         guard !retracted, let content, content.type == .callInvite else { return nil }
-        var invite = TackyCallInvite(content)
-        invite.voice = raw["content"]["voice"].boolValue
-        return invite
+        return TackyCallInvite(content)
     }
 
     /// A sticker row's file is marked a sticker (`kind`), so whatever draws
@@ -673,7 +684,7 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
             && lhs.forwardDate == rhs.forwardDate && lhs.forwardFrom == rhs.forwardFrom && lhs.occupantID == rhs.occupantID
             && lhs.mentionsMe == rhs.mentionsMe && lhs.reactions == rhs.reactions && lhs.content == rhs.content
             && lhs.mentions == rhs.mentions && lhs.moderatedBy == rhs.moderatedBy && lhs.moderationReason == rhs.moderationReason
-            && lhs.linkPreviews == rhs.linkPreviews && lhs.ttl == rhs.ttl && lhs.expiresAt == rhs.expiresAt
+            && lhs.linkPreviews == rhs.linkPreviews
     }
 }
 
@@ -789,6 +800,8 @@ struct TackyMessageContent: Equatable, Sendable {
     let active: Bool
     /// `nil` while the call's room has not answered.
     let live: Bool?
+    /// A voice channel's invite (a room with channels, libtacky 1.3): `room` is the channel.
+    let voice: Bool
     // `unreadable` only: how many messages of the day this device could not
     // read, how many of them were not encrypted for it, how many were and
     // would not decrypt, and the oldest and newest stamp counted.
@@ -820,6 +833,7 @@ struct TackyMessageContent: Equatable, Sendable {
         active = value["active"].boolValue
         // `.null` reads as false through `bool`: absent means "not asked yet", not "over".
         live = value["live"].isNull ? nil : value["live"].bool
+        voice = value["voice"].boolValue
         notForUs = value["not_for_us"].intValue
         crypto = value["crypto"].intValue
         // `unknown_sender` (since libtacky 1.0.0-alpha12) is the third part of `count`.
@@ -887,8 +901,8 @@ struct TackyCallInvite: Equatable, Sendable {
     let active: Bool
     /// Someone is in the call; `nil` while unknown.
     let live: Bool?
-    /// An invite to a voice channel of a room with channels (libtacky 1.3 `voice`): `room` is the channel.
-    var voice = false
+    /// A voice channel's invite: `room` is the channel, joined as any call.
+    let voice: Bool
 
     init(_ content: TackyMessageContent) {
         room = content.room
@@ -897,6 +911,7 @@ struct TackyCallInvite: Equatable, Sendable {
         state = State(rawValue: content.state) ?? .other
         active = content.active
         live = content.live
+        voice = content.voice
     }
 
     /// Whether Join is still worth offering.
@@ -1046,6 +1061,7 @@ struct UploadSlot: Equatable, Sendable {
     let headers: [(name: String, value: String)]
     let maxFileSize: Int64
     let encrypt: Bool
+    /// The type the PUT must state (libtacky 1.3.0-rc6); "" from an older backend
     let contentType: String
 
     init(_ value: JSONValue) {
@@ -1066,8 +1082,8 @@ struct UploadSlot: Equatable, Sendable {
 
     static func == (lhs: UploadSlot, rhs: UploadSlot) -> Bool {
         lhs.putURL == rhs.putURL && lhs.getURL == rhs.getURL && lhs.maxFileSize == rhs.maxFileSize
-            && lhs.encrypt == rhs.encrypt && lhs.contentType == rhs.contentType
-            && lhs.headers.map(\.name) == rhs.headers.map(\.name) && lhs.headers.map(\.value) == rhs.headers.map(\.value)
+            && lhs.encrypt == rhs.encrypt && lhs.contentType == rhs.contentType && lhs.headers.map(\.name) == rhs.headers.map(\.name)
+            && lhs.headers.map(\.value) == rhs.headers.map(\.value)
     }
 }
 

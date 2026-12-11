@@ -57,6 +57,8 @@ final class RoomPeopleTests: XCTestCase {
         XCTAssertNil(RoomPeople.Mark(rank: .none))
         XCTAssertEqual(RoomPeople.Mark(rank: .owner)?.label, "Owner")
         XCTAssertEqual(RoomPeople.Mark(rank: .visitor)?.label, "Visitor")
+        XCTAssertEqual(RoomPeople.Mark(rank: .visitor)?.mentionLabel, "Reader", "the @ list's word, as develop's")
+        XCTAssertEqual(RoomPeople.Mark(rank: .moderator)?.mentionLabel, "Moderator")
     }
 
     func testRoleAndAffiliationWords() {
@@ -80,10 +82,7 @@ final class RoomPeopleTests: XCTestCase {
     func testEncryptionLine() {
         XCTAssertEqual(RoomPeople.encryptionLine(nil).text, "Checking…")
         func status(enabled: Bool, eligible: Bool) -> TackyTypes.OmemoRoomStatus {
-            TackyTypes.OmemoRoomStatus(
-                attention: 0, channel: false, eligible: eligible, enabled: enabled, jid: roomJID,
-                memberList: "complete", members: [], offered: true, profile: "v2", reasons: eligible ? [] : ["not_members_only"], unreachable: [], unreachableSent: false
-            )
+            TackyTypes.OmemoRoomStatus(attention: 0, channel: false, eligible: eligible, enabled: enabled, jid: roomJID, memberList: "complete", members: [], offered: true, profile: "v2", reasons: eligible ? [] : ["not_members_only"], unreachable: [], unreachableSent: false)
         }
         XCTAssertEqual(RoomPeople.encryptionLine(status(enabled: true, eligible: true)).text, "Encrypted with OMEMO")
         XCTAssertFalse(RoomPeople.encryptionLine(status(enabled: true, eligible: true)).isOff)

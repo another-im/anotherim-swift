@@ -2,22 +2,16 @@ import Foundation
 import XCTest
 @testable import AnotherIM
 
-/// every write of a draft that went out, a delete among them, oldest first
-private func draftWrites(_ transport: FakeTransport) -> [FakeTransport.SentFrame] {
-    transport.sent.filter { $0.module == "sync" && ["set", "delete"].contains($0.method) }
-}
-
 /// The draft rule (NOTIFY.md §3), the twin of the drafts tests in
 /// anotherim-web's `test/quiet.test.ts` and of `state/draft-sync.ts`.
 ///
 /// The class under test is `AnotherIM/Screens/Chat/DraftSync.swift`; the
 /// tests drive it through `DraftSyncHarness` below, a thin facade that
 /// speaks in `BareJID`s, reports an applied draft through `onApply`, and
-/// hands the fake clock in as a `DraftSyncScheduling`. A draft is written
-/// to the account's sync store (`ChatDrafts`) through the backend actor, so
-/// every write is awaited with `waitUntil` rather than read synchronously
-/// after the call; the timer and the clock are faked (`FakeDraftClock`), so
-/// no test waits three seconds.
+/// hands the fake clock in as a `DraftSyncScheduling`. a draft goes out to
+/// the sync store (`sync set`/`delete` of `draft/<chat>`) through the backend actor, so every publish is awaited with
+/// `waitUntil` rather than read synchronously after the call; the timer and
+/// the clock are faked (`FakeDraftClock`), so no test waits three seconds.
 @MainActor
 final class DraftSyncTests: XCTestCase {
     private let acc = try! BareJID("ann@example.org") // swiftlint:disable:this force_try
@@ -32,9 +26,7 @@ final class DraftSyncTests: XCTestCase {
     // swiftlint:disable:next large_tuple
     private func makeSync() async throws -> (sync: DraftSyncHarness, clock: FakeDraftClock, transport: FakeTransport, applied: AppliedDrafts) {
         let (backend, transport) = try await makeBackend()
-        transport.answerRequests { frame in
-            frame.module == "sync" && frame.method != "list" ? ["exists": .bool(frame.method == "set"), "key": frame.args["key"], "ns": "shared", "ts": 9] : .null
-        }
+        transport.answerRequests(store: FakeSyncStore())
         let api = TackyAPI(backend: backend)
         let clock = FakeDraftClock()
         let applied = AppliedDrafts()
@@ -43,11 +35,8 @@ final class DraftSyncTests: XCTestCase {
         return (sync, clock, transport, applied)
     }
 
-    /// what a write of the chat's draft sends: `sync set` of `{"text"}`, or `sync delete` for an emptied one
     private func draftArgs(_ chat: BareJID, _ text: String) -> JSONValue {
-        var args: TackyArgs = ["acc": .string(acc.rawValue), "ns": "shared", "key": .string("draft/\(chat.rawValue)")]
-        if !text.isEmpty { args["value"] = .string(JSONValue.object(["text": .string(text)]).serialized()) }
-        return .object(args)
+        ["acc": .string(acc.rawValue), "jid": .string(chat.rawValue), "text": .string(text)]
     }
 
     // MARK: - Publishing
@@ -64,7 +53,6 @@ final class DraftSyncTests: XCTestCase {
         clock.advance(by: 0.1)
         await waitUntil { draftWrites(transport).count == 1 }
         let frame = try XCTUnwrap(draftWrites(transport).last)
-        XCTAssertEqual(frame.method, "set")
         XCTAssertEqual(frame.args, draftArgs(reed, "hello"))
         XCTAssertEqual(sync.published(account: acc, chat: reed), "hello")
 
@@ -117,7 +105,6 @@ final class DraftSyncTests: XCTestCase {
         sync.localEdit(account: acc, chat: reed, text: "")
         clock.advance(by: delay + 0.05)
         await waitUntil { draftWrites(transport).count == 2 }
-        XCTAssertEqual(draftWrites(transport).last?.method, "delete")
         XCTAssertEqual(draftWrites(transport).last?.args, draftArgs(reed, ""))
         XCTAssertEqual(sync.published(account: acc, chat: reed), "")
     }
@@ -154,43 +141,18 @@ final class DraftSyncTests: XCTestCase {
         clock.advance(by: delay + 0.05)
         await waitUntil { draftWrites(transport).count == 1 }
 
-        // A send: the sent words are no draft any more, and libtacky no longer deletes it itself.
+        // A send: Tacky retracts the draft itself; only the memory resets, no publish.
         sync.sent(account: acc, chat: reed)
         XCTAssertEqual(sync.published(account: acc, chat: reed), "")
-        await waitUntil { draftWrites(transport).count == 2 }
-        XCTAssertEqual(draftWrites(transport).last?.method, "delete")
-        XCTAssertEqual(draftWrites(transport).last?.args, draftArgs(reed, ""))
         clock.advance(by: delay + 0.05)
         await settle()
-        XCTAssertEqual(draftWrites(transport).count, 2)
+        XCTAssertEqual(draftWrites(transport).count, 1)
 
         // The same words typed again are new to the other devices.
         sync.localEdit(account: acc, chat: reed, text: "hello")
         clock.advance(by: delay + 0.05)
-        await waitUntil { draftWrites(transport).count == 3 }
-        XCTAssertEqual(draftWrites(transport).last?.args, draftArgs(reed, "hello"))
-    }
-
-    func testAWriteTheStoreRefusesGoesOutAgainAtTheNextFlush() async throws {
-        let (sync, _, transport, _) = try await makeSync()
-        transport.onSend = { [weak transport] frame in
-            guard let token = frame.token else { return }
-            if frame.method == "set" {
-                transport?.fail(token, "TACKY SYNC FULL")
-            } else {
-                transport?.answer(token, .null)
-            }
-        }
-        sync.localEdit(account: acc, chat: reed, text: "too much")
-        sync.flush(account: acc, chat: reed)
-        await waitUntil { draftWrites(transport).count == 1 }
-        // the refusal comes back: what was remembered as written is forgotten
-        for _ in 0 ..< 400 where !sync.published(account: acc, chat: reed).isEmpty {
-            try await Task.sleep(for: .milliseconds(5))
-        }
-        XCTAssertEqual(sync.published(account: acc, chat: reed), "")
-        sync.flush(account: acc, chat: reed)
         await waitUntil { draftWrites(transport).count == 2 }
+        XCTAssertEqual(draftWrites(transport).last?.args, draftArgs(reed, "hello"))
     }
 
     func testSentCancelsAPendingPublish() async throws {
@@ -222,8 +184,8 @@ final class DraftSyncTests: XCTestCase {
         sync.localEdit(account: acc, chat: mole, text: "to mole")
         sync.flushAll()
         await waitUntil { draftWrites(transport).count == 2 }
-        let texts = draftWrites(transport).map { $0.args["key"].stringValue + ":" + $0.args["value"].stringValue }
-        XCTAssertEqual(Set(texts), [#"draft/reed@example.org:{"text":"to reed"}"#, #"draft/mole@example.org:{"text":"to mole"}"#])
+        let texts = draftWrites(transport).map { $0.args["jid"].stringValue + ":" + $0.args["text"].stringValue }
+        XCTAssertEqual(Set(texts), ["reed@example.org:to reed", "mole@example.org:to mole"])
         XCTAssertEqual(sync.published(account: acc, chat: reed), "to reed")
         XCTAssertEqual(sync.published(account: acc, chat: mole), "to mole")
 
@@ -362,22 +324,6 @@ final class DraftSyncTests: XCTestCase {
         XCTAssertFalse(ChatListRow.showsDraft("words", at: nil, lastMessage: micros, unread: 0), "a draft with no stamp is the older")
         XCTAssertFalse(ChatListRow.showsDraft("  \n", at: typed, lastMessage: 0, unread: 0))
     }
-
-    /// the row orders a draft against the last message by its stamp, which comes with the write's answer
-    func testAWriteIsToldAgainWhenItsStampComes() async throws {
-        let (backend, transport) = try await makeBackend()
-        transport.answerRequests { frame in
-            frame.module == "sync" && frame.method == "set" ? ["exists": true, "key": frame.args["key"], "ns": "shared", "ts": 9] : .null
-        }
-        let store = SyncStore(runtime: nil, api: TackyAPI(backend: backend))
-        var stamps: [Int64] = []
-        _ = store.listen(prefix: ChatDrafts.prefix) { change in
-            stamps.append(change.value?.stamp ?? -1)
-        }
-        try await store.set(acc, ChatDrafts.key(reed.rawValue), #"{"text":"words"}"#)
-        XCTAssertEqual(stamps, [0, 9])
-        XCTAssertEqual(store.value(acc, ChatDrafts.key(reed.rawValue))?.stamp, 9)
-    }
 }
 
 // MARK: - The fakes
@@ -404,12 +350,8 @@ private final class DraftSyncHarness {
                 return DraftSyncTimerHandle(cancel: { token.cancel() })
             }
         )
-        let store = SyncStore(runtime: nil, api: api)
         sync = DraftSync(
-            publish: { acc, jid, text in
-                guard let owner = try? BareJID(acc) else { return false }
-                return await ChatDrafts.write(text, owner: owner, jid: jid, secret: false, sync: store, api: api)
-            },
+            publish: { acc, jid, text in await api.chatDraft(acc, jid: jid, text: text) },
             scheduling: scheduling
         )
     }
@@ -507,5 +449,19 @@ private final class FakeDraftClock {
             next.action()
         }
         now = target
+    }
+}
+
+/// The draft writes sent, read back as 1.2's `chats draft {acc, jid,
+/// text}` (a delete is the empty text): `sync set` / `sync delete` of
+/// `draft/<chat>` since libtacky 1.3.
+private func draftWrites(_ transport: FakeTransport) -> [FakeTransport.SentFrame] {
+    transport.sent.compactMap { frame in
+        guard frame.module == "sync", frame.method == "set" || frame.method == "delete" else { return nil }
+        let key = frame.args["key"].stringValue
+        guard key.hasPrefix("draft/") else { return nil }
+        let text = frame.method == "set" ? TackyAPI.draftText(frame.args["value"].stringValue) : ""
+        let args: JSONValue = ["acc": frame.args["acc"], "jid": .string(String(key.dropFirst(6))), "text": .string(text)]
+        return FakeTransport.SentFrame(module: "chats", method: "draft", args: args, token: frame.token, raw: frame.raw)
     }
 }

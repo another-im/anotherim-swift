@@ -17,7 +17,10 @@ struct ChatsListScreen: View {
     @State var showsJoinGroup = false
     @State var showsMuc2 = false
     @State var showsInvite = false
-    @State var workspaceEditor: ChatWorkspaceEditing?
+    /// the accounts whose strangers' notices are all shown, not the first few alone
+    @State var strangersExpanded: Set<BareJID> = []
+    /// the rooms with channels' grouping changed: the lines are worked out again
+    @State private var muc2Revision: UInt64 = 0
     /// the row whose swipe is open on its buttons, and on which side: one at a time
     @State var swipedRow: KitSwipe.Open?
     /// the open folder tapped again so far
@@ -74,7 +77,7 @@ struct ChatsListScreen: View {
             background: isWideWindow ? .color(SharedStyle.Colors.Background.light) : .bar,
             titleLeads: isWideWindow,
             title: {
-                ChatListTitle(title: title, subtitle: subtitle, workspace: activeWorkspace, workspaces: workspaceMenu)
+                ChatListTitle(title: title, subtitle: subtitle)
             },
             trailing: {
                 newChatMenu
@@ -100,24 +103,22 @@ struct ChatsListScreen: View {
         .sheet(isPresented: $showsInvite) {
             InviteContactSheet(env: env)
         }
-        .sheet(item: $workspaceEditor) { editor in
-            ChatWorkspaceEditor(model: editor.model) { id in viewModel.selectWorkspace(id) }
-        }
-        .onChange(of: viewModel.workspaceEditRequest, initial: true) { _, request in
-            guard let request else { return }
-            viewModel.workspaceEditRequest = nil
-            switch request {
-            case .new: editWorkspace(nil)
-            case .edit(let workspace): editWorkspace(workspace)
-            }
-        }
+        .onReceive(env.muc2.$revision) { muc2Revision = $0 }
+        .onAppear(perform: handRowsToMuc2)
+        .onChange(of: viewModel.chats) { _, _ in handRowsToMuc2() }
     }
 
     // MARK: - Bar
 
-    /// the workspace in front ("Chats" for everything)
     private var title: String {
-        activeWorkspace.title
+        String(localized: .chatsListTitle)
+    }
+
+    /// the rooms with channels hear the rows, to draw a room's channels as one row
+    private func handRowsToMuc2() {
+        for (owner, items) in viewModel.chats {
+            env.muc2.setRows(items.map(\.entry), owner: owner)
+        }
     }
 
     private var subtitle: String? {
@@ -246,8 +247,10 @@ struct ChatsListScreen: View {
 
     private var rows: some View {
         let openChat = chatPane?.chat.map { (owner: $0.owner, peer: $0.peer) }
+        // read so a regrouping of the rooms with channels draws the lines again
+        _ = muc2Revision
         return LazyVStack(spacing: 0) {
-            ForEach(viewModel.lines) { line in
+            ForEach(viewModel.lines(of: viewModel.chats, muc2: env.muc2, strangersExpanded: strangersExpanded)) { line in
                 listLine(line, openChat: openChat, live: true)
             }
             if !viewModel.messageHits.isEmpty {
@@ -284,7 +287,7 @@ struct ChatsListScreen: View {
     }
 
     private func rowModel(_ item: ChatListItem, isLifted: Bool = false) -> ChatListRowModel {
-        ChatListRowModel(item: item, isBlocked: viewModel.isBlocked(item), draft: viewModel.draft(for: item), isLifted: isLifted)
+        ChatListRowModel(item: item, isBlocked: viewModel.isBlocked(item), isLifted: isLifted)
     }
 
     /// a tap while a swipe or the menu is open only shuts it; a hold lifts the row
@@ -364,8 +367,10 @@ private extension ChatsListScreen {
             )
 
         case .strangersMore(let owner):
-            ChatListStrangersMore(isExpanded: viewModel.strangersExpanded.contains(owner)) {
-                withAnimation(SharedStyle.Motion.bar) { viewModel.toggleStrangers(owner) }
+            ChatListStrangersMore(isExpanded: strangersExpanded.contains(owner)) {
+                withAnimation(SharedStyle.Motion.bar) {
+                    if strangersExpanded.contains(owner) { strangersExpanded.remove(owner) } else { strangersExpanded.insert(owner) }
+                }
             }
 
         case .room(let head):
@@ -377,8 +382,7 @@ private extension ChatsListScreen {
                 model: ChatListRowModel(
                     item: item,
                     isBlocked: viewModel.isBlocked(item),
-                    isOpen: openChat.map { $0.owner == item.owner && $0.peer == item.peer } ?? false,
-                    draft: viewModel.draft(for: item)
+                    isOpen: openChat.map { $0.owner == item.owner && $0.peer == item.peer } ?? false
                 ),
                 swipeEdge: live && swipedRow?.rowID == item.id ? swipedRow?.edge : nil,
                 onSwipeOpenChange: { edge in
@@ -406,7 +410,7 @@ private extension ChatsListScreen {
     /// the tab beside the list while it is swiped: its lines as the list will draw them, at their own height
     @ViewBuilder
     func neighborList(_ folder: String) -> some View {
-        let lines = viewModel.linesShown(in: folder)
+        let lines = viewModel.lines(of: viewModel.chatsShown(in: folder), muc2: env.muc2, strangersExpanded: strangersExpanded)
         Group {
             if lines.isEmpty {
                 emptyFolderState(folder)
@@ -463,26 +467,12 @@ enum ChatListLine: Identifiable, Equatable {
     }
 }
 
-/// The list's title: given the workspaces' menu it is the workspace in front, its square and name with ▾ that
-/// opens the menu (style guide 4в13); with none, the plain title.
+/// The list's title.
 struct ChatListTitle: View {
     let title: String
     var subtitle: String?
-    var workspace: ChatWorkspace?
-    var workspaces: [KitMenuEntry] = []
 
     var body: some View {
-        if workspaces.isEmpty {
-            KitBarTitle(title: title, subtitle: subtitle)
-        } else {
-            KitMenuButton(entries: { workspaces }, label: {
-                HStack(spacing: SharedStyle.Space.x6) {
-                    if let workspace, !workspace.isEverything {
-                        ChatWorkspaceSquare(workspace: workspace)
-                    }
-                    KitBarTitle(title: title, subtitle: subtitle, opensMenu: true)
-                }
-            })
-        }
+        KitBarTitle(title: title, subtitle: subtitle)
     }
 }

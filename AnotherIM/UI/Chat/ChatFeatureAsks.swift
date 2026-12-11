@@ -33,7 +33,7 @@ struct ChatFeatureAsks: ViewModifier {
             .alert(GroupCallClear.askTitle, isPresented: isPresent(Binding(get: { viewModel.clearJoinAsk }, set: { viewModel.clearJoinAsk = $0 }))) {
                 Button(String(localized: .globalCancel), role: .cancel) {}
                 Button(GroupCallClear.askConfirm) {
-                    if viewModel.joinCallWithoutEncryption() { screen.showGroupCall() }
+                    if let message = viewModel.joinCallWithoutEncryption() { screen.showCall(for: message) }
                 }
             } message: {
                 Text(GroupCallClear.askMessage)

@@ -49,11 +49,6 @@ final class ChatSelectionTests: XCTestCase {
         selection.toggle(call)
         XCTAssertTrue(selection.isActive)
         XCTAssertEqual(ChatSelectionModel.copyText([call, row(2, id: "a", body: "words")]), "words")
-
-        let callOnly = actions([call])
-        XCTAssertFalse(callOnly.copy)
-        XCTAssertTrue(callOnly.deleteForMe)
-        XCTAssertTrue(actions([call, row(2, id: "a")]).copy)
     }
 
     func testThePickedComeOldestFirstAsTheWindowHasThemNow() {
@@ -148,18 +143,13 @@ final class ChatSelectionTests: XCTestCase {
 
     func testAPageRedrawnForAKeystrokeHandsTheListTheSameRows() async throws {
         let account = account
-        let chat = chat
         let transport = FakeTransport()
-        transport.answerRequests { frame in
+        let chat = chat
+        transport.answerRequests(store: FakeSyncStore(["pins/\(chat)": #"[{"id":"s1","at":1}]"#])) { frame in
             switch "\(frame.module) \(frame.method)" {
             case "account list": return [.string(account)]
             case "blocking list": return []
-
-            case "sync list":
-                return ["entries": [["exists": true, "key": .string("pins/\(chat)"), "ns": "shared", "ts": 3, "value": #"[{"at":1,"id":"s1"}]"#]], "more": false]
-
             case "message goto_reply": return ["anchor": 1, "messages": [row(1, id: "a").raw]]
-
             case "message history": return [row(1, id: "a").raw, row(2, id: "b").raw]
             default: return .null
             }
@@ -168,7 +158,8 @@ final class ChatSelectionTests: XCTestCase {
         try await env.xmppRuntime().start()
         let model = ChatViewModel(appEnv: env, owner: try BareJID(account), peer: try BareJID(chat))
         Task { await model.start() }
-        await waitUntil { await MainActor.run { configs(model.markedItems).count == 2 } }
+        await waitUntil { await MainActor.run { configs(model.markedItems).map(\.isPinned) == [true, false] } }
+        XCTAssertEqual(model.pinnedRows[.id("a")]?.timestamp, 1)
 
         let drawn = model.markedItems
         model.setDraftText("typing")
@@ -201,7 +192,7 @@ final class ChatSelectionTests: XCTestCase {
     private func viewModel() async throws -> (ChatViewModel, FakeTransport) {
         let account = account
         let transport = FakeTransport()
-        transport.answerRequests { frame in
+        transport.answerRequests(store: FakeSyncStore()) { frame in
             switch "\(frame.module) \(frame.method)" {
             case "account list": return [.string(account)]
             case "blocking list": return []

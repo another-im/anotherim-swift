@@ -21,8 +21,8 @@ extension ChatListItem {
 extension ChatsListViewModel {
     /// Whether the list draws a row: a listed one, and while searching also
     /// one the user closed (web's `contacts`), which opened is a conversation again.
-    nonisolated static func isShown(_ entry: ChatEntry, draft: String = "", searching: Bool) -> Bool {
-        isListed(entry, draft: draft) || (searching && entry.closed && !entry.jid.isEmpty)
+    nonisolated static func isShown(_ entry: ChatEntry, searching: Bool) -> Bool {
+        isListed(entry) || (searching && entry.closed && !entry.jid.isEmpty)
     }
 
     /// The row with `closed` set, as the backend's `chatlist Item` will bring it.

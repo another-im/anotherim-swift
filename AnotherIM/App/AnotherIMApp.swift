@@ -20,6 +20,7 @@ struct AnotherIMApp: App {
                 .environmentObject(appDelegate.env)
                 .environmentObject(appDelegate.env.avatars)
                 .preferredColorScheme(appearance.colorScheme)
+                // the accent is a trait (AppAccent), so every colour drawn from it follows a new pick at once
                 .environment(\.appAccent, accent)
                 .tint(SharedStyle.Colors.Elements.active)
                 .modifier(MacIdiomControls())

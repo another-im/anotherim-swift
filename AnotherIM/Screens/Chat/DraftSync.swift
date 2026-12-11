@@ -1,16 +1,17 @@
 import Foundation
 
-/// The synced half of drafts (NOTIFY.md §3), rule for rule the JS client's
-/// `state/draft-sync.ts`: a chat's words are written to the account's sync
-/// store (`ChatDrafts`) after `DRAFT_SYNC_MS` without a keystroke, at once
-/// when the chat is left or the app resigns active or goes to the
-/// background, never more often than that per chat and only when the text
-/// changed since the last write; an emptied field deletes the draft the same
-/// way, and so does a send (libtacky no longer clears a draft on send). A
-/// draft from another device (`sync Changed`, or a read of the store) is
-/// applied when the chat is not the open one, or its last local edit is
-/// older than `DRAFT_SYNC_MS`, and the incoming stamp is newer than that
-/// edit; otherwise the local words win and go out on the next quiet moment.
+/// The PEP half of drafts (NOTIFY.md §3), rule for rule the JS client's
+/// `state/draft-sync.ts`: a chat's words go out through `chats draft` after
+/// `DRAFT_SYNC_MS` without a keystroke, at once when the chat is left or the
+/// app resigns active or goes to the background, never more often than that
+/// per chat and only when the text changed since the last publish; an
+/// emptied field publishes the retraction the same way. A draft from another
+/// device (`chats Draft`, or the row's `draft` field) is applied when the
+/// chat is not the open one, or its last local edit is older than
+/// `DRAFT_SYNC_MS`, and the incoming stamp is newer than that edit;
+/// otherwise the local words win and go out on the next quiet moment. A
+/// send resets what is remembered as published and publishes nothing (the
+/// backend retracts the draft in `message send`).
 ///
 /// The class holds the texts it was told about, keyed by account and chat,
 /// so it can be shared by every chat of the app or owned by one screen. The
@@ -21,8 +22,7 @@ final class DraftSync {
     /// The quiet period, in milliseconds; one constant per client (NOTIFY.md §3).
     static let DRAFT_SYNC_MS = 3000
 
-    /// answers whether the words were taken; not taken, they are written again at the next flush
-    typealias Publish = @MainActor @Sendable (_ acc: String, _ jid: String, _ text: String) async -> Bool
+    typealias Publish = @MainActor @Sendable (_ acc: String, _ jid: String, _ text: String) async -> Void
 
     private struct Key: Hashable {
         let acc: String
@@ -45,7 +45,7 @@ final class DraftSync {
     /// The chat whose composer is on screen; `nil` when none is.
     private var openKey: Key?
 
-    /// `publish` keeps the chat's words; an empty `text` deletes the draft.
+    /// `publish` sends `chats draft {acc, jid, text}`; an empty `text` retracts.
     init(
         publish: @escaping Publish,
         scheduling: DraftSyncScheduling = .live,
@@ -83,14 +83,16 @@ final class DraftSync {
         }
     }
 
-    /// A message went out of the chat: the sent words are no draft any more, on any device.
+    /// A message went out of the chat: the backend retracts the draft, this
+    /// only forgets what it remembers as published.
     func onSent(acc: String, jid: String) {
         let key = Key(acc: acc, jid: jid)
         timers[key]?.cancel()
         timers[key] = nil
         texts[key] = ""
         published[key] = ""
-        write(key, "")
+        // the send is the newest word here: a row heard before the stored draft's delete carries the old one
+        lastEdit[key] = scheduling.now()
     }
 
     /// Publish the chat's words now, if they differ from what was published.
@@ -101,14 +103,9 @@ final class DraftSync {
         let text = texts[key] ?? ""
         guard text != (published[key] ?? "") else { return }
         published[key] = text
-        write(key, text)
-    }
-
-    private func write(_ key: Key, _ text: String) {
-        Task { @MainActor [weak self, publish] in
-            if await !publish(key.acc, key.jid, text) {
-                self?.published[key] = nil
-            }
+        let publish = publish
+        Task { @MainActor in
+            await publish(acc, jid, text)
         }
     }
 
@@ -119,8 +116,8 @@ final class DraftSync {
         }
     }
 
-    /// A draft from another device (`sync Changed`, or a read of the
-    /// store). Returns the text to show when the rule applies it,
+    /// A draft from another device (`chats Draft`, or the chat row's
+    /// `draft`/`draft_ts`). Returns the text to show when the rule applies it,
     /// `nil` when the local words win.
     @discardableResult
     func incoming(acc: String, jid: String, text: String, stamp: String) -> String? {
@@ -135,8 +132,8 @@ final class DraftSync {
         incoming(key: Key(acc: acc, jid: jid), text: text, stamp: stamp, isOpen: isOpen)
     }
 
-    /// A retraction comes with no stamp (a deleted key, a send on another
-    /// device): it is as new as anything heard
+    /// A retraction comes with no stamp (libtacky's `chats <Draft>` with
+    /// `ts 0`, a send on another device): it is as new as anything heard
     /// before it and is not held against a local edit, only against typing
     /// now in the open chat, as anotherim-js `#incoming` has it. Read as
     /// 1970 it lost to every edit, so a draft sent elsewhere stayed here.
@@ -218,4 +215,12 @@ struct DraftSyncScheduling: Sendable {
             return DraftSyncTimerHandle(cancel: { task.cancel() })
         }
     )
+}
+
+extension ChatEntry {
+    /// Whether the row has a `draft` key at all: `draft` reads a missing
+    /// one as "", which is also how a taken-back draft is said.
+    var carriesDraft: Bool {
+        raw.object?["draft"] != nil
+    }
 }

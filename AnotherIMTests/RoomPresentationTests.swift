@@ -23,10 +23,7 @@ final class RoomPresentationTests: XCTestCase {
 
     private func status(enabled: Bool = true, eligible: Bool = true, list: String = "complete", reasons: [String] = [], members: [String] = ["a@x", "b@x"], unreachable: [TackyTypes.OmemoUnreachableMember] = []) -> TackyTypes.OmemoRoomStatus {
         let keys = members.map { TackyTypes.OmemoMemberKeys(attention: false, compromised: 0, guest: false, jid: $0, keys: 0, reason: "", trusted: 0, undecided: 0, untrusted: 0) }
-        return TackyTypes.OmemoRoomStatus(
-            attention: 0, channel: false, eligible: eligible, enabled: enabled, jid: roomJID,
-            memberList: list, members: keys, offered: eligible || enabled, profile: "v2", reasons: reasons, unreachable: unreachable, unreachableSent: false
-        )
+        return TackyTypes.OmemoRoomStatus(attention: 0, channel: false, eligible: eligible, enabled: enabled, jid: roomJID, memberList: list, members: keys, offered: eligible || enabled, profile: "v2", reasons: reasons, unreachable: unreachable, unreachableSent: false)
     }
 
     // MARK: Header

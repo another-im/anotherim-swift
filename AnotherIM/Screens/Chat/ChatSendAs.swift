@@ -10,16 +10,13 @@ final class ChatSendAs: ObservableObject {
     let owner: BareJID
     let chatJID: String
     private let enabled: () async -> [BareJID]
-    /// whether an account's chat list holds this chat open, from the list's own copy: no list is read
-    private let holds: @MainActor (BareJID) -> Bool
     private weak var runtime: XMPPRuntime?
     private var eventsTask: Task<Void, Never>?
 
-    init(owner: BareJID, chatJID: String, enabled: @escaping () async -> [BareJID], holds: @escaping @MainActor (BareJID) -> Bool) {
+    init(owner: BareJID, chatJID: String, enabled: @escaping () async -> [BareJID]) {
         self.owner = owner
         self.chatJID = chatJID
         self.enabled = enabled
-        self.holds = holds
     }
 
     deinit {
@@ -67,7 +64,10 @@ final class ChatSendAs: ObservableObject {
         for account in accounts where account != owner {
             guard await runtime.state(for: account).permitsOnlineActions else { continue }
             connected.insert(account)
-            if holds(account) { holding.insert(account) }
+            let rows = (try? await runtime.api.chatList(account.rawValue)) ?? []
+            if rows.contains(where: { RoomAddress.sameChat($0.jid, chatJID) && $0.closed != true }) {
+                holding.insert(account)
+            }
         }
         let found = Self.others(owner: owner, enabled: accounts, connected: connected, holding: holding)
         if found != others { others = found }
@@ -76,10 +76,5 @@ final class ChatSendAs: ObservableObject {
     /// the accounts switched on, in their order, that are connected and have this chat open in their list
     nonisolated static func others(owner: BareJID, enabled: [BareJID], connected: Set<BareJID>, holding: Set<BareJID>) -> [BareJID] {
         enabled.filter { $0 != owner && connected.contains($0) && holding.contains($0) }
-    }
-
-    /// the picture's spoken label
-    nonisolated static func label(_ account: BareJID) -> String {
-        String(localized: "Chat.sendAs.label", defaultValue: "Sending as \(account.rawValue)")
     }
 }

@@ -374,11 +374,7 @@ private extension ChatBubble {
 
     var ground: AnyShapeStyle {
         guard isOwn else { return AnyShapeStyle(SharedStyle.Colors.Chat.inbound) }
-        return AnyShapeStyle(LinearGradient(
-            colors: [SharedStyle.Colors.Chat.outboundStartGradient, SharedStyle.Colors.Chat.outboundEndGradient],
-            startPoint: .top,
-            endPoint: .bottom
-        ))
+        return AnyShapeStyle(SharedStyle.Colors.Chat.outbound)
     }
 
     var contentPadding: EdgeInsets {

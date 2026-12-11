@@ -103,7 +103,7 @@ final class ChatPeerPresence: ObservableObject {
         clockTask = nil
         lingerTask?.cancel()
         lingerTask = nil
-        isTyping = false
+        if isTyping { isTyping = false }
     }
 
     /// Whether we receive their presence, for a page that knows the roster
@@ -215,7 +215,7 @@ final class ChatPeerPresence: ObservableObject {
         switch state {
         case "composing":
             focusedAt = now()
-            isTyping = true
+            if !isTyping { isTyping = true }
 
         case "active", "paused":
             focusedAt = now()
@@ -223,7 +223,7 @@ final class ChatPeerPresence: ObservableObject {
 
         default:
             focusedAt = nil
-            isTyping = false
+            if isTyping { isTyping = false }
         }
         redraw()
     }
@@ -233,7 +233,7 @@ final class ChatPeerPresence: ObservableObject {
     func typingLapsed() {
         lingerTask?.cancel()
         lingerTask = nil
-        isTyping = false
+        if isTyping { isTyping = false }
         redraw()
     }
 
@@ -243,7 +243,7 @@ final class ChatPeerPresence: ObservableObject {
             try? await Task.sleep(for: linger)
             guard !Task.isCancelled, let self else { return }
             lingerTask = nil
-            isTyping = false
+            if isTyping { isTyping = false }
         }
     }
 

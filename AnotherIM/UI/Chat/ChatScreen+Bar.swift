@@ -216,6 +216,7 @@ extension ChatScreen {
             entries.append(.item(KitMenuItem(id: "call.open", title: String(localized: "Rooms.call.open", defaultValue: "Return to the call"), systemImage: "phone.arrow.up.right", action: showGroupCall)))
         }
         entries.append(chatPinItem)
+        entries += channelNotifyItem
         entries += notifyItem
         entries += disappearingItem
         entries.append(keysItem)
@@ -225,6 +226,42 @@ extension ChatScreen {
             confirmLeave(room)
         }))
         return entries
+    }
+
+    /// a channel's own levels in its room (the room's rules or our choice), before the chat's Notifications
+    var channelNotifyItem: [KitMenuEntry] {
+        guard let room = channelNotifyRoom else { return [] }
+        return [.item(KitMenuItem(id: "notify.channel", title: String(localized: "Muc2.notify.menu", defaultValue: "Channel notifications…"), systemImage: "bell.badge") {
+            showChannelNotify(room: room)
+        })]
+    }
+
+    /// The room of a channel whose notifications we choose: a text or voice channel of a room we are a
+    /// member of, with no requirements (its client subscribes those whole, and the room's rules skip them).
+    var channelNotifyRoom: String? {
+        guard let entry = viewModel.entry, !entry.muc2Room.isEmpty, ["text", "voice", ""].contains(entry.muc2Kind),
+              entry.requires.isEmpty
+        else { return nil }
+        let room = RoomAddress.room(entry.muc2Room).lowercased()
+        guard env.muc2.isMember(viewModel.owner, room) else { return nil }
+        if let channel = env.muc2.channel(viewModel.owner, room: room, jid: viewModel.chatJID), !(channel.requires ?? []).isEmpty {
+            return nil
+        }
+        return room
+    }
+
+    func showChannelNotify(room: String) {
+        let owner = viewModel.owner
+        let channel = RoomAddress.room(viewModel.chatJID)
+        let name = viewModel.title
+        let keepsDefaults = env.muc2.room(owner, room)?.features?.contains(Muc2Abilities.defaultsFeature) == true
+        router.showScreen(.sheet) { [env] _ in
+            Muc2ChannelNotifySheet(
+                model: Muc2ChannelNotifyModel(owner: owner, room: room, channel: channel, api: { try? env.api() }),
+                channelName: name,
+                roomHasDefaults: keepsDefaults
+            )
+        }
     }
 
     /// Notifications and its levels (style guide 4в25)

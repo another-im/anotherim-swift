@@ -94,10 +94,8 @@ struct MainTabScreen: View {
     }
 }
 
-/// The wide window's rail: the workspaces with their counts and a new one, then the contacts and the calls, the
-/// settings at the foot (style guide 4в13); a workspace of one's own is edited from its context menu. The tabs
-/// inside a workspace are the list's capsules. The item already open clicked again sends its list to the top
-/// (style guide 4в2).
+/// The wide window's rail: the chats, the contacts and the calls, the settings at the foot; the folders are the
+/// list's capsules. The item already open clicked again sends its list to the top (style guide 4в2).
 struct MainRail: View {
     @Binding var selectedTab: MainTab
     @ObservedObject var chats: ChatsListViewModel
@@ -108,20 +106,7 @@ struct MainRail: View {
 
     var body: some View {
         VStack(spacing: SharedStyle.Space.x4) {
-            ForEach(chats.workspaces) { workspace in
-                workspaceItem(workspace)
-            }
-            item(
-                title: String(localized: "Workspace.newRail", defaultValue: "New"),
-                label: String(localized: "Workspace.new", defaultValue: "New workspace"),
-                badge: 0,
-                isSelected: false
-            ) {
-                selectedTab = .chats
-                chats.workspaceEditRequest = .new
-            } icon: {
-                symbol("plus")
-            }
+            item(tab: .chats, badge: chats.folderUnreadCounts[ChatListFolder.allID] ?? 0)
             Divider()
                 .padding(.horizontal, SharedStyle.Space.x8)
                 .padding(.vertical, SharedStyle.Space.x4)
@@ -135,32 +120,6 @@ struct MainRail: View {
         .padding(.horizontal, SharedStyle.Space.x4)
         .frame(maxHeight: .infinity)
         .background(SharedStyle.Colors.Background.light)
-    }
-
-    private func workspaceItem(_ workspace: ChatWorkspace) -> some View {
-        let isSelected = selectedTab == .chats && chats.activeWorkspaceID == workspace.id
-        return item(title: workspace.title, badge: chats.workspaceUnreadCounts[workspace.id] ?? 0, isSelected: isSelected) {
-            if isSelected {
-                onReselect(.chats)
-            } else {
-                selectedTab = .chats
-                chats.selectWorkspace(workspace.id)
-            }
-        } icon: {
-            if workspace.isEverything {
-                symbol(MainTab.chats.icon)
-            } else {
-                ChatWorkspaceSquare(workspace: workspace)
-            }
-        }
-        .contextMenu {
-            if !workspace.isEverything {
-                Button(String(localized: "Workspace.editMenu", defaultValue: "Edit workspace…"), systemImage: "pencil") {
-                    selectedTab = .chats
-                    chats.workspaceEditRequest = .edit(workspace)
-                }
-            }
-        }
     }
 
     private func item(tab: MainTab, badge: Int = 0) -> some View {

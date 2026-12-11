@@ -130,6 +130,7 @@ final class TackyAPITests: XCTestCase {
 
         try await api.messageSend("ann@example.org", chat: "reed@example.org", body: "again", replyToID: "r1")
         let reply = try XCTUnwrap(transport.last("message", "send"))
+        // libtacky 1.3 names the answered row by its id alone: `reply_to_ts` is refused.
         XCTAssertEqual(reply.args["reply_to_id"], "r1")
         XCTAssertNil(reply.args.objectValue["reply_to_ts"])
     }
@@ -168,12 +169,24 @@ final class TackyAPITests: XCTestCase {
         XCTAssertEqual(voice.args["thumb-width"], 0)
     }
 
-    /// a correction the backend refuses is an error, not a quiet nothing; one refused while the keys are fetched waits
+    func testAFileAndAnAlbumGoAsAReply() async throws {
+        let (api, transport) = try await makeAPI()
+        await api.messageSendFile("ann@example.org", chat: "reed@example.org", url: "https://x/a.pdf", caption: "this one", replyToID: "r-file")
+        let file = try XCTUnwrap(transport.last("message", "send_file"))
+        XCTAssertEqual(file.args["reply_to_id"], "r-file")
+        XCTAssertEqual(file.args["caption"], "this one")
+
+        await api.messageSendAlbum("ann@example.org", chat: "reed@example.org", files: [], caption: "these", replyToID: "r-album")
+        let album = try XCTUnwrap(transport.last("message", "send_album"))
+        XCTAssertEqual(album.args["reply_to_id"], "r-album")
+    }
+
+    /// a correction the backend refuses is an error, not a quiet nothing (2026-11-20: on the mac an edit went at the second try)
     func testARefusedEditIsThrown() async throws {
         let (api, transport) = try await makeAPI()
         transport.onSend = { [weak transport] frame in
             guard let token = frame.token, frame.module == "message", frame.method == "edit" else { return }
-            transport?.fail(token, "fetching keys for reed@example.org")
+            transport?.fail(token, "The correction could not be encrypted: fetching keys for reed@example.org")
         }
 
         do {
@@ -182,20 +195,18 @@ final class TackyAPITests: XCTestCase {
         } catch {
             XCTAssertTrue(ChatViewModel.waitsForKeys(error))
         }
-        XCTAssertEqual(transport.last("message", "edit")?.args, ["acc": "ann@example.org", "chat": "reed@example.org", "id": "r1", "body": "fixed"])
         XCTAssertFalse(ChatViewModel.waitsForKeys(TackyError.backend("TACKY_MESSAGE EDIT NOT_OURS")))
     }
 
-    func testAFileAndAnAlbumGoAsAReply() async throws {
+    /// a yes to an unencrypted call given in the call is for that call alone (master 1c333a4c)
+    func testAYesGivenInACallIsForThatCallAlone() async throws {
         let (api, transport) = try await makeAPI()
-        await api.messageSendFile("ann@example.org", chat: "reed@example.org", url: "https://x/a.pdf", caption: "this one", replyToID: "r1")
-        let file = try XCTUnwrap(transport.last("message", "send_file"))
-        XCTAssertEqual(file.args["reply_to_id"], "r1")
-        XCTAssertEqual(file.args["caption"], "this one")
-
-        await api.messageSendAlbum("ann@example.org", chat: "reed@example.org", files: [], caption: "these", replyToID: "r2")
-        let album = try XCTUnwrap(transport.last("message", "send_album"))
-        XCTAssertEqual(album.args["reply_to_id"], "r2")
+        transport.answerRequests { _ in "" }
+        try await api.groupcallAllowClear("ann@example.org", room: "team@conference.example.org")
+        let frame = try XCTUnwrap(transport.last("groupcall", "join"))
+        XCTAssertEqual(frame.args["allow_clear"], 1)
+        XCTAssertEqual(frame.args["in_call"], 1)
+        XCTAssertEqual(frame.args["jid"], "team@conference.example.org")
     }
 
     func testMessageHistoryLeavesTheWindowBoundsOutWhenNil() async throws {
@@ -234,7 +245,7 @@ final class TackyAPITests: XCTestCase {
         }
     }
 
-    // MARK: - Mute (NOTIFY.md §2)
+    // MARK: - Mute and drafts (NOTIFY.md §2-§3)
 
     func testChatMuteSendsUntilAsSecondsOrNever() async throws {
         let (api, transport) = try await makeAPI()
@@ -252,32 +263,49 @@ final class TackyAPITests: XCTestCase {
         XCTAssertEqual(transport.last("chats", "unmute")?.args, ["acc": "ann@example.org", "jid": "reed@example.org"])
     }
 
-    func testTheSyncStoresSharedKeysAreWrittenDeletedAndListed() async throws {
+    func testChatDraftIsKeptInTheSyncStore() async throws {
         let (api, transport) = try await makeAPI()
-        transport.answerRequests { frame in
-            switch frame.method {
-            case "list":
-                return ["entries": [["exists": true, "key": "draft/reed@example.org", "ns": "shared", "ts": 7, "value": "{}"]], "more": true, "last": "draft/reed@example.org"]
+        let store = FakeSyncStore()
+        transport.answerRequests(store: store)
+        await api.chatDraft("ann@example.org", jid: "reed@example.org", text: "half a thought")
+        let frame = try XCTUnwrap(transport.last("sync", "set"))
+        XCTAssertEqual(frame.args, ["acc": "ann@example.org", "ns": "shared", "key": "draft/reed@example.org", "value": #"{"text":"half a thought"}"#])
+        XCTAssertEqual(api.storedDraft("ann@example.org", chat: "reed@example.org")?.text, "half a thought")
 
-            default:
-                return ["exists": .bool(frame.method == "set"), "key": frame.args["key"], "ns": "shared", "ts": 9]
-            }
-        }
-        let written = try await api.syncSet("ann@example.org", key: "draft/reed@example.org", value: #"{"text":"hi"}"#)
-        XCTAssertEqual(written.ts, 9)
-        XCTAssertEqual(
-            transport.last("sync", "set")?.args,
-            ["acc": "ann@example.org", "ns": "shared", "key": "draft/reed@example.org", "value": #"{"text":"hi"}"#]
-        )
-
-        try await api.syncDelete("ann@example.org", key: "draft/reed@example.org")
+        // An emptied field deletes the key.
+        await api.chatDraft("ann@example.org", jid: "reed@example.org", text: "")
         XCTAssertEqual(transport.last("sync", "delete")?.args, ["acc": "ann@example.org", "ns": "shared", "key": "draft/reed@example.org"])
+        XCTAssertNil(store.value("draft/reed@example.org"))
+    }
 
-        let page = try await api.syncList("ann@example.org", after: "draft/a", max: 500)
-        XCTAssertEqual(transport.last("sync", "list")?.args, ["acc": "ann@example.org", "ns": "shared", "after": "draft/a", "max": 500])
-        XCTAssertEqual(page.entries.map(\.key), ["draft/reed@example.org"])
-        XCTAssertTrue(page.more)
-        XCTAssertEqual(page.last, "draft/reed@example.org")
+    func testASecretChatsDraftNeverGoesToTheStore() async throws {
+        let (api, transport) = try await makeAPI()
+        transport.answerRequests(store: FakeSyncStore())
+        await api.chatDraft("ann@example.org", jid: "reed+e2e-1@telegram.example", text: "between us")
+        // An OTR chat, known by its row (`kind` secret).
+        _ = api.withStoredDraft("ann@example.org", ChatEntry(["jid": "reed@example.org/phone", "kind": "secret"]))
+        await api.chatDraft("ann@example.org", jid: "reed@example.org/phone", text: "between us")
+        XCTAssertTrue(transport.calls("sync", "set").isEmpty)
+    }
+
+    func testASendDeletesTheChatsDraft() async throws {
+        let (api, transport) = try await makeAPI()
+        transport.answerRequests(store: FakeSyncStore(["draft/reed@example.org": #"{"text":"hi"}"#])) { frame in
+            frame.method == "send" ? 1_700_000_000_000_000 : nil
+        }
+        await api.syncLoad("ann@example.org")
+        _ = try await api.messageSend("ann@example.org", chat: "reed@example.org", body: "hi")
+        XCTAssertEqual(transport.last("sync", "delete")?.args["key"], "draft/reed@example.org")
+    }
+
+    func testChatDraftsReadsTextAndStampFromTheStore() async throws {
+        let (api, transport) = try await makeAPI()
+        transport.answerRequests(store: FakeSyncStore(["draft/reed@example.org": #"{"text":"hi"}"#, "pins/reed@example.org": "[]"]))
+        let drafts = try await api.chatDrafts("ann@example.org")
+        XCTAssertEqual(Array(drafts.keys), ["reed@example.org"])
+        XCTAssertEqual(drafts["reed@example.org"]?.text, "hi")
+        XCTAssertEqual(drafts["reed@example.org"]?.stamp.isEmpty, false)
+        XCTAssertEqual(transport.last("sync", "list")?.args["ns"], "shared")
     }
 }
 

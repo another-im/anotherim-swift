@@ -48,6 +48,11 @@ enum RoomPeople {
             case .visitor: return roleLabel("visitor")
             }
         }
+
+        /// The word beside a nick the `@` offers: a visitor reads, so "Reader" there
+        var mentionLabel: String {
+            self == .visitor ? String(localized: "Rooms.rank.visitor", defaultValue: "Reader") : label
+        }
     }
 
     /// A role in the room's words (muc-details.ts `roleLabel`).

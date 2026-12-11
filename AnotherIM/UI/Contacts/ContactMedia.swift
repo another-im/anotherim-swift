@@ -15,6 +15,8 @@ struct ContactMediaShown {
     var afterViewer: (() -> Void)?
     /// the tabs' copy under the card's bar, drawn over the card's form
     var pinned: ContactMediaPinned?
+    /// a load or a download that failed
+    var error: String?
 }
 
 extension View {
@@ -41,6 +43,11 @@ extension View {
                     onClose: { shown.wrappedValue.photos = nil }
                 )
             })
+            .alert(String(localized: .globalError), isPresented: Binding(get: { shown.wrappedValue.error != nil }, set: { if !$0 { shown.wrappedValue.error = nil } })) {
+                Button(.globalOk, role: .cancel) {}
+            } message: {
+                Text(shown.wrappedValue.error ?? "")
+            }
     }
 }
 
@@ -100,6 +107,11 @@ struct ContactMediaSection: View {
         .onChange(of: viewModel.tab) { _, _ in
             place.tabChanging()
             Task { await viewModel.loadFirstPageIfNeeded() }
+        }
+        .onChange(of: viewModel.errorMessage) { _, message in
+            guard let message else { return }
+            shown.error = message
+            viewModel.errorMessage = nil
         }
     }
 }

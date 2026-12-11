@@ -87,3 +87,26 @@ final class ChatDisappearingTests: XCTestCase {
         XCTAssertEqual(deleted.retractedWords, String(localized: .chatMessageDeleted))
     }
 }
+
+extension ChatDisappearingTests {
+    /// the timer read again or heard again as it was publishes nothing: every publish redraws the whole chat
+    func testTheSameTimerAgainPublishesNothing() async throws {
+        let (backend, transport) = try await makeBackend()
+        transport.onSend = { [weak transport] frame in
+            guard let transport, let token = frame.token else { return }
+            transport.answer(token, 300)
+        }
+        let api = TackyAPI(backend: backend)
+        let timer = ChatDisappearing(owner: try BareJID(Self.account), chat: Self.chat, api: { api })
+        await timer.read()
+        var published = 0
+        let watch = timer.objectWillChange.sink { published += 1 }
+        await timer.read()
+        await timer.handle(changed(300))
+        XCTAssertEqual(published, 0)
+        await timer.handle(changed(600))
+        XCTAssertEqual(published, 1)
+        XCTAssertEqual(timer.seconds, 600)
+        watch.cancel()
+    }
+}

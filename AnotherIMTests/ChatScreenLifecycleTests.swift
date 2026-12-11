@@ -185,38 +185,48 @@ final class ChatScreenLifecycleTests: XCTestCase {
 
     // MARK: Drafts
 
-    // web's draft-sync.ts: the draft is the account's sync store's, a row says nothing of it.
-    func testADraftComesFromTheSyncStore() async throws {
+    // web's draft-sync.ts: a row's draft only when the key is there.
+    func testARowWithoutADraftLeavesTheComposer() async throws {
         let (env, transport) = try await makeEnvironment(rows: [row(base)])
-        let model = ChatViewModel(appEnv: env, owner: owner, peer: peer, entry: entry())
+        let model = ChatViewModel(appEnv: env, owner: owner, peer: peer, entry: entry(["draft": "half a thought"]))
         await model.start()
-        await settle()
-        XCTAssertEqual(model.draftText, "")
-
-        let key: TackyArgs = ["acc": "me@example.org", "ns": "shared", "key": "draft/ann@example.org", "remote": true]
-        transport.emit("sync", "Changed", key.merging(["value": #"{"text":"half a thought"}"#, "ts": 1_764_417_787_512_077]) { $1 })
-        await waitUntil { await MainActor.run { model.draftText == "half a thought" } }
+        XCTAssertEqual(model.draftText, "half a thought")
 
         transport.emit("chatlist", "Item", ["acc": "me@example.org", "jid": "ann@example.org", "item": ["jid": "ann@example.org", "kind": "chat", "unread": 1]])
         await waitUntil { await MainActor.run { model.entry?.unread == 1 } }
         XCTAssertEqual(model.draftText, "half a thought")
 
-        // Deleted on another device: sent from there.
-        transport.emit("sync", "Changed", key.merging(["deleted": true]) { $1 })
+        // An empty one is the draft taken back (sent from another device).
+        transport.emit("chatlist", "Item", ["acc": "me@example.org", "jid": "ann@example.org", "item": ["jid": "ann@example.org", "kind": "chat", "draft": ""]])
         await waitUntil { await MainActor.run { model.draftText.isEmpty } }
         model.stop()
     }
 
-    func testADraftKeptBeforeTheChatOpensIsInTheComposer() async throws {
+    // the stored draft is deleted only once the send is answered: a row heard before that still carries it
+    func testASentDraftDoesNotComeBackWithTheRowHeardBeforeItsDelete() async throws {
         let (env, transport) = try await makeEnvironment(rows: [row(base)])
-        transport.emit("sync", "Changed", ["acc": "me@example.org", "ns": "shared", "key": "draft/ann@example.org", "value": #"{"text":"left here"}"#, "ts": 5])
-        _ = env.sync.value(owner, "draft/ann@example.org")
-        let owner = owner
-        await waitUntil { await MainActor.run { env.sync.isLoaded(owner) } }
-        let model = ChatViewModel(appEnv: env, owner: owner, peer: peer, entry: entry())
+        let stored: [String: JSONValue] = ["draft": "left here", "draft_ts": .string(String(base))]
+        let model = ChatViewModel(appEnv: env, owner: owner, peer: peer, entry: entry(stored))
         await model.start()
-        await waitUntil { await MainActor.run { model.draftText == "left here" } }
+        XCTAssertEqual(model.draftText, "left here")
+
+        let sent = await model.sendMessage("left here")
+        XCTAssertTrue(sent)
+        XCTAssertEqual(model.draftText, "")
+
+        var item: [String: JSONValue] = ["jid": "ann@example.org", "kind": "chat", "unread": 0]
+        item.merge(stored) { _, new in new }
+        transport.emit("chatlist", "Item", ["acc": "me@example.org", "jid": "ann@example.org", "item": .object(item)])
+        await waitUntil { await MainActor.run { model.entry?.draft == "left here" } }
+        await settle()
+        XCTAssertEqual(model.draftText, "", "the words sent came back into the field")
         model.stop()
+    }
+
+    func testCarriesDraftTellsAMissingKeyFromAnEmptyOne() {
+        XCTAssertFalse(entry().carriesDraft)
+        XCTAssertTrue(entry(["draft": ""]).carriesDraft)
+        XCTAssertEqual(entry().draft, "")
     }
 
     // MARK: Held ticks
@@ -250,16 +260,33 @@ final class ChatScreenLifecycleTests: XCTestCase {
         XCTAssertFalse(ChatViewModel.autoFetchesAsContact(room), "libtacky never takes an occupant for a contact")
         XCTAssertFalse(ChatViewModel.autoFetchesAsContact(nil))
     }
+}
 
-    /// the first page is asked before the pins, the uploads and the readers are read (audit R5)
-    func testTheFirstPageGoesBeforeTheRestIsAsked() async throws {
+extension ChatScreenLifecycleTests {
+    /// the open chat redraws whole for every publish of its model: a row, a session state or a typing end that
+    /// says what it already holds publishes nothing
+    func testWhatTheChatAlreadyHoldsPublishesNothing() async throws {
         let (env, transport) = try await makeEnvironment(rows: [row(base)])
         let model = ChatViewModel(appEnv: env, owner: owner, peer: peer, entry: entry())
         await model.start()
-        let sent = transport.sentMethods
-        let history = try XCTUnwrap(sent.firstIndex(of: "message history"))
-        XCTAssertLessThan(history, try XCTUnwrap(sent.firstIndex(of: "chats shared_pins")), "\(sent)")
-        XCTAssertLessThan(history, try XCTUnwrap(sent.firstIndex(of: "message readers")), "\(sent)")
+        await waitUntil { await MainActor.run { model.messages.count == 1 } }
+        let item: TackyArgs = ["acc": "me@example.org", "jid": "ann@example.org", "item": ["jid": "ann@example.org", "kind": "chat", "name": "Ann", "unread": 0]]
+        transport.emit("chatlist", "Item", item)
+        transport.emit("conn", "State", ["acc": "me@example.org", "state": "connected"])
+        await waitUntil { await MainActor.run { model.peerDisplayName == "Ann" } }
+        await settle()
+
+        var published = 0
+        let watch = model.objectWillChange.sink { published += 1 }
+        transport.emit("chatlist", "Item", item)
+        transport.emit("conn", "State", ["acc": "me@example.org", "state": "connected"])
+        model.peerPresence.typingLapsed()
+        model.peerPresence.chatState("gone")
+        await settle()
+        XCTAssertEqual(published, 0)
+        model.peerPresence.chatState("composing")
+        XCTAssertEqual(published, 1)
+        watch.cancel()
         model.stop()
     }
 }

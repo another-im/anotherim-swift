@@ -71,13 +71,51 @@ enum BodyLinks {
     }
 
     /// The addresses in `text`, in order.
+    ///
+    /// A bubble works its words out whenever its row is made again (a
+    /// scroll, a redraw of the list), and the detector is the costliest
+    /// part of that: what it found is kept per text (`found`), as UTF-16
+    /// ranges, which mean the same in any copy of the same text.
     static func addresses(in text: String) -> [Address] {
-        guard let detector, text.contains(where: { $0 == "." || $0 == ":" }) else { return [] }
+        guard detector != nil, text.contains(where: { $0 == "." || $0 == ":" }) else { return [] }
+        let key = text as NSString
+        let hits: [Found]
+        if let cached = found.object(forKey: key) {
+            hits = cached.hits
+        } else {
+            hits = detect(text)
+            found.setObject(FoundBox(hits), forKey: key)
+        }
+        return hits.compactMap { hit in
+            Range(hit.range, in: text).map { Address(range: $0, url: hit.url) }
+        }
+    }
+
+    private struct Found {
+        let range: NSRange
+        let url: URL
+    }
+
+    private final class FoundBox {
+        let hits: [Found]
+        init(_ hits: [Found]) { self.hits = hits }
+    }
+
+    /// Texts already looked through, the newest few hundred (NSCache is thread-safe).
+    private nonisolated(unsafe) static let found: NSCache<NSString, FoundBox> = {
+        let cache = NSCache<NSString, FoundBox>()
+        cache.countLimit = 512
+        return cache
+    }()
+
+    private static func detect(_ text: String) -> [Found] {
+        guard let detector else { return [] }
         let whole = NSRange(text.startIndex..., in: text)
         return detector.matches(in: text, range: whole).compactMap { match in
             guard let found = Range(match.range, in: text), let url = match.url else { return nil }
             let range = trimmed(found, in: text)
-            return accepts(text[range], url: url) ? Address(range: range, url: range == found ? url : URL(string: String(text[range])) ?? url) : nil
+            guard accepts(text[range], url: url) else { return nil }
+            return Found(range: NSRange(range, in: text), url: range == found ? url : URL(string: String(text[range])) ?? url)
         }
     }
 

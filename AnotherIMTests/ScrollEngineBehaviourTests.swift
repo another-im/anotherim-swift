@@ -384,3 +384,25 @@ extension ScrollEngineBehaviourTests {
         XCTAssertEqual(layout.rows.heights[estimated], mean, accuracy: 0.5, "\(measured.count) rows measured")
     }
 }
+
+extension ScrollEngineBehaviourTests {
+    /// the composer grows after the list's first layout (a draft of several lines, a reply bar): the drawn rows of a
+    /// chat shorter than the screen end over it, not behind it, with one layout for the change and none after
+    func testAShortChatsRowsRiseOverAComposerThatGrowsAfterTheOpening() throws {
+        for count in [3, 9] {
+            let host = open(count: count)
+            let view = host.collectionView
+            host.model.insets.bottom += 120
+            host.pump(0.05)
+            let work = mainThreadCPUTime()
+            let offset = view.contentOffset.y
+            host.pump(0.3)
+            XCTAssertLessThan(mainThreadCPUTime() - work, 0.05, "\(count) rows: nothing runs once the change is laid out")
+            XCTAssertEqual(view.contentOffset.y, offset, "\(count) rows")
+            let last = try XCTUnwrap(view.visibleCells.map(\.frame).max { $0.maxY < $1.maxY })
+            let composerTop = view.contentOffset.y + view.bounds.height - view.adjustedContentInset.bottom
+            XCTAssertEqual(last.maxY, composerTop, accuracy: 1, "\(count) rows: \(host.geometry)")
+            host.close()
+        }
+    }
+}

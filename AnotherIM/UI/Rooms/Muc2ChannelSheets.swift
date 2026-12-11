@@ -65,6 +65,8 @@ struct Muc2ChannelNotifySheet: View {
     @Environment(\.dismiss) private var dismiss
     @StateObject var model: Muc2ChannelNotifyModel
     let channelName: String
+    /// the room keeps default rules, so a choice of our own can go back to them
+    var roomHasDefaults = true
 
     var body: some View {
         KitForm {
@@ -87,7 +89,7 @@ struct Muc2ChannelNotifySheet: View {
                 }
             }
             .disabled(!model.loaded || model.busy)
-            if model.isOwnChoice {
+            if model.isOwnChoice, roomHasDefaults {
                 Section {
                     Button(String(localized: "Muc2.notify.reset", defaultValue: "Reset to default")) {
                         Task { await model.set("default") }

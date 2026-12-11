@@ -59,7 +59,9 @@ struct RoomHatsSheet: View {
         .tint(SharedStyle.Colors.Elements.active)
         .kitSheetBar(String(localized: "Rooms.hats.title", defaultValue: "Hats"), close: { dismiss() }, trailing: {
             KitBarButton(systemImage: "plus", label: String(localized: "Rooms.hats.new", defaultValue: "New hat…")) {
-                editing = HatDraft(uri: "urn:uuid:\(UUID().uuidString.lowercased())", title: "", angle: nil, isNew: true)
+                let draft = HatDraft(uri: "urn:uuid:\(UUID().uuidString.lowercased())", title: "", angle: nil, isNew: true)
+                editing = draft
+                Task { await model.loadAutoAngle(draft.uri) }
             }
         })
         .task { await model.load() }
@@ -154,7 +156,7 @@ struct RoomHatsSheet: View {
     }
 
     private func putOn(_ hat: TackyTypes.Hat) {
-        let typed = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        let typed = JIDText.bare(address.trimmingCharacters(in: .whitespacesAndNewlines))
         guard let user = try? BareJID(typed), user.localpart != nil else {
             model.error = String(localized: "Rooms.hats.badAddress", defaultValue: "That is not an address")
             return
@@ -167,7 +169,7 @@ struct RoomHatsSheet: View {
 struct RoomHatEditSheet: View {
     @Environment(\.dismiss) private var dismiss
     let draft: HatDraft
-    /// the colour Auto gives; nil for a hat not made yet
+    /// the colour Auto gives; nil until it is read
     let autoAngle: Double?
     /// nil once saved, else the refusal
     let save: (String, Double?) async -> String?

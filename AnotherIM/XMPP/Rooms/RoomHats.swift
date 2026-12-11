@@ -107,6 +107,12 @@ final class RoomHatsModel: ObservableObject {
         HatColor.angle(hat.hue) ?? autoAngles[hat.uri]
     }
 
+    /// the colour Auto gives a hat not made yet, for its edit sheet
+    func loadAutoAngle(_ uri: String) async {
+        guard autoAngles[uri] == nil, let api = api(), let angle = try? await api.colorFor(uri).angle else { return }
+        autoAngles[uri] = angle
+    }
+
     func load() async {
         guard let api = api() else { return }
         do {

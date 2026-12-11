@@ -57,6 +57,8 @@ final class RoomPeopleTests: XCTestCase {
         XCTAssertNil(RoomPeople.Mark(rank: .none))
         XCTAssertEqual(RoomPeople.Mark(rank: .owner)?.label, "Owner")
         XCTAssertEqual(RoomPeople.Mark(rank: .visitor)?.label, "Visitor")
+        XCTAssertEqual(RoomPeople.Mark(rank: .visitor)?.mentionLabel, "Reader", "the @ list's word, as develop's")
+        XCTAssertEqual(RoomPeople.Mark(rank: .moderator)?.mentionLabel, "Moderator")
     }
 
     func testRoleAndAffiliationWords() {

@@ -75,7 +75,7 @@ struct ChatMentionSuggestions: View {
                         .lineLimit(1)
                     Spacer(minLength: 0)
                     if let mark = RoomPeople.Mark(rank: candidate.rank), mark != .participant {
-                        KitTag(text: mark.label)
+                        KitTag(text: mark.mentionLabel)
                     }
                 }
                 .accessibilityLabel(String(localized: "Rooms.mention.accessibility", defaultValue: "Mention \(candidate.nick)"))

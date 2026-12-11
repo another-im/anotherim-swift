@@ -265,3 +265,30 @@ private final class Locked<Value>: @unchecked Sendable {
         set { lock.withLock { stored = newValue } }
     }
 }
+
+extension ScheduleTests {
+    /// back online the scheduler is asked again with its last answer kept meanwhile: the same answer publishes
+    /// nothing, where the answer taken away and given back redrew the chat twice
+    func testTheSameSupportAgainOnReconnectPublishesNothing() async throws {
+        let (backend, transport) = try await makeBackend()
+        let api = TackyAPI(backend: backend)
+        transport.onSend = { [weak transport] frame in
+            guard let transport, let token = frame.token else { return }
+            switch (frame.module, frame.method) {
+            case ("schedule", "supported"): transport.answer(token, ["supported": 1, "max_at": 0, "reason": ""])
+            case ("schedule", "list"): transport.answer(token, .array([]))
+            default: transport.answer(token, "")
+            }
+        }
+        let schedule = ChatSchedule(owner: try BareJID(Self.account), chat: Self.chat, api: { api })
+        await schedule.askSupport()
+        XCTAssertEqual(schedule.support?.supported, true)
+        var published = 0
+        let watch = schedule.objectWillChange.sink { published += 1 }
+        await schedule.handle(XMPPEvent(TackyEvent(module: "conn", name: "State", args: ["acc": .string(Self.account), "state": "connected"])))
+        XCTAssertEqual(transport.calls("schedule", "supported").count, 2, "asked again")
+        XCTAssertEqual(published, 0)
+        XCTAssertEqual(schedule.support?.supported, true)
+        watch.cancel()
+    }
+}

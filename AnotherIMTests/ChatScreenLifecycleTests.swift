@@ -261,3 +261,32 @@ final class ChatScreenLifecycleTests: XCTestCase {
         XCTAssertFalse(ChatViewModel.autoFetchesAsContact(nil))
     }
 }
+
+extension ChatScreenLifecycleTests {
+    /// the open chat redraws whole for every publish of its model: a row, a session state or a typing end that
+    /// says what it already holds publishes nothing
+    func testWhatTheChatAlreadyHoldsPublishesNothing() async throws {
+        let (env, transport) = try await makeEnvironment(rows: [row(base)])
+        let model = ChatViewModel(appEnv: env, owner: owner, peer: peer, entry: entry())
+        await model.start()
+        await waitUntil { await MainActor.run { model.messages.count == 1 } }
+        let item: TackyArgs = ["acc": "me@example.org", "jid": "ann@example.org", "item": ["jid": "ann@example.org", "kind": "chat", "name": "Ann", "unread": 0]]
+        transport.emit("chatlist", "Item", item)
+        transport.emit("conn", "State", ["acc": "me@example.org", "state": "connected"])
+        await waitUntil { await MainActor.run { model.peerDisplayName == "Ann" } }
+        await settle()
+
+        var published = 0
+        let watch = model.objectWillChange.sink { published += 1 }
+        transport.emit("chatlist", "Item", item)
+        transport.emit("conn", "State", ["acc": "me@example.org", "state": "connected"])
+        model.peerPresence.typingLapsed()
+        model.peerPresence.chatState("gone")
+        await settle()
+        XCTAssertEqual(published, 0)
+        model.peerPresence.chatState("composing")
+        XCTAssertEqual(published, 1)
+        watch.cancel()
+        model.stop()
+    }
+}

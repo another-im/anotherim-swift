@@ -470,7 +470,7 @@ final class ChatViewModel: ObservableObject {
         do {
             let runtime = try appEnv.xmppRuntime()
             self.runtime = runtime
-            isOnline = await runtime.state(for: owner).permitsOnlineActions
+            update(\.isOnline, await runtime.state(for: owner).permitsOnlineActions)
             updateCanSend()
             if !isGroupChat { peerPresence.start(api: runtime.api, connected: isOnline) }
             if !isGroupChat, !isSelfChat, !chatJID.contains("/") {
@@ -694,17 +694,17 @@ final class ChatViewModel: ObservableObject {
         cancelAll()
         readerPlace = nil
         highlightTask?.cancel()
-        highlightedTimestamp = nil
+        update(\.highlightedTimestamp, nil)
         failed.removeAll()
         tailTimestamp = 0
         synced = 0
         markedRead = 0
         messages = []
-        atTail = true
+        update(\.atTail, true)
         catchupBusy = false
         heldTicks.removeAll()
-        olderExhausted = false
-        historyError = nil
+        update(\.olderExhausted, false)
+        update(\.historyError, nil)
         visit &+= 1
         firstUnread = nil
         readPoint = nil
@@ -714,7 +714,7 @@ final class ChatViewModel: ObservableObject {
         readingHeldForCatchup = false
         drawnUnderCatchup = false
         refilling = false
-        mentions = ChatMentions()
+        update(\.mentions, ChatMentions())
         rebuildItems()
         guard let api = try? appEnv.api() else { return }
         // Re-fires `conn State`, so a window opened after the account came up learns it is online.
@@ -946,8 +946,8 @@ final class ChatViewModel: ObservableObject {
         let added = messages.count - before
         switch direction {
         case .initial:
-            atTail = true
-            olderExhausted = false
+            update(\.atTail, true)
+            update(\.olderExhausted, false)
             noteDrawn(covered: covered)
             placeNewMessages()
 
@@ -1262,7 +1262,7 @@ final class ChatViewModel: ObservableObject {
     /// A row gone with no tombstone (`message Removed`), and from the selection.
     private func removeRow(_ timestamp: Int64) {
         selection.drop { $0.timestamp == timestamp }
-        mentions.remove(timestamp)
+        changeMentions { $0.remove(timestamp) }
         guard let at = ChatScreenLayout.index(of: timestamp, in: messages) else { return }
         messages.remove(at: at)
         rebuildItems()
@@ -1577,7 +1577,7 @@ final class ChatViewModel: ObservableObject {
                 try await api.messageHistory(acc, chat: chat, limit: limit, tag: tag, after: after)
             }
             guard let self, self.visit == visit, !found.isEmpty else { return }
-            mentions.add(found, after: markedRead)
+            changeMentions { $0.add(found, after: markedRead) }
         }
     }
 
@@ -1621,7 +1621,7 @@ final class ChatViewModel: ObservableObject {
         guard timestamp > 0, timestamp > markedRead, !newestID.isEmpty, let api = try? appEnv.api() else { return }
         let checksStored = markedRead == 0
         markedRead = timestamp
-        mentions.read(upTo: timestamp)
+        changeMentions { $0.read(upTo: timestamp) }
         let acc = owner.rawValue
         let chat = chatJID
         Task {
@@ -1876,7 +1876,7 @@ final class ChatViewModel: ObservableObject {
         guard uploadsTask == nil, let service = try? appEnv.attachmentService() else { return }
         let owner = self.owner
         let chat = chatJID
-        pendingUploads = await service.pendingUploads(account: owner, chat: chat)
+        update(\.pendingUploads, await service.pendingUploads(account: owner, chat: chat))
         let events = await service.events()
         uploadsTask = Task { [weak self] in
             for await event in events {
@@ -2323,14 +2323,14 @@ final class ChatViewModel: ObservableObject {
         do {
             let enabled = try await api.omemoIsEnabled(owner.rawValue, jid: chatJID)
             applyOMEMO(enabled: enabled)
-            omemoDevices = try await api.omemoTrustList(owner.rawValue, jid: chatJID)
+            update(\.omemoDevices, try await api.omemoTrustList(owner.rawValue, jid: chatJID))
         } catch {
             appEnv.logChatError(operation: "omemo.isEnabled", owner: owner, dialog: peer, error: error)
         }
     }
 
     private func applyOMEMO(enabled: Bool) {
-        omemoEnabled = enabled
+        update(\.omemoEnabled, enabled)
         // Keys are fetched ahead of the first send, once per chat and session.
         if enabled, !omemoPrepared, let api = try? appEnv.api() {
             omemoPrepared = true
@@ -2356,8 +2356,19 @@ final class ChatViewModel: ObservableObject {
         }
     }
 
+    /// a published value set only when it differs: every set redraws the whole chat, an equal one for nothing
+    private func update<Value: Equatable>(_ keyPath: ReferenceWritableKeyPath<ChatViewModel, Value>, _ value: Value) {
+        if self[keyPath: keyPath] != value { self[keyPath: keyPath] = value }
+    }
+
+    private func changeMentions(_ change: (inout ChatMentions) -> Void) {
+        var next = mentions
+        change(&next)
+        update(\.mentions, next)
+    }
+
     private func applyBlocked(_ blocked: Bool) {
-        isBlocked = blocked
+        update(\.isBlocked, blocked)
         updateCanSend()
     }
 
@@ -2442,9 +2453,9 @@ final class ChatViewModel: ObservableObject {
     }
 
     private func updateCanSend() {
-        canSend = !isBlocked
+        update(\.canSend, !isBlocked)
         let callable = !isGroupChat && !isBlocked && !isSelfChat && (entry?.callable ?? false)
-        canCall = callable && isOnline
+        update(\.canCall, callable && isOnline)
         callBack.update(shown: callable, ready: canCall)
     }
 
@@ -2475,10 +2486,10 @@ final class ChatViewModel: ObservableObject {
             takeRow(row)
         } else if !isGroupChat, !isSelfChat, let roster = try? await api.rosterGet(owner.rawValue) {
             let item = roster.first { $0.jid.lowercased() == chatJID }
-            rosterStanding = .init(subscription: item?.subscription ?? "none", ask: item?.ask ?? "")
+            update(\.rosterStanding, .init(subscription: item?.subscription ?? "none", ask: item?.ask ?? ""))
         }
         if !isGroupChat, !isSelfChat, let kind = await GatewayDomains.shared.kind(of: chatJID, acc: owner.rawValue, api: api) {
-            isBehindGateway = kind.behind
+            update(\.isBehindGateway, kind.behind)
         }
         updateCanSend()
     }
@@ -2488,7 +2499,7 @@ final class ChatViewModel: ObservableObject {
     private func takeRow(_ row: ChatEntry) {
         applyEntry(row)
         if !isGroupChat { peerPresence.apply(row) }
-        if !isGroupChat, !isSelfChat, let name = normalized(row.name) { peerDisplayName = name }
+        if !isGroupChat, !isSelfChat, let name = normalized(row.name) { update(\.peerDisplayName, name) }
     }
 
     /// Opened again -- from the contacts, a search hit, a member list -- a
@@ -2503,7 +2514,7 @@ final class ChatViewModel: ObservableObject {
     /// read as "" it blanked the composer. Web applies a row's draft only
     /// when the key is there (draft-sync.ts, `item.draft !== undefined`).
     private func applyEntry(_ row: ChatEntry) {
-        entry = row
+        update(\.entry, row)
         updateCanSend()
         guard row.carriesDraft else { return }
         if let applied = draftSync.incoming(acc: owner.rawValue, jid: chatJID, text: row.draft, stamp: row.draftStamp) {
@@ -2541,7 +2552,7 @@ final class ChatViewModel: ObservableObject {
     private func refreshPeerDisplayName() async {
         guard !isSelfChat, !isGroupChat, let api = try? appEnv.api() else { return }
         if let name = normalized(entry?.name) {
-            peerDisplayName = name
+            update(\.peerDisplayName, name)
             return
         }
         if isOnline, !vcardFetchRequested {
@@ -2549,11 +2560,11 @@ final class ChatViewModel: ObservableObject {
             if let card = try? await api.vcardFetch(owner.rawValue, jid: chatJID),
                let value = normalized(card.fullName) ?? normalized(card.nickname)
             {
-                peerDisplayName = value
+                update(\.peerDisplayName, value)
                 return
             }
         }
-        peerDisplayName = initialDisplayName ?? peerDisplayName
+        update(\.peerDisplayName, initialDisplayName ?? peerDisplayName)
     }
 
     private func normalized(_ value: String?) -> String? {
@@ -2613,7 +2624,7 @@ final class ChatViewModel: ObservableObject {
 
     private func connectionChanged(_ state: XMPPConnectionState) async {
         let wasOnline = isOnline
-        isOnline = state.permitsOnlineActions
+        update(\.isOnline, state.permitsOnlineActions)
         updateCanSend()
         peerPresence.setConnected(isOnline)
         if case .ready = state {
@@ -2661,7 +2672,7 @@ final class ChatViewModel: ObservableObject {
             guard isThisChat(jid) else { return }
             if !isGroupChat, !message.isOutgoing { peerPresence.typingLapsed() }
             if message.isOutgoing { dropNewMessages() }
-            if isGroupChat, ChatMentions.counts(message) { mentions.add([ChatMentions.Row(message)], after: markedRead) }
+            if isGroupChat, ChatMentions.counts(message) { changeMentions { $0.add([ChatMentions.Row(message)], after: markedRead) } }
             // Off the tail the row waits in the store for the forward
             // paging: inserting it would leave a gap for ever. An open
             // catch-up bracket is no reason to drop: the row is shown at
@@ -2743,19 +2754,19 @@ final class ChatViewModel: ObservableObject {
         case .messageOwnRead(let jid, let timestamp):
             guard isThisChat(jid) else { return }
             markedRead = max(markedRead, timestamp)
-            mentions.read(upTo: markedRead)
+            changeMentions { $0.read(upTo: markedRead) }
 
         case .chatListItem(let row):
             guard isThisChat(row.jid) else { return }
             applyEntry(row)
             peerPresence.apply(row)
             if let name = normalized(row.name) {
-                peerDisplayName = name
+                update(\.peerDisplayName, name)
             }
 
         case .chatListRemove(let jid):
             guard isThisChat(jid) else { return }
-            entry = nil
+            update(\.entry, nil)
             updateCanSend()
 
         case .draft(let jid, let text, let stamp):
@@ -2775,7 +2786,7 @@ final class ChatViewModel: ObservableObject {
 
         case .omemoTrustList(let jid, let rows):
             guard isThisChat(jid), supportsOMEMO else { return }
-            omemoDevices = rows
+            update(\.omemoDevices, rows)
 
         case .omemoTrustChanged(let jid, _), .omemoFingerprintChanged(let jid, _, _):
             guard isThisChat(jid), supportsOMEMO else { return }

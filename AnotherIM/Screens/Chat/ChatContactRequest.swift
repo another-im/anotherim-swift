@@ -65,10 +65,11 @@ final class ChatContactRequest: ObservableObject {
         guard let runtime else { return }
         let requests = await runtime.subscriptionRequests(for: owner)
         guard let nick = requests[peer] else {
-            asking = nil
+            if asking != nil { asking = nil }
             return
         }
-        asking = Asking(nick: nick, line: await runtime.subscriptionRequestLine(peer, account: owner))
+        let next = Asking(nick: nick, line: await runtime.subscriptionRequestLine(peer, account: owner))
+        if asking != next { asking = next }
         findGateway(api: runtime.api)
     }
 
@@ -78,7 +79,8 @@ final class ChatContactRequest: ObservableObject {
         let owner = owner
         let peer = peer.rawValue.lowercased()
         let match = { [weak self] in
-            self?.gateway = gateways.gateways(of: owner).first { $0.jid == peer }
+            let found = gateways.gateways(of: owner).first { $0.jid == peer }
+            if self?.gateway != found { self?.gateway = found }
         }
         if gateways.isLoaded(owner) {
             match()

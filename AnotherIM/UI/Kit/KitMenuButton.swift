@@ -8,25 +8,26 @@ struct KitMenuButton<Label: View>: View {
     var identifier = "kit.menuButton"
     @ViewBuilder let label: () -> Label
 
-    @State private var frame: CGRect = .zero
-    @State private var isOpen = false
+    @State private var place = KitWindowFrame()
+    @State private var shown: KitMenuShown?
     @State private var picked: (() -> Void)?
 
     var body: some View {
         Button {
+            let shown = KitMenuShown(source: place.rect, entries: entries().map { $0.deferred { picked = $0 } })
             var plain = Transaction()
             plain.disablesAnimations = true
-            withTransaction(plain) { isOpen = true }
+            withTransaction(plain) { self.shown = shown }
         } label: {
             label()
         }
         .buttonStyle(.plain)
-        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame = $0 }
-        .fullScreenCover(isPresented: $isOpen, onDismiss: runPicked) {
-            KitMenuButtonCover(source: frame, entries: entries().map { $0.deferred { picked = $0 } }, label: label) {
+        .background(KitWindowFrameProbe(frame: place))
+        .fullScreenCover(item: $shown, onDismiss: runPicked) { shown in
+            KitMenuButtonCover(source: shown.source, entries: shown.entries, label: label) {
                 var plain = Transaction()
                 plain.disablesAnimations = true
-                withTransaction(plain) { isOpen = false }
+                withTransaction(plain) { self.shown = nil }
             }
             .presentationBackground(.clear)
         }
@@ -94,7 +95,7 @@ private struct KitHoldMenu<Lifted: View>: ViewModifier {
     let entries: () -> [KitMenuEntry]
 
     @State private var place = KitWindowFrame()
-    @State private var shown: KitHoldMenuShown?
+    @State private var shown: KitMenuShown?
     @State private var picked: (() -> Void)?
 
     func body(content: Content) -> some View {
@@ -104,8 +105,6 @@ private struct KitHoldMenu<Lifted: View>: ViewModifier {
             content
                 .background(KitWindowFrameProbe(frame: place))
                 .gesture(KitHoldGesture(onHold: open))
-                // the frame and lines go with the item: a cell in a scrolled list can present with the closure of
-                // a pass before the hold, where plain state still held the empty frame and no lines
                 .fullScreenCover(item: $shown, onDismiss: runPicked) { shown in
                     KitHoldMenuCover(source: shown.source, entries: shown.entries, lifted: lifted) {
                         var plain = Transaction()
@@ -125,7 +124,7 @@ private struct KitHoldMenu<Lifted: View>: ViewModifier {
     private func open() {
         let entries = entries()
         guard !entries.isEmpty else { return }
-        let shown = KitHoldMenuShown(source: place.rect, entries: entries.map { $0.deferred { picked = $0 } })
+        let shown = KitMenuShown(source: place.rect, entries: entries.map { $0.deferred { picked = $0 } })
         var plain = Transaction()
         plain.disablesAnimations = true
         withTransaction(plain) { self.shown = shown }
@@ -147,8 +146,9 @@ private struct KitHoldMenu<Lifted: View>: ViewModifier {
     }
 }
 
-/// one showing of the hold menu: where the held view stood in the window and its lines
-private struct KitHoldMenuShown: Identifiable {
+/// one showing of a menu, read when it opens: where its view stands in the window and its lines. they go with the
+/// cover's item, as a cover's closure can be one of a pass before the tap that still held the empty frame
+private struct KitMenuShown: Identifiable {
     let id = UUID()
     let source: CGRect
     let entries: [KitMenuEntry]

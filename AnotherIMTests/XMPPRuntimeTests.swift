@@ -44,7 +44,8 @@ final class XMPPRuntimeTests: XCTestCase {
 
         try await runtime.login(jid, password: "secret", timeout: .seconds(5))
 
-        XCTAssertEqual(transport.sentMethods, ["account exists", "account add", "account enable"])
+        // the sync store is read on its own once the account is ready, a frame that may or may not be out yet
+        XCTAssertEqual(transport.sentMethods.filter { $0.hasPrefix("account ") }, ["account exists", "account add", "account enable"])
         let exists = try XCTUnwrap(transport.last("account", "exists"))
         XCTAssertNotNil(exists.token)
         XCTAssertEqual(exists.args, accFrame())

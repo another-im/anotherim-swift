@@ -157,7 +157,7 @@ struct RoomHatsSheet: View {
 
     private func putOn(_ hat: TackyTypes.Hat) {
         let typed = JIDText.bare(address.trimmingCharacters(in: .whitespacesAndNewlines))
-        guard let user = try? BareJID(typed), user.localpart != nil else {
+        guard let user = try? BareJID(typed) else {
             model.error = String(localized: "Rooms.hats.badAddress", defaultValue: "That is not an address")
             return
         }

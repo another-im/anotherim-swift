@@ -188,13 +188,15 @@ private extension RegistrationScreen {
 
         case "text-private":
             KitSection(title: header, note: note) {
-                SecureField(field.variable == "password" ? String(localized: .registrationPasswordHint) : header, text: singleValueBinding(field.variable))
-                    .font(SharedStyle.Fonts.body)
-                    .textContentType(field.variable == "password" ? .newPassword : .password)
-                    .focused($focus, equals: field.variable)
-                    .submitLabel(.next)
-                    .onSubmit { focusNext(after: field.variable) }
-                    .id(field.variable)
+                KitSecureField(
+                    prompt: field.variable == "password" ? String(localized: .registrationPasswordHint) : header,
+                    text: singleValueBinding(field.variable),
+                    contentType: field.variable == "password" ? .newPassword : .password,
+                    focus: $focus,
+                    id: field.variable,
+                    onSubmit: { focusNext(after: field.variable) }
+                )
+                .id(field.variable)
             }
 
         default:
@@ -218,13 +220,15 @@ private extension RegistrationScreen {
 
     var confirmPasswordSection: some View {
         Section {
-            SecureField(String(localized: .registrationConfirmPasswordHint), text: $viewModel.confirmPassword)
-                .font(SharedStyle.Fonts.body)
-                .textContentType(.newPassword)
-                .focused($focus, equals: Self.confirmPasswordField)
-                .submitLabel(.next)
-                .onSubmit { focusNext(after: Self.confirmPasswordField) }
-                .id(Self.confirmPasswordField)
+            KitSecureField(
+                prompt: String(localized: .registrationConfirmPasswordHint),
+                text: $viewModel.confirmPassword,
+                contentType: .newPassword,
+                focus: $focus,
+                id: Self.confirmPasswordField,
+                onSubmit: { focusNext(after: Self.confirmPasswordField) }
+            )
+            .id(Self.confirmPasswordField)
         } header: {
             KitSectionTitle(text: String(localized: .registrationConfirmPasswordLabel))
         } footer: {

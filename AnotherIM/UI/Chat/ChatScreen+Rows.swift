@@ -66,10 +66,25 @@ extension ChatScreen {
             onAcceptInvite: { viewModel.acceptInvite($0) },
             onDeclineInvite: { viewModel.declineInvite($0) },
             onJoinCall: { message, video in
-                if viewModel.joinCall(from: message, video: video) { showGroupCall() }
+                guard viewModel.joinCall(from: message, video: video) else { return }
+                if let invite = message.callInvite, invite.voice { showVoiceCall(channel: invite.room) } else { showGroupCall() }
             },
             onDeclineCall: { viewModel.declineCall($0) }
         )
+    }
+
+    /// a voice channel's call, joined from its invite; its Chat opens the channel's own chat
+    func showVoiceCall(channel: String) {
+        let owner = viewModel.owner
+        router.showScreen(.fullScreenCover) { [env, router, chatPane] _ in
+            Muc2VoiceCallScreen(env: env, owner: owner, channel: channel, title: env.muc2Voice.info(owner, channel)?.name ?? channel) {
+                Task {
+                    await env.muc2.openChannel(owner, channel: channel)
+                    guard let peer = try? BareJID(RoomAddress.room(channel)) else { return }
+                    router.showChat(in: chatPane, owner: owner, peer: peer, ChatViewModel(appEnv: env, owner: owner, peer: peer, isRoom: true))
+                }
+            }
+        }
     }
 
     func reply(_ message: TackyMessage) {

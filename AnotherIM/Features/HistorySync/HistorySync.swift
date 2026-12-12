@@ -52,6 +52,8 @@ final class HistorySync: ObservableObject {
     private let confirm: @MainActor (String) async -> Bool
     private var looked: Set<BareJID> = []
     private var chatAsked: [String: Date] = [:]
+    /// the accounts being read again, true when an event came meanwhile and they are read once more
+    private var refreshing: [BareJID: Bool] = [:]
 
     init(api: @escaping @MainActor () -> TackyAPI?, confirm: @escaping @MainActor (String) async -> Bool) {
         self.api = api
@@ -137,7 +139,19 @@ final class HistorySync: ObservableObject {
 
     private func again(_ account: BareJID) {
         guard looked.contains(account) else { return }
-        Task { await refresh(account) }
+        guard refreshing[account] == nil else {
+            refreshing[account] = true
+            return
+        }
+        refreshing[account] = false
+        Task { [weak self] in
+            var more = true
+            while more, let sync = self {
+                await sync.refresh(account)
+                more = sync.refreshing[account] == true
+                sync.refreshing[account] = more ? false : nil
+            }
+        }
     }
 
     func set(_ account: BareJID, on value: Bool) async {

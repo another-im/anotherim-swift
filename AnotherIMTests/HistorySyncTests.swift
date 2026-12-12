@@ -106,6 +106,23 @@ final class HistorySyncTests: XCTestCase {
         XCTAssertNil(sync.line(me))
     }
 
+    func testProgressEventsInABurstAreOneReadAndOneMore() async throws {
+        let (backend, transport) = try await makeBackend()
+        let pulling = status(verified: 1, pulling: true)
+        transport.answerRequests { frame in frame.method == "devices" ? .array([]) : frame.method == "status" ? pulling : "" }
+        let sync = HistorySync(api: { TackyAPI(backend: backend) }, confirm: { _ in true })
+        await sync.load(me)
+        for done in 1 ... 5 {
+            sync.handle(XMPPEvent(TackyEvent(module: "history", name: "Progress", args: [
+                "acc": "me@example.org", "done": .number(Double(done)), "total": 5
+            ])))
+        }
+        await waitUntil { await MainActor.run { transport.calls("history", "status").count == 3 } }
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(transport.calls("history", "status").count, 3)
+        XCTAssertEqual(sync.progress[me]?.done, 5)
+    }
+
     func testAChatIsAskedForAtMostOnceAMinute() async throws {
         let (backend, transport) = try await makeBackend()
         let sync = HistorySync(api: { TackyAPI(backend: backend) }, confirm: { _ in true })

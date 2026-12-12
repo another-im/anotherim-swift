@@ -327,13 +327,15 @@ private extension ChatMessageRow {
             }
             .foregroundStyle(SharedStyle.Colors.Chat.systemText)
         } else if let invite = message.invite {
-            RoomInviteCard(invite: invite, isOwn: isOwn, onAccept: onAcceptInvite, onDecline: onDeclineInvite)
+            ChatRoomInviteCard(invite: invite, isOwn: isOwn, onAccept: onAcceptInvite, onDecline: onDeclineInvite)
         } else if let callInvite = message.callInvite {
-            RoomCallInviteCard(invite: callInvite, isOwn: isOwn, onJoin: onJoinCall, onDecline: onDeclineCall)
+            ChatCallInviteCard(invite: callInvite, isOwn: isOwn, onJoin: onJoinCall, onDecline: onDeclineCall)
         } else if let location = message.location {
-            ChatLocationCard(location: location, updated: message.editedTimestamp > 0 ? dateFromMicroseconds(message.editedTimestamp) : message.date)
+            ChatLocationCardView(
+                location: location, updated: message.editedTimestamp > 0 ? dateFromMicroseconds(message.editedTimestamp) : message.date, isOwnBubble: isOwn
+            )
         } else if let card = message.contactCard {
-            ChatContactCard(avatars: avatars, card: card, owner: owner)
+            ChatContactCardView(avatars: avatars, card: card, owner: owner, isOwnBubble: isOwn)
         } else {
             if !message.attachments.isEmpty {
                 VStack(alignment: .leading, spacing: SharedStyle.Space.x4) {
@@ -360,7 +362,7 @@ private extension ChatMessageRow {
                     .multilineTextAlignment(.leading)
             }
             ForEach(message.linkPreviews, id: \.url) { preview in
-                ChatLinkPreviewCard(preview: preview, accent: words)
+                ChatLinkCard(preview: preview, accent: rule, ink: words)
             }
         }
     }

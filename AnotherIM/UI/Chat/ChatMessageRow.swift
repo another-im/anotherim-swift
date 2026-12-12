@@ -92,8 +92,7 @@ struct ChatMessageRow: View {
             ChatSelectionCircle(mark: config.selection)
         }
         .padding(.horizontal, SharedStyle.Space.x8)
-        .padding(.top, config.joinsAbove ? SharedStyle.Space.x2 : SharedStyle.Bubble.rowPadding)
-        .padding(.bottom, config.joinsBelow ? SharedStyle.Space.x2 : SharedStyle.Bubble.rowPadding)
+        .padding(.vertical, SharedStyle.Bubble.rowPadding)
         .frame(maxWidth: .infinity, alignment: isOwn ? .trailing : .leading)
         .offset(x: -min(pull, Self.pullLimit))
         .background(alignment: .trailing) {

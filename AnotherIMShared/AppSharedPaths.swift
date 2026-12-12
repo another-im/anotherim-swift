@@ -340,7 +340,12 @@ struct AppMuteMirror: Codable, Equatable, Sendable {
 struct AppUnreadMirror: Codable, Equatable, Sendable {
     var chats: [String: Int] = [:]
 
-    var total: Int { chats.values.reduce(0, +) }
+    var total: Int {
+        chats.values.reduce(0) { sum, count in
+            let (added, overflow) = sum.addingReportingOverflow(max(count, 0))
+            return overflow ? Int.max : added
+        }
+    }
 
     mutating func set(_ thread: String, _ count: Int) {
         chats[thread] = count > 0 ? count : nil

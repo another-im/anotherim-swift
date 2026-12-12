@@ -62,6 +62,16 @@ final class PushEnvelopeTests: XCTestCase {
         XCTAssertThrowsError(try AppPushEncryption.decryptPayload(seal(#"{"v":2,"kind":"read","account":"ann@x"}"#, version: 2)))
     }
 
+    func testAPushCountIsBoundedAndTheIconsSumCannotOverflow() throws {
+        let json = #"{"v":2,"kind":"message","account":"ann@x","chat":"bob@x","count":9223372036854775807}"#
+        guard case .summary(let summary) = try AppPushEncryption.decryptPayload(seal(json, version: 2)) else {
+            return XCTFail("not a message summary")
+        }
+        XCTAssertEqual(summary.count, AppPushSummary.maximumCount)
+        XCTAssertEqual(AppUnreadMirror(chats: ["a": .max, "b": .max, "c": 1]).total, .max)
+        XCTAssertEqual(AppUnreadMirror(chats: ["a": 3, "b": 2]).total, 5)
+    }
+
     func testACallEndPushNamesTheCallAndWhyItIsOver() throws {
         // mod_apush's call-end push (anotherim-server ae9f194): another
         // device answered or declined, or the caller gave up.

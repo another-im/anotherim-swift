@@ -209,14 +209,13 @@ private struct GroupCallControls: View {
 }
 
 extension AnyRouter {
-    /// "Call without encryption?" (libtacky 1.3.0-rc9: a Muji call never goes unencrypted without the user's yes),
-    /// anotherim-js's words.
+    /// "Call without encryption?" (libtacky 1.3.0-rc9: a Muji call never goes unencrypted without the user's yes)
     @MainActor
     func askCallWithoutEncryption(onYes: @escaping @MainActor () -> Void, onNo: @escaping @MainActor () -> Void = {}) {
         showAlert(
             .alert,
-            title: String(localized: "Rooms.call.clear.title", defaultValue: "Call without encryption?"),
-            subtitle: String(localized: "Rooms.call.clear.message", defaultValue: "Someone's app cannot encrypt this call.")
+            title: GroupCallClear.askTitle,
+            subtitle: GroupCallClear.askMessage
         ) {
             Button(role: .cancel) {
                 onNo()
@@ -226,7 +225,7 @@ extension AnyRouter {
             Button(role: .destructive) {
                 onYes()
             } label: {
-                Text(String(localized: "Rooms.call.clear.confirm", defaultValue: "Call anyway"))
+                Text(GroupCallClear.askConfirm)
             }
         }
     }

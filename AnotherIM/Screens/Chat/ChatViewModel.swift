@@ -43,6 +43,10 @@ final class ChatViewModel: ObservableObject {
     static let landingSettle: Duration = .milliseconds(400)
     /// The most rows the window's read after a catch-up asks beyond its own.
     static let refillCap = 1000
+    /// the most rows the window keeps: a page landing past it drops as many from the other end (`trim`)
+    static let windowCap = 500
+    /// the rows on either side of the reader a trim never drops
+    static let readerReach = 100
 
     // MARK: Published state
 
@@ -255,6 +259,10 @@ final class ChatViewModel: ObservableObject {
     /// `resetToBottom` asked for the newest page: the rows on screen stay drawn until it lands and
     /// replaces them, and nothing pages from them or lands in them meanwhile.
     private var replacingWindow = false
+
+    private enum WindowEnd {
+        case oldest, newest
+    }
 
     /// `entry` is the chat list's row when the screen was opened from it;
     /// a screen that only has the JID leaves it out and the row is read.
@@ -930,7 +938,7 @@ final class ChatViewModel: ObservableObject {
             messages = []
             if page.isEmpty { rebuildItems() }
         }
-        let before = messages.count
+        let oldestBefore = messages.first?.timestamp
         if direction == .catchup {
             // A reconcile page that stops short of the tail has a hole after
             // it; appending it would walk the reader into old history
@@ -948,8 +956,7 @@ final class ChatViewModel: ObservableObject {
                 return
             }
         }
-        apply(page)
-        let added = messages.count - before
+        apply(page, trimming: direction == .old ? .newest : direction == .new ? .oldest : nil)
         switch direction {
         case .initial:
             atTail = true
@@ -957,7 +964,7 @@ final class ChatViewModel: ObservableObject {
             noteDrawn(covered: covered)
             placeNewMessages()
 
-        case .old where added == 0:
+        case .old where messages.first?.timestamp == oldestBefore:
             olderExhausted = true
 
         case .new where tailTimestamp > 0 && newestTimestamp == tailTimestamp:
@@ -1185,7 +1192,7 @@ final class ChatViewModel: ObservableObject {
     /// `vouched`: the rows came from the store (a page), or landed live with
     /// no catch-up bracket open, when the store is in step with the archive;
     /// either moves `synced`. A live row during a bracket is neither.
-    private func apply(_ batch: [TackyMessage], vouched: Bool = true) {
+    private func apply(_ batch: [TackyMessage], vouched: Bool = true, trimming end: WindowEnd? = nil) {
         guard !batch.isEmpty else { return }
         // One row already shown, reported again (`Edited`, a page racing a
         // `New`): patched in place.
@@ -1227,9 +1234,58 @@ final class ChatViewModel: ObservableObject {
             }
         }
         guard changed else { return }
+        if let end { trim(&rows, dropping: end) }
         messages = rows
         rebuildItems()
         autoFetch(batch)
+    }
+
+    /// a page landed at one end and the window is past `windowCap`: the other end's rows go, the window stays
+    /// whole, and the paging that brought them brings them again. only with the reader at the end the page
+    /// came to, never their rows or a row being sent, and not while a jump, a catch-up, a read again, the
+    /// opening's landing or a selection needs the window as it is
+    private func trim(_ rows: inout [TackyMessage], dropping end: WindowEnd) {
+        guard rows.count > Self.windowCap, !catchupBusy, !drawnUnderCatchup, !refilling, !holdsReading,
+              highlightedTimestamp == nil, !selection.isActive,
+              [.initial, .goto, .catchup, .fresh].allSatisfy({ inflight[$0] == nil })
+        else { return }
+        // no place is the newest row
+        var reader = rows.count - 1
+        if let place = readerPlace {
+            guard let at = readerIndex(place, in: rows) else { return }
+            reader = at
+        }
+        let sending = { (message: TackyMessage) in
+            message.isOutgoing && (message.serverStatus == "pending" || message.serverStatus == "uploading")
+        }
+        switch end {
+        case .newest:
+            guard reader < Self.readerReach else { return }
+            var from = max(Self.windowCap, reader + Self.readerReach + 1)
+            if let last = rows.lastIndex(where: sending) { from = max(from, last + 1) }
+            guard from < rows.count, let newest = rows.last?.timestamp else { return }
+            // the tail the window held, for the page that reaches it again
+            if atTail { tailTimestamp = max(tailTimestamp, newest) }
+            rows.removeSubrange(from...)
+            atTail = false
+            synced = min(synced, rows[from - 1].timestamp)
+
+        case .oldest:
+            guard reader >= rows.count - Self.readerReach else { return }
+            var upTo = min(rows.count - Self.windowCap, reader - Self.readerReach)
+            if let first = rows.firstIndex(where: sending) { upTo = min(upTo, first) }
+            guard upTo > 0 else { return }
+            rows.removeSubrange(..<upTo)
+            olderExhausted = false
+        }
+    }
+
+    /// the row the reader's place names, or the first message row under it, in `rows`
+    private func readerIndex(_ place: ScrollEngineReaderPlace<ChatScreenItem.ID>, in rows: [TackyMessage]) -> Int? {
+        guard let at = items.firstIndex(where: { $0.id == place.id }),
+              let stamp = items[at...].lazy.compactMap(\.rowTimestamp).first
+        else { return nil }
+        return rows.firstIndex { $0.timestamp >= stamp }
     }
 
     /// The autofetch policy (Settings → Attachments) for rows just drawn or

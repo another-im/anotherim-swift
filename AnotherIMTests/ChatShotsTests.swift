@@ -1,0 +1,242 @@
+import SwiftfulRouting
+import SwiftUI
+import XCTest
+@testable import AnotherIM
+
+/// The chat page written on the kit, drawn into PNGs for the eye from a fake chat: words, replies, reactions, a
+/// photo, two photos, a voice note, a file; a room; selection; the lifted menu; the pins bar; search; light, dark and
+/// one at the largest text. Only with CHAT_SHOTS_DIR set (TEST_RUNNER_CHAT_SHOTS_DIR for xcodebuild).
+@MainActor
+final class ChatShotsTests: XCTestCase {
+    private var dir = URL(fileURLWithPath: NSTemporaryDirectory())
+    private let owner = try! BareJID("me@example.org") // swiftlint:disable:this force_try
+    private let peer = try! BareJID("lena@example.org") // swiftlint:disable:this force_try
+    private let roomJID = "garden@conference.example.org"
+
+    override func setUpWithError() throws {
+        let path = try XCTUnwrap(ProcessInfo.processInfo.environment["CHAT_SHOTS_DIR"], "no CHAT_SHOTS_DIR")
+        dir = URL(fileURLWithPath: path)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    }
+
+    override static var defaultTestSuite: XCTestSuite {
+        ProcessInfo.processInfo.environment["CHAT_SHOTS_DIR"] == nil ? XCTestSuite(name: "ChatShotsTests (off)") : super.defaultTestSuite
+    }
+
+    func testTheChat() async throws {
+        try await shoot("chat-light", style: .light) { _ in }
+        try await shoot("chat-dark", style: .dark) { _ in }
+        try await shoot("chat-ax5", style: .light, size: .accessibility5) { _ in }
+    }
+
+    func testSelectionPinsAndSearch() async throws {
+        let rows = Self.rows()
+        try await shoot("selection-light", style: .light) { model in
+            model.selection.toggle(rows[2])
+            model.selection.toggle(rows[5])
+        }
+        try await shoot("pins-light", style: .light) { model in
+            model.pins.setShared([ChatPin(at: 1, id: "s1", messageId: "m2", timestamp: rows[2].timestamp, by: "lena@example.org")])
+        }
+        try await shoot("pins-dark", style: .dark) { model in
+            model.pins.setShared([ChatPin(at: 1, id: "s1", messageId: "m2", timestamp: rows[2].timestamp, by: "lena@example.org")])
+        }
+        try await shoot("search-light", style: .light) { model in
+            model.search.open()
+            model.search.query = "keys"
+        }
+    }
+
+    func testTheLiftedMenu() async throws {
+        for (name, style) in [("menu-light", UIUserInterfaceStyle.light), ("menu-dark", .dark)] {
+            let overlay = { (env: AppEnvironment) -> AnyView in
+                let message = Self.rows()[5]
+                let items = ChatScreenLayout.buildItems([message])
+                guard let container = items.compactMap({ item -> ChatMessageContainerItem? in
+                    if case .message(let container) = item { return container } else { return nil }
+                }).first else { return AnyView(EmptyView()) }
+                let row = ChatMessageRow(
+                    avatars: env.avatars, owner: self.owner, chat: self.peer, container: container,
+                    canRetry: false, canReply: true, canReact: true, canEdit: true, canRetract: true, canForward: true,
+                    allowsPlaintextFallback: false, replyAuthor: "", onRetry: {}, onReply: {}, onOpenReply: {}, onReact: { _ in },
+                    onMoreReactions: {}, onEdit: {}, onForward: {}, onDelete: {}, onPlaintextFallback: {}, onCopy: {}
+                )
+                return AnyView(KitLiftOverlay(
+                    source: CGRect(x: 150, y: 430, width: 235, height: 64), trailing: true, entries: row.menuEntries, onDismiss: {},
+                    lifted: { row.bubble }
+                ))
+            }
+            try await shoot(name, style: style, overlay: overlay) { _ in }
+        }
+    }
+
+    func testTheRoom() async throws {
+        try await shoot("room-light", style: .light, room: true) { _ in }
+        try await shoot("room-dark", style: .dark, room: true) { _ in }
+    }
+
+    // MARK: - Rows
+
+    private static let now = Date().timeIntervalSince1970 * 1_000_000 - 3_600_000_000
+
+    private static func rows() -> [TackyMessage] {
+        let photo: JSONValue = [
+            "url": "https://example.org/garden.jpg", "type": "image", "name": "garden.jpg", "mime": "image/jpeg",
+            "thumb": .string(pngURI(.systemTeal, .systemOrange)), "width": 640, "height": 480, "size": 482_000
+        ]
+        let second: JSONValue = [
+            "url": "https://example.org/bench.jpg", "type": "image", "name": "bench.jpg", "mime": "image/jpeg",
+            "thumb": .string(pngURI(.systemIndigo, .systemYellow)), "width": 480, "height": 640, "size": 391_000
+        ]
+        let voice: JSONValue = ["url": "https://example.org/note.ogg", "mime": "audio/ogg", "name": "note.ogg", "kind": "voice", "duration": 14_000, "size": 48_000]
+        let file: JSONValue = ["url": "https://example.org/plan.pdf", "mime": "application/pdf", "name": "Garden plan, spring.pdf", "size": 1_840_000]
+        var rows: [[String: JSONValue]] = [
+            ["from_jid": "lena@example.org", "content": ["type": "text", "body": "Are you coming to the garden on Saturday?"]],
+            ["is_outgoing": true, "content": ["type": "text", "body": "Yes, at ten. I will bring the documents and the keys."]],
+            [
+                "from_jid": "lena@example.org", "content": ["type": "text", "body": "Great, the gate code changed, it is 4512 now"],
+                "reactions": ["👍": ["reactors": ["me@example.org"], "mine": true]]
+            ],
+            ["from_jid": "lena@example.org", "content": ["type": "media", "caption": "", "attachments": [photo]]],
+            ["from_jid": "lena@example.org", "content": ["type": "media", "caption": "The new bench and the path", "attachments": [photo, second]]],
+            [
+                "is_outgoing": true, "content": ["type": "text", "body": "Looks lovely. Who painted it?"],
+                "reply_id": "m4", "reply_to_ts": .number(now + 4 * 60_000_000), "reply_body": "The new bench and the path", "reply_author_jid": "lena@example.org"
+            ],
+            ["from_jid": "lena@example.org", "content": ["type": "media", "caption": "", "attachments": [voice]]],
+            [
+                "is_outgoing": true, "content": ["type": "media", "caption": "", "attachments": [file]],
+                "reactions": ["❤️": ["reactors": ["lena@example.org"], "mine": false]]
+            ],
+            ["is_outgoing": true, "content": ["type": "text", "body": "Here is the plan for the beds, see you there"]]
+        ]
+        for index in rows.indices {
+            rows[index]["timestamp"] = .number(now + Double(index) * 60_000_000)
+            rows[index]["jid"] = "lena@example.org"
+            rows[index]["id"] = .string("m\(index)")
+            rows[index]["server_status"] = "sent"
+            if rows[index]["is_outgoing"] == nil { rows[index]["is_outgoing"] = false }
+            if rows[index]["is_outgoing"] == .bool(true) { rows[index]["from_jid"] = "me@example.org" }
+            rows[index]["encryption"] = "omemo"
+        }
+        return rows.map { TackyMessage(.object($0)) }
+    }
+
+    private func roomRows() -> [JSONValue] {
+        let lines: [(String, String)] = [
+            ("tlasol", "The seedlings arrived, twelve boxes"),
+            ("owl", "Where do we put them until Saturday?"),
+            ("tlasol", "In the shed, it stays cool there"),
+            (Self.ownNick, "I can come on Friday to water them"),
+            ("asx", "Thanks! The key is under the blue pot"),
+            ("owl", "Do not forget to close the gate")
+        ]
+        return lines.enumerated().map { index, line in
+            let own = line.0 == Self.ownNick
+            return [
+                "timestamp": .number(Self.now + Double(index) * 60_000_000), "jid": .string("\(roomJID)?join"), "id": .string("r\(index)"),
+                "from_jid": .string("\(roomJID)/\(line.0)"), "nick": .string(line.0), "is_outgoing": .bool(own), "server_status": "sent",
+                "content": ["type": "text", "body": .string(line.1)]
+            ]
+        }
+    }
+
+    private static let ownNick = "snail"
+
+    private static func pngURI(_ ground: UIColor, _ sun: UIColor) -> String {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let data = UIGraphicsImageRenderer(size: CGSize(width: 64, height: 48), format: format).pngData { context in
+            ground.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 64, height: 48))
+            sun.setFill()
+            context.cgContext.fillEllipse(in: CGRect(x: 20, y: 10, width: 24, height: 24))
+        }
+        return "data:image/png;base64," + data.base64EncodedString()
+    }
+
+    // MARK: - Drawing
+
+    private func makeChat(room: Bool) async throws -> (AppEnvironment, ChatViewModel) {
+        let transport = FakeTransport()
+        let env = AppEnvironment.makeForTesting(transport: transport)
+        try await env.xmppRuntime().start()
+        let history: [JSONValue] = room ? roomRows() : Self.rows().map(\.raw)
+        let roomJID = roomJID
+        let ownNick = Self.ownNick
+        transport.answerRequests { frame in
+            switch (frame.module, frame.method) {
+            case ("message", "history"): .array(history)
+
+            case ("blocking", "list"), ("chatlist", "get"), ("roster", "get"): .array([])
+
+            case ("muc", "my_nick"): .string(ownNick)
+
+            case ("muc", "my_role"): "participant"
+
+            case ("muc", "my_affiliation"): "member"
+
+            case ("muc", "room_info"): ["jid": .string(roomJID), "fetched": true, "name": "Garden club", "occupants": 4]
+
+            case ("muc", "occupants"): [
+                ["nick": "tlasol", "role": "moderator", "affiliation": "owner", "show": "online"],
+                ["nick": "owl", "role": "participant", "affiliation": "member", "show": "online"],
+                ["nick": "asx", "role": "participant", "affiliation": "member", "show": "away"],
+                ["nick": .string(ownNick), "role": "participant", "affiliation": "member", "show": "online"]
+            ]
+
+            default: .null
+            }
+        }
+        let model: ChatViewModel
+        if room {
+            model = ChatViewModel(
+                appEnv: env, owner: owner, peer: try BareJID(roomJID),
+                entry: ChatEntry(["jid": .string("\(roomJID)?join"), "kind": "muc", "name": "Garden club", "autojoin": true, "room_state": "joined"]),
+                isRoom: true
+            )
+        } else {
+            model = ChatViewModel(appEnv: env, owner: owner, peer: peer, entry: ChatEntry(["jid": "lena@example.org", "name": "Lena"]))
+        }
+        return (env, model)
+    }
+
+    private func shoot(
+        _ name: String,
+        style: UIUserInterfaceStyle,
+        size: DynamicTypeSize? = nil,
+        room: Bool = false,
+        overlay: ((AppEnvironment) -> AnyView)? = nil,
+        _ prepare: @escaping (ChatViewModel) -> Void
+    ) async throws {
+        let (env, model) = try await makeChat(room: room)
+        let root = RouterView { _ in
+            Group {
+                if let size {
+                    ChatScreen(viewModel: model).dynamicTypeSize(size)
+                } else {
+                    ChatScreen(viewModel: model)
+                }
+            }
+            .overlay { overlay?(env) }
+        }
+        .environmentObject(env)
+        .environmentObject(env.avatars)
+        .modifier(TextScaleBody())
+        let host = UIHostingController(rootView: root)
+        host.overrideUserInterfaceStyle = style
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: 852))
+        window.windowScene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        window.overrideUserInterfaceStyle = style
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        try await Task.sleep(for: .seconds(1.5))
+        prepare(model)
+        try await Task.sleep(for: .seconds(1.5))
+        defer { window.isHidden = true }
+        let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        }
+        try XCTUnwrap(image.pngData()).write(to: dir.appendingPathComponent("\(name).png"))
+    }
+}

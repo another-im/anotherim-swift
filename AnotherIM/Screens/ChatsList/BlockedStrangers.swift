@@ -1,4 +1,4 @@
-import SwiftUI
+import Foundation
 
 /// A stranger whose one-to-one messages libtacky dropped, coalesced.
 struct BlockedSender: Identifiable, Equatable, Sendable {
@@ -50,67 +50,5 @@ struct BlockedStrangers: Equatable {
 
     mutating func drop(_ account: BareJID) {
         senders[account] = nil
-    }
-}
-
-/// The card over an account's chats: one quiet row per sender, "<name> wrote to you"
-/// and why nothing arrived, with Dismiss and Add contact; the first `shown` until
-/// "Show more".
-struct BlockedStrangersCard: View {
-    let avatars: AvatarService
-    let account: BareJID
-    let senders: [BlockedSender]
-    let name: (BareJID) -> String
-    let onDismiss: (BareJID) -> Void
-    let onAdd: (BareJID) -> Void
-
-    @State private var unfolded = false
-
-    var body: some View {
-        if !senders.isEmpty {
-            let folded = !unfolded && senders.count > BlockedStrangers.shown
-            VStack(spacing: 0) {
-                ForEach(folded ? Array(senders.prefix(BlockedStrangers.shown)) : senders) { sender in
-                    row(sender)
-                }
-                if senders.count > BlockedStrangers.shown {
-                    Button(folded
-                        ? String(localized: "ChatsList.strangers.more", defaultValue: "Show more")
-                        : String(localized: "ChatsList.strangers.fewer", defaultValue: "Show fewer")) {
-                        unfolded.toggle()
-                    }
-                    .font(SharedStyle.Fonts.subheadline)
-                    .padding(.vertical, SharedStyle.Space.x8)
-                }
-            }
-        }
-    }
-
-    private func row(_ sender: BlockedSender) -> some View {
-        let shownName = name(sender.jid)
-        return HStack(spacing: SharedStyle.Space.x12) {
-            PeerAvatarView(avatars: avatars, jid: sender.jid, account: account, iconSize: .small, letterSource: shownName)
-            VStack(alignment: .leading, spacing: SharedStyle.Space.x2) {
-                Text(String(localized: "ChatsList.strangers.wrote", defaultValue: "\(shownName) wrote to you"))
-                    .font(SharedStyle.Fonts.subheadline.weight(.semibold))
-                    .foregroundStyle(SharedStyle.Colors.Text.main)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                Text(String(localized: "ChatsList.strangers.why", defaultValue: "Messages from people not in your contacts are off"))
-                    .font(SharedStyle.Fonts.caption)
-                    .foregroundStyle(SharedStyle.Colors.Text.sub)
-                    .lineLimit(2)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            Button(String(localized: "ChatsList.strangers.dismiss", defaultValue: "Dismiss")) { onDismiss(sender.jid) }
-                .buttonStyle(.bordered)
-            Button(String(localized: "ChatsList.strangers.add", defaultValue: "Add")) { onAdd(sender.jid) }
-                .buttonStyle(.borderedProminent)
-                .accessibilityLabel(String(localized: "ChatsList.strangers.addContact", defaultValue: "Add contact"))
-        }
-        .controlSize(.small)
-        .padding(.horizontal, SharedStyle.Space.x16)
-        .padding(.vertical, SharedStyle.Space.x8)
-        .accessibilityIdentifier("chatsList.stranger")
     }
 }

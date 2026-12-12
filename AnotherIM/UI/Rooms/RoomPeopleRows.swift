@@ -120,7 +120,7 @@ struct RoomRankMark: View {
         Image(systemName: mark.systemImage)
             .font(SharedStyle.Fonts.caption.weight(.semibold))
             .foregroundStyle(Self.color(mark))
-            .frame(width: side, height: side)
+            .frame(minWidth: side, minHeight: side)
             .fixedSize()
             .accessibilityLabel(mark.label)
     }

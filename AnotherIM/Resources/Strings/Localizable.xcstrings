@@ -20395,6 +20395,17 @@
           }
         }
       }
+    },
+    "Storage.foundPlaintext" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The app's data was found unencrypted. Set up the lock to encrypt it again. Messages kept under the old keys cannot be read on this device."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

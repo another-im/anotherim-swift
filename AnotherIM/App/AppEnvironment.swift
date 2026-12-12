@@ -74,6 +74,8 @@ final class AppEnvironment: ObservableObject {
     /// Rooms with channels (libtacky's `mux`, Muc2Store.swift) and their voice channels (Muc2VoiceStore.swift).
     private(set) lazy var muc2 = Muc2Store(runtime: runtime)
     private(set) lazy var muc2Voice = Muc2VoiceStore(runtime: runtime)
+    /// A store found plaintext at start, and the accounts' stores at their one-time work after an upgrade.
+    let storageNotices = StorageNotices()
     private(set) lazy var composerTrays = ComposerTrays { [weak self] in try? self?.attachmentService() }
     /// Each account's block list, lowercased, as `blocking Changed` last
     /// said it (libtacky sends it on every connect) or a read noted it: a
@@ -555,7 +557,12 @@ extension AppEnvironment {
         case .plaintext:
             // A fresh install: the store is encrypted with this device's
             // keys first (`setupDeviceLock`), behind the system's own lock.
+            // A store found plaintext beside its keyrings goes the same way,
+            // the person told (`StorageNotices`).
             lockInfo = nil
+            if let info = try? await runtime.api.storageLockInfo() {
+                storageNotices.take(info)
+            }
             return .setupLock
 
         case .locked:
@@ -664,6 +671,7 @@ extension AppEnvironment {
             }
             try? await runtime.api.storageSetAutolock(seconds: 0)
             pinGatePassed = true
+            storageNotices.plaintextHandled()
             await onUnlocked()
             return nil
         } catch let declined as PresenceDeclined {
@@ -1719,6 +1727,7 @@ extension AppEnvironment {
 extension AppEnvironment {
     private func startRuntimeEventConsumer(runtime: XMPPRuntime) {
         guard runtimeEventTask == nil else { return }
+        storageNotices.start(runtime: runtime)
         runtimeEventTask = Task { @MainActor [weak self] in
             let events = await runtime.events(where: AppEnvironment.handlesRuntimeEvent)
             for await event in events {

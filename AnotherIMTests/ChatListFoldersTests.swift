@@ -111,9 +111,9 @@ final class ChatListFoldersTests: XCTestCase {
         XCTAssertFalse(ChatsListViewModel.folder("groupchats", shows: unread, filter: nil))
         XCTAssertTrue(ChatsListViewModel.folder("groupchats", shows: room, filter: nil))
         // A custom folder: its filter, applied to the row.
-        XCTAssertTrue(ChatsListViewModel.folder("work", shows: plain, filter: ["chats": ["ann@example.org"]]))
-        XCTAssertFalse(ChatsListViewModel.folder("work", shows: unread, filter: ["chats": ["ann@example.org"]]))
-        XCTAssertTrue(ChatsListViewModel.folder("work", shows: unread, filter: [:]))
+        XCTAssertTrue(ChatsListViewModel.folder("work", shows: plain, filter: ChatListTagFilter.Compiled(["chats": ["ann@example.org"]])))
+        XCTAssertFalse(ChatsListViewModel.folder("work", shows: unread, filter: ChatListTagFilter.Compiled(["chats": ["ann@example.org"]])))
+        XCTAssertTrue(ChatsListViewModel.folder("work", shows: unread, filter: ChatListTagFilter.Compiled([:])))
     }
 
     func testAMutedChatCountsOnlyForAMention() {

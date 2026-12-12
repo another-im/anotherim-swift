@@ -22,42 +22,66 @@ enum ChatListTagFilter {
     /// The criteria that pick chats (tags.tcl's SELECTOR_KEYS).
     static let selectors = ["groups", "jid", "kind", "bot", "channel"]
 
-    /// Whether `row` of `account` is shown under a tag of `filter` (the
-    /// filter's object as it came, `TagFilter.raw`, so a Tcl boolean word
-    /// and the host's `online` key read as on web); an empty filter matches
-    /// everything.
-    ///
-    /// - `unread` is the real count (`unread`), not the mark
-    ///   (`marked_unread`), as tags.tcl reads it.
-    /// - `muted` is the mute with its expiry applied (`isMuted(at:)`).
-    /// - `online` is anotherim-js's (the tag editor's "Offline contacts"):
-    ///   true leaves out a one-to-one chat whose contact is offline; a room,
-    ///   a room's private chat and the self chat are unaffected.
-    static func matches(_ filter: JSONValue, row: ChatEntry, account: String, at now: Date = Date()) -> Bool {
-        let bare = chatKey(row.jid)
-        if strings(filter["exclude"]).contains(bare) { return false }
-        let accounts = strings(filter["accounts"])
-        if !accounts.isEmpty, !accounts.contains(normalized(account)) { return false }
-        if !filter["unread"].isNull, (row.unread > 0) != filter["unread"].boolValue { return false }
-        if !filter["muted"].isNull, row.isMuted(at: now) != filter["muted"].boolValue { return false }
-        if filter["online"].boolValue, !isOnline(row, account: account) { return false }
+    /// a tag's filter read once when the folders land, not per row and per chip count
+    struct Compiled: Sendable {
+        let exclude: Set<String>
+        let accounts: Set<String>
+        let unread: Bool?
+        let muted: Bool?
+        let online: Bool
+        let chosen: Set<String>
+        let hasSelector: Bool
+        let kind: String
+        let bot: Bool?
+        let channel: Bool?
+        let pattern: [Character]?
+        let groups: Set<String>
 
-        let chosen = strings(filter["chats"])
-        if chosen.contains(bare) { return true }
-        if !chosen.isEmpty, !selectors.contains(where: { hasValue(filter[$0]) }) { return false }
-
-        let kind = filter["kind"].stringValue
-        if !kind.isEmpty, row.kind != kind { return false }
-        if hasValue(filter["bot"]), row.raw["bot"].boolValue != filter["bot"].boolValue { return false }
-        if hasValue(filter["channel"]), row.raw["channel"].boolValue != filter["channel"].boolValue { return false }
-        let pattern = filter["jid"].stringValue
-        if !pattern.isEmpty, !globMatches(pattern, bare) { return false }
-        let groups = strings(filter["groups"], lowercased: false)
-        if !groups.isEmpty {
-            let mine = Set(strings(row.raw["groups"], lowercased: false))
-            if !groups.contains(where: mine.contains) { return false }
+        /// `filter` as it came (`TagFilter.raw`), so a Tcl boolean word and
+        /// the host's `online` key read as on web.
+        init(_ filter: JSONValue) {
+            exclude = Set(strings(filter["exclude"]))
+            accounts = Set(strings(filter["accounts"]))
+            unread = filter["unread"].isNull ? nil : filter["unread"].boolValue
+            muted = filter["muted"].isNull ? nil : filter["muted"].boolValue
+            online = filter["online"].boolValue
+            chosen = Set(strings(filter["chats"]))
+            hasSelector = selectors.contains { hasValue(filter[$0]) }
+            kind = filter["kind"].stringValue
+            bot = hasValue(filter["bot"]) ? filter["bot"].boolValue : nil
+            channel = hasValue(filter["channel"]) ? filter["channel"].boolValue : nil
+            let pattern = filter["jid"].stringValue
+            self.pattern = pattern.isEmpty ? nil : Array(pattern.lowercased())
+            groups = Set(strings(filter["groups"], lowercased: false))
         }
-        return true
+
+        /// Whether `row` of `account` is shown under the tag; an empty
+        /// filter matches everything.
+        ///
+        /// - `unread` is the real count (`unread`), not the mark
+        ///   (`marked_unread`), as tags.tcl reads it.
+        /// - `muted` is the mute with its expiry applied (`isMuted(at:)`).
+        /// - `online` is anotherim-js's (the tag editor's "Offline contacts"):
+        ///   true leaves out a one-to-one chat whose contact is offline; a room,
+        ///   a room's private chat and the self chat are unaffected.
+        func matches(row: ChatEntry, account: String, at now: Date = Date()) -> Bool {
+            let bare = chatKey(row.jid)
+            if exclude.contains(bare) { return false }
+            if !accounts.isEmpty, !accounts.contains(normalized(account)) { return false }
+            if let unread, (row.unread > 0) != unread { return false }
+            if let muted, row.isMuted(at: now) != muted { return false }
+            if online, !isOnline(row, account: account) { return false }
+
+            if chosen.contains(bare) { return true }
+            if !chosen.isEmpty, !hasSelector { return false }
+
+            if !kind.isEmpty, row.kind != kind { return false }
+            if let bot, row.raw["bot"].boolValue != bot { return false }
+            if let channel, row.raw["channel"].boolValue != channel { return false }
+            if let pattern, !globMatches(pattern, Array(bare.lowercased())) { return false }
+            if !groups.isEmpty, groups.isDisjoint(with: strings(row.raw["groups"], lowercased: false)) { return false }
+            return true
+        }
     }
 
     /// A chat as `chats` and `exclude` name it: its JID with a room's `?join`
@@ -70,8 +94,10 @@ enum ChatListTagFilter {
     /// pattern uses: `*` any run, `?` any one character; everything else
     /// stands for itself. Anchored at both ends.
     static func globMatches(_ pattern: String, _ text: String) -> Bool {
-        let pattern = Array(pattern.lowercased())
-        let text = Array(text.lowercased())
+        globMatches(Array(pattern.lowercased()), Array(text.lowercased()))
+    }
+
+    private static func globMatches(_ pattern: [Character], _ text: [Character]) -> Bool {
         var pIndex = 0
         var tIndex = 0
         // The last `*` and the text position it was tried at, to widen on a miss.

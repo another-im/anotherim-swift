@@ -136,7 +136,7 @@ final class ChatsListViewModel: ObservableObject {
     private var landedRead: [BareJID: (read: Int, at: ContinuousClock.Instant)] = [:]
     /// Each folder's filter as it came (`TagFilter.raw`), applied here to the
     /// rows (`ChatListTagFilter`): nothing is asked per burst.
-    private var folderFilters: [String: JSONValue] = [:]
+    private var folderFilters: [String: ChatListTagFilter.Compiled] = [:]
     /// The folders beside the shown one as the tab swipe drew them, until the rows change (`chatsShown`).
     private var neighborChats: [String: [BareJID: [ChatListItem]]] = [:]
     /// The chats whose read point moved since the last burst landed, as their
@@ -967,7 +967,7 @@ private extension ChatsListViewModel {
         if activeFolderID != id {
             activeFolderID = id
         }
-        folderFilters = Dictionary(tags.filter { !$0.builtin }.map { ($0.id, $0.filter.raw) }, uniquingKeysWith: { _, last in last })
+        folderFilters = Dictionary(tags.filter { !$0.builtin }.map { ($0.id, ChatListTagFilter.Compiled($0.filter.raw)) }, uniquingKeysWith: { _, last in last })
         applyFilter()
     }
 }

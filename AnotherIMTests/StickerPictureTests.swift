@@ -124,6 +124,12 @@ final class StickerPictureTests: XCTestCase {
         XCTAssertFalse(StickerDecoder.isSane(width: 0, height: 10))
     }
 
+    func testTheDecodedPicturesAreHeldByTheirPixelsNotOnlyByTheirCount() {
+        // 400 pictures of 512 px are 400 MB: the pixels are capped, not only the count
+        XCTAssertEqual(StickerPictures.memory.countLimit, 400)
+        XCTAssertEqual(StickerPictures.memory.totalCostLimit, 48 * 1024 * 1024)
+    }
+
     /// `png` with its IHDR's size rewritten (and its CRC made good again).
     static func png(_ png: Data, declaringWidth width: UInt32, height: UInt32) -> Data {
         var bytes = [UInt8](png)

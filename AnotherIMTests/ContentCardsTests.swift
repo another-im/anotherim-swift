@@ -204,6 +204,9 @@ final class ContentCardsTests: XCTestCase {
         // Decoded where the row was read, not by the card's body.
         XCTAssertNotNil(LinkPreviewImageCache.cached(preview))
         XCTAssertNotNil(LinkPreviewImageCache.image(preview))
+        // every read of the row finds it decoded, not decoded again
+        let decoded = LinkPreviewImageCache.cached(preview)
+        XCTAssertTrue(LinkPreviewImageCache.prepare(preview) === decoded)
         // Keyed by the address and the URI's length: another page's is not it.
         let other = TackyLinkPreview(url: "https://example.com", host: "example.com", site: "", title: "", summary: "", image: png)
         XCTAssertNil(LinkPreviewImageCache.cached(other))

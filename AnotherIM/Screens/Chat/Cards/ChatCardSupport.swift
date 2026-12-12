@@ -204,6 +204,7 @@ enum LinkPreviewImageCache {
     /// Decode the picture into the cache, ahead of any card.
     @discardableResult
     static func prepare(_ preview: TackyLinkPreview, pixels: Int = cardPixels) -> UIImage? {
+        if let image = cached(preview, pixels: pixels) { return image }
         guard !preview.image.isEmpty,
               let data = LinkPreviewRules.imageData(preview.image),
               let image = PeerImageDecoder.image(from: data, maxPixelSize: pixels, limit: .small)

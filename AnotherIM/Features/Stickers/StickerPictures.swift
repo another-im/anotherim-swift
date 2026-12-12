@@ -25,9 +25,10 @@ actor StickerPictures {
     /// How many pictures are fetched at once.
     static let parallelFetches = 4
 
-    nonisolated(unsafe) private static let memory: NSCache<NSString, UIImage> = {
+    nonisolated(unsafe) static let memory: NSCache<NSString, UIImage> = {
         let cache = NSCache<NSString, UIImage>()
         cache.countLimit = 400
+        cache.totalCostLimit = 48 * 1024 * 1024
         return cache
     }()
 
@@ -57,6 +58,10 @@ actor StickerPictures {
         memory.object(forKey: url as NSString)
     }
 
+    private nonisolated static func remember(_ image: UIImage, url: String) {
+        memory.setObject(image, forKey: url as NSString, cost: PeerImageDecoder.cost(of: image))
+    }
+
     /// The picture at `url`: from memory, from disk, else fetched. `from`
     /// empty is the reader's own picture; else whose it is, capped at
     /// `StickerRules.foreignPictureMaxBytes`, and the fetch is automatic
@@ -67,7 +72,7 @@ actor StickerPictures {
         if let image = Self.cached(url) { return image }
         let fileURL = Self.fileURL(url: url, account: account)
         if let image = await StickerDecoder.image(at: fileURL) {
-            Self.memory.setObject(image, forKey: url as NSString)
+            Self.remember(image, url: url)
             return image
         }
         if automatic, failed.contains(url) { return nil }
@@ -149,7 +154,7 @@ actor StickerPictures {
             try? FileManager.default.removeItem(at: fileURL)
             return nil
         }
-        Self.memory.setObject(image, forKey: url as NSString)
+        Self.remember(image, url: url)
         return image
     }
 

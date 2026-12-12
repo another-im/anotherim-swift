@@ -184,7 +184,7 @@ private struct GroupCallControls: View {
                 action: calls.toggleGroupCallSpeaker
             )
             control(videoOn ? "video.fill" : "video.slash.fill", String(localized: "Rooms.call.camera", defaultValue: "Camera"), selected: videoOn, action: onVideo)
-            KitRoundButton(
+            CallRoundButton(
                 systemImage: "phone.down.fill",
                 title: String(localized: "Rooms.call.leave", defaultValue: "Leave the call"),
                 fill: SharedStyle.Colors.Status.red,
@@ -196,7 +196,7 @@ private struct GroupCallControls: View {
     }
 
     private func control(_ systemImage: String, _ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        KitRoundButton(
+        CallRoundButton(
             systemImage: systemImage,
             title: title,
             fill: Color.white.opacity(0.16),

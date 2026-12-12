@@ -12,26 +12,13 @@ struct MessageXMLSheet: View {
     var body: some View {
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .sharedTopBar(
-                leads: false,
-                centred: true,
-                onSheet: true,
-                leading: {
-                    SharedTopBarButton(image: Image(systemName: "xmark"), action: { dismiss() })
-                        .keyboardShortcut(.cancelAction)
-                        .accessibilityLabel(String(localized: "Main.info.close", defaultValue: "Close"))
-                },
-                identity: {
-                    SharedTopBarTitle(title: String(localized: "Chat.xml.title", defaultValue: "Message XML"), subtitle: nil, centred: true)
-                },
-                trailing: {
-                    if let xml, !xml.isEmpty {
-                        SharedTopBarButton(image: Image(systemName: "document.on.document"), action: { UIPasteboard.general.string = xml })
-                            .accessibilityLabel(String(localized: .chatMessageActionsCopy))
+            .kitSheetBar(String(localized: "Chat.xml.title", defaultValue: "Message XML"), close: { dismiss() }, trailing: {
+                if let xml, !xml.isEmpty {
+                    KitBarButton(systemImage: "document.on.document", label: String(localized: .chatMessageActionsCopy)) {
+                        UIPasteboard.general.string = xml
                     }
                 }
-            )
-            .sharedTopBarOverWindow()
+            })
             .background(SharedStyle.Colors.Background.light.ignoresSafeArea())
             .task {
                 xml = Self.formatted((try? await load()) ?? "")

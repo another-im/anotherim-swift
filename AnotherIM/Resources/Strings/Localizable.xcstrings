@@ -20758,6 +20758,17 @@
           }
         }
       }
+    },
+    "Chat.message.menu" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actions"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

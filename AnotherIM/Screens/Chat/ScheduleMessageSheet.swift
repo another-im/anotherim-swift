@@ -138,22 +138,3 @@ struct ScheduleMessageSheet: View {
         dismiss()
     }
 }
-
-/// The Send button's "Schedule message…" (anotherim-js chat-view.ts
-/// `#onSendMenu`): greyed with the reason where the chat's scheduler will
-/// not take it. Its own view so the schedule's answer redraws it.
-struct ScheduleSendMenuItem: View {
-    @ObservedObject var schedule: ChatSchedule
-    let action: () -> Void
-
-    var body: some View {
-        let reason = ScheduleRules.unavailableReason(schedule.support)
-        Button(action: action) {
-            Label(String(localized: "Chat.schedule.menu", defaultValue: "Schedule message…"), systemImage: "clock")
-            if let reason {
-                Text(reason)
-            }
-        }
-        .disabled(reason != nil)
-    }
-}

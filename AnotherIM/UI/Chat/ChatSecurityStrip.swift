@@ -1,38 +1,32 @@
 import SwiftUI
 
-/// The line under the header while the chat is not plainly encrypted: off,
-/// no device to encrypt to, or keys to review. The composer padlock is the
-/// switch; this says why and opens the keys.
+/// The strip under the bar while the chat is not plainly encrypted: off, no device to encrypt to, keys to review,
+/// or still loading. The padlock is the switch; this says why, tinted by how much it matters, and opens the keys.
 struct ChatScreenSecurityStatusView: View {
     let state: ChatSecurityState
     let action: () -> Void
 
     var body: some View {
-        HStack(spacing: SharedStyle.Space.x6) {
-            Spacer()
+        KitStrip(action: action) {
             if state == .loading {
                 ProgressView()
                     .controlSize(.small)
             } else {
                 Image(systemName: iconName)
                     .font(SharedStyle.Fonts.subheadline)
+                    .foregroundStyle(color)
+                    .accessibilityHidden(true)
             }
-
             Text(text)
                 .font(SharedStyle.Fonts.subheadline)
-
-            Image(systemName: "chevron.down")
-                .font(SharedStyle.Fonts.caption2)
-            Spacer()
+                .foregroundStyle(SharedStyle.Colors.Text.main)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Image(systemName: "chevron.right")
+                .font(SharedStyle.Fonts.footnote.weight(.semibold))
+                .foregroundStyle(SharedStyle.Colors.Text.sub)
+                .accessibilityHidden(true)
         }
-        .foregroundStyle(SharedStyle.Colors.Shape.black)
-        .padding(.horizontal, SharedStyle.Space.x16)
-        .padding(.vertical, SharedStyle.Space.x12)
-        .background(color.opacity(0.3))
-        .contentShape(Rectangle())
-        .onTapGesture {
-            action()
-        }
+        .accessibilityHint(String(localized: .omemoSecurityTitle))
     }
 
     private var iconName: String {

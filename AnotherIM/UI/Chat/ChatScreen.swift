@@ -6,11 +6,9 @@ import SwiftfulRouting
 import SwiftUI
 import UIKit
 
-/// The chat page: the history list (`ScrollEngineListView` over the view
-/// model's rows), the composer or the blocked gate, the header with the
-/// call buttons and the menu (mute, pin, block, contact), the jump-to-latest
-/// button, the older-page pill, the sheets (reactions, history), and the
-/// modals (`SharedModal`: the chat's info, the members, the forward).
+/// The chat page: the history list (develop's `ScrollEngineListView` over the view model's rows, untouched), the
+/// composer or a gate in its place, the own bar (`kitBar`) with the identity, the tools and the own menu, the strips
+/// under it, the jump to the latest, the older page's pill, the sheets and the modals.
 struct ChatScreen: View {
     @Environment(\.router) private var router
     @Environment(\.chatPane) private var chatPane
@@ -34,7 +32,8 @@ struct ChatScreen: View {
     @State private var inputHeight: CGFloat = 0
     /// The padlock's "Not encrypted" picked: asked before it is put in force.
     @State private var confirmingEncryptionOff = false
-    @State private var securityStatusHeight: CGFloat = 0
+    /// the bar with its strips, the list's top inset
+    @State private var barHeight: CGFloat = 0
     @State private var scrollCommand: ScrollEngineScrollCommand<ChatScreenItem.ID> = .none
     @State private var scrollCommandToken: UInt64 = 0
     @State private var isAtBottom = true
@@ -79,7 +78,7 @@ struct ChatScreen: View {
             // view adds itself (it ignores SwiftUI's): the bar and its
             // banners, the composer.
             contentInsets: .init(
-                top: SharedStyle.TopBar.barHeight + securityStatusHeight,
+                top: barHeight,
                 left: 0,
                 bottom: inputHeight + SharedStyle.Composer.gapAbove,
                 right: 0
@@ -103,7 +102,7 @@ struct ChatScreen: View {
         .gradientBackground()
         .overlay(alignment: .top) {
             historyPill
-                .padding(.top, SharedStyle.TopBar.barHeight + securityStatusHeight + SharedStyle.Space.x8)
+                .padding(.top, barHeight + SharedStyle.Space.x8)
         }
         .overlay {
             if showsJumpButton, !viewModel.search.isOpen {
@@ -119,7 +118,7 @@ struct ChatScreen: View {
                 MentionJumpButton(count: viewModel.mentions.count, action: viewModel.gotoNextMention, markAllRead: viewModel.markMentionsRead)
                     .padding(.trailing, SharedStyle.Space.x12)
                     // over jump to latest when it shows, else in its place
-                    .padding(.bottom, inputHeight + SharedStyle.Space.x8 + (showsJumpButton ? 44 + SharedStyle.Space.x12 : 0))
+                    .padding(.bottom, inputHeight + SharedStyle.Space.x8 + (showsJumpButton ? SharedStyle.Size.floatingButton + SharedStyle.Space.x12 : 0))
             }
         }
         .animation(.default, value: viewModel.mentions.isEmpty)
@@ -129,14 +128,13 @@ struct ChatScreen: View {
         .background {
             escapeKey
         }
-        .sharedTopBar(
-            background: .material(.ultraThinMaterial),
+        .kitBar(
             leading: {
                 if !viewModel.search.isOpen {
                     headerLeading
                 }
             },
-            identity: {
+            title: {
                 if viewModel.search.isOpen {
                     ChatSearchField(search: viewModel.search)
                 } else {
@@ -148,8 +146,9 @@ struct ChatScreen: View {
                     headerTrailing
                 }
             },
-            expandable: { _ in
-                topSurface
+            strip: { topSurface },
+            onHeight: { height in
+                if barHeight != height { barHeight = height }
             }
         )
         .overlay {
@@ -174,11 +173,7 @@ struct ChatScreen: View {
                 onDrop: takeDropped
             )
         )
-        .animation(.spring(response: 0.32, dampingFraction: 0.9), value: showsTopSurface)
-        .onChange(of: showsTopSurface) { _, isVisible in
-            guard !isVisible else { return }
-            securityStatusHeight = 0
-        }
+        .animation(SharedStyle.Motion.bar, value: showsTopSurface)
         .onChange(of: viewModel.scrollRequest) { _, request in
             guard let request else { return }
             scrollCommand = .scrollToItem(id: request.id, position: request.position, animated: request.animated)
@@ -360,7 +355,7 @@ private extension ChatScreen {
         switch item {
         case .message(let container):
             let message = container.message
-            ChatScreenViewMessage(
+            ChatMessageRow(
                 avatars: env.avatars,
                 owner: viewModel.owner,
                 chat: viewModel.peer,
@@ -476,22 +471,22 @@ private extension ChatScreen {
             .environment(\.chatForGoto, viewModel)
 
         case .unreadableRun(let run):
-            ChatScreenRowViewUnreadableRun(run: run)
+            ChatUnreadableRunRow(run: run)
                 // messages this device cannot read on screen: the account's other devices are asked for this chat first
                 .onAppear { env.historySync.askChat(viewModel.owner, chat: viewModel.chatJID) }
 
         case .notice(let notice):
             let pinned = ChatPinsModel.pinnedTimestamp(of: notice.message)
-            ChatScreenRowViewNotice(
+            ChatNoticeRow(
                 notice: notice, peerName: viewModel.title,
                 onTap: pinned > 0 ? { viewModel.goto(timestamp: pinned) } : nil
             )
 
         case .daySeparator(let separator):
-            ChatScreenRowViewDateSeparator(separator: separator)
+            ChatDayRow(separator: separator)
 
         case .newMessages:
-            ChatScreenRowViewDateSeparator(title: String(localized: "Chat.newMessages", defaultValue: "New messages"))
+            ChatNewMessagesRow()
         }
     }
 }
@@ -536,7 +531,7 @@ private extension ChatScreen {
                             onDismiss: { upload in Task { await viewModel.dismissUpload(upload) } }
                         )
                     }
-                    ChatScreenInputBox(
+                    ChatComposer(
                         isFocused: $isInputFocused,
                         text: draftBinding,
                         isEnabled: viewModel.canSend,
@@ -590,14 +585,14 @@ private extension ChatScreen {
                 }
             }
         }
-        .padding(.horizontal, SharedStyle.Space.x16)
+        .padding(.horizontal, SharedStyle.Space.x8)
         .padding(.vertical, viewModel.search.isOpen && !isSelecting ? 0 : SharedStyle.Composer.barPadding)
         // One bar under the composer, down to the screen's edge: without it
         // the rows scrolled between and around the field's and buttons' pills.
         .background {
             Rectangle()
                 .fill(.bar)
-                .overlay(alignment: .top) { Divider() }
+                .overlay(alignment: .top) { KitBarRule() }
                 .ignoresSafeArea(edges: .bottom)
         }
         .onGeometryChange(for: CGFloat.self) { geometry in
@@ -648,14 +643,15 @@ private extension ChatScreen {
     /// (`#lockSelector`, `#disableEncryption`). The wide window adds the
     /// info panel's switch, Telegram for macOS's.
     var headerTrailing: some View {
-        HStack(spacing: isWideWindow ? 0 : SharedStyle.Space.x4) {
+        HStack(spacing: 0) {
             if let padlock = headerPadlock {
-                Button(action: showEncryptionDetails) {
-                    SharedTopBarButtonLabel(image: Image(systemName: padlock.systemImage), tint: padlock.tint)
-                }
-                .buttonStyle(.plain)
-                .contextMenu { encryptionChoice }
-                .accessibilityLabel(padlock.label)
+                KitBarButton(
+                    systemImage: padlock.systemImage,
+                    label: padlock.label,
+                    tint: padlock.tint ?? SharedStyle.Colors.Elements.active,
+                    action: showEncryptionDetails
+                )
+                .kitHoldMenu { encryptionChoice }
                 .accessibilityHint(String(localized: "Chat.lock.hint", defaultValue: "Opens the OMEMO keys; hold to choose the encryption"))
                 .accessibilityIdentifier("chat.header.lock")
                 .confirmationDialog(
@@ -674,53 +670,40 @@ private extension ChatScreen {
                 }
             }
             if let room = viewModel.room {
-                SharedTopBarButton(image: Image(systemName: "person.2")) {
+                KitBarButton(systemImage: "person.2", label: String(localized: "Rooms.members.title", defaultValue: "Members")) {
                     showMembers(room)
                 }
-                .accessibilityLabel(String(localized: "Rooms.members.title", defaultValue: "Members"))
             }
             if let room = viewModel.room, room.isOnline, room.state.me.isPresent, !room.state.call.joined {
-                SharedTopBarButton(image: Image(systemName: "phone")) {
+                KitBarButton(systemImage: "phone", label: String(localized: "Rooms.call.start", defaultValue: "Group call")) {
                     callInRoom(room, join: room.state.call.active)
                 }
-                .accessibilityLabel(String(localized: "Rooms.call.start", defaultValue: "Group call"))
             }
             if viewModel.canCall {
-                // One button and a menu, on the desktop as on a phone
-                // (anotherim-js `#callButtons`, the user, 2026-10-12).
-                Menu {
-                    Button(String(localized: .contactInfoActionAudioCall), systemImage: "phone") {
-                        viewModel.startCall(video: false)
-                    }
-                    Button(String(localized: .contactInfoActionVideoCall), systemImage: "video") {
-                        viewModel.startCall(video: true)
-                    }
-                } label: {
-                    SharedTopBarButtonLabel(image: Image(systemName: "phone"))
-                }
-                .menuStyle(.button)
-                .buttonStyle(.plain)
+                // one button and its menu, audio or video
+                KitMenuButton(entries: { callEntries }, identifier: "chat.header.call", label: {
+                    KitBarGlyph(systemImage: "phone")
+                })
                 .accessibilityLabel(String(localized: "Chat.call", defaultValue: "Call"))
-                .accessibilityIdentifier("chat.header.call")
             }
             if isWideWindow {
-                SharedTopBarButton(image: Image(systemName: "sidebar.right"), isOn: isInfoPanelOpen) {
+                KitBarButton(systemImage: "sidebar.right", label: String(localized: "Chat.info.toggle", defaultValue: "Info"), isOn: isInfoPanelOpen) {
                     showConversationInfo()
                 }
-                .accessibilityLabel(String(localized: "Chat.info.toggle", defaultValue: "Info"))
-                .accessibilityAddTraits(isInfoPanelOpen ? .isSelected : [])
                 .accessibilityIdentifier("chat.header.infoPanel")
             }
-            Menu {
-                headerMenu
-            } label: {
-                SharedTopBarButtonLabel(image: Image(systemName: "ellipsis"))
-            }
-            .menuStyle(.button)
-            .buttonStyle(.plain)
+            KitMenuButton(entries: { headerMenu }, identifier: "chat.header.menu", label: {
+                KitBarGlyph(systemImage: "ellipsis")
+            })
             .accessibilityLabel(String(localized: "Chat.menu", defaultValue: "More"))
-            .accessibilityIdentifier("chat.header.menu")
         }
+    }
+
+    var callEntries: [KitMenuEntry] {
+        [
+            .item(KitMenuItem(id: "call.audio", title: String(localized: .contactInfoActionAudioCall), systemImage: "phone") { viewModel.startCall(video: false) }),
+            .item(KitMenuItem(id: "call.video", title: String(localized: .contactInfoActionVideoCall), systemImage: "video") { viewModel.startCall(video: true) })
+        ]
     }
 
     /// The picture, the name and the line under it, as one button to the
@@ -728,11 +711,7 @@ private extension ChatScreen {
     @ViewBuilder
     var headerIdentity: some View {
         if isSelecting {
-            Text(selectionTitle)
-                .font(SharedStyle.Fonts.screenTitle)
-                .foregroundStyle(SharedStyle.Colors.Text.main)
-                .lineLimit(1)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            KitBarTitle(title: selectionTitle)
         } else {
             ChatHeaderIdentity(
                 name: viewModel.title,
@@ -763,22 +742,27 @@ private extension ChatScreen {
         return line
     }
 
-    /// The padlock's long press: the chat's encryption, the one in force ticked.
-    @ViewBuilder
-    var encryptionChoice: some View {
+    /// the padlock's long press: the chat's encryption, the one in force ticked, off only once confirmed
+    var encryptionChoice: [KitMenuEntry] {
+        var entries: [KitMenuEntry] = []
         if let enabled = viewModel.encryptionSwitch {
-            Button {
+            entries.append(.item(KitMenuItem(
+                id: "lock.omemo", title: String(localized: "Chat.lock.omemo", defaultValue: "Encrypted (OMEMO)"), systemImage: "lock", isChecked: enabled
+            ) {
                 if !enabled { viewModel.toggleEncryption() }
-            } label: {
-                Label(String(localized: "Chat.lock.omemo", defaultValue: "Encrypted (OMEMO)"), systemImage: enabled ? "checkmark" : "lock")
-            }
-            Button {
+            }))
+            entries.append(.item(KitMenuItem(
+                id: "lock.none", title: String(localized: "Chat.lock.none", defaultValue: "Not encrypted"), systemImage: "lock.open", isChecked: !enabled
+            ) {
                 if enabled { confirmingEncryptionOff = true }
-            } label: {
-                Label(String(localized: "Chat.lock.none", defaultValue: "Not encrypted"), systemImage: enabled ? "lock.open" : "checkmark")
-            }
+            }))
         }
-        Button(String(localized: .omemoSecurityTitle), systemImage: "key", action: showEncryptionDetails)
+        entries.append(keysItem)
+        return entries
+    }
+
+    var keysItem: KitMenuEntry {
+        .item(KitMenuItem(id: "keys", title: String(localized: .omemoSecurityTitle), systemImage: "key", action: showEncryptionDetails))
     }
 
     var headerPadlock: ChatHeaderPadlock? {
@@ -792,57 +776,119 @@ private extension ChatScreen {
         isChatPaneRoot && chatPane?.isInfoOpen == true
     }
 
-    /// The chat header's menu: the same Mute / Unmute entries as the row's (NOTIFY.md §2).
-    @ViewBuilder
-    var headerMenu: some View {
-        if let room = viewModel.room {
-            roomMenu(room)
-        } else {
-            contactMenu
-        }
+    /// the bar's own menu: a group's or a contact's
+    var headerMenu: [KitMenuEntry] {
+        viewModel.room.map(roomMenu) ?? contactMenu
     }
 
-    /// A group's header menu (§5.4).
-    @ViewBuilder
-    func roomMenu(_ room: RoomViewModel) -> some View {
-        Button(String(localized: "Rooms.info.title", defaultValue: "Group info"), systemImage: "info.circle", action: showConversationInfo)
-        Button(String(localized: "Rooms.members.title", defaultValue: "Members"), systemImage: "person.3") {
-            showMembers(room)
-        }
-        Button(String(localized: "Chat.search.menu", defaultValue: "Search"), systemImage: "magnifyingglass", action: viewModel.search.open)
-        scheduledMessagesItem
+    func roomMenu(_ room: RoomViewModel) -> [KitMenuEntry] {
+        var entries: [KitMenuEntry] = [
+            .item(KitMenuItem(id: "info", title: String(localized: "Rooms.info.title", defaultValue: "Group info"), systemImage: "info.circle", action: showConversationInfo)),
+            .item(KitMenuItem(id: "members", title: String(localized: "Rooms.members.title", defaultValue: "Members"), systemImage: "person.3") { showMembers(room) }),
+            searchItem
+        ]
+        entries += scheduledItem
         if room.state.call.joined {
-            Button(String(localized: "Rooms.call.open", defaultValue: "Return to the call"), systemImage: "phone.arrow.up.right", action: showGroupCall)
+            entries.append(.item(KitMenuItem(
+                id: "call.return", title: String(localized: "Rooms.call.open", defaultValue: "Return to the call"), systemImage: "phone.arrow.up.right", action: showGroupCall
+            )))
         }
-        Button(
-            viewModel.isPinned
-                ? String(localized: "ChatsList.actions.unpin", defaultValue: "Unpin")
-                : String(localized: "ChatsList.actions.pin", defaultValue: "Pin"),
-            systemImage: viewModel.isPinned ? "pin.slash" : "pin"
+        entries.append(pinItem)
+        entries += notifyItems
+        entries += disappearingItem
+        entries.append(keysItem)
+        entries += clearHistoryItem
+        entries.append(.separator("leave"))
+        entries.append(.item(KitMenuItem(
+            id: "leave", title: String(localized: "Rooms.leave", defaultValue: "Leave group"), systemImage: "rectangle.portrait.and.arrow.right", role: .destructive
         ) {
-            Task { await viewModel.setPinned(!viewModel.isPinned) }
-        }
-        notifyMenu
-        disappearingItem
-        Button(String(localized: .omemoSecurityTitle), systemImage: "key", action: showEncryptionDetails)
-        clearHistoryItem
-        Divider()
-        Button(String(localized: "Rooms.leave", defaultValue: "Leave group"), systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
             confirmLeave(room)
-        }
+        }))
+        return entries
     }
 
-    @ViewBuilder
-    var notifyMenu: some View {
-        if channelNotifyRoom != nil {
-            Button(String(localized: "Muc2.notify.menu", defaultValue: "Channel notifications…"), systemImage: "bell.badge") {
-                showsChannelNotify = true
-            }
+    var contactMenu: [KitMenuEntry] {
+        var entries: [KitMenuEntry] = [
+            .item(KitMenuItem(
+                id: "info",
+                title: viewModel.isSelfChat ? String(localized: "Chat.header.account", defaultValue: "Account") : String(localized: .contactInfoTitle),
+                systemImage: "person.crop.circle",
+                action: showConversationInfo
+            )),
+            searchItem
+        ]
+        entries += scheduledItem
+        entries.append(pinItem)
+        if !viewModel.isSelfChat {
+            entries += notifyItems
+            entries += disappearingItem
+            if viewModel.supportsOMEMO { entries.append(keysItem) }
         }
-        NotifyLevelMenu(
-            level: viewModel.notifyLevel, isRoom: viewModel.isGroupChat, until: viewModel.entry?.muteEnd,
-            onPick: { choice in Task { await viewModel.setNotify(choice) } }
-        )
+        entries += clearHistoryItem
+        guard !viewModel.isSelfChat else { return entries }
+        // not a domain's chat (a server's notices, a gateway): its block would take everyone on it
+        if ReportTarget.isReportable(viewModel.peer, account: viewModel.owner) {
+            entries.append(.separator("report"))
+            entries.append(.item(KitMenuItem(id: "report", title: String(localized: "Report.action", defaultValue: "Report…"), systemImage: "exclamationmark.bubble", action: reportChat)))
+        }
+        if viewModel.isBlocked {
+            entries.append(.item(KitMenuItem(id: "unblock", title: String(localized: "ChatsList.actions.unblock", defaultValue: "Unblock contact"), systemImage: "hand.raised.slash") {
+                Task { await viewModel.unblock() }
+            }))
+        } else {
+            entries.append(.item(KitMenuItem(
+                id: "block", title: String(localized: "ChatsList.actions.block"), systemImage: "hand.raised.fill", role: .destructive, action: confirmBlock
+            )))
+        }
+        return entries
+    }
+
+    var searchItem: KitMenuEntry {
+        .item(KitMenuItem(id: "search", title: String(localized: "Chat.search.menu", defaultValue: "Search"), systemImage: "magnifyingglass", action: viewModel.search.open))
+    }
+
+    var pinItem: KitMenuEntry {
+        let pinned = viewModel.isPinned
+        return .item(KitMenuItem(
+            id: "pin",
+            title: pinned ? String(localized: "ChatsList.actions.unpin", defaultValue: "Unpin") : String(localized: "ChatsList.actions.pin", defaultValue: "Pin"),
+            systemImage: pinned ? "pin.slash" : "pin"
+        ) {
+            Task { await viewModel.setPinned(!pinned) }
+        })
+    }
+
+    /// a room's channel's notifications, then the chat's level: all, a room's mentions only, quiet, off for a time
+    var notifyItems: [KitMenuEntry] {
+        var entries: [KitMenuEntry] = []
+        if channelNotifyRoom != nil {
+            entries.append(.item(KitMenuItem(id: "notify.channel", title: String(localized: "Muc2.notify.menu", defaultValue: "Channel notifications…"), systemImage: "bell.badge") {
+                showsChannelNotify = true
+            }))
+        }
+        let level = viewModel.notifyLevel
+        let pick: (ChatNotifyChoice) -> Void = { choice in Task { await viewModel.setNotify(choice) } }
+        func tick(_ shown: ChatNotifyLevel, _ choice: ChatNotifyChoice) -> KitMenuEntry {
+            .item(KitMenuItem(id: "notify.\(shown)", title: shown.title, systemImage: shown.systemImage, isChecked: level == shown) { pick(choice) })
+        }
+        var levels = [tick(.all, .all)]
+        if viewModel.isGroupChat { levels.append(tick(.mentions, .mentions)) }
+        levels.append(tick(.quiet, .quiet))
+        levels.append(.item(KitMenuItem(
+            id: "notify.off", title: ChatNotifyLevel.off.title, systemImage: ChatNotifyLevel.off.systemImage, isChecked: level == .off,
+            children: MuteChoice.all.map { choice in
+                .item(KitMenuItem(id: "notify.off.\(choice.id)", title: choice.title) { pick(.off(choice)) })
+            }
+        )))
+        var subtitle = level.title
+        if let until = viewModel.entry?.muteEnd, level == .off || level == .mentions {
+            let time = ChatNotifyLevel.endWords(until)
+            subtitle = String(localized: "Chat.notify.until", defaultValue: "\(level.title) until \(time)")
+        }
+        entries.append(.item(KitMenuItem(
+            id: "notify", title: String(localized: "Chat.notify.title", defaultValue: "Notifications"), subtitle: subtitle, systemImage: level.systemImage, children: levels
+        )))
+        return entries
     }
 
     /// The room of a channel whose notifications we choose: a text or voice channel of a room we are a
@@ -859,104 +905,29 @@ private extension ChatScreen {
         return room
     }
 
-    @ViewBuilder
-    var contactMenu: some View {
-        Button(
-            viewModel.isSelfChat
-                ? String(localized: "Chat.header.account", defaultValue: "Account")
-                : String(localized: .contactInfoTitle),
-            systemImage: "person.crop.circle",
-            action: showConversationInfo
-        )
-        Button(String(localized: "Chat.search.menu", defaultValue: "Search"), systemImage: "magnifyingglass", action: viewModel.search.open)
-        scheduledMessagesItem
-
-        Button(
-            viewModel.isPinned
-                ? String(localized: "ChatsList.actions.unpin", defaultValue: "Unpin")
-                : String(localized: "ChatsList.actions.pin", defaultValue: "Pin"),
-            systemImage: viewModel.isPinned ? "pin.slash" : "pin"
-        ) {
-            Task { await viewModel.setPinned(!viewModel.isPinned) }
-        }
-
-        if !viewModel.isSelfChat {
-            notifyMenu
-            disappearingItem
-
-            if viewModel.supportsOMEMO {
-                Button(String(localized: .omemoSecurityTitle), systemImage: "key", action: showEncryptionDetails)
-            }
-        }
-
-        clearHistoryItem
-
-        if !viewModel.isSelfChat {
-            // Not a domain's chat (a server's notices, a gateway): its block
-            // would take everyone on it (`ReportTarget.isReportable`).
-            if ReportTarget.isReportable(viewModel.peer, account: viewModel.owner) {
-                Divider()
-
-                Button(String(localized: "Report.action", defaultValue: "Report…"), systemImage: "exclamationmark.bubble", action: reportChat)
-            }
-
-            if viewModel.isBlocked {
-                Button(
-                    String(localized: "ChatsList.actions.unblock", defaultValue: "Unblock contact"),
-                    systemImage: "hand.raised.slash"
-                ) {
-                    Task { await viewModel.unblock() }
-                }
-            } else {
-                Button(
-                    String(localized: "ChatsList.actions.block"),
-                    systemImage: "hand.raised.fill",
-                    role: .destructive,
-                    action: confirmBlock
-                )
-            }
-        }
+    /// a line of its own between separators, not red: red is for what removes or blocks the contact
+    var clearHistoryItem: [KitMenuEntry] {
+        guard viewModel.canClearHistory else { return [] }
+        return [.separator("clear"), .item(KitMenuItem(id: "clear", title: ClearHistory.menuTitle, systemImage: "eraser", action: confirmClearHistory))]
     }
 
-    /// a line of its own, not red: red is for what removes or blocks the contact (anotherim-js local-delete.ts)
-    @ViewBuilder
-    var clearHistoryItem: some View {
-        if viewModel.canClearHistory {
-            Divider()
-            Button(ClearHistory.menuTitle, systemImage: "eraser", action: confirmClearHistory)
+    /// the chat's disappearing-messages timer, the one in force ticked: a contact's, or a room's we moderate
+    var disappearingItem: [KitMenuEntry] {
+        guard viewModel.canSetDisappearing else { return [] }
+        let disappearing = viewModel.disappearing
+        var choices: [KitMenuEntry] = [.note("disappearing.note", disappearingNote)]
+        choices += disappearing.choices.map { seconds in
+            .item(KitMenuItem(id: "disappearing.\(seconds)", title: DisappearingWords.label(seconds), isChecked: disappearing.seconds == seconds) {
+                Task { await disappearing.set(seconds) }
+            })
         }
+        return [.item(KitMenuItem(
+            id: "disappearing", title: String(localized: "Chat.disappearing.title", defaultValue: "Disappearing Messages"),
+            subtitle: DisappearingWords.label(disappearing.seconds), systemImage: "timer", children: choices
+        ))]
     }
 
-    /// The chat's scheduled messages, while it has any (ScheduledMessagesScreen.swift).
-    /// The chat's disappearing-messages timer, the one in force ticked: a
-    /// contact's, or a room's we moderate.
-    @ViewBuilder
-    var disappearingItem: some View {
-        if viewModel.canSetDisappearing {
-            let disappearing = viewModel.disappearing
-            Menu {
-                // a submenu shows no section headings: the note is a line of its own
-                Text(disappearingNote)
-                Picker(selection: Binding(get: { disappearing.seconds }, set: { value in
-                    Task { await disappearing.set(value) }
-                })) {
-                    ForEach(disappearing.choices, id: \.self) { seconds in
-                        Text(DisappearingWords.label(seconds)).tag(seconds)
-                    }
-                } label: {
-                    EmptyView()
-                }
-                .pickerStyle(.inline)
-            } label: {
-                Text(String(localized: "Chat.disappearing.title", defaultValue: "Disappearing Messages"))
-                Text(DisappearingWords.label(disappearing.seconds))
-                Image(systemName: "timer")
-            }
-        }
-    }
-
-    /// What a timer does here: with full history on this device keeps a copy;
-    /// only moderators see a room's, so it need not say so.
+    /// what a timer does here: with full history on this device keeps a copy; only moderators see a room's
     var disappearingNote: String {
         if env.privacySettings.isOn(.preserveHistory) {
             return String(localized: "Chat.disappearing.note.kept", defaultValue: "Messages vanish this long after sending. A copy stays here.")
@@ -966,11 +937,10 @@ private extension ChatScreen {
             : String(localized: "Chat.disappearing.note", defaultValue: "Messages vanish on both sides this long after sending.")
     }
 
-    @ViewBuilder
-    var scheduledMessagesItem: some View {
-        if !viewModel.schedule.messages.isEmpty {
-            Button(String(localized: "Chat.scheduled.menu", defaultValue: "Scheduled messages"), systemImage: "clock", action: showScheduledMessages)
-        }
+    /// the chat's scheduled messages, while it has any
+    var scheduledItem: [KitMenuEntry] {
+        guard !viewModel.schedule.messages.isEmpty else { return [] }
+        return [.item(KitMenuItem(id: "scheduled", title: String(localized: "Chat.scheduled.menu", defaultValue: "Scheduled messages"), systemImage: "clock", action: showScheduledMessages))]
     }
 
     func showScheduledMessages() {
@@ -1029,11 +999,6 @@ private extension ChatScreen {
                 }
             }
             .transition(.move(edge: .top).combined(with: .opacity))
-            .onGeometryChange(for: CGFloat.self) { geometry in
-                geometry.size.height
-            } action: { newHeight in
-                securityStatusHeight = newHeight
-            }
         }
     }
 
@@ -1066,27 +1031,28 @@ private extension ChatScreen {
         )
     }
 
-    /// C1: the "older" pill -- Loading, Offline, or the error with Retry.
+    /// the older page's pill: loading, or the error with Retry
     @ViewBuilder
     var historyPill: some View {
         if let error = viewModel.historyError {
-            HStack(spacing: SharedStyle.Space.x4) {
+            HStack(spacing: SharedStyle.Space.x6) {
                 Image(systemName: "exclamationmark.triangle")
+                    .accessibilityHidden(true)
                 Text(error)
                     .lineLimit(1)
                 Button(String(localized: .globalRetry), action: viewModel.retry)
-                    .buttonStyle(.borderless)
+                    .buttonStyle(.plain)
+                    .foregroundStyle(SharedStyle.Colors.Elements.active)
             }
-            .font(SharedStyle.Fonts.caption2)
+            .font(SharedStyle.Fonts.footnote.weight(.medium))
             .foregroundStyle(SharedStyle.Colors.Text.main)
-            .padding(.horizontal, SharedStyle.Space.x12)
-            .padding(.vertical, SharedStyle.Space.x6)
-            .materialBackground(cornerRadius: SharedStyle.CornerRadius.big)
+            .padding(SharedStyle.Label.pill)
+            .kitGlass(in: Capsule())
         } else if viewModel.isLoadingOlder, !viewModel.items.isEmpty {
             ProgressView()
                 .controlSize(.small)
                 .padding(SharedStyle.Space.x8)
-                .materialBackground(cornerRadius: SharedStyle.CornerRadius.big)
+                .kitGlass(in: Circle())
         }
     }
 
@@ -1094,33 +1060,22 @@ private extension ChatScreen {
         !isAtBottom || !viewModel.atTail
     }
 
-    /// Jump to latest: a scroll when the window holds the tail, a reload from the newest page when it left it.
+    /// jump to latest: a scroll when the window holds the tail, a reload from the newest page when it left it
     var jumpButton: some View {
-        VStack {
-            Spacer()
-            HStack {
-                Spacer()
-                Button {
-                    if viewModel.atTail {
-                        scrollCommand = .scrollToBottom(animated: true)
-                        scrollCommandToken &+= 1
-                    } else {
-                        viewModel.resetToBottom()
-                        scrollCommand = .scrollToBottom(animated: false)
-                        scrollCommandToken &+= 1
-                    }
-                } label: {
-                    Image(systemName: "arrow.down")
-                        .foregroundStyle(SharedStyle.Colors.Elements.active)
-                        .frame(width: 44, height: 44)
-                        .materialBackground(cornerRadius: SharedStyle.CornerRadius.big)
-                }
-                .accessibilityLabel(String(localized: "Chat.jumpToLatest", defaultValue: "Go to the latest message"))
-                .accessibilityIdentifier("chat.jumpToLatest")
-                .padding(.trailing, SharedStyle.Space.x12)
-                .padding(.bottom, inputHeight + SharedStyle.Space.x8)
+        KitFloatingButton(systemImage: "chevron.down", label: String(localized: "Chat.jumpToLatest", defaultValue: "Go to the latest message")) {
+            if viewModel.atTail {
+                scrollCommand = .scrollToBottom(animated: true)
+                scrollCommandToken &+= 1
+            } else {
+                viewModel.resetToBottom()
+                scrollCommand = .scrollToBottom(animated: false)
+                scrollCommandToken &+= 1
             }
         }
+        .accessibilityIdentifier("chat.jumpToLatest")
+        .padding(.trailing, SharedStyle.Space.x12)
+        .padding(.bottom, inputHeight + SharedStyle.Space.x8)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
     }
 }
 
@@ -1178,18 +1133,12 @@ private extension ChatScreen {
     @ViewBuilder
     var headerLeading: some View {
         if isSelecting {
-            SharedTopBarButton(image: Image(systemName: "xmark")) {
+            KitBarButton(systemImage: "xmark", label: String(localized: "Chat.selection.clear", defaultValue: "Clear selection")) {
                 viewModel.selection.clear()
             }
-            .accessibilityLabel(String(localized: "Chat.selection.clear", defaultValue: "Clear selection"))
             .accessibilityIdentifier("chat.selection.clear")
         } else if !isChatPaneRoot {
-            SharedTopBarButton(
-                image: Image(systemName: "chevron.left"),
-                action: {
-                    router.dismissScreen()
-                }
-            )
+            KitBackButton { router.dismissScreen() }
         }
     }
 

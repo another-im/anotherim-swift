@@ -347,7 +347,7 @@ extension SharedStyle {
         static let titleSpacing: CGFloat = isMac ? 2 : 4
     }
 
-    /// A message's bubble (`ChatScreenViewMessage`): the same room over
+    /// A message's bubble (`ChatMessageRow`): the same room over
     /// the first line, a sender's name too, as beside it, so no line
     /// touches the bubble's edge; rows closer on the Mac.
     enum Bubble {

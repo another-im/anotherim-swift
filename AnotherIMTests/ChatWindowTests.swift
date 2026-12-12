@@ -67,7 +67,11 @@ final class ChatWindowTests: XCTestCase {
 
     // MARK: The view model
 
-    private func makeModel(store: @escaping @Sendable (String) -> [JSONValue]) async throws -> (ChatViewModel, FakeTransport) {
+    /// `holds` leaves a direction's pages unanswered, for the test to answer.
+    private func makeModel(
+        store: @escaping @Sendable (String) -> [JSONValue],
+        holds: @escaping @Sendable (String) -> Bool = { _ in false }
+    ) async throws -> (ChatViewModel, FakeTransport) {
         let transport = FakeTransport()
         let env = AppEnvironment.makeForTesting(transport: transport)
         try await env.xmppRuntime().start()
@@ -75,7 +79,9 @@ final class ChatWindowTests: XCTestCase {
             switch (frame.module, frame.method) {
             case ("message", "history"):
                 // The tag's direction, and the cursor, as the store would read them.
-                let rows = store(frame.args["tag"].stringValue.components(separatedBy: "/").last ?? "")
+                let direction = frame.args["tag"].stringValue.components(separatedBy: "/").last ?? ""
+                if holds(direction) { return nil }
+                let rows = store(direction)
                 let limit = frame.args["limit"].intValue
                 if let before = frame.args["before"].int64 {
                     return .array(Array(rows.filter { $0["timestamp"].int64Value < before }.suffix(limit)))
@@ -232,6 +238,44 @@ final class ChatWindowTests: XCTestCase {
         await waitUntil { await MainActor.run { model.messages.last?.timestamp == newest } }
         XCTAssertEqual(model.messages.count, 50, "the newest page, as before")
         XCTAssertTrue(model.atTail)
+        model.stop()
+    }
+
+    // The newest page asked again stays out a while (a slow link after the
+    // unlock): the rows read stay drawn until it lands and replaces them in
+    // one change, and nothing pages from them meanwhile.
+    func testTheWindowStaysDrawnUntilTheNewestPageReplacesIt() async throws {
+        let store = Locked((0 ..< 50).map { row(base + Int64($0) * hour) })
+        let held = Locked(false)
+        let (model, transport) = try await makeModel(store: { _ in store.value }, holds: { held.value && $0 == "init" })
+        await waitUntil { await MainActor.run { model.messages.count == 50 } }
+        var blank = false
+        let subscription = model.$items.dropFirst().sink { if $0.isEmpty { blank = true } }
+        defer { subscription.cancel() }
+        let pages: @Sendable (String) -> [FakeTransport.SentFrame] = { direction in
+            transport.calls("message", "history").filter { $0.args["tag"].stringValue.hasSuffix("/\(direction)") }
+        }
+        let newestStamp = base + 169 * hour
+
+        held.value = true
+        unlockAfter(120, store: store, transport)
+        await waitUntil { await MainActor.run { pages("init").count == 2 } }
+        await settle()
+        XCTAssertEqual(model.messages.first?.timestamp, base, "the rows read are still drawn")
+        XCTAssertEqual(model.items, ChatScreenLayout.buildItems(model.messages))
+        model.loadOlder()
+        model.setAtBottom(false)
+        model.setAtBottom(true)
+        await settle()
+        XCTAssertTrue(pages("old").isEmpty && pages("new").isEmpty, "nothing pages from the window going")
+
+        let newest = Array(store.value.suffix(50))
+        try transport.answer(XCTUnwrap(pages("init").last?.token), .array(newest))
+        await waitUntil { await MainActor.run { model.messages.last?.timestamp == newestStamp } }
+        XCTAssertEqual(model.messages.map(\.timestamp), (120 ..< 170).map { base + Int64($0) * hour })
+        XCTAssertTrue(model.atTail)
+        XCTAssertFalse(blank, "the list never went blank")
+        XCTAssertEqual(model.items, ChatScreenLayout.buildItems(model.messages))
         model.stop()
     }
 

@@ -252,6 +252,9 @@ final class ChatViewModel: ObservableObject {
     /// (`learnCatchup`) never overrides a bracket heard while it was asked.
     private var catchupEvents: UInt64 = 0
     private var visit: UInt64 = 0
+    /// `resetToBottom` asked for the newest page: the rows on screen stay drawn until it lands and
+    /// replaces them, and nothing pages from them or lands in them meanwhile.
+    private var replacingWindow = false
 
     /// `entry` is the chat list's row when the screen was opened from it;
     /// a screen that only has the JID leaves it out and the row is read.
@@ -723,13 +726,13 @@ final class ChatViewModel: ObservableObject {
 
     /// Page back from the oldest row, unless that direction failed or is out.
     func loadOlder() {
-        guard !messages.isEmpty, !failed.contains(.old) else { return }
+        guard !messages.isEmpty, !replacingWindow, !failed.contains(.old) else { return }
         issue(.old)
     }
 
     /// Page forward from the newest row; nothing to do while at the tail.
     func loadNewer() {
-        guard !messages.isEmpty, !failed.contains(.new), !atTail else { return }
+        guard !messages.isEmpty, !replacingWindow, !failed.contains(.new), !atTail else { return }
         issue(.new)
     }
 
@@ -737,13 +740,15 @@ final class ChatViewModel: ObservableObject {
     func retry() {
         let failed = self.failed
         if failed.contains(.initial) { issue(.initial) }
-        guard !messages.isEmpty else { return }
+        guard !messages.isEmpty, !replacingWindow else { return }
         if failed.contains(.old) { issue(.old) }
         if failed.contains(.new) { issue(.new) }
     }
 
     /// Back to the newest page, after a jump left the tail behind.
     func resetToBottom() {
+        // asked again before the newest page landed: the rows on screen still wait for it
+        replacingWindow = false
         cancelAll()
         // The newest rows asked for: the visit's line takes the reader
         // nowhere now, and reading waits for no catch-up's read again.
@@ -752,11 +757,10 @@ final class ChatViewModel: ObservableObject {
             readingHeldForCatchup = false
             holdsReading = false
         }
-        messages = []
         synced = 0
         atTail = false
         olderExhausted = false
-        rebuildItems()
+        replacingWindow = !messages.isEmpty
         issue(.initial)
     }
 
@@ -765,7 +769,7 @@ final class ChatViewModel: ObservableObject {
         guard !message.replyID.isEmpty else { return }
         visitReadPoint = nil
         // A quoted row already in the window needs no page.
-        if message.replyToTimestamp > 0, ChatScreenLayout.index(of: message.replyToTimestamp, in: messages) != nil {
+        if message.replyToTimestamp > 0, !replacingWindow, ChatScreenLayout.index(of: message.replyToTimestamp, in: messages) != nil {
             announce(anchor: message.replyToTimestamp)
             return
         }
@@ -810,7 +814,7 @@ final class ChatViewModel: ObservableObject {
     func goto(timestamp: Int64, newestOnMiss: Bool = false) {
         guard timestamp > 0 else { return }
         visitReadPoint = nil
-        if ChatScreenLayout.index(of: timestamp, in: messages) != nil {
+        if !replacingWindow, ChatScreenLayout.index(of: timestamp, in: messages) != nil {
             announce(anchor: timestamp)
             return
         }
@@ -921,6 +925,11 @@ final class ChatViewModel: ObservableObject {
             swapIn(page)
             return
         }
+        if direction == .initial, replacingWindow {
+            replacingWindow = false
+            messages = []
+            if page.isEmpty { rebuildItems() }
+        }
         let before = messages.count
         if direction == .catchup {
             // A reconcile page that stops short of the tail has a hole after
@@ -993,7 +1002,7 @@ final class ChatViewModel: ObservableObject {
     /// that was cancelled counts with the window as it is.
     private func settleCatchupHold() {
         guard !catchupBusy, !refilling, inflight[.goto] == nil else { return }
-        if drawnUnderCatchup, !messages.isEmpty {
+        if drawnUnderCatchup, !messages.isEmpty, !replacingWindow {
             refill(more: 0)
             return
         }
@@ -1008,7 +1017,7 @@ final class ChatViewModel: ObservableObject {
     private func refill(more: Int) {
         guard inflight[.goto] == nil else { return }
         drawnUnderCatchup = false
-        guard !messages.isEmpty else {
+        guard !messages.isEmpty, !replacingWindow else {
             refilled()
             return
         }
@@ -1127,6 +1136,12 @@ final class ChatViewModel: ObservableObject {
     private func cancelAll() {
         for direction in HistoryDirection.allCases {
             cancel(direction)
+        }
+        // the newest page that was to replace the rows is gone with the rest: they go now
+        if replacingWindow {
+            replacingWindow = false
+            messages = []
+            rebuildItems()
         }
         // the page around the read point was cancelled with the rest: no line this visit
         if soughtReadPoint, readPoint != nil {
@@ -1513,7 +1528,7 @@ final class ChatViewModel: ObservableObject {
     /// above the newest one included, which reopening the chat used to
     /// drop. An empty window is simply opened again.
     private func refreshWindow() {
-        guard !messages.isEmpty else {
+        guard !messages.isEmpty, !replacingWindow else {
             open()
             return
         }
@@ -2722,7 +2737,7 @@ final class ChatViewModel: ObservableObject {
         case .messageTail(let jid, let timestamp):
             guard isThisChat(jid) else { return }
             tailTimestamp = timestamp
-            if !atTail, !messages.isEmpty, newestTimestamp == timestamp {
+            if !atTail, !messages.isEmpty, !replacingWindow, newestTimestamp == timestamp {
                 atTail = true
                 markReadIfReading()
             }

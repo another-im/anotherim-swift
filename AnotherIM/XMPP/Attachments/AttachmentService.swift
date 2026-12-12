@@ -669,6 +669,10 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
             contentType = "application/octet-stream"
             uploadByteCount = picked.size + Int64(AttachmentShareSecret.tagByteCount)
         }
+        // an encrypted file read under omemo 0.3 keeps its kind in the slot, and the put must match it
+        if !slot.contentType.isEmpty {
+            contentType = slot.contentType
+        }
         if slot.maxFileSize > 0, uploadByteCount > slot.maxFileSize {
             throw AttachmentHTTPError.tooLarge
         }

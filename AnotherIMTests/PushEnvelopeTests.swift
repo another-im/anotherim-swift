@@ -62,6 +62,18 @@ final class PushEnvelopeTests: XCTestCase {
         XCTAssertThrowsError(try AppPushEncryption.decryptPayload(seal(#"{"v":2,"kind":"read","account":"ann@x"}"#, version: 2)))
     }
 
+    func testAReadPushTakesItsChatOutOfTheUnreadMirror() async throws {
+        let kept = AppUnreadMirror.load()
+        defer { try? kept.save() }
+        let read = AppPushThread.identifier(account: "ann@example.org", chat: "bob@example.org")
+        let other = AppPushThread.identifier(account: "ann@example.org", chat: "eve@example.org")
+        try AppUnreadMirror(chats: [read: 3, other: 2]).save()
+
+        await AppPushReadWithdrawal.withdraw(account: "Ann@example.org", chat: "Bob@example.org/phone")
+        XCTAssertEqual(AppUnreadMirror.load().chats, [other: 2])
+        XCTAssertEqual(AppUnreadMirror.load().total, 2)
+    }
+
     func testAPushCountIsBoundedAndTheIconsSumCannotOverflow() throws {
         let json = #"{"v":2,"kind":"message","account":"ann@x","chat":"bob@x","count":9223372036854775807}"#
         guard case .summary(let summary) = try AppPushEncryption.decryptPayload(seal(json, version: 2)) else {

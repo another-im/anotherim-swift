@@ -1,23 +1,19 @@
 import SwiftUI
 
-/// "Sign in through your organisation", a screen of the sign-in (web's
-/// `views/signin-card.ts`, `#ssoScreen`), offered only where a broker is
-/// configured: the broker chosen (the build's, or another typed), Continue
-/// starts `SsoLogin` and the broker's page comes up (`SsoWebSheet`); after
-/// the account is stored, the profile sheet follows once per account (D6),
-/// then `onCompleted` hears of the account. On the welcome the root state
-/// has moved to main by itself.
+/// "Sign in through your organisation" (web's `#ssoScreen`), offered only where a broker is configured: the broker
+/// (the build's or another typed), Continue starts `SsoLogin` and the broker's page comes up (`SsoWebSheet`); once
+/// the account is stored the profile sheet follows, once per account, then `onCompleted` hears of the account.
 struct SsoSignInScreen: View {
     @StateObject private var login: SsoLogin
 
     private let env: AppEnvironment
     private let onCompleted: ((BareJID) -> Void)?
 
-    /// "Another broker…" once touched; until then it follows the setting.
+    /// "Another broker…" once touched; until then it follows the setting
     @State private var otherBroker: Bool?
-    /// The address typed, once anything was; until then the setting's.
+    /// the address typed, once anything was; until then the setting's
     @State private var brokerText: String?
-    /// The broker address refused on Continue.
+    /// the broker address refused on Continue
     @State private var problem = ""
     @State private var profileTarget: SsoSignedIn?
     @State private var finished = false
@@ -30,17 +26,19 @@ struct SsoSignInScreen: View {
     }
 
     var body: some View {
-        Form {
-            SharedSection {
+        KitForm {
+            Section {
                 Picker(String(localized: "SignIn.sso.broker", defaultValue: "Sign-in broker"), selection: otherBinding) {
                     Text(verbatim: host(of: login.defaultBrokerUrl)).tag(false)
                     Text(String(localized: "SignIn.sso.another", defaultValue: "Another broker…")).tag(true)
                 }
+                .font(SharedStyle.Fonts.body)
                 .disabled(login.busy)
                 if isOther {
                     TextField(text: textBinding, prompt: Text(verbatim: login.defaultBrokerUrl)) {
                         Text(String(localized: "SignIn.sso.address", defaultValue: "Broker address"))
                     }
+                    .font(SharedStyle.Fonts.body)
                     .textContentType(.URL)
                     .keyboardType(.URL)
                     .textInputAutocapitalization(.never)
@@ -50,56 +48,50 @@ struct SsoSignInScreen: View {
                 }
             } footer: {
                 if isOther {
-                    Text(String(
-                        localized: "SignIn.sso.addressHint",
-                        defaultValue: "The server that signs you in and hands out the account: https, or plain http on this machine only."
-                    ))
-                    .foregroundStyle(typedAllowed ? Color.secondary : Color.red)
+                    KitSectionNote(
+                        text: String(
+                            localized: "SignIn.sso.addressHint",
+                            defaultValue: "The server that signs you in and hands out the account: https, or plain http on this machine only."
+                        ),
+                        isProblem: !typedAllowed
+                    )
                 }
             }
 
-            SharedSection {
-                Text(String(localized: "SignIn.sso.hint", defaultValue: "The broker signs you in on its own page and hands the account back here."))
-                    .foregroundStyle(.secondary)
-                if login.stage == .browser {
-                    Text(String(localized: "SignIn.sso.browser", defaultValue: "Finish signing in in your browser, then come back here."))
-                } else if login.stage == .exchanging {
-                    HStack(spacing: SharedStyle.Space.x12) {
-                        ProgressView()
-                        Text(String(localized: "SignIn.sso.exchanging", defaultValue: "Setting up your account…"))
+            KitSection(note: String(localized: "SignIn.sso.hint", defaultValue: "The broker signs you in on its own page and hands the account back here.")) {
+                VStack(spacing: SharedStyle.Space.x12) {
+                    if let error = shownError {
+                        SignInProblem(text: error)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    if login.stage == .browser {
+                        Text(String(localized: "SignIn.sso.browser", defaultValue: "Finish signing in in your browser, then come back here."))
+                            .font(SharedStyle.Fonts.subheadline)
+                            .foregroundStyle(SharedStyle.Colors.Text.sub)
+                    } else if login.stage == .exchanging {
+                        HStack(spacing: SharedStyle.Space.x12) {
+                            ProgressView()
+                            Text(String(localized: "SignIn.sso.exchanging", defaultValue: "Setting up your account…"))
+                                .font(SharedStyle.Fonts.subheadline)
+                                .foregroundStyle(SharedStyle.Colors.Text.sub)
+                        }
+                    }
+                    if login.busy {
+                        Button(String(localized: .globalCancel), role: .cancel) {
+                            login.cancel()
+                        }
+                        .buttonStyle(.kitSecondary)
+                    } else {
+                        Button(String(localized: "Sso.continue", defaultValue: "Continue"), action: start)
+                            .buttonStyle(.kitPrimary)
+                            .disabled(!ready)
+                            .keyboardShortcut(.defaultAction)
                     }
                 }
-                if let error = shownError {
-                    Label(error, systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.red)
-                }
+                .signInButtonRow()
             }
-            .font(SharedStyle.Fonts.subheadline)
-
-            SharedSection {
-                if login.busy {
-                    Button(role: .cancel) {
-                        login.cancel()
-                    } label: {
-                        Text(.globalCancel)
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.bordered)
-                } else {
-                    Button(action: start) {
-                        Text(String(localized: "Sso.continue", defaultValue: "Continue"))
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(!ready)
-                }
-            }
-            .controlSize(.large)
-            .listRowInsets(EdgeInsets())
-            .listRowBackground(Color.clear)
         }
         .signInScreenChrome(String(localized: "SignIn.way.sso", defaultValue: "Sign in through your organisation"), backHidden: login.busy)
-        .scrollDismissesKeyboard(.interactively)
         .task {
             await login.refresh()
         }
@@ -122,7 +114,6 @@ struct SsoSignInScreen: View {
 
     // MARK: The broker
 
-    /// Whether "Another broker…" is chosen: as touched, else as the setting stands.
     private var isOther: Bool {
         otherBroker ?? (login.brokerUrl != login.defaultBrokerUrl)
     }
@@ -136,8 +127,7 @@ struct SsoSignInScreen: View {
                 if other {
                     brokerFocused = true
                 } else {
-                    // Back to the build's address, for good: the setting
-                    // goes with the choice.
+                    // back to the build's address for good: the setting goes with the choice
                     brokerText = nil
                     login.setBrokerUrl("")
                 }
@@ -159,7 +149,6 @@ struct SsoSignInScreen: View {
         )
     }
 
-    /// The broker Continue would start with: the build's, or the one chosen.
     private var chosen: String {
         isOther ? SsoLogin.normalised(typed) : login.defaultBrokerUrl
     }
@@ -178,13 +167,11 @@ struct SsoSignInScreen: View {
         return login.busy ? nil : login.error
     }
 
-    /// The broker's host, as the chooser names it.
     private func host(of url: String) -> String {
         URL(string: url)?.host ?? url
     }
 
-    /// The choice wins over the setting the moment the sign-in starts; the
-    /// build's own broker is stored as "", so it never sticks as a setting.
+    /// the choice wins over the setting as the sign-in starts; the build's own broker is stored as ""
     private func start() {
         brokerFocused = false
         let url = chosen

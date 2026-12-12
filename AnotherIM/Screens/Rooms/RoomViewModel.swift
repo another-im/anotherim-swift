@@ -32,9 +32,7 @@ final class RoomViewModel: ObservableObject {
     /// The room as the events left it, always current for the model's own
     /// reads. Published by hand (`set`): a burst of other people's presences
     /// lands as one redraw, not one per presence (`publishWait`).
-    private(set) var state: RoomState {
-        didSet { jidNames = nil }
-    }
+    private(set) var state: RoomState
     /// Ticks while someone is typing, so a stale `composing` falls away.
     @Published private(set) var now = Date()
     @Published private(set) var isOnline = false
@@ -63,6 +61,8 @@ final class RoomViewModel: ObservableObject {
 
     private let environment: RoomEnvironment
     private var eventsTask: Task<Void, Never>?
+    /// A reconnect's re-read, apart from the events so they keep being read (into `buffered`) meanwhile.
+    private var reloadTask: Task<Void, Never>?
     private var tickTask: Task<Void, Never>?
     private var startCount = 0
     private var lastNoticeID = 0
@@ -80,6 +80,9 @@ final class RoomViewModel: ObservableObject {
     /// bare JID → nick for `displayName(ofJID:)`, worked out when first
     /// asked after a change: the readers' names ask per marker.
     private var jidNames: [String: String]?
+    private var mentionNicksCache: RoomMentions.Nicks?
+    /// How many times `mentionNicks` was worked out rather than reused.
+    private(set) var mentionNickBuilds = 0
     private struct SectionsKey: Hashable {
         let query: String
         let blocked: Set<String>
@@ -112,6 +115,7 @@ final class RoomViewModel: ObservableObject {
 
     deinit {
         eventsTask?.cancel()
+        reloadTask?.cancel()
         tickTask?.cancel()
         publishTask?.cancel()
     }
@@ -151,6 +155,8 @@ final class RoomViewModel: ObservableObject {
         guard startCount == 0 else { return }
         eventsTask?.cancel()
         eventsTask = nil
+        reloadTask?.cancel()
+        reloadTask = nil
         tickTask?.cancel()
         tickTask = nil
         publishNow()
@@ -175,11 +181,14 @@ final class RoomViewModel: ObservableObject {
         loaded.exit = state.exit
         loaded.bookmarked = state.bookmarked
         set(loaded)
-        let held = buffered ?? []
-        buffered = nil
-        for event in held {
-            await handle(event)
+        // what lands while the held ones are folded is held too, so the order stays
+        while let events = buffered, !events.isEmpty {
+            buffered = []
+            for event in events {
+                await handle(event, replayed: true)
+            }
         }
+        buffered = nil
         if state.info?.membersOnly == true || state.me.isAdminOrOwner {
             await loadMembers()
         }
@@ -275,9 +284,9 @@ final class RoomViewModel: ObservableObject {
 
     // MARK: Events
 
-    private func handle(_ event: XMPPEvent) async {
+    private func handle(_ event: XMPPEvent, replayed: Bool = false) async {
         guard event.account == owner else { return }
-        if buffered != nil, Self.foldsIntoState(event.kind) {
+        if !replayed, buffered != nil, Self.foldsIntoState(event.kind) {
             buffered?.append(event)
             return
         }
@@ -285,9 +294,12 @@ final class RoomViewModel: ObservableObject {
         case .room(let roomEvent):
             guard roomEvent.room == roomJID else { return }
             dropCaptcha(after: roomEvent)
-            var next = state
-            guard next.apply(roomEvent) else { return }
-            set(next, held: Self.isOthersPresence(roomEvent, before: state, after: next))
+            let mine = (state.me, state.presence, state.exit)
+            // in place: a copy of the state would copy every occupant on the first write
+            guard state.apply(roomEvent) else { return }
+            let others = Self.isPresence(roomEvent) && mine == (state.me, state.presence, state.exit)
+            if !others { objectWillChange.send() }
+            took(held: others)
             await afterChange(roomEvent)
 
         case .groupCall(let callEvent):
@@ -323,18 +335,15 @@ final class RoomViewModel: ObservableObject {
             // libtacky forgets its challenges with the stream.
             if !isOnline { captcha = nil }
             if case .ready = connection, !wasOnline {
-                await reload()
+                let previous = reloadTask
+                reloadTask = Task { [weak self] in
+                    await previous?.value
+                    await self?.reload()
+                }
             }
 
         default:
             break
-        }
-    }
-
-    private static func foldsIntoState(_ kind: XMPPEventKind) -> Bool {
-        switch kind {
-        case .room, .groupCall, .chatListItem, .messageChatState: return true
-        default: return false
         }
     }
 
@@ -370,18 +379,25 @@ final class RoomViewModel: ObservableObject {
     /// else -- our own standing, the room's -- is drawn at once.
     private func set(_ next: RoomState, held: Bool = false) {
         guard next != state else { return }
+        if !held { objectWillChange.send() }
+        state = next
+        took(held: held)
+    }
+
+    /// `state` changed: drawn with the burst when `held`, else now (the
+    /// caller has said `objectWillChange`).
+    private func took(held: Bool) {
+        jidNames = nil
+        mentionNicksCache = nil
         if held {
-            state = next
             holdsPublish = true
             flushSoon()
         } else {
-            objectWillChange.send()
             holdsPublish = false
-            state = next
             sectionsCache = [:]
         }
-        authors.setCanModerate(next.abilities.canModerateMessages)
-        if let notice = next.notice, notice.id != lastNoticeID {
+        authors.setCanModerate(state.abilities.canModerateMessages)
+        if let notice = state.notice, notice.id != lastNoticeID {
             lastNoticeID = notice.id
             toast = Self.text(of: notice.kind)
         }
@@ -425,6 +441,15 @@ extension RoomViewModel {
         jidNames = names
         return names[bare] ?? jid
     }
+
+    /// The nicks a bubble's `@nick` can name, sorted once per change of the room.
+    var mentionNicks: RoomMentions.Nicks {
+        if let nicks = mentionNicksCache { return nicks }
+        mentionNickBuilds += 1
+        let nicks = RoomMentions.Nicks(state.mentionCandidates.map(\.nick))
+        mentionNicksCache = nicks
+        return nicks
+    }
 }
 
 // MARK: - The member list, and the redraws a presence burst makes
@@ -444,19 +469,6 @@ extension RoomViewModel {
     /// Every row of the member list, in its order.
     var memberRows: [RoomPresentation.MemberRow] {
         memberSections().flatMap(\.rows)
-    }
-
-    /// A held change lands a frame after a quiet spell, then at most every
-    /// `steadyGap` while the presences keep coming, as the chat list lands
-    /// its rows (web's batch.ts `steadyTimer`): a big room's join burst
-    /// redrew the members page, the card over it and the chat behind it
-    /// once per presence.
-    nonisolated static let batchDelay: Duration = .milliseconds(16)
-    nonisolated static let steadyGap: Duration = .milliseconds(250)
-
-    nonisolated static func publishWait(lastPublish: ContinuousClock.Instant?, now: ContinuousClock.Instant) -> Duration {
-        guard let lastPublish else { return batchDelay }
-        return max(batchDelay, lastPublish + steadyGap - now)
     }
 
     private func flushSoon() {
@@ -493,18 +505,6 @@ extension RoomViewModel {
         publishTask?.cancel()
         publishTask = nil
         flush()
-    }
-
-    /// Another occupant came, went or changed their presence, and nothing
-    /// of ours moved with it.
-    private static func isOthersPresence(_ event: RoomEvent, before: RoomState, after: RoomState) -> Bool {
-        switch event {
-        case .presence, .unavailable:
-            return before.me == after.me && before.presence == after.presence && before.exit == after.exit
-
-        default:
-            return false
-        }
     }
 
     private func mayRetry(_ list: RoomState.Stale) -> Bool {

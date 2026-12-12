@@ -96,11 +96,26 @@ enum RoomMentions {
         everyone: Bool = false,
         absent: [String: String] = [:]
     ) -> [TackyTypes.Mention] {
-        var named = Set(nicks.filter { !$0.isEmpty })
-        // A nick of the room's own named "all" is that person.
-        let allIsEveryone = everyone && !named.contains { $0.compare(everyoneToken, options: .caseInsensitive) == .orderedSame }
-        if allIsEveryone { named.insert(everyoneToken) }
-        let candidates = named.sorted { $0.count > $1.count }
+        mentions(in: body, room: room, nicks: Nicks(nicks, everyone: everyone), absent: absent)
+    }
+
+    /// The nicks `mentions` looks for, sorted once: every bubble of a room asks.
+    struct Nicks: Equatable, Sendable {
+        let longestFirst: [String]
+        let allIsEveryone: Bool
+
+        init(_ nicks: [String], everyone: Bool = false) {
+            var named = Set(nicks.filter { !$0.isEmpty })
+            // A nick of the room's own named "all" is that person.
+            allIsEveryone = everyone && !named.contains { $0.compare(everyoneToken, options: .caseInsensitive) == .orderedSame }
+            if allIsEveryone { named.insert(everyoneToken) }
+            longestFirst = named.sorted { $0.count > $1.count }
+        }
+    }
+
+    static func mentions(in body: String, room: String, nicks: Nicks, absent: [String: String] = [:]) -> [TackyTypes.Mention] {
+        let allIsEveryone = nicks.allIsEveryone
+        let candidates = nicks.longestFirst
         guard !candidates.isEmpty, body.contains("@") else { return [] }
         let closed = apart(closedRanges(in: body))
         var nextClosed = 0

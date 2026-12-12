@@ -5,6 +5,9 @@ import Foundation
 /// jumps (anotherim-js state/mention-jump.ts). A plain value the chat's
 /// model keeps; it never reads the store itself (`ChatMentions.seek`).
 struct ChatMentions: Equatable {
+    static var nextTitle: String { String(localized: "Chat.nextMention", defaultValue: "Next mention") }
+    static var markReadTitle: String { String(localized: "Chat.mentions.markRead", defaultValue: "Mark all mentions as read") }
+
     /// A row that names us: its stamp orders it, its id names it to the backend.
     struct Row: Equatable, Sendable {
         let timestamp: Int64

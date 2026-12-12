@@ -22,10 +22,10 @@ final class ChatSelectionModel: ObservableObject {
         TackyMessageKey(message).map { picked[$0] != nil } ?? false
     }
 
-    /// A call's line is not something anyone said, and a row with no key
-    /// cannot be named to the backend: neither is picked (web `selectable`).
+    /// A row with no key cannot be named to the backend, and a notice or a run nobody can read is no one's
+    /// message: none is picked. A call's line is, for Delete; Copy skips it.
     nonisolated static func isSelectable(_ message: TackyMessage) -> Bool {
-        message.call == nil && !message.isUnreadableRun && !message.isNotice && TackyMessageKey(message) != nil
+        !message.isUnreadableRun && !message.isNotice && TackyMessageKey(message) != nil
     }
 
     /// Pick or unpick one message.
@@ -61,9 +61,9 @@ final class ChatSelectionModel: ObservableObject {
         return current.values.sorted { $0.timestamp < $1.timestamp }
     }
 
-    /// What Copy puts on the clipboard: the bodies, oldest first, one per line.
+    /// What Copy puts on the clipboard: the bodies, oldest first, one per line; a call's line has none.
     nonisolated static func copyText(_ messages: [TackyMessage]) -> String {
-        messages.map(\.body).filter { !$0.isEmpty }.joined(separator: "\n")
+        messages.filter { $0.call == nil }.map(\.body).filter { !$0.isEmpty }.joined(separator: "\n")
     }
 
     /// Copy, which also ends the selection.
@@ -102,7 +102,8 @@ struct ChatSelectionActions: Equatable {
         reply = lone.map(canReply) ?? false
         retry = lone.map(canRetry) ?? false
         forward = messages.allSatisfy(canForward)
-        copy = messages.allSatisfy { !$0.retracted && !$0.body.isEmpty }
+        let words = messages.filter { $0.call == nil }
+        copy = !words.isEmpty && words.allSatisfy { !$0.retracted && !$0.body.isEmpty }
         deleteForMe = messages.allSatisfy(canDeleteForMe)
         deleteForEveryone = messages.allSatisfy(canRetract)
     }
@@ -133,7 +134,7 @@ extension ChatSelectionActions {
 enum ChatRowSelection: Equatable, Sendable {
     /// Not in selection mode.
     case off
-    /// In selection mode; the row cannot be picked (a call's line).
+    /// In selection mode; the row cannot be picked (a notice).
     case unavailable
     case unpicked
     case picked
@@ -420,6 +421,14 @@ struct ChatMarkMenuItems: View {
 
 /// a shared pin's words: for both in a 1:1 chat, for everyone in a room (anotherim-js pin-entries.ts)
 enum ChatPinWords {
+    /// The bar's title for the pin shown at `position` of `count`, 0 the newest.
+    static func title(count: Int, position: Int) -> String {
+        if position == 0 { return String(localized: "Chat.pins.title", defaultValue: "Pinned message") }
+        if count == 2 { return String(localized: "Chat.pins.previous", defaultValue: "Previous pinned message") }
+        let number = count - position
+        return String(localized: "Chat.pins.number", defaultValue: "Pinned message #\(number)")
+    }
+
     static func pinShared(forEveryone: Bool) -> String {
         forEveryone
             ? String(localized: "Chat.pins.pinForEveryone", defaultValue: "Pin for everyone")

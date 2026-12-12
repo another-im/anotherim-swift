@@ -91,6 +91,8 @@ final class DraftSync {
         timers[key] = nil
         texts[key] = ""
         published[key] = ""
+        // the send is the newest word here: a row heard before the stored draft's delete carries the old one
+        lastEdit[key] = scheduling.now()
     }
 
     /// Publish the chat's words now, if they differ from what was published.

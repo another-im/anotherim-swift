@@ -56,6 +56,23 @@ extension OMEMODevicesModel {
         }
     }
 
+    /// The keys "Set all keys to …?" asks about, taken once as the question shows (the owner, 2026-12-11): the
+    /// active keys not already at `level`, the refused ones apart (trust-list.ts `#setAll`).
+    func setAllPlan(_ level: OMEMOTrustLevel) -> OMEMOSetAllPlan {
+        let keys = devices.filter { $0.hasTrustMenu && $0.level != level }
+        let refused = level == .untrusted ? [] : keys.filter { $0.level == .untrusted }
+        return OMEMOSetAllPlan(level: level, plain: keys.filter { !refused.contains($0) }, refused: refused)
+    }
+
+    /// The level on the keys the question named, the refused ones only with `withRefused`. A key that came after
+    /// the question is not among them; one whose key changed since, or that went, is skipped.
+    func setAllLevel(_ plan: OMEMOSetAllPlan, withRefused: Bool) async {
+        for asked in plan.plain + (withRefused ? plan.refused : []) {
+            guard let now = devices.first(where: { $0.id == asked.id }), now.hasTrustMenu, now.fingerprint == asked.fingerprint else { continue }
+            await setLevel(asked.id, plan.level)
+        }
+    }
+
     /// The level every active key that has a menu shares, for "Set all keys…" to tick.
     var commonLevel: OMEMOTrustLevel? {
         let levels = Set(devices.filter(\.hasTrustMenu).map(\.level))
@@ -75,4 +92,11 @@ extension OMEMODevicesModel {
         _ = try await api.omemoForgetInactive(owner.rawValue, jid: peer.rawValue)
         await refresh()
     }
+}
+
+/// What a "Set all keys to …?" question names: the level and the keys on the list as it showed, the refused apart.
+struct OMEMOSetAllPlan: Equatable {
+    let level: OMEMOTrustLevel
+    let plain: [OMEMODevice]
+    let refused: [OMEMODevice]
 }

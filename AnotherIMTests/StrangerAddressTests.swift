@@ -25,9 +25,14 @@ final class StrangerAddressTests: XCTestCase {
 
     /// anotherim-js views/address-tag.ts `splitAddress`: what is left of the address at its narrowest
     func testTheAddressKeepsItsDomainOrItsLastTenCharacters() {
-        XCTAssertEqual(StrangerAddress.tail(of: "a@b.example"), "a@b.example", "short: whole")
-        XCTAssertEqual(StrangerAddress.tail(of: "galochnaya@another.im"), "@another.im")
-        XCTAssertEqual(StrangerAddress.tail(of: "mallory@a-very-long-domain.example"), "in.example")
-        XCTAssertEqual(StrangerAddress.tail(of: "no-at-sign-at-all.example"), "ll.example")
+        XCTAssertEqual(ChatEntry.addressTail(of: "a@b.example"), "a@b.example", "short: whole")
+        XCTAssertEqual(ChatEntry.addressTail(of: "galochnaya@another.im"), "@another.im")
+        XCTAssertEqual(ChatEntry.addressTail(of: "mallory@a-very-long-domain.example"), "in.example")
+        XCTAssertEqual(ChatEntry.addressTail(of: "no-at-sign-at-all.example"), "ll.example")
+    }
+
+    func testARequestStillLastIsTheRowsLine() {
+        XCTAssertTrue(row(["last_message": ["timestamp": 1, "content": ["type": "subscription_request", "body": "hi"]]]).lastIsContactRequest)
+        XCTAssertFalse(row(["last_message": ["timestamp": 1, "content": ["type": "text", "body": "hi"]]]).lastIsContactRequest)
     }
 }

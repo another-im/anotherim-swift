@@ -123,3 +123,25 @@ final class GatewayList: ObservableObject {
         linking.remove(entry.id)
     }
 }
+
+// MARK: - A gateway's page
+
+extension GatewayList {
+    /// The gateway's commands for its page: linking by registration is Link… and Unlink… already.
+    func commands(of entry: GatewayEntry, api: TackyAPI) async -> [TackyAPI.AdhocCommand] {
+        guard entry.commands else { return [] }
+        let all = (try? await api.adhocList(entry.account.rawValue, jid: entry.jid)) ?? []
+        return entry.registers ? all.filter { !["register", "unregister"].contains($0.node) } : all
+    }
+
+    /// Unlink the account from the gateway; nil once done, else the refusal in its words.
+    func unlink(_ entry: GatewayEntry, api: TackyAPI) async -> String? {
+        do {
+            try await api.gatewayUnregister(entry.account.rawValue, jid: entry.jid)
+            setRegistered(false, for: entry)
+            return nil
+        } catch {
+            return ErrorText.message(error)
+        }
+    }
+}

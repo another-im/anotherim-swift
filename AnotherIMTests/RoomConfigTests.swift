@@ -159,6 +159,8 @@ final class RoomConfigTests: XCTestCase {
         XCTAssertEqual(RoomJoinError("Password required to enter"), .passwordRequired)
         XCTAssertEqual(RoomJoinError("conflict: Nickname is in use"), .nickConflict)
         XCTAssertEqual(RoomJoinError("registration-required"), .membersOnly)
+        XCTAssertEqual(RoomJoinError("feature-not-implemented"), .unsupported)
+        XCTAssertEqual(RoomJoinError(condition: "feature-not-implemented", text: ""), .unsupported)
         XCTAssertEqual(RoomJoinError("Membership is required to enter this room"), .membersOnly)
         XCTAssertEqual(RoomJoinError("forbidden"), .banned)
         XCTAssertEqual(RoomJoinError("You have been banned from this room"), .banned)

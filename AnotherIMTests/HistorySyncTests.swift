@@ -45,6 +45,26 @@ final class HistorySyncTests: XCTestCase {
         XCTAssertNil(transport.last("history", "deny"))
     }
 
+    func testAnAllowOrARefusalThatFailsKeepsTheQuestionAndSaysWhy() async throws {
+        let (backend, transport) = try await makeBackend()
+        transport.onSend = { [weak transport] frame in
+            guard let token = frame.token else { return }
+            transport?.fail(token, "no route")
+        }
+        let sync = HistorySync(api: { TackyAPI(backend: backend) }, confirm: { _ in true })
+        sync.handle(asked(7))
+
+        await sync.allow()
+        XCTAssertNotNil(transport.last("history", "allow"))
+        XCTAssertEqual(sync.pending?.device, 7)
+        XCTAssertFalse(sync.notice.isEmpty)
+
+        await sync.deny()
+        XCTAssertNotNil(transport.last("history", "deny"))
+        XCTAssertEqual(sync.pending?.device, 7)
+        XCTAssertFalse(sync.notice.isEmpty)
+    }
+
     func testTheLineSaysWhereItStands() async throws {
         let (backend, transport) = try await makeBackend()
         let answer = Locked<JSONValue>(status(verified: 0, unreadable: 3))

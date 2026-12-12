@@ -154,6 +154,9 @@ struct StorageLockInfo: Equatable, Sendable {
     let mainSlots: [String]
     /// The main slots that also need the device's 32 bytes (K2).
     let mainHardware: [String]
+    /// This start found accounts.db plaintext beside its keyrings, which libtacky moved aside
+    /// (libtacky 1.3.5, `storage <FoundPlaintext>`)
+    let foundPlaintext: Bool
 
     init(_ value: JSONValue) {
         slots = value["slots"].stringArray
@@ -164,6 +167,7 @@ struct StorageLockInfo: Equatable, Sendable {
         tier = value["tier"].stringValue
         mainSlots = value["mainSlots"].isNull ? value["slots"].stringArray : value["mainSlots"].stringArray
         mainHardware = value["mainHardware"].isNull ? value["hardware"].stringArray : value["mainHardware"].stringArray
+        foundPlaintext = value["foundPlaintext"].boolValue
     }
 
     var hasPin: Bool { slots.contains("pin") }
@@ -292,6 +296,24 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
         if lhs.revision == rhs.revision { return true }
         return lhs.jid == rhs.jid && lhs.lastActivity == rhs.lastActivity && lhs.unread == rhs.unread
             && lhs.name == rhs.name && lhs.raw == rhs.raw
+    }
+
+    /// Their request to be a contact, still the last thing in the chat: the row's line says so in the
+    /// accent (`Push.contactRequest`'s words) in place of a preview.
+    var lastIsContactRequest: Bool {
+        lastMessage?.content?.type == .subscriptionRequest
+    }
+
+    /// What is left of an address at its narrowest (anotherim-js views/address-tag.ts
+    /// `splitAddress`): its domain from the `@`, else its last ten characters, so the domain is
+    /// always read.
+    static func addressTail(of address: String) -> String {
+        guard address.count > 14 else { return address }
+        if let at = address.lastIndex(of: "@"), at != address.startIndex,
+           address.distance(from: at, to: address.endIndex) <= 18 {
+            return String(address[at...])
+        }
+        return String(address.suffix(10))
     }
 
     /// The address that stands beside a name nobody vouched for (anotherim-js
@@ -1039,6 +1061,8 @@ struct UploadSlot: Equatable, Sendable {
     let headers: [(name: String, value: String)]
     let maxFileSize: Int64
     let encrypt: Bool
+    /// The type the PUT must state (libtacky 1.3.0-rc6); "" from an older backend
+    let contentType: String
 
     init(_ value: JSONValue) {
         putURL = value["put_url"].stringValue
@@ -1053,11 +1077,12 @@ struct UploadSlot: Equatable, Sendable {
         headers = pairs
         maxFileSize = value["max_file_size"].int64Value
         encrypt = value["encrypt"].boolValue
+        contentType = value["content_type"].stringValue
     }
 
     static func == (lhs: UploadSlot, rhs: UploadSlot) -> Bool {
         lhs.putURL == rhs.putURL && lhs.getURL == rhs.getURL && lhs.maxFileSize == rhs.maxFileSize
-            && lhs.encrypt == rhs.encrypt && lhs.headers.map(\.name) == rhs.headers.map(\.name)
+            && lhs.encrypt == rhs.encrypt && lhs.contentType == rhs.contentType && lhs.headers.map(\.name) == rhs.headers.map(\.name)
             && lhs.headers.map(\.value) == rhs.headers.map(\.value)
     }
 }

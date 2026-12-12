@@ -16,12 +16,19 @@ import SwiftUI
 /// blocks drawn by the same rule, so quotes nest as deep as written.
 enum MessageStyling {
     /// "Format text (bold, italic, code)" in Settings › Interface: draw the
-    /// tree, or the body as written (anotherim-js `message_styling`). On by
-    /// default, so a row nobody told anything draws what libtacky parsed.
+    /// tree, or the body as written. libtacky's setting table holds it for
+    /// the profile, as anotherim-js keeps it: on unless `0`, so a row nobody
+    /// told anything draws what libtacky parsed.
+    static let settingKey = "message_styling"
+    /// libtacky's word as last read or written, which a bubble reads as it draws.
     static let defaultsKey = "MessageStyling"
 
     static func isOn(in defaults: UserDefaults = .standard) -> Bool {
         defaults.object(forKey: defaultsKey) as? Bool ?? true
+    }
+
+    static func keep(_ value: String, in defaults: UserDefaults = .standard) {
+        defaults.set(value != "0", forKey: defaultsKey)
     }
 
     /// The row's tree, or nil where it has none (no directive in the text,

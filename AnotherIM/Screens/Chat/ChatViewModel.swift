@@ -66,6 +66,9 @@ final class ChatViewModel: ObservableObject {
     @Published private(set) var entry: ChatEntry?
     /// A group's mentions of us past the read point not jumped to yet: the @ button.
     @Published private(set) var mentions = ChatMentions()
+    /// a call invite's join refused as a call that could not be encrypted, waiting for the user's yes
+    /// (`joinCallWithoutEncryption`); nil to dismiss it
+    @Published var clearJoinAsk: ClearJoinAsk?
     @Published private(set) var isInitialLoading = false
     @Published private(set) var isLoadingOlder = false
     /// Why an `init` or `old` page failed, for the pill; `nil` otherwise.
@@ -1612,6 +1615,12 @@ final class ChatViewModel: ObservableObject {
         }
         window.sort { $0.timestamp < $1.timestamp }
         guard !window.isEmpty else {
+            // read again after a catch-up and found nothing: what was drawn stays, as when that read fails;
+            // a cleared chat (refreshWindow) is no refill and goes
+            if refilling {
+                refilled()
+                return
+            }
             open()
             return
         }
@@ -2341,6 +2350,11 @@ final class ChatViewModel: ObservableObject {
         case notEncrypted
         /// Refused otherwise; said in `lastError` where there is something to say.
         case failed
+    }
+
+    /// A live 1:1 call holds the line: no group call is joined over it.
+    var isInOneToOneCall: Bool {
+        appEnv.calls?.hasLiveOneToOneCall == true
     }
 
     /// Join the call a stored `call_invite` points at (it settles the row too).

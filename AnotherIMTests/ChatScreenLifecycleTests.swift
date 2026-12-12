@@ -202,6 +202,27 @@ final class ChatScreenLifecycleTests: XCTestCase {
         model.stop()
     }
 
+    // the stored draft is deleted only once the send is answered: a row heard before that still carries it
+    func testASentDraftDoesNotComeBackWithTheRowHeardBeforeItsDelete() async throws {
+        let (env, transport) = try await makeEnvironment(rows: [row(base)])
+        let stored: [String: JSONValue] = ["draft": "left here", "draft_ts": .string(String(base))]
+        let model = ChatViewModel(appEnv: env, owner: owner, peer: peer, entry: entry(stored))
+        await model.start()
+        XCTAssertEqual(model.draftText, "left here")
+
+        let sent = await model.sendMessage("left here")
+        XCTAssertTrue(sent)
+        XCTAssertEqual(model.draftText, "")
+
+        var item: [String: JSONValue] = ["jid": "ann@example.org", "kind": "chat", "unread": 0]
+        item.merge(stored) { _, new in new }
+        transport.emit("chatlist", "Item", ["acc": "me@example.org", "jid": "ann@example.org", "item": .object(item)])
+        await waitUntil { await MainActor.run { model.entry?.draft == "left here" } }
+        await settle()
+        XCTAssertEqual(model.draftText, "", "the words sent came back into the field")
+        model.stop()
+    }
+
     func testCarriesDraftTellsAMissingKeyFromAnEmptyOne() {
         XCTAssertFalse(entry().carriesDraft)
         XCTAssertTrue(entry(["draft": ""]).carriesDraft)

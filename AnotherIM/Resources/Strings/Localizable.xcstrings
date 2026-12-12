@@ -20428,6 +20428,94 @@
           }
         }
       }
+    },
+    "Storage.foundPlaintext" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The app's data was found unencrypted. Set up the lock to encrypt it again. Messages kept under the old keys cannot be read on this device."
+          }
+        }
+      }
+    },
+    "SignIn.error.replaced" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Signed in elsewhere: another session took this one's place."
+          }
+        }
+      }
+    },
+    "SignIn.error.relink" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This device's link no longer works. Link it again from a signed-in device."
+          }
+        }
+      }
+    },
+    "SignIn.error.downgradeRefused" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server offered a weaker sign-in than before, so nothing was sent. Someone may be interfering with the connection."
+          }
+        }
+      }
+    },
+    "SignIn.error.certPinnedOnly" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server's certificate is trusted only by its pin, and the server offers no sign-in the pin allows. Nothing was sent."
+          }
+        }
+      }
+    },
+    "SignIn.error.sasl2Required" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server does not offer the sign-in this account requires (SASL2). Nothing was sent."
+          }
+        }
+      }
+    },
+    "SignIn.error.sasl2Only" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server offers only SASL2 sign-in, which is off for this account."
+          }
+        }
+      }
+    },
+    "Rooms.join.error.unsupported" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This app cannot join this group yet"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

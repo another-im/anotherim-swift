@@ -149,6 +149,17 @@ final class HistorySync: ObservableObject {
         await refresh(account)
     }
 
+    /// The account page's one line for it: off, on, or on with how many of the verified devices may
+    /// fetch; nil until read.
+    func summary(_ account: BareJID) -> String? {
+        guard let isOn = on[account] else { return nil }
+        guard isOn else { return String(localized: "History.summary.off", defaultValue: "Off") }
+        let list = devices[account] ?? []
+        guard !list.isEmpty else { return String(localized: "History.summary.on", defaultValue: "On") }
+        let allowed = list.filter { $0.allowed == "yes" }.count
+        return String(localized: "History.summary.devices", defaultValue: "On · \(allowed) of \(list.count)")
+    }
+
     func line(_ account: BareJID) -> HistoryLine? {
         guard on[account] != false, let status = status[account], status.mode != "off" else { return nil }
         guard status.verified > 0 else { return status.online > 0 || status.unreadable > 0 ? .verify : nil }
@@ -180,7 +191,7 @@ final class HistorySync: ObservableObject {
 
     // MARK: The question
 
-    /// Allow: the device's own unlock, then `history allow`; backed out of, the question stays.
+    /// Allow: the device's own unlock, then `history allow`; backed out of or failed, the question stays.
     func allow() async {
         guard let ask = pending, let api = api() else { return }
         notice = ""
@@ -188,13 +199,25 @@ final class HistorySync: ObservableObject {
             notice = String(localized: "History.ask.notConfirmed", defaultValue: "It was not confirmed that it is you")
             return
         }
-        try? await api.historyAllow(ask.account.rawValue, device: ask.device)
+        do {
+            try await api.historyAllow(ask.account.rawValue, device: ask.device)
+        } catch {
+            notice = ErrorText.message(error)
+            return
+        }
         next(ask)
     }
 
+    /// Don't allow; a refusal that did not go through keeps the question with why.
     func deny() async {
         guard let ask = pending, let api = api() else { return }
-        try? await api.historyDeny(ask.account.rawValue, device: ask.device)
+        notice = ""
+        do {
+            try await api.historyDeny(ask.account.rawValue, device: ask.device)
+        } catch {
+            notice = ErrorText.message(error)
+            return
+        }
         next(ask)
     }
 

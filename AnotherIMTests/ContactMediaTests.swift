@@ -1,0 +1,85 @@
+import XCTest
+@testable import AnotherIM
+
+/// A chat's media at the foot of a card (item 18): what loads by itself and what is read ahead.
+@MainActor
+final class ContactMediaTests: XCTestCase {
+    /// a contact's card fetches the pictures not here yet, as their bubbles would: under the backend's sender rule
+    func testAContactsCardFetchesItsMediaByItself() async throws {
+        let sent = try await fetchesOnCard { model in
+            model.autoFetches = true
+            await model.activate()
+        }
+        XCTAssertEqual(sent.count, 2)
+        XCTAssertTrue(sent.allSatisfy { $0.args["auto"] == 1 && $0.args["from"] == "ann@example.org" })
+    }
+
+    /// a card turning out to be a contact's fetches what it already shows
+    func testACardThatBecomesAContactsFetchesWhatItShows() async throws {
+        let sent = try await fetchesOnCard { model in
+            await model.activate()
+            model.autoFetches = true
+        }
+        XCTAssertEqual(sent.count, 2)
+    }
+
+    /// a stranger's or a room's card waits for a tap
+    func testAnyOtherCardWaitsForATap() async throws {
+        let sent = try await fetchesOnCard { model in await model.activate() }
+        XCTAssertTrue(sent.isEmpty)
+    }
+
+    /// the tab a swipe shows next is read ahead, and shown from that read without asking again
+    func testTheNextTabIsReadAheadAndShownAtOnce() async throws {
+        let (env, transport) = try await makeCard()
+        let model = try card(env)
+        await model.activate()
+        XCTAssertEqual(model.items.count, 2)
+        XCTAssertEqual(transport.calls("message", "media").map { $0.args["kind"] }, ["media", "file"], "the open tab, then its neighbour")
+
+        model.tab = .files
+        await model.loadFirstPageIfNeeded()
+        XCTAssertEqual(transport.calls("message", "media").filter { $0.args["kind"] == "file" }.count, 1, "not asked again")
+        XCTAssertEqual(model.items.map(\.link), [""])
+        XCTAssertEqual(transport.calls("message", "media").filter { $0.args["kind"] == "media" }.count, 1, "the media tab's next is not read twice")
+
+        model.tab = .media
+        await model.loadFirstPageIfNeeded()
+        XCTAssertEqual(model.items.count, 2, "the media tab's page kept")
+        XCTAssertEqual(transport.calls("message", "media").filter { $0.args["kind"] == "media" }.count, 1)
+    }
+
+    private func makeCard() async throws -> (AppEnvironment, FakeTransport) {
+        let transport = FakeTransport()
+        let base = UUID().uuidString
+        let pictures: JSONValue = .array([1, 2].map { stamp in
+            let file: JSONValue = ["url": .string("https://x/\(base)-\(stamp).jpg"), "mime": "image/jpeg", "type": "image", "size": 100]
+            return ["timestamp": .number(Double(stamp)), "id": .string("m\(stamp)"), "from_jid": "ann@example.org", "content": ["type": "media", "body": "", "attachments": [file]]]
+        })
+        let document: JSONValue = ["url": .string("https://x/\(base)-3.pdf"), "mime": "application/pdf", "type": "file", "size": 100]
+        let files: JSONValue = [["timestamp": 3, "id": "m3", "from_jid": "ann@example.org", "content": ["type": "media", "body": "", "attachments": [document]]]]
+        transport.answerRequests { frame in
+            switch "\(frame.module) \(frame.method)" {
+            case "message media_counts": ["media": 2, "file": 1]
+            case "message media": frame.args["kind"] == "file" ? files : frame.args["kind"] == "media" ? pictures : .array([])
+            case "http download": ["status": 404, "path": "", "size": 0, "data": ""]
+            default: .null
+            }
+        }
+        let env = AppEnvironment.makeForTesting(transport: transport)
+        try await env.xmppRuntime().start()
+        return (env, transport)
+    }
+
+    private func card(_ env: AppEnvironment) throws -> ContactAttachmentsViewModel {
+        ContactAttachmentsViewModel(appEnv: env, owner: try BareJID("me@example.org"), peerJID: try BareJID("ann@example.org"))
+    }
+
+    private func fetchesOnCard(_ run: (ContactAttachmentsViewModel) async -> Void) async throws -> [FakeTransport.SentFrame] {
+        let (env, transport) = try await makeCard()
+        let model = try card(env)
+        await run(model)
+        try await Task.sleep(for: .milliseconds(500))
+        return transport.calls("http", "download")
+    }
+}

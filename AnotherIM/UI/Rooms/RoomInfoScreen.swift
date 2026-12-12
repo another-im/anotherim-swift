@@ -6,8 +6,8 @@ import UIKit
 /// A group's card on the kit, laid out as the contact's card is (web's muc-details.ts): the picture (changed by a
 /// tap where we may), the name and the head count, the actions Members, Call, Invite and More; the topic, the
 /// description, the address with copy and QR, Join automatically; where we stand in it; the first members and all of
-/// them; encryption and the chat's media; notifications; the owner's and admins' pages; Leave, Leave and delete,
-/// Delete group. The bar takes the group once the head has scrolled away.
+/// them; encryption; notifications; the owner's and admins' pages; Leave, Leave and delete, Delete group; the chat's
+/// media at the foot. The bar takes the group once the head has scrolled away.
 struct RoomInfoScreen: View {
     @Environment(\.router) private var router
     @Environment(\.sharedModal) private var modal
@@ -33,6 +33,7 @@ struct RoomInfoScreen: View {
     @State private var inviteFailures: [String: String] = [:]
     @State private var showsHats = false
     @State private var sharing: String?
+    @State private var media = ContactMediaShown()
 
     init(room: RoomViewModel, onMention: ((String) -> Void)? = nil) {
         self.room = room
@@ -46,11 +47,13 @@ struct RoomInfoScreen: View {
             factsSection
             youSection
             membersSection
-            chatSection
+            encryptionSection
             notificationsSection
             managementSection
             leaveSection
+            ContactMediaSection(env: env, owner: room.owner, peer: room.room, chatJID: room.chatJID, shown: $media)
         }
+        .contactMediaCovers($media)
         .listSectionSpacing(.compact)
         .scrollContentBackground(.hidden)
         .background(Color(.systemGroupedBackground).ignoresSafeArea())
@@ -308,8 +311,8 @@ private extension RoomInfoScreen {
         }
     }
 
-    /// encryption information (web's `#encryptionRow`): the padlock green while on, orange while off; the chat's media
-    var chatSection: some View {
+    /// encryption information (web's `#encryptionRow`): the padlock green while on, orange while off
+    var encryptionSection: some View {
         Section {
             let line = RoomPeople.encryptionLine(room.state.omemo)
             KitNavigationRow(action: showEncryption) {
@@ -322,13 +325,6 @@ private extension RoomInfoScreen {
                 )
             }
             .accessibilityIdentifier("room.encryption")
-            KitNavigationRow {
-                router.showPage(in: modal) {
-                    ContactAttachmentsScreen(viewModel: .init(appEnv: env, owner: room.owner, peerJID: room.room, chatJID: room.chatJID))
-                }
-            } label: {
-                KitRow(String(localized: .contactInfoAttachmentsTitle), systemImage: "photo.on.rectangle.angled", tint: Color(.systemBlue), showsChevron: true)
-            }
         }
     }
 

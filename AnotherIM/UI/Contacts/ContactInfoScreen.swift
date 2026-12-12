@@ -5,7 +5,7 @@ import UIKit
 /// A contact's card (web's contact-info.ts `#personPage`) on the kit: the picture, the name with the presence dot and
 /// the chat header's line; the actions Open chat, Call, Encryption and More; Only devices with modern encryption while
 /// the chat is encrypted; the facts (the address with copy and QR, the card, their local time, their devices, the
-/// account); the chat's media on its own page; what each side sees of the other's status; Remove, Block, Report….
+/// account); what each side sees of the other's status; Remove, Block, Report…; the chat's media at the foot.
 /// The bar takes their name once the head has scrolled away.
 struct ContactInfoScreen: View {
     @Environment(\.router) private var router
@@ -27,6 +27,7 @@ struct ContactInfoScreen: View {
     @State private var reportRequest: ReportRequest?
     @State private var nameDraft = ""
     @State private var sharing: AttachmentFileItem?
+    @State private var media = ContactMediaShown()
 
     /// made once, with the page: a parent drawn again passes the expression, not a new model
     init(viewModel: @escaping @autoclosure () -> ContactInfoViewModel) {
@@ -38,10 +39,11 @@ struct ContactInfoScreen: View {
             headSection
             modernOnlySection
             factsSection
-            mediaSection
             sharingSection
             lastSection
+            ContactMediaSection(env: env, owner: viewModel.owner, peer: viewModel.peerJID, autoFetches: viewModel.isInRoster, shown: $media)
         }
+        .contactMediaCovers($media)
         .listSectionSpacing(.compact)
         .scrollContentBackground(.hidden)
         .background(Color(.systemGroupedBackground).ignoresSafeArea())
@@ -214,14 +216,6 @@ private extension ContactInfoScreen {
     }
 
     /// the chat's pictures, files and links, on their own page
-    var mediaSection: some View {
-        Section {
-            KitNavigationRow(action: showAttachments) {
-                KitRow(String(localized: .contactInfoAttachmentsTitle), systemImage: "photo.on.rectangle.angled", tint: Color(.systemIndigo), showsChevron: true)
-            }
-        }
-    }
-
     /// what each side sees of the other's status (web's `#sharingCard`): for a contact two switches, for someone
     /// never added the request, and sharing ours when they ask
     @ViewBuilder
@@ -388,12 +382,6 @@ private extension ContactInfoScreen {
     /// their keys: over the window beside the panel, or in place of this page's sheet on a phone
     func showEncryption() {
         router.showEncryption(.contact(owner: viewModel.owner, peer: viewModel.peerJID), env: env, from: modal, isWideWindow: isWideWindow)
-    }
-
-    func showAttachments() {
-        router.showPage(in: modal) { [env, viewModel] in
-            ContactAttachmentsScreen(viewModel: .init(appEnv: env, owner: viewModel.owner, peerJID: viewModel.peerJID))
-        }
     }
 
     func startCall(video: Bool) {

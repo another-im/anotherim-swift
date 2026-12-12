@@ -56,6 +56,14 @@ extension RoomViewModel {
         }
     }
 
+    /// The kinds held while `reload` reads the room.
+    nonisolated static func foldsIntoState(_ kind: XMPPEventKind) -> Bool {
+        switch kind {
+        case .room, .groupCall, .chatListItem, .messageChatState: return true
+        default: return false
+        }
+    }
+
     /// A notice's line for the toast.
     static func text(of notice: RoomNotice.Kind) -> String {
         switch notice {

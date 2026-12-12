@@ -80,6 +80,9 @@ final class RoomViewModel: ObservableObject {
     /// bare JID → nick for `displayName(ofJID:)`, worked out when first
     /// asked after a change: the readers' names ask per marker.
     private var jidNames: [String: String]?
+    private var mentionNicksCache: RoomMentions.Nicks?
+    /// How many times `mentionNicks` was worked out rather than reused.
+    private(set) var mentionNickBuilds = 0
     private struct SectionsKey: Hashable {
         let query: String
         let blocked: Set<String>
@@ -344,13 +347,6 @@ final class RoomViewModel: ObservableObject {
         }
     }
 
-    private static func foldsIntoState(_ kind: XMPPEventKind) -> Bool {
-        switch kind {
-        case .room, .groupCall, .chatListItem, .messageChatState: return true
-        default: return false
-        }
-    }
-
     private func afterChange(_ event: RoomEvent) async {
         if state.stale.contains(.members), mayRetry(.members) {
             noteRead(.members, loaded: await loadMembers())
@@ -392,6 +388,7 @@ final class RoomViewModel: ObservableObject {
     /// caller has said `objectWillChange`).
     private func took(held: Bool) {
         jidNames = nil
+        mentionNicksCache = nil
         if held {
             holdsPublish = true
             flushSoon()
@@ -443,6 +440,15 @@ extension RoomViewModel {
         }
         jidNames = names
         return names[bare] ?? jid
+    }
+
+    /// The nicks a bubble's `@nick` can name, sorted once per change of the room.
+    var mentionNicks: RoomMentions.Nicks {
+        if let nicks = mentionNicksCache { return nicks }
+        mentionNickBuilds += 1
+        let nicks = RoomMentions.Nicks(state.mentionCandidates.map(\.nick))
+        mentionNicksCache = nicks
+        return nicks
     }
 }
 

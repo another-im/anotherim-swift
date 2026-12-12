@@ -1489,7 +1489,7 @@ private extension ChatScreen {
         let body = container.message.body
         guard let room = viewModel.room, body.contains("@") else { return container }
         var config = container.config
-        config.nickMentions = RoomMentions.mentions(in: body, room: room.roomJID, nicks: room.state.mentionCandidates.map(\.nick))
+        config.nickMentions = RoomMentions.mentions(in: body, room: room.roomJID, nicks: room.mentionNicks)
         return ChatMessageContainerItem(message: container.message, config: config)
     }
 

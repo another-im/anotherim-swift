@@ -106,6 +106,29 @@ extension RoomViewModelTests {
         XCTAssertEqual(model.state.occupants.count, 3)
     }
 
+    func testABubblesNicksAreSortedOncePerChangeOfTheRoom() async throws {
+        let (model, transport, _) = try await makeModel()
+        await model.start()
+        await eventually { model.state.occupants.count == 2 }
+        let body = "@ann and @Bob Smith, not @bob"
+        let builds = model.mentionNickBuilds
+        for _ in 0 ..< 50 {
+            _ = RoomMentions.mentions(in: body, room: model.roomJID, nicks: model.mentionNicks)
+        }
+        XCTAssertEqual(model.mentionNickBuilds, builds + 1, "fifty bubbles, one sort")
+        transport.emit("muc", "Presence", args(["nick": "Bob Smith", "occupant": ["nick": "Bob Smith", "role": "participant"]]))
+        await eventually { model.state.occupants["Bob Smith"] != nil }
+        let found = RoomMentions.mentions(in: body, room: model.roomJID, nicks: model.mentionNicks)
+        XCTAssertEqual(found, RoomMentions.mentions(in: body, room: model.roomJID, nicks: model.state.mentionCandidates.map(\.nick)))
+        XCTAssertEqual(found.map(\.uri), ["xmpp:team@conf.example.org/ann", "xmpp:team@conf.example.org/Bob Smith"])
+        XCTAssertEqual(model.mentionNickBuilds, builds + 2, "sorted again after the room changed")
+        transport.emit("muc", "Presence", args(["nick": "Bob Smith", "occupant": ["nick": "Bob Smith", "role": "participant"]]))
+        transport.emit("muc", "Presence", args(["nick": "cy", "occupant": ["nick": "cy", "role": "participant"]]))
+        await eventually { model.state.occupants["cy"] != nil }
+        _ = model.mentionNicks
+        XCTAssertEqual(model.mentionNickBuilds, builds + 3)
+    }
+
     func testAJIDsNameIsLookedUpNotSearched() async throws {
         let (model, transport, _) = try await makeModel()
         await model.start()

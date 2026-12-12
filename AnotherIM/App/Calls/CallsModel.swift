@@ -57,7 +57,7 @@ final class CallsModel: ObservableObject {
     let logger: AppLogger
 
     private let runtime: XMPPRuntime
-    private let callKit: CallKitController
+    private let callKit: any CallKitReporting
     private let rtc: WebRTCWrapper
     private var runtimeTask: Task<Void, Never>?
     private var callKitTask: Task<Void, Never>?
@@ -105,7 +105,7 @@ final class CallsModel: ObservableObject {
     init(
         runtime: XMPPRuntime,
         logger: AppLogger,
-        callKit: CallKitController,
+        callKit: any CallKitReporting,
         now: @escaping () -> ContinuousClock.Instant = { ContinuousClock.now },
         callersURL: URL? = CallerMirror.defaultURL()
     ) {
@@ -157,10 +157,12 @@ final class CallsModel: ObservableObject {
         return activeCall?.isLive ?? false
     }
 
-    func start() {
+    /// returns once the runtime's events are heard: one emitted before that would be lost
+    func start() async {
         guard runtimeTask == nil else { return }
-        runtimeTask = Task { [weak self, runtime] in
-            let events = await runtime.events(where: CallsModel.wants)
+        let subscribed = Task { [runtime] in await runtime.events(where: CallsModel.wants) }
+        runtimeTask = Task { [weak self] in
+            let events = await subscribed.value
             for await event in events {
                 guard !Task.isCancelled else { return }
                 await self?.handle(event)
@@ -179,6 +181,7 @@ final class CallsModel: ObservableObject {
                 await self?.handle(event)
             }
         }
+        _ = await subscribed.value
     }
 
     func stop() async {
@@ -270,7 +273,11 @@ final class CallsModel: ObservableObject {
             log("incoming push CallKit report failed", sid: sid, error: error)
             return false
         }
-        pendingVoIPPushes[sid] = pending
+        // taken while CallKit was told: by the backend's propose, the call now ringing, or by a call-end push
+        guard pendingVoIPPushes[sid] != nil else {
+            if activeCall?.id == sid { watchRing(sid, confirmed: true) }
+            return true
+        }
         watchRing(sid, confirmed: false)
         return true
     }
@@ -430,7 +437,14 @@ extension CallsModel {
         }
         ringWatch.endedElsewhere(sid, at: now())
         if let call = activeCall, call.id == sid, call.isIncomingRinging {
-            await finish(sid: sid, outcome: outcome, reason: end.reason.rawValue, failed: false, local: false)
+            // callkit hears the end now and the push's report follows; the legs and the store's lock after
+            if call.isKnownToCallKit, !call.endedByCallKit {
+                callKit.reportEnded(call, reason: Self.callKitReason(outcome, direction: .incoming))
+                update(sid) { $0.endedByCallKit = true }
+            }
+            Task { [weak self] in
+                await self?.finish(sid: sid, outcome: outcome, reason: end.reason.rawValue, failed: false, local: false)
+            }
         } else {
             ringEnded(sid)
         }

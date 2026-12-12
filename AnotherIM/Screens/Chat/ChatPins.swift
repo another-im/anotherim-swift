@@ -544,14 +544,22 @@ extension ChatPinsModel {
     }
 
     nonisolated static func lines(_ shared: [ChatPin], among messages: [TackyMessage]) -> [TackyMessage] {
+        guard !shared.isEmpty else { return [] }
         let from = messages.first?.timestamp ?? 0
+        var byID: [String: Int] = [:]
+        var byStamp: [Int64: Int] = [:]
+        for (index, row) in messages.enumerated() {
+            if byID[row.rowID] == nil { byID[row.rowID] = index }
+            if byStamp[row.timestamp] == nil { byStamp[row.timestamp] = index }
+        }
         return shared.compactMap { pin in
             let stamp = pin.at * 1_000_000
             guard stamp > 0, stamp >= from else { return nil }
-            let pinned = messages.first { row in
-                if let id = pin.messageId, !id.isEmpty, row.rowID == id { return true }
-                return pin.timestamp > 0 && row.timestamp == pin.timestamp
-            }
+            let found = [
+                pin.messageId.flatMap { $0.isEmpty ? nil : byID[$0] },
+                pin.timestamp > 0 ? byStamp[pin.timestamp] : nil
+            ].compactMap(\.self).min()
+            let pinned = found.map { messages[$0] }
             let words = pinned.map { $0.content?.type == .media ? $0.content?.caption ?? "" : $0.body } ?? ""
             return TackyMessage([
                 "timestamp": .number(Double(stamp)),

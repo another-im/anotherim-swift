@@ -1492,10 +1492,27 @@ final class ChatViewModel: ObservableObject {
         // the pins for both or for everyone are lines among the rows, where they were set (ChatPins.swift)
         let lines = pins.lines(among: messages)
         let rows = ChatScreenLayout.buildItems(
-            lines.isEmpty ? messages : (messages + lines).sorted { $0.timestamp < $1.timestamp },
+            lines.isEmpty ? messages : Self.merged(messages, lines),
             isGroupChat: isGroupChat, highlightedTimestamp: highlightedTimestamp, firstUnread: firstUnread
         )
         if rows != items { items = rows }
+    }
+
+    /// both in time order, a row before a line of the same stamp
+    nonisolated static func merged(_ messages: [TackyMessage], _ lines: [TackyMessage]) -> [TackyMessage] {
+        let lines = lines.sorted { $0.timestamp < $1.timestamp }
+        var result: [TackyMessage] = []
+        result.reserveCapacity(messages.count + lines.count)
+        var next = lines.startIndex
+        for row in messages {
+            while next < lines.endIndex, lines[next].timestamp < row.timestamp {
+                result.append(lines[next])
+                next += 1
+            }
+            result.append(row)
+        }
+        result.append(contentsOf: lines[next...])
+        return result
     }
 
     // MARK: - New messages line (chat-view.ts `#newMark`)

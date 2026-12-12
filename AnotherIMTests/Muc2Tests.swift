@@ -363,3 +363,13 @@ extension Muc2Tests {
         XCTAssertEqual(frame.args["jid"], "team@conference.example.org")
     }
 }
+
+extension Muc2Tests {
+    @MainActor
+    func testAMoveInAVoiceChannelChangesNothingInTheStore() throws {
+        let owner = try BareJID(account)
+        let store = Muc2Store(runtime: nil)
+        store.apply(.voiceMoved(channel: "voice.team@muc2.example", to: "afk.team@muc2.example"), owner: owner)
+        XCTAssertEqual(store.revision, 0, "the voice store's, nothing here changes")
+    }
+}

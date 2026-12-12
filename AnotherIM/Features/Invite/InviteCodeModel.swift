@@ -155,7 +155,7 @@ final class InviteCodeModel: ObservableObject {
 
     func copy() {
         guard !uri.isEmpty else { return }
-        UIPasteboard.general.setPrivateString(uri)
+        UIPasteboard.general.string = uri
         copied = true
     }
 

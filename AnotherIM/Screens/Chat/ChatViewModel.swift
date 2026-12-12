@@ -1492,10 +1492,27 @@ final class ChatViewModel: ObservableObject {
         // the pins for both or for everyone are lines among the rows, where they were set (ChatPins.swift)
         let lines = pins.lines(among: messages)
         let rows = ChatScreenLayout.buildItems(
-            lines.isEmpty ? messages : (messages + lines).sorted { $0.timestamp < $1.timestamp },
+            lines.isEmpty ? messages : Self.merged(messages, lines),
             isGroupChat: isGroupChat, highlightedTimestamp: highlightedTimestamp, firstUnread: firstUnread
         )
         if rows != items { items = rows }
+    }
+
+    /// both in time order, a row before a line of the same stamp
+    nonisolated static func merged(_ messages: [TackyMessage], _ lines: [TackyMessage]) -> [TackyMessage] {
+        let lines = lines.sorted { $0.timestamp < $1.timestamp }
+        var result: [TackyMessage] = []
+        result.reserveCapacity(messages.count + lines.count)
+        var next = lines.startIndex
+        for row in messages {
+            while next < lines.endIndex, lines[next].timestamp < row.timestamp {
+                result.append(lines[next])
+                next += 1
+            }
+            result.append(row)
+        }
+        result.append(contentsOf: lines[next...])
+        return result
     }
 
     // MARK: - New messages line (chat-view.ts `#newMark`)
@@ -2570,7 +2587,7 @@ final class ChatViewModel: ObservableObject {
     private func takeRow(_ row: ChatEntry) {
         applyEntry(row)
         if !isGroupChat { peerPresence.apply(row) }
-        if !isGroupChat, !isSelfChat, let name = normalized(row.name) { peerDisplayName = name }
+        if !isGroupChat, !isSelfChat, let name = normalized(row.name), peerDisplayName != name { peerDisplayName = name }
     }
 
     /// Opened again -- from the contacts, a search hit, a member list -- a
@@ -2623,7 +2640,7 @@ final class ChatViewModel: ObservableObject {
     private func refreshPeerDisplayName() async {
         guard !isSelfChat, !isGroupChat, let api = try? appEnv.api() else { return }
         if let name = normalized(entry?.name) {
-            peerDisplayName = name
+            if peerDisplayName != name { peerDisplayName = name }
             return
         }
         if isOnline, !vcardFetchRequested {
@@ -2831,7 +2848,7 @@ final class ChatViewModel: ObservableObject {
             guard isThisChat(row.jid) else { return }
             applyEntry(row)
             peerPresence.apply(row)
-            if let name = normalized(row.name) {
+            if let name = normalized(row.name), peerDisplayName != name {
                 peerDisplayName = name
             }
 

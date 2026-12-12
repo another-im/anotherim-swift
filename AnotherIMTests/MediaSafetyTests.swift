@@ -160,6 +160,7 @@ final class MediaSafetyTests: XCTestCase {
     func testAnAvatarNoViewDrawsIsWithdrawnAndOneAScreenKeepsIsNot() async throws {
         let (runtime, transport) = try await makeRuntime()
         let avatars = AvatarService(runtime: runtime, logger: AppLogger())
+        avatars.invisibleGrace = .zero
         let bob = try BareJID("bob@example.org")
         let carol = try BareJID("carol@example.org")
 
@@ -190,6 +191,24 @@ final class MediaSafetyTests: XCTestCase {
         await settle()
         XCTAssertEqual(transport.calls("avatar", "invisible").count, 2)
         XCTAssertEqual(transport.calls("avatar", "visible").count, 3)
+    }
+
+    @MainActor
+    func testAnAvatarDrawnAgainWithinTheGraceIsNeitherWithdrawnNorMarkedAgain() async throws {
+        let (runtime, transport) = try await makeRuntime()
+        let avatars = AvatarService(runtime: runtime, logger: AppLogger())
+        avatars.invisibleGrace = .milliseconds(300)
+        let bob = try BareJID("bob@example.org")
+        let first = Task { await avatars.watch(bob, account: owner) }
+        await waitUntil { transport.calls("avatar", "visible").count == 1 }
+        first.cancel()
+        await settle()
+        let again = Task { await avatars.watch(bob, account: owner) }
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertTrue(transport.calls("avatar", "invisible").isEmpty)
+        XCTAssertEqual(transport.calls("avatar", "visible").count, 1)
+        again.cancel()
+        await waitUntil { transport.calls("avatar", "invisible").count == 1 }
     }
 
     // MARK: - Transfers (#18)
@@ -225,6 +244,15 @@ final class MediaSafetyTests: XCTestCase {
             from: try XCTUnwrap(URL(string: "https://up.example/b")), to: destination, maximumByteCount: 0, account: owner, automatic: false
         ) { heard.add($0) }
         XCTAssertEqual(heard.values, [0.5, 0.5], "the second download's progress is heard")
+    }
+
+    func testATappedDownloadIsCappedAtItsDeclaredSizeOrAFixedLimit() {
+        XCTAssertEqual(
+            AttachmentService.requestedByteLimit(declaredSize: 5000),
+            5000 + AttachmentService.declaredSizeMargin
+        )
+        XCTAssertEqual(AttachmentService.requestedByteLimit(declaredSize: 0), AttachmentService.undeclaredSizeLimit)
+        XCTAssertEqual(AttachmentService.requestedByteLimit(declaredSize: -1), AttachmentService.undeclaredSizeLimit)
     }
 
     // MARK: - Fixtures

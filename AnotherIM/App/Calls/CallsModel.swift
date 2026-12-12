@@ -84,6 +84,8 @@ final class CallsModel: ObservableObject {
     /// pass across the first's suspensions found the push taken and the
     /// call already held, and turned it away as busy.
     private var incomingInFlight: Set<String> = []
+    /// the accounts whose roster is being read, true when a push came meanwhile and it is read once more
+    private var rosterReads: [BareJID: Bool] = [:]
     /// The microphone and camera check; the tests' answers in place of the
     /// system's.
     var checkPermissions: (Bool) async -> CallPermissionResult = { await CallPermissions.check(video: $0) }
@@ -625,7 +627,7 @@ private extension CallsModel {
 
         case .rosterChanged:
             guard let account = event.account else { return }
-            await rosterRows(account)
+            readRosterSoon(account)
 
         case .accountRemoved:
             guard let account = event.account else { return }
@@ -1322,6 +1324,23 @@ private extension CallsModel {
         if peer == account { return true }
         await rosterRows(account)
         return callers.isKnown(peer.rawValue, account: account.rawValue) ?? true
+    }
+
+    /// a burst of roster pushes is one read, maybe two, beside the events and not in their way
+    func readRosterSoon(_ account: BareJID) {
+        guard rosterReads[account] == nil else {
+            rosterReads[account] = true
+            return
+        }
+        rosterReads[account] = false
+        Task { [weak self] in
+            var again = true
+            while again, let model = self {
+                await model.rosterRows(account)
+                again = model.rosterReads[account] == true
+                model.rosterReads[account] = again ? false : nil
+            }
+        }
     }
 
     /// `roster get`, the mirror kept with what it answers; nil when the

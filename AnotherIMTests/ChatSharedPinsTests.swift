@@ -66,5 +66,15 @@ final class ChatSharedPinsTests: XCTestCase {
         XCTAssertEqual(ChatPinsModel.pinnedTimestamp(of: lines[0]), 10_000_000)
         let room = ChatPin(at: 20, id: "x", messageId: nil, timestamp: 0, by: "anna")
         XCTAssertEqual(ChatNoticeItem(message: ChatPinsModel.lines([room], among: rows)[0]).text(peerName: "Club"), "anna pinned a message")
+        let byStamp = ChatPin(at: 20, id: "s", messageId: "gone", timestamp: 10_000_000, by: "bob@example.org")
+        XCTAssertEqual(ChatNoticeItem(message: ChatPinsModel.lines([byStamp], among: rows)[0]).text(peerName: "Bob"), "Bob pinned “first words”")
+    }
+
+    func testLinesAreMergedAmongTheRowsInTimeOrderARowFirstAtATie() {
+        let rows = [10, 20, 30].map { TackyMessage(["timestamp": .number(Double($0)), "id": .string("r\($0)")]) }
+        let lines = [35, 20, 5].map { TackyMessage(["timestamp": .number(Double($0))]) }
+        let merged = ChatViewModel.merged(rows, lines)
+        XCTAssertEqual(merged.map(\.timestamp), [5, 10, 20, 20, 30, 35])
+        XCTAssertEqual(merged[2].rowID, "r20")
     }
 }

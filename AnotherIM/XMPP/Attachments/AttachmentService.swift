@@ -24,6 +24,15 @@ import Foundation
 actor AttachmentService { // swiftlint:disable:this type_body_length
     /// The most an encrypted file may be: it is decrypted through memory.
     private static let encryptedByteLimit: Int64 = 256 * 1024 * 1024
+    /// What a tapped file may be beyond the size its message declares.
+    static let declaredSizeMargin: Int64 = 1024 * 1024
+    /// The most a tapped file of no declared size may be.
+    static let undeclaredSizeLimit: Int64 = 1024 * 1024 * 1024
+
+    /// The cap of a download the reader asked for.
+    static func requestedByteLimit(declaredSize: Int64) -> Int64 {
+        declaredSize > 0 ? declaredSize + declaredSizeMargin : undeclaredSizeLimit
+    }
 
     private struct Key: Hashable, Sendable {
         let account: BareJID
@@ -336,7 +345,7 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
             return nil
         }
 
-        var cap: Int64 = 0
+        var cap = Self.requestedByteLimit(declaredSize: attachment.size)
         if automatic {
             cap = automaticMaximumByteCount
             if attachment.size > 0, attachment.size > cap { return nil }

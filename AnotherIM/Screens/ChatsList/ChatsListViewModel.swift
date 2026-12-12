@@ -20,10 +20,13 @@ struct ChatListItem: Identifiable, Equatable, Sendable {
     /// The backend's name, else the localpart (web's `chat-list.ts`,
     /// `c.name || shortJid(c.jid)`); the notes' own name for the self chat.
     let displayName: String
+    /// the bare JID lowercased, as the block list holds it
+    let blockKey: String
 
     init(owner: BareJID, entry: ChatEntry) {
         self.owner = owner
         self.entry = entry
+        blockKey = entry.bareJID.lowercased()
         id = "\(owner.rawValue)|\(entry.jid)"
         peer = try? BareJID(chat: entry.jid)
         isSelfChat = entry.selfChat || entry.bareJID == owner.rawValue
@@ -170,8 +173,8 @@ final class ChatsListViewModel: ObservableObject {
     }
 
     var hasAnyChats: Bool {
-        allChats.contains { owner, rows in
-            rows.values.contains { ChatsListViewModel.isListed($0.entry) && !isBlocked($0.entry.bareJID, owner: owner) }
+        allChats.values.contains { rows in
+            rows.values.contains { ChatsListViewModel.isListed($0.entry) && !isBlocked($0) }
         }
     }
 
@@ -194,7 +197,7 @@ final class ChatsListViewModel: ObservableObject {
     }
 
     func isBlocked(_ item: ChatListItem) -> Bool {
-        isBlocked(item.entry.bareJID, owner: item.owner)
+        item.blockKey != item.owner.rawValue && blockedJIDs[item.owner, default: []].contains(item.blockKey)
     }
 
     /// A screen that opens a chat with only a JID: the row, when the list has it.
@@ -512,7 +515,7 @@ private extension ChatsListViewModel {
         appEnv.noteMutes(account: owner, entries: entries)
         updateUnreadCount()
         applyFilter()
-        hasLoaded = true
+        if !hasLoaded { hasLoaded = true }
         return true
     }
 
@@ -725,7 +728,7 @@ private extension ChatsListViewModel {
         guard !touched.isEmpty else { return }
         updateUnreadCount()
         applyFilter()
-        hasLoaded = true
+        if !hasLoaded { hasLoaded = true }
     }
 
     /// One change to the account's rows. A row is only ever dropped by a
@@ -788,8 +791,8 @@ private extension ChatsListViewModel {
                     soonest = end
                 }
             }
-            for entry in rows.values.lazy.map(\.entry)
-            where entry.unread > 0 && ChatsListViewModel.isListed(entry) && !isBlocked(entry.bareJID, owner: owner) {
+            for item in rows.values where item.entry.unread > 0 && ChatsListViewModel.isListed(item.entry) && !isBlocked(item) {
+                let entry = item.entry
                 if entry.isMuted(at: now) {
                     menuBarUnread = menuBarUnread || entry.unreadMentions > 0
                     continue
@@ -814,8 +817,7 @@ private extension ChatsListViewModel {
 
     /// When a row's timed mute ends, if it is still to come.
     nonisolated static func timedMuteEnd(_ entry: ChatEntry, after now: Date) -> Date? {
-        guard !entry.mutedUntil.isEmpty, entry.mutedUntil != "never",
-              let end = dateFromWireStamp(.string(entry.mutedUntil)), end > now else { return nil }
+        guard let end = entry.muteEnd, end > now else { return nil }
         return end
     }
 
@@ -865,7 +867,7 @@ private extension ChatsListViewModel {
         var result: [BareJID: [ChatListItem]] = [:]
         for (owner, rows) in allChats {
             let items = rows.values
-                .filter { ChatsListViewModel.isShown($0.entry, searching: !query.isEmpty) && !isBlocked($0.entry.bareJID, owner: owner) }
+                .filter { ChatsListViewModel.isShown($0.entry, searching: !query.isEmpty) && !isBlocked($0) }
             for item in items where ChatsListViewModel.alertsUnread(item.entry, at: now) {
                 for candidate in folders where ChatsListViewModel.folder(candidate.id, shows: item, filter: folderFilters[candidate.id], at: now) {
                     counts[candidate.id, default: 0] += 1
@@ -915,7 +917,7 @@ extension ChatsListViewModel {
         var result: [BareJID: [ChatListItem]] = [:]
         for (owner, rows) in allChats {
             let shown = rows.values.filter { item in
-                ChatsListViewModel.isShown(item.entry, searching: false) && !isBlocked(item.entry.bareJID, owner: owner)
+                ChatsListViewModel.isShown(item.entry, searching: false) && !isBlocked(item)
                     && ChatsListViewModel.folder(folder, shows: item, filter: filter, at: now)
             }
             if !shown.isEmpty {

@@ -6,7 +6,7 @@ import Foundation
 /// may put a contact's full JID there too, so only a known room counts.
 enum AppPushTitle {
     static func title(forSender sender: String, isRoom: (String) -> Bool) -> String {
-        let trimmed = sender.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = sender.withoutInvisibleControls.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let slash = trimmed.firstIndex(of: "/"), trimmed[..<slash].contains("@"), isRoom(String(trimmed[..<slash])) else {
             return trimmed
         }
@@ -22,11 +22,11 @@ enum AppPushTitle {
     static func title(for summary: AppPushSummary, isRoom: (String) -> Bool) -> String {
         if let nick = summary.nick {
             let room = summary.name ?? localPart(summary.chat)
-            return "\(nick) · \(room)"
+            return "\(nick) · \(room)".withoutInvisibleControls
         }
-        if let name = summary.name { return name }
+        if let name = summary.name { return name.withoutInvisibleControls }
         if summary.chat.contains("/") { return title(forSender: summary.chat, isRoom: isRoom) }
-        return localPart(summary.chat)
+        return localPart(summary.chat).withoutInvisibleControls
     }
 
     /// "1 new message", "3 new messages": what came, never what it said.
@@ -38,7 +38,7 @@ enum AppPushTitle {
 
     /// A contact request's body, with the line it carried.
     static func contactRequestBody(_ line: String) -> String {
-        let text = line.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        let text = line.withoutInvisibleControls.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         return text.isEmpty
             ? String(localized: "Push.contactRequest", defaultValue: "Wants to be your contact")
             : String(localized: "Push.contactRequestSaying", defaultValue: "Wants to be your contact: \(text)")

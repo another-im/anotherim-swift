@@ -67,6 +67,8 @@ final class AvatarService: ObservableObject {
     /// The pairs a screen asked for without drawing them through `watch`:
     /// kept marked whatever the views do.
     private var kept = Set<Key>()
+    /// how long a pair no view draws stays marked, so a list scrolled back and forth sends nothing
+    var invisibleGrace: Duration = .seconds(5)
     // NSCache locks inside; read and written on the main actor all the same.
     private let byHash: NSCache<NSString, UIImage> = {
         let cache = NSCache<NSString, UIImage>()
@@ -351,7 +353,16 @@ private extension AvatarService {
         }
         holds.removeValue(forKey: key)
         slots[key]?.image = nil
-        guard !kept.contains(key), visible.remove(key) != nil, let runtime else { return }
+        guard !kept.contains(key), visible.contains(key) else { return }
+        let grace = invisibleGrace
+        Task { [weak self] in
+            try? await Task.sleep(for: grace)
+            await self?.withdraw(key)
+        }
+    }
+
+    private func withdraw(_ key: Key) async {
+        guard holds[key] == nil, !kept.contains(key), visible.remove(key) != nil, let runtime else { return }
         await runtime.api.avatarInvisible(key.account.rawValue, jid: key.jid.rawValue)
     }
 

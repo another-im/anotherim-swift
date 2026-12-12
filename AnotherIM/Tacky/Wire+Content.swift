@@ -245,22 +245,12 @@ enum LinkPreviewRules {
     /// overrides that would turn the card's words around, runs of space
     /// folded, cut to `max` characters with an ellipsis.
     static func cleanText(_ text: String, max: Int) -> String {
-        let kept = text.unicodeScalars.filter { !isStripped($0) }
-        let folded = String(String.UnicodeScalarView(kept))
+        let folded = text.withoutInvisibleControls
             .split(whereSeparator: \.isWhitespace)
             .joined(separator: " ")
         guard folded.count > max else { return folded }
         let cut = folded.prefix(max - 1)
         return String(cut).trimmingCharacters(in: .whitespaces) + "…"
-    }
-
-    private static func isStripped(_ scalar: Unicode.Scalar) -> Bool {
-        switch scalar.value {
-        // The newline and the tab stay, as whitespace the fold turns into a space.
-        case 0x09, 0x0A: return false
-        case 0x00 ... 0x1F, 0x7F ... 0x9F, 0x200E, 0x200F, 0x202A ... 0x202E, 0x2066 ... 0x2069: return true
-        default: return false
-        }
     }
 
     /// The picture of a preview, or `""` unless it is a `data:` PNG, JPEG,

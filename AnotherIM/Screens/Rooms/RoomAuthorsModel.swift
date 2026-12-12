@@ -59,10 +59,12 @@ final class RoomAuthorsModel: ObservableObject {
     }
 
     func setNames(_ names: [String: String]) {
+        let names = names.mapValues(\.withoutInvisibleControls)
         if self.names != names { self.names = names }
     }
 
     func setName(_ name: String, for from: String) {
+        let name = name.withoutInvisibleControls
         if names[from] != name { names[from] = name }
     }
 

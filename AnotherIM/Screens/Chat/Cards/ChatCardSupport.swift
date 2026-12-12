@@ -15,7 +15,7 @@ struct ChatCardActions {
     var addContact: @MainActor (_ address: String, _ name: String) -> Void = { _, _ in }
     /// Copy, and say so.
     var copy: @MainActor (String) -> Void = { text in
-        UIPasteboard.general.setPrivateString(text)
+        UIPasteboard.general.string = text
     }
 
     /// The chat screen's: a chat pushed over it (or put in the wide
@@ -39,7 +39,7 @@ struct ChatCardActions {
                 }
             },
             copy: { text in
-                UIPasteboard.general.setPrivateString(text)
+                UIPasteboard.general.string = text
                 router.showStatusToast(.normal(
                     iconName: "document.on.document",
                     title: String(localized: "Chat.card.copied", defaultValue: "Copied")

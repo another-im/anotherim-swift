@@ -529,3 +529,22 @@ extension CallRingTests {
         XCTAssertEqual(CallerMirror.load(from: url), CallerMirror())
     }
 }
+
+// MARK: - Roster pushes
+extension CallRingTests {
+    func testABurstOfRosterPushesIsTheReadInFlightAndOneMore() async throws {
+        let (_, transport) = try await makeModel(mirror: [contact.rawValue])
+        transport.answerRequests { frame in frame.module == "roster" ? nil : "" }
+        for index in 0 ..< 5 {
+            transport.emit("roster", "Changed", ["acc": .string(account.rawValue), "action": "set", "jid": .string("c\(index)@example.org")])
+        }
+        await waitUntil { transport.sentMethods.contains("roster get") }
+        try await Task.sleep(for: .milliseconds(300))
+        let held = try XCTUnwrap(transport.sent.first { $0.module == "roster" }?.token)
+        transport.answerRequests { _ in .array([]) }
+        transport.answer(held, .array([]))
+        await waitUntil { transport.sentMethods.filter { $0 == "roster get" }.count == 2 }
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(transport.sentMethods.filter { $0 == "roster get" }.count, 2)
+    }
+}

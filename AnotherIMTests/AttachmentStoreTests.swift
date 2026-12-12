@@ -14,6 +14,21 @@ final class AttachmentStoreTests: XCTestCase {
         XCTAssertTrue(found)
     }
 
+    /// a name longer than a file name may be is cut, its extension kept, and the file is found again
+    func testAFileWithAVeryLongNameIsFoundAgain() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try AttachmentStore(rootURL: root)
+        let account = try BareJID("ann@example.org")
+        let name = String(repeating: "ё", count: 200) + ".pdf"
+        let file = try await store.install(data: Data([1, 2]), key: "k", account: account, url: "https://x/a", name: name, mediaType: "application/pdf")
+        let found = await store.contains(key: "k", account: account)
+        XCTAssertTrue(found)
+        XCTAssertEqual(file.pathExtension, "pdf")
+        XCTAssertLessThanOrEqual(file.lastPathComponent.utf8.count, AttachmentNaming.nameMaximumBytes)
+        XCTAssertEqual(AttachmentNaming.shortened("a.pdf"), "a.pdf")
+    }
+
     /// files a build before the cache was closed under lock kept are given its class once; a file on its
     /// way out sits apart and keeps its own (audit S3)
     func testOldFilesAreClosedOnceAndOutgoingOnesStayApart() async throws {

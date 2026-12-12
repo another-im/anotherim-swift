@@ -1,3 +1,4 @@
+import Synchronization
 import UIKit
 
 /// The sender's thumbnails (XEP-0264, a `data:` URI in the row) decoded
@@ -41,6 +42,9 @@ enum AttachmentThumbCache {
         return cache
     }()
 
+    /// the keys a prewarm is decoding, so rows a later page or event brings again are not decoded twice at once
+    private static let decoding = Mutex<Set<String>>([])
+
     private static func key(_ attachment: TackyAttachment) -> NSString {
         "\(attachment.thumb.utf8.count)|\(attachment.url)" as NSString
     }
@@ -61,11 +65,14 @@ enum AttachmentThumbCache {
             let key = key(attachment)
             return thumbs.object(forKey: key) == nil && unreadable.object(forKey: key) == nil
         }
-        let attachments = Array(missing)
+        let candidates = Array(missing)
+        let attachments = decoding.withLock { keys in candidates.filter { keys.insert(key($0) as String).inserted } }
         guard !attachments.isEmpty else { return }
         Task.detached(priority: .utility) {
             for attachment in attachments {
-                _ = decode(attachment, key: key(attachment))
+                let key = key(attachment)
+                _ = decode(attachment, key: key)
+                _ = decoding.withLock { $0.remove(key as String) }
             }
         }
     }

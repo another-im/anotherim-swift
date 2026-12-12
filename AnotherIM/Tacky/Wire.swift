@@ -215,6 +215,8 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
     let muted: Bool
     /// `""`, `never`, or an RFC 3339 stamp.
     let mutedUntil: String
+    /// When a mute ends; nil when it has none or none can be read.
+    let muteEnd: Date?
     /// NOTIFY.md §3: the draft other devices published, and its stamp.
     let draft: String
     let draftStamp: String
@@ -252,7 +254,7 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
     init(_ value: JSONValue) {
         revision = Self.revisions.add(1, ordering: .relaxed).newValue
         jid = value["jid"].stringValue
-        name = value["name"].stringValue
+        name = value["name"].stringValue.withoutInvisibleControls
         groupchat = value["groupchat"].boolValue
         let wireKind = value["kind"].stringValue
         kind = wireKind.isEmpty ? (value["groupchat"].boolValue ? "muc" : "chat") : wireKind
@@ -271,6 +273,7 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
         lastMessage = value["last_message"].object == nil ? nil : TackyMessage(value["last_message"])
         muted = value["muted"].boolValue
         mutedUntil = value["muted_until"].stringValue
+        muteEnd = mutedUntil.isEmpty || mutedUntil == "never" ? nil : dateFromWireStamp(.string(mutedUntil))
         draft = value["draft"].stringValue
         draftStamp = value["draft_ts"].stringValue
         selfChat = value["self"].boolValue
@@ -345,7 +348,7 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
     /// already gone is not muted, whatever the flag (NOTIFY.md §7, Qt).
     func isMuted(at now: Date = Date()) -> Bool {
         guard muted else { return false }
-        return !ChatEntry.muteExpired(mutedUntil, at: now)
+        return muteEnd.map { $0 > now } ?? true
     }
 
     /// A room muted with its mentions let through (`notify` `mentions`:
@@ -357,12 +360,6 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
     /// Quiet, and not muted (a mute wins).
     func isQuiet(at now: Date = Date()) -> Bool {
         quiet && !isMuted(at: now)
-    }
-
-    /// When a mute ends; nil when it has none or none can be read.
-    var muteEnd: Date? {
-        guard !mutedUntil.isEmpty, mutedUntil != "never" else { return nil }
-        return dateFromWireStamp(.string(mutedUntil))
     }
 
     static func muteExpired(_ until: String, at now: Date) -> Bool {
@@ -1104,7 +1101,7 @@ struct RosterItem: Equatable, Sendable, Identifiable {
 
     init(_ value: JSONValue) {
         jid = value["jid"].stringValue
-        name = value["name"].stringValue
+        name = value["name"].stringValue.withoutInvisibleControls
         subscription = value["subscription"].stringValue
         ask = value["ask"].stringValue
         approved = value["approved"].boolValue
@@ -1157,19 +1154,19 @@ struct VCardInfo: Equatable, Sendable {
     let fetched: Bool
 
     init(_ value: JSONValue) {
-        fullName = value["fn"].stringValue
-        given = value["given"].stringValue
-        family = value["family"].stringValue
-        nickname = value["nickname"].stringValue
+        fullName = value["fn"].stringValue.withoutInvisibleControls
+        given = value["given"].stringValue.withoutInvisibleControls
+        family = value["family"].stringValue.withoutInvisibleControls
+        nickname = value["nickname"].stringValue.withoutInvisibleControls
         fetched = value["fetched"].bool ?? true
     }
 
     /// `vcard fetch`'s VcardCard: a contact's card, fetched by definition.
     init(card: TackyTypes.VcardCard) {
-        fullName = card.fn ?? ""
-        given = card.given ?? ""
-        family = card.family ?? ""
-        nickname = card.nickname ?? ""
+        fullName = (card.fn ?? "").withoutInvisibleControls
+        given = (card.given ?? "").withoutInvisibleControls
+        family = (card.family ?? "").withoutInvisibleControls
+        nickname = (card.nickname ?? "").withoutInvisibleControls
         fetched = true
     }
 }

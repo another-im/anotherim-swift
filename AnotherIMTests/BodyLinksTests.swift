@@ -56,6 +56,34 @@ final class BodyLinksTests: XCTestCase {
         XCTAssertEqual(linked, ["https://another.im"])
     }
 
+    func testThousandsOfMentionsOverAPlainBodyStayCheapAndTheFirstWins() {
+        let body = String(repeating: "a", count: 20_000)
+        let mentions = (0 ..< 5000).map { TackyTypes.Mention(begin: 0, end: 20_000, uri: "xmpp:r@x/n\($0)") }
+        var text = AttributedString()
+        XCTAssertLessThan(seconds { text = BodyLinks.plain(body, mentions: mentions, ink: ink) }, 1)
+        XCTAssertEqual(text.runs.count, 1)
+        XCTAssertEqual(text.runs.first?.link.flatMap(BodyLinks.mentionURI), "xmpp:r@x/n0")
+    }
+
+    func testAPlainBodyMarksOnlyItsFirstMentions() {
+        let body = String(repeating: "a ", count: BodyLinks.maxMentions + 10)
+        let mentions = (0 ..< BodyLinks.maxMentions + 10).map { TackyTypes.Mention(begin: $0 * 2, end: $0 * 2 + 1, uri: "xmpp:r@x/a") }
+        let text = BodyLinks.plain(body, mentions: mentions, ink: ink)
+        XCTAssertEqual(text.runs.filter { $0.link != nil }.count, BodyLinks.maxMentions)
+    }
+
+    func testManyClosingBracketsAfterAnAddressStayCheap() {
+        let body = "https://example.com/a" + String(repeating: ")", count: 5000)
+        var addresses: [String] = []
+        XCTAssertLessThan(seconds { addresses = found(body) }, 1)
+        XCTAssertEqual(addresses, ["https://example.com/a"])
+    }
+
+    private func seconds(_ work: () -> Void) -> Double {
+        let elapsed = ContinuousClock().measure(work)
+        return Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18
+    }
+
     func testANickWrittenWithoutAMentionIsFoundForTheRoom() {
         let found = RoomMentions.mentions(in: "hi @tlasol and @nobody", room: "r@x", nicks: ["tlasol", "Ann"])
         XCTAssertEqual(found.map(\.uri), ["xmpp:r@x/tlasol"])

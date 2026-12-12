@@ -10,6 +10,9 @@ import Foundation
 enum BodyLinks {
     static let mentionScheme = "anotherim-mention"
 
+    /// the most mentions of one message drawn: the list is the sender's, a message names far fewer
+    static let maxMentions = 256
+
     /// The link a mention's words carry, nil where it names nobody to open:
     /// the whole room, a role, or an occupant id of someone not in the room.
     static func mentionURL(_ mention: TackyTypes.Mention) -> URL? {
@@ -30,9 +33,9 @@ enum BodyLinks {
     static func plain(_ body: String, mentions: [TackyTypes.Mention], ink: StyledInk) -> AttributedString {
         var text = AttributedString(body)
         var taken: [Range<String.Index>] = []
-        for mention in mentions {
-            guard let range = RoomMentions.range(begin: mention.begin, end: mention.end, in: body),
-                  !taken.contains(where: { $0.overlaps(range) }),
+        let mentions = mentions.prefix(maxMentions)
+        for (mention, range) in zip(mentions, ranges(of: mentions, in: body)) {
+            guard let range, !taken.contains(where: { $0.overlaps(range) }),
                   let marked = Range<AttributedString.Index>(range, in: text)
             else { continue }
             taken.append(range)
@@ -47,6 +50,18 @@ enum BodyLinks {
             if ink.underlinesLinks { text[marked].underlineStyle = .single }
         }
         return text
+    }
+
+    /// `RoomMentions.range` of each mention, the text walked once
+    private static func ranges(of mentions: ArraySlice<TackyTypes.Mention>, in text: String) -> [Range<String.Index>?] {
+        guard !mentions.isEmpty else { return [] }
+        let places = Array(text.unicodeScalars.indices) + [text.endIndex]
+        return mentions.map { mention in
+            guard mention.begin >= 0, mention.end > mention.begin, mention.end < places.count,
+                  let low = places[mention.begin].samePosition(in: text), let high = places[mention.end].samePosition(in: text)
+            else { return nil }
+            return low ..< high
+        }
     }
 
     /// The words a search matched, behind them the highlight and over it black
@@ -121,8 +136,11 @@ enum BodyLinks {
 
     /// The addresses as character offsets of `text`, for a line kept as characters.
     static func addressOffsets(in text: String) -> [(range: Range<Int>, url: URL)] {
-        addresses(in: text).map { address in
-            let low = text.distance(from: text.startIndex, to: address.range.lowerBound)
+        var index = text.startIndex
+        var low = 0
+        return addresses(in: text).map { address in
+            low += text.distance(from: index, to: address.range.lowerBound)
+            index = address.range.lowerBound
             return (low ..< low + text[address.range].count, address.url)
         }
     }
@@ -161,11 +179,15 @@ enum BodyLinks {
     /// not open, given back to the sentence.
     private static func trimmed(_ range: Range<String.Index>, in text: String) -> Range<String.Index> {
         var end = range.upperBound
+        var brackets: [Character: Int] = [:]
+        for character in text[range] where "()[]".contains(character) {
+            brackets[character, default: 0] += 1
+        }
         while end > range.lowerBound {
             let last = text[text.index(before: end)]
-            let body = text[range.lowerBound ..< text.index(before: end)]
             let opened: Character? = last == ")" ? "(" : last == "]" ? "[" : nil
-            if let opened, body.filter({ $0 == opened }).count < body.filter({ $0 == last }).count + 1 {
+            if let opened, brackets[opened, default: 0] < brackets[last, default: 0] {
+                brackets[last, default: 0] -= 1
                 end = text.index(before: end)
             } else if ".,:;!?'\"’”»…".contains(last) {
                 end = text.index(before: end)

@@ -102,18 +102,25 @@ enum RoomMentions {
         if allIsEveryone { named.insert(everyoneToken) }
         let candidates = named.sorted { $0.count > $1.count }
         guard !candidates.isEmpty, body.contains("@") else { return [] }
-        let closed = closedRanges(in: body)
+        let closed = apart(closedRanges(in: body))
+        var nextClosed = 0
+        var looked = 0
+        var counted = (index: body.startIndex, scalars: 0)
         var found: [TackyTypes.Mention] = []
         var index = body.startIndex
-        while index < body.endIndex, let at = body[index...].firstIndex(of: "@") {
+        while index < body.endIndex, looked < maxAts, let at = body[index...].firstIndex(of: "@") {
             let afterAt = body.index(after: at)
-            let open = isWordStart(at, in: body) && !closed.contains { $0.contains(at) }
+            while nextClosed < closed.count, closed[nextClosed].upperBound <= at { nextClosed += 1 }
+            let open = isWordStart(at, in: body) && !(nextClosed < closed.count && closed[nextClosed].contains(at))
+            if open { looked += 1 }
             guard open, let nick = written(body[afterAt...], of: candidates) else {
                 index = afterAt
                 continue
             }
             let end = body.index(afterAt, offsetBy: nick.count)
-            let offsets = codePoints(of: afterAt ..< end, in: body)
+            let begin = counted.scalars + body.unicodeScalars.distance(from: counted.index, to: afterAt)
+            let offsets = (begin: begin, end: begin + body.unicodeScalars.distance(from: afterAt, to: end))
+            counted = (end, offsets.end)
             if allIsEveryone, nick == everyoneToken {
                 found.append(TackyTypes.Mention(begin: offsets.begin, end: offsets.end, kind: .everyone, uri: "xmpp:\(RoomAddress.room(room))"))
             } else if let jid = absent[nick], !jid.isEmpty {
@@ -126,17 +133,34 @@ enum RoomMentions {
         return found
     }
 
+    /// the most `@` at a word start looked at in one body: the body is the sender's, a message names far fewer
+    static let maxAts = 256
+
+    /// the ranges sorted, the overlapping ones joined
+    private static func apart(_ ranges: [Range<String.Index>]) -> [Range<String.Index>] {
+        var out: [Range<String.Index>] = []
+        for range in ranges.sorted(by: { $0.lowerBound < $1.lowerBound }) {
+            if let last = out.last, range.lowerBound <= last.upperBound {
+                out[out.count - 1] = last.lowerBound ..< max(last.upperBound, range.upperBound)
+            } else {
+                out.append(range)
+            }
+        }
+        return out
+    }
+
     /// the nick `rest` opens with, of `candidates` longest first
     private static func written(_ rest: Substring, of candidates: [String]) -> String? {
-        let restCount = rest.count
         var start = 0
         while start < candidates.count {
             let length = candidates[start].count
             var end = start
             while end < candidates.count, candidates[end].count == length { end += 1 }
             defer { start = end }
-            guard restCount >= length, endsWord(rest, length: length) else { continue }
-            let typed = rest.prefix(length)
+            guard let typedEnd = rest.index(rest.startIndex, offsetBy: length, limitedBy: rest.endIndex),
+                  endsWord(rest, at: typedEnd)
+            else { continue }
+            let typed = rest[..<typedEnd]
             let same = candidates[start ..< end]
             if let exact = same.first(where: { typed == $0 }) { return exact }
             let caseless = same.filter { typed.compare($0, options: .caseInsensitive) == .orderedSame }
@@ -185,9 +209,9 @@ enum RoomMentions {
         return before.isWhitespace || "([{\"'«“‘<".contains(before)
     }
 
-    private static func endsWord(_ rest: Substring, length: Int) -> Bool {
-        guard rest.count > length else { return true }
-        let next = rest[rest.index(rest.startIndex, offsetBy: length)]
+    private static func endsWord(_ rest: Substring, at end: Substring.Index) -> Bool {
+        guard end < rest.endIndex else { return true }
+        let next = rest[end]
         return !(next.isLetter || next.isNumber || next == "_")
     }
 

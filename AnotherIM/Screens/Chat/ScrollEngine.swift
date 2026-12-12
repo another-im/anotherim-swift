@@ -334,6 +334,7 @@ private extension ScrollEngineCoordinator {
             pendingParent = parent
             return
         }
+        pendingParent = nil
         applyItemsIfNeeded(to: controller)
         applyMeasureTokenIfNeeded()
         applyScrollCommandIfNeeded(to: controller)
@@ -632,7 +633,7 @@ private extension ScrollEngineCoordinator {
     func settle(_ wanted: (ScrollEngineLayout) -> CGFloat?) {
         guard let controller else { return }
         let collectionView = controller.collectionView
-        for _ in 0 ..< 4 {
+        for _ in 0 ..< 12 {
             guard let offset = wanted(controller.layout), abs(collectionView.contentOffset.y - offset) > 0.5 else { return }
             collectionView.contentOffset.y = offset
             collectionView.layoutIfNeeded()

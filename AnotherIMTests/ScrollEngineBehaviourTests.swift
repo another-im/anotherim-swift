@@ -307,6 +307,25 @@ final class ScrollEngineBehaviourTests: XCTestCase {
         XCTAssertEqual(host.screenY(of: target) ?? 0, view.adjustedContentInset.top, accuracy: 1)
     }
 
+    func testRowsHeldDuringAnAnimationDoNotComeBackOverNewerOnes() {
+        let host = open(count: 100)
+        var messages = ScrollEngineFixtures.messages(count: 100)
+        let view = host.collectionView
+        view.contentOffset.y -= 3000
+        host.pump(0.05)
+        host.model.scroll(.scrollToBottom(animated: true))
+        host.pump(0.03)
+        append(host, &messages, index: 100)
+        XCTAssertEqual(view.numberOfItems(inSection: 0), host.model.items.count - 1, "held while the animation runs")
+        // a finger takes the list from the animation, more rows land, the finger lets go
+        view.delegate?.scrollViewWillBeginDragging?(view)
+        append(host, &messages, index: 101)
+        XCTAssertEqual(view.numberOfItems(inSection: 0), host.model.items.count)
+        view.delegate?.scrollViewDidEndDecelerating?(view)
+        host.pump(0.05)
+        XCTAssertEqual(view.numberOfItems(inSection: 0), host.model.items.count, "the newest rows stay")
+    }
+
     func testReachingTheTopAsksForOlderRowsOnce() {
         let host = open(count: 50)
         XCTAssertEqual(host.model.reachedTop, 0)

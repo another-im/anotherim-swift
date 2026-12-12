@@ -271,7 +271,7 @@ extension ChatListRow {
 
     /// their request to be a contact, still the last thing in the chat (style guide 4в18)
     var isContactRequest: Bool {
-        entry.lastMessage?.content?.type == .subscriptionRequest
+        entry.lastIsContactRequest
     }
 
     /// the address under a stranger's own name (style guide 4в16); none behind a gateway, whose mark is on the

@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 @testable import AnotherIM
 
@@ -9,5 +10,12 @@ final class AppVersionTests: XCTestCase {
         XCTAssertEqual(lines[0], AppVersion.version)
         XCTAssertEqual(lines[1], AppVersion.tacky)
         XCTAssertTrue(lines[2].contains(","), lines[2])
+    }
+
+    @MainActor
+    func testTheReportIsCopiedToTheGeneralPasteboard() {
+        UIPasteboard.general.string = ""
+        XCTAssertEqual(AppVersion.copyReport(), String(localized: "Settings.about.versionCopied", defaultValue: "Copied"))
+        XCTAssertEqual(UIPasteboard.general.string, AppVersion.report)
     }
 }

@@ -9,7 +9,7 @@ struct HistorySyncRow: View {
     let action: () -> Void
 
     var body: some View {
-        if let summary {
+        if let summary = sync.summary(account) {
             KitNavigationRow(action: action) {
                 KitRow(
                     title: String(localized: "History.section", defaultValue: "Encrypted history"),
@@ -24,16 +24,6 @@ struct HistorySyncRow: View {
                 )
             }
         }
-    }
-
-    /// off, on, or on with how many of the verified devices may fetch; nil until the switch is read
-    private var summary: String? {
-        guard let isOn = sync.on[account] else { return nil }
-        guard isOn else { return String(localized: "History.summary.off", defaultValue: "Off") }
-        let devices = sync.devices[account] ?? []
-        guard !devices.isEmpty else { return String(localized: "History.summary.on", defaultValue: "On") }
-        let allowed = devices.filter { $0.allowed == "yes" }.count
-        return String(localized: "History.summary.devices", defaultValue: "On · \(allowed) of \(devices.count)")
     }
 }
 

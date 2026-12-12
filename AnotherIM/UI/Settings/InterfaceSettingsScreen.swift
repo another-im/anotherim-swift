@@ -8,7 +8,7 @@ struct InterfaceSettingsScreen: View {
     @EnvironmentObject private var env: AppEnvironment
     @AppStorage(AppAppearance.defaultsKey) private var appearance: AppAppearance = .system
     @AppStorage(AppAccent.defaultsKey) private var accent: AppAccent = .blue
-    /// XEP-0393 styling drawn in the bubbles (`MessageStyling`), on by default
+    /// XEP-0393 styling drawn in the bubbles (`MessageStyling`), on by default: read here, written to libtacky
     @AppStorage(MessageStyling.defaultsKey) private var messageStyling = true
 
     var body: some View {
@@ -35,8 +35,11 @@ struct InterfaceSettingsScreen: View {
                 ))
             }
             Section {
-                SettingsToggleRow(icon: .styling, title: String(localized: .preferencesInterfaceMessageStylingHeader), isOn: $messageStyling)
-                    .accessibilityIdentifier("settings.messageStyling")
+                SettingsToggleRow(icon: .styling, title: String(localized: .preferencesInterfaceMessageStylingHeader), isOn: Binding(
+                    get: { messageStyling },
+                    set: { on in Task { await env.setMessageStyling(on) } }
+                ))
+                .accessibilityIdentifier("settings.messageStyling")
             }
             #if targetEnvironment(macCatalyst)
             Section {

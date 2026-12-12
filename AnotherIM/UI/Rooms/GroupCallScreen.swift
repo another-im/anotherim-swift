@@ -184,7 +184,7 @@ private struct GroupCallControls: View {
                 action: calls.toggleGroupCallSpeaker
             )
             control(videoOn ? "video.fill" : "video.slash.fill", String(localized: "Rooms.call.camera", defaultValue: "Camera"), selected: videoOn, action: onVideo)
-            KitRoundButton(
+            CallRoundButton(
                 systemImage: "phone.down.fill",
                 title: String(localized: "Rooms.call.leave", defaultValue: "Leave the call"),
                 fill: SharedStyle.Colors.Status.red,
@@ -196,7 +196,7 @@ private struct GroupCallControls: View {
     }
 
     private func control(_ systemImage: String, _ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        KitRoundButton(
+        CallRoundButton(
             systemImage: systemImage,
             title: title,
             fill: Color.white.opacity(0.16),
@@ -209,14 +209,13 @@ private struct GroupCallControls: View {
 }
 
 extension AnyRouter {
-    /// "Call without encryption?" (libtacky 1.3.0-rc9: a Muji call never goes unencrypted without the user's yes),
-    /// anotherim-js's words.
+    /// "Call without encryption?" (libtacky 1.3.0-rc9: a Muji call never goes unencrypted without the user's yes)
     @MainActor
     func askCallWithoutEncryption(onYes: @escaping @MainActor () -> Void, onNo: @escaping @MainActor () -> Void = {}) {
         showAlert(
             .alert,
-            title: String(localized: "Rooms.call.clear.title", defaultValue: "Call without encryption?"),
-            subtitle: String(localized: "Rooms.call.clear.message", defaultValue: "Someone's app cannot encrypt this call.")
+            title: GroupCallClear.askTitle,
+            subtitle: GroupCallClear.askMessage
         ) {
             Button(role: .cancel) {
                 onNo()
@@ -226,7 +225,7 @@ extension AnyRouter {
             Button(role: .destructive) {
                 onYes()
             } label: {
-                Text(String(localized: "Rooms.call.clear.confirm", defaultValue: "Call anyway"))
+                Text(GroupCallClear.askConfirm)
             }
         }
     }

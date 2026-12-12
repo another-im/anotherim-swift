@@ -339,7 +339,7 @@ private extension CallScreen {
     var ringingControls: some View {
         VStack(spacing: SharedStyle.Space.x24) {
             secondaryControls(includesFlip: false)
-            HStack(spacing: SharedStyle.Space.x48) {
+            HStack(alignment: .top, spacing: SharedStyle.Space.x48) {
                 CallRoundButton(
                     systemImage: "xmark", title: String(localized: .callActionDecline), side: CallMetrics.primary,
                     fill: SharedStyle.Colors.Status.red.opacity(0.14), ink: SharedStyle.Colors.Status.red, caption: captionColour

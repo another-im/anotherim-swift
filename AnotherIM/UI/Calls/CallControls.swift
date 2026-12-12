@@ -21,7 +21,7 @@ enum CallMetrics {
 }
 
 /// A round button of a call and its word under it: the glyph on a wash, the word in `caption`. Its look is given by
-/// the screen (on the peer's colour, on video, selected).
+/// the screen (on the peer's or the group's colour, on video, selected).
 struct CallRoundButton: View {
     let systemImage: String
     let title: String
@@ -29,6 +29,7 @@ struct CallRoundButton: View {
     let fill: Color
     let ink: Color
     var caption: Color = .primary
+    var isSelected = false
     let action: () -> Void
 
     var body: some View {
@@ -42,13 +43,14 @@ struct CallRoundButton: View {
                 Text(title)
                     .font(SharedStyle.Fonts.caption)
                     .foregroundStyle(caption)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: side + SharedStyle.Space.x16)
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

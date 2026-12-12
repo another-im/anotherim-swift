@@ -20769,6 +20769,61 @@
           }
         }
       }
+    },
+    "ChatsList.storage.upgrading" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Updating the message store"
+          }
+        }
+      }
+    },
+    "ChatsList.storage.upgradingNote" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Messages and search come back as it finishes"
+          }
+        }
+      }
+    },
+    "Omemo.fingerprint.damaged" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Damaged fingerprint"
+          }
+        }
+      }
+    },
+    "ContactAttachments.video" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video, %@"
+          }
+        }
+      }
+    },
+    "ContactAttachments.photo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photo, %@"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

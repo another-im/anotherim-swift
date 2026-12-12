@@ -31,7 +31,7 @@ struct OMEMOPromptSheet: View {
                     VStack(alignment: .leading, spacing: SharedStyle.Space.x8) {
                         Text(String(localized: "Omemo.fingerprint.caption", defaultValue: "OMEMO fingerprint"))
                             .font(SharedStyle.Fonts.body)
-                        SharedOMEMOFingerprintView(fingerprint: OMEMOFingerprint.normalized(prompt.fingerprint))
+                        OMEMOFingerprintView(fingerprint: OMEMOFingerprint.normalized(prompt.fingerprint))
                     }
                     .padding(.vertical, SharedStyle.Space.x4)
                 }

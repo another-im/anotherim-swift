@@ -2,15 +2,18 @@ import LocalAuthentication
 import SwiftUI
 
 /// The app's lock is the phone's own (`DeviceLockModel`): Face ID, Touch ID or the passcode, the system's sheet
-/// up by itself once each time the app comes to the front, the button asking again. Setup says why it is asked;
-/// the locked screen offers Start over behind "Can't unlock?". Over everything: the system's thick material, no bar.
+/// up by itself once each time the app comes to the front, the button asking again. Setup says why it is asked
+/// and, when the store was found unencrypted at this start (`StorageNotices`), that and what is lost; the locked
+/// screen offers Start over behind "Can't unlock?". Over everything: the system's thick material, no bar.
 struct DeviceLockScreen: View {
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var model: DeviceLockModel
+    @ObservedObject private var notices: StorageNotices
     @State private var confirmingReset = false
 
-    init(model: DeviceLockModel) {
+    init(model: DeviceLockModel, notices: StorageNotices) {
         _model = StateObject(wrappedValue: model)
+        self.notices = notices
     }
 
     var body: some View {
@@ -34,6 +37,10 @@ struct DeviceLockScreen: View {
                         .font(SharedStyle.Fonts.body)
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                         .multilineTextAlignment(.center)
+                }
+
+                if model.mode == .setup, notices.foundPlaintext {
+                    LockNotice(text: StorageNotices.foundPlaintextText, systemImage: "exclamationmark.shield", tint: SharedStyle.Colors.Status.orange)
                 }
 
                 if let message = model.message {

@@ -1,0 +1,479 @@
+import SwiftUI
+import UIKit
+
+/// One message's row: the sender's picture in the gutter at the foot of a run, the bubble at its side (or a logged
+/// call), the failed line, and selection's circle at the row's far end. A leftward swipe anywhere on the row
+/// answers it, the whole row riding with the finger (style guide 4б); a long press on the bubble lifts it with its
+/// own menu (4в8); in selection mode a tap anywhere picks it. The row is configured once per change of its cell:
+/// what it shows comes in as values and acts, nothing in it is observed but a room's authors.
+struct ChatMessageRow: View {
+    /// not observed: each picture follows its own slot (`PeerAvatarView`), so a picture changing elsewhere redraws
+    /// no bubble
+    let avatars: AvatarService
+    @State private var pull: CGFloat = 0
+    @State private var isArmed = false
+
+    let owner: BareJID
+    let chat: BareJID
+    /// the row, with what takes work to read off it worked out once per configuration (`$container`)
+    @ChatBubbleRow var container: ChatMessageContainerItem
+    let canRetry: Bool
+    let canReply: Bool
+    let canReact: Bool
+    let canEdit: Bool
+    let canRetract: Bool
+    let canForward: Bool
+    let allowsPlaintextFallback: Bool
+    /// the reply quote's author line ("You" for our own)
+    let replyAuthor: String
+    let onRetry: () -> Void
+    let onReply: () -> Void
+    let onOpenReply: () -> Void
+    let onReact: (String) -> Void
+    let onMoreReactions: () -> Void
+    let onEdit: () -> Void
+    let onForward: () -> Void
+    /// Delete was asked; the screen asks whether for everyone or for us
+    let onDelete: () -> Void
+    let onPlaintextFallback: () -> Void
+    let onCopy: () -> Void
+    /// a room's names, colours and pictures come from its authors model, never through the row's config
+    @ObservedObject var authors: RoomAuthorsModel = RoomAuthorsModel.none
+    var isGroupChat = false
+    var canModerate = false
+    /// `message delete`: off this device, offered beside a retraction
+    var canDeleteForMe = false
+    var canMessagePrivately = false
+    var onMention: () -> Void = {}
+    /// a reactor's name for the reactions' hover and menu (ChatViewModel.reactorName)
+    var reactorName: (String) -> String = { $0 }
+    var onMessagePrivately: () -> Void = {}
+    var onModerate: () -> Void = {}
+    var onOpenAuthor: () -> Void = {}
+    /// an address or a mention tapped in the words (`BodyLinks`)
+    var onOpenLink: (URL) -> OpenURLAction.Result = { _ in .systemAction }
+    /// the menu's views line of our message: who read it
+    var onShowReaders: () -> Void = {}
+    var onAcceptInvite: () -> Void = {}
+    var onDeclineInvite: () -> Void = {}
+    var onJoinCall: (Bool) -> Void = { _ in }
+    var onDeclineCall: () -> Void = {}
+    /// a logged call's telephone: whether it is there and rings
+    var callBack: ChatCallBack = .none
+    /// "Edit history": the earlier forms libtacky kept (`has_history`)
+    var onShowHistory: () -> Void = {}
+    /// "View XML": the stanza libtacky stored
+    var onViewXML: () -> Void = {}
+    /// Pin / Unpin, for this account and for both or everyone
+    var pins = ChatPinMenu()
+    var onPin: (Bool) -> Void = { _ in }
+    var onUnpin: (Bool) -> Void = { _ in }
+    /// the menu's Select, and a tap on the row in selection mode: picks or unpicks it
+    var onToggleSelection: () -> Void = {}
+    /// Report… its author: someone else's message only
+    var canReport = false
+    var onReport: () -> Void = {}
+    /// the row the reply quotes, where the window holds it: its thumbnail for the quote
+    var replyTarget: TackyMessage?
+
+    var body: some View {
+        HStack(alignment: .bottom, spacing: SharedStyle.Space.x4) {
+            if isOwn {
+                Spacer(minLength: 0)
+            } else {
+                gutter
+            }
+            column
+            if isOwn {
+                gutter
+            } else {
+                Spacer(minLength: 0)
+            }
+            ChatSelectionCircle(mark: config.selection)
+        }
+        .padding(.horizontal, SharedStyle.Space.x8)
+        .padding(.top, config.joinsAbove ? SharedStyle.Space.x2 : SharedStyle.Bubble.rowPadding)
+        .padding(.bottom, config.joinsBelow ? SharedStyle.Space.x2 : SharedStyle.Bubble.rowPadding)
+        .frame(maxWidth: .infinity, alignment: isOwn ? .trailing : .leading)
+        .offset(x: -min(pull, Self.pullLimit))
+        .background(alignment: .trailing) {
+            if canSwipeToReply { replyArrow }
+        }
+        .background(wash)
+        .contentShape(Rectangle())
+        .gesture(ChatReplyPanGesture(isEnabled: canSwipeToReply, onChanged: pulled, onEnded: released))
+        .sensoryFeedback(.selection, trigger: isArmed) { was, now in !was && now }
+        .animation(.easeOut(duration: 0.4), value: config.isHighlighted)
+        .modifier(ChatSelectionTap(mark: config.selection, message: message, action: onToggleSelection))
+    }
+
+    /// the row goes no further than this with the finger; the answer is armed at `ChatReplySwipeRule`'s 44
+    static let pullLimit: CGFloat = 60
+    static let pullTrigger: CGFloat = 44
+
+    private func pulled(_ distance: CGFloat) {
+        pull = distance
+        isArmed = distance >= Self.pullTrigger
+    }
+
+    private func released(_ answers: Bool) {
+        withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
+            pull = 0
+            isArmed = false
+        }
+        if answers, canSwipeToReply { onReply() }
+    }
+}
+
+// MARK: - Parts
+
+private extension ChatMessageRow {
+    @ViewBuilder
+    var column: some View {
+        VStack(alignment: isOwn ? .trailing : .leading, spacing: SharedStyle.Space.x2) {
+            if let call = message.call {
+                ChatCallLogRow(call: call, date: message.date, isRoom: isGroupChat, isSelecting: isSelecting, callBack: callBack)
+            } else {
+                ChatBubbleWidth(isOwn: isOwn) {
+                    bubble
+                        .modifier(ChatBubbleHold(isEnabled: !isSelecting, trailing: isOwn, entries: { menuEntries }, lifted: { bubble }))
+                }
+                if isOwn && message.isFailed && !message.retracted {
+                    ChatFailedLine(message: message, canRetry: canRetry, onRetry: onRetry)
+                }
+            }
+        }
+    }
+
+    /// the sender's picture at the foot of a run, on the bubble's side; the rest of the run keeps it empty
+    @ViewBuilder
+    var gutter: some View {
+        if config.reservesAvatarSpace {
+            ZStack(alignment: .bottom) {
+                if config.showsAvatar { avatar }
+            }
+            .frame(width: SharedListRowIconSize.extraSmall.size)
+        }
+    }
+
+    @ViewBuilder
+    var avatar: some View {
+        if isOwn {
+            // ours is the account's picture, in a room too
+            PeerAvatarView(avatars: avatars, jid: owner, account: owner, iconSize: .extraSmall)
+        } else if isGroupChat {
+            Group {
+                if let jid = authors.realJID(forNick: message.nick) {
+                    PeerAvatarView(avatars: avatars, jid: jid, account: owner, iconSize: .extraSmall, letterSource: message.nick)
+                } else if let key = authors.letterKey(forNick: message.nick) {
+                    SharedAvatarView(iconType: .charCircle(key), iconSize: .extraSmall, letterSource: message.nick)
+                }
+            }
+            .onTapGesture(perform: onOpenAuthor)
+            .accessibilityElement()
+            .accessibilityLabel(String(localized: "Rooms.message.author", defaultValue: "About \(message.nick)"))
+            .accessibilityAddTraits(.isButton)
+        } else {
+            PeerAvatarView(avatars: avatars, jid: chat, account: owner, iconSize: .extraSmall)
+        }
+    }
+
+    var replyArrow: some View {
+        let progress = min(1, pull / Self.pullTrigger)
+        return Image(systemName: "arrowshape.turn.up.left.fill")
+            .font(SharedStyle.Fonts.subheadline)
+            .foregroundStyle(isArmed ? SharedStyle.Colors.Elements.active : SharedStyle.Colors.Text.sub)
+            .frame(width: SharedStyle.Space.x32, height: SharedStyle.Space.x32)
+            .background(SharedStyle.Colors.Elements.inactive.opacity(0.12), in: Circle())
+            .opacity(progress)
+            .scaleEffect(0.75 + progress * 0.25)
+            .padding(.trailing, SharedStyle.Space.x8)
+            .accessibilityHidden(true)
+    }
+
+    /// a jump's landing, a picked row, a group's mention of us
+    var wash: Color {
+        if config.isHighlighted { return SharedStyle.Colors.Elements.active.opacity(0.14) }
+        if config.selection == .picked { return SharedStyle.Colors.Elements.active.opacity(0.05) }
+        if isGroupChat && message.mentionsMe { return SharedStyle.Colors.Elements.active.opacity(0.06) }
+        return .clear
+    }
+
+    var canSwipeToReply: Bool {
+        canReply && !isSelecting && message.call == nil
+    }
+}
+
+// MARK: - Bubble
+
+extension ChatMessageRow {
+    /// the sender's name in a group, the forward's line, the quote, the content, and the foot with the marks and the
+    /// reactions; a sticker has no bubble, its marks on a pill over its corner
+    var bubble: some View {
+        ChatBubbleColumn {
+            senderName
+            ChatBubbleColumn(spacing: SharedStyle.Space.x4) {
+                if message.isForward && !message.retracted {
+                    forwardLine
+                }
+                if hasReply && !message.retracted {
+                    quote
+                        .layoutValue(key: ChatBubbleSpans.self, value: true)
+                }
+                content
+            }
+            .padding(contentPadding)
+            .overlay(alignment: .bottomTrailing) {
+                if isSticker {
+                    ChatBubbleMeta(message: message, isPinned: config.isPinned, readBy: config.readBy, tint: SharedStyle.Colors.Text.white)
+                        .padding(SharedStyle.Label.badge)
+                        .background(SharedStyle.Colors.Elements.activeFill.opacity(0.9), in: Capsule())
+                        .padding(SharedStyle.Space.x6)
+                }
+            }
+            if !isSticker || !$container.reactionKinds.isEmpty {
+                foot
+                    .layoutValue(key: ChatBubbleSpans.self, value: true)
+            }
+        }
+        .background(isSticker ? Color.clear : ground)
+        .clipShape(shape)
+        .contentShape(shape)
+        // one element for VoiceOver: the sender, the words, the time and the marks in the order drawn
+        .accessibilityElement(children: .combine)
+    }
+
+    var shape: ChatBubbleShape {
+        ChatBubbleShape(isOwn: isOwn, joinsAbove: config.joinsAbove, joinsBelow: config.joinsBelow)
+    }
+}
+
+private extension ChatMessageRow {
+    @ViewBuilder
+    var senderName: some View {
+        if config.showsSenderName && !isOwn {
+            Text(isGroupChat ? authors.name(for: message, fallback: config.senderDisplayName) : config.senderDisplayName)
+                .font(SharedStyle.Fonts.messageSender)
+                .foregroundStyle(authors.color(forNick: message.nick) ?? SharedStyle.Colors.Chat.inboundAttr.opacity(0.7))
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .padding(.horizontal, SharedStyle.Bubble.side)
+                .padding(.top, SharedStyle.Bubble.top)
+        }
+    }
+
+    /// "Forwarded from <author>, <date>"; a bare `forward_from` named as a reply's author is
+    var forwardLine: some View {
+        HStack(spacing: SharedStyle.Space.x4) {
+            Image(systemName: "arrowshape.turn.up.right")
+                .accessibilityHidden(true)
+            Text(forwardText)
+                .lineLimit(2)
+        }
+        .font(SharedStyle.Fonts.messageMeta)
+        .foregroundStyle(words)
+    }
+
+    var forwardText: String {
+        let author: String
+        if !message.forwardAuthor.isEmpty {
+            author = message.forwardAuthor
+        } else {
+            let from = message.forwardFrom
+            let bare = String(from.split(separator: "/", maxSplits: 1).first ?? Substring(from)).lowercased()
+            author = bare == owner.rawValue ? String(localized: .chatMessageYou) : (bare.split(separator: "@").first.map(String.init) ?? from)
+        }
+        if let when = $container.forwardWhen {
+            return String(localized: "Chat.message.forwardedFromWithDate", defaultValue: "Forwarded from \(author), \(when)")
+        }
+        return String(localized: "Chat.message.forwardedFrom", defaultValue: "Forwarded from \(author)")
+    }
+
+    /// the quote keeps its thumbnail's square either way, so the row stays the height it was measured at
+    var quote: some View {
+        ChatReplyPreview(
+            author: replyAuthor,
+            quotedBody: message.replyBody,
+            retracted: false,
+            attachments: message.replyKind.isEmpty ? [] : replyTarget?.attachments ?? [],
+            kind: message.replyKind,
+            accentColor: quoteTint,
+            textColor: words,
+            action: message.replyID.isEmpty ? nil : onOpenReply
+        )
+    }
+
+    /// ours on our bubble, else the quoted room-mate's colour, else the accent
+    var quoteTint: Color {
+        if isOwn { return SharedStyle.Colors.Chat.outboundQuote }
+        if isGroupChat, let nick = RoomAddress.nick(ofOccupant: message.replyAuthorJID), let color = authors.color(forNick: nick) {
+            return color
+        }
+        return SharedStyle.Colors.Elements.active
+    }
+
+    @ViewBuilder
+    var content: some View {
+        if message.retracted {
+            HStack(alignment: .firstTextBaseline, spacing: SharedStyle.Space.x4) {
+                Image(systemName: "trash")
+                    .font(SharedStyle.Fonts.caption)
+                    .accessibilityHidden(true)
+                Text(tombstone)
+                    .font(SharedStyle.Fonts.subheadline)
+            }
+            .foregroundStyle(SharedStyle.Colors.Chat.systemText)
+        } else if let invite = message.invite {
+            RoomInviteCard(invite: invite, isOwn: isOwn, onAccept: onAcceptInvite, onDecline: onDeclineInvite)
+        } else if let callInvite = message.callInvite {
+            RoomCallInviteCard(invite: callInvite, isOwn: isOwn, onJoin: onJoinCall, onDecline: onDeclineCall)
+        } else if let location = message.location {
+            ChatLocationCard(location: location, updated: message.editedTimestamp > 0 ? dateFromMicroseconds(message.editedTimestamp) : message.date)
+        } else if let card = message.contactCard {
+            ChatContactCard(avatars: avatars, card: card, owner: owner)
+        } else {
+            if !message.attachments.isEmpty {
+                VStack(alignment: .leading, spacing: SharedStyle.Space.x4) {
+                    ForEach(Array(message.attachments.enumerated()), id: \.offset) { _, attachment in
+                        AttachmentBubbleView(attachment: attachment, message: message, owner: owner, chat: chat)
+                    }
+                }
+            }
+            // a sticker's words are its name, the picture's alt, not a body
+            if !message.body.isEmpty && !isSticker {
+                ChatMessageBodyText(plain: $container.bodyText, styled: $container.styledBody, color: words, rule: rule)
+                    .tint(rule)
+                    .environment(\.openURL, OpenURLAction(handler: onOpenLink))
+            } else if message.attachments.isEmpty {
+                Text(fallbackText)
+                    .font(SharedStyle.Fonts.messageText)
+                    .foregroundStyle(SharedStyle.Colors.Chat.systemText)
+                    .multilineTextAlignment(.leading)
+            }
+            ForEach(message.linkPreviews, id: \.url) { preview in
+                ChatLinkPreviewCard(preview: preview, accent: words)
+            }
+        }
+    }
+
+    /// "Message deleted", or who moderated it and why (XEP-0425)
+    var tombstone: String {
+        let moderator = message.moderatedBy
+        guard !moderator.isEmpty else { return message.retractedWords }
+        let who = RoomAddress.nick(ofOccupant: moderator) ?? moderator
+        let base = String(localized: "Rooms.message.moderated", defaultValue: "Deleted by moderator \(who)")
+        return message.moderationReason.isEmpty ? base : "\(base): \(message.moderationReason)"
+    }
+
+    /// a row with neither words nor file: the backend's word for why, or nothing
+    var fallbackText: String {
+        if !message.error.isEmpty { return message.error }
+        if message.failReason == "decrypt" { return String(localized: .chatsListLastMsgDecryptionFailed) }
+        return "…"
+    }
+
+    /// the marks at the bubble's trailing edge for ours and its leading edge for theirs, the reactions at the other
+    var foot: some View {
+        HStack(spacing: SharedStyle.Space.x4) {
+            if isOwn {
+                reactions
+                Spacer(minLength: 0)
+                if !isSticker { meta }
+            } else {
+                if !isSticker { meta }
+                Spacer(minLength: 0)
+                reactions
+            }
+        }
+        .padding(.init(top: 0, leading: SharedStyle.Bubble.side, bottom: SharedStyle.Bubble.bottom, trailing: SharedStyle.Bubble.side))
+    }
+
+    var meta: some View {
+        ChatBubbleMeta(message: message, isPinned: config.isPinned, readBy: config.readBy, tint: words)
+    }
+
+    @ViewBuilder
+    var reactions: some View {
+        if !$container.reactionKinds.isEmpty {
+            ChatReactions(kinds: $container.reactionKinds, canReact: canReact, tint: words, onReact: onReact, reactorName: reactorName)
+        }
+    }
+
+    var contentPadding: EdgeInsets {
+        if isSticker { return EdgeInsets() }
+        return .init(
+            top: config.showsSenderName ? SharedStyle.Bubble.topUnderName : SharedStyle.Bubble.top,
+            leading: SharedStyle.Bubble.side,
+            bottom: SharedStyle.Bubble.gap,
+            trailing: SharedStyle.Bubble.side
+        )
+    }
+}
+
+// MARK: - Values read off the row
+
+extension ChatMessageRow {
+    var message: TackyMessage { container.message }
+    var config: ChatMessageContainerItem.Config { container.config }
+    /// a logged call's side is its direction: libtacky's `is_outgoing` is false on every one
+    var isOwn: Bool { message.call.map(\.outgoing) ?? message.isOutgoing }
+    var isSelecting: Bool { config.selection != .off }
+    /// a sticker (XEP-0449), drawn without a bubble
+    var isSticker: Bool { $container.isSticker }
+    var hasReply: Bool { !message.replyID.isEmpty || !message.replyBody.isEmpty || message.replyToTimestamp > 0 }
+    /// the bubble's words' colour
+    var words: Color { isOwn ? SharedStyle.Colors.Chat.outboundAttr : SharedStyle.Colors.Chat.inboundAttr }
+    /// a link's, a styled quotation's rule: the accent, our own bubble's words' colour on it
+    var rule: Color { isOwn ? SharedStyle.Colors.Chat.outboundAttr : SharedStyle.Colors.Elements.active }
+    var ground: Color { isOwn ? SharedStyle.Colors.Chat.outbound : SharedStyle.Colors.Chat.inbound }
+}
+
+// MARK: - Selection
+
+/// Selection mode's circle at the row's far end; a row that cannot be picked keeps the room.
+struct ChatSelectionCircle: View {
+    let mark: ChatRowSelection
+
+    @ScaledMetric(relativeTo: .body) private var side = SharedStyle.Space.x24
+
+    var body: some View {
+        switch mark {
+        case .off:
+            EmptyView()
+
+        case .unavailable:
+            Color.clear.frame(width: side, height: side)
+
+        case .picked, .unpicked:
+            Image(systemName: mark == .picked ? "checkmark.circle.fill" : "circle")
+                .resizable()
+                .foregroundStyle(mark == .picked ? SharedStyle.Colors.Elements.active : SharedStyle.Colors.Elements.inactive)
+                .frame(width: side, height: side)
+                .padding(.bottom, SharedStyle.Space.x6)
+                .accessibilityHidden(true)
+        }
+    }
+}
+
+/// In selection mode a tap anywhere on a row picks or unpicks it, and nothing under it opens.
+struct ChatSelectionTap: ViewModifier {
+    let mark: ChatRowSelection
+    let message: TackyMessage
+    let action: () -> Void
+
+    func body(content: Content) -> some View {
+        content.overlay {
+            if mark != .off {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        if mark != .unavailable { action() }
+                    }
+                    .accessibilityElement()
+                    .accessibilityLabel(ChatMessagePreview.text(for: message))
+                    .accessibilityAddTraits(mark == .picked ? [.isButton, .isSelected] : .isButton)
+                    .accessibilityIdentifier("chat.selection.row")
+            }
+        }
+    }
+}

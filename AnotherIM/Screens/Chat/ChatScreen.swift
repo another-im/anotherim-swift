@@ -360,7 +360,7 @@ private extension ChatScreen {
         switch item {
         case .message(let container):
             let message = container.message
-            ChatScreenViewMessage(
+            ChatMessageRow(
                 avatars: env.avatars,
                 owner: viewModel.owner,
                 chat: viewModel.peer,
@@ -476,22 +476,22 @@ private extension ChatScreen {
             .environment(\.chatForGoto, viewModel)
 
         case .unreadableRun(let run):
-            ChatScreenRowViewUnreadableRun(run: run)
+            ChatUnreadableRunRow(run: run)
                 // messages this device cannot read on screen: the account's other devices are asked for this chat first
                 .onAppear { env.historySync.askChat(viewModel.owner, chat: viewModel.chatJID) }
 
         case .notice(let notice):
             let pinned = ChatPinsModel.pinnedTimestamp(of: notice.message)
-            ChatScreenRowViewNotice(
+            ChatNoticeRow(
                 notice: notice, peerName: viewModel.title,
                 onTap: pinned > 0 ? { viewModel.goto(timestamp: pinned) } : nil
             )
 
         case .daySeparator(let separator):
-            ChatScreenRowViewDateSeparator(separator: separator)
+            ChatDayRow(separator: separator)
 
         case .newMessages:
-            ChatScreenRowViewDateSeparator(title: String(localized: "Chat.newMessages", defaultValue: "New messages"))
+            ChatNewMessagesRow()
         }
     }
 }

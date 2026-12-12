@@ -4,7 +4,7 @@ import XCTest
 @testable import AnotherIM
 
 // The chat list hosted in a window of its own, with the real rows
-// (`ChatScreenViewMessage` and the others), driven the way `ChatScreen`
+// (`ChatMessageRow` and the others), driven the way `ChatScreen`
 // drives it: the rows as `items`, the insets, a scroll command with its
 // token. What the width, anchoring and performance suites share.
 
@@ -98,7 +98,7 @@ private struct ScrollEngineHostView: View {
     private func row(_ item: ChatScreenItem) -> some View {
         switch item {
         case .message(let container):
-            ChatScreenViewMessage(
+            ChatMessageRow(
                 avatars: env.avatars, owner: owner, chat: peer, container: container,
                 canRetry: false, canReply: true, canReact: true, canEdit: false, canRetract: false, canForward: false,
                 allowsPlaintextFallback: false, replyAuthor: "", onRetry: {}, onReply: {}, onOpenReply: {}, onReact: { _ in },
@@ -106,16 +106,16 @@ private struct ScrollEngineHostView: View {
             )
 
         case .daySeparator(let separator):
-            ChatScreenRowViewDateSeparator(separator: separator)
+            ChatDayRow(separator: separator)
 
         case .newMessages:
-            ChatScreenRowViewDateSeparator(title: "New messages")
+            ChatNewMessagesRow()
 
         case .notice(let notice):
-            ChatScreenRowViewNotice(notice: notice)
+            ChatNoticeRow(notice: notice)
 
         case .unreadableRun(let run):
-            ChatScreenRowViewUnreadableRun(run: run)
+            ChatUnreadableRunRow(run: run)
         }
     }
 }

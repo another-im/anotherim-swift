@@ -48,7 +48,7 @@ final class ChatRowWidthTests: XCTestCase {
         let items = ChatScreenLayout.buildItems(messages, isGroupChat: false, highlightedTimestamp: nil)
         let list = ScrollEngineListView(items: items, cellContent: { (item: ChatScreenItem) -> AnyView in
             guard case .message(let container) = item else { return AnyView(Color.clear.frame(height: 20)) }
-            return AnyView(ChatScreenViewMessage(
+            return AnyView(ChatMessageRow(
                 avatars: env.avatars, owner: owner, chat: peer, container: container,
                 canRetry: false, canReply: true, canReact: false, canEdit: false, canRetract: false, canForward: false,
                 allowsPlaintextFallback: false, replyAuthor: "", onRetry: {}, onReply: {}, onOpenReply: {}, onReact: { _ in },

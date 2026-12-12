@@ -95,6 +95,9 @@ struct ChatMessageContainerItem: Equatable, Sendable {
         var nickMentions: [TackyTypes.Mention] = []
         /// Where the chat's search matched this row's words (`ChatRowMarks`, ChatSearch.swift).
         var searchMatches: [Range<Int>] = []
+        /// The author's bubble above and below runs into this one: its corners on the author's side are drawn joined.
+        var joinsAbove = false
+        var joinsBelow = false
     }
 
     let message: TackyMessage

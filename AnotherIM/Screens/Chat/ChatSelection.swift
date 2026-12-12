@@ -317,54 +317,6 @@ struct ChatSelectionBar: View {
 
 // MARK: - The row's parts
 
-/// Selection mode's check circle, before every row; a row that cannot be
-/// picked keeps the room so the bubbles stay in line.
-struct ChatSelectionCircle: View {
-    let mark: ChatRowSelection
-
-    var body: some View {
-        switch mark {
-        case .off:
-            EmptyView()
-
-        case .unavailable:
-            Color.clear.frame(width: 24, height: 24)
-
-        case .picked, .unpicked:
-            Image(systemName: mark == .picked ? "checkmark.circle.fill" : "circle")
-                .font(.system(size: 22))
-                .foregroundStyle(mark == .picked ? SharedStyle.Colors.Elements.active : SharedStyle.Colors.Elements.inactive)
-                .frame(width: 24, height: 24)
-                .padding(.bottom, SharedStyle.Space.x6)
-                .accessibilityHidden(true)
-        }
-    }
-}
-
-/// In selection mode a tap anywhere on a row picks or unpicks it, and
-/// nothing under it (a file, a link, the quote) opens.
-struct ChatSelectionTap: ViewModifier {
-    let mark: ChatRowSelection
-    let message: TackyMessage
-    let action: () -> Void
-
-    func body(content: Content) -> some View {
-        content.overlay {
-            if mark != .off {
-                Color.clear
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        if mark != .unavailable { action() }
-                    }
-                    .accessibilityElement()
-                    .accessibilityLabel(ChatMessagePreview.text(for: message))
-                    .accessibilityAddTraits(mark == .picked ? [.isButton, .isSelected] : .isButton)
-                    .accessibilityIdentifier("chat.selection.row")
-            }
-        }
-    }
-}
-
 /// What the message menu offers about pins: for this account, and for both or everyone where we may
 struct ChatPinMenu: Equatable {
     /// not a tombstone, not a logged call
@@ -373,49 +325,6 @@ struct ChatPinMenu: Equatable {
     var shared = false
     var canShare = false
     var forEveryone = false
-}
-
-/// The message menu's Select and Pin / Unpin (anotherim-js chat-actions.ts
-/// and pinned-bar.ts): Select where the message can be picked, Pin where it
-/// can be pinned -- not a tombstone, not a logged call. Where a pin for both
-/// or for everyone may be made, Pin asks which (pinned-bar.ts `pinMenu`).
-struct ChatMarkMenuItems: View {
-    let message: TackyMessage
-    let pins: ChatPinMenu
-    let onSelect: () -> Void
-    /// `true`: for both or for everyone
-    let onPin: (Bool) -> Void
-    let onUnpin: (Bool) -> Void
-
-    var body: some View {
-        if ChatSelectionModel.isSelectable(message) {
-            Button(String(localized: "Chat.message.actions.select", defaultValue: "Select"), systemImage: "checkmark.circle", action: onSelect)
-        }
-        if pins.canPin {
-            if !pins.mine, !pins.shared, pins.canShare {
-                Menu(String(localized: "ChatsList.actions.pin", defaultValue: "Pin"), systemImage: "pin") {
-                    Button(String(localized: "Chat.pins.pinForMe", defaultValue: "Pin for me")) { onPin(false) }
-                    Button(ChatPinWords.pinShared(forEveryone: pins.forEveryone)) { onPin(true) }
-                }
-            } else if !pins.mine, !pins.shared {
-                Button(String(localized: "ChatsList.actions.pin", defaultValue: "Pin"), systemImage: "pin") { onPin(false) }
-            }
-            if pins.mine {
-                Button(
-                    pins.shared || pins.canShare
-                        ? String(localized: "Chat.pins.unpinForMe", defaultValue: "Unpin for me")
-                        : String(localized: "ChatsList.actions.unpin", defaultValue: "Unpin"),
-                    systemImage: "pin.slash"
-                ) { onUnpin(false) }
-            }
-            if pins.shared, pins.canShare {
-                Button(ChatPinWords.unpinShared(forEveryone: pins.forEveryone), systemImage: "pin.slash") { onUnpin(true) }
-            }
-            if pins.mine, !pins.shared, pins.canShare {
-                Button(ChatPinWords.pinShared(forEveryone: pins.forEveryone), systemImage: "pin") { onPin(true) }
-            }
-        }
-    }
 }
 
 /// a shared pin's words: for both in a 1:1 chat, for everyone in a room (anotherim-js pin-entries.ts)

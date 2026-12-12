@@ -89,7 +89,7 @@ final class ReplyShotsTests: XCTestCase {
         let list = ScrollEngineListView(items: items, cellContent: { (item: ChatScreenItem) -> AnyView in
             guard case .message(let container) = item else { return AnyView(Color.clear.frame(height: 20)) }
             let message = container.message
-            return AnyView(ChatScreenViewMessage(
+            return AnyView(ChatMessageRow(
                 avatars: env.avatars, owner: owner, chat: peer, container: container,
                 canRetry: false, canReply: true, canReact: false, canEdit: false, canRetract: false, canForward: false,
                 allowsPlaintextFallback: false, replyAuthor: message.replyAuthorJID == owner.rawValue ? "You" : "koplenov",

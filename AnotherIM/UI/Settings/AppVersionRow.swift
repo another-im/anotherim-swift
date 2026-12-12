@@ -1,6 +1,5 @@
 import SwiftfulRouting
 import SwiftUI
-import UIKit
 
 /// The app's version under About: its line and libtacky's, centred and quiet; a tap copies them with the system
 /// and the device, and a toast says so.
@@ -9,11 +8,8 @@ struct AppVersionRow: View {
 
     var body: some View {
         Button {
-            UIPasteboard.general.string = AppVersion.report
-            router.showStatusToast(.normal(
-                iconName: "document.on.document",
-                title: String(localized: "Settings.about.versionCopied", defaultValue: "Copied")
-            ))
+            let title = AppVersion.copyReport()
+            router.showStatusToast(.normal(iconName: "document.on.document", title: title))
         } label: {
             VStack(spacing: SharedStyle.Space.x2) {
                 Text(verbatim: AppVersion.version)
@@ -26,7 +22,7 @@ struct AppVersionRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityHint(String(localized: "Settings.about.versionCopyHint", defaultValue: "Copies the version"))
+        .accessibilityHint(AppVersion.copyHint)
         .accessibilityIdentifier("settings.version")
     }
 }

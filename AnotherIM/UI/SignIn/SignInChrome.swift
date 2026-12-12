@@ -110,6 +110,21 @@ struct SignInProviderRow: View {
     let onChange: () -> Void
 
     var body: some View {
+        // at the largest text sizes Change goes under the name, where a row would break the words
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: SharedStyle.Space.x12) {
+                mark
+                change
+            }
+            VStack(alignment: .leading, spacing: SharedStyle.Space.x8) {
+                mark
+                change
+            }
+        }
+        .padding(.vertical, SharedStyle.Space.x2)
+    }
+
+    private var mark: some View {
         HStack(spacing: SharedStyle.Space.x12) {
             ProviderMark(server: provider)
             VStack(alignment: .leading, spacing: SharedStyle.Space.x2) {
@@ -124,12 +139,14 @@ struct SignInProviderRow: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
-            Button(String(localized: "SignIn.provider.change", defaultValue: "Change"), action: onChange)
-                .buttonStyle(.borderless)
-                .tint(SharedStyle.Colors.Elements.active)
-                .disabled(!isEnabled)
         }
-        .padding(.vertical, SharedStyle.Space.x2)
+    }
+
+    private var change: some View {
+        Button(String(localized: "SignIn.provider.change", defaultValue: "Change"), action: onChange)
+            .buttonStyle(.borderless)
+            .tint(SharedStyle.Colors.Elements.active)
+            .disabled(!isEnabled)
     }
 }
 

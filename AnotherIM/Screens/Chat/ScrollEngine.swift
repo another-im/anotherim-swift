@@ -334,6 +334,7 @@ private extension ScrollEngineCoordinator {
             pendingParent = parent
             return
         }
+        pendingParent = nil
         applyItemsIfNeeded(to: controller)
         applyMeasureTokenIfNeeded()
         applyScrollCommandIfNeeded(to: controller)

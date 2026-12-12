@@ -199,11 +199,16 @@ final class ContactsListViewModel: ObservableObject {
 
 // MARK: - Subscriptions and contacts manipulating
 extension ContactsListViewModel {
-    /// Ask to see their presence: `roster add` also sends the subscribe.
+    /// Ask to see their presence as their page does: `roster subscribe` for a contact in the
+    /// roster, whose item (name, groups) stays as it is; `roster add` for one who is not.
     func requestSubscription(owner: BareJID, jid: BareJID) async {
-        let name = allContacts[owner, default: []].first(where: { $0.jid == jid })?.name
+        let inRoster = allContacts[owner, default: []].contains { $0.jid == jid }
         await perform(owner: owner) { runtime in
-            await runtime.api.rosterAdd(owner.rawValue, jid: jid.rawValue, name: name)
+            if inRoster {
+                await runtime.api.rosterSubscribe(owner.rawValue, jid: jid.rawValue)
+            } else {
+                await runtime.api.rosterAdd(owner.rawValue, jid: jid.rawValue)
+            }
         }
     }
 

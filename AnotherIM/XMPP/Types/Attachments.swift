@@ -242,7 +242,28 @@ enum AttachmentNaming {
             .joined()
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard !component.isEmpty, component != ".", component != ".." else { return nil }
-        return component
+        return shortened(component)
+    }
+
+    /// below the file system's 255 bytes a name may have
+    static let nameMaximumBytes = 200
+
+    /// cut to `nameMaximumBytes` at a character, its extension kept when it is a short one; counted decomposed,
+    /// as a file's path may be
+    static func shortened(_ name: String) -> String {
+        func bytes(_ text: String) -> Int { text.decomposedStringWithCanonicalMapping.utf8.count }
+        guard bytes(name) > nameMaximumBytes else { return name }
+        let pathExtension = (name as NSString).pathExtension
+        let suffix = pathExtension.isEmpty || bytes(pathExtension) > 16 ? "" : "." + pathExtension
+        let stem = suffix.isEmpty ? name : (name as NSString).deletingPathExtension
+        var kept = ""
+        var count = bytes(suffix)
+        for character in stem {
+            count += bytes(String(character))
+            guard count <= nameMaximumBytes else { break }
+            kept.append(character)
+        }
+        return kept + suffix
     }
 
     /// `type/subtype`, lowercased, parameters dropped; `nil` when it is not one.

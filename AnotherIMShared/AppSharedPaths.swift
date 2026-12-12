@@ -108,7 +108,8 @@ enum AppSharedPaths {
         return true
     }
 
-    private static func excludeFromBackup(_ url: URL) throws {
+    /// Kept out of the device's backups: an atomic write makes a new file, so it is said after each one.
+    static func excludeFromBackup(_ url: URL) throws {
         var url = url
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
@@ -255,6 +256,7 @@ struct AppMuteMirror: Codable, Equatable, Sendable {
             [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
             ofItemAtPath: url.path
         )
+        try? AppSharedPaths.excludeFromBackup(url)
     }
 
     /// Whether a chat is muted now: listed, and its instant not yet passed.
@@ -361,5 +363,6 @@ struct AppUnreadMirror: Codable, Equatable, Sendable {
             [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
             ofItemAtPath: url.path
         )
+        try? AppSharedPaths.excludeFromBackup(url)
     }
 }

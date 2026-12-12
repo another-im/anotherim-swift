@@ -2,18 +2,11 @@ import Combine
 import SwiftUI
 import UIKit
 
-/// The composer: the text field over the chat's draft (a binding into the
-/// view model, so a draft from another device can land in it), the
-/// attachment menu, the reply banner, a forward waiting for a comment
-/// (ChatForwardPicker.swift: Send sends the words, then the forward,
-/// with nothing typed too), the edit mode (the OMEMO padlock is the
-/// header's alone: the user, 2026-11-12, "omemo lock icon duplicated:
-/// remove from input bar"), the tray of files waiting for Send
-/// (ComposerTray.swift: a pick or a paste lands there, the words go as
-/// their caption), the mic while there is nothing to send
-/// (VoiceRecorder.swift), the sticker picker (StickerPickerView.swift),
-/// and Send's menu: without sound, or scheduled (ScheduleMessageSheet.swift).
-struct ChatScreenInputBox: View {
+/// The composer: the banner (a reply, a forward, an edit), the link preview, the tray of files, and the row in
+/// columns (style guide 4в6): the paperclip, the field (rounded 18 with a hairline, the stickers' face inside it),
+/// Send, or the mic, or the edit's filled tick. Every height follows the text. What it does is develop's: the
+/// draft through the view model, the edit's own words, the tray, voice notes, Send's menu without sound or scheduled.
+struct ChatComposer: View {
     @Environment(\.isWideWindow) private var isWideWindow
     /// Whether the composer has the keyboard, in either field.
     @Binding var isFocused: Bool
@@ -60,6 +53,8 @@ struct ChatScreenInputBox: View {
     @State private var showsStickers = false
     /// how far the words are scrolled under the sender's picture
     @State private var fieldScroll: CGFloat = 0
+    /// a button's column: a finger's square grown with the text
+    @ScaledMetric(relativeTo: .body) private var column = SharedStyle.Size.hitTarget
     /// The iPhone's SwiftUI field's focus, kept in step with `isFocused`.
     @FocusState private var textFieldFocused: Bool
     @StateObject private var recorder = VoiceRecorder()
@@ -139,7 +134,7 @@ struct ChatScreenInputBox: View {
     }
 }
 
-private extension ChatScreenInputBox {
+private extension ChatComposer {
     /// a reply's banner with a pencil: what is being edited, and the cross that leaves it
     func editingBanner(_ message: TackyMessage) -> some View {
         let title = message.isCaptioned
@@ -162,13 +157,8 @@ private extension ChatScreenInputBox {
     var inputRow: some View {
         HStack(alignment: .bottom, spacing: SharedStyle.Space.x6) {
             if recorder.isLocked {
-                TextInputActionButton(
-                    iconName: "trash",
-                    foregroundStyle: SharedStyle.Colors.Avatar.crimsonInk,
-                    backgroundStyle: SharedStyle.Colors.Avatar.crimsonFill.opacity(0.22),
-                    action: recorder.cancel
-                )
-                .accessibilityLabel(String(localized: "Chat.voice.cancel", defaultValue: "Delete the voice message"))
+                glyphButton("trash", tint: SharedStyle.Colors.Status.red, action: recorder.cancel)
+                    .accessibilityLabel(String(localized: "Chat.voice.cancel", defaultValue: "Delete the voice message"))
             } else if recorder.isRecording {
                 EmptyView()
             } else {
@@ -178,35 +168,25 @@ private extension ChatScreenInputBox {
                     onPick: pasteAttachments,
                     onError: onPickerError
                 ) {
-                    TextInputActionGlyph(
-                        // Telegram for macOS's paperclip in the wide window.
-                        iconName: isWideWindow ? "paperclip" : "plus",
-                        foregroundStyle: canOpenAttachmentPicker
-                            ? SharedStyle.Colors.Elements.active
-                            : SharedStyle.Colors.Elements.inactive
-                    )
+                    Image(systemName: "paperclip")
+                        .font(SharedStyle.Fonts.glyph)
+                        .foregroundStyle(SharedStyle.Colors.Elements.active)
+                        .frame(width: column, height: column)
+                        .contentShape(Rectangle())
                 }
                 .disabled(!canOpenAttachmentPicker)
+                .opacity(canOpenAttachmentPicker ? 1 : SharedStyle.Dim.muted)
                 .accessibilityLabel(String(localized: "Chat.Attachments.attach", defaultValue: "Attach"))
+                .accessibilityIdentifier("chat.composer.attach")
             }
 
-            textField
-            .padding(.horizontal, SharedStyle.Space.x12)
-            .padding(.vertical, SharedStyle.Composer.fieldPadding)
-            .padding(.top, faceLift)
-            .disabled(!isEnabled)
-            .overlay { senderFace }
-            .materialBackground()
-            .opacity(recorder.isRecording ? 0 : (isEnabled ? 1 : 0.45))
-            .overlay {
-                if recorder.isRecording {
-                    VoiceRecordingBar(recorder: recorder)
+            field
+                .opacity(recorder.isRecording ? 0 : 1)
+                .overlay {
+                    if recorder.isRecording {
+                        VoiceRecordingBar(recorder: recorder)
+                    }
                 }
-            }
-
-            if let stickers, editingMessage == nil, !recorder.isRecording {
-                stickerButton(stickers)
-            }
 
             if showsMic {
                 VoiceRecordButton(recorder: recorder, isEnabled: isEnabled)
@@ -214,6 +194,29 @@ private extension ChatScreenInputBox {
                 sendButton
             }
         }
+    }
+
+    /// the words' field with the sender's picture over its start and the stickers' face inside its trailing edge
+    var field: some View {
+        HStack(alignment: .bottom, spacing: 0) {
+            textField
+                .padding(.leading, SharedStyle.Space.x12)
+                .padding(.trailing, stickers == nil || editingMessage != nil ? SharedStyle.Space.x12 : 0)
+                .padding(.vertical, SharedStyle.Composer.fieldPadding)
+                .padding(.top, faceLift)
+                .disabled(!isEnabled)
+                .overlay { senderFace }
+            if let stickers, editingMessage == nil {
+                stickerButton(stickers)
+            }
+        }
+        .frame(minHeight: column)
+        .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: SharedStyle.Radius.field, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: SharedStyle.Radius.field, style: .continuous)
+                .strokeBorder(SharedStyle.Colors.Shape.separator, lineWidth: SharedStyle.Size.hairline)
+        }
+        .opacity(isEnabled ? 1 : SharedStyle.Dim.muted)
     }
 
     /// The words' field: SwiftUI's on the iPhone, where Return on the
@@ -320,51 +323,79 @@ private extension ChatScreenInputBox {
         tray.add(attachments, allowsFiles: allowsFileAttachments, limit: attachmentLimit)
     }
 
+    /// Send, the paper plane; while editing the filled tick, its neighbours' size (hig: set apart by style, not
+    /// size); a long press sends without sound or schedules
     var sendButton: some View {
-        TextInputActionButton(
-            iconName: editingMessage != nil
-                ? "checkmark"
-                : (hasContent || forwarding != nil || !tray.isEmpty ? "paperplane.fill" : "paperplane"),
-            foregroundStyle: editingMessage != nil
-                ? .white
-                : (canSend ? SharedStyle.Colors.Elements.active : SharedStyle.Colors.Elements.inactive),
-            backgroundStyle: nil,
-            prominentFill: editingMessage == nil ? nil : (canSend ? SharedStyle.Colors.Elements.activeFill : SharedStyle.Colors.Elements.inactive),
-            action: { sendMessage() }
-        )
-        .disabled(!canSend)
-        .accessibilityLabel(editingMessage != nil ? String(localized: .globalSave) : String(localized: "Chat.input.send", defaultValue: "Send"))
-        .contextMenu {
-            // A long press: the same words, with no sound at the other end
-            // (urn:tacky:silent:0). Not with files queued: a file goes with
-            // a sound and now (AttachmentService).
-            if editingMessage == nil, canSend, tray.isEmpty {
-                Button(
-                    String(localized: "Chat.send.silent", defaultValue: "Send without sound"),
-                    systemImage: "bell.slash"
-                ) {
-                    sendMessage(silent: true)
-                }
-                if let schedule, onSchedule != nil, forwarding == nil {
-                    ScheduleSendMenuItem(schedule: schedule) {
-                        showsScheduleSheet = true
-                    }
+        Button { sendMessage() } label: {
+            Group {
+                if editingMessage != nil {
+                    Image(systemName: "checkmark")
+                        .font(SharedStyle.Fonts.body.weight(.bold))
+                        .foregroundStyle(SharedStyle.Colors.Text.white)
+                        .frame(width: column - SharedStyle.Space.x8, height: column - SharedStyle.Space.x8)
+                        .background(SharedStyle.Colors.Elements.activeFill, in: Circle())
+                } else {
+                    Image(systemName: hasContent || forwarding != nil || !tray.isEmpty ? "paperplane.fill" : "paperplane")
+                        .font(SharedStyle.Fonts.glyph)
+                        .foregroundStyle(SharedStyle.Colors.Elements.active)
                 }
             }
+            .frame(width: column, height: column)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .disabled(!canSend)
+        .opacity(canSend ? 1 : SharedStyle.Dim.muted)
+        .accessibilityLabel(editingMessage != nil ? String(localized: .globalSave) : String(localized: "Chat.input.send", defaultValue: "Send"))
+        .accessibilityIdentifier("chat.composer.send")
+        .kitHoldMenu { sendMenu }
+    }
+
+    /// the same words with no sound at the other end (urn:tacky:silent:0), or later; not with files queued, which go
+    /// with a sound and now
+    var sendMenu: [KitMenuEntry] {
+        guard editingMessage == nil, canSend, tray.isEmpty else { return [] }
+        var entries: [KitMenuEntry] = [
+            .item(KitMenuItem(id: "send.silent", title: String(localized: "Chat.send.silent", defaultValue: "Send without sound"), systemImage: "bell.slash") {
+                sendMessage(silent: true)
+            })
+        ]
+        if let schedule, onSchedule != nil, forwarding == nil {
+            let reason = ScheduleRules.unavailableReason(schedule.support)
+            entries.append(.item(KitMenuItem(
+                id: "send.schedule", title: String(localized: "Chat.schedule.menu", defaultValue: "Schedule message…"),
+                subtitle: reason, systemImage: "clock", isEnabled: reason == nil
+            ) {
+                showsScheduleSheet = true
+            }))
+        }
+        return entries
+    }
+
+    func glyphButton(_ name: String, tint: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: name)
+                .font(SharedStyle.Fonts.glyph)
+                .foregroundStyle(tint)
+                .frame(width: column, height: column)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     /// anotherim-js's sticker button, right of the field (composer.ts): the
     /// picker as a popover over it in the wide window, a sheet with detents
     /// on the phone (a popover in a compact width becomes one).
     func stickerButton(_ stickers: ComposerStickers) -> some View {
-        TextInputActionButton(
-            iconName: "face.smiling",
-            foregroundStyle: isEnabled ? SharedStyle.Colors.Elements.active : SharedStyle.Colors.Elements.inactive,
-            backgroundStyle: nil,
-            action: { showsStickers = true }
-        )
-        .disabled(!isEnabled)
+        Button { showsStickers = true } label: {
+            Image(systemName: "face.smiling")
+                .font(SharedStyle.Fonts.glyph)
+                .foregroundStyle(SharedStyle.Colors.Text.sub)
+                .frame(width: column, height: column)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!isEnabled || recorder.isRecording)
         .accessibilityLabel(String(localized: "Stickers.title", defaultValue: "Stickers"))
         .popover(isPresented: $showsStickers, arrowEdge: .bottom) {
             StickerPickerView(library: stickers.library) { item in
@@ -507,54 +538,6 @@ private extension ChatScreenInputBox {
     }
 }
 
-private struct TextInputActionButton: View {
-    let iconName: String
-    let foregroundStyle: Color
-    let backgroundStyle: Color?
-    /// the edit's apply: filled with the accent, as hig's prominent button and telegram's apply
-    var prominentFill: Color?
-    let action: () -> Void
-
-    var body: some View {
-        let button = Button(action: action) {
-            Image(systemName: iconName)
-                .font(SharedStyle.Fonts.glyph.weight(prominentFill == nil ? .regular : .semibold))
-                .foregroundStyle(foregroundStyle)
-                .symbolRenderingMode(.monochrome)
-                .composerGlyphFrame()
-                .contentShape(Rectangle())
-        }
-        .padding(SharedStyle.Composer.buttonPadding)
-        if let prominentFill {
-            button.background(prominentFill, in: RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.medium, style: .continuous))
-        } else {
-            button
-                .background(
-                    backgroundStyle ?? .clear,
-                    in: RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.medium)
-                )
-                .materialBackground()
-        }
-    }
-}
-
-/// a plain composer button's look, for a menu's label
-private struct TextInputActionGlyph: View {
-    let iconName: String
-    let foregroundStyle: Color
-
-    var body: some View {
-        Image(systemName: iconName)
-            .font(SharedStyle.Fonts.glyph)
-            .foregroundStyle(foregroundStyle)
-            .symbolRenderingMode(.monochrome)
-            .composerGlyphFrame()
-            .padding(SharedStyle.Composer.buttonPadding)
-            .contentShape(Rectangle())
-            .materialBackground()
-    }
-}
-
 /// What the composer's sticker button needs: the account's packs, and the
 /// send of one to the open chat, as a reply to the row given (the banner's),
 /// answering whether it went.
@@ -563,24 +546,21 @@ struct ComposerStickers {
     let send: @MainActor (PackSticker, TackyMessage?) async -> Bool
 }
 
-/// NOTIFY.md §4: a blocked contact's composer is replaced by a line and an Unblock button.
+/// A blocked contact's composer: a line and Unblock in its place.
 struct ChatBlockedGate: View {
     let onUnblock: () -> Void
 
     var body: some View {
-        HStack(spacing: SharedStyle.Space.x6) {
+        HStack(spacing: SharedStyle.Space.x8) {
             Image(systemName: "hand.raised.fill")
-                .foregroundStyle(SharedStyle.Colors.Text.sub)
+                .accessibilityHidden(true)
             Text(String(localized: "Chat.Error.blocked"))
                 .font(SharedStyle.Fonts.callout)
-                .foregroundStyle(SharedStyle.Colors.Text.sub)
-            Spacer()
+                .frame(maxWidth: .infinity, alignment: .leading)
             Button(String(localized: "ChatsList.actions.unblock", defaultValue: "Unblock contact"), action: onUnblock)
-                .buttonStyle(.borderedProminent)
-                .controlSize(.small)
+                .buttonStyle(.kitChip)
         }
-        .padding(.horizontal, SharedStyle.Space.x12)
-        .padding(.vertical, SharedStyle.Space.x8)
-        .materialBackground()
+        .foregroundStyle(SharedStyle.Colors.Text.sub)
+        .padding(.vertical, SharedStyle.Space.x4)
     }
 }

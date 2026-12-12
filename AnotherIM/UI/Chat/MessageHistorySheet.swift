@@ -13,20 +13,7 @@ struct MessageHistorySheet: View {
     var body: some View {
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .sharedTopBar(
-                leads: false,
-                centred: true,
-                onSheet: true,
-                leading: {
-                    SharedTopBarButton(image: Image(systemName: "xmark"), action: { dismiss() })
-                        .keyboardShortcut(.cancelAction)
-                        .accessibilityLabel(String(localized: "Main.info.close", defaultValue: "Close"))
-                },
-                identity: {
-                    SharedTopBarTitle(title: String(localized: "Chat.message.actions.history", defaultValue: "Edit history"), subtitle: nil, centred: true)
-                }
-            )
-            .sharedTopBarOverWindow()
+            .kitSheetBar(String(localized: "Chat.message.actions.history", defaultValue: "Edit history"), close: { dismiss() })
             .background(SharedStyle.Colors.Background.light.ignoresSafeArea())
             .task {
                 revisions = (try? await load()) ?? []

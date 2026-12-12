@@ -218,10 +218,8 @@ struct ScheduledMessagesChip: View {
                 )
                 .font(SharedStyle.Fonts.caption)
                 .foregroundStyle(failed ? SharedStyle.Colors.Status.red : SharedStyle.Colors.Text.main)
-                .padding(.horizontal, SharedStyle.Space.x12)
-                .padding(.vertical, SharedStyle.Space.x8)
-                // A pill, as web's.
-                .materialBackground(cornerRadius: 100)
+                .padding(SharedStyle.Label.chip)
+                .background(Color(.secondarySystemFill), in: Capsule())
             }
             .buttonStyle(.plain)
             .frame(maxWidth: .infinity)

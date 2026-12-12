@@ -226,7 +226,7 @@ private struct ComposerLinkPreviewChipContent: View {
                     Image(systemName: "xmark")
                         .font(SharedStyle.Fonts.subheadline)
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
-                        .frame(width: 28, height: 28)
+                        .frame(minWidth: SharedStyle.Size.hitTarget, minHeight: SharedStyle.Size.hitTarget)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -235,7 +235,7 @@ private struct ComposerLinkPreviewChipContent: View {
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, SharedStyle.Space.x8)
             .padding(.vertical, SharedStyle.Space.x6)
-            .materialBackground(cornerRadius: SharedStyle.CornerRadius.default)
+            .background(Color(.secondarySystemFill), in: RoundedRectangle(cornerRadius: SharedStyle.Radius.medium, style: .continuous))
             .accessibilityElement(children: .contain)
         }
     }

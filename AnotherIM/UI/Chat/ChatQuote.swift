@@ -33,10 +33,8 @@ struct ChatReplyPreview: View {
     /// what it reads aloud, where it is not a reply
     var accessibilityText: String?
 
-    /// The bar's width, and the corners: Telegram's, rounder than the
-    /// bubble's padding would leave a concentric corner.
+    /// The bar's width; the corners are the kit's small radius, as anything inside a bubble's margins (style guide 4).
     static let barWidth: CGFloat = 3
-    static let cornerRadius: CGFloat = 6
 
     var body: some View {
         // in the composer the icon, the quote and the cross stand in the input row's columns
@@ -115,7 +113,7 @@ private extension ChatReplyPreview {
         .overlay(alignment: .leading) {
             accentColor.frame(width: Self.barWidth)
         }
-        .clipShape(RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: SharedStyle.Radius.small, style: .continuous))
         .contentShape(Rectangle())
     }
 
@@ -166,11 +164,12 @@ private extension ChatReplyPreview {
             content()
         }
         .frame(width: Self.tileSide, height: Self.tileSide)
-        .clipShape(RoundedRectangle(cornerRadius: Self.cornerRadius - 2, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: SharedStyle.Space.x4, style: .continuous))
+        .accessibilityHidden(true)
     }
 
     static var tileSide: CGFloat {
-        (SharedStyle.isMac ? 32 : 36) * TextScale.shared.elementFactor
+        SharedStyle.Fonts.element(SharedStyle.isMac ? 32 : 36)
     }
 
     func attachmentPreview(_ attachment: TackyAttachment) -> some View {

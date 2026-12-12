@@ -462,7 +462,8 @@ private extension ChatScreen {
                 onReport: {
                     report(message)
                 },
-                replyTarget: viewModel.replyTarget(for: message)
+                replyTarget: viewModel.replyTarget(for: message),
+                join: viewModel.bubbleJoins.join(for: item.id)
             )
             // A cell's hosting configuration starts from an environment of its own.
             .environment(\.chatCardActions, .chat(router: router, chatPane: chatPane, env: env, owner: viewModel.owner))

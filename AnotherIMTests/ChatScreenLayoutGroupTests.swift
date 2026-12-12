@@ -20,6 +20,26 @@ final class ChatScreenLayoutGroupTests: XCTestCase {
         items.compactMap { if case .message(let container) = $0 { return container.config } else { return nil } }
     }
 
+    /// The corners of one author's run, and an older row of that author arriving above: the old top row's
+    /// corners change, the row itself compares equal, so the list neither reconfigures nor measures it.
+    @MainActor
+    func testAnOlderRowOfTheSameAuthorChangesOnlyTheCorners() {
+        let three = [row(2, nick: "me", outgoing: true), row(3, nick: "me", outgoing: true), row(4, nick: "bob")]
+        let before = ChatScreenLayout.buildItems(three, isGroupChat: true).filter { $0.message != nil }
+        let joins = ChatBubbleJoins()
+        joins.set(items: before)
+        let top = joins.join(for: before[0].id)
+        XCTAssertEqual(top.value, .init(above: false, below: true))
+        XCTAssertEqual(joins.join(for: before[1].id).value, .init(above: true, below: false))
+        XCTAssertEqual(joins.join(for: before[2].id).value, .init(above: false, below: false))
+
+        let after = ChatScreenLayout.buildItems([row(1, nick: "me", outgoing: true)] + three, isGroupChat: true).filter { $0.message != nil }
+        XCTAssertEqual(after[1], before[0], "a change of corners alone is no change of the row")
+        joins.set(items: after)
+        XCTAssertTrue(joins.join(for: after[1].id) === top, "the row's bubble keeps observing the same corners")
+        XCTAssertEqual(top.value, .init(above: true, below: true))
+    }
+
     func testEachAuthorIsTheirOwnRunInARoom() {
         let messages = [row(1, nick: "ann"), row(2, nick: "ann"), row(3, nick: "bob"), row(4, nick: "ann")]
         let rows = configs(ChatScreenLayout.buildItems(messages, isGroupChat: true))

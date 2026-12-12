@@ -5,7 +5,7 @@ import UIKit
 /// call), the failed line, and selection's circle at the row's far end. A leftward swipe anywhere on the row
 /// answers it, the whole row riding with the finger (style guide 4б); a long press on the bubble lifts it with its
 /// own menu (4в8); in selection mode a tap anywhere picks it. The row is configured once per change of its cell:
-/// what it shows comes in as values and acts, nothing in it is observed but a room's authors.
+/// what it shows comes in as values and acts, nothing in it is observed but a room's authors and its corners.
 struct ChatMessageRow: View {
     /// not observed: each picture follows its own slot (`PeerAvatarView`), so a picture changing elsewhere redraws
     /// no bubble
@@ -75,6 +75,8 @@ struct ChatMessageRow: View {
     var onReport: () -> Void = {}
     /// the row the reply quotes, where the window holds it: its thumbnail for the quote
     var replyTarget: TackyMessage?
+    /// the bubble's corners, observed: a neighbour's row coming or going redraws them without the list
+    var join = ChatBubbleJoin.none
 
     var body: some View {
         HStack(alignment: .bottom, spacing: SharedStyle.Space.x4) {
@@ -243,7 +245,7 @@ extension ChatMessageRow {
     }
 
     var shape: ChatBubbleShape {
-        ChatBubbleShape(isOwn: isOwn, joinsAbove: config.joinsAbove, joinsBelow: config.joinsBelow)
+        ChatBubbleShape(isOwn: isOwn, joinsAbove: join.value.above, joinsBelow: join.value.below)
     }
 }
 

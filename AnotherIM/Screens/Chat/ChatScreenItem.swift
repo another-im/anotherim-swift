@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 
 // MARK: - Item
 /// One row of the chat's list: a message (a `TackyMessage` keyed by its
@@ -95,13 +96,57 @@ struct ChatMessageContainerItem: Equatable, Sendable {
         var nickMentions: [TackyTypes.Mention] = []
         /// Where the chat's search matched this row's words (`ChatRowMarks`, ChatSearch.swift).
         var searchMatches: [Range<Int>] = []
-        /// The author's bubble above and below runs into this one: its corners on the author's side are drawn joined.
-        var joinsAbove = false
-        var joinsBelow = false
     }
 
     let message: TackyMessage
     let config: Config
+    /// Not compared: corners never change a row's height, so a change of them alone (an older page's row of the
+    /// same author arriving above) is no change of the row for the list; drawn through `ChatBubbleJoins`.
+    var joins = ChatBubbleJoin.Value()
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.message == rhs.message && lhs.config == rhs.config
+    }
+}
+
+// MARK: - Bubble joins
+/// Whether the author's bubble above and below runs into a row's: its corners on the author's side drawn joined.
+/// One per row, read by the row's bubble alone, so a change redraws that bubble and nothing else, with no
+/// reconfigure and no measuring by the list.
+@MainActor @Observable final class ChatBubbleJoin {
+    struct Value: Equatable, Sendable {
+        var above = false
+        var below = false
+    }
+
+    var value = Value()
+
+    /// for a row drawn outside a chat's list
+    static let none = ChatBubbleJoin()
+}
+
+/// Each row's joins by its id, set from the rows as they are built.
+@MainActor final class ChatBubbleJoins {
+    private var joins: [ChatScreenItem.ID: ChatBubbleJoin] = [:]
+
+    func join(for id: ChatScreenItem.ID) -> ChatBubbleJoin {
+        if let join = joins[id] { return join }
+        let join = ChatBubbleJoin()
+        joins[id] = join
+        return join
+    }
+
+    func set(items: [ChatScreenItem]) {
+        var kept: [ChatScreenItem.ID: ChatBubbleJoin] = [:]
+        kept.reserveCapacity(items.count)
+        for case .message(let container) in items {
+            let id = ChatScreenItem.messageID(container.message.timestamp)
+            let join = joins[id] ?? ChatBubbleJoin()
+            if join.value != container.joins { join.value = container.joins }
+            kept[id] = join
+        }
+        joins = kept
+    }
 }
 
 // MARK: - Unreadable run

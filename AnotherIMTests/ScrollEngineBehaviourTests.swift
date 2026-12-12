@@ -358,3 +358,26 @@ final class ScrollEngineBehaviourTests: XCTestCase {
         XCTAssertEqual(host.model.atBottomChanges, [false, true])
     }
 }
+
+// MARK: - Paging
+extension ScrollEngineBehaviourTests {
+    /// Pages whose oldest row of the window and newest row of the page are one author's: the corners that join
+    /// them do not keep the list from asking again.
+    func testPagingUpTwiceAsksForTheSecondOlderPage() {
+        let host = open(count: 50)
+        host.scrollToTop()
+        host.pump(0.05)
+        XCTAssertEqual(host.model.reachedTop, 1)
+        host.model.items = ChatScreenLayout.buildItems(ScrollEngineFixtures.messages(count: 80, from: -30))
+        host.pump(0.05)
+        XCTAssertEqual(host.model.reachedTop, 1, "the page left the zone")
+        host.scrollToTop()
+        host.pump(0.05)
+        XCTAssertEqual(host.model.reachedTop, 2, "the second older page")
+        host.model.items = ChatScreenLayout.buildItems(ScrollEngineFixtures.messages(count: 110, from: -60))
+        host.pump(0.05)
+        host.scrollToTop()
+        host.pump(0.05)
+        XCTAssertEqual(host.model.reachedTop, 3, "the third")
+    }
+}

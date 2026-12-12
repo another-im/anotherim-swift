@@ -60,8 +60,13 @@ final class ChatViewModel: ObservableObject {
         }
     }
     @Published private(set) var items: [ChatScreenItem] = [] {
-        didSet { marks.set(items: items) }
+        didSet {
+            bubbleJoins.set(items: items)
+            marks.set(items: items)
+        }
     }
+    /// The rows' bubble corners, drawn by each bubble without the list (`ChatBubbleJoins`).
+    let bubbleJoins = ChatBubbleJoins()
     /// The chat row, when the list had it or the backend gave it since.
     @Published private(set) var entry: ChatEntry?
     /// A group's mentions of us past the read point not jumped to yet: the @ button.

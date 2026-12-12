@@ -7,18 +7,37 @@ import Foundation
 /// the peer, once their marker covers it. Empty on a row of someone
 /// else's, in a room's private chat, and while the readers are not read yet.
 struct ChatReadBy: Equatable, Sendable {
-    let readers: [ChatRoomReader]
+    /// the chat's readers, newest first; this row's are the first `count`, shared by every row, not copied per row
+    private let all: [ChatRoomReader]
+    let count: Int
 
     static let none = ChatReadBy(readers: [])
 
     /// The faces the views line shows at most, overlapping (room-views.ts `VIEW_FACES`).
     static let faceLimit = 3
 
-    var count: Int { readers.count }
-    var isEmpty: Bool { readers.isEmpty }
-    var names: [String] { readers.map(\.name) }
+    init(readers: [ChatRoomReader]) {
+        self.init(first: readers.count, of: readers)
+    }
+
+    init(first count: Int, of all: [ChatRoomReader]) {
+        self.all = all
+        self.count = count
+    }
+
+    var readers: [ChatRoomReader] { Array(all.prefix(count)) }
+    var isEmpty: Bool { all.prefix(count).isEmpty }
+    var names: [String] { all.prefix(count).map(\.name) }
     /// The few readers whose faces the views line shows.
-    var faces: [ChatRoomReader] { Array(readers.prefix(Self.faceLimit)) }
+    var faces: [ChatRoomReader] { Array(all.prefix(min(count, Self.faceLimit))) }
+
+    static func == (lhs: ChatReadBy, rhs: ChatReadBy) -> Bool {
+        guard lhs.count == rhs.count else { return false }
+        let shared = lhs.all.withUnsafeBufferPointer { left in
+            rhs.all.withUnsafeBufferPointer { left.baseAddress == $0.baseAddress }
+        }
+        return shared || lhs.all.prefix(lhs.count).elementsEqual(rhs.all.prefix(rhs.count))
+    }
     /// "Read by 10 people".
     var title: String {
         String(localized: "Chat.message.readBy", defaultValue: "Read by \(count) people")
@@ -260,7 +279,14 @@ final class ChatReadersModel: ObservableObject {
     /// is at or past it (state/readers.ts `readersOf`).
     nonisolated static func readBy(_ list: [ChatRoomReader]?, timestamp: Int64) -> ChatReadBy {
         guard let list, timestamp > 0 else { return .none }
-        return ChatReadBy(readers: list.filter { $0.timestamp >= timestamp })
+        // newest first (`sorted`), so they are its first few
+        var low = 0
+        var high = list.count
+        while low < high {
+            let middle = (low + high) / 2
+            if list[middle].timestamp >= timestamp { low = middle + 1 } else { high = middle }
+        }
+        return low == 0 ? .none : ChatReadBy(first: low, of: list)
     }
 
     /// The nick, else the real JID, else libtacky's key (chat-view.ts `#readBy`).

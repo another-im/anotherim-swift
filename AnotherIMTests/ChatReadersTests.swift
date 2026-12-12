@@ -158,6 +158,21 @@ final class ChatReadersTests: XCTestCase {
         XCTAssertEqual(rows[1].readBy.readers.last?.realJid, "bob@example.org")
     }
 
+    func testARowsReadersAreTheListsFirstFewAndEqualWhileTheyStayTheSame() {
+        let row1 = ChatReadersModel.readBy(three, timestamp: 1_760_000_000_000_002)
+        XCTAssertEqual(row1.readers, Array(three.prefix(2)))
+        XCTAssertEqual(row1.faces, Array(three.prefix(2)))
+        // a newcomer who read only later rows leaves an earlier row's readers as they were
+        let dee = ChatRoomReader(reader: "occ:d", name: "Dee", timestamp: 1_760_000_000_000_000, nick: "Dee")
+        XCTAssertEqual(ChatReadersModel.readBy(three + [dee], timestamp: 1_760_000_000_000_002), row1)
+        XCTAssertNotEqual(ChatReadersModel.readBy(three + [dee], timestamp: 1_760_000_000_000_000), ChatReadersModel.readBy(three, timestamp: 1_760_000_000_000_000))
+        let moved = [three[1], three[0], three[2]].enumerated().map { index, reader in
+            ChatRoomReader(reader: reader.reader, name: reader.name, timestamp: 1_760_000_000_000_003 - Int64(index), nick: reader.nick, realJid: reader.realJid)
+        }
+        XCTAssertNotEqual(ChatReadersModel.readBy(moved, timestamp: 1_760_000_000_000_002), row1, "the same count, other readers")
+        XCTAssertEqual(ChatReadersModel.readBy(three, timestamp: 1_760_000_000_000_004), .none)
+    }
+
     func testOnlyOurSettledRowsCountReaders() {
         let failed = TackyMessage([
             "timestamp": .number(Double(base)), "is_outgoing": true, "from_jid": .string(account),

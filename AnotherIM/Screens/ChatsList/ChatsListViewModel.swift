@@ -512,7 +512,7 @@ private extension ChatsListViewModel {
         appEnv.noteMutes(account: owner, entries: entries)
         updateUnreadCount()
         applyFilter()
-        hasLoaded = true
+        if !hasLoaded { hasLoaded = true }
         return true
     }
 
@@ -725,7 +725,7 @@ private extension ChatsListViewModel {
         guard !touched.isEmpty else { return }
         updateUnreadCount()
         applyFilter()
-        hasLoaded = true
+        if !hasLoaded { hasLoaded = true }
     }
 
     /// One change to the account's rows. A row is only ever dropped by a

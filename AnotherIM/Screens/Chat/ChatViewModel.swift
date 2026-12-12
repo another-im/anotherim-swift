@@ -2587,7 +2587,7 @@ final class ChatViewModel: ObservableObject {
     private func takeRow(_ row: ChatEntry) {
         applyEntry(row)
         if !isGroupChat { peerPresence.apply(row) }
-        if !isGroupChat, !isSelfChat, let name = normalized(row.name) { peerDisplayName = name }
+        if !isGroupChat, !isSelfChat, let name = normalized(row.name), peerDisplayName != name { peerDisplayName = name }
     }
 
     /// Opened again -- from the contacts, a search hit, a member list -- a
@@ -2640,7 +2640,7 @@ final class ChatViewModel: ObservableObject {
     private func refreshPeerDisplayName() async {
         guard !isSelfChat, !isGroupChat, let api = try? appEnv.api() else { return }
         if let name = normalized(entry?.name) {
-            peerDisplayName = name
+            if peerDisplayName != name { peerDisplayName = name }
             return
         }
         if isOnline, !vcardFetchRequested {
@@ -2848,7 +2848,7 @@ final class ChatViewModel: ObservableObject {
             guard isThisChat(row.jid) else { return }
             applyEntry(row)
             peerPresence.apply(row)
-            if let name = normalized(row.name) {
+            if let name = normalized(row.name), peerDisplayName != name {
                 peerDisplayName = name
             }
 

@@ -28,6 +28,18 @@ final class ChatContactRequestTests: XCTestCase {
         request.stop()
     }
 
+    func testWhoAsksIsLeftOutOnlyWhenTheHeaderSaysTheSameNameAndAddress() async throws {
+        let (runtime, transport) = try await makeRuntime()
+        let request = ChatContactRequest(owner: try BareJID("me@example.org"), peer: try BareJID("lena@example.org"))
+        await request.start(runtime: runtime)
+        subscribe(transport)
+        await waitUntil { await MainActor.run { request.asking != nil } }
+        XCTAssertNil(request.who(chatName: "Mom", headerAddress: "lena@example.org"))
+        XCTAssertEqual(request.who(chatName: "Mom", headerAddress: nil), "Mom · lena@example.org")
+        XCTAssertEqual(request.who(chatName: "Lena", headerAddress: "lena@example.org"), "Mom · lena@example.org")
+        request.stop()
+    }
+
     func testDeclineIsDenyAndAnotherPersonsRequestIsNotThisChats() async throws {
         let (runtime, transport) = try await makeRuntime()
         let request = ChatContactRequest(owner: try BareJID("me@example.org"), peer: try BareJID("bob@example.org"))

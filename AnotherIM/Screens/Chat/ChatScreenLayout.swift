@@ -148,10 +148,9 @@ enum ChatScreenLayout {
                     showsSenderName: shouldShowSenderName(isGroupChat: isGroupChat, isOwn: isOwn, groupPosition: groupPosition),
                     showsAvatar: shouldShowAvatar(current, groupPosition: groupPosition),
                     reservesAvatarSpace: true,
-                    isHighlighted: highlightedTimestamp == current.timestamp,
-                    joinsAbove: joinsPrevious,
-                    joinsBelow: joinsNext
-                )
+                    isHighlighted: highlightedTimestamp == current.timestamp
+                ),
+                joins: .init(above: joinsPrevious, below: joinsNext)
             )
         )
     }

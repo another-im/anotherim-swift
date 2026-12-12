@@ -122,6 +122,8 @@ final class PhotoViewerController: UIViewController {
     private let owner: BareJID
     private let chat: BareJID
     private let maxPixelSize: Int
+    /// the other pictures load by themselves under the bubbles' autofetch rule, a contact's chat only
+    private let isContact: Bool
     private let pager = UIPageViewController(
         transitionStyle: .scroll,
         navigationOrientation: .horizontal,
@@ -146,7 +148,8 @@ final class PhotoViewerController: UIViewController {
         attachments: AttachmentService,
         owner: BareJID,
         chat: BareJID,
-        maxPixelSize: Int
+        maxPixelSize: Int,
+        isContact: Bool
     ) {
         self.source = source
         self.origin = origin
@@ -156,6 +159,7 @@ final class PhotoViewerController: UIViewController {
         self.owner = owner
         self.chat = chat
         self.maxPixelSize = maxPixelSize
+        self.isContact = isContact
         super.init(nibName: nil, bundle: nil)
         modalPresentationStyle = .overFullScreen
         modalPresentationCapturesStatusBarAppearance = true
@@ -173,7 +177,8 @@ final class PhotoViewerController: UIViewController {
         showInChat: ((Int64) -> Void)? = nil,
         chat: String,
         owner: BareJID,
-        env: AppEnvironment
+        env: AppEnvironment,
+        isContact: Bool = false
     ) {
         guard let api = try? env.xmppRuntime().api,
               let attachments = try? env.attachmentService(),
@@ -194,7 +199,8 @@ final class PhotoViewerController: UIViewController {
             attachments: attachments,
             owner: owner,
             chat: chatJID,
-            maxPixelSize: maxPixelSize
+            maxPixelSize: maxPixelSize,
+            isContact: isContact
         )
         presenter.present(viewer, animated: false)
     }
@@ -375,7 +381,10 @@ final class PhotoViewerController: UIViewController {
     }
 
     private func page(for item: PhotoViewerItem) -> PhotoViewerPage {
-        let page = PhotoViewerPage(item: item, attachments: attachments, owner: owner, chat: chat, maxPixelSize: maxPixelSize)
+        let page = PhotoViewerPage(
+            item: item, attachments: attachments, owner: owner, chat: chat, maxPixelSize: maxPixelSize,
+            asked: item.id == openedID, isContact: isContact
+        )
         // on the mac a click on the picture closes it, as in telegram desktop; no cross
         page.onTap = { [weak self] in SharedStyle.isMac ? self?.close() : self?.toggleControls() }
         page.onLoaded = { [weak self, weak page] in
@@ -548,6 +557,9 @@ final class PhotoViewerPage: UIViewController, UIScrollViewDelegate {
     private let owner: BareJID
     private let chat: BareJID
     private let maxPixelSize: Int
+    /// the reader opened this picture or tapped its Download: fetched as asked, else under the autofetch rule
+    private var asked: Bool
+    private let isContact: Bool
     private let scrollView = UIScrollView()
     private let imageView = UIImageView()
     private let spinner = UIActivityIndicatorView(style: .large)
@@ -555,12 +567,14 @@ final class PhotoViewerPage: UIViewController, UIScrollViewDelegate {
     private var loadTask: Task<Void, Never>?
     private var natural: CGSize?
 
-    init(item: PhotoViewerItem, attachments: AttachmentService, owner: BareJID, chat: BareJID, maxPixelSize: Int) {
+    init(item: PhotoViewerItem, attachments: AttachmentService, owner: BareJID, chat: BareJID, maxPixelSize: Int, asked: Bool, isContact: Bool) {
         self.item = item
         self.attachments = attachments
         self.owner = owner
         self.chat = chat
         self.maxPixelSize = maxPixelSize
+        self.asked = asked
+        self.isContact = isContact
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -590,14 +604,11 @@ final class PhotoViewerPage: UIViewController, UIScrollViewDelegate {
         spinner.autoresizingMask = [.flexibleLeftMargin, .flexibleRightMargin, .flexibleTopMargin, .flexibleBottomMargin]
         view.addSubview(spinner)
 
-        var configuration = UIButton.Configuration.plain()
-        configuration.image = UIImage(systemName: "arrow.clockwise", withConfiguration: UIImage.SymbolConfiguration(textStyle: .title1))
+        var configuration = UIButton.Configuration.gray()
+        configuration.cornerStyle = .capsule
         configuration.baseForegroundColor = .white
         retryButton.configuration = configuration
-        retryButton.accessibilityLabel = String(localized: "Chat.Attachments.download", defaultValue: "Download")
         retryButton.addTarget(self, action: #selector(retry), for: .primaryActionTriggered)
-        retryButton.sizeToFit()
-        retryButton.center = spinner.center
         retryButton.autoresizingMask = spinner.autoresizingMask
         retryButton.isHidden = true
         view.addSubview(retryButton)
@@ -680,7 +691,18 @@ final class PhotoViewerPage: UIViewController, UIScrollViewDelegate {
     }
 
     @objc private func retry() {
+        asked = true
         load()
+    }
+
+    /// Download for a picture the autofetch rule left, Try again after the reader's own try
+    private func offerRetry() {
+        retryButton.configuration?.title = asked
+            ? String(localized: "Gallery.retry", defaultValue: "Try again")
+            : String(localized: "Chat.Attachments.download", defaultValue: "Download")
+        retryButton.sizeToFit()
+        retryButton.center = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
+        retryButton.isHidden = false
     }
 
     private func load() {
@@ -691,11 +713,18 @@ final class PhotoViewerPage: UIViewController, UIScrollViewDelegate {
         let chat = chat
         let attachments = attachments
         let maxPixelSize = maxPixelSize
+        let asked = asked
+        let isContact = isContact
+        let message = item.message
         loadTask = Task { [weak self] in
             var state = await attachments.state(of: attachment, account: owner)
             if !state.isLoaded {
                 self?.spinner.startAnimating()
-                await attachments.fetch(attachment, account: owner, chat: chat, automatic: false)
+                if asked {
+                    await attachments.fetch(attachment, account: owner, chat: chat, automatic: false)
+                } else {
+                    await attachments.fetchNeighbour(attachment, of: message, account: owner, chat: chat, isContact: isContact)
+                }
                 state = await attachments.state(of: attachment, account: owner)
             }
             guard !Task.isCancelled, let self else { return }
@@ -706,7 +735,7 @@ final class PhotoViewerPage: UIViewController, UIScrollViewDelegate {
             guard case .loaded(let fileURL, _) = state,
                   let image = await PeerImageDecoder.image(at: fileURL, maxPixelSize: maxPixelSize, limit: .picture)
             else {
-                retryButton.isHidden = false
+                offerRetry()
                 return
             }
             guard !Task.isCancelled else { return }

@@ -60,8 +60,13 @@ final class ChatViewModel: ObservableObject {
         }
     }
     @Published private(set) var items: [ChatScreenItem] = [] {
-        didSet { marks.set(items: items) }
+        didSet {
+            bubbleJoins.set(items: items)
+            marks.set(items: items)
+        }
     }
+    /// The rows' bubble corners, drawn by each bubble without the list (`ChatBubbleJoins`).
+    let bubbleJoins = ChatBubbleJoins()
     /// The chat row, when the list had it or the backend gave it since.
     @Published private(set) var entry: ChatEntry?
     /// A group's mentions of us past the read point not jumped to yet: the @ button.
@@ -615,8 +620,10 @@ final class ChatViewModel: ObservableObject {
             return await service.state(of: attachment, account: owner)
         }
         audio.states = { [weak self] url in self?.attachmentStates.states(of: url) }
-        audio.fetch = { [weak appEnv] attachment in
-            await (try? appEnv?.attachmentService())?.fetch(attachment, account: owner, chat: chat, automatic: false)
+        audio.fetch = { [weak self] attachment in
+            guard let self, !isBlocked, let service = try? appEnv.attachmentService(),
+                  let message = messages.last(where: { $0.attachments.contains { $0.url == attachment.url } }) else { return }
+            await service.autoFetch(attachment, of: message, account: owner, chat: chat, isContact: Self.autoFetchesAsContact(entry))
         }
         return audio
     }

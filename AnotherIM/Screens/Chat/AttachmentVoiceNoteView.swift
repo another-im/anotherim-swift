@@ -1,135 +1,6 @@
 import AVFoundation
 import SwiftUI
 
-// MARK: - Voice notes and sounds
-
-/// Play/pause, a position bar and m:ss for a voice note or any sound file
-/// (anotherim-js `<aim-voice-note>`, which plays every audio attachment);
-/// loads it first when the file is not here. The chat's one player plays it
-/// (`ChatAudioPlayer`), so starting one stops another; outside a chat each
-/// bubble has its own.
-struct AttachmentVoiceNoteView: View {
-    let attachment: TackyAttachment
-    let state: AttachmentState
-    let isOutgoing: Bool
-    let onLoad: () -> Void
-    let onCancel: () -> Void
-
-    @Environment(\.chatAudio) private var chatAudio
-    @StateObject private var ownAudio = ChatAudioPlayer()
-
-    var body: some View {
-        AttachmentVoiceNoteFace(
-            attachment: attachment, state: state, player: chatAudio ?? ownAudio,
-            onLoad: onLoad, onCancel: onCancel
-        )
-        .onDisappear {
-            if chatAudio == nil { ownAudio.stop() }
-        }
-    }
-}
-
-private struct AttachmentVoiceNoteFace: View {
-    let attachment: TackyAttachment
-    let state: AttachmentState
-    @ObservedObject var player: ChatAudioPlayer
-    let onLoad: () -> Void
-    let onCancel: () -> Void
-
-    private var isCurrent: Bool { player.current == attachment.url }
-    private var isPlaying: Bool { isCurrent && player.isPlaying }
-    private var position: Int64 { isCurrent ? player.positionMilliseconds : 0 }
-
-    var body: some View {
-        HStack(spacing: SharedStyle.Space.x12) {
-            Button(action: toggle) {
-                ZStack {
-                    Circle()
-                        .fill(SharedStyle.Colors.Elements.active)
-                        .frame(width: 40, height: 40)
-                    switch state {
-                    case .loading(let fraction):
-                        AttachmentProgressRing(fraction: fraction, size: 26, lineWidth: 3)
-
-                    case .failed:
-                        Image(systemName: "exclamationmark")
-                            .foregroundStyle(.white)
-
-                    default:
-                        Image(systemName: isPlaying ? "pause.fill" : "play.fill")
-                            .foregroundStyle(.white)
-                    }
-                }
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(isPlaying ? "Pause" : "Play")
-
-            VStack(alignment: .leading, spacing: SharedStyle.Space.x4) {
-                if !attachment.isVoiceNote, !attachment.name.isEmpty {
-                    Text(attachment.name)
-                        .font(SharedStyle.Fonts.subheadline)
-                        .foregroundStyle(SharedStyle.Colors.Text.main)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
-                ProgressView(value: progressFraction)
-                    .progressViewStyle(.linear)
-                    .tint(SharedStyle.Colors.Elements.active)
-                HStack {
-                    Text(positionText)
-                        .font(SharedStyle.Fonts.caption2)
-                        .foregroundStyle(SharedStyle.Colors.Text.sub)
-                        .monospacedDigit()
-                    Spacer(minLength: 0)
-                    if case .failed = state {
-                        Text(String(localized: "Chat.Attachments.downloadFailed", defaultValue: "Download failed"))
-                            .font(SharedStyle.Fonts.caption2)
-                            .foregroundStyle(SharedStyle.Colors.Status.red)
-                    } else if case .notLoaded = state, attachment.size > 0 {
-                        Text(AttachmentFormatting.byteCount(attachment.size))
-                            .font(SharedStyle.Fonts.caption2)
-                            .foregroundStyle(SharedStyle.Colors.Text.sub)
-                    }
-                }
-            }
-            .frame(minWidth: 140)
-        }
-        .padding(.vertical, SharedStyle.Space.x4)
-        .frame(maxWidth: 240)
-    }
-
-    private var totalMilliseconds: Int64 {
-        if isCurrent, player.durationMilliseconds > 0 { return player.durationMilliseconds }
-        return attachment.durationMilliseconds
-    }
-
-    private var progressFraction: Double {
-        guard totalMilliseconds > 0 else { return 0 }
-        return min(1, max(0, Double(position) / Double(totalMilliseconds)))
-    }
-
-    private var positionText: String {
-        let total = AttachmentFormatting.duration(milliseconds: totalMilliseconds)
-        guard isPlaying || position > 0 else { return totalMilliseconds > 0 ? total : "" }
-        let at = AttachmentFormatting.duration(milliseconds: position)
-        return totalMilliseconds > 0 ? "\(at) / \(total)" : at
-    }
-
-    private func toggle() {
-        switch state {
-        case .loaded:
-            player.toggle(attachment, state: state)
-
-        case .loading:
-            player.forget(attachment.url)
-            onCancel()
-
-        case .notLoaded, .failed:
-            player.toggle(attachment, state: state, load: onLoad)
-        }
-    }
-}
-
 /// What plays the sound: `AVAudioPlayer` in the app, a fake in the tests.
 @MainActor
 protocol ChatAudioEngine: AnyObject {
@@ -156,7 +27,8 @@ final class ChatAudioPlayer: ObservableObject {
 
     /// The next sound after the one at this URL, newer in the chat; nil at the end.
     var upcoming: @MainActor (String) -> TackyAttachment? = { _ in nil }
-    /// A file's state now and as it changes, and its download, for a sound no bubble asked for.
+    /// A file's state now and as it changes, and its download under the autofetch rule, for a sound no bubble
+    /// asked for.
     var stateOf: @MainActor (TackyAttachment) async -> AttachmentState = { _ in .notLoaded }
     var states: @MainActor (String) -> AsyncStream<AttachmentState>? = { _ in nil }
     var fetch: @MainActor (TackyAttachment) async -> Void = { _ in }
@@ -217,7 +89,27 @@ final class ChatAudioPlayer: ObservableObject {
         let states = states(url)
         waiting = Task { [weak self] in
             guard let self else { return }
-            if let load { load() } else { await fetch(attachment) }
+            if let load {
+                load()
+            } else {
+                // a sound no bubble asked for comes only under the autofetch rule: refused, it is not waited for
+                await fetch(attachment)
+                let state = await stateOf(attachment)
+                guard !Task.isCancelled, current == url else { return }
+                switch state {
+                case .loaded(let fileURL, _):
+                    waiting = nil
+                    play(fileURL)
+                    return
+
+                case .notLoaded, .failed:
+                    reset()
+                    return
+
+                case .loading:
+                    break
+                }
+            }
             guard let states else { return }
             for await state in states {
                 guard !Task.isCancelled, current == url else { return }
@@ -315,7 +207,7 @@ final class AVChatAudioEngine: NSObject, ChatAudioEngine, AVAudioPlayerDelegate 
         do {
             try AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
             try AVAudioSession.sharedInstance().setActive(true)
-            let player = try AVAudioPlayer(contentsOf: fileURL)
+            let player = try Self.player(fileURL)
             player.delegate = self
             player.prepareToPlay()
             guard player.play() else { return nil }
@@ -324,6 +216,15 @@ final class AVChatAudioEngine: NSObject, ChatAudioEngine, AVAudioPlayerDelegate 
         } catch {
             return nil
         }
+    }
+
+    /// a sound of a voice note's size is read whole: the cache closes when the phone locks, and it plays on
+    private static func player(_ fileURL: URL) throws -> AVAudioPlayer {
+        let size = (try? fileURL.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? .max
+        if size <= 16 * 1024 * 1024, let data = try? Data(contentsOf: fileURL), let player = try? AVAudioPlayer(data: data) {
+            return player
+        }
+        return try AVAudioPlayer(contentsOf: fileURL)
     }
 
     func pause() {

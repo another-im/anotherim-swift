@@ -120,3 +120,26 @@ final class ChatContactRequest: ObservableObject {
         return claimed.isEmpty || claimed == address ? address : "\(claimed) · \(address)"
     }
 }
+
+// what the rebuilt chat's request strip (AnotherIM/UI/Chat) shows
+extension ChatContactRequest {
+    /// The same, or nil when the header above already says all of it: this name over this address, or
+    /// the address alone.
+    func who(chatName: String, headerAddress: String?) -> String? {
+        let line = who(chatName: chatName)
+        let header = headerAddress.map { "\(chatName) · \($0)" } ?? chatName
+        return gateway == nil && line == header ? nil : line
+    }
+
+    static var line: String { String(localized: "Chat.request.line", defaultValue: "Wants to be your contact") }
+    static var gatewayLine: String { String(localized: "Chat.request.gatewayLine", defaultValue: "Asks to see your status") }
+
+    /// the line under who asks: a gateway's, else the words that came, else the request's own
+    var lineText: String {
+        if gateway != nil { return Self.gatewayLine }
+        return asking.map { $0.line.isEmpty ? Self.line : $0.line } ?? Self.line
+    }
+
+    static var acceptTitle: String { String(localized: "Chat.request.accept", defaultValue: "Accept") }
+    static var declineTitle: String { String(localized: "Chat.request.decline", defaultValue: "Decline") }
+}

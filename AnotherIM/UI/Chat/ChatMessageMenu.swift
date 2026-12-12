@@ -53,6 +53,7 @@ extension ChatMessageRow {
         if canForward {
             entries.append(item("forward", String(localized: "Chat.message.actions.forward", defaultValue: "Forward…"), "arrowshape.turn.up.right", onForward))
         }
+        entries += fileEntries()
         if ChatSelectionModel.isSelectable(message) {
             entries.append(item("select", String(localized: "Chat.message.actions.select", defaultValue: "Select"), "checkmark.circle", onToggleSelection))
         }

@@ -43,11 +43,11 @@ final class ChatSharedPinsTests: XCTestCase {
     }
 
     func testTheBarsTitleNamesTheNewestThePreviousAndTheOlderByNumber() {
-        XCTAssertEqual(ChatPinnedBar.title(count: 1, position: 0), "Pinned message")
-        XCTAssertEqual(ChatPinnedBar.title(count: 2, position: 0), "Pinned message")
-        XCTAssertEqual(ChatPinnedBar.title(count: 2, position: 1), "Previous pinned message")
-        XCTAssertEqual(ChatPinnedBar.title(count: 3, position: 1), "Pinned message #2")
-        XCTAssertEqual(ChatPinnedBar.title(count: 3, position: 2), "Pinned message #1")
+        XCTAssertEqual(ChatPinWords.title(count: 1, position: 0), "Pinned message")
+        XCTAssertEqual(ChatPinWords.title(count: 2, position: 0), "Pinned message")
+        XCTAssertEqual(ChatPinWords.title(count: 2, position: 1), "Previous pinned message")
+        XCTAssertEqual(ChatPinWords.title(count: 3, position: 1), "Pinned message #2")
+        XCTAssertEqual(ChatPinWords.title(count: 3, position: 2), "Pinned message #1")
     }
 
     func testASharedPinIsALineWhereItWasSetNamingWhoAndWhat() {

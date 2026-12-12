@@ -5,7 +5,7 @@ import UIKit
 /// call), the failed line, and selection's circle at the row's far end. A leftward swipe anywhere on the row
 /// answers it, the whole row riding with the finger (style guide 4б); a long press on the bubble lifts it with its
 /// own menu (4в8); in selection mode a tap anywhere picks it. The row is configured once per change of its cell:
-/// what it shows comes in as values and acts, nothing in it is observed but a room's authors.
+/// what it shows comes in as values and acts, nothing in it is observed but a room's authors and its corners.
 struct ChatMessageRow: View {
     /// not observed: each picture follows its own slot (`PeerAvatarView`), so a picture changing elsewhere redraws
     /// no bubble
@@ -75,6 +75,10 @@ struct ChatMessageRow: View {
     var onReport: () -> Void = {}
     /// the row the reply quotes, where the window holds it: its thumbnail for the quote
     var replyTarget: TackyMessage?
+    /// the bubble's corners, observed: a neighbour's row coming or going redraws them without the list
+    var join = ChatBubbleJoin.none
+    /// a message of one file: its acts by the state its bubble last showed, asked as the menu opens
+    var fileEntries: () -> [KitMenuEntry] = { [] }
 
     var body: some View {
         HStack(alignment: .bottom, spacing: SharedStyle.Space.x4) {
@@ -243,7 +247,7 @@ extension ChatMessageRow {
     }
 
     var shape: ChatBubbleShape {
-        ChatBubbleShape(isOwn: isOwn, joinsAbove: config.joinsAbove, joinsBelow: config.joinsBelow)
+        ChatBubbleShape(isOwn: isOwn, joinsAbove: join.value.above, joinsBelow: join.value.below)
     }
 }
 
@@ -323,18 +327,26 @@ private extension ChatMessageRow {
             }
             .foregroundStyle(SharedStyle.Colors.Chat.systemText)
         } else if let invite = message.invite {
-            RoomInviteCard(invite: invite, isOwn: isOwn, onAccept: onAcceptInvite, onDecline: onDeclineInvite)
+            ChatRoomInviteCard(invite: invite, isOwn: isOwn, onAccept: onAcceptInvite, onDecline: onDeclineInvite)
         } else if let callInvite = message.callInvite {
-            RoomCallInviteCard(invite: callInvite, isOwn: isOwn, onJoin: onJoinCall, onDecline: onDeclineCall)
+            ChatCallInviteCard(invite: callInvite, isOwn: isOwn, onJoin: onJoinCall, onDecline: onDeclineCall)
         } else if let location = message.location {
-            ChatLocationCard(location: location, updated: message.editedTimestamp > 0 ? dateFromMicroseconds(message.editedTimestamp) : message.date)
+            ChatLocationCardView(
+                location: location, updated: message.editedTimestamp > 0 ? dateFromMicroseconds(message.editedTimestamp) : message.date, isOwnBubble: isOwn
+            )
         } else if let card = message.contactCard {
-            ChatContactCard(avatars: avatars, card: card, owner: owner)
+            ChatContactCardView(avatars: avatars, card: card, owner: owner, isOwnBubble: isOwn)
         } else {
             if !message.attachments.isEmpty {
                 VStack(alignment: .leading, spacing: SharedStyle.Space.x4) {
+                    let media = message.attachments.filter(ChatMediaGroup.takes)
+                    if !media.isEmpty {
+                        ChatMediaGroup(attachments: media, message: message, owner: owner, chat: chat)
+                    }
                     ForEach(Array(message.attachments.enumerated()), id: \.offset) { _, attachment in
-                        AttachmentBubbleView(attachment: attachment, message: message, owner: owner, chat: chat)
+                        if !ChatMediaGroup.takes(attachment) {
+                            AttachmentBubbleView(attachment: attachment, message: message, owner: owner, chat: chat)
+                        }
                     }
                 }
             }
@@ -350,7 +362,7 @@ private extension ChatMessageRow {
                     .multilineTextAlignment(.leading)
             }
             ForEach(message.linkPreviews, id: \.url) { preview in
-                ChatLinkPreviewCard(preview: preview, accent: words)
+                ChatLinkCard(preview: preview, accent: rule, ink: words)
             }
         }
     }

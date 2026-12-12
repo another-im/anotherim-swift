@@ -89,10 +89,45 @@ final class ChatAudioPlayerTests: XCTestCase {
         let player = ChatAudioPlayer(engine: engine)
         let first = try XCTUnwrap(message(1, [sound("a.ogg")]).attachments.first)
         let second = try XCTUnwrap(message(2, [sound("b.ogg")]).attachments.first)
-        let (stream, continuation) = AsyncStream<AttachmentState>.makeStream()
+        var fetched: [String] = []
+        player.upcoming = { _ in second }
+        player.stateOf = { [unowned self] _ in fetched.isEmpty ? .notLoaded : .loaded(fileURL: file("b.ogg"), previewURL: nil) }
+        player.fetch = { fetched.append($0.url) }
+
+        player.toggle(first, state: .loaded(fileURL: file("a.ogg"), previewURL: nil))
+        engine.onFinish()
+        await waitUntil { await MainActor.run { player.isPlaying } }
+        XCTAssertEqual(fetched, [second.url])
+        XCTAssertEqual(engine.started.last?.lastPathComponent, "b.ogg")
+    }
+
+    func testANextSoundTheAutofetchRuleRefusesIsNotWaitedFor() async throws {
+        let engine = FakeEngine()
+        let player = ChatAudioPlayer(engine: engine)
+        let first = try XCTUnwrap(message(1, [sound("a.ogg")]).attachments.first)
+        let second = try XCTUnwrap(message(2, [sound("b.ogg")]).attachments.first)
         var fetched: [String] = []
         player.upcoming = { _ in second }
         player.stateOf = { _ in .notLoaded }
+        player.fetch = { fetched.append($0.url) }
+
+        player.toggle(first, state: .loaded(fileURL: file("a.ogg"), previewURL: nil))
+        engine.onFinish()
+        await waitUntil { await MainActor.run { player.current == nil } }
+        XCTAssertEqual(fetched, [second.url])
+        XCTAssertFalse(player.isPlaying)
+        XCTAssertEqual(engine.started.map(\.lastPathComponent), ["a.ogg"])
+    }
+
+    func testANextSoundAlreadyLoadingIsWaitedFor() async throws {
+        let engine = FakeEngine()
+        let player = ChatAudioPlayer(engine: engine)
+        let first = try XCTUnwrap(message(1, [sound("a.ogg")]).attachments.first)
+        let second = try XCTUnwrap(message(2, [sound("b.ogg")]).attachments.first)
+        let (stream, continuation) = AsyncStream<AttachmentState>.makeStream()
+        var fetched: [String] = []
+        player.upcoming = { _ in second }
+        player.stateOf = { _ in .loading(fraction: 0.5) }
         player.states = { _ in stream }
         player.fetch = { fetched.append($0.url) }
 
@@ -101,7 +136,6 @@ final class ChatAudioPlayerTests: XCTestCase {
         await waitUntil { await MainActor.run { fetched == [second.url] } }
         XCTAssertEqual(player.current, second.url)
         XCTAssertFalse(player.isPlaying)
-        continuation.yield(.loading(fraction: 0.5))
         continuation.yield(.loaded(fileURL: file("b.ogg"), previewURL: nil))
         await waitUntil { await MainActor.run { player.isPlaying } }
         XCTAssertEqual(engine.started.last?.lastPathComponent, "b.ogg")

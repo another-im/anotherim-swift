@@ -87,16 +87,7 @@ struct ChatPinnedBar: View {
     }
 
     private func title(count: Int) -> String {
-        Self.title(count: count, position: count > 0 ? pins.cursor % count : 0)
-    }
-
-    /// the newest pin is the pinned message; of two the other is the previous one; of more each older one
-    /// has its number, counted from the oldest
-    static func title(count: Int, position: Int) -> String {
-        if position == 0 { return String(localized: "Chat.pins.title", defaultValue: "Pinned message") }
-        if count == 2 { return String(localized: "Chat.pins.previous", defaultValue: "Previous pinned message") }
-        let number = count - position
-        return String(localized: "Chat.pins.number", defaultValue: "Pinned message #\(number)")
+        ChatPinWords.title(count: count, position: count > 0 ? pins.cursor % count : 0)
     }
 
     /// To the pin shown, and the next tap to the one pinned before it. A pin

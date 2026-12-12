@@ -259,4 +259,11 @@ final class MessageStylingTests: XCTestCase {
         // The inline directives stay, as the bubble keeps them.
         XCTAssertEqual(ChatMessagePreview.text(for: row("*bold* and _it_")), "*bold* and _it_")
     }
+
+    func testAMentionWordIsLookedForOnceAndNeverPastItsLimit() {
+        let long = String(repeating: "a", count: MessageStyling.maxMentionWord + 1)
+        let line = Array("x \(long) ann ann")
+        XCTAssertEqual(MessageStyling.mentionPlaces(in: line, words: [long]).map(\.range), [])
+        XCTAssertEqual(MessageStyling.mentionPlaces(in: Array("ann ann"), words: ["ann", "ann"]).map(\.word), [0, 0])
+    }
 }

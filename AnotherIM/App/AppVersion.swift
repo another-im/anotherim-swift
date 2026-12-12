@@ -21,10 +21,10 @@ enum AppVersion {
         "\(version)\n\(tacky)\n\(system)"
     }
 
-    /// Copy the report, this device only and for a while; the words a toast says after it.
+    /// Copy the report; the words a toast says after it.
     @MainActor
     static func copyReport() -> String {
-        UIPasteboard.general.setPrivateString(report)
+        UIPasteboard.general.string = report
         return String(localized: "Settings.about.versionCopied", defaultValue: "Copied")
     }
 

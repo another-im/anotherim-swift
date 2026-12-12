@@ -69,7 +69,7 @@ final class ChatSelectionModel: ObservableObject {
     /// Copy, which also ends the selection.
     func copy(_ messages: [TackyMessage]) {
         let text = Self.copyText(messages)
-        if !text.isEmpty { UIPasteboard.general.setPrivateString(text) }
+        if !text.isEmpty { UIPasteboard.general.string = text }
         clear()
     }
 }

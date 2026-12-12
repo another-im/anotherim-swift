@@ -1,6 +1,5 @@
 import SwiftUI
 import UIKit
-import UniformTypeIdentifiers
 
 /// "Link a device" on the account's page: asks the server for a sign-in code, a request that takes as long as
 /// a connect, and draws the answer as a QR code with its text and Copy. The code leaves with the sheet; the
@@ -123,12 +122,8 @@ struct DeviceLinkSheet: View {
         .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: SharedStyle.Radius.medium, style: .continuous))
     }
 
-    /// a sign-in link is a credential: this device only, and gone from the pasteboard in two minutes
     private func copy(_ uri: String) {
-        UIPasteboard.general.setItems(
-            [[UTType.utf8PlainText.identifier: uri]],
-            options: [.localOnly: true, .expirationDate: Date(timeIntervalSinceNow: 120)]
-        )
+        UIPasteboard.general.string = uri
         model.copied = true
     }
 }

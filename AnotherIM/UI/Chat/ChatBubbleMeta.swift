@@ -198,7 +198,8 @@ struct ChatFailedLine: View {
 
     /// why it failed, in words (message-row.ts `failReasonText`)
     static func reason(_ message: TackyMessage) -> String {
-        if !message.error.isEmpty { return message.error }
+        // a room's private message from outside the room: our words, not the room's refusal
+        if !message.error.isEmpty, message.failReason != "not-in-room" { return message.error }
         switch message.failReason {
         case "upload": return String(localized: "Chat.message.failed.upload", defaultValue: "Upload failed")
         case "encrypt": return String(localized: "Chat.message.failed.encrypt", defaultValue: "Could not encrypt")
@@ -206,6 +207,7 @@ struct ChatFailedLine: View {
         case "too-large": return String(localized: "Chat.message.failed.tooLarge", defaultValue: "Too long for your server")
         case "delivery": return String(localized: "Chat.message.failed.delivery", defaultValue: "Could not deliver")
         case "declined": return String(localized: "Chat.message.failed.declined", defaultValue: "Declined by the contact")
+        case "not-in-room": return String(localized: "Chat.message.failed.notInRoom", defaultValue: "Not sent: you are not in this room")
         default: return String(localized: "Chat.message.failed.notSent", defaultValue: "Not sent")
         }
     }

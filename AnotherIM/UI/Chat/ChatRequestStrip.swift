@@ -5,28 +5,28 @@ import SwiftUI
 struct ChatRequestBar: View {
     @ObservedObject var request: ChatContactRequest
     let chatName: String
+    /// the stranger's address the header shows under the name, if it does
+    var headerAddress: String?
     let onDecline: () -> Void
 
     var body: some View {
-        if let asking = request.asking {
+        if request.asking != nil {
             KitStrip {
                 VStack(spacing: SharedStyle.Space.x2) {
-                    Text(request.who(chatName: chatName))
-                        .font(SharedStyle.Fonts.subheadline.weight(.semibold))
-                        .foregroundStyle(SharedStyle.Colors.Text.main)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    Text(request.gateway != nil
-                        ? String(localized: "Chat.request.gatewayLine", defaultValue: "Asks to see your status")
-                        : asking.line.isEmpty
-                        ? String(localized: "Chat.request.line", defaultValue: "Wants to be your contact")
-                        : asking.line)
+                    if let who = request.who(chatName: chatName, headerAddress: headerAddress) {
+                        Text(who)
+                            .font(SharedStyle.Fonts.subheadline.weight(.semibold))
+                            .foregroundStyle(SharedStyle.Colors.Text.main)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                    Text(request.lineText)
                         .font(SharedStyle.Fonts.caption)
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                         .lineLimit(2)
                     KitStripAnswers(
-                        declineTitle: String(localized: "Chat.request.decline", defaultValue: "Decline"),
-                        acceptTitle: String(localized: "Chat.request.accept", defaultValue: "Accept"),
+                        declineTitle: ChatContactRequest.declineTitle,
+                        acceptTitle: ChatContactRequest.acceptTitle,
                         onDecline: onDecline,
                         onAccept: { Task { await request.accept() } }
                     )

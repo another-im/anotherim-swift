@@ -156,7 +156,8 @@ final class ChatAudioPlayer: ObservableObject {
 
     /// The next sound after the one at this URL, newer in the chat; nil at the end.
     var upcoming: @MainActor (String) -> TackyAttachment? = { _ in nil }
-    /// A file's state now and as it changes, and its download, for a sound no bubble asked for.
+    /// A file's state now and as it changes, and its download under the autofetch rule, for a sound no bubble
+    /// asked for.
     var stateOf: @MainActor (TackyAttachment) async -> AttachmentState = { _ in .notLoaded }
     var states: @MainActor (String) -> AsyncStream<AttachmentState>? = { _ in nil }
     var fetch: @MainActor (TackyAttachment) async -> Void = { _ in }
@@ -217,7 +218,27 @@ final class ChatAudioPlayer: ObservableObject {
         let states = states(url)
         waiting = Task { [weak self] in
             guard let self else { return }
-            if let load { load() } else { await fetch(attachment) }
+            if let load {
+                load()
+            } else {
+                // a sound no bubble asked for comes only under the autofetch rule: refused, it is not waited for
+                await fetch(attachment)
+                let state = await stateOf(attachment)
+                guard !Task.isCancelled, current == url else { return }
+                switch state {
+                case .loaded(let fileURL, _):
+                    waiting = nil
+                    play(fileURL)
+                    return
+
+                case .notLoaded, .failed:
+                    reset()
+                    return
+
+                case .loading:
+                    break
+                }
+            }
             guard let states else { return }
             for await state in states {
                 guard !Task.isCancelled, current == url else { return }
@@ -315,7 +336,7 @@ final class AVChatAudioEngine: NSObject, ChatAudioEngine, AVAudioPlayerDelegate 
         do {
             try AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
             try AVAudioSession.sharedInstance().setActive(true)
-            let player = try AVAudioPlayer(contentsOf: fileURL)
+            let player = try Self.player(fileURL)
             player.delegate = self
             player.prepareToPlay()
             guard player.play() else { return nil }
@@ -324,6 +345,15 @@ final class AVChatAudioEngine: NSObject, ChatAudioEngine, AVAudioPlayerDelegate 
         } catch {
             return nil
         }
+    }
+
+    /// a sound of a voice note's size is read whole: the cache closes when the phone locks, and it plays on
+    private static func player(_ fileURL: URL) throws -> AVAudioPlayer {
+        let size = (try? fileURL.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? .max
+        if size <= 16 * 1024 * 1024, let data = try? Data(contentsOf: fileURL), let player = try? AVAudioPlayer(data: data) {
+            return player
+        }
+        return try AVAudioPlayer(contentsOf: fileURL)
     }
 
     func pause() {

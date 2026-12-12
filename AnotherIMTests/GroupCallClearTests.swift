@@ -54,4 +54,16 @@ final class GroupCallClearTests: XCTestCase {
         state.apply(stateEvent(jid: "call@conf", phase: "live", unencrypted: true, kind: "muxvoice"))
         XCTAssertFalse(state.call.unencrypted)
     }
+
+    @MainActor
+    func testAMuxChannelOffersNoWayOutOfEncryption() {
+        let channel = TackyTypes.OmemoRoomStatus(fromWire: ["channel": true, "enabled": true, "eligible": true, "offered": false])
+        let room = TackyTypes.OmemoRoomStatus(fromWire: ["channel": false, "enabled": true, "eligible": true, "offered": true])
+        XCTAssertFalse(ChatScreen.offersEncryptionOff(channel))
+        XCTAssertFalse(ChatScreen.offersPlaintextFallback(channel))
+        XCTAssertTrue(ChatScreen.offersEncryptionOff(room))
+        XCTAssertTrue(ChatScreen.offersPlaintextFallback(room))
+        XCTAssertTrue(ChatScreen.offersEncryptionOff(nil), "a 1:1 chat")
+        XCTAssertTrue(ChatScreen.offersPlaintextFallback(nil))
+    }
 }

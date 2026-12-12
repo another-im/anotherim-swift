@@ -44,7 +44,8 @@ extension ChatViewModel {
     /// outside a room.
     func nickMentions(in body: String) -> [TackyTypes.Mention] {
         guard let room, body.contains("@") else { return [] }
-        return RoomMentions.mentions(in: body, room: room.roomJID, nicks: room.state.mentionCandidates.map(\.nick))
+        // the nicks sorted once per change of the room: every bubble asks
+        return RoomMentions.mentions(in: body, room: room.roomJID, nicks: room.mentionNicks)
     }
 
     /// The rows naming us past the read point, oldest first: the @ button's count.

@@ -186,6 +186,23 @@ final class ChatComposerTests: XCTestCase {
         XCTAssertTrue(Self.runLoop(until: { view.isFirstResponder }), "the screen gave them back")
     }
 
+    /// A chat that takes the keys as it opens but learns only after its first pass that it may send: the
+    /// composer takes them then.
+    @MainActor
+    func testAComposerEnabledAfterItOpensTakesTheKeys() {
+        let model = ComposerFocusModel()
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 400, height: 200))
+        window.windowScene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        window.rootViewController = UIHostingController(rootView: LateComposerHost(model: model))
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+        XCTAssertFalse(model.isFocused, "not while it may not send")
+
+        model.isEnabled = true
+        XCTAssertTrue(Self.runLoop(until: { model.isFocused }), "the keys once it may send")
+    }
+
     /// The main run loop turned until `done` holds or `timeout` passes.
     private static func runLoop(until done: () -> Bool, timeout: TimeInterval = 3) -> Bool {
         let end = Date().addingTimeInterval(timeout)
@@ -230,6 +247,21 @@ final class ChatComposerTests: XCTestCase {
 private final class ComposerFocusModel: ObservableObject {
     @Published var text = ""
     @Published var isFocused = false
+    @Published var isEnabled = false
+}
+
+/// The composer of a chat that takes the keys as it opens, enabled when the model says so.
+private struct LateComposerHost: View {
+    @ObservedObject var model: ComposerFocusModel
+
+    var body: some View {
+        ChatComposer(
+            isFocused: $model.isFocused, text: $model.text,
+            isEnabled: model.isEnabled, canAttach: false, allowsFileAttachments: false, autofocusAllowed: true, attachmentLimit: 8,
+            tray: ComposerTray(), editingMessage: nil, replyingToMessage: nil, replyAuthorName: { _ in "" },
+            onCancelEditing: {}, onCancelReplying: {}, onPickerError: { _ in }, onEdit: { _, _ in true }, onSend: { _, _, _ in true }
+        )
+    }
 }
 
 private struct ComposerFocusHost: View {

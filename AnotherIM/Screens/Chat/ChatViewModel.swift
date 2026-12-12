@@ -620,8 +620,10 @@ final class ChatViewModel: ObservableObject {
             return await service.state(of: attachment, account: owner)
         }
         audio.states = { [weak self] url in self?.attachmentStates.states(of: url) }
-        audio.fetch = { [weak appEnv] attachment in
-            await (try? appEnv?.attachmentService())?.fetch(attachment, account: owner, chat: chat, automatic: false)
+        audio.fetch = { [weak self] attachment in
+            guard let self, !isBlocked, let service = try? appEnv.attachmentService(),
+                  let message = messages.last(where: { $0.attachments.contains { $0.url == attachment.url } }) else { return }
+            await service.autoFetch(attachment, of: message, account: owner, chat: chat, isContact: Self.autoFetchesAsContact(entry))
         }
         return audio
     }

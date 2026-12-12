@@ -60,6 +60,16 @@ struct ChatScreen: View {
     /// the most files the composer's tray holds
     static let attachmentLimit = 8
 
+    /// a room the engine shows no switch for (`offered`, never for a MUX channel) offers no "Not encrypted"
+    static func offersEncryptionOff(_ status: TackyTypes.OmemoRoomStatus?) -> Bool {
+        status?.offered != false
+    }
+
+    /// a MUX channel's message that could not be encrypted never goes in the clear (`channel`)
+    static func offersPlaintextFallback(_ status: TackyTypes.OmemoRoomStatus?) -> Bool {
+        status?.channel != true
+    }
+
     init(viewModel: ChatViewModel) {
         _viewModel = StateObject(wrappedValue: viewModel)
         _hold = StateObject(wrappedValue: ChatScreenHold(chat: viewModel))
@@ -115,7 +125,7 @@ struct ChatScreen: View {
                     .padding(.trailing, SharedStyle.Space.x12)
                     .padding(.bottom, inputHeight + SharedStyle.Space.x8)
             } else if !viewModel.mentions.isEmpty {
-                MentionJumpButton(count: viewModel.mentions.count, action: viewModel.gotoNextMention, markAllRead: viewModel.markMentionsRead)
+                mentionButton
                     .padding(.trailing, SharedStyle.Space.x12)
                     // over jump to latest when it shows, else in its place
                     .padding(.bottom, inputHeight + SharedStyle.Space.x8 + (showsJumpButton ? SharedStyle.Size.floatingButton + SharedStyle.Space.x12 : 0))
@@ -203,6 +213,12 @@ struct ChatScreen: View {
                     reportChat()
                 }
             }
+        }
+        .onChange(of: chatPane?.latestRequests) {
+            if isChatPaneRoot { jumpToLatest() }
+        }
+        .onChange(of: viewModel.clearJoinAsk) {
+            askClearJoin()
         }
         .onChange(of: viewModel.lastError) { _, error in
             guard let error else { return }
@@ -366,7 +382,7 @@ private extension ChatScreen {
                 canEdit: viewModel.canEdit(message),
                 canRetract: viewModel.canRetract(message),
                 canForward: viewModel.canForward(message),
-                allowsPlaintextFallback: viewModel.allowsPlaintextFallback(message),
+                allowsPlaintextFallback: viewModel.allowsPlaintextFallback(message) && Self.offersPlaintextFallback(viewModel.room?.state.omemo),
                 replyAuthor: viewModel.replyAuthorName(for: message),
                 onRetry: {
                     viewModel.retry(message)
@@ -451,7 +467,7 @@ private extension ChatScreen {
                     }
                 },
                 onViewXML: { showXML(of: message) },
-                pins: pinMenu(message),
+                pins: viewModel.pinMenu(message),
                 onPin: { shared in shared ? viewModel.pins.pinShared(message) : viewModel.pins.pin(message) },
                 onUnpin: { shared in shared ? confirmUnpinShared { viewModel.pins.unpinShared(message) } : viewModel.pins.unpin(message) },
                 onToggleSelection: {
@@ -716,7 +732,7 @@ private extension ChatScreen {
         } else {
             ChatHeaderIdentity(
                 name: viewModel.title,
-                address: viewModel.entry?.strangerAddress.flatMap { $0 == viewModel.title ? nil : $0 },
+                address: headerAddress,
                 line: headerLine,
                 infoLabel: viewModel.room != nil
                     ? String(localized: "Rooms.info.title", defaultValue: "Group info")
@@ -729,6 +745,11 @@ private extension ChatScreen {
                 )
             }
         }
+    }
+
+    /// a stranger's address under the name they chose (`ChatEntry.strangerAddress`)
+    var headerAddress: String? {
+        viewModel.entry?.strangerAddress.flatMap { $0 == viewModel.title ? nil : $0 }
     }
 
     var headerLine: ChatHeaderLine {
@@ -752,11 +773,13 @@ private extension ChatScreen {
             ) {
                 if !enabled { viewModel.toggleEncryption() }
             }))
-            entries.append(.item(KitMenuItem(
-                id: "lock.none", title: String(localized: "Chat.lock.none", defaultValue: "Not encrypted"), systemImage: "lock.open", isChecked: !enabled
-            ) {
-                if enabled { confirmingEncryptionOff = true }
-            }))
+            if Self.offersEncryptionOff(viewModel.room?.state.omemo) {
+                entries.append(.item(KitMenuItem(
+                    id: "lock.none", title: String(localized: "Chat.lock.none", defaultValue: "Not encrypted"), systemImage: "lock.open", isChecked: !enabled
+                ) {
+                    if enabled { confirmingEncryptionOff = true }
+                }))
+            }
         }
         entries.append(keysItem)
         return entries
@@ -969,7 +992,7 @@ private extension ChatScreen {
     var topSurface: some View {
         if showsTopSurface {
             VStack(spacing: 0) {
-                ChatRequestBar(request: viewModel.contactRequest, chatName: viewModel.title) {
+                ChatRequestBar(request: viewModel.contactRequest, chatName: viewModel.title, headerAddress: headerAddress) {
                     // a gateway the account's server lists is not reported
                     if viewModel.contactRequest.gateway != nil {
                         Task { await viewModel.contactRequest.decline() }
@@ -1062,17 +1085,31 @@ private extension ChatScreen {
     }
 
     /// jump to latest: a scroll when the window holds the tail, a reload from the newest page when it left it
-    var jumpButton: some View {
-        KitFloatingButton(systemImage: "chevron.down", label: String(localized: "Chat.jumpToLatest", defaultValue: "Go to the latest message")) {
-            if viewModel.atTail {
-                scrollCommand = .scrollToBottom(animated: true)
-                scrollCommandToken &+= 1
-            } else {
-                viewModel.resetToBottom()
-                scrollCommand = .scrollToBottom(animated: false)
-                scrollCommandToken &+= 1
-            }
+    func jumpToLatest() {
+        if viewModel.atTail {
+            scrollCommand = .scrollToBottom(animated: true)
+            scrollCommandToken &+= 1
+        } else {
+            viewModel.resetToBottom()
+            scrollCommand = .scrollToBottom(animated: false)
+            scrollCommandToken &+= 1
         }
+    }
+
+    /// over the jump to the latest (style guide 4в3): the mentions of us not seen yet, a tap the oldest, held Mark
+    /// all mentions as read
+    var mentionButton: some View {
+        KitFloatingButton(systemImage: "at", label: ChatMentions.nextTitle, badge: UInt64(viewModel.unreadMentions.count), action: viewModel.gotoNextMention)
+            .kitHoldMenu {
+                [.item(KitMenuItem(id: "mentions.read", title: ChatMentions.markReadTitle, systemImage: "checkmark.circle", action: viewModel.markMentionsRead))]
+            }
+            .accessibilityAction(named: ChatMentions.markReadTitle, viewModel.markMentionsRead)
+            .accessibilityIdentifier("chat.nextMention")
+            .transition(.scale.combined(with: .opacity))
+    }
+
+    var jumpButton: some View {
+        KitFloatingButton(systemImage: "chevron.down", label: String(localized: "Chat.jumpToLatest", defaultValue: "Go to the latest message"), action: jumpToLatest)
         .accessibilityIdentifier("chat.jumpToLatest")
         .padding(.trailing, SharedStyle.Space.x12)
         .padding(.bottom, inputHeight + SharedStyle.Space.x8)
@@ -1189,17 +1226,6 @@ private extension ChatScreen {
             await Task.yield()
             xmlMessage = message
         }
-    }
-
-    func pinMenu(_ message: TackyMessage) -> ChatPinMenu {
-        let pins = viewModel.pins
-        return ChatPinMenu(
-            canPin: ChatPinsModel.canPin(message),
-            mine: pins.isPinnedForMe(message),
-            shared: pins.isPinnedShared(message),
-            canShare: viewModel.canPinShared,
-            forEveryone: pins.sharedIsForEveryone
-        )
     }
 
     /// a shared pin goes for the other side or the whole room too: asked first (anotherim-js pin-entries.ts)
@@ -1366,7 +1392,7 @@ private extension ChatScreen {
                 return
             }
             guard room.clearCallAsk != nil else { return }
-            router.askCallWithoutEncryption(
+            askCallWithoutEncryption(
                 onYes: {
                     Task {
                         if await room.callWithoutEncryption() { showGroupCall() }
@@ -1377,21 +1403,37 @@ private extension ChatScreen {
         }
     }
 
-    /// Join the call a `call_invite` row points at, then its screen; the
-    /// question first when libtacky refuses it as unencrypted (1.3.0-rc9).
-    func joinCall(from message: TackyMessage, video: Bool, allowClear: Bool = false) {
-        Task {
-            switch await viewModel.joinCall(from: message, video: video, allowClear: allowClear) {
-            case .joined:
-                if let invite = message.callInvite, invite.voice { showVoiceCall(channel: invite.room) } else { showGroupCall() }
+    /// The call a `call_invite` row points at, joined: its screen opens as the join goes out; refused as one that
+    /// could not be encrypted, the model asks through `clearJoinAsk`.
+    func joinCall(from message: TackyMessage, video: Bool) {
+        if viewModel.joinCall(from: message, video: video) { showCall(for: message) }
+    }
 
-            case .notEncrypted:
-                router.askCallWithoutEncryption(onYes: { joinCall(from: message, video: video, allowClear: true) })
+    /// "Call without encryption?" for a join from an invite (`clearJoinAsk`).
+    func askClearJoin() {
+        guard viewModel.clearJoinAsk != nil else { return }
+        askCallWithoutEncryption(
+            onYes: {
+                if let message = viewModel.joinCallWithoutEncryption() { showCall(for: message) }
+            },
+            onNo: { viewModel.clearJoinAsk = nil }
+        )
+    }
 
-            case .failed:
-                break
+    func askCallWithoutEncryption(onYes: @escaping @MainActor () -> Void, onNo: @escaping @MainActor () -> Void) {
+        router.showAlert(.alert, title: GroupCallClear.askTitle, subtitle: GroupCallClear.askMessage) {
+            Button(role: .cancel, action: onNo) {
+                Text(String(localized: .globalCancel))
+            }
+            Button(action: onYes) {
+                Text(GroupCallClear.askConfirm)
             }
         }
+    }
+
+    /// the call screen of a call joined from its invite: a voice channel's own, else the group call
+    func showCall(for message: TackyMessage) {
+        if let invite = message.callInvite, invite.voice { showVoiceCall(channel: invite.room) } else { showGroupCall() }
     }
 
     /// A voice channel's call, joined from its invite (libtacky 1.3).
@@ -1436,44 +1478,42 @@ private extension ChatScreen {
     /// A room member's `@nick` the sender's app sent as words only, marked
     /// as a mention (`RoomMentions.mentions`).
     func withNickMentions(_ container: ChatMessageContainerItem) -> ChatMessageContainerItem {
-        let body = container.message.body
-        guard let room = viewModel.room, body.contains("@") else { return container }
+        let mentions = viewModel.nickMentions(in: container.message.body)
+        guard !mentions.isEmpty else { return container }
         var config = container.config
-        config.nickMentions = RoomMentions.mentions(in: body, room: room.roomJID, nicks: room.mentionNicks)
+        config.nickMentions = mentions
         return ChatMessageContainerItem(message: container.message, config: config)
     }
 
     /// A link in a bubble's words: a mention opens the person, an `xmpp:`
     /// address goes to the app's own links, the rest to the system.
     func openBodyLink(_ url: URL) -> OpenURLAction.Result {
-        if let uri = BodyLinks.mentionURI(of: url) {
-            openMention(uri)
-            return .handled
-        }
-        if url.scheme?.lowercased() == "xmpp" {
-            env.links.receive(text: url.absoluteString)
-            return .handled
-        }
-        return .systemAction
-    }
-
-    /// In a room, the occupant's or the member's card; else the contact's page.
-    func openMention(_ uri: String) {
-        if let room = viewModel.room, let nick = RoomMentions.nick(fromURI: uri, room: room.roomJID) {
+        switch viewModel.linkTarget(url) {
+        case .member(let nick):
             showMemberCard(nick)
-            return
-        }
-        let address = uri.dropFirst("xmpp:".count).prefix { $0 != "?" }
-        guard uri.lowercased().hasPrefix("xmpp:"), let jid = try? BareJID(String(address)), jid != viewModel.owner else { return }
-        if let room = viewModel.room, let member = room.state.mentionCandidates.first(where: { $0.jid == jid.rawValue }) {
+
+        case .memberAddress(let address):
+            guard let room = viewModel.room else { break }
+            let member = room.state.mentionCandidates.first { $0.jid == address }
             router.showModal {
-                RoomMemberCard(room: room, nick: member.isPresent ? member.nick : "", memberJID: member.jid, onMention: { mention($0) })
+                RoomMemberCard(room: room, nick: member?.isPresent == true ? member?.nick ?? "" : "", memberJID: address, onMention: { mention($0) })
             }
-            return
+
+        case .contact(let jid):
+            router.showScreen(.push) { _ in
+                ContactInfoScreen(viewModel: .init(appEnv: env, owner: viewModel.owner, peerJID: jid))
+            }
+
+        case .xmpp(let link):
+            env.links.receive(text: link)
+
+        case .system:
+            return .systemAction
+
+        case .nothing:
+            break
         }
-        router.showScreen(.push) { _ in
-            ContactInfoScreen(viewModel: .init(appEnv: env, owner: viewModel.owner, peerJID: jid))
-        }
+        return .handled
     }
 
     /// A 1:1 chat with an occupant whose real JID the room shows.

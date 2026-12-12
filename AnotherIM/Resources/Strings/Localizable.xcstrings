@@ -20769,6 +20769,17 @@
           }
         }
       }
+    },
+    "Chat.message.failed.notInRoom" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not sent: you are not in this room"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

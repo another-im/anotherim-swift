@@ -420,6 +420,14 @@ struct ChatMarkMenuItems: View {
 
 /// a shared pin's words: for both in a 1:1 chat, for everyone in a room (anotherim-js pin-entries.ts)
 enum ChatPinWords {
+    /// The bar's title for the pin shown at `position` of `count`, 0 the newest.
+    static func title(count: Int, position: Int) -> String {
+        if position == 0 { return String(localized: "Chat.pins.title", defaultValue: "Pinned message") }
+        if count == 2 { return String(localized: "Chat.pins.previous", defaultValue: "Previous pinned message") }
+        let number = count - position
+        return String(localized: "Chat.pins.number", defaultValue: "Pinned message #\(number)")
+    }
+
     static func pinShared(forEveryone: Bool) -> String {
         forEveryone
             ? String(localized: "Chat.pins.pinForEveryone", defaultValue: "Pin for everyone")

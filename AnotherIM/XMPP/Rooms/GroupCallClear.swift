@@ -31,4 +31,18 @@ enum GroupCallClear {
     static func asksMidCall(code: String?, kind: String?, count: Int) -> Bool {
         code == unsealedCode && (kind ?? "").isEmpty && count > 2
     }
+
+    // the question's words, anotherim-js's, for the kit's alerts
+
+    static var askTitle: String {
+        String(localized: "Rooms.call.clear.title", defaultValue: "Call without encryption?")
+    }
+
+    static var askMessage: String {
+        String(localized: "Rooms.call.clear.message", defaultValue: "Someone's app cannot encrypt this call.")
+    }
+
+    static var askConfirm: String {
+        String(localized: "Rooms.call.clear.confirm", defaultValue: "Call anyway")
+    }
 }

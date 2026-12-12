@@ -134,6 +134,17 @@ final class ChatDisappearing: ObservableObject {
 
 /// A timer in words (anotherim-js `ephemeralLabel`, `ttlShort`, `ttlLeft`).
 enum DisappearingWords {
+    /// A disappearing message's mark as VoiceOver says it, with the time left once its count started
+    /// (`left` in seconds, nil before).
+    static func mark(ttl: Int, left: TimeInterval?) -> String {
+        let title = ttl > 0
+            ? String(localized: "Chat.disappearing.mark", defaultValue: "Disappearing messages: \(label(ttl))")
+            : String(localized: "Chat.disappearing.message", defaultValue: "Disappearing message")
+        guard let left else { return title }
+        let time = Duration.seconds(Int(left.rounded(.up))).formatted(.units(allowed: [.days, .hours, .minutes, .seconds], width: .abbreviated, maximumUnitCount: 2))
+        return "\(title), \(time)"
+    }
+
     static let choices = [0, 300, 3600, 28_800, 86_400, 604_800, 2_419_200]
     /// Telegram's month, as its auto-delete counts one (31 days).
     static let telegramMonth = 2_678_400

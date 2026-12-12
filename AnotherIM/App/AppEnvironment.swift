@@ -331,6 +331,25 @@ extension AppEnvironment {
         calls?.setCallsFromUnknownEnabled(privacySettings.isOn(.callsFromStrangers))
     }
 
+    /// "Format text": the bubbles read the word from this device as they draw, so it is kept here as
+    /// written to libtacky.
+    func setMessageStyling(_ on: Bool) async {
+        let value = on ? "1" : "0"
+        MessageStyling.keep(value)
+        await runtime?.api.settingSet(MessageStyling.settingKey, value: value)
+    }
+
+    /// libtacky's `message_styling` at each store open. Never written there yet, the word this device
+    /// kept before it lived in libtacky goes there once.
+    func readMessageStyling() async {
+        guard let runtime, let value = try? await runtime.api.settingGet(MessageStyling.settingKey) else { return }
+        if value.isEmpty, !MessageStyling.isOn() {
+            await runtime.api.settingSet(MessageStyling.settingKey, value: "0")
+            return
+        }
+        MessageStyling.keep(value)
+    }
+
     /// Read those switches from the backend in one request: at each store
     /// open, and again when the privacy page shows, so a value another
     /// frontend or a restored backup wrote is what the page shows. An
@@ -502,6 +521,7 @@ extension AppEnvironment {
         #endif
         // The switches the backend keeps are read, not written.
         await reloadPrivacySwitches()
+        await readMessageStyling()
         // A room's pin also lives in its bookmark, for the account's other clients.
         await RoomPinMirror.shared.attach(runtime)
         // libtacky's OTR secret chats (1.1.0) are on unless turned off, and
@@ -1723,6 +1743,9 @@ extension AppEnvironment {
         case .historyAsked, .historyChanged:
             return true
 
+        case .settingChanged(let key, _):
+            return key == MessageStyling.settingKey
+
         case .room(.destroyed), .room(.gone), .room(.joined):
             return true
 
@@ -1800,6 +1823,9 @@ extension AppEnvironment {
             if let account = event.account {
                 noteMute(account: account, entry: entry)
             }
+
+        case .settingChanged(let key, let value) where key == MessageStyling.settingKey && event.account == nil:
+            MessageStyling.keep(value)
 
         case .notifySettings(let jid, let muted, let mentions, let until):
             if let account = event.account {

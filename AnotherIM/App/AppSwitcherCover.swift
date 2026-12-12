@@ -19,6 +19,9 @@ import UIKit
 @MainActor
 enum AppSwitcherCover {
     private static var windows: [UIWindow] = []
+    /// what had the keyboard as the cover went up: the keyboard is over every window, the cover and the lock
+    /// screen too, so it is let go here and given back to a field still in front on return
+    private static weak var keyHolder: UIResponder?
 
     /// Up as the app goes to the background; `.active` is `hide()`'s.
     static func update(for phase: ScenePhase, storeOpen: Bool) {
@@ -28,6 +31,8 @@ enum AppSwitcherCover {
     private static func show() {
         #if !targetEnvironment(macCatalyst)
             guard windows.isEmpty else { return }
+            keyHolder = UIResponder.holdingKeys()
+            keyHolder?.resignFirstResponder()
             for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
                 let window = UIWindow(windowScene: scene)
                 window.windowLevel = .alert + 1
@@ -43,11 +48,40 @@ enum AppSwitcherCover {
             window.isHidden = true
         }
         windows.removeAll()
+        if let view = keyHolder as? UIView, isInFront(view) {
+            view.becomeFirstResponder()
+        }
+        keyHolder = nil
+    }
+
+    /// in the key window with nothing presented over it: the lock screen or a viewer keeps the keyboard down
+    private static func isInFront(_ view: UIView) -> Bool {
+        guard let window = view.window, window.isKeyWindow, var top = window.rootViewController else { return false }
+        while let presented = top.presentedViewController {
+            top = presented
+        }
+        return view.isDescendant(of: top.view)
     }
 
     /// The launch storyboard itself, so the switcher shows what a cold
     /// start shows.
     private static func launchScreen() -> UIViewController {
         UIStoryboard(name: "launchscreen", bundle: nil).instantiateInitialViewController() ?? UIViewController()
+    }
+}
+
+private extension UIResponder {
+    private static weak var found: UIResponder?
+
+    /// the first responder, asked for down the responder chain
+    static func holdingKeys() -> UIResponder? {
+        found = nil
+        UIApplication.shared.sendAction(#selector(reportHoldingKeys), to: nil, from: nil, for: nil)
+        return found
+    }
+
+    @objc
+    private func reportHoldingKeys() {
+        UIResponder.found = self
     }
 }

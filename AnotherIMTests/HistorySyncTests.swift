@@ -85,9 +85,11 @@ final class HistorySyncTests: XCTestCase {
             }
         }
         let sync = HistorySync(api: { TackyAPI(backend: backend) }, confirm: { _ in true })
+        XCTAssertNil(sync.summary(me), "nothing until the switch is read")
         await sync.load(me)
         XCTAssertEqual(sync.on[me], true)
         XCTAssertEqual(sync.line(me), .verify)
+        XCTAssertEqual(sync.summary(me), String(localized: "History.summary.devices", defaultValue: "On · \(0) of \(1)"))
 
         answer.value = status(verified: 1, waiting: [7])
         await sync.refresh(me)
@@ -104,6 +106,7 @@ final class HistorySyncTests: XCTestCase {
         await sync.set(me, on: false)
         XCTAssertEqual(transport.last("setting", "set")?.args["value"], "0")
         XCTAssertNil(sync.line(me))
+        XCTAssertEqual(sync.summary(me), String(localized: "History.summary.off", defaultValue: "Off"))
     }
 
     func testAChatIsAskedForAtMostOnceAMinute() async throws {

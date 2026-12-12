@@ -33,6 +33,31 @@ final class ListsShotsTests: XCTestCase {
         }
     }
 
+    func testTheContacts() async throws {
+        let roster: JSONValue = [
+            ["jid": "pavel@another.im", "name": "Pavel", "subscription": "both", "groups": ["Work"]],
+            ["jid": "ann@example.org", "name": "Ann", "subscription": "both", "groups": ["Work"]],
+            ["jid": "bob@example.org", "name": "Bob", "subscription": "none", "ask": "subscribe", "groups": []],
+            ["jid": "carol@example.org", "name": "Carol", "subscription": "both", "groups": []]
+        ]
+        let env = try await environment { frame in
+            "\(frame.module) \(frame.method)" == "roster get" ? roster : nil
+        }
+        let model = ContactsListViewModel(appEnv: env)
+        await model.activate()
+        await waitUntil { await MainActor.run { model.hasLoaded } }
+        try shoot("contacts", env: env) {
+            ContactsListScreen(viewModel: model)
+        }
+        let owner = try BareJID(account)
+        let peer = try BareJID("pavel@another.im")
+        try shoot("contact-card", env: env) {
+            NavigationStack {
+                ContactInfoScreen(viewModel: ContactInfoViewModel(appEnv: env, owner: owner, peerJID: peer))
+            }
+        }
+    }
+
     // MARK: - Drawing
 
     /// an environment whose backend answers `answer`'s frames, the account's own first

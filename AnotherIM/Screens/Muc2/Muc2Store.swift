@@ -466,7 +466,9 @@ extension Muc2Store {
     }
 
     func apply(_ change: Muc2Event, owner: BareJID) {
-        var account = accounts[owner] ?? Account()
+        if case .voiceMoved = change { return }
+        // moved out, so changing it copies none of its tables
+        var account = accounts.removeValue(forKey: owner) ?? Account()
         var reread: (room: Bool, channels: Bool) = (false, false)
         switch change {
         case .roomChanged(let room, let gone):

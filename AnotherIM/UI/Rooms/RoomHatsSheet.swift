@@ -1,0 +1,308 @@
+import SwiftUI
+
+/// A hat's name on the hat's colour, white; grey words on a pale ground while it has none (style guide 4в29).
+struct HatPill: View {
+    let title: String
+    /// its hue angle; nil while the colour is unknown
+    let angle: Double?
+
+    var body: some View {
+        Text(title)
+            .font(SharedStyle.Fonts.caption.weight(.semibold))
+            .foregroundStyle(angle == nil ? SharedStyle.Colors.Text.sub : .white)
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .padding(SharedStyle.Label.pill)
+            .background(angle.map(HatColor.color) ?? SharedStyle.Colors.Elements.inactive.opacity(0.15), in: Capsule())
+    }
+}
+
+/// A room's hats for its owners and admins: each with its wearers, made, changed, put on by address, taken off and
+/// destroyed through the room's urn:xmpp:hats:commands. A section a hat, its actions in the own menu on "…", a
+/// wearer taken off by the red button in the row (style guide 4в29).
+struct RoomHatsSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let api: TackyAPI?
+    let owner: BareJID
+    /// the room's bare address
+    let room: String
+
+    @State private var hats: [TackyTypes.Hat]?
+    @State private var worn: [TackyTypes.Hat] = []
+    /// Auto's angle for each hat with no hue of its own, by URI
+    @State private var autoAngles: [String: Double] = [:]
+    @State private var editing: HatDraft?
+    @State private var puttingOn: TackyTypes.Hat?
+    @State private var address = ""
+    @State private var destroying: TackyTypes.Hat?
+    @State private var error: String?
+
+    var body: some View {
+        KitList {
+            if let error, !error.isEmpty {
+                Section { KitFormError(text: error) }
+            }
+            if let hats {
+                if hats.isEmpty {
+                    Section {
+                        Text(String(localized: "Rooms.hats.empty", defaultValue: "No hats yet"))
+                            .font(SharedStyle.Fonts.body)
+                            .foregroundStyle(SharedStyle.Colors.Text.sub)
+                    }
+                }
+                ForEach(hats, id: \.uri) { hat in
+                    Section { rows(hat) }
+                }
+            } else if error == nil {
+                Section {
+                    ProgressView()
+                        .frame(maxWidth: .infinity)
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .listSectionSpacing(.compact)
+        .tint(SharedStyle.Colors.Elements.active)
+        .kitSheetBar(String(localized: "Rooms.hats.title", defaultValue: "Hats"), close: { dismiss() }, trailing: {
+            KitBarButton(systemImage: "plus", label: String(localized: "Rooms.hats.new", defaultValue: "New hat…")) {
+                editing = HatDraft(uri: "urn:uuid:\(UUID().uuidString.lowercased())", title: "", angle: nil, isNew: true)
+            }
+        })
+        .task { await load() }
+        .sheet(item: $editing) { draft in
+            RoomHatEditSheet(api: api, draft: draft, autoAngle: autoAngles[draft.uri]) { title, angle in
+                try await api?.mucCreateHat(owner.rawValue, jid: room, title: title, uri: draft.uri, hue: angle)
+                await load()
+            }
+        }
+        .alert(
+            putOnTitle,
+            isPresented: Binding(get: { puttingOn != nil }, set: { if !$0 { puttingOn = nil } }),
+            presenting: puttingOn
+        ) { hat in
+            TextField(String(localized: "Rooms.hats.address", defaultValue: "Address"), text: $address)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .keyboardType(.emailAddress)
+            Button(String(localized: .globalCancel), role: .cancel) {}
+            Button(String(localized: "Rooms.hats.putOn", defaultValue: "Put on")) { putOn(hat) }
+        }
+        .alert(
+            String(localized: "Rooms.hats.destroy", defaultValue: "Destroy hat"),
+            isPresented: Binding(get: { destroying != nil }, set: { if !$0 { destroying = nil } }),
+            presenting: destroying
+        ) { hat in
+            Button(String(localized: .globalCancel), role: .cancel) {}
+            Button(String(localized: "Rooms.hats.destroy.confirm", defaultValue: "Destroy"), role: .destructive) {
+                run { try await api?.mucDestroyHat(owner.rawValue, jid: room, uri: hat.uri) }
+            }
+        } message: { hat in
+            Text(String(localized: "Rooms.hats.destroy.message", defaultValue: "Take \(hat.title) off everyone and destroy it?"))
+        }
+    }
+
+    private var putOnTitle: String {
+        let hatTitle = puttingOn?.title ?? ""
+        return String(localized: "Rooms.hats.putOn.title", defaultValue: "Put on \(hatTitle)")
+    }
+
+    @ViewBuilder
+    private func rows(_ hat: TackyTypes.Hat) -> some View {
+        HStack(spacing: SharedStyle.Space.x8) {
+            HatPill(title: hat.title, angle: HatColor.angle(hat.hue) ?? autoAngles[hat.uri])
+                .frame(maxWidth: .infinity, alignment: .leading)
+            KitMenuButton(entries: { menu(hat) }, label: {
+                Image(systemName: "ellipsis.circle")
+                    .font(SharedStyle.Fonts.glyph)
+                    .foregroundStyle(SharedStyle.Colors.Elements.active)
+                    .frame(minWidth: SharedStyle.Size.hitTarget - SharedStyle.Space.x8, minHeight: SharedStyle.Size.hitTarget - SharedStyle.Space.x8)
+                    .contentShape(Rectangle())
+            })
+            .accessibilityLabel(hat.title)
+        }
+        ForEach(worn.filter { $0.uri == hat.uri }, id: \.jid) { wearer in
+            let user = wearer.jid ?? ""
+            HStack(spacing: SharedStyle.Space.x8) {
+                Text(user)
+                    .font(SharedStyle.Fonts.callout)
+                    .foregroundStyle(SharedStyle.Colors.Text.main)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Button {
+                    run { try await api?.mucWearHat(owner.rawValue, jid: room, uri: hat.uri, user: user, on: false) }
+                } label: {
+                    Image(systemName: "minus.circle")
+                        .font(SharedStyle.Fonts.body)
+                        .foregroundStyle(SharedStyle.Colors.Status.red)
+                        .frame(minWidth: SharedStyle.Size.hitTarget - SharedStyle.Space.x8, minHeight: SharedStyle.Size.hitTarget - SharedStyle.Space.x8)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(String(localized: "Rooms.hats.takeOff", defaultValue: "Take off"))
+            }
+        }
+    }
+
+    private func menu(_ hat: TackyTypes.Hat) -> [KitMenuEntry] {
+        [
+            .item(KitMenuItem(id: "edit", title: String(localized: "Rooms.hats.edit", defaultValue: "Edit hat…"), systemImage: "pencil") {
+                editing = HatDraft(uri: hat.uri, title: hat.title, angle: HatColor.angle(hat.hue), isNew: false)
+            }),
+            .item(KitMenuItem(id: "putOn", title: String(localized: "Rooms.hats.putOn.menu", defaultValue: "Put on…"), systemImage: "person.badge.plus") {
+                address = ""
+                puttingOn = hat
+            }),
+            .item(KitMenuItem(id: "destroy", title: String(localized: "Rooms.hats.destroy.menu", defaultValue: "Destroy hat…"), systemImage: "trash", role: .destructive) {
+                destroying = hat
+            })
+        ]
+    }
+
+    private func putOn(_ hat: TackyTypes.Hat) {
+        let user = JIDText.bare(address.trimmingCharacters(in: .whitespacesAndNewlines))
+        guard let bare = try? BareJID(user) else {
+            error = String(localized: "Rooms.hats.badAddress", defaultValue: "That is not an address")
+            return
+        }
+        run { try await api?.mucWearHat(owner.rawValue, jid: room, uri: hat.uri, user: bare.rawValue, on: true) }
+    }
+
+    private func run(_ work: @escaping () async throws -> Void) {
+        error = nil
+        Task {
+            do {
+                try await work()
+            } catch {
+                self.error = ErrorText.message(error)
+            }
+            await load()
+        }
+    }
+
+    private func load() async {
+        guard let api else { return }
+        do {
+            async let defined = api.mucHats(owner.rawValue, jid: room)
+            async let assigned = api.mucAssignedHats(owner.rawValue, jid: room)
+            let (list, wearers) = try await (defined, assigned)
+            hats = list
+            worn = wearers.filter { !($0.jid ?? "").isEmpty }
+            for hat in list where HatColor.angle(hat.hue) == nil && autoAngles[hat.uri] == nil {
+                autoAngles[hat.uri] = try? await api.colorFor(hat.uri).angle
+            }
+        } catch {
+            if hats == nil { hats = [] }
+            self.error = ErrorText.message(error)
+        }
+    }
+}
+
+/// A hat being made or changed.
+struct HatDraft: Identifiable {
+    let uri: String
+    let title: String
+    let angle: Double?
+    let isNew: Bool
+    var id: String { uri }
+}
+
+/// A hat's name and colour: Auto (the colour of its address) or one of eight circles, with the hat as it will read.
+/// Save makes the hat or changes it under its URI.
+struct RoomHatEditSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let api: TackyAPI?
+    let draft: HatDraft
+    /// Auto's angle, when already known
+    let autoAngle: Double?
+    let save: (String, Double?) async throws -> Void
+
+    @State private var name = ""
+    @State private var picked: Double?
+    @State private var auto: Double?
+    @State private var saving = false
+    @State private var error: String?
+
+    private var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var body: some View {
+        KitFormSheet(
+            title: draft.isNew ? String(localized: "Rooms.hats.newTitle", defaultValue: "New hat") : String(localized: "Rooms.hats.editTitle", defaultValue: "Edit hat"),
+            confirmTitle: draft.isNew ? String(localized: "Rooms.hats.create", defaultValue: "Create") : String(localized: "Rooms.hats.save", defaultValue: "Save"),
+            canConfirm: !trimmed.isEmpty,
+            isWorking: saving,
+            error: error,
+            onCancel: { dismiss() },
+            onConfirm: submit,
+            content: {
+                KitSection(title: String(localized: "Rooms.hats.name", defaultValue: "Name")) {
+                    TextField(String(localized: "Rooms.hats.name", defaultValue: "Name"), text: $name)
+                        .font(SharedStyle.Fonts.body)
+                }
+                KitSection(title: String(localized: "Rooms.hats.colour", defaultValue: "Colour")) {
+                    HStack(spacing: 0) {
+                        swatch(nil)
+                        ForEach(HatColor.hues, id: \.self) { swatch($0) }
+                    }
+                    HatPill(title: trimmed.isEmpty ? String(localized: "Rooms.hats.hat", defaultValue: "Hat") : trimmed, angle: picked ?? auto)
+                }
+            }
+        )
+        .onAppear {
+            name = draft.title
+            picked = draft.angle
+            auto = autoAngle
+        }
+        .task {
+            if auto == nil, let api { auto = try? await api.colorFor(draft.uri).angle }
+        }
+    }
+
+    private func swatch(_ angle: Double?) -> some View {
+        let shown = angle ?? auto
+        let chosen = picked == angle
+        let side = SharedStyle.Fonts.element(28)
+        return Button {
+            picked = angle
+        } label: {
+            ZStack {
+                Circle().fill(shown.map(HatColor.color) ?? SharedStyle.Colors.Elements.inactive.opacity(0.3))
+                if angle == nil {
+                    Circle().strokeBorder(SharedStyle.Colors.Text.sub, style: StrokeStyle(lineWidth: 2, dash: [3, 3]))
+                }
+                if chosen {
+                    Image(systemName: "checkmark")
+                        .font(SharedStyle.Fonts.caption.bold())
+                        .foregroundStyle(.white)
+                } else if angle == nil {
+                    Text(verbatim: "A")
+                        .font(SharedStyle.Fonts.caption2.bold())
+                        .foregroundStyle(.white)
+                }
+            }
+            .frame(width: side, height: side)
+            .frame(maxWidth: .infinity, minHeight: SharedStyle.Size.hitTarget)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(angle == nil
+            ? String(localized: "Rooms.hats.auto", defaultValue: "Auto")
+            : String(localized: "Rooms.hats.colourN", defaultValue: "Colour \((HatColor.hues.firstIndex(of: angle ?? 0) ?? 0) + 1)"))
+        .accessibilityAddTraits(chosen ? .isSelected : [])
+    }
+
+    private func submit() {
+        guard !trimmed.isEmpty, !saving else { return }
+        saving = true
+        error = nil
+        Task {
+            do {
+                try await save(trimmed, picked)
+                dismiss()
+            } catch {
+                self.error = ErrorText.message(error)
+            }
+            saving = false
+        }
+    }
+}

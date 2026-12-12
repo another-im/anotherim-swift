@@ -151,11 +151,7 @@ struct GatewayScreen: View {
         .kitPageChrome(title)
         .task {
             guard let entry = list.entry(id), let api else { return }
-            if entry.commands {
-                let all = (try? await api.adhocList(entry.account.rawValue, jid: entry.jid)) ?? []
-                // linking by registration is Link… and Unlink… already
-                commands = entry.registers ? all.filter { !["register", "unregister"].contains($0.node) } : all
-            }
+            commands = await list.commands(of: entry, api: api)
             if entry.registers {
                 await list.readRegistration(entry, api: api)
             }
@@ -252,13 +248,8 @@ struct GatewayScreen: View {
         guard let entry = list.entry(id), let api else { return }
         unlinking = true
         Task {
-            defer { unlinking = false }
-            do {
-                try await api.gatewayUnregister(entry.account.rawValue, jid: entry.jid)
-                list.setRegistered(false, for: entry)
-            } catch {
-                errorMessage = XMPPError.from(error).message
-            }
+            errorMessage = await list.unlink(entry, api: api)
+            unlinking = false
         }
     }
 }

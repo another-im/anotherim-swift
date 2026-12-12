@@ -413,6 +413,8 @@ extension AppEnvironment {
         }
         guard rootState == .loading else { return }
 
+        Self.removeLeftoverRestoreCopies()
+
         let task = Task { @MainActor in
             // A backup staged when the app was last killed (BackupExportSheet).
             BackupExportModel.sweepStaged()
@@ -989,6 +991,20 @@ extension AppEnvironment {
         clientScopeRevision &+= 1
     }
 
+    /// What the app keeps of the store's beside it, which a start over must not leave behind: the
+    /// downloaded files, the avatar cache, the stickers' pictures and the callers' copy.
+    nonisolated static func eraseLocalCopies() {
+        let fileManager = FileManager.default
+        var places: [URL] = []
+        if let attachments = try? AppSharedPaths.attachmentsRootURL() { places.append(attachments) }
+        if let support = try? AppSharedPaths.applicationSupportURL() { places.append(support.appendingPathComponent("avatars", isDirectory: true)) }
+        places.append(fileManager.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("Stickers", isDirectory: true))
+        if let callers = CallerMirror.defaultURL() { places.append(callers) }
+        for place in places where fileManager.fileExists(atPath: place.path) {
+            try? fileManager.removeItem(at: place)
+        }
+    }
+
     /// Forgot the PIN: destroy the store -- every account, its history and
     /// its keys on this phone; the accounts stay on their servers -- and
     /// forget both device keys its PIN slots were bound to, so the app starts
@@ -1014,6 +1030,7 @@ extension AppEnvironment {
             try? muteMirror.save()
             showUnread([:])
             menuBar.setUnread(false)
+            Self.eraseLocalCopies()
             clientScopeRevision &+= 1
             accountsRevision &+= 1
             await refreshAppState()
@@ -1120,6 +1137,14 @@ extension AppEnvironment {
             }
         } catch {
             logger.log("[storage]", .error, "the store was not encrypted again after a refused restore", ["error": error.localizedDescription])
+        }
+    }
+
+    /// A backup's copy a restore cut short by a kill left in tmp: the whole store, sealed or not, goes.
+    nonisolated static func removeLeftoverRestoreCopies(in directory: URL = FileManager.default.temporaryDirectory) {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
+        for name in names where name.hasPrefix("restore-") {
+            try? FileManager.default.removeItem(at: directory.appendingPathComponent(name))
         }
     }
 

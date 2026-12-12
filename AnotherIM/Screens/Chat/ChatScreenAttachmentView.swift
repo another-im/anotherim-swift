@@ -597,13 +597,15 @@ private extension AttachmentBubbleView {
         // whole here instead, and the bubble keeps the sender's thumbnail.
         let source = attachment.isSticker ? fileURL : previewURL
         guard let source else { return }
-        let isSticker = attachment.isSticker
+        let pixels = attachment.isSticker ? StickerDecoder.maximumPixelSize : AttachmentThumbCache.maximumPixelSize
+        if let image = DecodedPreviewCache.cached(at: source, maxPixelSize: pixels, limit: .small) {
+            if preview !== image { preview = image }
+            return
+        }
         previewTask = Task {
             // Both are the sender's, drawn small: never decoded at the size
             // a header declares (`PeerImageDecoder`).
-            let image = isSticker
-                ? await StickerDecoder.image(at: source)
-                : await PeerImageDecoder.image(at: source, maxPixelSize: AttachmentThumbCache.maximumPixelSize, limit: .small)
+            let image = await DecodedPreviewCache.image(at: source, maxPixelSize: pixels, limit: .small)
             guard !Task.isCancelled else { return }
             preview = image
         }

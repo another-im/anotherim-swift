@@ -54,6 +54,31 @@ final class MediaSafetyTests: XCTestCase {
         XCTAssertFalse(PeerImageDecoder.isSane(width: 0, height: 10, type: nil, limit: .small))
     }
 
+    func testABubblesPreviewIsDecodedOnceAndACancelledOneNotAtAll() async throws {
+        let url = try Self.write(Self.picture(1000, 600), extension: "png")
+        defer { try? FileManager.default.removeItem(at: url) }
+        XCTAssertNil(DecodedPreviewCache.cached(at: url, maxPixelSize: 240, limit: .small))
+        let decoded = await DecodedPreviewCache.image(at: url, maxPixelSize: 240, limit: .small)
+        let image = try XCTUnwrap(decoded)
+        XCTAssertEqual(image.cgImage?.width, 240)
+        XCTAssertTrue(DecodedPreviewCache.cached(at: url, maxPixelSize: 240, limit: .small) === image)
+        let again = await DecodedPreviewCache.image(at: url, maxPixelSize: 240, limit: .small)
+        XCTAssertTrue(again === image, "a bubble drawn again finds it decoded")
+        XCTAssertNil(DecodedPreviewCache.cached(at: url, maxPixelSize: 512, limit: .small), "another size is another picture")
+
+        let other = try Self.write(Self.picture(100, 100), extension: "png")
+        defer { try? FileManager.default.removeItem(at: other) }
+        // cancelled before it ran: the main actor is held until then
+        let task = await MainActor.run {
+            let task = Task { @MainActor in await DecodedPreviewCache.image(at: other, maxPixelSize: 240, limit: .small) }
+            task.cancel()
+            return task
+        }
+        let cancelled = await task.value
+        XCTAssertNil(cancelled)
+        XCTAssertNil(DecodedPreviewCache.cached(at: other, maxPixelSize: 240, limit: .small))
+    }
+
     func testAPickedPictureIsReadSmall() throws {
         let image = try XCTUnwrap(AvatarService.sourceImage(Self.picture(3000, 2000)))
         XCTAssertEqual(image.cgImage?.width, AvatarService.sourcePixelSize)

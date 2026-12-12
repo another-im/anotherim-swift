@@ -227,6 +227,15 @@ final class MediaSafetyTests: XCTestCase {
         XCTAssertEqual(heard.values, [0.5, 0.5], "the second download's progress is heard")
     }
 
+    func testATappedDownloadIsCappedAtItsDeclaredSizeOrAFixedLimit() {
+        XCTAssertEqual(
+            AttachmentService.requestedByteLimit(declaredSize: 5000),
+            5000 + AttachmentService.declaredSizeMargin
+        )
+        XCTAssertEqual(AttachmentService.requestedByteLimit(declaredSize: 0), AttachmentService.undeclaredSizeLimit)
+        XCTAssertEqual(AttachmentService.requestedByteLimit(declaredSize: -1), AttachmentService.undeclaredSizeLimit)
+    }
+
     // MARK: - Fixtures
 
     /// A red picture of `width` by `height` px, PNG.

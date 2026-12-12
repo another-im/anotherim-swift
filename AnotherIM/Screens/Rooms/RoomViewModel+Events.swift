@@ -31,6 +31,31 @@ extension RoomViewModel {
         }
     }
 
+    /// A held change lands a frame after a quiet spell, then at most every
+    /// `steadyGap` while the presences keep coming, as the chat list lands
+    /// its rows (web's batch.ts `steadyTimer`): a big room's join burst
+    /// redrew the members page, the card over it and the chat behind it
+    /// once per presence.
+    nonisolated static let batchDelay: Duration = .milliseconds(16)
+    nonisolated static let steadyGap: Duration = .milliseconds(250)
+
+    nonisolated static func publishWait(lastPublish: ContinuousClock.Instant?, now: ContinuousClock.Instant) -> Duration {
+        guard let lastPublish else { return batchDelay }
+        return max(batchDelay, lastPublish + steadyGap - now)
+    }
+
+    /// An occupant came, went or changed their presence: another's when
+    /// nothing of ours moved with it.
+    nonisolated static func isPresence(_ event: RoomEvent) -> Bool {
+        switch event {
+        case .presence, .unavailable:
+            return true
+
+        default:
+            return false
+        }
+    }
+
     /// A notice's line for the toast.
     static func text(of notice: RoomNotice.Kind) -> String {
         switch notice {

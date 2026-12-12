@@ -120,9 +120,26 @@ struct RoomState: Equatable, Sendable {
     /// Present occupants by nick.
     var occupants: [String: TackyTypes.Occupant] = [:]
     /// Everyone with an affiliation; `nil` until `muc members` answered.
-    var members: [TackyTypes.MucMember]?
+    var members: [TackyTypes.MucMember]? {
+        get { memberList }
+        set {
+            memberList = newValue
+            indexMembers()
+        }
+    }
     /// The ban list; `nil` until `muc get_list outcast` answered.
-    var outcasts: [RoomListItem]?
+    var outcasts: [RoomListItem]? {
+        get { outcastList }
+        set {
+            outcastList = newValue
+            outcastJIDs = Set(newValue?.map(\.jid) ?? [])
+        }
+    }
+    private var memberList: [TackyTypes.MucMember]?
+    /// lowercased bare jid to its first place in `members`
+    private var memberIndex: [String: Int] = [:]
+    private var outcastList: [RoomListItem]?
+    private var outcastJIDs = Set<String>()
     var omemo: TackyTypes.OmemoRoomStatus?
     /// The reasons an encrypted room stopped being encrypted, until it is again.
     var encryptionLost: [String]?
@@ -197,6 +214,9 @@ struct RoomState: Equatable, Sendable {
     @discardableResult
     mutating func apply(_ event: RoomEvent, now: Date = Date()) -> Bool {
         guard event.room == room else { return false }
+        // an occupant's presence says itself what changed: a copy and a compare of the whole state per presence
+        // made a big room's join quadratic
+        if let changed = applyOccupant(event) { return changed }
         let before = self
         switch event {
         case .joining:
@@ -226,17 +246,14 @@ struct RoomState: Equatable, Sendable {
                 joinCondition = text
             }
 
-        case .presence(_, let occupant):
-            applyPresence(occupant)
+        case .presence:
+            // folded above
+            break
 
-        case .unavailable(_, let nick, let codes, _):
-            if codes.contains(110) || (!me.nick.isEmpty && nick == me.nick) {
-                if exit == nil { exit = RoomExit(codes: codes) }
-                leaveRoom()
-            } else {
-                occupants[nick] = nil
-                typing[nick] = nil
-            }
+        case .unavailable(_, _, let codes, _):
+            // ours: anyone else's is folded above
+            if exit == nil { exit = RoomExit(codes: codes) }
+            leaveRoom()
 
         case .nickChanged(_, let old, let new, let isSelf):
             renameOccupant(old: old, new: new)
@@ -422,46 +439,10 @@ struct RoomState: Equatable, Sendable {
         me.role = ""
     }
 
-    private mutating func applyPresence(_ occupant: TackyTypes.Occupant) {
-        let nick = occupant.nick
-        guard !nick.isEmpty else { return }
-        occupants[nick] = occupant
-        if nick == me.nick {
-            adoptOwnPresence(occupant)
-            if presence != .joined, me.isPresent { presence = .joined }
-        } else if let jid = occupant.jid, !jid.isEmpty, let affiliation = occupant.affiliation {
-            applyAffiliation(target: bare(jid), affiliation: affiliation, nick: nick)
-        }
-    }
-
     private mutating func adoptOwnPresence(_ occupant: TackyTypes.Occupant) {
         if let role = occupant.role, !role.isEmpty { me.role = role }
         if let affiliation = occupant.affiliation, !affiliation.isEmpty { me.affiliation = affiliation }
         if let occupantID = occupant.occupantId, !occupantID.isEmpty { me.occupantID = occupantID }
-    }
-
-    private mutating func applyAffiliation(target: String, affiliation: String, nick: String?) {
-        let target = target.lowercased()
-        let word = affiliation.lowercased()
-        guard !target.isEmpty else { return }
-        if target == account {
-            me.affiliation = word
-        }
-        if var list = members {
-            let index = list.firstIndex { $0.jid.lowercased() == target }
-            if ["owner", "admin", "member"].contains(word) {
-                let entry = TackyTypes.MucMember(affiliation: word, jid: target, nick: nick ?? index.flatMap { list[$0].nick })
-                if let index { list[index] = entry } else { list.append(entry) }
-            } else if let index {
-                list.remove(at: index)
-            }
-            members = list
-        }
-        if var list = outcasts {
-            list.removeAll { $0.jid == target }
-            if word == "outcast" { list.append(RoomListItem(jid: target, affiliation: "outcast")) }
-            outcasts = list
-        }
     }
 
     private mutating func renameOccupant(old: String, new: String) {
@@ -490,6 +471,86 @@ struct RoomState: Equatable, Sendable {
 
     private func bare(_ jid: String) -> String {
         String(jid.split(separator: "/", maxSplits: 1).first ?? Substring(jid)).lowercased()
+    }
+}
+
+// MARK: Occupants and affiliations
+
+extension RoomState {
+    /// An occupant's presence or another's leave folded in, whether it changed anything; `nil` for any other event.
+    fileprivate mutating func applyOccupant(_ event: RoomEvent) -> Bool? {
+        switch event {
+        case .presence(_, let occupant):
+            return applyPresence(occupant)
+
+        case .unavailable(_, let nick, let codes, _) where !codes.contains(110) && (me.nick.isEmpty || nick != me.nick):
+            let left = occupants.removeValue(forKey: nick) != nil
+            return typing.removeValue(forKey: nick) != nil || left
+
+        default:
+            return nil
+        }
+    }
+
+    private mutating func applyPresence(_ occupant: TackyTypes.Occupant) -> Bool {
+        let nick = occupant.nick
+        guard !nick.isEmpty else { return false }
+        let changed = occupants.updateValue(occupant, forKey: nick) != occupant
+        if nick == me.nick {
+            let before = (me, presence)
+            adoptOwnPresence(occupant)
+            if presence != .joined, me.isPresent { presence = .joined }
+            return changed || me != before.0 || presence != before.1
+        } else if let jid = occupant.jid, !jid.isEmpty, let affiliation = occupant.affiliation {
+            return applyAffiliation(target: bare(jid), affiliation: affiliation, nick: nick) || changed
+        }
+        return changed
+    }
+
+    @discardableResult
+    private mutating func applyAffiliation(target: String, affiliation: String, nick: String?) -> Bool {
+        let target = target.lowercased()
+        let word = affiliation.lowercased()
+        guard !target.isEmpty else { return false }
+        var changed = false
+        if target == account, me.affiliation != word {
+            me.affiliation = word
+            changed = true
+        }
+        if memberList != nil {
+            let index = memberIndex[target]
+            if ["owner", "admin", "member"].contains(word) {
+                let entry = TackyTypes.MucMember(affiliation: word, jid: target, nick: nick ?? index.flatMap { memberList?[$0].nick })
+                if let index {
+                    if memberList?[index] != entry {
+                        memberList?[index] = entry
+                        changed = true
+                    }
+                } else {
+                    memberIndex[target] = memberList?.count
+                    memberList?.append(entry)
+                    changed = true
+                }
+            } else if let index {
+                memberList?.remove(at: index)
+                indexMembers()
+                changed = true
+            }
+        }
+        if var list = outcastList, word == "outcast" || outcastJIDs.contains(target) {
+            list.removeAll { $0.jid == target }
+            if word == "outcast" { list.append(RoomListItem(jid: target, affiliation: "outcast")) }
+            changed = changed || list != outcastList
+            outcasts = list
+        }
+        return changed
+    }
+
+    private mutating func indexMembers() {
+        memberIndex = [:]
+        for (index, member) in (memberList ?? []).enumerated() where memberIndex[member.jid.lowercased()] == nil {
+            memberIndex[member.jid.lowercased()] = index
+        }
     }
 }
 

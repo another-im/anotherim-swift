@@ -349,4 +349,55 @@ extension RoomStateTests {
         state.apply(.bookmarkState(room: roomJID, state: "joined", reason: ""))
         XCTAssertEqual(state.presence, .joined)
     }
+
+    // MARK: A big room
+
+    /// Every presence of a join, its repeat on a reconnect and every leave,
+    /// in a room whose member and ban lists are as big as the room: a join
+    /// and a leave change it, a repeat does not; how long it took.
+    private func burst(_ count: Int, file: StaticString = #filePath, line: UInt = #line) -> (took: Duration, state: RoomState) {
+        var state = joined(affiliation: "owner", role: "moderator")
+        state.members = (0 ..< count).map { TackyTypes.MucMember(affiliation: "member", jid: "Guest\($0)@x", nick: "guest\($0)") }
+        state.outcasts = (0 ..< count).map { RoomListItem(jid: "bad\($0)@x", affiliation: "outcast") }
+        let presences = (0 ..< count).map { occupant("guest\($0)", affiliation: "member", jid: "guest\($0)@x/pc") }
+        var changes = 0
+        let took = ContinuousClock().measure {
+            for presence in presences where state.apply(.presence(room: roomJID, occupant: presence)) { changes += 1 }
+            for presence in presences where state.apply(.presence(room: roomJID, occupant: presence)) { changes += 1 }
+            for presence in presences where state.apply(.unavailable(room: roomJID, nick: presence.nick, codes: [], reason: "")) { changes += 1 }
+        }
+        XCTAssertEqual(changes, 2 * count, file: file, line: line)
+        return (took, state)
+    }
+
+    func testABigRoomsPresencesCostTheSameEachHoweverBigTheRoom() {
+        let small = burst(1000)
+        let big = burst(4000)
+        XCTAssertEqual(big.state.occupants.keys.sorted(), ["me"])
+        XCTAssertEqual(big.state.members?.count, 4000)
+        XCTAssertEqual(big.state.members?.first, TackyTypes.MucMember(affiliation: "member", jid: "guest0@x", nick: "guest0"))
+        XCTAssertEqual(big.state.outcasts?.count, 4000)
+        let tookBig = min(big.took, burst(4000).took)
+        let tookSmall = min(small.took, burst(1000).took)
+        print("presence bursts: 1000 in \(tookSmall), 4000 in \(tookBig)")
+        // four times the room, about four times the work: per presence a pass over the room made it sixteen
+        XCTAssertLessThan(tookBig, tookSmall * 8)
+        XCTAssertLessThan(tookBig, .seconds(2))
+    }
+
+    func testAnUnchangedAffiliationChangesNothing() {
+        var state = joined(affiliation: "owner", role: "moderator")
+        state.members = [TackyTypes.MucMember(affiliation: "member", jid: "bob@x", nick: "bob")]
+        state.outcasts = [RoomListItem(jid: "evil@x", affiliation: "outcast")]
+        XCTAssertFalse(state.apply(.affiliationChanged(room: roomJID, target: "Bob@x", affiliation: "member")))
+        XCTAssertFalse(state.apply(.affiliationChanged(room: roomJID, target: "nobody@x", affiliation: "none")))
+        XCTAssertFalse(state.apply(.affiliationChanged(room: roomJID, target: "evil@x", affiliation: "outcast")))
+        XCTAssertTrue(state.apply(.affiliationChanged(room: roomJID, target: "bob@x", affiliation: "admin")))
+        XCTAssertEqual(state.members, [TackyTypes.MucMember(affiliation: "admin", jid: "bob@x", nick: "bob")])
+        XCTAssertTrue(state.apply(.affiliationChanged(room: roomJID, target: "dan@x", affiliation: "member")))
+        XCTAssertTrue(state.apply(.affiliationChanged(room: roomJID, target: "BOB@x", affiliation: "none")))
+        XCTAssertEqual(state.members?.map(\.jid), ["dan@x"], "found by its address in any case after a removal")
+        XCTAssertTrue(state.apply(.affiliationChanged(room: roomJID, target: "dan@x", affiliation: "none")))
+        XCTAssertEqual(state.members, [])
+    }
 }

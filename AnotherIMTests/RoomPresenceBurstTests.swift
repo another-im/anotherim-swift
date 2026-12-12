@@ -49,6 +49,63 @@ extension RoomViewModelTests {
         XCTAssertLessThanOrEqual(page.builds, flushes, "the sections, per flush")
     }
 
+    func testAThreeThousandOccupantJoinOverItsMemberListKeepsUp() async throws {
+        let (model, transport, _) = try await makeModel()
+        let count = 3000
+        let answers = transport.onSend
+        transport.onSend = { [weak transport] frame in
+            guard frame.module == "muc", frame.method == "members", let token = frame.token else {
+                answers?(frame)
+                return
+            }
+            let members = (0 ..< count).map { JSONValue.object(["jid": .string("Guest\($0)@example.org"), "affiliation": "member", "nick": .string("guest\($0)")]) }
+            transport?.answer(token, .array([["jid": "me@example.org", "affiliation": "owner"]] + members))
+        }
+        await model.start()
+        await eventually { model.state.members?.count == count + 1 }
+        let started = ContinuousClock.now
+        for index in 0 ..< count {
+            let nick = JSONValue.string("guest\(index)")
+            transport.emit("muc", "Presence", args(["nick": nick, "occupant": ["nick": nick, "role": "participant", "affiliation": "member", "jid": .string("guest\(index)@example.org/x")]]))
+        }
+        await eventually(timeout: .seconds(60)) { model.state.occupants.count == count + 2 }
+        let took = ContinuousClock.now - started
+        print("\(count)-occupant join over its member list: \(took)")
+        XCTAssertEqual(model.state.members?.count, count + 1)
+        XCTAssertEqual(model.state.members?.last, TackyTypes.MucMember(affiliation: "member", jid: "guest\(count - 1)@example.org", nick: "guest\(count - 1)"))
+        // before the presence was folded in place it took 1.6 s on a loaded mac, after it 0.2 s
+        XCTAssertLessThan(took, .seconds(1))
+    }
+
+    func testAReconnectsReReadDoesNotHoldTheEvents() async throws {
+        let (model, transport, _) = try await makeModel()
+        await model.start()
+        await settle()
+        let answers = transport.onSend
+        transport.onSend = { frame in
+            // the room's info is not answered: the re-read stays open
+            guard frame.module == "muc", frame.method == "room_info" else {
+                answers?(frame)
+                return
+            }
+        }
+        let reads = transport.calls("muc", "room_info").count
+        transport.emit("conn", "State", ["acc": "me@example.org", "state": "connected"])
+        await eventually { transport.calls("muc", "room_info").count > reads }
+        transport.emit("author", "Changed", ["acc": "me@example.org", "chat": "team@conf.example.org?join", "from": "team@conf.example.org/ann", "name": "Anna"])
+        await eventually { model.authors.names["team@conf.example.org/ann"] == "Anna" }
+        transport.emit("muc", "Presence", args(["nick": "zed", "occupant": ["nick": "zed", "role": "participant"]]))
+        transport.emit("muc", "Presence", args(["nick": "kim", "occupant": ["nick": "kim", "role": "participant"]]))
+        transport.emit("muc", "Unavailable", args(["occupant": ["nick": "zed"]]))
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertNil(model.state.occupants["kim"], "held while the room is read")
+        let token = try XCTUnwrap(transport.last("muc", "room_info")?.token)
+        transport.answer(token, ["jid": "team@conf.example.org", "fetched": true, "members_only": true, "name": "Team", "moderation": true])
+        await eventually { model.state.occupants["kim"] != nil }
+        XCTAssertNil(model.state.occupants["zed"], "folded over the snapshot in the order they came")
+        XCTAssertEqual(model.state.occupants.count, 3)
+    }
+
     func testAJIDsNameIsLookedUpNotSearched() async throws {
         let (model, transport, _) = try await makeModel()
         await model.start()

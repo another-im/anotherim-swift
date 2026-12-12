@@ -1394,6 +1394,14 @@ extension CallsModel {
 
 // MARK: - The ring's length
 extension CallsModel {
+    /// The store is gone: nothing of its roster stays on the device.
+    func forgetCallers() {
+        callers = CallerMirror()
+        saveCallers()
+    }
+}
+
+extension CallsModel {
     /// How long a call rings here at most, past which the ring is given up:
     /// libtacky's `offer_timeout` (`CallRingWatch.ringCap`).
     var ringCap: Duration {

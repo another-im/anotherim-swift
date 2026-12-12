@@ -1048,9 +1048,7 @@ extension AppEnvironment {
             pinGatePassed = false
             accounts = []
             avatars.removeAll()
-            muteMirror = AppMuteMirror()
-            try? muteMirror.save()
-            showUnread([:])
+            forgetMirrors()
             menuBar.setUnread(false)
             Self.eraseLocalCopies()
             clientScopeRevision &+= 1
@@ -1805,6 +1803,7 @@ extension AppEnvironment {
             // Fresh and plaintext now: the PIN setup (resetStore, or a
             // destroy from elsewhere).
             pinGatePassed = false
+            forgetMirrors()
             await refreshAppState()
 
         case .accountAdded, .accountRemoved, .accountEnabled, .accountDisabled:
@@ -1876,6 +1875,14 @@ extension AppEnvironment {
         }
         mirror.setRooms(account: account.rawValue, entries.filter(\.isRoom).map(\.bareJID))
         saveMuteMirror(mirror)
+    }
+
+    /// The store is gone: the copies kept for it while shut go with it.
+    private func forgetMirrors() {
+        muteMirror = AppMuteMirror()
+        try? muteMirror.save()
+        calls?.forgetCallers()
+        showUnread([:])
     }
 
     private func saveMuteMirror(_ mirror: AppMuteMirror) {

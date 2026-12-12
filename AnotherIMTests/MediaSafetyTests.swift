@@ -160,6 +160,7 @@ final class MediaSafetyTests: XCTestCase {
     func testAnAvatarNoViewDrawsIsWithdrawnAndOneAScreenKeepsIsNot() async throws {
         let (runtime, transport) = try await makeRuntime()
         let avatars = AvatarService(runtime: runtime, logger: AppLogger())
+        avatars.invisibleGrace = .zero
         let bob = try BareJID("bob@example.org")
         let carol = try BareJID("carol@example.org")
 
@@ -190,6 +191,24 @@ final class MediaSafetyTests: XCTestCase {
         await settle()
         XCTAssertEqual(transport.calls("avatar", "invisible").count, 2)
         XCTAssertEqual(transport.calls("avatar", "visible").count, 3)
+    }
+
+    @MainActor
+    func testAnAvatarDrawnAgainWithinTheGraceIsNeitherWithdrawnNorMarkedAgain() async throws {
+        let (runtime, transport) = try await makeRuntime()
+        let avatars = AvatarService(runtime: runtime, logger: AppLogger())
+        avatars.invisibleGrace = .milliseconds(300)
+        let bob = try BareJID("bob@example.org")
+        let first = Task { await avatars.watch(bob, account: owner) }
+        await waitUntil { transport.calls("avatar", "visible").count == 1 }
+        first.cancel()
+        await settle()
+        let again = Task { await avatars.watch(bob, account: owner) }
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertTrue(transport.calls("avatar", "invisible").isEmpty)
+        XCTAssertEqual(transport.calls("avatar", "visible").count, 1)
+        again.cancel()
+        await waitUntil { transport.calls("avatar", "invisible").count == 1 }
     }
 
     // MARK: - Transfers (#18)

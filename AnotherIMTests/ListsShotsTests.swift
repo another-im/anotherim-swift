@@ -58,6 +58,31 @@ final class ListsShotsTests: XCTestCase {
         }
     }
 
+    func testTheCalls() async throws {
+        let now = Date().timeIntervalSince1970 * 1_000_000
+        func call(_ jid: String, _ minutesAgo: Double, state: String, out: Bool, video: Bool = false, millis: Double = 0) -> JSONValue {
+            [
+                "timestamp": .number(now - minutesAgo * 60_000_000), "jid": .string(jid), "id": .string("\(jid)-\(minutesAgo)"),
+                "content": ["type": "call", "state": .string(state), "direction": .string(out ? "out" : "in"), "video": .bool(video), "duration_ms": .number(millis)]
+            ]
+        }
+        let history: JSONValue = [
+            call("pavel@another.im", 5, state: "ended", out: true, millis: 70_000),
+            call("ann@example.org", 60, state: "missed", out: false),
+            call("bob@example.org", 60 * 26, state: "ended", out: false, video: true, millis: 754_000),
+            call("carol@example.org", 60 * 27, state: "unanswered", out: true)
+        ]
+        let env = try await environment { frame in
+            "\(frame.module) \(frame.method)" == "calls history" ? history : nil
+        }
+        let model = CallsListViewModel(appEnv: env)
+        await model.activate()
+        await waitUntil { await MainActor.run { model.hasLoaded } }
+        try shoot("calls", env: env) {
+            CallsListScreen(viewModel: model, isActive: true)
+        }
+    }
+
     // MARK: - Drawing
 
     /// an environment whose backend answers `answer`'s frames, the account's own first

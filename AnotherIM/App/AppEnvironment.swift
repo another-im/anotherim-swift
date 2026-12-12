@@ -145,7 +145,7 @@ final class AppEnvironment: ObservableObject {
         let callKit = CallKitController()
         self.callKit = callKit
         avatars = AvatarService(runtime: runtime, logger: logger)
-        privacySettings = AppPrivacySettings.load()
+        privacySettings = AppPrivacySettings()
         interfaceSettings = AppInterfaceSettings.load()
         let attachmentSettings = AppAttachmentSettings.load()
         self.attachmentSettings = attachmentSettings
@@ -307,16 +307,12 @@ extension AppEnvironment {
     /// XEP-0184 and XEP-0333: the backend sends receipts and markers while
     /// `send_chat_markers` is on (unset is on).
     func setDeliveryReceiptsEnabled(_ enabled: Bool) async {
-        privacySettings.deliveryReceipts = enabled
-        privacySettings.save()
-        await runtime?.api.settingSet("send_chat_markers", value: enabled ? "1" : "0")
+        await setPrivacySwitch(.sendChatMarkers, on: enabled)
     }
 
     /// XEP-0085: the backend sends chat states while `send_chat_states` is on.
     func setTypingStatusEnabled(_ enabled: Bool) async {
-        privacySettings.typingStatus = enabled
-        privacySettings.save()
-        await runtime?.api.settingSet("send_chat_states", value: enabled ? "1" : "0")
+        await setPrivacySwitch(.sendChatStates, on: enabled)
     }
 
     /// One of the switches libtacky's setting table holds (`PrivacySwitch`),
@@ -504,8 +500,6 @@ extension AppEnvironment {
             await runtime.api.logSetLevel("debug")
             await runtime.api.logSetEnabled(true)
         #endif
-        await runtime.api.settingSet("send_chat_states", value: privacySettings.typingStatus ? "1" : "0")
-        await runtime.api.settingSet("send_chat_markers", value: privacySettings.deliveryReceipts ? "1" : "0")
         // The switches the backend keeps are read, not written.
         await reloadPrivacySwitches()
         // A room's pin also lives in its bookmark, for the account's other clients.

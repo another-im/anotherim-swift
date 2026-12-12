@@ -26,6 +26,17 @@ final class RoomPushTitleTests: XCTestCase {
         XCTAssertEqual(title(""), "")
     }
 
+    func testNamesLoseBidiOverridesAndZeroWidthSpaces() {
+        XCTAssertEqual(title("team@conf.example.org/An\u{202E}na"), "Anna · team")
+        let named = AppPushSummary(account: "ann@x", chat: "bob@x", name: "B\u{200B}ob\u{2066}", nick: nil, count: 1)
+        XCTAssertEqual(AppPushTitle.title(for: named, isRoom: { _ in false }), "Bob")
+        let room = AppPushSummary(account: "ann@x", chat: "team@x", name: "Team", nick: "\u{202D}Ann", count: 1)
+        XCTAssertEqual(AppPushTitle.title(for: room, isRoom: { _ in true }), "Ann · Team")
+        XCTAssertEqual(AppPushTitle.contactRequestBody("\u{202E}"), AppPushTitle.contactRequestBody(""))
+        XCTAssertEqual(ChatEntry(.object(["jid": .string("bob@x"), "name": .string("Bo\u{202E}b")])).name, "Bob")
+        XCTAssertEqual("👨‍👩‍👧 a\tb".withoutInvisibleControls, "👨‍👩‍👧 a\tb", "joiners and tabs stay")
+    }
+
     func testTheMirrorKeepsEachAccountsRooms() throws {
         var mirror = AppMuteMirror()
         XCTAssertFalse(mirror.isRoom("team@conf.example.org"))

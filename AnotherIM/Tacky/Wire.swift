@@ -252,7 +252,7 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
     init(_ value: JSONValue) {
         revision = Self.revisions.add(1, ordering: .relaxed).newValue
         jid = value["jid"].stringValue
-        name = value["name"].stringValue
+        name = value["name"].stringValue.withoutInvisibleControls
         groupchat = value["groupchat"].boolValue
         let wireKind = value["kind"].stringValue
         kind = wireKind.isEmpty ? (value["groupchat"].boolValue ? "muc" : "chat") : wireKind
@@ -1104,7 +1104,7 @@ struct RosterItem: Equatable, Sendable, Identifiable {
 
     init(_ value: JSONValue) {
         jid = value["jid"].stringValue
-        name = value["name"].stringValue
+        name = value["name"].stringValue.withoutInvisibleControls
         subscription = value["subscription"].stringValue
         ask = value["ask"].stringValue
         approved = value["approved"].boolValue
@@ -1157,19 +1157,19 @@ struct VCardInfo: Equatable, Sendable {
     let fetched: Bool
 
     init(_ value: JSONValue) {
-        fullName = value["fn"].stringValue
-        given = value["given"].stringValue
-        family = value["family"].stringValue
-        nickname = value["nickname"].stringValue
+        fullName = value["fn"].stringValue.withoutInvisibleControls
+        given = value["given"].stringValue.withoutInvisibleControls
+        family = value["family"].stringValue.withoutInvisibleControls
+        nickname = value["nickname"].stringValue.withoutInvisibleControls
         fetched = value["fetched"].bool ?? true
     }
 
     /// `vcard fetch`'s VcardCard: a contact's card, fetched by definition.
     init(card: TackyTypes.VcardCard) {
-        fullName = card.fn ?? ""
-        given = card.given ?? ""
-        family = card.family ?? ""
-        nickname = card.nickname ?? ""
+        fullName = (card.fn ?? "").withoutInvisibleControls
+        given = (card.given ?? "").withoutInvisibleControls
+        family = (card.family ?? "").withoutInvisibleControls
+        nickname = (card.nickname ?? "").withoutInvisibleControls
         fetched = true
     }
 }

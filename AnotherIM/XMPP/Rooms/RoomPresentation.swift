@@ -264,7 +264,7 @@ enum RoomPresentation {
         let member: TackyTypes.MucMember?
 
         var id: String { occupant != nil ? "o:\(nick)" : "m:\(jid)" }
-        var displayName: String { nick.isEmpty ? (jid.split(separator: "@").first.map(String.init) ?? jid) : nick }
+        var displayName: String { nick.isEmpty ? (jid.split(separator: "@").first.map(String.init) ?? jid) : nick.withoutInvisibleControls }
     }
 
     /// One section of the member list and its rows.

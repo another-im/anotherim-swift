@@ -145,7 +145,7 @@ enum ChatScreenLayout {
             ChatMessageContainerItem(
                 message: current,
                 config: .init(
-                    senderDisplayName: senderDisplayName(for: current, isGroupChat: isGroupChat),
+                    senderDisplayName: senderDisplayName(for: current, isGroupChat: isGroupChat).withoutInvisibleControls,
                     showsSenderName: shouldShowSenderName(isGroupChat: isGroupChat, isOwn: isOwn, groupPosition: groupPosition),
                     showsAvatar: shouldShowAvatar(current, groupPosition: groupPosition),
                     reservesAvatarSpace: true,

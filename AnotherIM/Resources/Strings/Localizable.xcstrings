@@ -20439,6 +20439,28 @@
           }
         }
       }
+    },
+    "Chat.contactPicker.unpick" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove %@"
+          }
+        }
+      }
+    },
+    "Rooms.contacts.untick" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Removes them from the people picked"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

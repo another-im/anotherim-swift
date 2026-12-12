@@ -1,31 +1,8 @@
 import SwiftUI
 
-/// A rule list's words and edits: who a hat is, what a level reads, one rule in place of another.
-enum Muc2DefaultRules {
-    /// The built-in hats a rule may name, in the order offered; the room's own follow.
-    static let builtIn = [Muc2Hat.everyone, Muc2Hat.member, Muc2Hat.moderator, Muc2Hat.admin]
-    static let joinModels = ["open", "knock", "invite", "closed"]
-
-    static func joinModel(_ model: String) -> String {
-        switch model {
-        case "open": String(localized: "Muc2.settings.open", defaultValue: "Anyone can join")
-        case "knock": String(localized: "Muc2.settings.knock", defaultValue: "Ask to join")
-        case "closed": String(localized: "Muc2.settings.closed", defaultValue: "Closed")
-        default: String(localized: "Muc2.settings.invite", defaultValue: "Invite only")
-        }
-    }
-
-    /// The list with `rule` in place of the one for its hat and category, or added at the end.
-    static func with(_ rules: [TackyTypes.MuxDefaultRule], _ rule: TackyTypes.MuxDefaultRule) -> [TackyTypes.MuxDefaultRule] {
-        let key = { (rule: TackyTypes.MuxDefaultRule) in "\(rule.hat)\n\(rule.category ?? "")" }
-        guard let index = rules.firstIndex(where: { key($0) == key(rule) }) else { return rules + [rule] }
-        var out = rules
-        out[index] = rule
-        return out
-    }
-}
-
-/// The room's own settings (manage-room) and its default notifications (manage-channels or manage-room).
+/// A room with channels' settings (style guide 4в30): its name, its words, who can join, listed or not, guests
+/// (manage-room); and the rules of what reaches a member by default (manage-channels or manage-room), a rule a
+/// picker row "who · where" with its level, removed by a swipe, a new one by three pickers and Add.
 struct Muc2RoomSettingsSheet: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject var store: Muc2Store
@@ -63,66 +40,76 @@ struct Muc2RoomSettingsSheet: View {
     }
 
     var body: some View {
-        SharedFormSheet(
+        KitFormSheet(
             title: String(localized: "Muc2.settings.title", defaultValue: "Room settings"),
-            cancels: roomFields,
-            confirm: roomFields
-                ? SharedFormConfirm(
-                    title: String(localized: "Muc2.settings.save", defaultValue: "Save"),
-                    isEnabled: !(saving || name.trimmingCharacters(in: .whitespaces).isEmpty),
-                    action: save
-                )
-                : SharedFormConfirm(title: String(localized: .globalOk), action: { dismiss() }),
-            error: error
-        ) {
-            if roomFields { fields }
-            if hasDefaults { defaults }
-        }
+            confirmTitle: roomFields ? String(localized: "Muc2.settings.save", defaultValue: "Save") : String(localized: .globalOk),
+            canConfirm: !roomFields || !name.trimmingCharacters(in: .whitespaces).isEmpty,
+            isWorking: saving,
+            error: error,
+            onCancel: roomFields ? { dismiss() } : nil,
+            onConfirm: { if roomFields { save() } else { dismiss() } },
+            content: {
+                if roomFields { fields }
+                if hasDefaults { defaults }
+            }
+        )
         .onAppear(perform: fill)
         .task { await loadRules() }
     }
 
     @ViewBuilder private var fields: some View {
-        SharedSection(String(localized: "Muc2.settings.name", defaultValue: "Name")) {
+        KitSection(title: String(localized: "Muc2.settings.name", defaultValue: "Name")) {
             TextField(String(localized: "Muc2.settings.name", defaultValue: "Name"), text: $name)
+                .font(SharedStyle.Fonts.body)
         }
-        SharedSection(String(localized: "Muc2.settings.description", defaultValue: "Description")) {
+        KitSection(title: String(localized: "Muc2.settings.description", defaultValue: "Description")) {
             TextField(String(localized: "Muc2.settings.optional", defaultValue: "Optional"), text: $about, axis: .vertical)
+                .font(SharedStyle.Fonts.body)
+                .lineLimit(1 ... 6)
         }
-        SharedSection {
-            Picker(String(localized: "Muc2.settings.whoJoins", defaultValue: "Who can join"), selection: $model) {
-                ForEach(Muc2DefaultRules.joinModels, id: \.self) { Text(Muc2DefaultRules.joinModel($0)).tag($0) }
-            }
-            Toggle(String(localized: "Muc2.settings.listed", defaultValue: "Listed on the server"), isOn: $listed)
+        Section {
+            KitPickerRow(
+                title: String(localized: "Muc2.settings.whoJoins", defaultValue: "Who can join"),
+                value: Muc2DefaultRules.joinModel(model),
+                selection: $model,
+                leading: { EmptyView() },
+                options: {
+                    ForEach(Muc2DefaultRules.joinModels, id: \.self) { Text(Muc2DefaultRules.joinModel($0)).tag($0) }
+                }
+            )
+            KitToggleRow(title: String(localized: "Muc2.settings.listed", defaultValue: "Listed on the server"), isOn: $listed)
             if guestsAllowed {
-                Toggle(String(localized: "Muc2.settings.guests", defaultValue: "Guests can join"), isOn: $guests)
+                KitToggleRow(title: String(localized: "Muc2.settings.guests", defaultValue: "Guests can join"), isOn: $guests)
             }
         }
     }
 
     @ViewBuilder private var defaults: some View {
         let list = rules?.rules ?? []
-        SharedSection(String(localized: "Muc2.defaults.title", defaultValue: "Default notifications")) {
+        KitSection(title: String(localized: "Muc2.defaults.title", defaultValue: "Default notifications")) {
             if rules == nil {
                 ProgressView()
+                    .frame(maxWidth: .infinity)
             } else if list.isEmpty {
                 Text(String(localized: "Muc2.defaults.empty", defaultValue: "No rules yet"))
+                    .font(SharedStyle.Fonts.body)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
             }
             ForEach(Array(list.enumerated()), id: \.offset) { index, rule in
-                Picker(selection: Binding(
-                    get: { rule.level },
-                    set: { level in
-                        saveRules(Muc2DefaultRules.with(list, TackyTypes.MuxDefaultRule(category: rule.category, hat: rule.hat, level: level)))
-                    }
-                )) {
-                    ForEach(Muc2Level.all, id: \.self) { Text(Muc2Level.title($0)).tag($0) }
-                } label: {
-                    Text(ruleLabel(rule))
-                        .lineLimit(1)
-                }
+                KitPickerRow(
+                    title: ruleLabel(rule),
+                    value: Muc2Level.title(rule.level),
+                    selection: Binding(
+                        get: { rule.level },
+                        set: { level in
+                            saveRules(Muc2DefaultRules.with(list, TackyTypes.MuxDefaultRule(category: rule.category, hat: rule.hat, level: level)))
+                        }
+                    ),
+                    leading: { EmptyView() },
+                    options: { levels }
+                )
                 .disabled(busy)
-                .swipeActions {
+                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                     // not destructive: that removes the row before the room has answered
                     Button(String(localized: "Muc2.defaults.remove", defaultValue: "Remove")) {
                         saveRules(list.enumerated().filter { $0.offset != index }.map(\.element))
@@ -131,24 +118,44 @@ struct Muc2RoomSettingsSheet: View {
                 }
             }
         }
-        SharedSection(String(localized: "Muc2.defaults.new", defaultValue: "New rule")) {
-            Picker(String(localized: "Muc2.defaults.who", defaultValue: "Who"), selection: $newHat) {
-                ForEach(Muc2DefaultRules.builtIn + ownHats.map(\.uri), id: \.self) { Text(Muc2Hat.title($0, own: ownHats)).tag($0) }
-            }
-            Picker(String(localized: "Muc2.defaults.where", defaultValue: "Channels"), selection: $newCategory) {
-                Text(String(localized: "Muc2.defaults.allChannels", defaultValue: "All channels")).tag("")
-                ForEach(categories, id: \.self) { Text($0).tag($0) }
-            }
-            Picker(String(localized: "Muc2.defaults.level", defaultValue: "Level"), selection: $newLevel) {
-                ForEach(Muc2Level.all, id: \.self) { Text(Muc2Level.title($0)).tag($0) }
-            }
-            Button(String(localized: "Muc2.defaults.add", defaultValue: "Add"), systemImage: "plus") {
+        KitSection(title: String(localized: "Muc2.defaults.new", defaultValue: "New rule")) {
+            KitPickerRow(
+                title: String(localized: "Muc2.defaults.who", defaultValue: "Who"),
+                value: Muc2Hat.title(newHat, own: ownHats),
+                selection: $newHat,
+                leading: { EmptyView() },
+                options: {
+                    ForEach(Muc2DefaultRules.builtIn + ownHats.map(\.uri), id: \.self) { Text(Muc2Hat.title($0, own: ownHats)).tag($0) }
+                }
+            )
+            KitPickerRow(
+                title: String(localized: "Muc2.defaults.where", defaultValue: "Channels"),
+                value: newCategory.isEmpty ? String(localized: "Muc2.defaults.allChannels", defaultValue: "All channels") : newCategory,
+                selection: $newCategory,
+                leading: { EmptyView() },
+                options: {
+                    Text(String(localized: "Muc2.defaults.allChannels", defaultValue: "All channels")).tag("")
+                    ForEach(categories, id: \.self) { Text($0).tag($0) }
+                }
+            )
+            KitPickerRow(
+                title: String(localized: "Muc2.defaults.level", defaultValue: "Level"),
+                value: Muc2Level.title(newLevel),
+                selection: $newLevel,
+                leading: { EmptyView() },
+                options: { levels }
+            )
+            KitActionRow(title: String(localized: "Muc2.defaults.add", defaultValue: "Add"), systemImage: "plus") {
                 saveRules(Muc2DefaultRules.with(list, TackyTypes.MuxDefaultRule(
                     category: newCategory.isEmpty ? nil : newCategory, hat: newHat, level: newLevel
                 )))
             }
             .disabled(busy || rules == nil)
         }
+    }
+
+    private var levels: some View {
+        ForEach(Muc2Level.all, id: \.self) { Text(Muc2Level.title($0)).tag($0) }
     }
 
     private func ruleLabel(_ rule: TackyTypes.MuxDefaultRule) -> String {

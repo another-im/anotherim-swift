@@ -14,8 +14,11 @@ struct XMPPError: Error, Equatable, Sendable, CustomStringConvertible, Localized
         case notRunning
         /// The session is not connected, so an online action cannot go out.
         case offline
-        /// `conn AuthError`.
+        /// `conn AuthError`: the password or token refused.
         case authenticationFailed
+        /// `conn AuthError` for anything else (`AuthFailure.code`, a session replaced, a dead link):
+        /// `message` is the app's words for it.
+        case signInRefused
         /// `conn ConnError` / `conn Disconnected`.
         case connectionFailed
         /// No reply, or a connect that never finished.

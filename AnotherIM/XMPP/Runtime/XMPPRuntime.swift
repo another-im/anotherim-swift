@@ -177,8 +177,8 @@ actor XMPPRuntime {
                     lastConnectionErrors.removeValue(forKey: account)
                 }
 
-            case .authError(let message):
-                lastConnectionErrors[account] = XMPPError(.authenticationFailed, message.isEmpty ? "Sign-in failed." : message)
+            case .authError(let failure):
+                lastConnectionErrors[account] = failure.error
 
             case .connError(let message), .disconnected(let message):
                 lastConnectionErrors[account] = XMPPError(.connectionFailed, message.isEmpty ? "Connection failed." : message)
@@ -370,8 +370,8 @@ actor XMPPRuntime {
                 case .connectionState(.ready):
                     return
 
-                case .authError(let message):
-                    throw XMPPError(.authenticationFailed, message.isEmpty ? "Sign-in failed." : message)
+                case .authError(let failure):
+                    throw failure.error
 
                 case .connError(let message), .disconnected(let message):
                     throw XMPPError(.connectionFailed, message.isEmpty ? "Connection failed." : message)

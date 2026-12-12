@@ -207,7 +207,7 @@ struct SharedOMEMOTrustList: View {
     let onError: (String) -> Void
     @State private var showsInactive = false
     @State private var confirmsClear = false
-    @State private var setAll: OMEMOTrustLevel?
+    @State private var setAll: OMEMOSetAllPlan?
 
     var body: some View {
         let active = model.devices.filter(\.active)
@@ -263,7 +263,7 @@ struct SharedOMEMOTrustList: View {
             Spacer(minLength: 0)
             if model.devices.filter(\.hasTrustMenu).count >= 2 {
                 Menu(String(localized: "Omemo.devices.setAllKeys", defaultValue: "Set all keys…")) {
-                    SharedOMEMOTrustMenu(current: model.commonLevel) { setAll = $0 }
+                    SharedOMEMOTrustMenu(current: model.commonLevel) { setAll = model.setAllPlan($0) }
                 }
                 .fixedSize()
             }
@@ -287,35 +287,34 @@ struct SharedOMEMOTrustList: View {
                 defaultValue: "The keys of \(inactive) devices no device list names any more are deleted. Those in use add themselves back."
             ))
         }
-        .confirmationDialog(setAllTitle, isPresented: setAllShown, titleVisibility: .visible, presenting: setAll) { level in
-            setAllButtons(level)
-        } message: { level in
-            if level == .verified {
+        .confirmationDialog(setAllTitle, isPresented: setAllShown, titleVisibility: .visible, presenting: setAll) { plan in
+            setAllButtons(plan)
+        } message: { plan in
+            if plan.level == .verified {
                 Text(String(localized: "Omemo.devices.setAll.verifiedNote", defaultValue: "Verified means you compared each key with the person"))
             }
         }
     }
 
-    /// Set, and where some keys were refused, Set with those too (trust-list.ts `#setAll`).
-    @ViewBuilder private func setAllButtons(_ level: OMEMOTrustLevel) -> some View {
-        let all = model.keysToSet(level, withRefused: true)
-        let plain = model.keysToSet(level, withRefused: false)
-        if !plain.isEmpty {
+    /// Set, and where some keys were refused, Set with those too (trust-list.ts `#setAll`), on the keys the question
+    /// named
+    @ViewBuilder private func setAllButtons(_ plan: OMEMOSetAllPlan) -> some View {
+        if !plan.plain.isEmpty {
             Button(String(localized: "Omemo.devices.setAll.set", defaultValue: "Set")) {
-                Task { await model.setAllLevel(level, withRefused: false) }
+                Task { await model.setAllLevel(plan, withRefused: false) }
             }
         }
-        if all.count > plain.count {
-            let refused = all.count - plain.count
+        if !plan.refused.isEmpty {
+            let refused = plan.refused.count
             Button(String(localized: "Omemo.devices.setAll.withRefused", defaultValue: "Set, also the \(refused) not trusted")) {
-                Task { await model.setAllLevel(level, withRefused: true) }
+                Task { await model.setAllLevel(plan, withRefused: true) }
             }
         }
         Button(.globalCancel, role: .cancel) {}
     }
 
     private var setAllTitle: String {
-        let word = setAll?.title ?? ""
+        let word = setAll?.level.title ?? ""
         return String(localized: "Omemo.devices.setAll.title", defaultValue: "Set all keys to “\(word)”?")
     }
 

@@ -230,6 +230,60 @@ final class MessageStylingTests: XCTestCase {
         XCTAssertEqual(MessageStyling.mentionRanges(in: Array("x"), words: ["", "xy"]), [])
     }
 
+    func testAWordGivenTwiceIsLookedForOnceAndKeepsItsFirstIndex() {
+        let places = MessageStyling.mentionPlaces(in: Array("b a b"), words: ["a", "a", "b", "a"])
+        XCTAssertEqual(places.map(\.range), [0 ..< 1, 2 ..< 3, 4 ..< 5])
+        XCTAssertEqual(places.map(\.word), [2, 0, 2])
+    }
+
+    func testTooManyOrTooLongMentionWordsAreLeftOut() {
+        let names = (0 ..< MessageStyling.maxMentionWords + 8).map { "w\($0)" }
+        let found = MessageStyling.mentionPlaces(in: Array(names.joined(separator: " ")), words: names)
+        XCTAssertEqual(Set(found.map(\.word)), Set(0 ..< MessageStyling.maxMentionWords))
+        let longest = String(repeating: "n", count: MessageStyling.maxMentionWordLength)
+        XCTAssertEqual(MessageStyling.mentionRanges(in: Array(longest + " x"), words: [longest]).count, 1)
+        XCTAssertEqual(MessageStyling.mentionRanges(in: Array(longest + "n x"), words: [longest + "n"]), [])
+    }
+
+    func testLongOverlappingMentionWordsOnOneRepeatedLetterStayCheap() {
+        let characters = Array(String(repeating: "a", count: 20_000))
+        let words = (0 ..< 64).map { String(repeating: "a", count: 1000 + $0) }
+        var ranges: [Range<Int>] = []
+        XCTAssertLessThan(seconds { ranges = MessageStyling.mentionRanges(in: characters, words: words + words) }, 1)
+        XCTAssertEqual(ranges, [])
+    }
+
+    func testAShortMentionWordFoundThousandsOfTimesInALineStaysCheap() {
+        let body = String(repeating: "a ", count: 8000)
+        let tree = blocks([line([run(body)])])
+        var pieces: [StyledPiece] = []
+        XCTAssertLessThan(seconds { pieces = MessageStyling.pieces(tree, mentions: [StyledMention(words: "a")], ink: ink) }, 1)
+        XCTAssertEqual(spans(onlyText(pieces)).filter(\.isMention).count, 8000)
+    }
+
+    func testThousandsOfAddressesAndMentionsInARunStayCheap() {
+        let body = String(repeating: "go example.com ", count: 1000)
+        let runs = [TackyTypes.StyledRun](fromWire: [["text": .string(body), "styles": [], "marker": false]])
+        var text = AttributedString()
+        XCTAssertLessThan(seconds { text = MessageStyling.line(runs, mentions: [StyledMention(words: "go")], ink: ink) }, 1)
+        let linked = spans(text).filter(\.isMention)
+        XCTAssertEqual(linked.count, 2000)
+        XCTAssertEqual(Set(linked.map(\.text)), ["go", "example.com"])
+    }
+
+    func testThousandsOfMentionsOverTheWholeBodyStayCheap() {
+        let body = String(repeating: "a", count: 20_000)
+        let mentions = Array(repeating: TackyTypes.Mention(begin: 0, end: 20_000, uri: "xmpp:r@x/a"), count: 5000)
+        var words: [StyledMention] = []
+        XCTAssertLessThan(seconds { words = MessageStyling.mentionWords(body, mentions: mentions) }, 1)
+        XCTAssertEqual(words, [])
+    }
+
+    private func seconds(_ work: () -> Void) -> Double {
+        let elapsed = ContinuousClock().measure(work)
+        return Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18
+    }
+
     func testAStyledReplyDrawsNoQuoteAndTheListReadsTheWords() throws {
         let quote: JSONValue = ["kind": "quote", "depth": 1, "blocks": [line([run("если ты не замеитла")])]]
         let reply = row("> если ты не замеитла\nдада", styled: [quote, line([run("дада")])], extra: ["reply_to_ts": 5])

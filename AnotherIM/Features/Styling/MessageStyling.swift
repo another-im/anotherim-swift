@@ -89,13 +89,20 @@ enum MessageStyling {
 
 // MARK: - Mentions
 extension MessageStyling {
+    /// the most different mention words looked for in one line: the words and the line are the sender's
+    static let maxMentionWords = 32
+    /// the longest mention word looked for, in characters: a nick is at most 1023 bytes (rfc 7622), with its @
+    static let maxMentionWordLength = 1024
+
     /// The words each mention covers in the body as sent, and whom they
     /// open: the tree has no offsets into the body (its fences and markers
     /// are not where the body has them), so a mention is found again by its words.
     static func mentionWords(_ body: String, mentions: [TackyTypes.Mention]) -> [StyledMention] {
         let scalars = Array(body.unicodeScalars)
-        return mentions.compactMap { mention in
-            guard mention.begin >= 0, mention.begin < mention.end, mention.end <= scalars.count else { return nil }
+        return mentions.prefix(BodyLinks.maxMentions).compactMap { mention in
+            guard mention.begin >= 0, mention.begin < mention.end, mention.end <= scalars.count,
+                  mention.end - mention.begin <= maxMentionWordLength
+            else { return nil }
             var view = String.UnicodeScalarView()
             view.append(contentsOf: scalars[mention.begin ..< mention.end])
             return StyledMention(words: String(view), link: BodyLinks.mentionURL(mention))
@@ -109,27 +116,59 @@ extension MessageStyling {
         mentionPlaces(in: characters, words: words).map(\.range)
     }
 
-    /// `mentionRanges` with the index of the word found at each place.
+    /// `mentionRanges` with the index of the word found at each place, the
+    /// first index of a word given more than once.
     static func mentionPlaces(in characters: [Character], words: [String]) -> [(range: Range<Int>, word: Int)] {
         var out: [(range: Range<Int>, word: Int)] = []
         // Each place taken by a mention so far: the overlap check in one
         // read, as the words and the line are both the sender's and a long
         // line of a short word found often is cheap to send.
         var taken = [Bool](repeating: false, count: characters.count)
-        for (index, word) in words.enumerated() {
+        var looked = Set<String>()
+        for (index, word) in words.enumerated() where looked.count < maxMentionWords {
+            guard !word.isEmpty,
+                  word.index(word.startIndex, offsetBy: min(characters.count, maxMentionWordLength), limitedBy: word.endIndex).map({ $0 == word.endIndex }) ?? true,
+                  looked.insert(word).inserted
+            else { continue }
             let needle = Array(word)
-            guard let first = needle.first, needle.count <= characters.count else { continue }
-            for start in 0 ... (characters.count - needle.count)
-            where characters[start] == first && characters[start ..< start + needle.count].elementsEqual(needle) {
-                let end = start + needle.count
+            var takenBefore = [Int](repeating: 0, count: characters.count + 1)
+            for place in characters.indices {
+                takenBefore[place + 1] = takenBefore[place] + (taken[place] ? 1 : 0)
+            }
+            var lastEnd = 0
+            for end in matchEnds(of: needle, in: characters) {
+                let start = end - needle.count
+                if start < lastEnd || takenBefore[end] != takenBefore[start] { continue }
                 if start > 0, isWordCharacter(characters[start - 1]) { continue }
                 if end < characters.count, isWordCharacter(characters[end]) { continue }
-                if taken[start ..< end].contains(true) { continue }
                 for place in start ..< end { taken[place] = true }
+                lastEnd = end
                 out.append((start ..< end, index))
             }
         }
         return out.sorted { $0.range.lowerBound < $1.range.lowerBound }
+    }
+
+    /// where `needle` ends in `text`, overlaps included, in one walk (knuth-morris-pratt)
+    private static func matchEnds(of needle: [Character], in text: [Character]) -> [Int] {
+        var border = [Int](repeating: 0, count: needle.count)
+        var length = 0
+        for index in needle.indices.dropFirst() {
+            while length > 0, needle[index] != needle[length] { length = border[length - 1] }
+            if needle[index] == needle[length] { length += 1 }
+            border[index] = length
+        }
+        var ends: [Int] = []
+        length = 0
+        for (index, character) in text.enumerated() {
+            while length > 0, character != needle[length] { length = border[length - 1] }
+            if character == needle[length] { length += 1 }
+            if length == needle.count {
+                ends.append(index + 1)
+                length = border[length - 1]
+            }
+        }
+        return ends
     }
 
     /// Whether a character carries a word on, so a mention's words that run into it are not the mention.

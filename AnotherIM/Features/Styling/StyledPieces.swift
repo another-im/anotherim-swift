@@ -92,24 +92,35 @@ extension MessageStyling {
             }
             found = mentionPlaces(in: plain, words: mentions.map(\.words)).map { ($0.range, mentions[$0.word]) }
         }
-        let addresses = BodyLinks.addressOffsets(in: String(outsideCode)).filter { address in
-            !found.contains { $0.range.overlaps(address.range) }
+        // found and the addresses each in order and apart, so one walk over each
+        var next = 0
+        let addresses = BodyLinks.addressOffsets(in: String(outsideCode)).sorted { $0.range.lowerBound < $1.range.lowerBound }.filter { address in
+            while next < found.count, found[next].range.upperBound <= address.range.lowerBound { next += 1 }
+            return !(next < found.count && found[next].range.overlaps(address.range))
         }
+        let marks = (found.map { (range: $0.range, mention: Optional($0.mention), address: URL?.none) }
+            + addresses.map { (range: $0.range, mention: StyledMention?.none, address: Optional($0.url)) })
+            .sorted { $0.range.lowerBound < $1.range.lowerBound }
         var out = AttributedString()
         var at = 0
+        var first = 0
         for (run, characters) in zip(runs, pieces) {
             let from = at
             at += characters.count
+            while first < marks.count, marks[first].range.upperBound <= from { first += 1 }
+            var over = first
             var cuts = Set([0, characters.count])
-            for range in found.map(\.range) + addresses.map(\.range) where range.lowerBound < at && from < range.upperBound {
-                cuts.insert(max(range.lowerBound - from, 0))
-                cuts.insert(min(range.upperBound - from, characters.count))
+            while over < marks.count, marks[over].range.lowerBound < at {
+                cuts.insert(max(marks[over].range.lowerBound - from, 0))
+                cuts.insert(min(marks[over].range.upperBound - from, characters.count))
+                over += 1
             }
+            var mark = first
             let bounds = cuts.sorted()
             for (low, high) in zip(bounds, bounds.dropFirst()) where low < high {
-                let mention = found.first { $0.range.contains(from + low) }?.mention
-                let address = addresses.first { $0.range.contains(from + low) }?.url
-                out.append(AttributedString(String(characters[low ..< high]), attributes: attributes(run, mention: mention, address: address, ink: ink)))
+                while mark < over, marks[mark].range.upperBound <= from + low { mark += 1 }
+                let hit = mark < over && marks[mark].range.contains(from + low) ? marks[mark] : nil
+                out.append(AttributedString(String(characters[low ..< high]), attributes: attributes(run, mention: hit?.mention, address: hit?.address, ink: ink)))
             }
         }
         return out

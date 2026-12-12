@@ -20604,6 +20604,50 @@
           }
         }
       }
+    },
+    "Call.notice.dismiss" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hides the notice"
+          }
+        }
+      }
+    },
+    "Call.video.swap" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Swap the videos"
+          }
+        }
+      }
+    },
+    "Contacts.Add.link" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Link %@…"
+          }
+        }
+      }
+    },
+    "Contacts.refresh" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Refresh"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

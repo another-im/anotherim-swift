@@ -1541,6 +1541,12 @@ final class ChatViewModel: ObservableObject {
         }
         window.sort { $0.timestamp < $1.timestamp }
         guard !window.isEmpty else {
+            // read again after a catch-up and found nothing: what was drawn stays, as when that read fails;
+            // a cleared chat (refreshWindow) is no refill and goes
+            if refilling {
+                refilled()
+                return
+            }
             open()
             return
         }

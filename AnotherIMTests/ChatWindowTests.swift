@@ -290,3 +290,29 @@ private final class Locked<Value>: @unchecked Sendable {
         set { lock.lock(); stored = newValue; lock.unlock() }
     }
 }
+
+extension ChatWindowTests {
+    /// the window read again after a catch-up that covered its drawing comes back empty (the store's answer
+    /// stopped at a gap it could not fill): what was drawn stays, never emptied and opened again
+    func testAnEmptyReadAgainAfterACatchupKeepsTheWindow() async throws {
+        let all = (0 ..< 10).map { row(base + Int64($0) * hour) }
+        let (model, transport) = try await makeModel { direction in direction == "fresh" ? [] : all }
+        await waitUntil { await MainActor.run { model.messages.count == 10 } }
+        transport.emit("message", "CatchupStarted", ["acc": "me@example.org", "jid": ""])
+        await settle()
+        model.resetToBottom()
+        await waitUntil { await MainActor.run { transport.calls("message", "history").filter { $0.args["tag"].stringValue.hasSuffix("/init") }.count == 2 } }
+        await waitUntil { await MainActor.run { model.messages.count == 10 } }
+
+        var emptied = false
+        let watch = model.$items.dropFirst().sink { if $0.isEmpty { emptied = true } }
+        defer { watch.cancel() }
+        transport.emit("message", "CatchupDone", ["acc": "me@example.org", "jid": "", "count": 0])
+        await waitUntil { await MainActor.run { transport.calls("message", "history").contains { $0.args["tag"].stringValue.hasSuffix("/fresh") } } }
+        await settle()
+        XCTAssertFalse(emptied, "the window was emptied")
+        XCTAssertEqual(model.messages.map(\.timestamp), all.map { $0["timestamp"].int64Value })
+        XCTAssertEqual(transport.calls("message", "history").filter { $0.args["tag"].stringValue.hasSuffix("/init") }.count, 2, "opened again")
+        model.stop()
+    }
+}

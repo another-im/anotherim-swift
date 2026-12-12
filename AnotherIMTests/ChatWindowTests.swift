@@ -67,7 +67,12 @@ final class ChatWindowTests: XCTestCase {
 
     // MARK: The view model
 
-    private func makeModel(store: @escaping @Sendable (String) -> [JSONValue]) async throws -> (ChatViewModel, FakeTransport) {
+    /// `holds` leaves a direction's pages unanswered, for the test to answer.
+    private func makeModel(
+        store: @escaping @Sendable (String) -> [JSONValue],
+        holds: @escaping @Sendable (String) -> Bool = { _ in false },
+        readPoint: JSONValue = .null
+    ) async throws -> (ChatViewModel, FakeTransport) {
         let transport = FakeTransport()
         let env = AppEnvironment.makeForTesting(transport: transport)
         try await env.xmppRuntime().start()
@@ -75,7 +80,9 @@ final class ChatWindowTests: XCTestCase {
             switch (frame.module, frame.method) {
             case ("message", "history"):
                 // The tag's direction, and the cursor, as the store would read them.
-                let rows = store(frame.args["tag"].stringValue.components(separatedBy: "/").last ?? "")
+                let direction = frame.args["tag"].stringValue.components(separatedBy: "/").last ?? ""
+                if holds(direction) { return nil }
+                let rows = store(direction)
                 let limit = frame.args["limit"].intValue
                 if let before = frame.args["before"].int64 {
                     return .array(Array(rows.filter { $0["timestamp"].int64Value < before }.suffix(limit)))
@@ -84,6 +91,9 @@ final class ChatWindowTests: XCTestCase {
                     return .array(Array(rows.filter { $0["timestamp"].int64Value > after }.prefix(limit)))
                 }
                 return .array(Array(rows.suffix(limit)))
+
+            case ("message", "own_read"):
+                return readPoint
 
             case ("blocking", _):
                 return .array([])
@@ -235,6 +245,44 @@ final class ChatWindowTests: XCTestCase {
         model.stop()
     }
 
+    // The newest page asked again stays out a while (a slow link after the
+    // unlock): the rows read stay drawn until it lands and replaces them in
+    // one change, and nothing pages from them meanwhile.
+    func testTheWindowStaysDrawnUntilTheNewestPageReplacesIt() async throws {
+        let store = Locked((0 ..< 50).map { row(base + Int64($0) * hour) })
+        let held = Locked(false)
+        let (model, transport) = try await makeModel(store: { _ in store.value }, holds: { held.value && $0 == "init" })
+        await waitUntil { await MainActor.run { model.messages.count == 50 } }
+        var blank = false
+        let subscription = model.$items.dropFirst().sink { if $0.isEmpty { blank = true } }
+        defer { subscription.cancel() }
+        let pages: @Sendable (String) -> [FakeTransport.SentFrame] = { direction in
+            transport.calls("message", "history").filter { $0.args["tag"].stringValue.hasSuffix("/\(direction)") }
+        }
+        let newestStamp = base + 169 * hour
+
+        held.value = true
+        unlockAfter(120, store: store, transport)
+        await waitUntil { await MainActor.run { pages("init").count == 2 } }
+        await settle()
+        XCTAssertEqual(model.messages.first?.timestamp, base, "the rows read are still drawn")
+        XCTAssertEqual(model.items, ChatScreenLayout.buildItems(model.messages))
+        model.loadOlder()
+        model.setAtBottom(false)
+        model.setAtBottom(true)
+        await settle()
+        XCTAssertTrue(pages("old").isEmpty && pages("new").isEmpty, "nothing pages from the window going")
+
+        let newest = Array(store.value.suffix(50))
+        try transport.answer(XCTUnwrap(pages("init").last?.token), .array(newest))
+        await waitUntil { await MainActor.run { model.messages.last?.timestamp == newestStamp } }
+        XCTAssertEqual(model.messages.map(\.timestamp), (120 ..< 170).map { base + Int64($0) * hour })
+        XCTAssertTrue(model.atTail)
+        XCTAssertFalse(blank, "the list never went blank")
+        XCTAssertEqual(model.items, ChatScreenLayout.buildItems(model.messages))
+        model.stop()
+    }
+
     func testThePeersTypingEndsWhenNothingFollowsIt() async throws {
         let rows = [row(base)]
         let (model, transport) = try await makeModel { _ in rows }
@@ -277,6 +325,127 @@ final class ChatWindowTests: XCTestCase {
         // The peer's presence is the header's line now (ChatPeerPresence.swift); another's is not.
         XCTAssertTrue(wants(event("presence", "Changed", ["acc": "me@example.org", "jid": "ann@example.org"])))
         XCTAssertFalse(wants(event("presence", "Changed", ["acc": "me@example.org", "jid": "bob@example.org"])))
+    }
+}
+
+// the window's cap (ChatViewModel.windowCap)
+extension ChatWindowTests {
+    private func stored(_ index: Int, outgoing: Bool = false, status: String = "sent") -> JSONValue {
+        var fields = row(base + Int64(index) * hour, outgoing: outgoing).objectValue
+        fields["id"] = .string("r\(index)")
+        fields["server_status"] = .string(status)
+        return .object(fields)
+    }
+
+    private func stamps(_ range: Range<Int>) -> [Int64] {
+        range.map { base + Int64($0) * hour }
+    }
+
+    /// the reader at the top of the window, and a page asked from there
+    private func pageUp(_ model: ChatViewModel) async {
+        let oldest = model.messages.first?.timestamp
+        model.readerPlace = ScrollEngineReaderPlace(id: model.items[0].id, offset: 0)
+        model.loadOlder()
+        await waitUntil { await MainActor.run { model.messages.first?.timestamp != oldest } }
+    }
+
+    func testAWindowPagedPastTheCapDropsTheFarEndAndPagesItBack() async throws {
+        let store = Locked((0 ..< 800).map { stored($0) })
+        let readPoint: JSONValue = ["timestamp": .number(Double(base + 760 * hour)), "unread": 39]
+        let (model, transport) = try await makeModel(store: { _ in store.value }, readPoint: readPoint)
+        let marked: @Sendable () -> [String] = { transport.calls("message", "mark_own_read").map { $0.args["id"].stringValue } }
+        let lineID = ChatScreenItem.newMessagesID
+        let firstUnreadID = ChatScreenItem.messageID(base + 761 * hour)
+        await waitUntil { await MainActor.run { model.items.contains { $0.id == lineID } } }
+        await waitUntil { marked() == ["r799"] }
+
+        // up through the history: the newest rows go, never more than a page past the cap
+        for _ in 0 ..< 14 {
+            await pageUp(model)
+            XCTAssertLessThanOrEqual(model.messages.count, ChatViewModel.windowCap + ChatViewModel.pageSize)
+        }
+        XCTAssertEqual(model.messages.map(\.timestamp), stamps(50 ..< 550), "whole, from where the reader is")
+        XCTAssertFalse(model.atTail)
+        XCTAssertFalse(model.items.contains { $0.id == lineID }, "its row is not in the window")
+        XCTAssertEqual(model.items, ChatScreenLayout.buildItems(model.messages))
+
+        // a message while the tail is out of the window waits in the store, read nowhere
+        store.value.append(stored(800))
+        transport.emit("message", "New", ["acc": "me@example.org", "jid": "ann@example.org", "message": stored(800)])
+        transport.emit("message", "Tail", ["acc": "me@example.org", "jid": "ann@example.org", "timestamp": .number(Double(base + 800 * hour))])
+        await settle()
+        XCTAssertEqual(model.messages.last?.timestamp, base + 549 * hour)
+        XCTAssertEqual(marked(), ["r799"])
+
+        // down again: the oldest rows go, the tail comes back and the chat is live and read
+        for _ in 0 ..< 20 where !model.atTail {
+            let newest = model.messages.last?.timestamp
+            model.readerPlace = ScrollEngineReaderPlace(id: model.items[model.items.count - 1].id, offset: 0)
+            model.setAtBottom(false)
+            model.setAtBottom(true)
+            await waitUntil { await MainActor.run { model.messages.last?.timestamp != newest } }
+            XCTAssertLessThanOrEqual(model.messages.count, ChatViewModel.windowCap + ChatViewModel.pageSize)
+        }
+        XCTAssertTrue(model.atTail)
+        XCTAssertEqual(model.messages.map(\.timestamp), stamps(300 ..< 801))
+        XCTAssertFalse(model.olderExhausted)
+        let line = model.items.firstIndex { $0.id == lineID }
+        XCTAssertNotNil(line, "the line is back over the first unread row")
+        XCTAssertEqual(line.flatMap { model.items[($0 + 1)...].first { $0.rowTimestamp != nil }?.id }, firstUnreadID)
+        await waitUntil { marked().last == "r800" }
+
+        // live at the tail again
+        store.value.append(stored(801))
+        transport.emit("message", "New", ["acc": "me@example.org", "jid": "ann@example.org", "message": stored(801)])
+        let live = base + 801 * hour
+        await waitUntil { await MainActor.run { model.messages.last?.timestamp == live } }
+        await waitUntil { marked().last == "r801" }
+        XCTAssertEqual(model.messages.count, 502)
+
+        // and up again from the trimmed top
+        await pageUp(model)
+        XCTAssertEqual(model.messages.first?.timestamp, base + 250 * hour)
+        XCTAssertEqual(model.items, ChatScreenLayout.buildItems(model.messages))
+        model.stop()
+    }
+
+    func testATrimKeepsWhatTheChatStillNeeds() async throws {
+        let store = Locked((0 ..< 900).map { stored($0) })
+        let (model, transport) = try await makeModel(store: { _ in store.value })
+        await waitUntil { await MainActor.run { model.messages.count == 50 } }
+
+        // the reader at the newest row: the page above is the list filling up, nothing goes
+        for _ in 0 ..< 10 {
+            let oldest = model.messages.first?.timestamp
+            model.readerPlace = nil
+            model.loadOlder()
+            await waitUntil { await MainActor.run { model.messages.first?.timestamp != oldest } }
+        }
+        XCTAssertEqual(model.messages.count, 550)
+        XCTAssertTrue(model.atTail)
+
+        // a row picked
+        model.selection.toggle(model.messages[540])
+        await pageUp(model)
+        XCTAssertEqual(model.messages.count, 600)
+        model.selection.clear()
+
+        // a row on its way out
+        let sending = stored(900, outgoing: true, status: "pending")
+        transport.emit("message", "New", ["acc": "me@example.org", "jid": "ann@example.org", "message": sending])
+        await waitUntil { await MainActor.run { model.messages.count == 601 } }
+        await pageUp(model)
+        XCTAssertEqual(model.messages.count, 651)
+        XCTAssertTrue(model.atTail)
+
+        // sent: the next page trims down to the cap
+        transport.emit("message", "Status", ["acc": "me@example.org", "jid": "ann@example.org", "timestamp": .number(Double(base + 900 * hour)), "server_status": "sent"])
+        await waitUntil { await MainActor.run { model.messages.last?.serverStatus == "sent" } }
+        await pageUp(model)
+        XCTAssertEqual(model.messages.count, ChatViewModel.windowCap)
+        XCTAssertFalse(model.atTail)
+        XCTAssertEqual(model.items, ChatScreenLayout.buildItems(model.messages))
+        model.stop()
     }
 }
 

@@ -124,6 +124,34 @@ final class RoomMentionsTests: XCTestCase {
         XCTAssertEqual(RoomMentions.mentions(in: "@Bob hi", room: room, nicks: ["Bob"], absent: ["Bob": ""]).first?.uri, "xmpp:room@conf.example/Bob")
     }
 
+    func testABodyOfBareAtsStaysCheap() {
+        let body = String(repeating: "@ ", count: 50_000)
+        var found: [TackyTypes.Mention] = []
+        XCTAssertLessThan(seconds { found = RoomMentions.mentions(in: body, room: room, nicks: ["Anna", "Anna Smith"]) }, 1)
+        XCTAssertEqual(found, [])
+    }
+
+    func testOnlyTheFirstAtsOfABodyAreLookedAtWithTheirOffsetsRight() throws {
+        let body = "👍🏽 " + String(repeating: "@Anna ", count: RoomMentions.maxAts + 10)
+        let found = RoomMentions.mentions(in: body, room: room, nicks: ["Anna"])
+        XCTAssertEqual(found.count, RoomMentions.maxAts)
+        let last = try XCTUnwrap(found.last)
+        XCTAssertEqual(last.begin, 3 + (RoomMentions.maxAts - 1) * 6 + 1)
+        XCTAssertEqual(RoomMentions.range(begin: last.begin, end: last.end, in: body).map { String(body[$0]) }, "Anna")
+    }
+
+    func testManyCodeSpansBeforeAtsStayCheapAndStayClosed() {
+        let body = String(repeating: "` @Anna` x ", count: 10_000) + "@Anna"
+        var found: [TackyTypes.Mention] = []
+        XCTAssertLessThan(seconds { found = RoomMentions.mentions(in: body, room: room, nicks: ["Anna"]) }, 1)
+        XCTAssertEqual(found.map(\.begin), [body.unicodeScalars.count - 4])
+    }
+
+    private func seconds(_ work: () -> Void) -> Double {
+        let elapsed = ContinuousClock().measure(work)
+        return Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18
+    }
+
     // MARK: The composer
 
     func testActiveQueryIsTheLastAtOfTheLine() {

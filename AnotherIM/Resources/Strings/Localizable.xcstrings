@@ -20472,6 +20472,17 @@
           }
         }
       }
+    },
+    "Rooms.join.error.unsupported" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This app cannot join this group yet"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

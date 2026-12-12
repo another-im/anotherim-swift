@@ -43,6 +43,8 @@ struct ChatScreen: View {
     @State private var reactionPickerMessage: TackyMessage?
     @State private var historyMessage: TackyMessage?
     @State private var xmlMessage: TackyMessage?
+    /// a file's Share… from the message menu
+    @State private var shareFile: AttachmentFileItem?
     @State private var moderatingMessage: TackyMessage?
     @State private var moderationReason = ""
     @State private var rejoinPrompt: RoomJoinError?
@@ -247,6 +249,9 @@ struct ChatScreen: View {
             MessageHistorySheet(load: { try await viewModel.revisions(of: message) })
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
+        }
+        .sheet(item: $shareFile) { item in
+            AttachmentShareSheet(items: [item.url])
         }
         .sheet(item: $xmlMessage) { message in
             MessageXMLSheet(load: { try await viewModel.rawXML(of: message) })
@@ -479,7 +484,8 @@ private extension ChatScreen {
                     report(message)
                 },
                 replyTarget: viewModel.replyTarget(for: message),
-                join: viewModel.bubbleJoins.join(for: item.id)
+                join: viewModel.bubbleJoins.join(for: item.id),
+                fileEntries: { fileEntries(message) }
             )
             // A cell's hosting configuration starts from an environment of its own.
             .environment(\.chatCardActions, .chat(router: router, chatPane: chatPane, env: env, owner: viewModel.owner))
@@ -1471,6 +1477,42 @@ private extension ChatScreen {
             await Task.yield()
             router.showModal(size: .list) {
                 ChatReadersPage(room: room, owner: owner, readBy: readBy, onMention: { mention($0) })
+            }
+        }
+    }
+
+    /// a message of one file: its acts by the state its bubble last showed
+    func fileEntries(_ message: TackyMessage) -> [KitMenuEntry] {
+        guard !message.retracted, message.attachments.count == 1, let attachment = message.attachments.first, !attachment.isSticker,
+              let state = viewModel.attachmentStates.state(of: attachment.url)
+        else { return [] }
+        let service = { try? env.attachmentService() }
+        let owner = viewModel.owner
+        let chat = viewModel.peer
+        return ChatAttachmentActions.items(
+            attachment,
+            state: state,
+            open: nil,
+            fetch: { Task { await service()?.fetch(attachment, account: owner, chat: chat, automatic: false) } },
+            cancel: { Task { await service()?.cancel(attachment, account: owner) } },
+            save: { file in saveToPhotos(file, isVideo: attachment.isVideo) },
+            share: { file in
+                Task { @MainActor in
+                    await Task.yield()
+                    shareFile = AttachmentFileItem(url: file)
+                }
+            },
+            remove: { Task { await service()?.remove(attachment, account: owner) } }
+        ).map { .item($0) }
+    }
+
+    func saveToPhotos(_ file: URL, isVideo: Bool) {
+        Task { @MainActor in
+            do {
+                try await AttachmentPhotoSaver.save(file, isVideo: isVideo)
+                router.showStatusToast(.normal(iconName: "checkmark", title: String(localized: "Chat.Attachments.savedToPhotos", defaultValue: "Saved to Photos")))
+            } catch {
+                router.showStatusToast(.warning(title: error.localizedDescription))
             }
         }
     }

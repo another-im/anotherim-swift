@@ -77,6 +77,8 @@ struct ChatMessageRow: View {
     var replyTarget: TackyMessage?
     /// the bubble's corners, observed: a neighbour's row coming or going redraws them without the list
     var join = ChatBubbleJoin.none
+    /// a message of one file: its acts by the state its bubble last showed, asked as the menu opens
+    var fileEntries: () -> [KitMenuEntry] = { [] }
 
     var body: some View {
         HStack(alignment: .bottom, spacing: SharedStyle.Space.x4) {
@@ -335,8 +337,14 @@ private extension ChatMessageRow {
         } else {
             if !message.attachments.isEmpty {
                 VStack(alignment: .leading, spacing: SharedStyle.Space.x4) {
+                    let media = message.attachments.filter(ChatMediaGroup.takes)
+                    if !media.isEmpty {
+                        ChatMediaGroup(attachments: media, message: message, owner: owner, chat: chat)
+                    }
                     ForEach(Array(message.attachments.enumerated()), id: \.offset) { _, attachment in
-                        AttachmentBubbleView(attachment: attachment, message: message, owner: owner, chat: chat)
+                        if !ChatMediaGroup.takes(attachment) {
+                            AttachmentBubbleView(attachment: attachment, message: message, owner: owner, chat: chat)
+                        }
                     }
                 }
             }

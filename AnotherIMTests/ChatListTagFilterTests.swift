@@ -23,7 +23,7 @@ final class ChatListTagFilterTests: XCTestCase {
     private var rows: [ChatEntry] { [alice, bob, carol, room] }
 
     private func shown(_ filter: JSONValue, in rows: [ChatEntry]? = nil) -> [String] {
-        (rows ?? self.rows).filter { ChatListTagFilter.matches(filter, row: $0, account: account) }.map(\.jid)
+        (rows ?? self.rows).filter { ChatListTagFilter.Compiled(filter).matches(row: $0, account: account) }.map(\.jid)
     }
 
     func testEveryChatForNoFilterAndTheSelectorsAreAnded() {
@@ -107,6 +107,14 @@ final class ChatListTagFilterTests: XCTestCase {
         XCTAssertTrue(ChatListTagFilter.globMatches("*@conference.*", "team@conference.example.org"))
         XCTAssertFalse(ChatListTagFilter.globMatches("alice@*", "malice@example.org"))
         XCTAssertFalse(ChatListTagFilter.globMatches("a?", "a"))
+    }
+
+    func testAFilterCompiledOnceReadsItsListsAndPatternWhateverTheirCase() {
+        let filter = ChatListTagFilter.Compiled([
+            "exclude": ["ALICE@Example.com"], "chats": ["Room@MUC.example.com"], "jid": "*@EXAMPLE.COM", "groups": ["Work", "Friends"]
+        ])
+        XCTAssertEqual(rows.filter { filter.matches(row: $0, account: account) }.map(\.jid), ["carol@example.com", "room@muc.example.com?join"])
+        XCTAssertEqual(shown(["groups": ["work"]]), [], "a roster group is matched as it is written")
     }
 
     // MARK: - The kind keys bot and channel (anotherim-js #84, libtacky 1.2.0-beta5)

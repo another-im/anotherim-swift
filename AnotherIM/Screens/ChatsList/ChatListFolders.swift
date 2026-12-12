@@ -43,8 +43,8 @@ struct ChatListFolder: Identifiable, Equatable, Sendable {
 
 extension ChatsListViewModel {
     /// Whether a folder draws a row: a custom one by its filter (the tag's
-    /// `filter` as it came); an id with no filter, all.
-    nonisolated static func folder(_ id: String, shows item: ChatListItem, filter: JSONValue?, at now: Date = Date()) -> Bool {
+    /// `filter` as it came, compiled); an id with no filter, all.
+    nonisolated static func folder(_ id: String, shows item: ChatListItem, filter: ChatListTagFilter.Compiled?, at now: Date = Date()) -> Bool {
         switch id {
         case ChatListFolder.allID: return true
         case ChatListFolder.unreadID: return item.entry.unread > 0 || item.entry.markedUnread
@@ -52,7 +52,7 @@ extension ChatsListViewModel {
 
         default:
             guard let filter else { return true }
-            return ChatListTagFilter.matches(filter, row: item.entry, account: item.owner.rawValue, at: now)
+            return filter.matches(row: item.entry, account: item.owner.rawValue, at: now)
         }
     }
 

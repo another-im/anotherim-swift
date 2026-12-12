@@ -326,8 +326,8 @@ private extension AccountSettingsScreen {
     }
 }
 
-/// One account's keys (Verify my devices): this device's OMEMO keys and the account's other devices, the view the
-/// chat's security sheet shares, and the server certificates accepted for the account.
+/// One account's keys (Verify my devices): this device's OMEMO keys and the account's other devices, and the server
+/// certificates accepted for the account.
 struct AccountSecurityScreen: View {
     @EnvironmentObject private var env: AppEnvironment
     let account: BareJID
@@ -336,7 +336,7 @@ struct AccountSecurityScreen: View {
     var body: some View {
         KitForm {
             if isEnabled {
-                SharedOMEMOOwnDevicesView(env: env, owner: account)
+                OMEMOOwnDevicesView(env: env, owner: account)
             } else {
                 Section {
                     SettingsQuietRow(text: String(localized: .securityDevicesAccountDisabled))

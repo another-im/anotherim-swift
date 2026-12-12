@@ -298,6 +298,24 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
             && lhs.name == rhs.name && lhs.raw == rhs.raw
     }
 
+    /// Their request to be a contact, still the last thing in the chat: the row's line says so in the
+    /// accent (`Push.contactRequest`'s words) in place of a preview.
+    var lastIsContactRequest: Bool {
+        lastMessage?.content?.type == .subscriptionRequest
+    }
+
+    /// What is left of an address at its narrowest (anotherim-js views/address-tag.ts
+    /// `splitAddress`): its domain from the `@`, else its last ten characters, so the domain is
+    /// always read.
+    static func addressTail(of address: String) -> String {
+        guard address.count > 14 else { return address }
+        if let at = address.lastIndex(of: "@"), at != address.startIndex,
+           address.distance(from: at, to: address.endIndex) <= 18 {
+            return String(address[at...])
+        }
+        return String(address.suffix(10))
+    }
+
     /// The address that stands beside a name nobody vouched for (anotherim-js
     /// state/stranger-name.ts): one the person chose and sent or published
     /// themselves while not in the roster, so "Mom" from a stranger cannot pass

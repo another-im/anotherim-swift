@@ -1,4 +1,4 @@
-import SwiftUI
+import Foundation
 
 /// Linking an account to a gateway the standard way (XEP-0100 4.1, as
 /// anotherim-js's state/gateway-register.ts does it): the gateway's

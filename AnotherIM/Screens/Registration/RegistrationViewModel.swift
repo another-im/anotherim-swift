@@ -483,7 +483,7 @@ private extension RegistrationViewModel {
 }
 
 // MARK: - Supporting types
-struct RegistrationServer: Identifiable, Equatable, Hashable, UniversalInputSelectionElement {
+struct RegistrationServer: Identifiable, Equatable, Hashable {
     let id: String
     let domain: String
     let text: String?
@@ -502,7 +502,7 @@ struct RegistrationServer: Identifiable, Equatable, Hashable, UniversalInputSele
 }
 
 /// One `list-single` option, for the drop-down.
-struct RegistrationOption: Identifiable, Equatable, Hashable, UniversalInputSelectionElement {
+struct RegistrationOption: Identifiable, Equatable, Hashable {
     let id: String
     let text: String?
 

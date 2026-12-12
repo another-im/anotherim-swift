@@ -50,7 +50,7 @@ struct SharedListAttributedRow<LeadingItem: View, TrailingItem: View>: View {
     }
 }
 
-/// a settings row's icon: an outline symbol in its colour on a pale square of the same colour (`SettingsIcon`),
+/// a settings row's icon: an outline symbol in its colour on a pale square of the same colour (`SharedSettingsIcon`),
 /// small enough that the row keeps the system's height; a destructive row's colour is red
 struct SharedSettingsItemSystemIcon: View {
     @Environment(\.settingsRowRole) private var role
@@ -58,7 +58,7 @@ struct SharedSettingsItemSystemIcon: View {
     let iconName: String
 
     var body: some View {
-        let icon = SettingsIcon(iconName)
+        let icon = SharedSettingsIcon(iconName)
         let color = role == .destructive ? Color(.systemRed) : icon.color
         let side = SharedStyle.Fonts.element(26)
         Image(systemName: icon.symbol)
@@ -71,7 +71,7 @@ struct SharedSettingsItemSystemIcon: View {
 }
 
 /// each settings symbol's outline form and colour, the system settings' colours for the same kinds of thing
-struct SettingsIcon {
+struct SharedSettingsIcon {
     let symbol: String
     let color: Color
 

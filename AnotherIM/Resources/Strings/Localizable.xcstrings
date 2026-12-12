@@ -20648,6 +20648,116 @@
           }
         }
       }
+    },
+    "Security.biometrics.on" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On"
+          }
+        }
+      }
+    },
+    "Security.biometrics.off" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Off"
+          }
+        }
+      }
+    },
+    "History.devices" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verified devices"
+          }
+        }
+      }
+    },
+    "History.devices.note" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A device you allow fetches the messages kept here. You confirm it is you first"
+          }
+        }
+      }
+    },
+    "Settings.privacy.people" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What the people you talk to see"
+          }
+        }
+      }
+    },
+    "Settings.privacy.strangers" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unknown users"
+          }
+        }
+      }
+    },
+    "Settings.privacy.sites" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What sites and servers see"
+          }
+        }
+      }
+    },
+    "Settings.Account.contactsAndNetworks" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contacts and networks"
+          }
+        }
+      }
+    },
+    "Settings.opensOutside" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opens outside the app"
+          }
+        }
+      }
+    },
+    "PinCode.dots" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld of 6 digits"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

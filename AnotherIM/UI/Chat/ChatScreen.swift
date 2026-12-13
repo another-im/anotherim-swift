@@ -1409,10 +1409,12 @@ private extension ChatScreen {
         }
     }
 
-    /// The call a `call_invite` row points at, joined: its screen opens as the join goes out; refused as one that
+    /// The call a `call_invite` row points at, joined: its screen opens once the join went out; refused as one that
     /// could not be encrypted, the model asks through `clearJoinAsk`.
     func joinCall(from message: TackyMessage, video: Bool) {
-        if viewModel.joinCall(from: message, video: video) { showCall(for: message) }
+        Task {
+            if await viewModel.joinFromInvite(message, video: video) { showCall(for: message) }
+        }
     }
 
     /// "Call without encryption?" for a join from an invite (`clearJoinAsk`).
@@ -1420,7 +1422,9 @@ private extension ChatScreen {
         guard viewModel.clearJoinAsk != nil else { return }
         askCallWithoutEncryption(
             onYes: {
-                if let message = viewModel.joinCallWithoutEncryption() { showCall(for: message) }
+                Task {
+                    if let message = await viewModel.joinCallWithoutEncryption() { showCall(for: message) }
+                }
             },
             onNo: { viewModel.clearJoinAsk = nil }
         )

@@ -2376,11 +2376,6 @@ final class ChatViewModel: ObservableObject {
         case failed
     }
 
-    /// A live 1:1 call holds the line: no group call is joined over it.
-    var isInOneToOneCall: Bool {
-        appEnv.calls?.hasLiveOneToOneCall == true
-    }
-
     /// Join the call a stored `call_invite` points at (it settles the row too).
     /// `allowClear` only after the user's yes to "Call without encryption?".
     func joinCall(from message: TackyMessage, video: Bool, allowClear: Bool = false) async -> CallJoinOutcome {

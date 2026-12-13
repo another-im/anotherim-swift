@@ -364,7 +364,8 @@ struct ContactMediaRows: View {
                 showInChat: { showInChat(at: $0) },
                 chat: viewModel.chatJID,
                 owner: viewModel.owner,
-                env: env
+                env: env,
+                isContact: viewModel.autoFetches
             )
 
         case .loading:

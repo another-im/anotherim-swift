@@ -99,3 +99,38 @@ extension ChatMenuActionsTests {
         XCTAssertEqual(model.clearJoinAsk, ChatViewModel.ClearJoinAsk(message: room, video: true))
     }
 }
+
+extension ChatMenuActionsTests {
+    private func file(_ name: String, mime: String = "image/jpeg") -> TackyAttachment {
+        TackyAttachment(["url": .string("https://files.example.net/" + name), "mime": .string(mime), "name": .string(name)])
+    }
+
+    private func titles(_ entries: [KitMenuEntry]) -> [String] {
+        entries.compactMap { if case .item(let item) = $0 { item.title } else { nil } }
+    }
+
+    private func acts(_ attachment: TackyAttachment, _ state: AttachmentState) -> [KitMenuItem] {
+        ChatAttachmentActions.items(attachment, state: state, open: nil, fetch: {}, cancel: {}, save: { _ in }, share: { _ in }, remove: {})
+    }
+
+    /// one file's acts stand in the message menu as they are; each of several files gets them in a submenu of its own,
+    /// as develop gave every file its own long press
+    func testEveryFileOfAMessageHasItsOwnActs() throws {
+        let photo = file("a.jpg")
+        let document = file("b.pdf", mime: "application/pdf")
+        let loaded = AttachmentState.loaded(fileURL: URL(fileURLWithPath: "/tmp/a.jpg"), previewURL: nil)
+        let one = ChatAttachmentActions.entries([photo], state: { _ in loaded }, items: acts)
+        XCTAssertEqual(titles(one), titles(acts(photo, loaded).map { .item($0) }))
+
+        let states: [String: AttachmentState] = [photo.url: loaded, document.url: .loading(fraction: 0.5)]
+        let two = ChatAttachmentActions.entries([photo, document], state: { states[$0.url] }, items: acts)
+        XCTAssertEqual(titles(two), ["a.jpg", "b.pdf"])
+        guard case .item(let first) = two[0], case .item(let second) = two[1] else { return XCTFail("two submenus") }
+        XCTAssertEqual(titles(first.children), titles(acts(photo, loaded).map { .item($0) }))
+        XCTAssertEqual(second.children.map(\.id), ["file.cancel"])
+
+        // a file whose bubble showed no state yet is left out
+        let unknown = ChatAttachmentActions.entries([photo, document], state: { $0.url == photo.url ? loaded : nil }, items: acts)
+        XCTAssertEqual(titles(unknown), ["a.jpg"])
+    }
+}

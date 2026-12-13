@@ -27,6 +27,7 @@ struct ProfileSetupSheet: View {
             title: String(localized: "ProfileSetup.title", defaultValue: "This is you"),
             confirmTitle: String(localized: .globalSave),
             canConfirm: !model.busy,
+            canCancel: !model.busy,
             isWorking: model.busy,
             error: model.error,
             onCancel: { dismiss() },

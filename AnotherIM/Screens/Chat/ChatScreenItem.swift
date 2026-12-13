@@ -4,16 +4,19 @@ import Observation
 // MARK: - Item
 /// One row of the chat's list: a message (a `TackyMessage` keyed by its
 /// microsecond stamp), a day's run of OMEMO messages this device could not
-/// read, a notice libtacky wrote into the chat, a day separator, or the line
-/// over what was unread when the chat was opened.
+/// read, a notice libtacky wrote into the chat, a day separator, the line
+/// over what was unread when the chat was opened, or the line over the top
+/// when what is older is only messages this device cannot read.
 enum ChatScreenItem: Identifiable, Equatable, Sendable {
     case message(ChatMessageContainerItem)
     case unreadableRun(ChatUnreadableRunItem)
     case notice(ChatNoticeItem)
     case daySeparator(ChatDaySeparatorItem)
     case newMessages
+    case unreadableAbove
 
     static let newMessagesID = "new-messages"
+    static let unreadableAboveID = "unreadable-above"
 
     var id: String {
         switch self {
@@ -31,6 +34,9 @@ enum ChatScreenItem: Identifiable, Equatable, Sendable {
 
         case .newMessages:
             return ChatScreenItem.newMessagesID
+
+        case .unreadableAbove:
+            return ChatScreenItem.unreadableAboveID
         }
     }
 
@@ -45,7 +51,7 @@ enum ChatScreenItem: Identifiable, Equatable, Sendable {
         case .message(let container): return container.message.timestamp
         case .unreadableRun(let run): return run.message.timestamp
         case .notice(let notice): return notice.message.timestamp
-        case .daySeparator, .newMessages: return nil
+        case .daySeparator, .newMessages, .unreadableAbove: return nil
         }
     }
 
@@ -65,12 +71,13 @@ extension ChatScreenItem: ScrollEngineRow {
         case .notice: return 2
         case .unreadableRun: return 3
         case .newMessages: return 4
+        case .unreadableAbove: return 5
         }
     }
 
     var isPassedOver: Bool {
         switch self {
-        case .daySeparator, .newMessages: return true
+        case .daySeparator, .newMessages, .unreadableAbove: return true
         case .message, .unreadableRun, .notice: return false
         }
     }

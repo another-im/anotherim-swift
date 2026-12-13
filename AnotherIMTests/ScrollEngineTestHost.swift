@@ -116,6 +116,9 @@ private struct ScrollEngineHostView: View {
 
         case .unreadableRun(let run):
             ChatUnreadableRunRow(run: run)
+
+        case .unreadableAbove:
+            ChatUnreadableAboveRow()
         }
     }
 }

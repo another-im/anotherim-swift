@@ -113,8 +113,9 @@ final class UIShotsTests: XCTestCase {
         return [
             row("pavel@another.im", "Pavel", message("The build is green, the swipe between the tabs works and the rows keep one height now"),
                 ["unread": 3, "pinned": 1]),
+            // a room's default, mentions only: the count pale, the "@" not
             row("team@conference.another.im?join", "another.im team", message("tomorrow at ten", extra: ["nick": "Ann"]),
-                ["groupchat": true, "kind": "muc", "unread": 12, "unread_mentions": 1]),
+                ["groupchat": true, "kind": "muc", "unread": 12, "unread_mentions": 1, "muted": true, "notify": "mentions"]),
             row("ann@example.org", "Ann", message("A message that went in the clear and is long enough to wrap onto the second line under the lock", encrypted: false)),
             row("bob@example.org", "Bob", message("Ok", outgoing: true), ["draft": "And one more thing I wanted to say about the layout of the list", "last_message": .null]),
             row("carol@example.org", "Carol", message("See you", outgoing: true), ["muted": true])

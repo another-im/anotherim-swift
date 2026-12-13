@@ -202,7 +202,7 @@ struct ChatListRow: View {
                 ChatRowNotifyMark(entry: entry, color: subColor)
             }
             if entry.unreadMentions > 0 {
-                KitMentionBadge(isMuted: isQuiet)
+                KitMentionBadge(isMuted: isSilenced)
             }
             if entry.unread > 0 {
                 KitCountBadge(count: UInt64(entry.unread), isMuted: isQuiet)
@@ -354,7 +354,7 @@ extension ChatListRow {
         entry.isMuted()
     }
 
-    /// the crossed bell and Unmute: a room only when silenced outright, mentions only being its default
+    /// the crossed bell, Unmute and a pale "@": a room only when silenced outright, mentions only being its default
     var isSilenced: Bool {
         roomLevel.map { $0 == .none } ?? entry.isMuted()
     }

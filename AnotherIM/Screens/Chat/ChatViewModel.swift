@@ -2543,9 +2543,9 @@ final class ChatViewModel: ObservableObject {
     }
 
     private func updateCanSend() {
-        canSend = !isBlocked
+        if canSend != !isBlocked { canSend = !isBlocked }
         let callable = !isGroupChat && !isBlocked && !isSelfChat && (entry?.callable ?? false)
-        canCall = callable && isOnline
+        if canCall != (callable && isOnline) { canCall = callable && isOnline }
         callBack.update(shown: callable, ready: canCall)
     }
 
@@ -2714,7 +2714,8 @@ final class ChatViewModel: ObservableObject {
 
     private func connectionChanged(_ state: XMPPConnectionState) async {
         let wasOnline = isOnline
-        isOnline = state.permitsOnlineActions
+        // every step of a reconnect comes here: an equal write would still redraw the whole page
+        if isOnline != state.permitsOnlineActions { isOnline = state.permitsOnlineActions }
         updateCanSend()
         peerPresence.setConnected(isOnline)
         if case .ready = state {

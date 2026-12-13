@@ -89,6 +89,20 @@ final class ContentCardsTests: XCTestCase {
         XCTAssertNil(TackyMessage(["timestamp": 1, "content": ["type": "contact"]]).contactCard?.displayName)
     }
 
+    /// every phone stands as a line of its own, which a tap copies, even on a card that names an address; one that
+    /// heads the card is not said twice
+    func testEveryPhoneOfAContactCardIsALineOfItsOwn() throws {
+        let card = try XCTUnwrap(TackyMessage(["timestamp": 1, "content": [
+            "type": "contact", "jid": "jaan@example.org", "name": "Jaan", "tel": ["+372 5555 1234", "+372 5555 9876"]
+        ]]).contactCard)
+        XCTAssertEqual(ChatContactCardView.addressLines(of: card), ["jaan@example.org"])
+        XCTAssertEqual(ChatContactCardView.phoneLines(of: card), ["+372 5555 1234", "+372 5555 9876"])
+
+        let phones = try XCTUnwrap(TackyMessage(["timestamp": 1, "content": ["type": "contact", "tel": ["+1 555 0100", "+1 555 0101"]]]).contactCard)
+        XCTAssertEqual(ChatContactCardView.addressLines(of: phones), [])
+        XCTAssertEqual(ChatContactCardView.phoneLines(of: phones), ["+1 555 0101"])
+    }
+
     func testAPollAndATombstoneStayTheirWords() {
         let poll = TackyMessage(["timestamp": 1, "content": ["type": "poll", "body": "\u{1F4CA} Poll: Lunch?", "poll": ["question": "Lunch?"]]])
         XCTAssertEqual(poll.content?.type, .other)

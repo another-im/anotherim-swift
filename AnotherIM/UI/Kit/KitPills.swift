@@ -42,12 +42,15 @@ private struct KitPillGlass: ViewModifier {
     }
 }
 
-/// A field to search a list: a magnifier, the words, a cross that clears them; it grows with the text.
+/// A field to search a list: a magnifier, the words, a cross that clears them; it grows with the text. Given a
+/// search mode, `isActive`, it is Telegram's search bar: taking the field turns the mode on, and while it is on
+/// Cancel stands beside the field and turns it off, the words and the keyboard gone with it.
 struct KitSearchField: View {
     let prompt: String
     @Binding var text: String
     /// counted up to put the keys in the field (⌘F)
     var focusRequests = 0
+    var isActive: Binding<Bool>?
     var onSubmit: () -> Void = {}
     /// shift+return on a hardware keyboard, when it means something else than return
     var onShiftSubmit: (() -> Void)?
@@ -55,6 +58,30 @@ struct KitSearchField: View {
     @FocusState private var isFocused: Bool
 
     var body: some View {
+        let isOn = isActive?.wrappedValue == true
+        HStack(spacing: 0) {
+            field
+            if isOn {
+                KitBarTextButton(title: String(localized: .globalCancel), action: cancel)
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+            }
+        }
+        .animation(.snappy(duration: 0.18), value: isOn)
+        .onChange(of: isFocused) { _, focused in
+            if focused { isActive?.wrappedValue = true }
+        }
+        .onChange(of: isOn) { _, isOn in
+            if !isOn { isFocused = false }
+        }
+    }
+
+    private func cancel() {
+        text = ""
+        isFocused = false
+        isActive?.wrappedValue = false
+    }
+
+    private var field: some View {
         HStack(spacing: SharedStyle.Space.x6) {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(SharedStyle.Colors.Text.sub)

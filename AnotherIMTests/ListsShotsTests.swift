@@ -31,6 +31,12 @@ final class ListsShotsTests: XCTestCase {
         try shoot("chats", env: env) {
             ChatsListScreen(viewModel: model, onNewChat: {})
         }
+        // the search open, Cancel beside the field
+        model.isSearchOpen = true
+        model.searchString = "pa"
+        try shoot("chats-search", env: env) {
+            ChatsListScreen(viewModel: model, onNewChat: {})
+        }
     }
 
     func testTheContacts() async throws {

@@ -30,6 +30,8 @@ struct ChatsListScreen: View {
     @State private var pageGo: KitPageGo<String>?
     /// the row held for its menu
     @State private var rowMenu: ChatListRowMenuTarget?
+    /// the list stood at its start when the search opened: its Cancel takes it back there
+    @State private var searchFromTop = true
 
     private static let topID = "chats.top"
     private static let neighborTopID = "chats.neighbor.top"
@@ -64,6 +66,7 @@ struct ChatsListScreen: View {
             }
             .onChange(of: listTopRequests) { retap(proxy) }
             .onChange(of: folderTopRequests) { toTop(proxy) }
+            .onChange(of: viewModel.isSearchOpen) { _, isOpen in searchOpened(isOpen, proxy) }
         }
         .background(SharedStyle.Colors.Background.light)
         .kitBar(
@@ -123,7 +126,7 @@ struct ChatsListScreen: View {
         if isWideWindow {
             ScrollView(content: content)
         } else {
-            KitRevealScroll(keeps: !viewModel.searchString.isEmpty, revealRequests: searchRequests, shift: $revealShift) {
+            KitRevealScroll(keeps: viewModel.isSearchOpen || !viewModel.searchString.isEmpty, revealRequests: searchRequests, shift: $revealShift) {
                 searchField
                     .background(SharedStyle.Colors.Background.light)
             } content: {
@@ -144,7 +147,7 @@ struct ChatsListScreen: View {
     }
 
     private var searchField: some View {
-        KitSearchField(prompt: String(localized: .globalSearch), text: $viewModel.searchString, focusRequests: searchRequests)
+        KitSearchField(prompt: String(localized: .globalSearch), text: $viewModel.searchString, focusRequests: searchRequests, isActive: $viewModel.isSearchOpen)
             .padding(.horizontal, SharedStyle.Space.x16)
             .padding(.vertical, SharedStyle.Space.x6)
     }
@@ -354,6 +357,15 @@ extension ChatsListScreen {
         case .firstTab(let id):
             swipedRow = nil
             pageGo = KitPageGo(page: id, serial: (pageGo?.serial ?? 0) + 1)
+        }
+    }
+
+    /// the search's Cancel takes the list back to its start, when it stood there as the search opened
+    private func searchOpened(_ isOpen: Bool, _ proxy: ScrollViewProxy) {
+        if isOpen {
+            searchFromTop = isAtTop
+        } else if searchFromTop {
+            proxy.scrollTo(Self.topID, anchor: .top)
         }
     }
 

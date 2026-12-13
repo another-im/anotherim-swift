@@ -72,6 +72,8 @@ final class ChatsListViewModel: ObservableObject {
             scheduleMessageSearch()
         }
     }
+    /// The search mode (Telegram's): on from the field's first tap until its Cancel, the keyboard dropped or not.
+    @Published var isSearchOpen = false
     /// The folders over the list (`tags list`, Telegram's folders): the
     /// three built-in ones, then the user's own, synced across devices.
     @Published private(set) var folders: [ChatListFolder] = ChatListFolder.builtIn

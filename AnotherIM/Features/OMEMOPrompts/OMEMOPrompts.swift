@@ -185,11 +185,19 @@ extension AppEnvironment {
 
     /// The question as the trust list has it now. A list that cannot be
     /// read leaves the event's word standing, when it carried a key.
+    /// A device of the account's own is asked about only while it is
+    /// online: it is trusted by comparing, which needs it there; the
+    /// rest wait in the devices list, not as a sheet each at every start.
     private func checkedOMEMOPrompt(_ prompt: OMEMOPrompt) async -> OMEMOPrompt? {
         guard let api = try? api() else { return nil }
         guard let rows = try? await api.omemoTrustList(prompt.account.rawValue, jid: prompt.jid) else {
             return prompt.fingerprint.isEmpty ? nil : prompt
         }
-        return prompt.current(in: rows)
+        guard let current = prompt.current(in: rows) else { return nil }
+        if current.kind == .newDevice(own: true), let waiting = try? await api.verifyUndecided(prompt.account.rawValue),
+           !waiting.contains(where: { $0.device == current.device && $0.online == true }) {
+            return nil
+        }
+        return current
     }
 }

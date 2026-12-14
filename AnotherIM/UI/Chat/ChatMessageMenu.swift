@@ -10,7 +10,8 @@ extension ChatMessageRow {
         var entries: [KitMenuEntry] = []
         if canReact {
             let mine = Set($container.reactionKinds.filter(\.mine).map(\.emoji))
-            entries.append(.custom("reactions", AnyView(ChatMenuReactions(mine: mine, onReact: onReact, onMore: onMoreReactions))))
+            let preferences = emoji ?? EmojiPreferences { nil }
+            entries.append(.custom("reactions", AnyView(ChatMenuReactions(mine: mine, preferences: preferences, onReact: onReact))))
         }
         // our message, in a room or a 1:1 chat: how many read it and a few faces; none with no reader
         if isOwn, !config.readBy.isEmpty {
@@ -134,20 +135,37 @@ extension ChatMessageRow {
 
 // MARK: - Custom lines
 
-/// The menu's first line: the quick reactions, ours marked, and "+" for the picker; a pick closes the menu.
+/// The menu's first line: the quick reactions, ours marked, and "+", which opens every emoji under them in the menu
+/// itself, the actions making way (`ChatReactionPicker`), and gives the actions back; a pick closes the menu.
 struct ChatMenuReactions: View {
     let mine: Set<String>
+    let preferences: EmojiPreferences
     let onReact: (String) -> Void
-    let onMore: () -> Void
 
     @Environment(\.kitMenuDismiss) private var dismiss
+    @Environment(\.kitMenuExpand) private var expand
 
     var body: some View {
+        VStack(spacing: 0) {
+            quick
+            if expand.isExpanded {
+                ChatReactionPicker(preferences: preferences, mine: mine, onPick: pick)
+                    .transition(.opacity)
+            }
+        }
+    }
+
+    /// a pick, quick or from the full list, closes the menu and reacts as the row does (`viewModel.react`)
+    func pick(_ emoji: String) {
+        dismiss()
+        onReact(emoji)
+    }
+
+    private var quick: some View {
         HStack(spacing: 0) {
             ForEach(ChatReactionCatalog.quick, id: \.self) { emoji in
                 Button {
-                    dismiss()
-                    onReact(emoji)
+                    pick(emoji)
                 } label: {
                     Text(emoji)
                         .font(SharedStyle.Fonts.title2)
@@ -164,17 +182,18 @@ struct ChatMenuReactions: View {
                 .accessibilityAddTraits(mine.contains(emoji) ? .isSelected : [])
             }
             Button {
-                dismiss()
-                onMore()
+                expand()
             } label: {
-                Image(systemName: "plus")
+                Image(systemName: expand.isExpanded ? "chevron.up" : "plus")
                     .font(SharedStyle.Fonts.body.weight(.semibold))
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
                     .frame(maxWidth: .infinity, minHeight: SharedStyle.Size.hitTarget)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(String(localized: "Chat.reactions.add", defaultValue: "Add reaction"))
+            .accessibilityLabel(expand.isExpanded
+                ? String(localized: "Chat.reactions.less", defaultValue: "Back to actions")
+                : String(localized: "Chat.reactions.add", defaultValue: "Add reaction"))
         }
         .padding(.horizontal, SharedStyle.Space.x8)
     }

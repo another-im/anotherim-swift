@@ -30,7 +30,6 @@ struct ChatMessageRow: View {
     let onReply: () -> Void
     let onOpenReply: () -> Void
     let onReact: (String) -> Void
-    let onMoreReactions: () -> Void
     let onEdit: () -> Void
     let onForward: () -> Void
     /// Delete was asked; the screen asks whether for everyone or for us
@@ -45,6 +44,8 @@ struct ChatMessageRow: View {
     var canDeleteForMe = false
     var canMessagePrivately = false
     var onMention: () -> Void = {}
+    /// the full reactions' clock and skin tone, for the menu's "+"; a menu without them remembers nothing
+    var emoji: EmojiPreferences?
     /// a reactor's name for the reactions' hover and menu (ChatViewModel.reactorName)
     var reactorName: (String) -> String = { $0 }
     var onMessagePrivately: () -> Void = {}

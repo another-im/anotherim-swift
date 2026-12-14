@@ -67,18 +67,10 @@ enum EmojiRules {
     static let toneKey = "emoji_tone"
     /// How many the clock tab keeps.
     static let recentsMax = 32
-    /// The clock tab's key among the groups'.
+    /// The clock's key among the groups'.
     static let recentTab = "recent"
     /// The tone choices' sample, none then light to dark.
     static let toneSample = "\u{270B}"
-
-    /// The tab shown: the one picked while it is there, else the clock when
-    /// it has any, else the first group.
-    static func shownTab(picked: String?, groups: [String], hasRecents: Bool) -> String {
-        if picked == recentTab, hasRecents { return recentTab }
-        if let picked, groups.contains(picked) { return picked }
-        return hasRecents ? recentTab : (groups.first ?? "")
-    }
 
     /// The setting's list: strings only, empty ones dropped; anything else
     /// (never written, another client's garbage) is none.

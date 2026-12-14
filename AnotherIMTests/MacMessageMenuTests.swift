@@ -62,7 +62,7 @@ final class MacMessageMenuTests: XCTestCase {
                 avatars: env.avatars, owner: try BareJID("me@example.org"), chat: try BareJID("peer@example.org"), container: container,
                 canRetry: false, canReply: true, canReact: false, canEdit: true, canRetract: true, canForward: true,
                 allowsPlaintextFallback: false, replyAuthor: "", onRetry: {}, onReply: {}, onOpenReply: {}, onReact: { _ in },
-                onMoreReactions: {}, onEdit: {}, onForward: {}, onDelete: {}, onPlaintextFallback: {}, onCopy: {}
+                onEdit: {}, onForward: {}, onDelete: {}, onPlaintextFallback: {}, onCopy: {}
             )
             row.fileEntries = {
                 ChatAttachmentActions.entries([photo, document], state: { .loaded(fileURL: URL(filePath: "/tmp/" + $0.name), previewURL: nil) }, items: {

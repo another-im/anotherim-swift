@@ -40,7 +40,6 @@ struct ChatScreen: View {
     @State private var isDropTargeted = false
     @State private var editingMessage: TackyMessage?
     @State private var replyingToMessage: TackyMessage?
-    @State private var reactionPickerMessage: TackyMessage?
     @State private var historyMessage: TackyMessage?
     @State private var xmlMessage: TackyMessage?
     /// a file's Share… from the message menu
@@ -234,17 +233,6 @@ struct ChatScreen: View {
                 isInputFocused = false
             }
         }
-        .sheet(item: $reactionPickerMessage) { message in
-            ChatReactionPicker(
-                preferences: EmojiPreferences.for(environment: env),
-                selectedReactions: Set(message.reactions.filter { $0.value.mine }.map(\.key)),
-                onSelect: { reaction in
-                    viewModel.react(reaction, on: message)
-                }
-            )
-            .presentationDetents([.large])
-            .presentationDragIndicator(.visible)
-        }
         .sheet(item: $historyMessage) { message in
             MessageHistorySheet(load: { try await viewModel.revisions(of: message) })
                 .presentationDetents([.medium, .large])
@@ -403,12 +391,6 @@ private extension ChatScreen {
                 onReact: { emoji in
                     viewModel.react(emoji, on: message)
                 },
-                onMoreReactions: {
-                    Task { @MainActor in
-                        await Task.yield()
-                        reactionPickerMessage = message
-                    }
-                },
                 onEdit: {
                     replyingToMessage = nil
                     editingMessage = message
@@ -437,6 +419,7 @@ private extension ChatScreen {
                     viewModel.mention(message.nick)
                     isInputFocused = true
                 },
+                emoji: EmojiPreferences.for(environment: env),
                 reactorName: viewModel.reactorName,
                 onMessagePrivately: {
                     if let jid = viewModel.room?.authors.realJID(forNick: message.nick) {

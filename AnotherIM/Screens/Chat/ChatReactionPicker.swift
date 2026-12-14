@@ -1,126 +1,100 @@
 import SwiftUI
 import UIKit
 
-/// Any emoji as a reaction (XEP-0444), opened by the "+" after the message
-/// menu's quick six (anotherim-js views/emoji-picker.ts in the
-/// `reaction-picker` sheet). A search over the emoji's CLDR names and
-/// keywords; a skin tone, remembered (`EmojiPreferences`); a row of tabs,
-/// the clock first (the ones picked here last), then Unicode's groups; under
-/// them the group's emoji in a grid. The ones we already reacted with are
-/// marked, and picking one again takes it back, as the quick ones do. On a
-/// Mac the search field takes the keys at once, and Return picks the first
-/// match.
+/// Any emoji as a reaction (XEP-0444), opened by the "+" of the message menu's quick six in the menu itself, the
+/// actions making way, as Telegram's reactions expand (ReactionContextNode): a search over the emoji's CLDR names
+/// and keywords (anotherim-js views/emoji-picker.ts), the skin tone, remembered (`EmojiPreferences`), a strip of the
+/// parts, the clock first (the ones picked here last), then Unicode's groups, and under it every part in one grid of
+/// as many columns as the quick line has places. The ones we already reacted with are marked, and picking one again
+/// takes it back, as the quick ones do. Only the lines in sight are drawn. On a Mac the search field takes the keys
+/// at once, and Return picks the first match.
 struct ChatReactionPicker: View {
     @ObservedObject var preferences: EmojiPreferences
-    let selectedReactions: Set<String>
-    let onSelect: (String) -> Void
+    let mine: Set<String>
+    let onPick: (String) -> Void
 
-    @Environment(\.dismiss) private var dismiss
     @State private var catalog: EmojiCatalog?
     @State private var failed = false
-    @State private var picked: String?
     @State private var query = ""
-    @FocusState private var searchFocused: Bool
+    @State private var rows: [EmojiGridRow] = []
+    /// the part at the grid's top, lit in the strip
+    @State private var current: String?
+    @State private var position = ScrollPosition(idType: String.self)
+    @State private var focusRequests = 0
+
+    /// a column under each of the quick line's places, the "+" too
+    static let columns = ChatReactionCatalog.quick.count + 1
 
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 0) {
-                if catalog != nil {
-                    tabs
-                    Divider()
-                }
-                panel
+        VStack(spacing: SharedStyle.Space.x6) {
+            HStack(spacing: SharedStyle.Space.x6) {
+                KitSearchField(
+                    prompt: String(localized: "Chat.reactions.search", defaultValue: "Search emoji"),
+                    text: $query,
+                    focusRequests: focusRequests,
+                    onSubmit: pickFirstMatch
+                )
+                toneMenu
             }
-            .navigationTitle(String(localized: "Chat.reactions.add", defaultValue: "Add reaction"))
-            .navigationBarTitleDisplayMode(.inline)
-            .searchable(
-                text: $query,
-                placement: .navigationBarDrawer(displayMode: .always),
-                prompt: Text(String(localized: "Chat.reactions.search", defaultValue: "Search emoji"))
-            )
-            .searchFocused($searchFocused)
-            .onSubmit(of: .search) {
-                if isSearching, let first = shown?.emoji.first { pick(first) }
+            .padding(.horizontal, SharedStyle.Space.x8)
+            if catalog != nil, !isSearching {
+                strip
             }
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(String(localized: .globalCancel)) { dismiss() }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    toneMenu
-                }
-            }
+            panel
+                .frame(height: SharedStyle.Size.reactionGrid)
         }
+        .padding(.top, SharedStyle.Space.x4)
         .task {
-            // A pointer reader goes straight to typing; a phone's keyboard
-            // is not raised over the grid it came to tap.
-            if UIDevice.current.userInterfaceIdiom == .mac { searchFocused = true }
+            // a pointer reader goes straight to typing; a phone's keyboard is not raised over the grid it came to tap
+            if SharedStyle.isMac { focusRequests += 1 }
             await preferences.load()
             if catalog == nil { await load() }
         }
+        .onChange(of: query) { refresh() }
+        .onChange(of: preferences.tone) { refresh() }
+        .onChange(of: preferences.recents) { refresh() }
+    }
+
+    /// `emoji` picked: kept first in the clock, then sent as the quick ones are
+    func pick(_ emoji: String) {
+        preferences.remember(emoji)
+        onPick(emoji)
     }
 }
 
 // MARK: - Parts
+
 private extension ChatReactionPicker {
     var isSearching: Bool {
         !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    var shownTab: String? {
-        catalog.map { EmojiRules.shownTab(picked: picked, groups: $0.groups.map(\.key), hasRecents: !preferences.recents.isEmpty) }
+    /// the parts' keys, the clock first when it has any
+    var keys: [String] {
+        (preferences.recents.isEmpty ? [] : [EmojiRules.recentTab]) + (catalog?.groups.map(\.key) ?? [])
     }
 
-    /// What the grid holds now, its title still a key.
-    var shown: EmojiSection? {
-        guard let catalog, let tab = shownTab else { return nil }
-        return catalog.section(tab: tab, query: query, recents: preferences.recents, tone: preferences.tone)
-    }
-
-    var tabs: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: SharedStyle.Space.x2) {
-                if !preferences.recents.isEmpty {
-                    tabButton(EmojiRules.recentTab, label: EmojiGroupNames.recent) {
-                        Image(systemName: "clock")
-                            .font(SharedStyle.Fonts.glyph)
-                    }
-                }
-                ForEach(catalog?.groups.map(\.key) ?? [], id: \.self) { key in
-                    tabButton(key, label: EmojiGroupNames.name(key)) {
-                        Text(EmojiGroupNames.glyph(key))
-                            .font(.system(size: 20))
-                    }
+    /// the kit's picture tabs of emoji groups: a tap scrolls the grid to the part, the part at the grid's
+    /// top is the one lit
+    var strip: some View {
+        KitPictureTabs(
+            tabs: keys.map { KitPictureTab(id: $0, label: $0 == EmojiRules.recentTab ? EmojiGroupNames.recent : EmojiGroupNames.name($0)) },
+            selection: current ?? keys.first,
+            onSelect: { key in
+                position.scrollTo(id: key + "|0", anchor: .top)
+                current = key
+            },
+            picture: { key in
+                if key == EmojiRules.recentTab {
+                    Image(systemName: "clock")
+                        .font(SharedStyle.Fonts.glyph)
+                        .foregroundStyle(SharedStyle.Colors.Text.sub)
+                } else {
+                    Text(EmojiGroupNames.glyph(key))
+                        .font(SharedStyle.Fonts.title3)
                 }
             }
-            .padding(.horizontal, SharedStyle.Space.x8)
-            .padding(.vertical, SharedStyle.Space.x4)
-        }
-    }
-
-    func tabButton(_ key: String, label: String, @ViewBuilder content: () -> some View) -> some View {
-        let selected = !isSearching && key == shownTab
-        return Button {
-            query = ""
-            picked = key
-        } label: {
-            content()
-                // The pictures muted while not picked, as the web's are.
-                .grayscale(selected ? 0 : 1)
-                .opacity(selected ? 1 : 0.7)
-                .frame(width: 28, height: 28)
-                .padding(SharedStyle.Space.x6)
-                .foregroundStyle(selected ? SharedStyle.Colors.Elements.active : SharedStyle.Colors.Text.sub)
-                .background(
-                    selected ? SharedStyle.Colors.Elements.active.opacity(0.14) : Color.clear,
-                    in: RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default)
-                )
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .help(label)
-        .accessibilityLabel(label)
-        .accessibilityAddTraits(selected ? .isSelected : [])
+        )
     }
 
     @ViewBuilder
@@ -134,62 +108,60 @@ private extension ChatReactionPicker {
                 .padding(.horizontal, SharedStyle.Space.x16)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        } else if let shown {
-            ScrollView {
-                if shown.emoji.isEmpty {
-                    note(String(localized: "Chat.reactions.noMatch", defaultValue: "No emoji matches that"))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                } else {
-                    grid(shown)
-                }
-            }
-            // A tab or a search starts at the top.
-            .id(isSearching ? "search" : shownTab ?? "")
-        } else {
+        } else if catalog == nil {
             ProgressView()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-    }
-
-    func grid(_ section: EmojiSection) -> some View {
-        LazyVStack(alignment: .leading, spacing: 0) {
-            Text(EmojiGroupNames.title(section.title))
-                .font(SharedStyle.Fonts.caption)
-                .fontWeight(.semibold)
-                .foregroundStyle(SharedStyle.Colors.Text.sub)
-                .padding(.horizontal, SharedStyle.Space.x4)
-                .padding(.top, SharedStyle.Space.x12)
-                .padding(.bottom, SharedStyle.Space.x6)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: SharedStyle.Space.x2)], spacing: SharedStyle.Space.x2) {
-                ForEach(section.emoji, id: \.self) { emoji in
-                    cell(emoji)
+        } else if rows.isEmpty {
+            note(String(localized: "Chat.reactions.noMatch", defaultValue: "No emoji matches that"))
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        } else {
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    ForEach(rows) { row in
+                        if row.isHeading {
+                            heading(row.section)
+                        } else {
+                            line(row.emoji)
+                        }
+                    }
                 }
+                .scrollTargetLayout()
+                .padding(.horizontal, SharedStyle.Space.x8)
+                .padding(.bottom, SharedStyle.Space.x8)
+            }
+            .scrollPosition($position, anchor: .top)
+            .onScrollTargetVisibilityChange(idType: String.self) { ids in
+                guard let top = ids.first else { return }
+                let key = EmojiGridRow.sectionKey(of: top)
+                if key != current { current = key }
             }
         }
-        .padding(.horizontal, SharedStyle.Space.x8)
-        .padding(.bottom, SharedStyle.Space.x8)
     }
 
-    func cell(_ emoji: String) -> some View {
-        let mine = selectedReactions.contains(emoji)
-        let name = catalog?.name(of: emoji) ?? ""
-        return Button {
-            pick(emoji)
-        } label: {
-            Text(emoji)
-                .font(.system(size: 28))
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .background(
-                    mine ? SharedStyle.Colors.Elements.active.opacity(0.14) : Color.clear,
-                    in: RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default)
-                )
-                .contentShape(Rectangle())
+    func heading(_ title: EmojiSection.Title) -> some View {
+        Text(EmojiGroupNames.title(title))
+            .font(SharedStyle.Fonts.sectionTitle)
+            .foregroundStyle(SharedStyle.Colors.Text.sub)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, SharedStyle.Space.x8)
+            .padding(.top, SharedStyle.Space.x8)
+            .padding(.bottom, SharedStyle.Space.x4)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    /// a line's emoji, each under its column; a short last line keeps them so
+    func line(_ emoji: [String]) -> some View {
+        HStack(spacing: 0) {
+            ForEach(emoji, id: \.self) { emoji in
+                ChatReactionCell(emoji: emoji, name: catalog?.name(of: emoji) ?? "", isMine: mine.contains(emoji)) {
+                    pick(emoji)
+                }
+            }
+            ForEach(emoji.count ..< Self.columns, id: \.self) { _ in
+                Color.clear.frame(maxWidth: .infinity)
+            }
         }
-        .buttonStyle(.plain)
-        .hoverEffect(.highlight)
-        .help(name.isEmpty ? emoji : name)
-        .accessibilityLabel(name.isEmpty ? emoji : name)
-        .accessibilityAddTraits(mine ? .isSelected : [])
+        .frame(height: SharedStyle.Size.reactionCell)
     }
 
     var toneMenu: some View {
@@ -205,8 +177,12 @@ private extension ChatReactionPicker {
             .pickerStyle(.inline)
         } label: {
             Text(toneSample(preferences.tone))
-                .font(.system(size: 20))
+                .font(SharedStyle.Fonts.title3)
+                .frame(minWidth: SharedStyle.Size.hitTarget, minHeight: SharedStyle.Size.hitTarget)
+                .contentShape(Rectangle())
         }
+        .menuIndicator(.hidden)
+        .buttonStyle(.plain)
         .accessibilityLabel(String(localized: "Chat.reactions.tone", defaultValue: "Skin tone"))
     }
 
@@ -218,14 +194,21 @@ private extension ChatReactionPicker {
         Text(text)
             .font(SharedStyle.Fonts.subheadline)
             .foregroundStyle(SharedStyle.Colors.Text.sub)
-            .padding(.vertical, SharedStyle.Space.x16)
-            .padding(.horizontal, SharedStyle.Space.x16)
+            .padding(SharedStyle.Space.x16)
     }
 
-    func pick(_ emoji: String) {
-        preferences.remember(emoji)
-        onSelect(emoji)
-        dismiss()
+    func pickFirstMatch() {
+        guard isSearching, let first = rows.first(where: { !$0.isHeading })?.emoji.first else { return }
+        pick(first)
+    }
+
+    /// the grid's lines, worked out once per search, tone or clock, not per drawing
+    func refresh() {
+        guard let catalog else { return rows = [] }
+        rows = EmojiRules.rows(
+            catalog.sections(query: query, recents: preferences.recents, tone: preferences.tone),
+            columns: Self.columns
+        )
     }
 
     func load() async {
@@ -233,6 +216,38 @@ private extension ChatReactionPicker {
         let loaded = await Task.detached(priority: .userInitiated) { EmojiCatalog.bundled }.value
         catalog = loaded
         failed = loaded == nil
+        refresh()
+    }
+}
+
+/// One emoji of the grid: a ring under ours, lit under the pointer, its name on hover.
+private struct ChatReactionCell: View {
+    let emoji: String
+    let name: String
+    let isMine: Bool
+    let action: () -> Void
+
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            Text(emoji)
+                .font(SharedStyle.Fonts.title2)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background {
+                    if isMine {
+                        Circle().fill(SharedStyle.Colors.Elements.active.opacity(0.18))
+                    } else if isHovered {
+                        Circle().fill(Color(.systemFill))
+                    }
+                }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
+        .help(name.isEmpty ? emoji : name)
+        .accessibilityLabel(name.isEmpty ? emoji : name)
+        .accessibilityAddTraits(isMine ? .isSelected : [])
     }
 }
 

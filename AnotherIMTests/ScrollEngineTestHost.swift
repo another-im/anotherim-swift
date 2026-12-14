@@ -102,7 +102,7 @@ private struct ScrollEngineHostView: View {
                 avatars: env.avatars, owner: owner, chat: peer, container: container,
                 canRetry: false, canReply: true, canReact: true, canEdit: false, canRetract: false, canForward: false,
                 allowsPlaintextFallback: false, replyAuthor: "", onRetry: {}, onReply: {}, onOpenReply: {}, onReact: { _ in },
-                onMoreReactions: {}, onEdit: {}, onForward: {}, onDelete: {}, onPlaintextFallback: {}, onCopy: {}
+                onEdit: {}, onForward: {}, onDelete: {}, onPlaintextFallback: {}, onCopy: {}
             )
 
         case .daySeparator(let separator):

@@ -37,6 +37,11 @@ extension SharedStyle {
         static let menuWidth: CGFloat = 250
         /// the own menu's row (style guide 4в8)
         static let menuRow: CGFloat = 42
+        /// an emoji's place in the menu's full reactions (style guide 4в8), the side of a line
+        static let reactionCell: CGFloat = isMac ? 32 : 36
+        /// the full reactions' grid in the menu, under its search and strip: six lines and a part of the next in
+        /// sight, Telegram's expanded reactions' 300 with its search taken off
+        static let reactionGrid: CGFloat = isMac ? 208 : 234
         /// a bubble's widest share of its row
         static let bubbleShare: CGFloat = 0.78
         /// a hairline

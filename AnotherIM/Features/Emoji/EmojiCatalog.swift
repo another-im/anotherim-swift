@@ -141,30 +141,72 @@ struct EmojiCatalog: Sendable {
     }
 }
 
-/// What the picker's grid holds: the search's matches, the clock's, or a group's.
+/// One part of the picker's grid: the search's matches, the clock's, or a group's.
 struct EmojiSection: Equatable {
     enum Title: Equatable {
         case search
         case recent
         case group(String)
+
+        /// the part's key: the search's, the clock's (`EmojiRules.recentTab`) or the group's
+        var key: String {
+            switch self {
+            case .search: "search"
+            case .recent: EmojiRules.recentTab
+            case .group(let key): key
+            }
+        }
     }
 
     let title: Title
     let emoji: [String]
 }
 
+/// A line of the picker's grid: a part's heading, or up to a row's count of its emoji.
+struct EmojiGridRow: Identifiable, Equatable {
+    /// the part's key, a bar, the line's place in it: `people|0` the heading, `people|1` its first emoji
+    let id: String
+    let section: EmojiSection.Title
+    /// none on a heading
+    let emoji: [String]
+
+    var isHeading: Bool {
+        emoji.isEmpty
+    }
+
+    /// the part a line's id names
+    static func sectionKey(of id: String) -> String {
+        String(id.prefix { $0 != "|" })
+    }
+}
+
 extension EmojiCatalog {
-    /// The grid for `tab` (a group's key or `EmojiRules.recentTab`), or for
-    /// the search while `query` has any words; a group's and a search's
-    /// emoji in `tone`, the clock's as they were picked.
-    func section(tab: String, query: String, recents: [String], tone: Int) -> EmojiSection {
+    /// The grid's parts, as Telegram's expanded reactions have them: the search's matches alone while `query` has
+    /// words; else the clock's first, when there are any, then every group. A group's and a search's emoji in `tone`,
+    /// the clock's as they were picked.
+    func sections(query: String, recents: [String], tone: Int) -> [EmojiSection] {
         if !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return EmojiSection(title: .search, emoji: search(query).map { toned($0, tone) })
+            return [EmojiSection(title: .search, emoji: search(query).map { toned($0, tone) })]
         }
-        if tab == EmojiRules.recentTab {
-            return EmojiSection(title: .recent, emoji: recents)
+        let clock = recents.isEmpty ? [] : [EmojiSection(title: .recent, emoji: recents)]
+        return clock + groups.map { EmojiSection(title: .group($0.key), emoji: $0.emoji.map { toned($0, tone) }) }
+    }
+}
+
+extension EmojiRules {
+    /// The grid's lines, `columns` emoji to a line so each column stands under one of the menu's quick reactions: a
+    /// heading before each part, a part with no emoji (a search that found none) left out.
+    static func rows(_ sections: [EmojiSection], columns: Int) -> [EmojiGridRow] {
+        guard columns > 0 else { return [] }
+        var rows: [EmojiGridRow] = []
+        for section in sections where !section.emoji.isEmpty {
+            let key = section.title.key
+            rows.append(EmojiGridRow(id: key + "|0", section: section.title, emoji: []))
+            for start in stride(from: 0, to: section.emoji.count, by: columns) {
+                let line = Array(section.emoji[start ..< min(start + columns, section.emoji.count)])
+                rows.append(EmojiGridRow(id: key + "|\(start / columns + 1)", section: section.title, emoji: line))
+            }
         }
-        let group = groups.first { $0.key == tab }
-        return EmojiSection(title: .group(tab), emoji: (group?.emoji ?? []).map { toned($0, tone) })
+        return rows
     }
 }

@@ -85,7 +85,6 @@ struct ChatsListScreen: View {
             }
         )
         .overlay { rowMenuOverlay }
-        .sensoryFeedback(.impact(weight: .medium), trigger: rowMenu) { _, now in now != nil }
         .sheet(isPresented: $showsNewGroup) {
             NewGroupSheet(onCreated: openRoom)
                 .environmentObject(env)

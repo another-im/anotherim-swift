@@ -44,6 +44,7 @@ struct ChatListRow: View {
 
     /// where the row stands in the window, read only when it is held
     @State private var place = KitWindowFrame()
+    @State private var press: CGFloat = 1
 
     /// not a scaled metric: the row reads nothing from the environment it draws by, so `==` alone decides
     /// whether it is drawn again
@@ -67,8 +68,8 @@ struct ChatListRow: View {
                 content
             }
             .buttonStyle(KitRowButtonStyle())
-            .background(KitWindowFrameProbe(frame: place))
             #if targetEnvironment(macCatalyst)
+                .background(KitWindowFrameProbe(frame: place))
                 .contextMenu {
                     if let status = RoomPresentation.rowStatusLine(entry) {
                         Section(status) {}
@@ -76,9 +77,11 @@ struct ChatListRow: View {
                     KitSystemMenu(entries: menuEntries)
                 }
             #else
-                .simultaneousGesture(LongPressGesture(minimumDuration: SharedStyle.Motion.hold).onEnded { _ in
-                    onAction(.menu(place.rect))
-                })
+                .kitHoldPress(press)
+                .background(KitHoldAnchor(
+                    frame: place, onHold: { onAction(.menu(place.rect)) },
+                    onPress: { press = $0 ? KitHoldPress.scale(width: place.rect.width) : 1 }
+                ))
             #endif
         }
         .accessibilityActions {

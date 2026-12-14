@@ -18,6 +18,13 @@ final class KitHoldAnchorTests: XCTestCase {
         XCTAssertFalse(window.gestureRecognizers?.contains(anchor.hold) ?? false)
     }
 
+    func testTheViewGivesBeforeTheMenuByAFixedInsetNeverUnderSevenTenths() {
+        XCTAssertEqual(SharedStyle.Motion.hold, 0.32, accuracy: 0.001, "0.12 s still, 0.2 s giving")
+        XCTAssertEqual(KitHoldPress.scale(width: 300), 0.95, accuracy: 0.001)
+        XCTAssertEqual(KitHoldPress.scale(width: 44), 0.7, "a small button")
+        XCTAssertEqual(KitHoldPress.scale(width: 0), 1, "a view not laid out yet")
+    }
+
     func testAHoldInsideAnotherOpensFirst() {
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 400, height: 800))
         let bubble = KitHoldAnchorView(frame: CGRect(x: 10, y: 10, width: 300, height: 200))

@@ -8,6 +8,7 @@ extension ChatMessageRow {
     /// the reactions; Reply, Forward…, Edit, Copy, Pin, Select; the files; the rare ones; Delete; our message's views
     /// last. Each group only where it applies.
     var menuEntries: [KitMenuEntry] {
+        if isOwn, message.isFailed, !message.retracted { return failedEntries }
         var entries: [KitMenuEntry] = []
         if canReact {
             let mine = Set($container.reactionKinds.filter(\.mine).map(\.emoji))
@@ -17,14 +18,6 @@ extension ChatMessageRow {
         }
         if canReply {
             entries.append(item("reply", String(localized: .chatMessageActionsReply), "arrowshape.turn.up.left", onReply))
-        }
-        if canRetry {
-            entries.append(item("retry", String(localized: .chatMessageActionsRetry), "paperplane.fill", onRetry))
-        }
-        if allowsPlaintextFallback {
-            entries.append(item(
-                "plaintext", String(localized: "Chat.message.actions.sendUnencrypted", defaultValue: "Send without encryption"), "lock.open", onPlaintextFallback
-            ))
         }
         if canForward {
             entries.append(item("forward", String(localized: "Chat.message.actions.forward", defaultValue: "Forward…"), "arrowshape.turn.up.right", onForward))
@@ -82,6 +75,34 @@ extension ChatMessageRow {
         }
         if case .separator = out.last { out.removeLast() }
         return out
+    }
+
+    /// Our message that did not go out has a short menu of its own, no reactions over it (anotherim-js
+    /// `failed-message`): Retry, Send without encryption…; Edit, Copy text; View XML; Delete, at once and here only,
+    /// since it never left this device. Why it failed is said under the bubble
+    private var failedEntries: [KitMenuEntry] {
+        var send: [KitMenuEntry] = []
+        if canRetry {
+            send.append(item("retry", String(localized: .chatMessageActionsRetry), "paperplane.fill", onRetry))
+        }
+        if allowsPlaintextFallback {
+            send.append(item(
+                "plaintext", String(localized: "Chat.message.actions.sendUnencrypted", defaultValue: "Send without encryption…"), "lock.open", onPlaintextFallback
+            ))
+        }
+        var words: [KitMenuEntry] = []
+        if canEdit {
+            words.append(item("edit", editTitle, "pencil", onEdit))
+        }
+        if !message.body.isEmpty {
+            words.append(item("copy", String(localized: "Chat.message.actions.copyText", defaultValue: "Copy text"), "document.on.document", onCopy))
+        }
+        let xml = item("xml", String(localized: "Chat.message.actions.viewXML", defaultValue: "View XML"), "chevron.left.forwardslash.chevron.right", onViewXML)
+        var delete: [KitMenuEntry] = []
+        if canDeleteForMe {
+            delete.append(item("delete", String(localized: "Chat.message.actions.delete", defaultValue: "Delete"), "trash", role: .destructive, onDeleteHere))
+        }
+        return Self.tidy(send + group("words", words) + group("rare", [xml]) + group("delete", delete))
     }
 
     /// a group of lines under a rule of its own; none when it is empty

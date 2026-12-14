@@ -36,6 +36,8 @@ struct ChatMessageRow: View {
     let onDelete: () -> Void
     let onPlaintextFallback: () -> Void
     let onCopy: () -> Void
+    /// our failed message's Delete: off this device at once, nothing asked, since it never left it
+    var onDeleteHere: () -> Void = {}
     /// a room's names, colours and pictures come from its authors model, never through the row's config
     @ObservedObject var authors: RoomAuthorsModel = RoomAuthorsModel.none
     var isGroupChat = false

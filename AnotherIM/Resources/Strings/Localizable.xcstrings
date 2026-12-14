@@ -6193,7 +6193,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Send without encryption"
+            "value" : "Send without encryption…"
           }
         }
       }

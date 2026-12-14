@@ -390,6 +390,7 @@ private extension ChatScreen {
                 onCopy: {
                     viewModel.copyBody(message)
                 },
+                onDeleteHere: { viewModel.deleteForMe([message]) },
                 authors: viewModel.room?.authors ?? RoomAuthorsModel.none,
                 isGroupChat: viewModel.isGroupChat,
                 canModerate: viewModel.canModerate(message),

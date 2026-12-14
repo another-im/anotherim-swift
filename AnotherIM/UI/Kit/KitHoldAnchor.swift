@@ -4,7 +4,7 @@ import UIKit
 /// laid under a view: its place in the window (`KitWindowFrame`) and the long press that opens its own menu, run by
 /// UIKit on the window over the view's frame, outside SwiftUI's gestures; a button inside the view would win a
 /// SwiftUI gesture of the view, as a picture in a bubble did, where the system's context menu gave way to none;
-/// on the mac a right click opens it instead, at the pointer, and the hold is off
+/// on the mac a right click opens it instead (`KitRightClick`), at the pointer, and the hold is off
 struct KitHoldAnchor: UIViewRepresentable {
     let frame: KitWindowFrame
     var isEnabled = true
@@ -26,13 +26,11 @@ struct KitHoldAnchor: UIViewRepresentable {
         frame.place(view, environment: context.environment)
         view.hold.isEnabled = isEnabled && !KitHoldAnchorView.isMac
         view.hold.onHold = onHold
-        view.click.isEnabled = isEnabled && onSecondaryClick != nil
-        view.click.onClick = onSecondaryClick ?? { _ in }
+        view.rightClick = isEnabled ? onSecondaryClick : nil
     }
 
     static func dismantleUIView(_ view: KitHoldAnchorView, coordinator _: ()) {
         view.hold.view?.removeGestureRecognizer(view.hold)
-        view.click.view?.removeGestureRecognizer(view.click)
     }
 }
 
@@ -40,14 +38,13 @@ final class KitHoldAnchorView: UIView {
     static let isMac = ProcessInfo.processInfo.isMacCatalystApp
 
     let hold = KitHoldRecognizer()
-    let click = KitSecondaryClickRecognizer()
+    /// the right click's action while the view takes one (`KitRightClick`)
+    var rightClick: ((CGPoint) -> Void)?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         isUserInteractionEnabled = false
         hold.anchor = self
-        click.anchor = self
-        click.isEnabled = false
     }
 
     @available(*, unavailable)
@@ -58,9 +55,8 @@ final class KitHoldAnchorView: UIView {
     override func didMoveToWindow() {
         super.didMoveToWindow()
         hold.view?.removeGestureRecognizer(hold)
-        click.view?.removeGestureRecognizer(click)
         window?.addGestureRecognizer(hold)
-        window?.addGestureRecognizer(click)
+        if Self.isMac, window != nil, let container = kitDrawnIn { KitRightClick.attach(self, to: container) }
     }
 }
 
@@ -106,44 +102,31 @@ final class KitHoldRecognizer: UILongPressGestureRecognizer, UIGestureRecognizer
     }
 }
 
-/// the right click (a two-finger click too) on one view; the view's own clicks never wait for it, and an inner view
-/// with a hold menu of its own (a reaction) keeps its click
-final class KitSecondaryClickRecognizer: UITapGestureRecognizer, UIGestureRecognizerDelegate {
-    weak var anchor: UIView?
-    var onClick: (CGPoint) -> Void = { _ in }
+/// the mac's right click reaches a context menu interaction and not a gesture recognizer of the window, so the view an
+/// anchor is drawn in gets one that shows no menu of its own and opens the innermost anchor's at the pointer, an inner
+/// view with a menu of its own (a reaction) before the bubble around it
+final class KitRightClick: NSObject, UIContextMenuInteractionDelegate {
+    private static var key: UInt8 = 0
+    private let anchors = NSHashTable<KitHoldAnchorView>.weakObjects()
 
-    init() {
-        super.init(target: nil, action: nil)
-        addTarget(self, action: #selector(clicked))
-        buttonMaskRequired = .secondary
-        delegate = self
-    }
-
-    @objc private func clicked() {
-        if state == .ended { onClick(location(in: nil)) }
-    }
-
-    func gestureRecognizer(_: UIGestureRecognizer, shouldReceive event: UIEvent) -> Bool {
-        event.buttonMask.contains(.secondary)
-    }
-
-    func gestureRecognizer(_: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        guard let anchor, let window = anchor.window, let hit = touch.view, let container = anchor.kitDrawnIn else { return false }
-        guard anchor.bounds.contains(touch.location(in: anchor)), anchor.isDescendant(of: hit) || hit.isDescendant(of: container) else {
-            return false
+    static func attach(_ anchor: KitHoldAnchorView, to container: UIView) {
+        let known = objc_getAssociatedObject(container, &key) as? KitRightClick
+        let clicks = known ?? KitRightClick()
+        if known == nil {
+            objc_setAssociatedObject(container, &key, clicks, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+            container.addInteraction(UIContextMenuInteraction(delegate: clicks))
         }
-        let outer = anchor.convert(anchor.bounds, to: nil)
-        let point = touch.location(in: nil)
-        let inner = window.gestureRecognizers?.contains { other in
-            guard let other = other as? KitHoldRecognizer, let theirs = other.anchor, theirs !== anchor, theirs.window === window else { return false }
-            let rect = theirs.convert(theirs.bounds, to: nil)
-            return rect != outer && outer.contains(rect) && rect.contains(point)
-        }
-        return inner != true
+        clicks.anchors.add(anchor)
     }
 
-    func gestureRecognizer(_: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith _: UIGestureRecognizer) -> Bool {
-        true
+    func contextMenuInteraction(_ interaction: UIContextMenuInteraction, configurationForMenuAtLocation location: CGPoint) -> UIContextMenuConfiguration? {
+        guard let view = interaction.view else { return nil }
+        let point = view.convert(location, to: nil)
+        let inner = anchors.allObjects
+            .filter { $0.window === view.window && $0.rightClick != nil && $0.convert($0.bounds, to: nil).contains(point) }
+            .min { $0.bounds.width * $0.bounds.height < $1.bounds.width * $1.bounds.height }
+        if let inner, let open = inner.rightClick { DispatchQueue.main.async { open(point) } }
+        return nil
     }
 }
 

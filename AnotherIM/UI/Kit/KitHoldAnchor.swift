@@ -104,10 +104,13 @@ final class KitHoldRecognizer: UILongPressGestureRecognizer, UIGestureRecognizer
         return outer != inner && outer.contains(inner)
     }
 
-    /// a button's tap or the text's selection inside the view, not a swipe or the list's scroll
+    /// a button's tap or the text's selection inside the view, not a swipe or the list's scroll; outside a list
+    /// cell the taps are the hosting view's the anchor stands in, above what it is drawn in: a held button must
+    /// not act as the finger lifts
     func gestureRecognizer(_: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
-        !(other is KitHoldRecognizer) && !(other is UIPanGestureRecognizer)
-            && other.view.map { view in container.map { view.isDescendant(of: $0) } == true } == true
+        guard !(other is KitHoldRecognizer), !(other is UIPanGestureRecognizer), let view = other.view, let container else { return false }
+        if view.isDescendant(of: container) { return true }
+        return !(container is UICollectionViewCell) && !(view is UIScrollView) && !(view is UIWindow) && anchor?.isDescendant(of: view) == true
     }
 }
 

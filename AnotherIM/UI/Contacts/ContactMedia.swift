@@ -304,10 +304,7 @@ struct ContactMediaRows: View {
                 KitMenuItem(id: "open", title: String(localized: .chatAttachmentsOpen), systemImage: "eye") {
                     open(attachment, of: item.message)
                 },
-                KitMenuItem(
-                    id: "save", title: String(localized: .globalSave),
-                    systemImage: AttachmentSaveRoute.of(isMedia: true) == .photos ? "square.and.arrow.down" : "folder"
-                ) {
+                KitMenuItem(id: "save", title: String(localized: .globalSave), systemImage: ChatAttachmentActions.saveGlyph) {
                     save(fileURL, attachment)
                 },
                 KitMenuItem(id: "share", title: String(localized: .chatAttachmentsShare), systemImage: "square.and.arrow.up") {

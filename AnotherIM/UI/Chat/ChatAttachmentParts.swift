@@ -93,6 +93,9 @@ struct ChatStickerPackSheet: View {
 /// `AttachmentSaveRoute`: on the phone a picture or a video to Photos, any other file through the share sheet; on the
 /// mac any file to a folder), Share… and Delete from cache; while it loads Cancel download; else Download.
 enum ChatAttachmentActions {
+    /// Save's glyph, the same on the phone and the mac, in the menus and the viewer
+    static let saveGlyph = "arrow.down.to.line"
+
     @MainActor
     static func items(
         _ attachment: TackyAttachment,
@@ -112,7 +115,7 @@ enum ChatAttachmentActions {
             if let open {
                 items.append(KitMenuItem(id: "file.open", title: String(localized: .chatAttachmentsOpen), systemImage: "eye") { open(file) })
             }
-            items.append(KitMenuItem(id: "file.save", title: String(localized: .globalSave), systemImage: route == .photos ? "square.and.arrow.down" : "folder") {
+            items.append(KitMenuItem(id: "file.save", title: String(localized: .globalSave), systemImage: saveGlyph) {
                 if route == .share { share(file) } else { save(file) }
             })
             items.append(KitMenuItem(id: "file.share", title: String(localized: .chatAttachmentsShare), systemImage: "square.and.arrow.up") { share(file) })
@@ -135,27 +138,24 @@ enum ChatAttachmentActions {
         }
     }
 
-    /// a message's files in its menu: one file's acts as they are, each of several in a submenu named by the file;
-    /// a file whose bubble showed no state yet, or with no acts, is left out
+    /// a message's files in its menu: one file's acts as they are, its bubble's state known; several files only Save
+    /// all, which fetches what is not here yet, each file's own acts left to the viewer and the bubble
     @MainActor
     static func entries(
         _ attachments: [TackyAttachment],
         state: (TackyAttachment) -> AttachmentState?,
-        items: (TackyAttachment, AttachmentState) -> [KitMenuItem]
+        items: (TackyAttachment, AttachmentState) -> [KitMenuItem],
+        saveAll: @escaping ([TackyAttachment]) -> Void
     ) -> [KitMenuEntry] {
         let files = attachments.filter { !$0.isSticker }
         if files.count == 1, let file = files.first {
             return state(file).map { items(file, $0).map { .item($0) } } ?? []
         }
-        return files.enumerated().compactMap { index, file in
-            guard let known = state(file) else { return nil }
-            let acts = items(file, known)
-            guard !acts.isEmpty else { return nil }
-            let glyph = file.isImage ? "photo" : file.isVideo ? "video" : file.isAudio ? "waveform" : "doc"
-            return .item(KitMenuItem(
-                id: "file.\(index)", title: AttachmentNaming.displayName(for: file), systemImage: glyph, children: acts.map { .item($0) }
-            ))
-        }
+        let readable = files.filter(\.unreadable.isEmpty)
+        guard !readable.isEmpty else { return [] }
+        return [.item(KitMenuItem(
+            id: "file.saveAll", title: String(localized: "Chat.Attachments.saveAll", defaultValue: "Save all"), systemImage: saveGlyph
+        ) { saveAll(readable) })]
     }
 }
 

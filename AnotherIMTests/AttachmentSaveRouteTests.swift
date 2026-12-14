@@ -46,6 +46,13 @@ final class AttachmentSaveRouteTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: named), Data("meow".utf8))
     }
 
+    func testSaveAllTellsTwoFilesOfOneNameApart() {
+        XCTAssertEqual(
+            AttachmentFolderSaver.distinct(["photo.jpg", "photo.jpg", "Photo.JPG", "notes", "notes", "", ""]),
+            ["photo.jpg", "photo 2.jpg", "Photo 3.JPG", "notes", "notes 2", "", ""]
+        )
+    }
+
     func testThePanelOpensInDownloadsUntilAFileWentElsewhere() throws {
         let key = "AttachmentFolderSaver.lastFolder"
         let kept = UserDefaults.standard.string(forKey: key)

@@ -113,24 +113,29 @@ extension ChatMenuActionsTests {
         ChatAttachmentActions.items(attachment, state: state, open: nil, fetch: {}, cancel: {}, save: { _ in }, share: { _ in }, remove: {})
     }
 
-    /// one file's acts stand in the message menu as they are; each of several files gets them in a submenu of its own,
-    /// as develop gave every file its own long press
-    func testEveryFileOfAMessageHasItsOwnActs() throws {
+    /// one file's acts stand in the message menu as they are; several files get only Save all, of every file that can
+    /// be read, loaded or not, with the glyph Save has
+    func testOneFileHasItsActsAndSeveralOnlySaveAll() throws {
         let photo = file("a.jpg")
         let document = file("b.pdf", mime: "application/pdf")
         let loaded = AttachmentState.loaded(fileURL: URL(fileURLWithPath: "/tmp/a.jpg"), previewURL: nil)
-        let one = ChatAttachmentActions.entries([photo], state: { _ in loaded }, items: acts)
+        var asked: [[String]] = []
+        let one = ChatAttachmentActions.entries([photo], state: { _ in loaded }, items: acts, saveAll: { asked.append($0.map(\.name)) })
         XCTAssertEqual(titles(one), titles(acts(photo, loaded).map { .item($0) }))
+        XCTAssertTrue(ChatAttachmentActions.entries([photo], state: { _ in nil }, items: acts, saveAll: { _ in }).isEmpty)
 
         let states: [String: AttachmentState] = [photo.url: loaded, document.url: .loading(fraction: 0.5)]
-        let two = ChatAttachmentActions.entries([photo, document], state: { states[$0.url] }, items: acts)
-        XCTAssertEqual(titles(two), ["a.jpg", "b.pdf"])
-        guard case .item(let first) = two[0], case .item(let second) = two[1] else { return XCTFail("two submenus") }
-        XCTAssertEqual(titles(first.children), titles(acts(photo, loaded).map { .item($0) }))
-        XCTAssertEqual(second.children.map(\.id), ["file.cancel"])
+        let two = ChatAttachmentActions.entries([photo, document], state: { states[$0.url] }, items: acts, saveAll: { asked.append($0.map(\.name)) })
+        guard two.count == 1, case .item(let save) = two[0] else { return XCTFail("one line") }
+        XCTAssertEqual(save.id, "file.saveAll")
+        XCTAssertEqual(save.title, "Save all")
+        XCTAssertEqual(save.systemImage, ChatAttachmentActions.saveGlyph)
+        XCTAssertTrue(save.children.isEmpty)
+        save.action?()
+        XCTAssertEqual(asked, [["a.jpg", "b.pdf"]])
 
-        // a file whose bubble showed no state yet is left out
-        let unknown = ChatAttachmentActions.entries([photo, document], state: { $0.url == photo.url ? loaded : nil }, items: acts)
-        XCTAssertEqual(titles(unknown), ["a.jpg"])
+        // the same when no bubble showed a state yet
+        let unknown = ChatAttachmentActions.entries([photo, document], state: { _ in nil }, items: acts, saveAll: { _ in })
+        XCTAssertEqual(unknown.count, 1)
     }
 }

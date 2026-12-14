@@ -209,6 +209,7 @@ struct ChatMenuViews: View {
     let action: () -> Void
 
     @Environment(\.kitMenuDismiss) private var dismiss
+    @Environment(\.kitMenuLater) private var later
     @Environment(\.displayScale) private var displayScale
     @Environment(\.colorScheme) private var colorScheme
     @ScaledMetric(relativeTo: .body) private var faceSide = ChatReaderFaces.side
@@ -216,7 +217,8 @@ struct ChatMenuViews: View {
     var body: some View {
         Button {
             dismiss()
-            action()
+            // the readers' page opens once the menu is gone, as an item's does
+            later(action)
         } label: {
             HStack(spacing: SharedStyle.Space.x12) {
                 Text(readBy.views)
@@ -280,6 +282,7 @@ struct ChatBubbleHold<Lifted: View>: ViewModifier {
             // hidden only once its copy is drawn, so no frame lacks both; a right click's menu draws no copy, and
             // the bubble stays
             onShown: { if cover.isOpen { place.hidesDrawing(true) } },
+            onLeave: { place.hidesDrawing(false) },
             onDismiss: {
                 place.hidesDrawing(false)
                 cover.close()
@@ -300,10 +303,12 @@ private struct ChatBubbleHoldCover<Lifted: View>: View {
     let lifted: Lifted
     /// the copy is in the window
     let onShown: () -> Void
+    /// a line acted: the bubble back at once, the copy fading over it
+    let onLeave: () -> Void
     let onDismiss: () -> Void
 
     var body: some View {
-        KitLiftOverlay(source: source, trailing: trailing, pointer: pointer, entries: entries, onDismiss: onDismiss) {
+        KitLiftOverlay(source: source, trailing: trailing, pointer: pointer, entries: entries, onDismiss: onDismiss, onLeave: onLeave) {
             lifted
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)

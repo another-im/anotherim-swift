@@ -72,6 +72,9 @@ extension KitMenuEntry {
     /// the same line, its act (and its submenu's) handed to `keep` rather than run, so it runs once the menu's
     /// cover is gone and can present a sheet or an alert of its own
     func deferred(_ keep: @escaping (@escaping () -> Void) -> Void) -> KitMenuEntry {
+        if case .custom(let id, let view) = self {
+            return .custom(id, AnyView(view.environment(\.kitMenuLater, KitMenuLater(keep))))
+        }
         guard case .item(var item) = self else { return self }
         item.children = item.children.map { $0.deferred(keep) }
         if let action = item.action {

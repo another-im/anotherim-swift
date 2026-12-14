@@ -48,6 +48,9 @@ struct KitMenuPanel: View {
     var onNaturalSize: (CGSize) -> Void = { _ in }
     /// a custom line took the whole panel (`KitMenuExpand`), or gave it back
     var onExpand: (Bool) -> Void = { _ in }
+    /// a line acted: the menu goes where it stands, nothing sent back (`KitLiftOverlay.leave`); else as `onDismiss`
+    var onAct: (() -> Void)?
+    /// closed without an act: Esc, a tap on the ground
     let onDismiss: () -> Void
 
     @State private var path: [KitMenuItem] = []
@@ -76,7 +79,7 @@ struct KitMenuPanel: View {
                 }
             }
             .padding(.vertical, SharedStyle.Space.x8)
-            .environment(\.kitMenuDismiss, KitMenuDismiss(onDismiss))
+            .environment(\.kitMenuDismiss, KitMenuDismiss(onAct ?? onDismiss))
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
                 contentHeight = height
                 onNaturalSize(CGSize(width: panelWidth, height: height))
@@ -113,7 +116,7 @@ struct KitMenuPanel: View {
             path.append(item)
             keys?.lit = nil
         } else {
-            onDismiss()
+            (onAct ?? onDismiss)()
             item.action?()
         }
     }
@@ -299,8 +302,23 @@ struct KitMenuExpand {
     }
 }
 
+/// What runs a custom line's act once the menu's cover is gone (`KitMenuEntry.deferred`), so it can present a page
+/// of its own; where nothing defers it, at once.
+struct KitMenuLater {
+    private let keep: (@escaping () -> Void) -> Void
+
+    init(_ keep: @escaping (@escaping () -> Void) -> Void = { $0() }) {
+        self.keep = keep
+    }
+
+    func callAsFunction(_ act: @escaping () -> Void) {
+        keep(act)
+    }
+}
+
 extension EnvironmentValues {
     @Entry var kitMenuDismiss = KitMenuDismiss()
+    @Entry var kitMenuLater = KitMenuLater()
     @Entry var kitMenuExpand = KitMenuExpand()
 }
 
@@ -415,6 +433,8 @@ struct KitLiftOverlay<Lifted: View>: View {
     var opened: String?
     let entries: [KitMenuEntry]
     let onDismiss: () -> Void
+    /// a line acted and the menu goes where it stands: the view under the copy is shown again at once
+    var onLeave: () -> Void = {}
     @ViewBuilder let lifted: () -> Lifted
 
     @Environment(\.colorScheme) private var colorScheme
@@ -423,6 +443,8 @@ struct KitLiftOverlay<Lifted: View>: View {
     /// where the panel and the row stood as a line of it took the whole panel
     @State private var locked: KitMenuPlacement.Result?
     @State private var isShown = false
+    /// going after an act: the copy fades where it stands, not sent back
+    @State private var isLeaving = false
     @State private var scroll = ScrollPosition(edge: .top)
 
     var body: some View {
@@ -463,7 +485,8 @@ struct KitLiftOverlay<Lifted: View>: View {
                             if pointer == nil {
                                 lifted()
                                     .frame(width: source.width, height: source.height)
-                                    .offset(x: source.minX, y: source.minY + (isShown ? place.sourceShift : 0))
+                                    .offset(x: source.minX, y: source.minY + (isShown || isLeaving ? place.sourceShift : 0))
+                                    .opacity(isLeaving ? 0 : 1)
                                     .allowsHitTesting(true)
                             }
                             KitMenuPanel(
@@ -471,9 +494,10 @@ struct KitLiftOverlay<Lifted: View>: View {
                                 opened: opened,
                                 onNaturalSize: { panelSize = $0 },
                                 onExpand: { locked = $0 ? free : nil },
+                                onAct: leave,
                                 onDismiss: close
                             )
-                                .scaleEffect(isShown ? 1 : (pointer == nil ? 0.6 : 0.9), anchor: trailing ? .topTrailing : .topLeading)
+                                .scaleEffect(isShown || isLeaving ? 1 : (pointer == nil ? 0.6 : 0.9), anchor: trailing ? .topTrailing : .topLeading)
                                 .opacity(isShown && panelSize != .zero ? 1 : 0)
                                 .offset(x: place.panelOrigin.x, y: place.panelOrigin.y)
                         }
@@ -493,6 +517,22 @@ struct KitLiftOverlay<Lifted: View>: View {
         .accessibilityAction(.escape, close)
     }
 
+    /// after an act that opens something else or acts on the row (telegram's dismissWithoutContent): the view is shown
+    /// at once, the copy and the menu fade where they stand, none slides back
+    private func leave() {
+        guard !isLeaving else { return }
+        onLeave()
+        withAnimation(SharedStyle.Motion.fade) {
+            isLeaving = true
+            isShown = false
+        }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(180))
+            onDismiss()
+        }
+    }
+
+    /// Esc or a tap on the ground: the copy goes back where it stood and the menu shrinks away
     private func close() {
         withAnimation(SharedStyle.Motion.fade) {
             isShown = false

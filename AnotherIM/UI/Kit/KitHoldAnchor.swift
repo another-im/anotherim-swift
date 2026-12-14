@@ -65,6 +65,8 @@ final class KitHoldAnchorView: UIView {
 final class KitHoldRecognizer: UILongPressGestureRecognizer, UIGestureRecognizerDelegate {
     weak var anchor: UIView?
     var onHold: () -> Void = {}
+    /// the tick every hold menu gives as it opens, as the chat list's row does
+    private let tick = UIImpactFeedbackGenerator(style: .medium)
 
     init() {
         super.init(target: nil, action: nil)
@@ -73,8 +75,15 @@ final class KitHoldRecognizer: UILongPressGestureRecognizer, UIGestureRecognizer
         delegate = self
     }
 
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        super.touchesBegan(touches, with: event)
+        tick.prepare()
+    }
+
     @objc private func changed() {
-        if state == .began { onHold() }
+        guard state == .began else { return }
+        tick.impactOccurred()
+        onHold()
     }
 
     private var container: UIView? {

@@ -11,14 +11,6 @@ extension TackyAPI {
         try await backend.call(TackyWire.History.devices(acc: acc))
     }
 
-    func historyAllow(_ acc: String, device: Int) async throws {
-        _ = try await backend.call(TackyWire.History.allow(acc: acc, device: device))
-    }
-
-    func historyDeny(_ acc: String, device: Int) async throws {
-        _ = try await backend.call(TackyWire.History.deny(acc: acc, device: device))
-    }
-
     /// Ask the verified devices now, `jid`'s chat first.
     func historyAsk(_ acc: String, jid: String? = nil) async {
         await backend.tell(TackyWire.History.ask(acc: acc, jid: jid))

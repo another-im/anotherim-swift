@@ -114,7 +114,7 @@ enum SettingsMetrics {
 enum SettingsIcon {
     case privacy, security, notifications, appearance, storage, debug
     case account, addAccount, status, visibility, power, network, password, storedPassword, linkDevice, backup
-    case devices, sessions, blocked, capabilities, clearHistory, removeAccount, deleteAccount
+    case devices, sessions, history, blocked, capabilities, clearHistory, removeAccount, deleteAccount
     case receipts, roomReceipts, typing, lastActive, strangerMessages, strangerCalls, contactsFirst
     case linkPreviews, fileMetadata, hideIP, preserveHistory, serverHistory
     case autolock, lockNow, biometry(String), muteAll(Bool), systemSettings
@@ -141,6 +141,7 @@ enum SettingsIcon {
         case .backup: "externaldrive"
         case .devices: "checkmark.shield"
         case .sessions: "laptopcomputer.and.iphone"
+        case .history: "clock.arrow.2.circlepath"
         case .blocked: "person.crop.circle.badge.xmark"
         case .capabilities: "server.rack"
         case .clearHistory: "trash"
@@ -188,7 +189,7 @@ enum SettingsIcon {
         case .privacy, .visibility, .receipts, .roomReceipts, .typing, .lastActive, .privacyPolicy, .account, .addAccount, .status:
             Color(.systemBlue)
 
-        case .security, .devices, .password, .storedPassword, .linkDevice, .autolock, .lockNow, .biometry, .sessions, .power:
+        case .security, .devices, .password, .storedPassword, .linkDevice, .autolock, .lockNow, .biometry, .sessions, .history, .power:
             Color(.systemGreen)
 
         case .notifications, .muteAll:

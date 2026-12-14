@@ -138,16 +138,6 @@ final class ComposerLinkPreviews: ObservableObject {
         return false
     }
 
-    /// The words came back (a scheduling refused): what was done about
-    /// their link comes back with them, so a resend does not attach a
-    /// preview the user removed. A fetch that was out when they went has
-    /// lost its answer: that link is offered afresh.
-    func restore(_ taken: Entry?) {
-        guard let taken, taken.url == link, entry == nil else { return }
-        if taken.asked, taken.preview == nil, !taken.failed { return }
-        entry = taken
-    }
-
     private func settle(_ url: String, _ meta: TackyTypes.LinkMetadata?) {
         // Still the address asked about.
         guard var current = entry, current.url == url, !current.dismissed else { return }

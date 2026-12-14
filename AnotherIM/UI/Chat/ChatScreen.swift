@@ -500,7 +500,6 @@ private extension ChatScreen {
                 )
             } else {
                 VStack(spacing: SharedStyle.Space.x4) {
-                    ScheduledMessagesChip(schedule: viewModel.schedule, action: showScheduledMessages)
                     if !viewModel.pendingUploads.isEmpty {
                         ChatPendingUploadsView(
                             uploads: viewModel.pendingUploads,
@@ -538,10 +537,6 @@ private extension ChatScreen {
                                 return await viewModel.sendTray(text, replyTo: replyTo)
                             }
                             return await viewModel.sendMessage(text, replyTo: replyTo, silent: silent)
-                        },
-                        schedule: viewModel.schedule,
-                        onSchedule: { text, replyTo, at, silent in
-                            await viewModel.sendMessage(text, replyTo: replyTo, silent: silent, at: at)
                         },
                         voiceNotes: ComposerVoiceNotes(
                             isInCall: { env.calls?.hasLiveCall ?? false },
@@ -771,7 +766,6 @@ private extension ChatScreen {
             .item(KitMenuItem(id: "members", title: String(localized: "Rooms.members.title", defaultValue: "Members"), systemImage: "person.3") { showMembers(room) }),
             searchItem
         ]
-        entries += scheduledItem
         if room.state.call.joined {
             entries.append(.item(KitMenuItem(
                 id: "call.return", title: String(localized: "Rooms.call.open", defaultValue: "Return to the call"), systemImage: "phone.arrow.up.right", action: showGroupCall
@@ -801,7 +795,6 @@ private extension ChatScreen {
             )),
             searchItem
         ]
-        entries += scheduledItem
         entries.append(pinItem)
         if !viewModel.isSelfChat {
             entries += notifyItems
@@ -919,18 +912,6 @@ private extension ChatScreen {
         return viewModel.room != nil
             ? String(localized: "Chat.disappearing.note.room", defaultValue: "Messages vanish for every member this long after sending.")
             : String(localized: "Chat.disappearing.note", defaultValue: "Messages vanish on both sides this long after sending.")
-    }
-
-    /// the chat's scheduled messages, while it has any
-    var scheduledItem: [KitMenuEntry] {
-        guard !viewModel.schedule.messages.isEmpty else { return [] }
-        return [.item(KitMenuItem(id: "scheduled", title: String(localized: "Chat.scheduled.menu", defaultValue: "Scheduled messages"), systemImage: "clock", action: showScheduledMessages))]
-    }
-
-    func showScheduledMessages() {
-        router.showScreen(.sheet) { _ in
-            ScheduledMessagesScreen(schedule: viewModel.schedule, chatName: viewModel.title)
-        }
     }
 
     var showsSecurityStatus: Bool {

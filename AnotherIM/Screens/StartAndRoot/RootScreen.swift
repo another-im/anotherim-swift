@@ -51,10 +51,6 @@ struct RootScreen: View {
             CertificatePromptSheet(certificate: certificate)
                 .environmentObject(env)
         }
-        .modifier(HistoryAskAlert(
-            sync: env.historySync,
-            isActive: env.rootState == .main && env.pendingCertificate == nil && env.pendingOMEMOPrompt == nil
-        ))
     }
 
     /// The welcome card (a sign-in's server) and the tabs ask about a certificate; the PIN screens do not.

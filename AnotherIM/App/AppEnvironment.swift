@@ -48,11 +48,8 @@ final class AppEnvironment: ObservableObject {
     /// The OMEMO key question the root screen asks now (a new device, a
     /// changed key: Features/OMEMOPrompts); the rest wait in `omemoPromptQueue`.
     @Published var pendingOMEMOPrompt: OMEMOPrompt?
-    /// Encrypted history between the account's devices: the switch, the line, the question (HistorySync.swift).
-    private(set) lazy var historySync = HistorySync(
-        api: { [weak self] in try? self?.api() },
-        confirm: { [weak self] name in await self?.confirmPersonForHistory(name) ?? false }
-    )
+    /// Encrypted history between the account's devices: the switch and the line (HistorySync.swift).
+    private(set) lazy var historySync = HistorySync(api: { [weak self] in try? self?.api() })
     var omemoPromptQueue: [OMEMOPrompt] = []
     /// The `xmpp:` links handed to the app, waiting for a screen that can
     /// act on them (Features/Links).
@@ -843,19 +840,6 @@ extension AppEnvironment {
 
     /// The one prompt of a person's unlock. Throws `PresenceDeclined` with
     /// the words to show: none when the person cancelled.
-    /// Before this device hands its history to another of the account's: whoever holds it unlocked
-    /// could otherwise hand the history to a device of their own. Face ID, Touch ID or the passcode;
-    /// a device with neither cannot be asked, and says no.
-    func confirmPersonForHistory(_ deviceName: String) async -> Bool {
-        let reason = String(localized: "History.ask.reason", defaultValue: "Let \(deviceName) fetch your encrypted history")
-        do {
-            try await presence.authenticate(LAContext(), .deviceOwnerAuthentication, reason)
-            return true
-        } catch {
-            return false
-        }
-    }
-
     private func askForThePerson(_ context: LAContext, policy: LAPolicy) async throws {
         do {
             try await presence.authenticate(context, policy, Self.presenceReason)
@@ -1756,7 +1740,7 @@ extension AppEnvironment {
         case .omemoNewDevice, .omemoFingerprintChanged, .omemoTrustChanged:
             return true
 
-        case .historyAsked, .historyChanged:
+        case .historyChanged:
             return true
 
         case .settingChanged(let key, _):

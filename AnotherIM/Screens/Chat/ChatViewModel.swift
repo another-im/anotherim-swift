@@ -140,8 +140,6 @@ final class ChatViewModel: ObservableObject {
     let readers: ChatReadersModel
     /// The messages picked out with Select (ChatSelection.swift).
     let selection = ChatSelectionModel()
-    /// The chat's scheduled messages and whether it can be scheduled (ChatSchedule.swift).
-    let schedule: ChatSchedule
     /// Finding a message in this chat (ChatSearch.swift).
     let search: ChatSearchModel
     /// The chat's disappearing-messages timer (ChatDisappearing.swift).
@@ -233,7 +231,6 @@ final class ChatViewModel: ObservableObject {
     @Published private(set) var rosterStanding: ChatPresenceGateState.Standing?
     /// the contact's domain is a gateway to another network: the presence gate lets it be written to
     @Published private(set) var isBehindGateway = false
-    private var scheduleChange: AnyCancellable?
     private var disappearingChange: AnyCancellable?
     private var presenceChange: AnyCancellable?
     /// A message the screen lands on when it opens, a search hit's (the
@@ -300,7 +297,6 @@ final class ChatViewModel: ObservableObject {
         hidden = isGroupChat ? ChatHiddenSenders(owner: owner, room: peer.rawValue) : nil
         readers = ChatReadersModel(owner: owner, chatJID: chatJID)
         marks = ChatRowMarks()
-        schedule = ChatSchedule(owner: owner, chat: chatJID, api: { try? appEnv.api() })
         search = ChatSearchModel(owner: owner, chat: chatJID, api: { try? appEnv.api() })
         disappearing = ChatDisappearing(owner: owner, chat: chatJID, api: { try? appEnv.api() })
         tray = appEnv.composerTrays.tray(account: owner, chat: chatJID)
@@ -375,10 +371,6 @@ final class ChatViewModel: ObservableObject {
             })
         }
         disappearing.onError = { [weak self] text in self?.lastError = text }
-        // The header's menu and the Send button's read the schedule: its changes redraw them.
-        scheduleChange = schedule.objectWillChange.sink { [weak self] _ in
-            self?.objectWillChange.send()
-        }
         // The composer shows the sending account's face only while there are others to send as; the face
         // watches the list itself.
         sendAsChange = sendAs.$others.map(\.isEmpty).removeDuplicates().dropFirst().sink { [weak self] _ in
@@ -544,11 +536,6 @@ final class ChatViewModel: ObservableObject {
                 }
             }
             Task { [weak self] in
-                // Not once the screen went: its stop has passed.
-                guard let self, isActive else { return }
-                await schedule.start(runtime: runtime)
-            }
-            Task { [weak self] in
                 guard let self, isActive, !isSecretChat else { return }
                 await disappearing.start(runtime: runtime)
             }
@@ -660,7 +647,6 @@ final class ChatViewModel: ObservableObject {
         hidden?.stop()
         readers.stop()
         selection.clear()
-        schedule.stop()
         disappearing.stop()
         contactRequest.stop()
         sendAs.stop()
@@ -1844,10 +1830,9 @@ final class ChatViewModel: ObservableObject {
     }
 
     /// Send the composer's words; `replyTo` makes it a XEP-0461 reply,
-    /// `silent` sends it with no sound at the other end, `at` (microseconds)
-    /// hands it to the chat's scheduler to send then (ChatSchedule.swift).
+    /// `silent` sends it with no sound at the other end.
     /// Returns whether it went out (the composer clears itself then).
-    func sendMessage(_ text: String, replyTo: TackyMessage? = nil, silent: Bool = false, at: Int64? = nil) async -> Bool {
+    func sendMessage(_ text: String, replyTo: TackyMessage? = nil, silent: Bool = false) async -> Bool {
         // In a room the mentions' offsets are counted on the body as the backend will send it.
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let body = isGroupChat ? RoomMentions.xmlSafe(trimmed) : trimmed
@@ -1866,8 +1851,6 @@ final class ChatViewModel: ObservableObject {
         composingSent = false
         let mentions = room.map { outgoingMentions(in: body, room: $0) } ?? []
         pickedMentions = []
-        // Taken before the field empties, which forgets the chip.
-        let linkChip = linkPreviews.entry
         let linkPreview = linkPreviews.take(body)
         draftText = ""
         draftSync.onSent(acc: owner.rawValue, jid: chatJID)
@@ -1879,14 +1862,7 @@ final class ChatViewModel: ObservableObject {
         let sendAcc = owner.rawValue, sendChat = chatJID, replyID = replyTo.map(\.rowID)
         Task { [weak self] in
             do {
-                if let at {
-                    _ = try await api.messageSchedule(sendAcc, chat: sendChat, body: body, at: at, replyToID: replyID, mentions: mentions, silent: silent, linkPreview: linkPreview)
-                } else {
-                    try await api.messageSend(sendAcc, chat: sendChat, body: body, replyToID: replyID, mentions: mentions, silent: silent, linkPreview: linkPreview)
-                }
-            } catch where at != nil {
-                // A scheduling refused at once: the reason, and the words back in the field.
-                self?.scheduleRefused(error, body: body, linkChip: linkChip)
+                try await api.messageSend(sendAcc, chat: sendChat, body: body, replyToID: replyID, mentions: mentions, silent: silent, linkPreview: linkPreview)
             } catch {
                 self?.setError(error, operation: "message.send")
             }
@@ -2962,16 +2938,6 @@ final class ChatViewModel: ObservableObject {
     }
 
     // MARK: - Errors
-
-    private func scheduleRefused(_ error: any Error, body: String, linkChip: ComposerLinkPreviews.Entry?) {
-        if draftText.isEmpty {
-            setDraftText(body)
-            linkPreviews.restore(linkChip)
-        }
-        lastError = ScheduleRules.refusalText(error) + ". "
-            + String(localized: "Chat.schedule.backInField", defaultValue: "The message is back in the field")
-        appEnv.logChatError(operation: "message.schedule", owner: owner, dialog: peer, error: error)
-    }
 
     private func setError(_ error: any Error, operation: String) {
         lastError = XMPPError.from(error).message

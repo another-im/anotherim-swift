@@ -253,15 +253,7 @@ private extension AccountSettingsScreen {
                     SessionsScreen(appEnv: env, account: account.bareJID)
                 }
             }
-            HistorySyncRow(sync: env.historySync, account: account.bareJID) {
-                router.showScreen(.push) { _ in
-                    HistorySyncPage(sync: env.historySync, account: account.bareJID) {
-                        router.showScreen(.push) { _ in
-                            AccountSecurityScreen(account: account.bareJID, isEnabled: account.enabled)
-                        }
-                    }
-                }
-            }
+            HistorySyncRow(sync: env.historySync, account: account.bareJID)
         }
     }
 

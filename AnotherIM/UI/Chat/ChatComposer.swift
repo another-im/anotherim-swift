@@ -5,7 +5,7 @@ import UIKit
 /// The composer: the banner (a reply, a forward, an edit), the link preview, the tray of files, and the row in
 /// columns (style guide 4в6): the paperclip, the field (rounded 18 with a hairline, the stickers' face inside it),
 /// Send, or the mic, or the edit's filled tick. Every height follows the text. What it does is develop's: the
-/// draft through the view model, the edit's own words, the tray, voice notes, Send's menu without sound or scheduled.
+/// draft through the view model, the edit's own words, the tray, voice notes, Send's menu without sound.
 struct ChatComposer: View {
     @Environment(\.isWideWindow) private var isWideWindow
     /// Whether the composer has the keyboard, in either field.
@@ -30,10 +30,6 @@ struct ChatComposer: View {
     let onEdit: @MainActor (TackyMessage, String) async -> Bool
     /// The words, the reply, and whether it goes without sound.
     let onSend: @MainActor (String, TackyMessage?, Bool) async -> Bool
-    /// The chat's scheduling, for Send's "Schedule message…"; `nil` leaves it out.
-    var schedule: ChatSchedule?
-    /// The words, the reply, when (microseconds), and whether it goes without sound.
-    var onSchedule: (@MainActor (String, TackyMessage?, Int64, Bool) async -> Bool)?
     /// Hold-to-record; `nil` hides the mic.
     var voiceNotes: ComposerVoiceNotes?
     /// The sticker picker's packs and its send; `nil` hides its button.
@@ -49,7 +45,6 @@ struct ChatComposer: View {
     @State private var editText = ""
     @State private var isSending = false
     @State private var composerGeneration: UInt64 = 0
-    @State private var showsScheduleSheet = false
     @State private var showsStickers = false
     /// how far the words are scrolled under the sender's picture
     @State private var fieldScroll: CGFloat = 0
@@ -105,11 +100,6 @@ struct ChatComposer: View {
             inputRow
         }
         .contentShape(Rectangle())
-        .sheet(isPresented: $showsScheduleSheet) {
-            ScheduleMessageSheet(mode: .send, horizon: schedule?.horizon ?? 0) { at, silent in
-                sendMessage(silent: silent, at: at)
-            }
-        }
         .onAppear(perform: connectRecorder)
         .onDisappear(perform: recorder.dismiss)
         .onReceive(callChanges) { recorder.callsChanged() }
@@ -324,7 +314,7 @@ private extension ChatComposer {
     }
 
     /// Send, the paper plane; while editing the filled tick, its neighbours' size (hig: set apart by style, not
-    /// size); a long press sends without sound or schedules
+    /// size); a long press sends without sound
     var sendButton: some View {
         Button { sendMessage() } label: {
             Group {
@@ -351,25 +341,14 @@ private extension ChatComposer {
         .kitHoldMenu { sendMenu }
     }
 
-    /// the same words with no sound at the other end (urn:tacky:silent:0), or later; not with files queued, which go
-    /// with a sound and now
+    /// the same words with no sound at the other end; not with files queued, which go with a sound
     var sendMenu: [KitMenuEntry] {
         guard editingMessage == nil, canSend, tray.isEmpty else { return [] }
-        var entries: [KitMenuEntry] = [
+        return [
             .item(KitMenuItem(id: "send.silent", title: String(localized: "Chat.send.silent", defaultValue: "Send without sound"), systemImage: "bell.slash") {
                 sendMessage(silent: true)
             })
         ]
-        if let schedule, onSchedule != nil, forwarding == nil {
-            let reason = ScheduleRules.unavailableReason(schedule.support)
-            entries.append(.item(KitMenuItem(
-                id: "send.schedule", title: String(localized: "Chat.schedule.menu", defaultValue: "Schedule message…"),
-                subtitle: reason, systemImage: "clock", isEnabled: reason == nil
-            ) {
-                showsScheduleSheet = true
-            }))
-        }
-        return entries
     }
 
     func glyphButton(_ name: String, tint: Color, action: @escaping () -> Void) -> some View {
@@ -498,7 +477,7 @@ private extension ChatComposer {
             && tray.items.count < attachmentLimit
     }
 
-    func sendMessage(silent: Bool = false, at: Int64? = nil) {
+    func sendMessage(silent: Bool = false) {
         guard canSend else { return }
         let message = trimmedText
         isSending = true
@@ -510,11 +489,7 @@ private extension ChatComposer {
                     onCancelEditing()
                 }
             } else {
-                let sent = if let at, let onSchedule {
-                    await onSchedule(message, replyingToMessage, at, silent)
-                } else {
-                    await onSend(message, replyingToMessage, silent)
-                }
+                let sent = await onSend(message, replyingToMessage, silent)
                 if sent, generation == composerGeneration, replyingToMessage != nil {
                     onCancelReplying()
                 }

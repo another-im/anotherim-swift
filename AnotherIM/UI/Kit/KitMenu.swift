@@ -289,6 +289,7 @@ struct KitLiftOverlay<Lifted: View>: View {
     let onDismiss: () -> Void
     @ViewBuilder let lifted: () -> Lifted
 
+    @Environment(\.colorScheme) private var colorScheme
     @State private var panelSize: CGSize = .zero
     @State private var isShown = false
     @State private var scroll = ScrollPosition(edge: .top)
@@ -310,7 +311,7 @@ struct KitLiftOverlay<Lifted: View>: View {
                 // the menu's foot and the room under it, which is more than the screen once the two do not fit
                 let extent = place.panelOrigin.y + panelSize.height + geometry.size.height - bounds.maxY
                 ZStack(alignment: .topLeading) {
-                    Color.black.opacity(isShown ? SharedStyle.Dim.menu : 0)
+                    Color.black.opacity(isShown ? SharedStyle.Dim.menu(colorScheme) : 0)
                         .ignoresSafeArea()
                     ScrollView {
                         ZStack(alignment: .topLeading) {

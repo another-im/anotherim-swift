@@ -26,6 +26,10 @@ enum ComposerKeys {
     /// The Returns ComposerTextView's key commands send on: alone, with
     /// Ctrl, and with Cmd.
     static let sendModifiers: [UIKeyModifierFlags] = [[], .control, .command]
+
+    /// the returns its key commands break the line on; without commands of
+    /// their own uikit gave them to plain return's, which sent
+    static let newLineModifiers: [UIKeyModifierFlags] = [.shift, .alternate]
 }
 
 /// How a paste is taken: a file or a picture goes to the chat as an
@@ -344,16 +348,20 @@ final class ComposerTextView: UITextView {
     /// `pressesBegan` hears it, so only Cmd-Return reached ComposerKeys
     /// (the user, 2026-11-12: "neither Enter or Ctrl+Enter sending ... in
     /// desktop default behaviour it should be just Enter"). Shift- and
-    /// Option-Return have no command and break the line; none while an
-    /// input method composes, whose Return picks the candidate.
+    /// Option-Return break the line by commands of their own; none while
+    /// an input method composes, whose Return picks the candidate.
     override var keyCommands: [UIKeyCommand]? {
         guard markedTextRange == nil else { return super.keyCommands }
         let sends = ComposerKeys.sendModifiers.map { modifiers in
-            let command = UIKeyCommand(input: "\r", modifierFlags: modifiers, action: #selector(sendFromKeyCommand))
-            command.wantsPriorityOverSystemBehavior = true
-            return command
+            UIKeyCommand(input: "\r", modifierFlags: modifiers, action: #selector(sendFromKeyCommand))
         }
-        return sends + stepCommands + (super.keyCommands ?? [])
+        let newLines = ComposerKeys.newLineModifiers.map { modifiers in
+            UIKeyCommand(input: "\r", modifierFlags: modifiers, action: #selector(newLineFromKeyCommand))
+        }
+        for command in sends + newLines {
+            command.wantsPriorityOverSystemBehavior = true
+        }
+        return sends + newLines + stepCommands + (super.keyCommands ?? [])
     }
 
     /// ⌃Tab and ⌃⇧Tab go to the next and the previous chat from here too,
@@ -372,6 +380,10 @@ final class ComposerTextView: UITextView {
 
     @objc private func sendFromKeyCommand() {
         onSubmit()
+    }
+
+    @objc private func newLineFromKeyCommand() {
+        insertText("\n")
     }
 
     @objc private func nextChatFromKeyCommand() {

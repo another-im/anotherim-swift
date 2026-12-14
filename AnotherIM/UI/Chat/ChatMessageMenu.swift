@@ -224,8 +224,8 @@ struct ChatMenuViews: View {
 // MARK: - The long press
 
 /// A long press on a bubble lifts it where it stands over the dimmed window, its own menu by it (style guide 4в8),
-/// drawn over the whole window from the list's cell; the Mac's right click keeps the system's menu with the same
-/// lines. The lines and the lifted copy are built only when it opens; the bubble itself is hidden while its copy is
+/// drawn over the whole window from the list's cell; on the mac a right click lifts it the same way, the menu at the
+/// pointer. The lines and the lifted copy are built only when it opens; the bubble itself is hidden while its copy is
 /// up, which moves when the menu does not fit by it.
 struct ChatBubbleHold<Lifted: View>: ViewModifier {
     let isEnabled: Bool
@@ -238,31 +238,25 @@ struct ChatBubbleHold<Lifted: View>: ViewModifier {
     @State private var cover = KitMenuCover()
 
     func body(content: Content) -> some View {
-        #if targetEnvironment(macCatalyst)
-            content.contextMenu {
-                if isEnabled { KitSystemMenu(entries: entries()) }
+        content
+            .background(KitHoldAnchor(frame: place, isEnabled: isEnabled, onHold: { open() }, onSecondaryClick: { open(at: $0) }))
+            .onDisappear {
+                cover.close()
+                place.hidesDrawing(false)
             }
-        #else
-            content
-                .background(KitHoldAnchor(frame: place, isEnabled: isEnabled, onHold: open))
-                .onDisappear {
-                    cover.close()
-                    place.hidesDrawing(false)
-                }
-                .accessibilityAction(named: String(localized: "Chat.message.menu", defaultValue: "Actions")) {
-                    if isEnabled { open() }
-                }
-        #endif
+            .accessibilityAction(named: String(localized: "Chat.message.menu", defaultValue: "Actions")) {
+                if isEnabled { open() }
+            }
     }
 
-    private func open() {
+    private func open(at pointer: CGPoint? = nil) {
         let lines = entries()
         guard !lines.isEmpty, !cover.isOpen else { return }
         var picked: (() -> Void)?
         let deferred = lines.map { $0.deferred { picked = $0 } }
         let cover = cover
         let place = place
-        let menu = ChatBubbleHoldCover(source: place.rect, trailing: trailing, entries: deferred, lifted: lifted()) {
+        let menu = ChatBubbleHoldCover(source: place.rect, trailing: trailing, pointer: pointer, entries: deferred, lifted: lifted()) {
             place.hidesDrawing(false)
             cover.close()
         }
@@ -277,12 +271,13 @@ struct ChatBubbleHold<Lifted: View>: ViewModifier {
 private struct ChatBubbleHoldCover<Lifted: View>: View {
     let source: CGRect
     let trailing: Bool
+    let pointer: CGPoint?
     let entries: [KitMenuEntry]
     let lifted: Lifted
     let onDismiss: () -> Void
 
     var body: some View {
-        KitLiftOverlay(source: source, trailing: trailing, entries: entries, onDismiss: onDismiss) {
+        KitLiftOverlay(source: source, trailing: trailing, pointer: pointer, entries: entries, onDismiss: onDismiss) {
             lifted
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)

@@ -49,6 +49,8 @@ struct KitMenuPanel: View {
     @State private var path: [KitMenuItem] = []
     @State private var contentHeight: CGFloat = 0
     @ScaledMetric(relativeTo: .body) private var width = SharedStyle.Size.menuWidth
+    /// the keyboard's, where the menu is shown by `KitMenuCover`
+    @Environment(KitMenuKeys.self) private var keys: KitMenuKeys?
 
     var body: some View {
         let shown = path.last?.children ?? entries
@@ -81,6 +83,64 @@ struct KitMenuPanel: View {
         .animation(SharedStyle.Motion.menu, value: path.count)
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
+        .onAppear {
+            keys?.onKey = { press($0) }
+        }
+    }
+
+    private func act(_ item: KitMenuItem) {
+        if !item.children.isEmpty {
+            path.append(item)
+            keys?.lit = nil
+        } else {
+            onDismiss()
+            item.action?()
+        }
+    }
+
+    /// an arrow lights the next line that acts, round from the end; right opens the lit submenu, left goes back
+    private func press(_ key: KitMenuKeys.Key) {
+        guard let keys else { return }
+        let shown = path.last?.children ?? entries
+        let lines = Self.lines(shown)
+        let lit = lines.first { $0.id == keys.lit }
+        switch key {
+        case .up, .down:
+            keys.lit = Self.step(lines.map(\.id), from: keys.lit, down: key == .down)
+
+        case .right:
+            if let lit, !lit.children.isEmpty {
+                act(lit)
+                keys.lit = Self.lines(lit.children).first?.id
+            }
+
+        case .left:
+            if let parent = path.popLast() {
+                keys.lit = parent.id
+            }
+
+        case .enter:
+            if let lit {
+                let opens = !lit.children.isEmpty
+                act(lit)
+                if opens { keys.lit = Self.lines(lit.children).first?.id }
+            }
+        }
+    }
+
+    /// the lines that act, in order
+    static func lines(_ entries: [KitMenuEntry]) -> [KitMenuItem] {
+        entries.compactMap { entry in
+            guard case .item(let item) = entry, item.isEnabled else { return nil }
+            return item
+        }
+    }
+
+    /// the line after (or before) `current`, round from the end; the first (or the last) when none is lit
+    static func step(_ ids: [String], from current: String?, down: Bool) -> String? {
+        guard !ids.isEmpty else { return nil }
+        guard let current, let index = ids.firstIndex(of: current) else { return down ? ids.first : ids.last }
+        return ids[(index + (down ? 1 : -1) + ids.count) % ids.count]
     }
 
     private var panelWidth: CGFloat {
@@ -97,12 +157,7 @@ struct KitMenuPanel: View {
 
     private func row(_ item: KitMenuItem) -> some View {
         Button {
-            if !item.children.isEmpty {
-                path.append(item)
-            } else {
-                onDismiss()
-                item.action?()
-            }
+            act(item)
         } label: {
             HStack(spacing: SharedStyle.Space.x12) {
                 if item.isChecked {
@@ -134,7 +189,15 @@ struct KitMenuPanel: View {
             .frame(minHeight: SharedStyle.Size.menuRow)
             .contentShape(Rectangle())
         }
-        .buttonStyle(KitMenuRowStyle())
+        .buttonStyle(KitMenuRowStyle(isLit: keys?.lit == item.id))
+        .onHover { inside in
+            guard let keys, item.isEnabled else { return }
+            if inside {
+                keys.lit = item.id
+            } else if keys.lit == item.id {
+                keys.lit = nil
+            }
+        }
         .disabled(!item.isEnabled)
         .opacity(item.isEnabled ? 1 : SharedStyle.Dim.muted)
         .accessibilityLabel(item.title)
@@ -164,9 +227,12 @@ struct KitMenuPanel: View {
 }
 
 private struct KitMenuRowStyle: ButtonStyle {
+    /// lit by the arrows or the pointer
+    var isLit = false
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .background(configuration.isPressed ? Color(.systemFill) : .clear)
+            .background(configuration.isPressed || isLit ? Color(.systemFill) : .clear)
     }
 }
 
@@ -278,18 +344,36 @@ enum KitMenuPlacement {
         let top = max(bounds.minY, bounds.maxY - panel.height - gap - source.height)
         return Result(sourceShift: top - source.minY, panelOrigin: CGPoint(x: x, y: top + source.height + gap))
     }
+
+    /// the mac's right click: the menu's corner at the pointer, down and to the right while it fits, else up or to
+    /// the left of it, as the system's menus open; the row stays where it stands
+    static func place(pointer: CGPoint, panel: CGSize, in bounds: CGRect) -> Result {
+        let x = pointer.x + panel.width <= bounds.maxX ? pointer.x : pointer.x - panel.width
+        let y = pointer.y + panel.height <= bounds.maxY ? pointer.y : pointer.y - panel.height
+        return Result(
+            sourceShift: 0,
+            panelOrigin: CGPoint(
+                x: min(max(x, bounds.minX), max(bounds.minX, bounds.maxX - panel.width)),
+                y: min(max(y, bounds.minY), max(bounds.minY, bounds.maxY - panel.height))
+            )
+        )
+    }
 }
 
 /// A row lifted over a dimmed screen with the own menu by it (style guide 4в8): `lifted` is drawn at
-/// `source`, a frame in the window, kept within the window's safe area; a tap on the ground closes it.
+/// `source`, a frame in the window, kept within the window's safe area; a tap on the ground or Esc closes it. Opened
+/// by the mac's right click, the menu stands at the pointer.
 struct KitLiftOverlay<Lifted: View>: View {
     let source: CGRect
     var trailing = false
+    /// the right click's place in the window
+    var pointer: CGPoint?
     let entries: [KitMenuEntry]
     let onDismiss: () -> Void
     @ViewBuilder let lifted: () -> Lifted
 
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(KitMenuKeys.self) private var keys: KitMenuKeys?
     @State private var panelSize: CGSize = .zero
     @State private var isShown = false
     @State private var scroll = ScrollPosition(edge: .top)
@@ -307,7 +391,9 @@ struct KitLiftOverlay<Lifted: View>: View {
                     width: max(0, geometry.size.width - insets.leading - insets.trailing),
                     height: max(0, geometry.size.height - insets.top - insets.bottom - SharedStyle.Space.x16)
                 )
-                let place = KitMenuPlacement.place(source: source, panel: panelSize, in: bounds, trailing: trailing)
+                let place = pointer.map {
+                    KitMenuPlacement.place(pointer: CGPoint(x: $0.x - space.minX, y: $0.y - space.minY), panel: panelSize, in: bounds)
+                } ?? KitMenuPlacement.place(source: source, panel: panelSize, in: bounds, trailing: trailing)
                 // the menu's foot and the room under it, which is more than the screen once the two do not fit
                 let extent = place.panelOrigin.y + panelSize.height + geometry.size.height - bounds.maxY
                 ZStack(alignment: .topLeading) {
@@ -326,7 +412,7 @@ struct KitLiftOverlay<Lifted: View>: View {
                                 .offset(x: source.minX, y: source.minY + (isShown ? place.sourceShift : 0))
                                 .allowsHitTesting(true)
                             KitMenuPanel(entries: entries, onNaturalSize: { panelSize = $0 }, onDismiss: close)
-                                .scaleEffect(isShown ? 1 : 0.6, anchor: trailing ? .topTrailing : .topLeading)
+                                .scaleEffect(isShown ? 1 : (pointer == nil ? 0.6 : 0.9), anchor: trailing ? .topTrailing : .topLeading)
                                 .opacity(isShown && panelSize != .zero ? 1 : 0)
                                 .offset(x: place.panelOrigin.x, y: place.panelOrigin.y)
                         }
@@ -340,6 +426,7 @@ struct KitLiftOverlay<Lifted: View>: View {
             .ignoresSafeArea()
         }
         .onAppear {
+            keys?.onEscape = close
             withAnimation(SharedStyle.Motion.menu) { isShown = true }
         }
         .accessibilityAction(.escape, close)

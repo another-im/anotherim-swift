@@ -16,7 +16,8 @@ final class KitMenuCover {
     /// shown over the front of `window`, or of the key window when the opener has none yet
     func open(_ content: some View, environment: EnvironmentValues, in window: UIWindow?, onClosed: @escaping () -> Void) {
         guard host == nil, let front = Self.front(of: window) else { return }
-        let controller = UIHostingController(rootView: content.environment(\.self, environment))
+        let keys = KitMenuKeys()
+        let controller = KitMenuHost(rootView: AnyView(content.environment(\.self, environment).environment(keys)), keys: keys)
         controller.view.backgroundColor = .clear
         controller.modalPresentationStyle = .overFullScreen
         self.onClosed = onClosed
@@ -43,5 +44,86 @@ final class KitMenuCover {
             front = next
         }
         return front
+    }
+}
+
+/// The keys of an open menu from a keyboard: Esc closes it (`KitLiftOverlay`), the arrows walk its lines and Return
+/// acts on the one lit (`KitMenuPanel`).
+@MainActor
+@Observable
+final class KitMenuKeys {
+    enum Key {
+        case up
+        case down
+        case left
+        case right
+        case enter
+    }
+
+    /// the line lit by the arrows or the pointer
+    var lit: String?
+    @ObservationIgnored var onEscape: () -> Void = {}
+    @ObservationIgnored var onKey: (Key) -> Void = { _ in }
+}
+
+/// the menu's own host, first responder while it is up, so the keys come to the menu and not to the chat under it
+private final class KitMenuHost: UIHostingController<AnyView> {
+    private let keys: KitMenuKeys
+
+    init(rootView: AnyView, keys: KitMenuKeys) {
+        self.keys = keys
+        super.init(rootView: rootView)
+    }
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) {
+        nil
+    }
+
+    override var canBecomeFirstResponder: Bool {
+        true
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        becomeFirstResponder()
+    }
+
+    override var keyCommands: [UIKeyCommand]? {
+        let commands = [
+            UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(escape)),
+            UIKeyCommand(input: UIKeyCommand.inputUpArrow, modifierFlags: [], action: #selector(up)),
+            UIKeyCommand(input: UIKeyCommand.inputDownArrow, modifierFlags: [], action: #selector(down)),
+            UIKeyCommand(input: UIKeyCommand.inputLeftArrow, modifierFlags: [], action: #selector(left)),
+            UIKeyCommand(input: UIKeyCommand.inputRightArrow, modifierFlags: [], action: #selector(right)),
+            UIKeyCommand(input: "\r", modifierFlags: [], action: #selector(enter)),
+            UIKeyCommand(input: " ", modifierFlags: [], action: #selector(enter))
+        ]
+        commands.forEach { $0.wantsPriorityOverSystemBehavior = true }
+        return commands
+    }
+
+    @objc private func escape() {
+        keys.onEscape()
+    }
+
+    @objc private func up() {
+        keys.onKey(.up)
+    }
+
+    @objc private func down() {
+        keys.onKey(.down)
+    }
+
+    @objc private func left() {
+        keys.onKey(.left)
+    }
+
+    @objc private func right() {
+        keys.onKey(.right)
+    }
+
+    @objc private func enter() {
+        keys.onKey(.enter)
     }
 }

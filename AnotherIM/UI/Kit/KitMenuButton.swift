@@ -93,7 +93,9 @@ private struct KitHoldMenu<Lifted: View>: ViewModifier {
 
     func body(content: Content) -> some View {
         #if targetEnvironment(macCatalyst)
+            // the anchor, holding nothing, tells a bubble's right click round it that this view keeps its own
             content.contextMenu { KitSystemMenu(entries: entries()) }
+                .background(KitHoldAnchor(frame: place, isEnabled: false, onHold: {}))
         #else
             content
                 .background(KitHoldAnchor(frame: place, onHold: open))

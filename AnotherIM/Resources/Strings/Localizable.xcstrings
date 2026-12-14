@@ -1,6 +1,61 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Chat.message.actions.copyImage" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Copy image"
+          }
+        }
+      }
+    },
+    "Chat.message.actions.copyLink" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Copy link"
+          }
+        }
+      }
+    },
+    "Chat.message.actions.copyText" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Copy text"
+          }
+        }
+      }
+    },
+    "Chat.message.actions.deleteChoice" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Delete…"
+          }
+        }
+      }
+    },
+    "Chat.message.actions.deleteLocally" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Delete locally"
+          }
+        }
+      }
+    },
     "Chat.message.actions.viewXML" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8,6 +63,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "View XML"
+          }
+        }
+      }
+    },
+    "Chat.message.copyFailed" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Could not copy"
+          }
+        }
+      }
+    },
+    "Chat.pins.pinChoice" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Pin…"
           }
         }
       }

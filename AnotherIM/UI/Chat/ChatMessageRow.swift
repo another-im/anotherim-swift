@@ -32,7 +32,7 @@ struct ChatMessageRow: View {
     let onReact: (String) -> Void
     let onEdit: () -> Void
     let onForward: () -> Void
-    /// Delete was asked; the screen asks whether for everyone or for us
+    /// Delete was asked; the screen asks whether for everyone (ours retracted, another's moderated) or for us
     let onDelete: () -> Void
     let onPlaintextFallback: () -> Void
     let onCopy: () -> Void
@@ -46,7 +46,6 @@ struct ChatMessageRow: View {
     var emoji: EmojiPreferences?
     /// a reactor's name for the reactions' hover and menu (ChatViewModel.reactorName)
     var reactorName: (String) -> String = { $0 }
-    var onModerate: () -> Void = {}
     var onOpenAuthor: () -> Void = {}
     /// an address or a mention tapped in the words (`BodyLinks`)
     var onOpenLink: (URL) -> OpenURLAction.Result = { _ in .systemAction }
@@ -67,7 +66,10 @@ struct ChatMessageRow: View {
     /// Pin / Unpin, for this account and for both or everyone
     var pins = ChatPinMenu()
     var onPin: (Bool) -> Void = { _ in }
-    var onUnpin: (Bool) -> Void = { _ in }
+    /// every pin ours to take away; a shared one asked about first
+    var onUnpin: () -> Void = {}
+    /// the picture of a message of one, fetched first when it is not here
+    var onCopyImage: () -> Void = {}
     /// the menu's Select, and a tap on the row in selection mode: picks or unpicks it
     var onToggleSelection: () -> Void = {}
     /// Report… its author: someone else's message only

@@ -32,9 +32,7 @@ extension ChatMessageRow {
         if canEdit {
             entries.append(item("edit", editTitle, "pencil", onEdit))
         }
-        if !message.retracted, !message.body.isEmpty {
-            entries.append(item("copy", String(localized: .chatMessageActionsCopy), "document.on.document", onCopy))
-        }
+        entries += copyEntries
         entries += pinEntries
         if ChatSelectionModel.isSelectable(message) {
             entries.append(item("select", String(localized: "Chat.message.actions.select", defaultValue: "Select"), "checkmark.circle", onToggleSelection))
@@ -56,14 +54,14 @@ extension ChatMessageRow {
             rare.append(item("report", String(localized: "Report.action", defaultValue: "Report…"), "exclamationmark.bubble", onReport))
         }
         entries += group("rare", rare)
-        if canRetract || canDeleteForMe {
+        // one line: ours, or another's in a room we moderate, asks for everyone or this device; the rest go from here only
+        if canRetract || offersModeration {
             entries.append(.separator("delete"))
-            entries.append(item("delete", String(localized: "Chat.message.actions.delete", defaultValue: "Delete"), "trash", role: .destructive, onDelete))
-        }
-        if offersModeration {
-            entries.append(.separator("moderate"))
+            entries.append(item("delete", String(localized: "Chat.message.actions.deleteChoice", defaultValue: "Delete…"), "trash", role: .destructive, onDelete))
+        } else if canDeleteForMe {
+            entries.append(.separator("delete"))
             entries.append(item(
-                "moderate", String(localized: "Rooms.message.moderate", defaultValue: "Delete for everyone"), "trash.slash", role: .destructive, onModerate
+                "delete", String(localized: "Chat.message.actions.deleteLocally", defaultValue: "Delete locally"), "trash", role: .destructive, onDelete
             ))
         }
         // our message, in a room or a 1:1 chat: how many saw it and a few faces, last under a rule (room-views.ts)
@@ -91,31 +89,37 @@ extension ChatMessageRow {
         lines.isEmpty ? [] : [.separator(id)] + lines
     }
 
-    /// Pin for this account, for both or everyone where the chat shares pins, and the matching Unpins.
+    /// One Unpin for a pin ours to take away, the shared one asked about; else Pin, or "Pin…" with Pin for me and for
+    /// both or everyone where the chat shares pins (anotherim-js pinned-bar.ts)
     private var pinEntries: [KitMenuEntry] {
         guard pins.canPin else { return [] }
+        if pins.mine || (pins.shared && pins.canShare) {
+            return [item("unpin", String(localized: "ChatsList.actions.unpin", defaultValue: "Unpin"), "pin.slash", onUnpin)]
+        }
+        guard pins.canShare else {
+            return [item("pin", String(localized: "ChatsList.actions.pin", defaultValue: "Pin"), "pin") { onPin(false) }]
+        }
+        return [.item(KitMenuItem(id: "pin", title: String(localized: "Chat.pins.pinChoice", defaultValue: "Pin…"), systemImage: "pin", children: [
+            item("pin.me", String(localized: "Chat.pins.pinForMe", defaultValue: "Pin for me"), nil) { onPin(false) },
+            item("pin.shared", ChatPinWords.pinShared(forEveryone: pins.forEveryone), nil) { onPin(true) }
+        ]))]
+    }
+
+    /// Copy text, or Copy for a row without words; Copy link; Copy image (`ChatMessageCopy`)
+    private var copyEntries: [KitMenuEntry] {
+        let copy = ChatMessageCopy(message)
         var entries: [KitMenuEntry] = []
-        let pinTitle = String(localized: "ChatsList.actions.pin", defaultValue: "Pin")
-        let sharedTitle = ChatPinWords.pinShared(forEveryone: pins.forEveryone)
-        if !pins.mine, !pins.shared, pins.canShare {
-            entries.append(.item(KitMenuItem(id: "pin", title: pinTitle, systemImage: "pin", children: [
-                item("pin.me", String(localized: "Chat.pins.pinForMe", defaultValue: "Pin for me"), nil) { onPin(false) },
-                item("pin.shared", sharedTitle, nil) { onPin(true) }
-            ])))
-        } else if !pins.mine, !pins.shared {
-            entries.append(item("pin", pinTitle, "pin") { onPin(false) })
+        if copy.text != nil {
+            let title = copy.hasWords
+                ? String(localized: "Chat.message.actions.copyText", defaultValue: "Copy text")
+                : String(localized: .chatMessageActionsCopy)
+            entries.append(item("copy", title, "document.on.document", onCopy))
         }
-        if pins.mine {
-            let title = pins.shared || pins.canShare
-                ? String(localized: "Chat.pins.unpinForMe", defaultValue: "Unpin for me")
-                : String(localized: "ChatsList.actions.unpin", defaultValue: "Unpin")
-            entries.append(item("unpin.me", title, "pin.slash") { onUnpin(false) })
+        if let link = copy.link {
+            entries.append(item("copy.link", String(localized: "Chat.message.actions.copyLink", defaultValue: "Copy link"), "link") { ChatMessageCopy.put(link) })
         }
-        if pins.shared, pins.canShare {
-            entries.append(item("unpin.shared", ChatPinWords.unpinShared(forEveryone: pins.forEveryone), "pin.slash") { onUnpin(true) })
-        }
-        if pins.mine, !pins.shared, pins.canShare {
-            entries.append(item("pin.shared", sharedTitle, "pin") { onPin(true) })
+        if copy.image != nil {
+            entries.append(item("copy.image", String(localized: "Chat.message.actions.copyImage", defaultValue: "Copy image"), "photo", onCopyImage))
         }
         return entries
     }

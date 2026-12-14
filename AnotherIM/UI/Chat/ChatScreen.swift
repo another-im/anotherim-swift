@@ -44,8 +44,6 @@ struct ChatScreen: View {
     @State private var xmlMessage: TackyMessage?
     /// a file's Share… from the message menu
     @State private var shareFile: AttachmentFileItem?
-    @State private var moderatingMessage: TackyMessage?
-    @State private var moderationReason = ""
     @State private var rejoinPrompt: RoomJoinError?
     /// Report…'s sheet, from the menu, a message or the gate (ReportSheet.swift).
     @State private var reportRequest: ReportRequest?
@@ -280,8 +278,7 @@ struct ChatScreen: View {
 // MARK: - Group chat presentation
 private extension ChatScreen {
     /// What a group chat adds to the page (GROUPCHATS-SPEC.md §5.4): its
-    /// toasts, the CAPTCHA and occupant sheets, the rejoin and moderation
-    /// prompts. Apart from the page's own chain, so neither grows too long
+    /// toasts, the CAPTCHA and occupant sheets, the rejoin prompts. Apart from the page's own chain, so neither grows too long
     /// for the type checker.
     func roomPresentation(_ content: some View) -> some View {
         content
@@ -336,23 +333,6 @@ private extension ChatScreen {
                 Text(rejoinPrompt == .passwordRequired
                     ? rejoinPrompt?.message ?? ""
                     : "")
-            }
-            .alert(
-                String(localized: "Rooms.message.moderate", defaultValue: "Delete for everyone"),
-                isPresented: Binding(get: { moderatingMessage != nil }, set: { if !$0 { moderatingMessage = nil } })
-            ) {
-                TextField(String(localized: "Rooms.reason.placeholder", defaultValue: "Reason (optional)"), text: $moderationReason)
-                Button(.globalCancel, role: .cancel) {
-                    moderationReason = ""
-                }
-                Button(String(localized: "Rooms.message.moderate", defaultValue: "Delete for everyone"), role: .destructive) {
-                    if let message = moderatingMessage {
-                        viewModel.moderate(message, reason: moderationReason)
-                    }
-                    moderationReason = ""
-                }
-            } message: {
-                Text(String(localized: "Rooms.message.moderate.message", defaultValue: "The message will be removed for everyone in the group"))
             }
     }
 }
@@ -416,9 +396,6 @@ private extension ChatScreen {
                 canDeleteForMe: viewModel.canDeleteForMe(message),
                 emoji: EmojiPreferences.for(environment: env),
                 reactorName: viewModel.reactorName,
-                onModerate: {
-                    moderatingMessage = message
-                },
                 onOpenAuthor: {
                     guard viewModel.isGroupChat, !message.nick.isEmpty else { return }
                     showMemberCard(message.nick)
@@ -448,7 +425,8 @@ private extension ChatScreen {
                 onViewXML: { showXML(of: message) },
                 pins: viewModel.pinMenu(message),
                 onPin: { shared in shared ? viewModel.pins.pinShared(message) : viewModel.pins.pin(message) },
-                onUnpin: { shared in shared ? confirmUnpinShared { viewModel.pins.unpinShared(message) } : viewModel.pins.unpin(message) },
+                onUnpin: { unpin(message) },
+                onCopyImage: { copyImage(message) },
                 onToggleSelection: {
                     isInputFocused = false
                     viewModel.selection.toggle(message)
@@ -1593,11 +1571,14 @@ private extension ChatScreen {
     }
 
     /// C4: a delete is confirmed, and says how far it goes: for everyone (a
-    /// retraction, our own rows only) or for us (`message delete`, any row,
-    /// the others keep it). Several picked messages get the choices all of
-    /// them allow, and the one chosen ends the selection.
+    /// retraction of our own rows, or another's message in a room we
+    /// moderate) or for us (`message delete`, any row, the others keep it),
+    /// one question for both as anotherim-js's Delete… asks. Several picked
+    /// messages get the choices all of them allow, and the one chosen ends
+    /// the selection.
     func confirmDelete(_ messages: [TackyMessage]) {
-        let canRetract = !messages.isEmpty && messages.allSatisfy(viewModel.canRetract)
+        let moderated = messages.count == 1 ? messages.first.flatMap { viewModel.canModerate($0) ? $0 : nil } : nil
+        let canRetract = moderated != nil || (!messages.isEmpty && messages.allSatisfy(viewModel.canRetract))
         let canDeleteForMe = !messages.isEmpty && messages.allSatisfy(viewModel.canDeleteForMe)
         let several = messages.count > 1
         router.showAlert(
@@ -1618,7 +1599,11 @@ private extension ChatScreen {
             if canRetract {
                 Button(role: .destructive) {
                     viewModel.selection.clear()
-                    messages.forEach(viewModel.retract)
+                    if let moderated {
+                        viewModel.moderate(moderated, reason: nil)
+                    } else {
+                        messages.forEach(viewModel.retract)
+                    }
                 } label: {
                     Text(String(localized: "Chat.message.actions.deleteForEveryone", defaultValue: "Delete for Everyone"))
                 }
@@ -1626,6 +1611,35 @@ private extension ChatScreen {
             Button(role: .cancel) {} label: {
                 Text(String(localized: .globalCancel))
             }
+        }
+    }
+
+    /// Unpin from the message menu: every pin ours to take away at once, the shared one asked about first
+    /// (anotherim-js pinned-bar.ts `unpinChoice`)
+    func unpin(_ message: TackyMessage) {
+        let menu = viewModel.pinMenu(message)
+        let shared = menu.shared && menu.canShare
+        let pins = viewModel.pins
+        let unpin = {
+            if menu.mine { pins.unpin(message) }
+            if shared { pins.unpinShared(message) }
+        }
+        if shared { confirmUnpinShared(unpin) } else { unpin() }
+    }
+
+    /// Copy image: the picture of a message of one, fetched first when it is not here yet (anotherim-js
+    /// `copyImageOf`)
+    func copyImage(_ message: TackyMessage) {
+        guard let file = ChatMessageCopy(message).image, let service = try? env.attachmentService() else { return }
+        let owner = viewModel.owner
+        let chat = viewModel.peer
+        Task { @MainActor in
+            await service.fetch(file, account: owner, chat: chat, automatic: false)
+            guard case .loaded(let url, _) = await service.state(of: file, account: owner), let image = UIImage(contentsOfFile: url.path) else {
+                router.showStatusToast(.warning(title: String(localized: "Chat.message.copyFailed", defaultValue: "Could not copy")))
+                return
+            }
+            UIPasteboard.general.image = image
         }
     }
 

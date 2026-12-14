@@ -2228,10 +2228,10 @@ final class ChatViewModel: ObservableObject {
         return try? await api.omemoIsEnabled(owner.rawValue, jid: chat.rawValue)
     }
 
+    /// the words, or what stands for a row without them (`ChatMessageCopy`)
     func copyBody(_ message: TackyMessage) {
-        let body = message.body
-        guard !body.isEmpty else { return }
-        UIPasteboard.general.string = body
+        guard let text = ChatMessageCopy(message).text else { return }
+        ChatMessageCopy.put(text)
     }
 
     // MARK: - Permissions

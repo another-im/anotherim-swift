@@ -481,11 +481,12 @@ extension PhotoViewerController {
     }
 
     private func save() {
-        guard let fileURL = current?.fileURL else { return }
+        guard let fileURL = current?.fileURL, let attachment = current?.item.attachment else { return }
         Task {
             do {
-                try await AttachmentPhotoSaver.save(fileURL, isVideo: false)
-                show(notice: String(localized: "Chat.Attachments.savedToPhotos", defaultValue: "Saved to Photos"))
+                // Photos on the phone, a folder on the mac (`AttachmentSaver`)
+                guard let saved = try await AttachmentSaver.save(fileURL, name: attachment.name, isVideo: attachment.isVideo, from: self) else { return }
+                show(notice: saved)
             } catch {
                 show(notice: XMPPError.from(error).message)
             }

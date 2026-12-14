@@ -89,9 +89,9 @@ struct ChatStickerPackSheet: View {
 
 // MARK: - Acts and words
 
-/// A file's acts by its state, for the message menu and a contact's files: once here Open, Save (a picture or a
-/// video to Photos, any other file through the share sheet), Share… and Delete from cache; while it loads Cancel
-/// download; else Download.
+/// A file's acts by its state, for the message menu and a contact's files: once here Open, Save (by
+/// `AttachmentSaveRoute`: on the phone a picture or a video to Photos, any other file through the share sheet; on the
+/// mac any file to a folder), Share… and Delete from cache; while it loads Cancel download; else Download.
 enum ChatAttachmentActions {
     @MainActor
     static func items(
@@ -106,13 +106,13 @@ enum ChatAttachmentActions {
     ) -> [KitMenuItem] {
         switch state {
         case .loaded(let file, _):
-            let toPhotos = attachment.isImage || attachment.isVideo
+            let route = AttachmentSaveRoute.of(isMedia: attachment.isImage || attachment.isVideo)
             var items: [KitMenuItem] = []
             if let open {
                 items.append(KitMenuItem(id: "file.open", title: String(localized: .chatAttachmentsOpen), systemImage: "eye") { open(file) })
             }
-            items.append(KitMenuItem(id: "file.save", title: String(localized: .globalSave), systemImage: toPhotos ? "square.and.arrow.down" : "folder") {
-                if toPhotos { save(file) } else { share(file) }
+            items.append(KitMenuItem(id: "file.save", title: String(localized: .globalSave), systemImage: route == .photos ? "square.and.arrow.down" : "folder") {
+                if route == .share { share(file) } else { save(file) }
             })
             items.append(KitMenuItem(id: "file.share", title: String(localized: .chatAttachmentsShare), systemImage: "square.and.arrow.up") { share(file) })
             items.append(KitMenuItem(

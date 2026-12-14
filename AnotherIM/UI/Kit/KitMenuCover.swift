@@ -34,7 +34,8 @@ final class KitMenuCover {
         presenter.dismiss(animated: false) { closed?() }
     }
 
-    private static func front(of window: UIWindow?) -> UIViewController? {
+    /// the controller in front of `window`, or of the key window, for what is shown over everything
+    static func front(of window: UIWindow?) -> UIViewController? {
         let window = window ?? UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }
             .flatMap(\.windows)

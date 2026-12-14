@@ -24,7 +24,8 @@ struct AttachmentBubbleView: View {
     @State private var previewTask: Task<Void, Never>?
     @State private var viewerURL: URL?
     @State private var shareItem: AttachmentFileItem?
-    @State private var savedNotice = false
+    /// the words after a save, shown a moment over the file
+    @State private var savedNotice: String?
     @State private var errorMessage: String?
     @State private var stickerPack: StickerPackRequest?
     /// where the picture is on screen, kept without drawing the bubble again
@@ -84,8 +85,8 @@ struct AttachmentBubbleView: View {
                 Text(errorMessage ?? "")
             }
             .overlay(alignment: .bottom) {
-                if savedNotice {
-                    ChatMediaPill(text: String(localized: "Chat.Attachments.savedToPhotos", defaultValue: "Saved to Photos"))
+                if let savedNotice {
+                    ChatMediaPill(text: savedNotice)
                         .padding(.bottom, SharedStyle.Space.x8)
                         .transition(.opacity)
                 }
@@ -258,16 +259,16 @@ private extension AttachmentBubbleView {
         await service?.cancel(attachment, account: owner)
     }
 
-    /// Pictures and videos go to the Photos library; anything else through
-    /// the share sheet (it has "Save to Files").
+    /// Pictures and videos go to the Photos library, on the mac any file to a folder (`AttachmentSaver`); anything
+    /// else on the phone through the share sheet (it has "Save to Files").
     func save(_ fileURL: URL) {
-        let isVideo = attachment.isVideo
+        let attachment = attachment
         Task {
             do {
-                try await AttachmentPhotoSaver.save(fileURL, isVideo: isVideo)
-                withAnimation { savedNotice = true }
+                guard let saved = try await AttachmentSaver.save(fileURL, name: attachment.name, isVideo: attachment.isVideo) else { return }
+                withAnimation { savedNotice = saved }
                 try? await Task.sleep(for: .seconds(2))
-                withAnimation { savedNotice = false }
+                withAnimation { savedNotice = nil }
             } catch {
                 errorMessage = error.localizedDescription
             }

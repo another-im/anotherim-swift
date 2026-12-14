@@ -1502,7 +1502,7 @@ private extension ChatScreen {
                 open: nil,
                 fetch: { Task { await service()?.fetch(attachment, account: owner, chat: chat, automatic: false) } },
                 cancel: { Task { await service()?.cancel(attachment, account: owner) } },
-                save: { file in saveToPhotos(file, isVideo: attachment.isVideo) },
+                save: { file in saveFile(file, attachment) },
                 share: { file in
                     Task { @MainActor in
                         await Task.yield()
@@ -1514,11 +1514,12 @@ private extension ChatScreen {
         })
     }
 
-    func saveToPhotos(_ file: URL, isVideo: Bool) {
+    /// Save from the message menu: Photos on the phone, a folder on the mac (`AttachmentSaver`)
+    func saveFile(_ file: URL, _ attachment: TackyAttachment) {
         Task { @MainActor in
             do {
-                try await AttachmentPhotoSaver.save(file, isVideo: isVideo)
-                router.showStatusToast(.normal(iconName: "checkmark", title: String(localized: "Chat.Attachments.savedToPhotos", defaultValue: "Saved to Photos")))
+                guard let saved = try await AttachmentSaver.save(file, name: attachment.name, isVideo: attachment.isVideo) else { return }
+                router.showStatusToast(.normal(iconName: "checkmark", title: saved))
             } catch {
                 router.showStatusToast(.warning(title: error.localizedDescription))
             }

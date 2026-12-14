@@ -5593,6 +5593,17 @@
         }
       }
     },
+    "Chat.Attachments.savedToFolder" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Saved to %@"
+          }
+        }
+      }
+    },
     "Chat.Attachments.savedToPhotos" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {

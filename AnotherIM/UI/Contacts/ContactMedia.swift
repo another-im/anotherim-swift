@@ -304,8 +304,11 @@ struct ContactMediaRows: View {
                 KitMenuItem(id: "open", title: String(localized: .chatAttachmentsOpen), systemImage: "eye") {
                     open(attachment, of: item.message)
                 },
-                KitMenuItem(id: "save", title: String(localized: .globalSave), systemImage: "square.and.arrow.down") {
-                    save(fileURL, isVideo: attachment.isVideo)
+                KitMenuItem(
+                    id: "save", title: String(localized: .globalSave),
+                    systemImage: AttachmentSaveRoute.of(isMedia: true) == .photos ? "square.and.arrow.down" : "folder"
+                ) {
+                    save(fileURL, attachment)
                 },
                 KitMenuItem(id: "share", title: String(localized: .chatAttachmentsShare), systemImage: "square.and.arrow.up") {
                     share = AttachmentFileItem(url: fileURL)
@@ -338,14 +341,12 @@ struct ContactMediaRows: View {
         return items.map { .item($0) }
     }
 
-    private func save(_ fileURL: URL, isVideo: Bool) {
+    /// Photos on the phone, a folder on the mac (`AttachmentSaver`)
+    private func save(_ fileURL: URL, _ attachment: TackyAttachment) {
         Task {
             do {
-                try await AttachmentPhotoSaver.save(fileURL, isVideo: isVideo)
-                router.showStatusToast(.normal(
-                    iconName: "checkmark.circle",
-                    title: String(localized: "Chat.Attachments.savedToPhotos", defaultValue: "Saved to Photos")
-                ))
+                guard let saved = try await AttachmentSaver.save(fileURL, name: attachment.name, isVideo: attachment.isVideo) else { return }
+                router.showStatusToast(.normal(iconName: "checkmark.circle", title: saved))
             } catch {
                 viewModel.errorMessage = error.localizedDescription
             }

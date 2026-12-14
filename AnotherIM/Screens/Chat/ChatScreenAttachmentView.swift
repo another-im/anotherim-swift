@@ -33,6 +33,99 @@ enum AttachmentPhotoSaver {
     }
 }
 
+/// Save of a picture or a video, and on the mac of any file, by its route (`AttachmentSaveRoute`): the words to
+/// show once it is saved, none when the save panel was cancelled
+@MainActor
+enum AttachmentSaver {
+    static func save(_ fileURL: URL, name: String, isVideo: Bool, from presenter: UIViewController? = nil) async throws -> String? {
+        guard AttachmentSaveRoute.of(isMedia: true) == .folder else {
+            try await AttachmentPhotoSaver.save(fileURL, isVideo: isVideo)
+            return String(localized: "Chat.Attachments.savedToPhotos", defaultValue: "Saved to Photos")
+        }
+        guard let folder = try await AttachmentFolderSaver.save(fileURL, name: name, from: presenter) else { return nil }
+        return String(localized: "Chat.Attachments.savedToFolder", defaultValue: "Saved to \(folder.lastPathComponent)")
+    }
+}
+
+/// Where Save puts a file: on the phone a picture or a video in Photos and any other file through the share sheet
+/// (it has Save to Files); on the mac every file goes to a folder the save panel asks for, as Telegram does there
+enum AttachmentSaveRoute: Equatable {
+    case photos
+    case folder
+    case share
+
+    static func of(isMedia: Bool, isMac: Bool = ProcessInfo.processInfo.isMacCatalystApp) -> Self {
+        if isMac { return .folder }
+        return isMedia ? .photos : .share
+    }
+}
+
+/// Saving a file to a folder through the system's save panel (on the mac the Finder's), under the file's own name:
+/// opened where the last save went, Downloads the first time, as Telegram Desktop's Save As does.
+@MainActor
+enum AttachmentFolderSaver {
+    private static let lastFolderKey = "AttachmentFolderSaver.lastFolder"
+    private static var pending: Delegate?
+
+    /// the folder the file went to, nil when the panel was cancelled
+    static func save(_ fileURL: URL, name: String, from presenter: UIViewController? = nil) async throws -> URL? {
+        let named = try copy(fileURL, named: name)
+        guard let front = presenter ?? KitMenuCover.front(of: nil) else { return nil }
+        let picker = UIDocumentPickerViewController(forExporting: [named], asCopy: true)
+        picker.directoryURL = startFolder
+        picker.shouldShowFileExtensions = true
+        return await withCheckedContinuation { continuation in
+            let delegate = Delegate { picked in
+                pending = nil
+                if named != fileURL { try? FileManager.default.removeItem(at: named.deletingLastPathComponent()) }
+                let folder = picked?.deletingLastPathComponent()
+                if let folder { UserDefaults.standard.set(folder.path, forKey: lastFolderKey) }
+                continuation.resume(returning: folder)
+            }
+            pending = delegate
+            picker.delegate = delegate
+            front.present(picker, animated: true)
+        }
+    }
+
+    /// the last folder a file went to while it is there, else the user's Downloads, not the sandbox's own
+    static var startFolder: URL {
+        if let path = UserDefaults.standard.string(forKey: lastFolderKey), FileManager.default.fileExists(atPath: path) {
+            return URL(filePath: path, directoryHint: .isDirectory)
+        }
+        let home = getpwuid(getuid()).map { String(cString: $0.pointee.pw_dir) } ?? NSHomeDirectory()
+        return URL(filePath: home, directoryHint: .isDirectory).appending(path: "Downloads", directoryHint: .isDirectory)
+    }
+
+    /// the cached file under the name it was sent with, in a folder of its own, when the cache keeps another name
+    static func copy(_ fileURL: URL, named name: String) throws -> URL {
+        let name = name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+        guard !name.isEmpty, name != fileURL.lastPathComponent else { return fileURL }
+        let folder = FileManager.default.temporaryDirectory.appending(path: "save-" + UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let named = folder.appending(path: name)
+        try FileManager.default.copyItem(at: fileURL, to: named)
+        return named
+    }
+
+    @MainActor
+    private final class Delegate: NSObject, UIDocumentPickerDelegate {
+        let done: (URL?) -> Void
+
+        init(done: @escaping (URL?) -> Void) {
+            self.done = done
+        }
+
+        func documentPicker(_: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            done(urls.first)
+        }
+
+        func documentPickerWasCancelled(_: UIDocumentPickerViewController) {
+            done(nil)
+        }
+    }
+}
+
 enum AttachmentFormatting {
     static func byteCount(_ value: Int64) -> String {
         ByteCountFormatter.string(fromByteCount: value, countStyle: .file)

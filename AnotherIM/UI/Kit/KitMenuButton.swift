@@ -49,7 +49,7 @@ private struct KitMenuButtonCover<Label: View>: View {
         GeometryReader { geometry in
             let space = geometry.frame(in: .global)
             KitLiftOverlay(
-                source: source.offsetBy(dx: -space.minX, dy: -space.minY),
+                source: source,
                 trailing: KitMenuButtonSide.isTrailing(source, in: space),
                 entries: entries,
                 onDismiss: onDismiss
@@ -58,7 +58,6 @@ private struct KitMenuButtonCover<Label: View>: View {
                     .allowsHitTesting(false)
             }
         }
-        .ignoresSafeArea()
     }
 }
 
@@ -139,7 +138,7 @@ private struct KitHoldMenuCover<Lifted: View>: View {
         GeometryReader { geometry in
             let space = geometry.frame(in: .global)
             KitLiftOverlay(
-                source: source.offsetBy(dx: -space.minX, dy: -space.minY),
+                source: source,
                 trailing: KitMenuButtonSide.isTrailing(source, in: space),
                 entries: entries,
                 onDismiss: onDismiss
@@ -150,7 +149,6 @@ private struct KitHoldMenuCover<Lifted: View>: View {
                     .accessibilityHidden(true)
             }
         }
-        .ignoresSafeArea()
     }
 }
 

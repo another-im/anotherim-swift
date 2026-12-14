@@ -254,13 +254,13 @@ struct KitSystemMenu: View {
 }
 
 /// Where a lifted row and its menu stand: the menu under the row while it fits, else over it, else the row
-/// is moved up until the menu fits under it, the menu scrolling if even that is not room enough.
+/// is moved up until the menu fits under it; a row and menu taller than the room stand from its top, the menu under
+/// the whole row, and scroll together.
 enum KitMenuPlacement {
     struct Result: Equatable {
         /// how far the lifted row moves up (negative) or down to make room
         var sourceShift: CGFloat
         var panelOrigin: CGPoint
-        var panelMaxHeight: CGFloat
     }
 
     static func place(source: CGRect, panel: CGSize, in bounds: CGRect, trailing: Bool, gap: CGFloat = SharedStyle.Space.x8) -> Result {
@@ -270,21 +270,18 @@ enum KitMenuPlacement {
         }()
         if source.maxY + gap + panel.height <= bounds.maxY {
             let shift = max(0, bounds.minY - source.minY)
-            return Result(sourceShift: shift, panelOrigin: CGPoint(x: x, y: source.maxY + shift + gap), panelMaxHeight: panel.height)
+            return Result(sourceShift: shift, panelOrigin: CGPoint(x: x, y: source.maxY + shift + gap))
         }
         if source.minY - gap - panel.height >= bounds.minY, source.maxY <= bounds.maxY {
-            return Result(sourceShift: 0, panelOrigin: CGPoint(x: x, y: source.minY - gap - panel.height), panelMaxHeight: panel.height)
+            return Result(sourceShift: 0, panelOrigin: CGPoint(x: x, y: source.minY - gap - panel.height))
         }
-        let height = min(source.height, max(0, bounds.height - panel.height - gap))
-        let top = max(bounds.minY, bounds.maxY - panel.height - gap - height)
-        let shift = top - source.minY
-        let panelY = top + height + gap
-        return Result(sourceShift: shift, panelOrigin: CGPoint(x: x, y: panelY), panelMaxHeight: max(SharedStyle.Size.menuRow * 3, bounds.maxY - panelY))
+        let top = max(bounds.minY, bounds.maxY - panel.height - gap - source.height)
+        return Result(sourceShift: top - source.minY, panelOrigin: CGPoint(x: x, y: top + source.height + gap))
     }
 }
 
 /// A row lifted over a dimmed screen with the own menu by it (style guide 4в8): `lifted` is drawn at
-/// `source`, a frame in this overlay's space; a tap on the ground closes it.
+/// `source`, a frame in the window, kept within the window's safe area; a tap on the ground closes it.
 struct KitLiftOverlay<Lifted: View>: View {
     let source: CGRect
     var trailing = false
@@ -294,34 +291,53 @@ struct KitLiftOverlay<Lifted: View>: View {
 
     @State private var panelSize: CGSize = .zero
     @State private var isShown = false
+    @State private var scroll = ScrollPosition(edge: .top)
 
     var body: some View {
-        GeometryReader { geometry in
-            let insets = geometry.safeAreaInsets
-            let bounds = CGRect(
-                x: insets.leading,
-                y: insets.top + SharedStyle.Space.x8,
-                width: max(0, geometry.size.width - insets.leading - insets.trailing),
-                height: max(0, geometry.size.height - insets.top - insets.bottom - SharedStyle.Space.x16)
-            )
-            let place = KitMenuPlacement.place(source: source, panel: panelSize, in: bounds, trailing: trailing)
-            ZStack(alignment: .topLeading) {
-                Color.black.opacity(isShown ? SharedStyle.Dim.menu : 0)
+        // the safe area, read before it is ignored: a reader that ignores it is told of none
+        GeometryReader { safe in
+            GeometryReader { geometry in
+                let insets = safe.safeAreaInsets
+                let space = geometry.frame(in: .global)
+                let source = source.offsetBy(dx: -space.minX, dy: -space.minY)
+                let bounds = CGRect(
+                    x: insets.leading,
+                    y: insets.top + SharedStyle.Space.x8,
+                    width: max(0, geometry.size.width - insets.leading - insets.trailing),
+                    height: max(0, geometry.size.height - insets.top - insets.bottom - SharedStyle.Space.x16)
+                )
+                let place = KitMenuPlacement.place(source: source, panel: panelSize, in: bounds, trailing: trailing)
+                // the menu's foot and the room under it, which is more than the screen once the two do not fit
+                let extent = place.panelOrigin.y + panelSize.height + geometry.size.height - bounds.maxY
+                ZStack(alignment: .topLeading) {
+                    Color.black.opacity(isShown ? SharedStyle.Dim.menu : 0)
+                        .ignoresSafeArea()
+                    ScrollView {
+                        ZStack(alignment: .topLeading) {
+                            Color.clear
+                                .frame(width: geometry.size.width, height: max(geometry.size.height, extent))
+                                .contentShape(Rectangle())
+                                .onTapGesture(perform: close)
+                                .accessibilityLabel(String(localized: "Kit.menu.close", defaultValue: "Close menu"))
+                                .accessibilityAddTraits(.isButton)
+                            lifted()
+                                .frame(width: source.width, height: source.height)
+                                .offset(x: source.minX, y: source.minY + (isShown ? place.sourceShift : 0))
+                                .allowsHitTesting(true)
+                            KitMenuPanel(entries: entries, onNaturalSize: { panelSize = $0 }, onDismiss: close)
+                                .scaleEffect(isShown ? 1 : 0.6, anchor: trailing ? .topTrailing : .topLeading)
+                                .opacity(isShown && panelSize != .zero ? 1 : 0)
+                                .offset(x: place.panelOrigin.x, y: place.panelOrigin.y)
+                        }
+                    }
+                    .scrollPosition($scroll)
+                    .scrollBounceBehavior(.basedOnSize)
+                    .scrollIndicators(.hidden)
                     .ignoresSafeArea()
-                    .onTapGesture(perform: close)
-                    .accessibilityLabel(String(localized: "Kit.menu.close", defaultValue: "Close menu"))
-                    .accessibilityAddTraits(.isButton)
-                lifted()
-                    .frame(width: source.width, height: source.height)
-                    .offset(x: source.minX, y: source.minY + (isShown ? place.sourceShift : 0))
-                    .allowsHitTesting(true)
-                KitMenuPanel(entries: entries, maxHeight: place.panelMaxHeight, onNaturalSize: { panelSize = $0 }, onDismiss: close)
-                    .scaleEffect(isShown ? 1 : 0.6, anchor: trailing ? .topTrailing : .topLeading)
-                    .opacity(isShown && panelSize != .zero ? 1 : 0)
-                    .offset(x: place.panelOrigin.x, y: place.panelOrigin.y)
+                }
             }
+            .ignoresSafeArea()
         }
-        .ignoresSafeArea()
         .onAppear {
             withAnimation(SharedStyle.Motion.menu) { isShown = true }
         }
@@ -329,7 +345,10 @@ struct KitLiftOverlay<Lifted: View>: View {
     }
 
     private func close() {
-        withAnimation(SharedStyle.Motion.fade) { isShown = false }
+        withAnimation(SharedStyle.Motion.fade) {
+            isShown = false
+            scroll.scrollTo(edge: .top)
+        }
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(180))
             onDismiss()

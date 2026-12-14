@@ -6,6 +6,7 @@ import UIKit
 @MainActor
 final class KitWindowFrame {
     private weak var view: UIView?
+    private weak var masked: CALayer?
     /// the environment where the view stands, kept by the probe, for what is shown over the window from it
     private(set) var environment = EnvironmentValues()
 
@@ -22,6 +23,22 @@ final class KitWindowFrame {
     var rect: CGRect {
         guard let view, view.window != nil else { return .zero }
         return view.convert(view.bounds, to: nil)
+    }
+
+    /// hides what is drawn over the view where it is drawn in, while a lifted copy stands for it: a hole in a mask
+    /// on that layer, so nothing in it is drawn again
+    func hidesDrawing(_ hides: Bool) {
+        masked?.mask = nil
+        masked = nil
+        guard hides, let view, let container = view.kitDrawnIn else { return }
+        let hole = UIBezierPath(rect: container.bounds)
+        hole.append(UIBezierPath(rect: view.convert(view.bounds, to: container)))
+        let mask = CAShapeLayer()
+        mask.frame = container.bounds
+        mask.path = hole.cgPath
+        mask.fillRule = .evenOdd
+        container.layer.mask = mask
+        masked = container.layer
     }
 }
 

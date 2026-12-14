@@ -18,20 +18,12 @@ struct ChatListRowMenuOverlay: View {
 
     var body: some View {
         let row = ChatListRow(avatars: avatars, model: model, onAction: onAction)
-        GeometryReader { geometry in
-            let origin = geometry.frame(in: .global).origin
-            KitLiftOverlay(
-                source: target.frame.offsetBy(dx: -origin.x, dy: -origin.y),
-                entries: entries(row),
-                onDismiss: onDismiss
-            ) {
-                row
-                    .clipShape(RoundedRectangle(cornerRadius: SharedStyle.Radius.medium, style: .continuous))
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
+        KitLiftOverlay(source: target.frame, entries: entries(row), onDismiss: onDismiss) {
+            row
+                .clipShape(RoundedRectangle(cornerRadius: SharedStyle.Radius.medium, style: .continuous))
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
         }
-        .ignoresSafeArea()
     }
 
     private func entries(_ row: ChatListRow) -> [KitMenuEntry] {

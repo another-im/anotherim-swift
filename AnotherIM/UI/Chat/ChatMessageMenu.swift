@@ -225,7 +225,8 @@ struct ChatMenuViews: View {
 
 /// A long press on a bubble lifts it where it stands over the dimmed window, its own menu by it (style guide 4в8),
 /// drawn over the whole window from the list's cell; the Mac's right click keeps the system's menu with the same
-/// lines. The lines and the lifted copy are built only when it opens.
+/// lines. The lines and the lifted copy are built only when it opens; the bubble itself is hidden while its copy is
+/// up, which moves when the menu does not fit by it.
 struct ChatBubbleHold<Lifted: View>: ViewModifier {
     let isEnabled: Bool
     /// ours opens from the trailing edge
@@ -244,7 +245,10 @@ struct ChatBubbleHold<Lifted: View>: ViewModifier {
         #else
             content
                 .background(KitHoldAnchor(frame: place, isEnabled: isEnabled, onHold: open))
-                .onDisappear { cover.close() }
+                .onDisappear {
+                    cover.close()
+                    place.hidesDrawing(false)
+                }
                 .accessibilityAction(named: String(localized: "Chat.message.menu", defaultValue: "Actions")) {
                     if isEnabled { open() }
                 }
@@ -257,14 +261,19 @@ struct ChatBubbleHold<Lifted: View>: ViewModifier {
         var picked: (() -> Void)?
         let deferred = lines.map { $0.deferred { picked = $0 } }
         let cover = cover
-        let menu = ChatBubbleHoldCover(source: place.rect, trailing: trailing, entries: deferred, lifted: lifted()) { cover.close() }
+        let place = place
+        let menu = ChatBubbleHoldCover(source: place.rect, trailing: trailing, entries: deferred, lifted: lifted()) {
+            place.hidesDrawing(false)
+            cover.close()
+        }
         cover.open(menu, environment: place.environment, in: place.window) {
             KitMenuButton<EmptyView>.run(picked)
         }
+        place.hidesDrawing(cover.isOpen)
     }
 }
 
-/// the bubble where it stands, untouchable, and the own menu by it
+/// the bubble where it stands, untouchable, and the own menu by it; gone by any way, it gives the bubble back
 private struct ChatBubbleHoldCover<Lifted: View>: View {
     let source: CGRect
     let trailing: Bool
@@ -273,14 +282,11 @@ private struct ChatBubbleHoldCover<Lifted: View>: View {
     let onDismiss: () -> Void
 
     var body: some View {
-        GeometryReader { geometry in
-            let space = geometry.frame(in: .global)
-            KitLiftOverlay(source: source.offsetBy(dx: -space.minX, dy: -space.minY), trailing: trailing, entries: entries, onDismiss: onDismiss) {
-                lifted
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
+        KitLiftOverlay(source: source, trailing: trailing, entries: entries, onDismiss: onDismiss) {
+            lifted
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
         }
-        .ignoresSafeArea()
+        .onDisappear(perform: onDismiss)
     }
 }

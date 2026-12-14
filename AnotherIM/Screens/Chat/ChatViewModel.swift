@@ -240,6 +240,8 @@ final class ChatViewModel: ObservableObject {
     private var firstUnread: Int64?
     /// a jump to a message unread again is being asked for
     private var seeksEdited = false
+    /// the rows unread again that this visit has shown, by row id, and the correction each was read at
+    private var seenEdited: [String: Int64] = [:]
     private var readPoint: Int64?
     /// The read point this visit opened with, kept once the line is
     /// placed: a catch-up that covered the opening may bring unread rows
@@ -722,6 +724,8 @@ final class ChatViewModel: ObservableObject {
         readerPlace = nil
         highlightTask?.cancel()
         highlightedTimestamp = nil
+        seenEdited.removeAll()
+        marks.set(seenEdited: [])
         failed.removeAll()
         tailTimestamp = 0
         synced = 0
@@ -1758,8 +1762,25 @@ final class ChatViewModel: ObservableObject {
             seeksEdited = false
             guard let next, self.visit == visit else { return }
             goto(timestamp: next.timestamp)
+            if seenEdited[next.id] == nil {
+                seenEdited[next.id] = 0
+                marks.set(seenEdited: Set(seenEdited.keys))
+            }
             await api.messageMarkOwnRead(acc, chat: chat, id: next.id)
         }
+    }
+
+    /// A row unread again is on screen: it is read (`mark_own_read` naming it; the read point stays, no marker goes
+    /// back), once a correction, and stays washed until the chat is left.
+    func sawEdited(_ message: TackyMessage) {
+        guard message.unreadAgain, isVisible, isAppActive, !isBlocked else { return }
+        let id = message.rowID
+        guard !id.isEmpty, seenEdited[id] != message.editedTimestamp, let api = try? appEnv.api() else { return }
+        seenEdited[id] = message.editedTimestamp
+        marks.set(seenEdited: Set(seenEdited.keys))
+        let acc = owner.rawValue
+        let chat = chatJID
+        Task { await api.messageMarkOwnRead(acc, chat: chat, id: id) }
     }
 
     // MARK: - Read markers (C12)

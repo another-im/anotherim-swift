@@ -446,6 +446,8 @@ private extension ChatScreen {
                 join: viewModel.bubbleJoins.join(for: item.id),
                 fileEntries: { fileEntries(message) }
             )
+            .onAppear { viewModel.sawEdited(message) }
+            .onChange(of: message.unreadAgain) { viewModel.sawEdited(message) }
             // A cell's hosting configuration starts from an environment of its own.
             .environment(\.chatCardActions, .chat(router: router, chatPane: chatPane, env: env, owner: viewModel.owner))
             .environment(\.attachmentStates, viewModel.attachmentStates)

@@ -213,7 +213,7 @@ private extension ChatMessageRow {
     var wash: Color {
         if config.isHighlighted { return SharedStyle.Colors.Elements.active.opacity(0.14) }
         if config.selection == .picked { return SharedStyle.Colors.Elements.active.opacity(0.05) }
-        if (isGroupChat && message.mentionsMe) || message.unreadAgain { return SharedStyle.Colors.Elements.active.opacity(0.06) }
+        if (isGroupChat && message.mentionsMe) || message.unreadAgain || config.staysEdited { return SharedStyle.Colors.Elements.active.opacity(0.06) }
         return .clear
     }
 

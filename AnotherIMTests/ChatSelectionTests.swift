@@ -118,6 +118,15 @@ final class ChatSelectionTests: XCTestCase {
         XCTAssertEqual(configs(marked).map(\.selection), [.unpicked, .picked])
     }
 
+    func testARowReadAgainStaysMarkedOnceItsOwnMarkIsGone() {
+        let again = ChatScreenLayout.buildItems(
+            [row(1, id: "a", fields: ["unread_again": "late"]), row(2, id: "b")], isGroupChat: false, highlightedTimestamp: nil
+        )
+        XCTAssertEqual(configs(ChatRowMarks.apply(to: again, pinned: [], picked: nil, seenEdited: ["a"])).map(\.staysEdited), [false, false])
+        let read = ChatScreenLayout.buildItems([row(1, id: "a"), row(2, id: "b")], isGroupChat: false, highlightedTimestamp: nil)
+        XCTAssertEqual(configs(ChatRowMarks.apply(to: read, pinned: [], picked: nil, seenEdited: ["a"])).map(\.staysEdited), [true, false])
+    }
+
     func testTheMarkedRowsAreKeptUntilTheRowsOrAMarkChange() {
         let items = ChatScreenLayout.buildItems([row(1, id: "a"), row(2, id: "b")], isGroupChat: false, highlightedTimestamp: nil)
         var marks = ChatRowMarks()

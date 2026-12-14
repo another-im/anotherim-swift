@@ -94,6 +94,8 @@ struct ChatMessageContainerItem: Equatable, Sendable {
         let isHighlighted: Bool
         /// Pinned for this account (`ChatRowMarks`, ChatPins.swift).
         var isPinned = false
+        /// read again on this visit after a correction: washed until the chat is left (`ChatRowMarks`)
+        var staysEdited = false
         /// The check circle of selection mode (`ChatRowMarks`, ChatSelection.swift).
         var selection: ChatRowSelection = .off
         /// Who read this row of ours, in a room or a 1:1 chat: its read

@@ -12,6 +12,8 @@ struct ChatMessageRow: View {
     let avatars: AvatarService
     @State private var pull: CGFloat = 0
     @State private var isArmed = false
+    /// a spoiler the reader asked to see; hidden again when the row is drawn anew
+    @State private var spoilerShown = false
 
     let owner: BareJID
     let chat: BareJID
@@ -331,7 +333,7 @@ private extension ChatMessageRow {
             author: replyAuthor,
             quotedBody: message.replyBody,
             retracted: false,
-            attachments: message.replyKind.isEmpty ? [] : replyTarget?.attachments ?? [],
+            attachments: message.replyKind.isEmpty || message.replyKind == "spoiler" ? [] : replyTarget?.attachments ?? [],
             kind: message.replyKind,
             accentColor: quoteTint,
             textColor: words,
@@ -359,6 +361,8 @@ private extension ChatMessageRow {
                     .font(SharedStyle.Fonts.subheadline)
             }
             .foregroundStyle(SharedStyle.Colors.Chat.systemText)
+        } else if message.spoiler && !spoilerShown {
+            ChatSpoilerCover(hint: message.spoilerHint, ink: words) { spoilerShown = true }
         } else if let invite = message.invite {
             ChatRoomInviteCard(invite: invite, isOwn: isOwn, onAccept: onAcceptInvite, onDecline: onDeclineInvite)
         } else if let callInvite = message.callInvite {

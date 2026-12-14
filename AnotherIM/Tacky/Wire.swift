@@ -456,6 +456,10 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
     /// Read already, and unread again since a correction came late or changed much of it (libtacky 1.4
     /// `unread_again`); `message mark_own_read` naming the row reads it.
     let unreadAgain: Bool
+    /// A XEP-0382 spoiler (libtacky 1.3.10): the whole message, words and files, stays hidden until the reader
+    /// asks for it; `spoilerHint` is what the sender said about it, "" for nothing.
+    let spoiler: Bool
+    let spoilerHint: String
     /// The link previews the sender attached (XEP-0511), as the cards under
     /// the words draw them (`LinkPreviewRules.shown`); none on a tombstone.
     let linkPreviews: [TackyLinkPreview]
@@ -517,6 +521,8 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
         mentions = value["mentions"].arrayValue.map(TackyTypes.Mention.init(fromWire:))
         mentionsMe = value["mentions_me"].boolValue
         unreadAgain = !value["unread_again"].stringValue.isEmpty
+        spoiler = value["spoiler"].boolValue && !retracted
+        spoilerHint = value["spoiler_hint"].stringValue
         linkPreviews = retracted || value["link_metadata"].isNull ? [] : LinkPreviewRules.shown(
             body: content.map { $0.type == .media ? $0.caption : $0.body } ?? "", list: value["link_metadata"]
         )
@@ -679,7 +685,7 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
         if lhs.revision == rhs.revision { return true }
         return lhs.timestamp == rhs.timestamp && lhs.newTimestamp == rhs.newTimestamp && lhs.isOutgoing == rhs.isOutgoing
             && lhs.edited == rhs.edited && lhs.editedTimestamp == rhs.editedTimestamp && lhs.retracted == rhs.retracted
-            && lhs.unreadAgain == rhs.unreadAgain
+            && lhs.unreadAgain == rhs.unreadAgain && lhs.spoiler == rhs.spoiler && lhs.spoilerHint == rhs.spoilerHint
             && lhs.hasHistory == rhs.hasHistory && lhs.replyToTimestamp == rhs.replyToTimestamp
             && lhs.serverStatus == rhs.serverStatus && lhs.remoteStatus == rhs.remoteStatus && lhs.failReason == rhs.failReason
             && lhs.error == rhs.error && lhs.encryption == rhs.encryption && lhs.unreadable == rhs.unreadable

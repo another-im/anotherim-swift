@@ -537,14 +537,14 @@ private extension ChatScreen {
                         },
                         onPickerError: viewModel.reportAttachmentPickerError,
                         onEdit: viewModel.edit,
-                        onSend: { text, replyTo, silent in
+                        onSend: { text, replyTo, options in
                             if viewModel.pendingForward != nil {
-                                return await viewModel.sendPendingForward(comment: text, silent: silent)
+                                return await viewModel.sendPendingForward(comment: text, options: options)
                             }
                             if !viewModel.tray.isEmpty {
                                 return await viewModel.sendTray(text, replyTo: replyTo)
                             }
-                            return await viewModel.sendMessage(text, replyTo: replyTo, silent: silent)
+                            return await viewModel.sendMessage(text, replyTo: replyTo, options: options)
                         },
                         voiceNotes: ComposerVoiceNotes(
                             isInCall: { env.calls?.hasLiveCall ?? false },

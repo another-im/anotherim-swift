@@ -20989,6 +20989,83 @@
           }
         }
       }
+    },
+    "Chat.spoiler" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spoiler"
+          }
+        }
+      }
+    },
+    "Chat.spoiler.hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spoiler: %@"
+          }
+        }
+      }
+    },
+    "Chat.spoiler.show" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap to show"
+          }
+        }
+      }
+    },
+    "Chat.send.spoiler" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send as spoiler…"
+          }
+        }
+      }
+    },
+    "Chat.send.spoiler.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send as spoiler"
+          }
+        }
+      }
+    },
+    "Chat.send.spoiler.message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The message stays hidden until the reader taps it. You can say what it is about"
+          }
+        }
+      }
+    },
+    "Chat.send.spoiler.hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hint (optional)"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

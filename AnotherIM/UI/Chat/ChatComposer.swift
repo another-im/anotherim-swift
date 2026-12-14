@@ -28,8 +28,8 @@ struct ChatComposer: View {
     let onCancelReplying: @MainActor () -> Void
     let onPickerError: @MainActor (any Error) -> Void
     let onEdit: @MainActor (TackyMessage, String) async -> Bool
-    /// The words, the reply, and whether it goes without sound.
-    let onSend: @MainActor (String, TackyMessage?, Bool) async -> Bool
+    /// The words, the reply, and how it goes: without sound, as a spoiler.
+    let onSend: @MainActor (String, TackyMessage?, ChatSendOptions) async -> Bool
     /// Hold-to-record; `nil` hides the mic.
     var voiceNotes: ComposerVoiceNotes?
     /// The sticker picker's packs and its send; `nil` hides its button.
@@ -44,6 +44,8 @@ struct ChatComposer: View {
 
     @State private var editText = ""
     @State private var isSending = false
+    @State private var asksSpoiler = false
+    @State private var spoilerHint = ""
     @State private var composerGeneration: UInt64 = 0
     @State private var showsStickers = false
     /// how far the words are scrolled under the sender's picture
@@ -73,9 +75,10 @@ struct ChatComposer: View {
             } else if let replyingToMessage {
                 ChatReplyPreview(
                     author: replyingToMessage.isOutgoing ? String(localized: .chatMessageYou) : replyAuthorName(replyingToMessage),
-                    quotedBody: replyingToMessage.body,
+                    quotedBody: replyingToMessage.spoiler ? replyingToMessage.spoilerHint : replyingToMessage.body,
                     retracted: replyingToMessage.retracted,
-                    attachments: replyingToMessage.attachments,
+                    attachments: replyingToMessage.spoiler ? [] : replyingToMessage.attachments,
+                    kind: replyingToMessage.spoiler ? "spoiler" : "",
                     leadingIcon: "arrowshape.turn.up.left",
                     accentColor: SharedStyle.Colors.Elements.active,
                     action: nil,
@@ -100,6 +103,15 @@ struct ChatComposer: View {
             inputRow
         }
         .contentShape(Rectangle())
+        .alert(String(localized: "Chat.send.spoiler.title", defaultValue: "Send as spoiler"), isPresented: $asksSpoiler) {
+            TextField(String(localized: "Chat.send.spoiler.hint", defaultValue: "Hint (optional)"), text: $spoilerHint)
+            Button(String(localized: "Chat.input.send", defaultValue: "Send")) {
+                sendMessage(ChatSendOptions(spoiler: spoilerHint.trimmingCharacters(in: .whitespacesAndNewlines)))
+            }
+            Button(.globalCancel, role: .cancel) {}
+        } message: {
+            Text(String(localized: "Chat.send.spoiler.message", defaultValue: "The message stays hidden until the reader taps it. You can say what it is about"))
+        }
         .onAppear(perform: connectRecorder)
         .onDisappear(perform: recorder.dismiss)
         .onReceive(callChanges) { recorder.callsChanged() }
@@ -341,12 +353,17 @@ private extension ChatComposer {
         .kitHoldMenu { sendMenu }
     }
 
-    /// the same words with no sound at the other end; not with files queued, which go with a sound
+    /// the same words with no sound at the other end, or hidden until the reader asks; not with files queued,
+    /// which go as they are
     var sendMenu: [KitMenuEntry] {
         guard editingMessage == nil, canSend, tray.isEmpty else { return [] }
         return [
             .item(KitMenuItem(id: "send.silent", title: String(localized: "Chat.send.silent", defaultValue: "Send without sound"), systemImage: "bell.slash") {
-                sendMessage(silent: true)
+                sendMessage(ChatSendOptions(silent: true))
+            }),
+            .item(KitMenuItem(id: "send.spoiler", title: String(localized: "Chat.send.spoiler", defaultValue: "Send as spoiler…"), systemImage: "eye.slash") {
+                spoilerHint = ""
+                asksSpoiler = true
             })
         ]
     }
@@ -477,7 +494,7 @@ private extension ChatComposer {
             && tray.items.count < attachmentLimit
     }
 
-    func sendMessage(silent: Bool = false) {
+    func sendMessage(_ options: ChatSendOptions = ChatSendOptions()) {
         guard canSend else { return }
         let message = trimmedText
         isSending = true
@@ -489,7 +506,7 @@ private extension ChatComposer {
                     onCancelEditing()
                 }
             } else {
-                let sent = await onSend(message, replyingToMessage, silent)
+                let sent = await onSend(message, replyingToMessage, options)
                 if sent, generation == composerGeneration, replyingToMessage != nil {
                     onCancelReplying()
                 }

@@ -134,6 +134,10 @@ private extension ChatReplyPreview {
         if kind == "sticker" || previewAttachment?.isSticker == true {
             return Self.stickerQuote(quotedBody ?? "")
         }
+        // libtacky quotes a spoiler by its hint alone
+        if kind == "spoiler" {
+            return ChatMessagePreview.spoilerWord(quotedBody ?? "")
+        }
         if let quotedBody {
             let trimmedBody = quotedBody.trimmingCharacters(in: .whitespacesAndNewlines)
             // An action (XEP-0245) is quoted as it is drawn, "* who rest"
@@ -219,6 +223,7 @@ extension ChatReplyPreview {
         case "audio": return (ChatMessagePreview.Kind.file.symbol, String(localized: "Chat.message.reply.audio", defaultValue: "Audio"))
         case "sticker": return ("face.smiling", String(localized: "Chat.message.reply.sticker", defaultValue: "Sticker"))
         case "file": return (ChatMessagePreview.Kind.file.symbol, String(localized: .chatAttachmentsFile))
+        case "spoiler": return ("eye.slash", String(localized: "Chat.spoiler", defaultValue: "Spoiler"))
         default: return nil
         }
     }

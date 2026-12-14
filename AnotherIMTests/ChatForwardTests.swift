@@ -151,7 +151,7 @@ final class ChatForwardTests: XCTestCase {
     func testThePendingForwardIsSentFromItsChatToThisOneAndDropped() async throws {
         let (model, transport) = try await viewModel(peer: "bob@example.org")
         model.pendingForward = ChatPendingForward([message(7), message(5)], sourceChat: source) { _ in "Ann" }
-        let sent = await model.sendPendingForward(comment: "", silent: false)
+        let sent = await model.sendPendingForward(comment: "", options: ChatSendOptions())
         XCTAssertTrue(sent)
         XCTAssertNil(model.pendingForward)
         await waitUntil { transport.calls("message", "forward").count == 2 }

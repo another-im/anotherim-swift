@@ -71,10 +71,18 @@ enum ChatMessagePreview {
         return parts
     }
 
+    /// A spoiler in a preview, a quote or a notice: its hint, never its words or files.
+    static func spoilerWord(_ hint: String) -> String {
+        let hint = hint.trimmingCharacters(in: .whitespacesAndNewlines)
+        return hint.isEmpty
+            ? String(localized: "Chat.spoiler", defaultValue: "Spoiler")
+            : String(localized: "Chat.spoiler.hint", defaultValue: "Spoiler: \(hint)")
+    }
+
     /// The glyph's kind for a message of one file (anotherim-js `previewKind`);
     /// nil for words, a sticker (its emoji or word says it), a tombstone or several files.
     static func kind(of message: TackyMessage) -> Kind? {
-        guard !message.retracted, !message.isSticker, message.content?.type == .media,
+        guard !message.retracted, !message.spoiler, !message.isSticker, message.content?.type == .media,
               message.attachments.count == 1, let file = message.attachments.first
         else { return nil }
         if file.kind == "voice" { return .voice }
@@ -129,6 +137,9 @@ enum ChatMessagePreview {
         }
         if let call = message.call {
             return callPreview(call)
+        }
+        if message.spoiler {
+            return spoilerWord(message.spoilerHint)
         }
         if message.isSticker {
             return stickerWord(message)

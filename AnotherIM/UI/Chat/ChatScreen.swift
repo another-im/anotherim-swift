@@ -1467,7 +1467,7 @@ private extension ChatScreen {
         }
     }
 
-    /// a message's files: their acts by the states their bubbles last showed, each of several in a submenu of its own
+    /// a message's files: one file's acts by the state its bubble last showed, several files only Save all
     func fileEntries(_ message: TackyMessage) -> [KitMenuEntry] {
         guard !message.retracted else { return [] }
         let service = { try? env.attachmentService() }
@@ -1490,7 +1490,42 @@ private extension ChatScreen {
                 },
                 remove: { Task { await service()?.remove(attachment, account: owner) } }
             )
-        })
+        }, saveAll: saveAll)
+    }
+
+    /// Save all from the message menu: the files not here yet are fetched first, their bubbles showing the progress,
+    /// then all that came are saved at once (`AttachmentSaver.saveAll`); those that did not come are named
+    func saveAll(_ files: [TackyAttachment]) {
+        guard let service = try? env.attachmentService() else { return }
+        let owner = viewModel.owner
+        let chat = viewModel.peer
+        Task { @MainActor in
+            await withTaskGroup(of: Void.self) { group in
+                for file in files {
+                    group.addTask { await service.fetch(file, account: owner, chat: chat, automatic: false) }
+                }
+            }
+            var ready: [AttachmentSaver.Saved] = []
+            var missing: [String] = []
+            for file in files {
+                if case .loaded(let url, _) = await service.state(of: file, account: owner) {
+                    ready.append(.init(url: url, name: file.name, isMedia: file.isImage || file.isVideo, isVideo: file.isVideo))
+                } else {
+                    missing.append(AttachmentNaming.displayName(for: file))
+                }
+            }
+            do {
+                let saved = ready.isEmpty ? nil : try await AttachmentSaver.saveAll(ready)
+                if !missing.isEmpty {
+                    let names = missing.formatted(.list(type: .and))
+                    router.showStatusToast(.warning(title: String(localized: "Chat.Attachments.notDownloaded", defaultValue: "Could not download \(names)")))
+                } else if let saved {
+                    router.showStatusToast(.normal(iconName: "checkmark", title: saved))
+                }
+            } catch {
+                router.showStatusToast(.warning(title: error.localizedDescription))
+            }
+        }
     }
 
     /// Save from the message menu: Photos on the phone, a folder on the mac (`AttachmentSaver`)

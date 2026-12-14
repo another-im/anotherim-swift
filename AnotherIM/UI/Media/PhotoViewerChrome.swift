@@ -68,7 +68,7 @@ struct PhotoViewerFooter: View {
                     .accessibilityLabel(String(localized: .chatAttachmentsShare))
                     Spacer()
                     Menu {
-                        Button(.globalSave, systemImage: "square.and.arrow.down", action: onSave)
+                        Button(.globalSave, systemImage: ChatAttachmentActions.saveGlyph, action: onSave)
                             .disabled(!canAct)
                         if canShowInChat {
                             Button(String(localized: "Gallery.showInChat", defaultValue: "Show in Chat"), systemImage: "bubble.left", action: onShowInChat)

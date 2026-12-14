@@ -45,8 +45,8 @@ final class MacMessageMenuTests: XCTestCase {
         XCTAssertNil(KitMenuPanel.step([], from: nil, down: true))
     }
 
-    /// the same message's menu on the phone and on the mac: the same lines in the same order, words, glyphs and roles;
-    /// the one difference is where Save puts a picture, and so its glyph (a folder on the mac)
+    /// the same message's menu on the phone and on the mac: the same lines in the same order, words, glyphs and roles,
+    /// for one file and for several; only where Save puts a file differs, not its line
     func testTheMacMenuIsThePhonesMenu() throws {
         let env = AppEnvironment.makeForTesting(transport: FakeTransport())
         let message = TackyMessage(.object([
@@ -57,7 +57,7 @@ final class MacMessageMenuTests: XCTestCase {
         let photo = attachment("cat.jpg", mime: "image/jpeg")
         let document = attachment("notes.pdf", mime: "application/pdf")
 
-        func menu(isMac: Bool) throws -> [KitMenuEntry] {
+        func menu(_ files: [TackyAttachment], isMac: Bool) throws -> [KitMenuEntry] {
             var row = ChatMessageRow(
                 avatars: env.avatars, owner: try BareJID("me@example.org"), chat: try BareJID("peer@example.org"), container: container,
                 canRetry: false, canReply: true, canReact: false, canEdit: true, canRetract: true, canForward: true,
@@ -65,22 +65,24 @@ final class MacMessageMenuTests: XCTestCase {
                 onEdit: {}, onForward: {}, onDelete: {}, onPlaintextFallback: {}, onCopy: {}
             )
             row.fileEntries = {
-                ChatAttachmentActions.entries([photo, document], state: { .loaded(fileURL: URL(filePath: "/tmp/" + $0.name), previewURL: nil) }, items: {
+                ChatAttachmentActions.entries(files, state: { .loaded(fileURL: URL(filePath: "/tmp/" + $0.name), previewURL: nil) }, items: {
                     ChatAttachmentActions.items($0, state: $1, open: nil, fetch: {}, save: { _ in }, share: { _ in }, remove: {}, isMac: isMac)
-                })
+                }, saveAll: { _ in })
             }
             return row.menuEntries
         }
 
-        // the picture's acts in a submenu of its own, the document's in another
-        let phone = try menu(isMac: false)
-        let mac = try menu(isMac: true)
-        XCTAssertEqual(lines(phone, glyphs: false), lines(mac, glyphs: false))
-        XCTAssertTrue(lines(phone, glyphs: false).contains("reply|Reply|normal"))
-        XCTAssertTrue(lines(phone, glyphs: false).contains { $0.hasPrefix("delete|") })
-        let differ = zip(lines(phone, glyphs: true), lines(mac, glyphs: true)).filter { $0 != $1 }
-        XCTAssertEqual(differ.map(\.0), ["  file.save|Save|normal|square.and.arrow.down"])
-        XCTAssertEqual(differ.map(\.1), ["  file.save|Save|normal|folder"])
+        for files in [[photo], [document], [photo, document]] {
+            let phone = try menu(files, isMac: false)
+            let mac = try menu(files, isMac: true)
+            XCTAssertEqual(lines(phone, glyphs: true), lines(mac, glyphs: true))
+            XCTAssertTrue(lines(phone, glyphs: false).contains("reply|Reply|normal"))
+            XCTAssertTrue(lines(phone, glyphs: false).contains { $0.hasPrefix("delete|") })
+        }
+        XCTAssertTrue(try lines(menu([photo], isMac: true), glyphs: true).contains("file.save|Save|normal|arrow.down.to.line"))
+        let several = try lines(menu([photo, document], isMac: true), glyphs: true)
+        XCTAssertTrue(several.contains("file.saveAll|Save all|normal|arrow.down.to.line"))
+        XCTAssertEqual(several.filter { $0.contains("file.") }, ["file.saveAll|Save all|normal|arrow.down.to.line"])
     }
 
     /// every line, a submenu's under it, as id, words, role and (when asked) glyph

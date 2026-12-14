@@ -20945,6 +20945,39 @@
           }
         }
       }
+    },
+    "Chat.Attachments.saveAll" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Save all"
+          }
+        }
+      }
+    },
+    "Chat.Attachments.savedToPhotosAndFolder" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Saved to Photos and %@"
+          }
+        }
+      }
+    },
+    "Chat.Attachments.notDownloaded" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Could not download %@"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

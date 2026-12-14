@@ -45,6 +45,36 @@ enum AttachmentSaver {
         guard let folder = try await AttachmentFolderSaver.save(fileURL, name: name, from: presenter) else { return nil }
         return String(localized: "Chat.Attachments.savedToFolder", defaultValue: "Saved to \(folder.lastPathComponent)")
     }
+
+    /// Save all of a message's files: on the phone its pictures and videos to Photos and the other files through one
+    /// export to Files, on the mac every file through one save panel; the words to show, none when nothing was saved
+    static func saveAll(_ files: [Saved], from presenter: UIViewController? = nil) async throws -> String? {
+        let toPhotos = AttachmentSaveRoute.of(isMedia: true) == .photos
+        let media = toPhotos ? files.filter(\.isMedia) : []
+        let others = toPhotos ? files.filter { !$0.isMedia } : files
+        for file in media {
+            try await AttachmentPhotoSaver.save(file.url, isVideo: file.isVideo)
+        }
+        let folder = others.isEmpty ? nil : try await AttachmentFolderSaver.save(others.map { ($0.url, $0.name) }, from: presenter)
+        switch (media.isEmpty, folder) {
+        case (true, nil): return nil
+
+        case (false, nil): return String(localized: "Chat.Attachments.savedToPhotos", defaultValue: "Saved to Photos")
+
+        case (true, let folder?): return String(localized: "Chat.Attachments.savedToFolder", defaultValue: "Saved to \(folder.lastPathComponent)")
+
+        case (false, let folder?):
+            return String(localized: "Chat.Attachments.savedToPhotosAndFolder", defaultValue: "Saved to Photos and \(folder.lastPathComponent)")
+        }
+    }
+
+    /// a file in hand for Save all
+    struct Saved {
+        let url: URL
+        let name: String
+        let isMedia: Bool
+        let isVideo: Bool
+    }
 }
 
 /// Where Save puts a file: on the phone a picture or a video in Photos and any other file through the share sheet
@@ -69,15 +99,24 @@ enum AttachmentFolderSaver {
 
     /// the folder the file went to, nil when the panel was cancelled
     static func save(_ fileURL: URL, name: String, from presenter: UIViewController? = nil) async throws -> URL? {
-        let named = try copy(fileURL, named: name)
+        try await save([(fileURL, name)], from: presenter)
+    }
+
+    /// several files through one panel, two of one name told apart as the Finder does ("photo 2.jpg")
+    static func save(_ files: [(url: URL, name: String)], from presenter: UIViewController? = nil) async throws -> URL? {
+        let names = distinct(files.map(\.name))
+        let named = try zip(files, names).map { try copy($0.url, named: $1) }
+        let copies = zip(files, named).filter { $0.url != $1 }.map { $1.deletingLastPathComponent() }
         guard let front = presenter ?? KitMenuCover.front(of: nil) else { return nil }
-        let picker = UIDocumentPickerViewController(forExporting: [named], asCopy: true)
+        let picker = UIDocumentPickerViewController(forExporting: named, asCopy: true)
         picker.directoryURL = startFolder
         picker.shouldShowFileExtensions = true
         return await withCheckedContinuation { continuation in
             let delegate = Delegate { picked in
                 pending = nil
-                if named != fileURL { try? FileManager.default.removeItem(at: named.deletingLastPathComponent()) }
+                for copy in copies {
+                    try? FileManager.default.removeItem(at: copy)
+                }
                 let folder = picked?.deletingLastPathComponent()
                 if let folder { UserDefaults.standard.set(folder.path, forKey: lastFolderKey) }
                 continuation.resume(returning: folder)
@@ -95,6 +134,24 @@ enum AttachmentFolderSaver {
         }
         let home = getpwuid(getuid()).map { String(cString: $0.pointee.pw_dir) } ?? NSHomeDirectory()
         return URL(filePath: home, directoryHint: .isDirectory).appending(path: "Downloads", directoryHint: .isDirectory)
+    }
+
+    /// names as given, a repeated one numbered from 2 before its extension; an empty name stays empty
+    static func distinct(_ names: [String]) -> [String] {
+        var taken = Set<String>()
+        return names.map { name in
+            guard !name.isEmpty else { return name }
+            let stem = (name as NSString).deletingPathExtension
+            let ext = (name as NSString).pathExtension
+            var candidate = name
+            var number = 2
+            while taken.contains(candidate.lowercased()) {
+                candidate = ext.isEmpty ? "\(stem) \(number)" : "\(stem) \(number).\(ext)"
+                number += 1
+            }
+            taken.insert(candidate.lowercased())
+            return candidate
+        }
     }
 
     /// the cached file under the name it was sent with, in a folder of its own, when the cache keeps another name

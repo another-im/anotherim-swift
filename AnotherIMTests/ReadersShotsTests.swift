@@ -3,13 +3,14 @@ import SwiftUI
 import XCTest
 @testable import AnotherIM
 
-/// "Read by N people" drawn into PNGs, for the eye: a room's list with reactions in the readers' rows and one who
-/// only reacted, a 1:1 chat's one row, the empty page; light and dark, a phone's width and the modal's on a Mac. Only
-/// with READERS_SHOTS_DIR set (TEST_RUNNER_READERS_SHOTS_DIR for xcodebuild); a simulator launched with `MacMeasure`
-/// in its defaults draws the Mac's measure and type.
+/// Our message's menu with who saw it open in it, the actions made way, drawn into PNGs for the eye: the menu with its
+/// "N views" line, a room's list with reactions in the readers' lines and one who only reacted, a list long enough
+/// for the reactions' tabs, a 1:1 chat's one line; light and dark. Only with READERS_SHOTS_DIR set
+/// (TEST_RUNNER_READERS_SHOTS_DIR for xcodebuild); a simulator launched with `MacMeasure` in its defaults draws the
+/// Mac's measure in a Mac's window, the menu at the pointer and the bubble not lifted.
 @MainActor
 final class ReadersShotsTests: XCTestCase {
-    private var dir: URL!
+    private var dir = URL(fileURLWithPath: NSTemporaryDirectory())
     private let roomJID = "discuss@conference.another.im"
     private let owner = "ann@another.im"
 
@@ -19,17 +20,16 @@ final class ReadersShotsTests: XCTestCase {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     }
 
-    override class var defaultTestSuite: XCTestSuite {
+    override static var defaultTestSuite: XCTestSuite {
         ProcessInfo.processInfo.environment["READERS_SHOTS_DIR"] == nil ? XCTestSuite(name: "ReadersShotsTests (off)") : super.defaultTestSuite
     }
 
-    private var prefix: String { SharedStyle.isMac ? "mac" : "phone" }
-    private var width: CGFloat { SharedStyle.isMac ? SharedModalSize.list.width : 393 }
+    private var platform: String { SharedStyle.isMac ? "mac" : "phone" }
+    private let now = Int64(Date().timeIntervalSince1970 * 1_000_000)
+    private let minute: Int64 = 60_000_000
 
     func testTheRoomsList() async throws {
         let (env, room) = try await makeRoom()
-        let now = Int64(Date().timeIntervalSince1970 * 1_000_000)
-        let minute: Int64 = 60_000_000
         let readers = [
             reader("owl", jid: "owl@another.im", readAt: now - 2 * minute),
             reader("tlasol", jid: "tlasol@another.im", readAt: now - 9 * minute),
@@ -43,30 +43,33 @@ final class ReadersShotsTests: XCTestCase {
             ChatReactionKind(emoji: "😂", count: 1, mine: false, reactors: ["owl"])
         ]
         let seen = ChatSeenBy.merged(ChatReadBy(readers: readers), kinds: kinds, isRoom: true, isOurs: { _ in false }, name: { $0 })
-        let me = try BareJID(owner)
-        for style in [UIUserInterfaceStyle.light, .dark] {
-            try shoot("\(prefix)-room-\(style == .dark ? "dark" : "light")", env: env, style: style) {
-                ChatReadersPage(room: room, owner: me, seen: seen)
-            }
-        }
+        try await shoot("\(platform)-menu-light", env: env, room: room, seen: seen, style: .light, opened: false)
+        try await shoot("\(platform)-room-light", env: env, room: room, seen: seen, style: .light, opened: true)
+        try await shoot("\(platform)-room-dark", env: env, room: room, seen: seen, style: .dark, opened: true)
     }
 
-    func testTheOneToOneRowAndTheEmptyPage() async throws {
+    func testAListLongEnoughForTabs() async throws {
+        let (env, room) = try await makeRoom()
+        let nicks = ["owl", "asx", "tlasol", "bmt", "rmabnd", "koplenov", "lena", "mira", "oskar", "pavel", "rita", "sam", "tom", "una"]
+        let readers = nicks.enumerated().map { reader($0.element, readAt: now - Int64($0.offset + 1) * 7 * minute) }
+        let kinds = [
+            ChatReactionKind(emoji: "🔥", count: 7, mine: false, reactors: Array(nicks[0 ..< 7])),
+            ChatReactionKind(emoji: "👍", count: 4, mine: false, reactors: Array(nicks[5 ..< 9])),
+            ChatReactionKind(emoji: "😂", count: 2, mine: false, reactors: ["pavel", "rita"])
+        ]
+        let seen = ChatSeenBy.merged(ChatReadBy(readers: readers), kinds: kinds, isRoom: true, isOurs: { _ in false }, name: { $0 })
+        try await shoot("\(platform)-tabs-light", env: env, room: room, seen: seen, style: .light, opened: true)
+    }
+
+    func testTheOneToOneLine() async throws {
         let (env, _) = try await makeRoom()
-        let me = try BareJID(owner)
-        let now = Int64(Date().timeIntervalSince1970 * 1_000_000)
-        let peer = ChatRoomReader(reader: "jid:owl@another.im", name: "Owl", timestamp: 1, realJid: "owl@another.im", readAt: now - 120_000_000)
+        let peer = ChatRoomReader(reader: "jid:owl@another.im", name: "Owl", timestamp: 1, realJid: "owl@another.im", readAt: now - 2 * minute)
         let seen = ChatSeenBy.merged(
             ChatReadBy(readers: [peer]),
             kinds: [ChatReactionKind(emoji: "❤️", count: 1, mine: false, reactors: ["owl@another.im"])],
             isRoom: false, isOurs: { _ in false }, name: { _ in "Owl" }
         )
-        try shoot("\(prefix)-chat-light", env: env, style: .light) {
-            ChatReadersPage(room: nil, owner: me, seen: seen)
-        }
-        try shoot("\(prefix)-empty-light", env: env, style: .light) {
-            ChatReadersPage(room: nil, owner: me, seen: .none)
-        }
+        try await shoot("\(platform)-chat-light", env: env, room: nil, seen: seen, style: .light, opened: true)
     }
 
     private func reader(_ nick: String, jid: String = "", readAt: Int64) -> ChatRoomReader {
@@ -129,18 +132,55 @@ final class ReadersShotsTests: XCTestCase {
         return (env, model)
     }
 
-    private func shoot(_ name: String, env: AppEnvironment, style: UIUserInterfaceStyle, @ViewBuilder _ screen: @escaping () -> some View) throws {
-        let root = RouterView { _ in screen() }
-            .environmentObject(env)
-            .environmentObject(env.avatars)
-            .modifier(TextScaleBody())
+    private func shoot(
+        _ name: String, env: AppEnvironment, room: RoomViewModel?, seen: ChatSeenBy, style: UIUserInterfaceStyle, opened: Bool
+    ) async throws {
+        let message = TackyMessage(.object([
+            "timestamp": 1_000_000, "is_outgoing": true, "jid": .string(room == nil ? "owl@another.im" : roomJID),
+            "from_jid": .string(owner), "id": "m1", "server_status": "sent", "remote_status": "read",
+            "content": ["type": "text", "body": "Встреча переносится на четверг, в шесть, у фонтана"]
+        ]))
+        let items = ChatScreenLayout.buildItems([message], isGroupChat: room != nil, highlightedTimestamp: nil)
+        guard case .message(let container) = try XCTUnwrap(items.last) else { return XCTFail("no message row") }
+        let row = ChatMessageRow(
+            avatars: env.avatars, owner: try BareJID(owner), chat: try BareJID(room == nil ? "owl@another.im" : roomJID), container: container,
+            canRetry: false, canReply: true, canReact: true, canEdit: true, canRetract: true, canForward: true,
+            allowsPlaintextFallback: false, replyAuthor: "", onRetry: {}, onReply: {}, onOpenReply: {}, onReact: { _ in },
+            onEdit: {}, onForward: {}, onDelete: {}, onPlaintextFallback: {}, onCopy: {},
+            authors: room?.authors ?? RoomAuthorsModel.none, isGroupChat: room != nil,
+            seenBy: { seen }, onOpenReader: room == nil ? nil : { _ in }
+        )
+        let size = SharedStyle.isMac ? CGSize(width: 1000, height: 700) : CGSize(width: 393, height: 852)
+        let source = SharedStyle.isMac ? CGRect(x: 560, y: 120, width: 360, height: 44) : CGRect(x: 60, y: 200, width: 320, height: 64)
+        let overlay = KitLiftOverlay(
+            source: source,
+            trailing: true,
+            pointer: SharedStyle.isMac ? CGPoint(x: 600, y: 150) : nil,
+            opened: opened ? KitMenuEntry.custom("views", AnyView(EmptyView())).id : nil,
+            entries: row.menuEntries,
+            onDismiss: {},
+            lifted: { row.bubble }
+        )
+        let root = ZStack(alignment: .topLeading) {
+            SharedStyle.Colors.ChatBackground.base.ignoresSafeArea()
+            // the chat's own bubble, which the mac's menu leaves where it is
+            if SharedStyle.isMac {
+                row.bubble
+                    .frame(width: source.width, height: source.height)
+                    .offset(x: source.minX, y: source.minY)
+            }
+            overlay
+        }
+        .environmentObject(env)
+        .environmentObject(env.avatars)
         let host = UIHostingController(rootView: root)
         host.overrideUserInterfaceStyle = style
-        let window = UIWindow(frame: CGRect(origin: .zero, size: CGSize(width: width, height: 520)))
+        let window = UIWindow(frame: CGRect(origin: .zero, size: size))
         window.windowScene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        window.overrideUserInterfaceStyle = style
         window.rootViewController = host
         window.makeKeyAndVisible()
-        RunLoop.main.run(until: Date().addingTimeInterval(1.5))
+        try await Task.sleep(for: .seconds(2))
         defer { window.isHidden = true }
         let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
             window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)

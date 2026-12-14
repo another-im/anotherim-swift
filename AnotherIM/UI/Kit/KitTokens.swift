@@ -42,6 +42,8 @@ extension SharedStyle {
         /// the full reactions' grid in the menu, under its search and strip: six lines and a part of the next in
         /// sight, Telegram's expanded reactions' 300 with its search taken off
         static let reactionGrid: CGFloat = isMac ? 208 : 234
+        /// the seen list's tallest in the menu before it scrolls: six people and a part of the next in sight
+        static let seenList: CGFloat = isMac ? 280 : 320
         /// a bubble's widest share of its row
         static let bubbleShare: CGFloat = 0.78
         /// a hairline

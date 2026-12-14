@@ -55,8 +55,8 @@ struct ChatMessageRow: View {
     var onOpenLink: (URL) -> OpenURLAction.Result = { _ in .systemAction }
     /// our message's readers and reactors as one list, worked out as the menu opens
     var seenBy: () -> ChatSeenBy = { .none }
-    /// the menu's views line of our message: who saw it
-    var onShowReaders: (ChatSeenBy) -> Void = { _ in }
+    /// a line of the seen list in a room's menu: that person's card; nil in a 1:1 chat, whose line opens nothing
+    var onOpenReader: ((ChatRoomReader) -> Void)?
     var onAcceptInvite: () -> Void = {}
     var onDeclineInvite: () -> Void = {}
     var onJoinCall: (Bool) -> Void = { _ in }

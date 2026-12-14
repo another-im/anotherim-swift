@@ -232,12 +232,12 @@ final class ChatReadersTests: XCTestCase {
 
     func testAReadersRowOpensTheirCard() {
         let both = ChatRoomReader(reader: "occ:b", name: "Bob", timestamp: 1, nick: "Bob", realJid: "bob@example.org/phone")
-        XCTAssertEqual(ChatReadersPage.card(for: both, present: true).nick, "Bob", "in the room: by the nick")
-        XCTAssertNil(ChatReadersPage.card(for: both, present: true).memberJID)
-        XCTAssertEqual(ChatReadersPage.card(for: both, present: false).nick, "", "gone: by the real JID")
-        XCTAssertEqual(ChatReadersPage.card(for: both, present: false).memberJID, "bob@example.org")
+        XCTAssertEqual(ChatSeenList.card(for: both, present: true).nick, "Bob", "in the room: by the nick")
+        XCTAssertNil(ChatSeenList.card(for: both, present: true).memberJID)
+        XCTAssertEqual(ChatSeenList.card(for: both, present: false).nick, "", "gone: by the real JID")
+        XCTAssertEqual(ChatSeenList.card(for: both, present: false).memberJID, "bob@example.org")
         let nickOnly = ChatRoomReader(reader: "occ:a", name: "Ann", timestamp: 1, nick: "Ann")
-        XCTAssertEqual(ChatReadersPage.card(for: nickOnly, present: false).nick, "Ann")
+        XCTAssertEqual(ChatSeenList.card(for: nickOnly, present: false).nick, "Ann")
     }
 
     // MARK: - When they read (libtacky 1.2.22 `read_at`)
@@ -256,7 +256,7 @@ final class ChatReadersTests: XCTestCase {
 
     func testAReaderWithNoTimeShowsNone() {
         XCTAssertNil(ChatRoomReader(reader: "occ:a", name: "Ann", timestamp: 1).readDate)
-        XCTAssertNil(ChatReadersPage.readTime(of: ChatRoomReader(reader: "occ:a", name: "Ann", timestamp: 1)))
+        XCTAssertNil(ChatSeenList.readTime(of: ChatRoomReader(reader: "occ:a", name: "Ann", timestamp: 1)))
     }
 
     func testAReadTimeTodayIsTheTimeAlone() {
@@ -264,7 +264,7 @@ final class ChatReadersTests: XCTestCase {
         let readAt = Int64(now.timeIntervalSince1970 * 1_000_000)
         let reader = ChatRoomReader(reader: "occ:a", name: "Ann", timestamp: 1, readAt: readAt)
         XCTAssertEqual(reader.readDate.map { Int64($0.timeIntervalSince1970) }, Int64(now.timeIntervalSince1970))
-        XCTAssertEqual(ChatReadersPage.readTime(of: reader, now: now), ChatDateFormatting.timeOfDayFormatter.string(from: now))
+        XCTAssertEqual(ChatSeenList.readTime(of: reader, now: now), ChatDateFormatting.timeOfDayFormatter.string(from: now))
     }
 
     func testAnOlderReadTimeSaysTheDayToo() throws {
@@ -272,7 +272,7 @@ final class ChatReadersTests: XCTestCase {
         let then = try XCTUnwrap(ChatDateFormatting.autoupdatingCalendar.date(byAdding: .day, value: -10, to: now))
         let reader = ChatRoomReader(reader: "occ:a", name: "Ann", timestamp: 1, readAt: Int64(then.timeIntervalSince1970 * 1_000_000))
         let time = ChatDateFormatting.timeOfDayFormatter.string(from: then)
-        XCTAssertEqual(ChatReadersPage.readTime(of: reader, now: now), "\(then.chatListDateString(referenceDate: now)), \(time)")
+        XCTAssertEqual(ChatSeenList.readTime(of: reader, now: now), "\(then.chatListDateString(referenceDate: now)), \(time)")
     }
 
     // MARK: - A 1:1 chat: the peer is its one reader, no eye
@@ -357,7 +357,7 @@ final class ChatSeenByTests: XCTestCase {
         XCTAssertEqual(seen.entries.map(\.reader.name), ["Peer"])
         XCTAssertEqual(seen.entries.first?.reader.realJid, "peer@example.org")
         XCTAssertEqual(seen.entries.first?.didRead, false)
-        XCTAssertNil(ChatReadersPage.readTime(of: seen.entries[0].reader), "no read time for them")
+        XCTAssertNil(ChatSeenList.readTime(of: seen.entries[0].reader), "no read time for them")
         XCTAssertEqual(seen.title, ChatReadBy.title(count: 1))
     }
 
@@ -370,11 +370,27 @@ final class ChatSeenByTests: XCTestCase {
         XCTAssertTrue(ChatSeenBy.merged(.none, kinds: [], isRoom: true, isOurs: { _ in false }, name: { $0 }).isEmpty)
     }
 
+    func testTabsComeWithManyReactionsOfMoreThanOneKind() {
+        let few = ChatSeenBy(entries: (0 ..< 5).map { ChatSeenEntry(reader: person("P\($0)", at: 1), didRead: true, reactions: ["👍", "🔥"]) })
+        XCTAssertEqual(ChatSeenList.tabs(few), [], "ten reactions: no tabs (Telegram's more than ten)")
+        let one = ChatSeenBy(entries: (0 ..< 12).map { ChatSeenEntry(reader: person("P\($0)", at: 1), didRead: true, reactions: ["👍"]) })
+        XCTAssertEqual(ChatSeenList.tabs(one), [], "one kind: no tabs")
+        var entries = (0 ..< 8).map { ChatSeenEntry(reader: person("P\($0)", at: 1), didRead: true, reactions: ["🔥"]) }
+        entries += (8 ..< 12).map { ChatSeenEntry(reader: person("P\($0)", at: 1), didRead: true, reactions: ["👍", "🔥"]) }
+        entries.append(ChatSeenEntry(reader: person("Q", at: 1), didRead: true))
+        let many = ChatSeenBy(entries: entries)
+        XCTAssertEqual(ChatSeenList.tabs(many), [
+            ChatSeenTab(emoji: nil, count: 13), ChatSeenTab(emoji: "🔥", count: 12), ChatSeenTab(emoji: "👍", count: 4)
+        ])
+        XCTAssertEqual(ChatSeenList.shown(many, tab: "👍").map(\.reader.name), ["P8", "P9", "P10", "P11"])
+        XCTAssertEqual(ChatSeenList.shown(many, tab: nil).count, 13)
+    }
+
     func testARowSaysTheNameTheReadTimeAndTheReactions() {
         let now = Date()
         let ann = ChatRoomReader(reader: "occ:a", name: "Ann", timestamp: 1, nick: "Ann", readAt: Int64(now.timeIntervalSince1970 * 1_000_000))
         let time = ChatDateFormatting.timeOfDayFormatter.string(from: now)
-        XCTAssertEqual(ChatReadersPage.spoken(ChatSeenEntry(reader: ann, didRead: true, reactions: ["👍"])), "Ann, read \(time), 👍")
-        XCTAssertEqual(ChatReadersPage.spoken(ChatSeenEntry(reader: person("Dee", at: 0), didRead: false, reactions: ["👍"])), "Dee, 👍")
+        XCTAssertEqual(ChatSeenList.spoken(ChatSeenEntry(reader: ann, didRead: true, reactions: ["👍"])), "Ann, read \(time), 👍")
+        XCTAssertEqual(ChatSeenList.spoken(ChatSeenEntry(reader: person("Dee", at: 0), didRead: false, reactions: ["👍"])), "Dee, 👍")
     }
 }

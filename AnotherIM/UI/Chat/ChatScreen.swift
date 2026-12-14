@@ -435,7 +435,7 @@ private extension ChatScreen {
                 },
                 onOpenLink: openBodyLink,
                 seenBy: { viewModel.seenBy(container.config.readBy, reactions: message.retracted ? [] : ChatReactionKind.kinds(message.reactions)) },
-                onShowReaders: { showReaders($0) },
+                onOpenReader: viewModel.room == nil ? nil : { openReader($0) },
                 onAcceptInvite: {
                     viewModel.acceptInvite(message)
                 },
@@ -1455,20 +1455,15 @@ private extension ChatScreen {
         }
     }
 
-    /// "Read by N people" of our message, from its menu's views line
-    /// (ChatRoomViews.swift): in a room each reader's card opens over it; a
-    /// 1:1 chat's one row is the peer and when they read.
-    func showReaders(_ seen: ChatSeenBy) {
-        guard !seen.isEmpty else { return }
-        let room = viewModel.room
-        let owner = viewModel.owner
+    /// A person's card from the seen list in our message's menu (room-views.ts `readerItems`): by the nick while
+    /// they are in, else by the real JID, else by the nick the card says is gone.
+    func openReader(_ reader: ChatRoomReader) {
+        guard let room = viewModel.room else { return }
         isInputFocused = false
-        // After the menu is down, as Forward's window opens.
-        Task { @MainActor in
-            await Task.yield()
-            router.showModal(size: .list) {
-                ChatReadersPage(room: room, owner: owner, seen: seen, onMention: { mention($0) })
-            }
+        let present = !reader.nick.isEmpty && room.memberRows.contains { $0.occupant?.nick == reader.nick }
+        let card = ChatSeenList.card(for: reader, present: present)
+        router.showModal {
+            RoomMemberCard(room: room, nick: card.nick, memberJID: card.memberJID, onMention: { mention($0) })
         }
     }
 

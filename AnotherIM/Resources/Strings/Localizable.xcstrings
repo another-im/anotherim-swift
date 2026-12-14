@@ -333,17 +333,6 @@
         }
       }
     },
-    "Chat.message.readBy.none" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nobody has seen it yet"
-          }
-        }
-      }
-    },
     "Chat.message.readAt" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -355,13 +344,13 @@
         }
       }
     },
-    "Chat.message.readers" : {
+    "Chat.message.seen.all" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Readers"
+            "value" : "All %lld"
           }
         }
       }

@@ -16,7 +16,7 @@ extension ChatMessageRow {
         // our message, in a room or a 1:1 chat: how many saw it and a few faces; none with no reader or reactor
         let seen = isOwn ? seenBy() : .none
         if !seen.isEmpty {
-            entries.append(.custom("views", AnyView(ChatMenuViews(seen: seen, authors: authors, avatars: avatars, owner: owner) { onShowReaders(seen) })))
+            entries.append(.custom("views", AnyView(ChatMenuViews(seen: seen, authors: authors, avatars: avatars, owner: owner, onOpen: onOpenReader))))
         }
         if !entries.isEmpty {
             entries.append(.separator("head"))
@@ -200,26 +200,34 @@ struct ChatMenuReactions: View {
     }
 }
 
-/// "N views" with a few faces of those who saw our message, the reactors' first; a tap lists them. The faces are drawn when the line
+/// "N views" with a few faces of those who saw our message, the reactors' first; a tap lists them in the menu itself,
+/// the actions making way (`ChatSeenList`), and its back line gives the actions back. The faces are drawn when the line
 /// shows, not when the menu's lines are built.
 struct ChatMenuViews: View {
     let seen: ChatSeenBy
     let authors: RoomAuthorsModel
     let avatars: AvatarService
     let owner: BareJID
-    let action: () -> Void
+    /// a room's line: the person's card; nil in a 1:1 chat
+    let onOpen: ((ChatRoomReader) -> Void)?
 
-    @Environment(\.kitMenuDismiss) private var dismiss
-    @Environment(\.kitMenuLater) private var later
+    @Environment(\.kitMenuExpand) private var expand
     @Environment(\.displayScale) private var displayScale
     @Environment(\.colorScheme) private var colorScheme
     @ScaledMetric(relativeTo: .body) private var faceSide = ChatReaderFaces.side
 
     var body: some View {
+        if expand.isExpanded {
+            ChatSeenList(seen: seen, authors: authors, avatars: avatars, owner: owner, onOpen: onOpen) { expand() }
+                .transition(.opacity)
+        } else {
+            line
+        }
+    }
+
+    private var line: some View {
         Button {
-            dismiss()
-            // the readers' page opens once the menu is gone, as an item's does
-            later(action)
+            expand()
         } label: {
             HStack(spacing: SharedStyle.Space.x12) {
                 Text(seen.views)

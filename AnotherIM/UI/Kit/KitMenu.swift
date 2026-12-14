@@ -171,11 +171,7 @@ struct KitMenuPanel: View {
     }
 
     private var separator: some View {
-        Rectangle()
-            .fill(SharedStyle.Colors.Shape.separator)
-            .frame(height: SharedStyle.Space.x6)
-            .opacity(0.5)
-            .accessibilityHidden(true)
+        KitMenuSeparator()
     }
 
     private func row(_ item: KitMenuItem) -> some View {
@@ -249,7 +245,19 @@ struct KitMenuPanel: View {
     }
 }
 
-private struct KitMenuRowStyle: ButtonStyle {
+/// The gap between the menu's groups.
+struct KitMenuSeparator: View {
+    var body: some View {
+        Rectangle()
+            .fill(SharedStyle.Colors.Shape.separator)
+            .frame(height: SharedStyle.Space.x6)
+            .opacity(0.5)
+            .accessibilityHidden(true)
+    }
+}
+
+/// A menu's line pressed, or lit by the arrows or the pointer.
+struct KitMenuRowStyle: ButtonStyle {
     /// lit by the arrows or the pointer
     var isLit = false
 
@@ -421,6 +429,17 @@ enum KitMenuPlacement {
     }
 }
 
+/// The overlay's panel place as last drawn, kept out of the drawing's state so keeping it redraws nothing.
+final class KitMenuPlacementBox {
+    private(set) var place: KitMenuPlacement.Result?
+
+    /// `place`, kept where the panel has a size
+    func kept(_ place: KitMenuPlacement.Result, sized: Bool) -> KitMenuPlacement.Result {
+        self.place = sized ? place : nil
+        return place
+    }
+}
+
 /// A row lifted over a dimmed screen with the own menu by it (style guide 4в8): `lifted` is drawn at
 /// `source`, a frame in the window, kept within the window's safe area; a tap on the ground or Esc closes it. Opened
 /// by the mac's right click, the menu stands at the pointer and nothing is lifted (owner, 2026-12-14).
@@ -442,6 +461,9 @@ struct KitLiftOverlay<Lifted: View>: View {
     @State private var panelSize: CGSize = .zero
     /// where the panel and the row stood as a line of it took the whole panel
     @State private var locked: KitMenuPlacement.Result?
+    /// where the panel stands now, once it has a size: what a line taking the whole panel fixes it at (a closure made
+    /// in an earlier drawing would hold an older place)
+    @State private var current = KitMenuPlacementBox()
     @State private var isShown = false
     /// going after an act: the copy fades where it stands, not sent back
     @State private var isLeaving = false
@@ -460,9 +482,9 @@ struct KitLiftOverlay<Lifted: View>: View {
                     width: max(0, geometry.size.width - insets.leading - insets.trailing),
                     height: max(0, geometry.size.height - insets.top - insets.bottom - SharedStyle.Space.x16)
                 )
-                let free = pointer.map {
+                let free = current.kept(pointer.map {
                     KitMenuPlacement.place(pointer: CGPoint(x: $0.x - space.minX, y: $0.y - space.minY), panel: panelSize, in: bounds)
-                } ?? KitMenuPlacement.place(source: source, panel: panelSize, in: bounds, trailing: trailing)
+                } ?? KitMenuPlacement.place(source: source, panel: panelSize, in: bounds, trailing: trailing), sized: panelSize != .zero)
                 let place = locked.map {
                     KitMenuPlacement.Result(
                         sourceShift: $0.sourceShift,
@@ -493,7 +515,7 @@ struct KitLiftOverlay<Lifted: View>: View {
                                 entries: entries,
                                 opened: opened,
                                 onNaturalSize: { panelSize = $0 },
-                                onExpand: { locked = $0 ? free : nil },
+                                onExpand: { locked = $0 ? current.place : nil },
                                 onAct: leave,
                                 onDismiss: close
                             )

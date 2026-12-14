@@ -275,15 +275,19 @@ struct ChatBubbleHold<Lifted: View>: ViewModifier {
         let deferred = lines.map { $0.deferred { picked = $0 } }
         let cover = cover
         let place = place
-        let menu = ChatBubbleHoldCover(source: place.rect, trailing: trailing, pointer: pointer, entries: deferred, lifted: lifted()) {
-            place.hidesDrawing(false)
-            cover.close()
-        }
+        let menu = ChatBubbleHoldCover(
+            source: place.rect, trailing: trailing, pointer: pointer, entries: deferred, lifted: lifted(),
+            // hidden only once its copy is drawn, so no frame lacks both; a right click's menu draws no copy, and
+            // the bubble stays
+            onShown: { if cover.isOpen { place.hidesDrawing(true) } },
+            onDismiss: {
+                place.hidesDrawing(false)
+                cover.close()
+            }
+        )
         cover.open(menu, environment: place.environment, in: place.window) {
             KitMenuButton<EmptyView>.run(picked)
         }
-        // a right click's menu lifts no copy, so the bubble stays drawn
-        if pointer == nil { place.hidesDrawing(cover.isOpen) }
     }
 }
 
@@ -294,6 +298,8 @@ private struct ChatBubbleHoldCover<Lifted: View>: View {
     let pointer: CGPoint?
     let entries: [KitMenuEntry]
     let lifted: Lifted
+    /// the copy is in the window
+    let onShown: () -> Void
     let onDismiss: () -> Void
 
     var body: some View {
@@ -301,6 +307,7 @@ private struct ChatBubbleHoldCover<Lifted: View>: View {
             lifted
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
+                .onAppear(perform: onShown)
         }
         .onDisappear(perform: onDismiss)
     }

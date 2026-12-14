@@ -5,7 +5,7 @@ import XCTest
 /// The message menu with its reactions' full list open in it, the actions made way, drawn into PNGs for the eye: the
 /// menu as it opens, then open, light and dark, and the search. Only with PICKER_SHOTS_DIR set
 /// (TEST_RUNNER_PICKER_SHOTS_DIR for xcodebuild); a simulator launched with `MacMeasure` in its defaults draws the
-/// Mac's measure in a Mac's window, the menu at the pointer.
+/// Mac's measure in a Mac's window, the menu at the pointer and the bubble not lifted.
 @MainActor
 final class ReactionPickerShotsTests: XCTestCase {
     private var dir = URL(fileURLWithPath: NSTemporaryDirectory())
@@ -56,8 +56,14 @@ final class ReactionPickerShotsTests: XCTestCase {
             onDismiss: {},
             lifted: { row.bubble }
         )
-        let root = ZStack {
+        let root = ZStack(alignment: .topLeading) {
             SharedStyle.Colors.ChatBackground.base.ignoresSafeArea()
+            // the chat's own bubble, which the mac's menu leaves where it is
+            if SharedStyle.isMac {
+                row.bubble
+                    .frame(width: source.width, height: source.height)
+                    .offset(x: source.minX, y: source.minY)
+            }
             overlay
         }
         .environmentObject(env)

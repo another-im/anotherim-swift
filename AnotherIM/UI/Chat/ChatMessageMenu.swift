@@ -243,9 +243,9 @@ struct ChatMenuViews: View {
 // MARK: - The long press
 
 /// A long press on a bubble lifts it where it stands over the dimmed window, its own menu by it (style guide 4в8),
-/// drawn over the whole window from the list's cell; on the mac a right click lifts it the same way, the menu at the
-/// pointer. The lines and the lifted copy are built only when it opens; the bubble itself is hidden while its copy is
-/// up, which moves when the menu does not fit by it.
+/// drawn over the whole window from the list's cell; on the mac a right click opens the same menu at the pointer and
+/// lifts nothing, the bubble staying as it is (owner, 2026-12-14). The lines and the lifted copy are built only when it
+/// opens; the bubble itself is hidden while its copy is up, which moves when the menu does not fit by it.
 struct ChatBubbleHold<Lifted: View>: ViewModifier {
     let isEnabled: Bool
     /// ours opens from the trailing edge
@@ -282,7 +282,8 @@ struct ChatBubbleHold<Lifted: View>: ViewModifier {
         cover.open(menu, environment: place.environment, in: place.window) {
             KitMenuButton<EmptyView>.run(picked)
         }
-        place.hidesDrawing(cover.isOpen)
+        // a right click's menu lifts no copy, so the bubble stays drawn
+        if pointer == nil { place.hidesDrawing(cover.isOpen) }
     }
 }
 

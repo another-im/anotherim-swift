@@ -405,7 +405,7 @@ enum KitMenuPlacement {
 
 /// A row lifted over a dimmed screen with the own menu by it (style guide 4в8): `lifted` is drawn at
 /// `source`, a frame in the window, kept within the window's safe area; a tap on the ground or Esc closes it. Opened
-/// by the mac's right click, the menu stands at the pointer.
+/// by the mac's right click, the menu stands at the pointer and nothing is lifted (owner, 2026-12-14).
 struct KitLiftOverlay<Lifted: View>: View {
     let source: CGRect
     var trailing = false
@@ -460,10 +460,12 @@ struct KitLiftOverlay<Lifted: View>: View {
                                 .onTapGesture(perform: close)
                                 .accessibilityLabel(String(localized: "Kit.menu.close", defaultValue: "Close menu"))
                                 .accessibilityAddTraits(.isButton)
-                            lifted()
-                                .frame(width: source.width, height: source.height)
-                                .offset(x: source.minX, y: source.minY + (isShown ? place.sourceShift : 0))
-                                .allowsHitTesting(true)
+                            if pointer == nil {
+                                lifted()
+                                    .frame(width: source.width, height: source.height)
+                                    .offset(x: source.minX, y: source.minY + (isShown ? place.sourceShift : 0))
+                                    .allowsHitTesting(true)
+                            }
                             KitMenuPanel(
                                 entries: entries,
                                 opened: opened,

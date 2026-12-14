@@ -757,6 +757,13 @@ extension TackyAPI {
         try await backend.call(TackyWire.Message.ownRead(acc: acc, chat: chat)).timestamp ?? 0
     }
 
+    /// The oldest read message a correction made unread again (libtacky 1.4), nil when there is none.
+    func messageUnreadAgain(_ acc: String, chat: String) async throws -> (id: String, timestamp: Int64)? {
+        let reply = try await backend.call(TackyWire.Message.ownRead(acc: acc, chat: chat))
+        guard let id = reply.unreadAgainId, !id.isEmpty, let timestamp = reply.unreadAgainTs, timestamp > 0 else { return nil }
+        return (id, timestamp)
+    }
+
     /// The same watermark with how many rows are unread past it.
     func messageReadPoint(_ acc: String, chat: String) async throws -> (timestamp: Int64, unread: Int) {
         let reply = try await backend.call(TackyWire.Message.ownRead(acc: acc, chat: chat))

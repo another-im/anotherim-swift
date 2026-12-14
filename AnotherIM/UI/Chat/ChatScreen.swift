@@ -123,14 +123,22 @@ struct ChatScreen: View {
                 ChatSearchSteps(search: viewModel.search)
                     .padding(.trailing, SharedStyle.Space.x12)
                     .padding(.bottom, inputHeight + SharedStyle.Space.x8)
-            } else if !viewModel.mentions.isEmpty {
-                mentionButton
-                    .padding(.trailing, SharedStyle.Space.x12)
-                    // over jump to latest when it shows, else in its place
-                    .padding(.bottom, inputHeight + SharedStyle.Space.x8 + (showsJumpButton ? SharedStyle.Size.floatingButton + SharedStyle.Space.x12 : 0))
+            } else if !viewModel.mentions.isEmpty || viewModel.unreadAgain > 0 {
+                // over jump to latest when it shows, else in its place; the edited ones over the mentions
+                VStack(spacing: SharedStyle.Space.x12) {
+                    if viewModel.unreadAgain > 0 {
+                        editedButton
+                    }
+                    if !viewModel.mentions.isEmpty {
+                        mentionButton
+                    }
+                }
+                .padding(.trailing, SharedStyle.Space.x12)
+                .padding(.bottom, inputHeight + SharedStyle.Space.x8 + (showsJumpButton ? SharedStyle.Size.floatingButton + SharedStyle.Space.x12 : 0))
             }
         }
         .animation(.default, value: viewModel.mentions.isEmpty)
+        .animation(.default, value: viewModel.unreadAgain)
         .overlay(alignment: .bottom) {
             mentionOverlay
         }
@@ -1035,6 +1043,19 @@ private extension ChatScreen {
             scrollCommand = .scrollToBottom(animated: false)
             scrollCommandToken &+= 1
         }
+    }
+
+    /// over the mentions' button: the read messages a correction changed late or much, a tap the oldest, which is
+    /// then read
+    var editedButton: some View {
+        KitFloatingButton(
+            systemImage: "pencil",
+            label: String(localized: "Chat.nextEdited", defaultValue: "Next edited message"),
+            badge: UInt64(viewModel.unreadAgain),
+            action: viewModel.gotoNextEdited
+        )
+        .accessibilityIdentifier("chat.nextEdited")
+        .transition(.scale.combined(with: .opacity))
     }
 
     /// over the jump to the latest (style guide 4в3): the mentions of us not seen yet, a tap the oldest, held Mark

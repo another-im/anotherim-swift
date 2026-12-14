@@ -20956,6 +20956,39 @@
           }
         }
       }
+    },
+    "Chat.nextEdited" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next edited message"
+          }
+        }
+      }
+    },
+    "Kit.badge.edited" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A read message was edited"
+          }
+        }
+      }
+    },
+    "Notice.edited" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edited: %@"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

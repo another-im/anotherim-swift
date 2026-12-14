@@ -209,7 +209,11 @@ struct ChatListRow: View {
             } else {
                 ChatRowNotifyMark(entry: entry, color: subColor)
             }
-            if entry.unreadMentions > 0 {
+            // libtacky counts a message unread again among the mentions: the pencil is its own mark
+            if entry.unreadAgain > 0 {
+                KitEditedBadge(isMuted: isSilenced)
+            }
+            if entry.unreadMentions > entry.unreadAgain {
                 KitMentionBadge(isMuted: isSilenced)
             }
             if entry.unread > 0 {

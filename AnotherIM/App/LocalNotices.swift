@@ -165,8 +165,11 @@ final class LocalNotices {
         }
         // a Telegram secret chat's words stay on the device that owns it
         let text = row?.kind == "mtproto" ? "" : (event.body ?? "").withoutInvisibleControls
-        let body = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? AppPushTitle.body(count: 1) : text
-        let quiet = (event.silent ?? false) || ((event.quiet ?? false) && !mention)
+        let words = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? AppPushTitle.body(count: 1) : text
+        // no new message: one read already that a correction made unread again, told without a sound
+        let edited = event.edited ?? false
+        let body = edited ? String(localized: "Notice.edited", defaultValue: "Edited: \(words)") : words
+        let quiet = edited || (event.silent ?? false) || ((event.quiet ?? false) && !mention)
         await deliver(LocalNotice(
             identifier: LocalNotice.identifier(account: account, chat: bare),
             thread: AppPushThread.identifier(account: account, chat: bare),

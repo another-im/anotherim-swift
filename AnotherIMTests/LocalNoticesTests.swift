@@ -68,6 +68,14 @@ final class LocalNoticesTests: XCTestCase {
 
     // MARK: Notify
 
+    func testAReadMessageEditedSinceIsToldWithoutASound() async throws {
+        let (center, transport) = try await start()
+        notify(transport, ["edited": true, "quiet": true, "mention": true, "body": "it is not"])
+        await waitUntil { await MainActor.run { center.posted.count == 1 } }
+        XCTAssertEqual(center.posted.first?.body, "Edited: it is not")
+        XCTAssertEqual(center.posted.first?.sound, false, "libtacky sends it as a mention, which would ring")
+    }
+
     func testANotifyPostsOneNoticeInTheChatsThread() async throws {
         let (center, transport) = try await start()
         transport.emit("chatlist", "Item", ["acc": "me@example.org", "item": ["jid": "ann@example.org", "kind": "chat", "name": "Ann Lee", "source": "roster"]])

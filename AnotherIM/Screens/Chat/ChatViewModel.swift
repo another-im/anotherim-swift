@@ -238,6 +238,8 @@ final class ChatViewModel: ObservableObject {
     var landingTimestamp: Int64 = 0
     /// The row the new messages line stands over, for this visit.
     private var firstUnread: Int64?
+    /// a jump to a message unread again is being asked for
+    private var seeksEdited = false
     private var readPoint: Int64?
     /// The read point this visit opened with, kept once the line is
     /// placed: a catch-up that covered the opening may bring unread rows
@@ -1734,6 +1736,29 @@ final class ChatViewModel: ObservableObject {
         Task {
             await api.messageMarkOwnRead(acc, chat: chat, id: newest.id)
             await api.messageMarkDisplayed(acc, chat: chat, id: newest.id)
+        }
+    }
+
+    /// How many read messages a correction made unread again: the pencil button's count.
+    var unreadAgain: Int {
+        entry?.unreadAgain ?? 0
+    }
+
+    /// To the oldest message unread again, and it is read: libtacky drops its mark and the chat's count, the read
+    /// point stays. A row the jump did not reach stays unread.
+    func gotoNextEdited() {
+        guard !seeksEdited, let api = try? appEnv.api() else { return }
+        seeksEdited = true
+        let visit = visit
+        let acc = owner.rawValue
+        let chat = chatJID
+        Task { [weak self] in
+            let next = try? await api.messageUnreadAgain(acc, chat: chat)
+            guard let self else { return }
+            seeksEdited = false
+            guard let next, self.visit == visit else { return }
+            goto(timestamp: next.timestamp)
+            await api.messageMarkOwnRead(acc, chat: chat, id: next.id)
         }
     }
 

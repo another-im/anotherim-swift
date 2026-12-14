@@ -191,6 +191,9 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
     let lastActivity: Int64
     let unread: Int
     let unreadMentions: Int
+    /// How many of `unread` are read messages a correction made unread again (libtacky 1.4); each is in
+    /// `unreadMentions` too.
+    let unreadAgain: Int
     /// Marked unread by the person (`chatlist mark_unread`, libtacky 1.2.5),
     /// synced to the account's other devices; `unread` keeps the real count.
     let markedUnread: Bool
@@ -262,6 +265,7 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
         lastActivity = value["last_activity"].int64Value
         unread = value["unread"].intValue
         unreadMentions = value["unread_mentions"].intValue
+        unreadAgain = value["unread_again"].intValue
         markedUnread = value["marked_unread"].boolValue
         source = value["source"].stringValue
         nameSource = value["name_source"].stringValue
@@ -449,6 +453,9 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
     /// rules notifications and `unread_mentions` follow (noping, a role
     /// mention only from a moderator, our nick in the text).
     let mentionsMe: Bool
+    /// Read already, and unread again since a correction came late or changed much of it (libtacky 1.4
+    /// `unread_again`); `message mark_own_read` naming the row reads it.
+    let unreadAgain: Bool
     /// The link previews the sender attached (XEP-0511), as the cards under
     /// the words draw them (`LinkPreviewRules.shown`); none on a tombstone.
     let linkPreviews: [TackyLinkPreview]
@@ -509,6 +516,7 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
         occupantID = value["occupant_id"].stringValue
         mentions = value["mentions"].arrayValue.map(TackyTypes.Mention.init(fromWire:))
         mentionsMe = value["mentions_me"].boolValue
+        unreadAgain = !value["unread_again"].stringValue.isEmpty
         linkPreviews = retracted || value["link_metadata"].isNull ? [] : LinkPreviewRules.shown(
             body: content.map { $0.type == .media ? $0.caption : $0.body } ?? "", list: value["link_metadata"]
         )
@@ -671,6 +679,7 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
         if lhs.revision == rhs.revision { return true }
         return lhs.timestamp == rhs.timestamp && lhs.newTimestamp == rhs.newTimestamp && lhs.isOutgoing == rhs.isOutgoing
             && lhs.edited == rhs.edited && lhs.editedTimestamp == rhs.editedTimestamp && lhs.retracted == rhs.retracted
+            && lhs.unreadAgain == rhs.unreadAgain
             && lhs.hasHistory == rhs.hasHistory && lhs.replyToTimestamp == rhs.replyToTimestamp
             && lhs.serverStatus == rhs.serverStatus && lhs.remoteStatus == rhs.remoteStatus && lhs.failReason == rhs.failReason
             && lhs.error == rhs.error && lhs.encryption == rhs.encryption && lhs.unreadable == rhs.unreadable

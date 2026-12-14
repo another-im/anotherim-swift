@@ -207,11 +207,11 @@ private extension ChatMessageRow {
             .accessibilityHidden(true)
     }
 
-    /// a jump's landing, a picked row, a group's mention of us
+    /// a jump's landing, a picked row, a group's mention of us, a read message changed since
     var wash: Color {
         if config.isHighlighted { return SharedStyle.Colors.Elements.active.opacity(0.14) }
         if config.selection == .picked { return SharedStyle.Colors.Elements.active.opacity(0.05) }
-        if isGroupChat && message.mentionsMe { return SharedStyle.Colors.Elements.active.opacity(0.06) }
+        if (isGroupChat && message.mentionsMe) || message.unreadAgain { return SharedStyle.Colors.Elements.active.opacity(0.06) }
         return .clear
     }
 

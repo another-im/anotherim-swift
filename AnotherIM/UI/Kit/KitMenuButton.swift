@@ -97,8 +97,7 @@ private struct KitHoldMenu<Lifted: View>: ViewModifier {
             content.contextMenu { KitSystemMenu(entries: entries()) }
         #else
             content
-                .background(KitWindowFrameProbe(frame: place))
-                .gesture(KitHoldGesture(onHold: open))
+                .background(KitHoldAnchor(frame: place, onHold: open))
                 .onDisappear { cover.close() }
                 .accessibilityActions {
                     ForEach(KitHoldMenu.leaves(entries())) { item in
@@ -152,21 +151,6 @@ private struct KitHoldMenuCover<Lifted: View>: View {
             }
         }
         .ignoresSafeArea()
-    }
-}
-
-/// a long press that cancels the touch under it, so a button held for its menu does not also act
-private struct KitHoldGesture: UIGestureRecognizerRepresentable {
-    let onHold: () -> Void
-
-    func makeUIGestureRecognizer(context _: Context) -> UILongPressGestureRecognizer {
-        let recognizer = UILongPressGestureRecognizer()
-        recognizer.minimumPressDuration = SharedStyle.Motion.hold
-        return recognizer
-    }
-
-    func handleUIGestureRecognizerAction(_ recognizer: UILongPressGestureRecognizer, context _: Context) {
-        if recognizer.state == .began { onHold() }
     }
 }
 

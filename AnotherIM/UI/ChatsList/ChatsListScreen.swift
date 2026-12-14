@@ -26,6 +26,8 @@ struct ChatsListScreen: View {
     @State private var isAtTop = true
     /// how far the phone's pulled search moves the list down, for the tab drawn beside it in a swipe
     @State private var revealShift: CGFloat = 0
+    /// the phone's list sent to its start, by its own scroll (`KitRevealScroll`)
+    @State private var revealTopRequests = 0
     /// a tab the list slides to as a swipe would take it there
     @State private var pageGo: KitPageGo<String>?
     /// the row held for its menu
@@ -126,7 +128,7 @@ struct ChatsListScreen: View {
         if isWideWindow {
             ScrollView(content: content)
         } else {
-            KitRevealScroll(keeps: viewModel.isSearchOpen || !viewModel.searchString.isEmpty, revealRequests: searchRequests, shift: $revealShift) {
+            KitRevealScroll(keeps: viewModel.isSearchOpen || !viewModel.searchString.isEmpty, revealRequests: searchRequests, topRequests: revealTopRequests, shift: $revealShift) {
                 searchField
                     .background(SharedStyle.Colors.Background.light)
             } content: {
@@ -347,8 +349,15 @@ struct ChatsListScreen: View {
 }
 
 extension ChatsListScreen {
-    /// the Chats tab tapped again: the list to its start, and from there to the first tab (style guide 4в2)
+    /// the Chats tab tapped again: an open search closed as its Cancel closes it, and the list to its start; else
+    /// the list to its start, and from there to the first tab (style guide 4в2)
     private func retap(_ proxy: ScrollViewProxy) {
+        if viewModel.isSearchOpen || !viewModel.searchString.isEmpty {
+            viewModel.searchString = ""
+            viewModel.isSearchOpen = false
+            toTop(proxy)
+            return
+        }
         let first = ChatListRetap.firstFolder(viewModel.folders.map(\.id), hasAnyChats: viewModel.hasAnyChats, search: viewModel.searchString)
         switch ChatListRetap.step(isAtTop: isAtTop, activeFolder: viewModel.activeFolderID, firstFolder: first) {
         case .toTop:
@@ -365,13 +374,18 @@ extension ChatsListScreen {
         if isOpen {
             searchFromTop = isAtTop
         } else if searchFromTop {
-            proxy.scrollTo(Self.topID, anchor: .top)
+            toTop(proxy)
         }
     }
 
+    /// on the phone the list's own scroll goes to its start: the mark here is drawn moved down under an open search
     private func toTop(_ proxy: ScrollViewProxy) {
         swipedRow = nil
-        withAnimation(SharedStyle.Motion.bar) { proxy.scrollTo(Self.topID, anchor: .top) }
+        if isWideWindow {
+            withAnimation(SharedStyle.Motion.bar) { proxy.scrollTo(Self.topID, anchor: .top) }
+        } else {
+            revealTopRequests += 1
+        }
     }
 
     /// the tab a swipe or a capsule settled on: drawn at once, any open row shut

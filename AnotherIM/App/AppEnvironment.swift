@@ -230,7 +230,7 @@ final class AppEnvironment: ObservableObject {
         // would not keep that order.
         macPowerEvents = MacPowerEvents { [weak self] event in
             MainActor.assumeIsolated {
-                self?.enqueueMacLifecycle { [weak self] in await self?.handleMacPowerEvent(event) }
+                _ = self?.enqueueMacLifecycle { [weak self] in await self?.handleMacPowerEvent(event) }
             }
         }
         #endif

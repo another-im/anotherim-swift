@@ -45,8 +45,8 @@ final class MacMessageMenuTests: XCTestCase {
         XCTAssertNil(KitMenuPanel.step([], from: nil, down: true))
     }
 
-    /// the same message's menu on the phone and on the mac: the same lines in the same order, words, glyphs and roles,
-    /// for one file and for several; only where Save puts a file differs, not its line
+    /// the same message's menu on the phone and on the mac: the same lines in anotherim-js's order, words, glyphs and
+    /// roles, for one file and for several; only where Save puts a file differs, not its line
     func testTheMacMenuIsThePhonesMenu() throws {
         let env = AppEnvironment.makeForTesting(transport: FakeTransport())
         let message = TackyMessage(.object([
@@ -80,6 +80,13 @@ final class MacMessageMenuTests: XCTestCase {
             XCTAssertTrue(lines(phone, glyphs: false).contains { $0.hasPrefix("delete|") })
         }
         XCTAssertTrue(try lines(menu([photo], isMac: true), glyphs: true).contains("file.save|Save|normal|arrow.down.to.line"))
+        // anotherim-js's order on both: the acts, the file's group, the rare ones with Delete from cache, Delete…
+        for isMac in [false, true] {
+            XCTAssertEqual(try lines(menu([photo], isMac: isMac), glyphs: false).map { String($0.prefix { $0 != "|" }) }, [
+                "reply", "forward", "edit", "copy", "select", "separator.files", "file.save", "file.share",
+                "separator.rare", "file.remove", "xml", "separator.delete", "delete"
+            ])
+        }
         let several = try lines(menu([photo, document], isMac: true), glyphs: true)
         XCTAssertTrue(several.contains("file.saveAll|Save all|normal|arrow.down.to.line"))
         XCTAssertEqual(several.filter { $0.contains("file.") }, ["file.saveAll|Save all|normal|arrow.down.to.line"])

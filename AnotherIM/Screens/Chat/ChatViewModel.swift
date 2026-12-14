@@ -80,6 +80,11 @@ final class ChatViewModel: ObservableObject {
     @Published private(set) var historyError: String?
     /// An older page came back empty: the archive is dry for now.
     @Published private(set) var olderExhausted = false
+    /// the oldest row an older page came back empty at, with messages above it this device cannot read
+    /// (`unreadableAbove`): a line over the top says so while it is the oldest row
+    private var unreadableAboveOf: Int64?
+    /// the oldest message counted by a run told while an older page was out, the top row's own aside
+    private var runsToldFrom: Int64?
     /// The window holds the chat's newest row.
     @Published private(set) var atTail = true
     @Published private(set) var isOnline = false
@@ -899,6 +904,7 @@ final class ChatViewModel: ObservableObject {
         switch direction {
         case .old:
             before = messages.first?.timestamp
+            runsToldFrom = nil
 
         case .new:
             after = messages.last?.timestamp
@@ -976,6 +982,10 @@ final class ChatViewModel: ObservableObject {
 
         case .old where messages.first?.timestamp == oldestBefore:
             olderExhausted = true
+            if unreadableAboveOf != oldestBefore, unreadableAbove() {
+                unreadableAboveOf = oldestBefore
+                rebuildItems()
+            }
 
         case .new where tailTimestamp > 0 && newestTimestamp == tailTimestamp:
             atTail = true
@@ -1337,6 +1347,27 @@ final class ChatViewModel: ObservableObject {
         return message.timestamp <= newestTimestamp || atTail
     }
 
+    /// whether messages older than the oldest row are ones this device cannot read: libtacky counts them into
+    /// the run of their day, which keeps the stamp of the day's newest (`absorbUnreadable`), so the run stands
+    /// below the top row, or above the window where it is not drawn (`runFits`), and the page back is empty
+    private func unreadableAbove() -> Bool {
+        guard let oldest = messages.first?.timestamp else { return false }
+        if let from = runsToldFrom, from < oldest { return true }
+        return messages.dropFirst().contains { $0.isUnreadableRun && Self.runFrom($0) < oldest }
+    }
+
+    /// a run told while an older page is out, for `unreadableAbove`
+    private func noteRunTold(_ message: TackyMessage) {
+        guard message.isUnreadableRun, inflight[.old] != nil, message.timestamp != messages.first?.timestamp else { return }
+        runsToldFrom = min(runsToldFrom ?? .max, Self.runFrom(message))
+    }
+
+    /// the oldest message a run counts, its own stamp when it does not say
+    private static func runFrom(_ run: TackyMessage) -> Int64 {
+        let first = run.content?.firstTimestamp ?? 0
+        return first > 0 ? first : run.timestamp
+    }
+
     /// A row gone with no tombstone (`message Removed`), and from the selection.
     private func removeRow(_ timestamp: Int64) {
         selection.drop { $0.timestamp == timestamp }
@@ -1498,10 +1529,11 @@ final class ChatViewModel: ObservableObject {
     private func rebuildItems() {
         // the pins for both or for everyone are lines among the rows, where they were set (ChatPins.swift)
         let lines = pins.lines(among: messages)
-        let rows = ChatScreenLayout.buildItems(
+        var rows = ChatScreenLayout.buildItems(
             lines.isEmpty ? messages : Self.merged(messages, lines),
             isGroupChat: isGroupChat, highlightedTimestamp: highlightedTimestamp, firstUnread: firstUnread
         )
+        if let above = unreadableAboveOf, above == messages.first?.timestamp { rows.insert(.unreadableAbove, at: 0) }
         if rows != items { items = rows }
     }
 
@@ -2763,6 +2795,7 @@ final class ChatViewModel: ObservableObject {
             if !isGroupChat, !message.isOutgoing { peerPresence.typingLapsed() }
             if message.isOutgoing { dropNewMessages() }
             if isGroupChat, ChatMentions.counts(message) { mentions.add([ChatMentions.Row(message)], after: markedRead) }
+            noteRunTold(message)
             // Off the tail the row waits in the store for the forward
             // paging: inserting it would leave a gap for ever. An open
             // catch-up bracket is no reason to drop: the row is shown at
@@ -2775,7 +2808,9 @@ final class ChatViewModel: ObservableObject {
             markReadIfReading()
 
         case .messageEdited(let jid, let message):
-            guard isThisChat(jid), runFits(message) else { return }
+            guard isThisChat(jid) else { return }
+            noteRunTold(message)
+            guard runFits(message) else { return }
             apply([message], vouched: !catchupBusy)
 
         case .messageRemoved(let jid, let timestamp):

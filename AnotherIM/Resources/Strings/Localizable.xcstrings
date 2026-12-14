@@ -6979,6 +6979,17 @@
         }
       }
     },
+    "Chat.unreadable.above" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Older messages here are encrypted and can't be read on this device"
+          }
+        }
+      }
+    },
     "Chat.unreadable.count" : {
       "extractionState" : "manual",
       "localizations" : {

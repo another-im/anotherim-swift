@@ -33,6 +33,7 @@ final class RoomNoticeTests: XCTestCase {
             case .notice: return "notice"
             case .daySeparator: return nil
             case .newMessages: return "new"
+            case .unreadableAbove: return "above"
             }
         }
     }

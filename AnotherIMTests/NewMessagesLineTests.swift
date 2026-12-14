@@ -31,6 +31,7 @@ final class NewMessagesLineTests: XCTestCase {
             case .notice: "notice"
             case .daySeparator: "day"
             case .newMessages: "new"
+            case .unreadableAbove: "above"
             }
         }
     }

@@ -485,3 +485,63 @@ extension ChatWindowTests {
         model.stop()
     }
 }
+
+/// a page back that brings only messages this device cannot read: libtacky counts them into the run of their day
+/// (`absorbUnreadable`), which keeps its stamp at the day's newest and may stand below the top row, or one above it the
+/// window does not draw (`runFits`), and answers the page empty; the top of the window says so
+extension ChatWindowTests {
+    private func run(_ timestamp: Int64, from first: Int64, count: Int = 3) -> JSONValue {
+        [
+            "timestamp": .number(Double(timestamp)), "jid": "ann@example.org", "from_jid": "ann@example.org", "unreadable": "run",
+            "encryption": "omemo",
+            "content": [
+                "type": "unreadable", "count": .number(Double(count)), "not_for_us": .number(Double(count)), "crypto": 0,
+                "first_ts": .number(Double(first)), "last_ts": .number(Double(timestamp))
+            ]
+        ]
+    }
+
+    private static let aboveID = ChatScreenItem.unreadableAboveID
+
+    func testAnEmptyPageBackUnderARunCountingOlderMessagesSaysSoAtTheTop() async throws {
+        let all = [row(base + 10 * hour), run(base + 12 * hour, from: base + 8 * hour), row(base + 13 * hour)]
+        let (model, transport) = try await makeModel { _ in all }
+        await waitUntil { await MainActor.run { model.messages.count == 3 } }
+        XCTAssertNotEqual(model.items.first?.id, Self.aboveID)
+        model.loadOlder()
+        await waitUntil { await MainActor.run { transport.calls("message", "history").contains { $0.args["tag"].stringValue.hasSuffix("/old") } } }
+        await waitUntil { await MainActor.run { model.items.first?.id == Self.aboveID } }
+        XCTAssertEqual(model.messages.count, 3, "the line is no row of the history")
+        XCTAssertEqual(Array(model.items.dropFirst()), ChatScreenLayout.buildItems(model.messages))
+        model.stop()
+    }
+
+    func testARunToldAboveTheWindowDuringAnEmptyPageBackSaysSoAtTheTop() async throws {
+        let all = [row(base + 10 * hour), row(base + 13 * hour)]
+        let (model, transport) = try await makeModel(store: { _ in all }, holds: { $0 == "old" })
+        await waitUntil { await MainActor.run { model.messages.count == 2 } }
+        model.loadOlder()
+        let page: @Sendable () -> FakeTransport.SentFrame? = {
+            transport.calls("message", "history").last { $0.args["tag"].stringValue.hasSuffix("/old") }
+        }
+        await waitUntil { await MainActor.run { page() != nil } }
+        transport.emit("message", "New", ["acc": "me@example.org", "jid": "ann@example.org", "message": run(base + 5 * hour, from: base + 4 * hour)])
+        await settle()
+        try transport.answer(XCTUnwrap(page()?.token), .array([]))
+        await waitUntil { await MainActor.run { model.items.first?.id == Self.aboveID } }
+        XCTAssertEqual(model.messages.map(\.timestamp), [base + 10 * hour, base + 13 * hour], "a run above the oldest row is still not drawn")
+        model.stop()
+    }
+
+    func testAnEmptyPageBackWithNothingUnreadableAboveAddsNoLine() async throws {
+        let all = [row(base + 10 * hour), run(base + 12 * hour, from: base + 11 * hour), row(base + 13 * hour)]
+        let (model, transport) = try await makeModel { _ in all }
+        await waitUntil { await MainActor.run { model.messages.count == 3 } }
+        model.loadOlder()
+        await waitUntil { await MainActor.run { transport.calls("message", "history").contains { $0.args["tag"].stringValue.hasSuffix("/old") } } }
+        await waitUntil { await MainActor.run { !model.isLoadingOlder } }
+        await settle()
+        XCTAssertEqual(model.items, ChatScreenLayout.buildItems(model.messages))
+        model.stop()
+    }
+}

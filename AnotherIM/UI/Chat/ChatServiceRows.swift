@@ -104,6 +104,19 @@ struct ChatUnreadableRunRow: View {
     }
 }
 
+/// over the top row when a page back brought only messages this device cannot read, counted into a run further
+/// down or into one above the rows drawn
+struct ChatUnreadableAboveRow: View {
+    var body: some View {
+        KitPill(text: Self.text, systemImage: "lock", inRow: true)
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, SharedStyle.Space.x24)
+            .padding(.vertical, SharedStyle.Space.x4)
+    }
+
+    static let text = String(localized: "Chat.unreadable.above", defaultValue: "Older messages here are encrypted and can't be read on this device")
+}
+
 /// Why the messages cannot be read and what helps, under the modal sheet's bar with the cross at the left.
 struct ChatUnreadableRunSheet: View {
     let crypto: Int

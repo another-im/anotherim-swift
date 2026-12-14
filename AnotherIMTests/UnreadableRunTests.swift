@@ -56,6 +56,7 @@ final class UnreadableRunTests: XCTestCase {
             case .notice: return "notice"
             case .daySeparator: return "day"
             case .newMessages: return "new"
+            case .unreadableAbove: return "above"
             }
         }
         XCTAssertEqual(kinds, ["day", "message", "run", "message"])

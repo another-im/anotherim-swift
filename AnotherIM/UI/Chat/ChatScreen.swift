@@ -510,6 +510,9 @@ private extension ChatScreen {
 
         case .newMessages:
             ChatNewMessagesRow()
+
+        case .unreadableAbove:
+            ChatUnreadableAboveRow()
         }
     }
 }

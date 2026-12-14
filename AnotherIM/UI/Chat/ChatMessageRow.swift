@@ -296,14 +296,24 @@ private extension ChatMessageRow {
     @ViewBuilder
     var senderName: some View {
         if config.showsSenderName && !isOwn {
-            Text(isGroupChat ? authors.name(for: message, fallback: config.senderDisplayName) : config.senderDisplayName)
-                .font(SharedStyle.Fonts.messageSender)
-                .foregroundStyle(authors.color(forNick: message.nick) ?? SharedStyle.Colors.Chat.inboundAttr.opacity(0.7))
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .padding(.horizontal, SharedStyle.Bubble.side)
-                .padding(.top, SharedStyle.Bubble.top)
+            HStack(alignment: .firstTextBaseline, spacing: SharedStyle.Space.x4) {
+                Text(isGroupChat ? authors.name(for: message, fallback: config.senderDisplayName) : config.senderDisplayName)
+                    .font(SharedStyle.Fonts.messageSender)
+                    .foregroundStyle(authors.color(forNick: message.nick) ?? SharedStyle.Colors.Chat.inboundAttr.opacity(0.7))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .layoutPriority(1)
+                // hats come and go with the presence: the row stays the height it was measured at
+                ForEach(senderHats.prefix(2), id: \.uri) { HatTag(hat: $0).padding(.vertical, -SharedStyle.Space.x2) }
+            }
+            .padding(.horizontal, SharedStyle.Bubble.side)
+            .padding(.top, SharedStyle.Bubble.top)
         }
+    }
+
+    /// the XEP-0317 hats the sender wears in the room now, as their presence says
+    var senderHats: [TackyTypes.Hat] {
+        isGroupChat ? authors.hats(for: message) : []
     }
 
     /// "Forwarded from <author>, <date>"; a bare `forward_from` named as a reply's author is

@@ -54,4 +54,23 @@ extension RoomViewModel {
         // the room's own read may have landed first, its names not taken yet
         refreshRealJIDs(of: state.occupants.isEmpty ? read : nil)
     }
+
+    /// The real JIDs the room shows and the hats worn in it, once per flush.
+    func refreshRealJIDs(of occupants: [TackyTypes.Occupant]? = nil) {
+        var jids = RoomRealJIDs()
+        var hats: [String: [TackyTypes.Hat]] = [:]
+        for occupant in occupants ?? Array(state.occupants.values) {
+            if let jid = occupant.jid, !jid.isEmpty {
+                let bare = String(jid.split(separator: "/", maxSplits: 1).first ?? Substring(jid)).lowercased()
+                jids.byNick[occupant.nick] = bare
+                if let id = occupant.occupantId, !id.isEmpty { jids.byOccupantID[id] = bare }
+            }
+            if let worn = occupant.hats, !worn.isEmpty {
+                let id = occupant.occupantId ?? ""
+                hats[id.isEmpty ? occupant.nick : id] = worn
+            }
+        }
+        authors.setRealJIDs(jids)
+        authors.setHats(hats)
+    }
 }

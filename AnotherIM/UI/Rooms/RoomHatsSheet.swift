@@ -17,6 +17,24 @@ struct HatPill: View {
     }
 }
 
+/// A hat beside its wearer's name over a room message: smaller and quieter than `HatPill`, the name in the hat's
+/// colour on a faint ground of it; grey while it has none.
+struct HatTag: View {
+    let hat: TackyTypes.Hat
+
+    var body: some View {
+        let tint = HatColor.angle(hat.hue).map(HatColor.color)
+        Text(hat.title)
+            .font(SharedStyle.Fonts.caption2.weight(.semibold))
+            .foregroundStyle(tint ?? SharedStyle.Colors.Text.sub)
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .padding(SharedStyle.Label.badge)
+            .background((tint ?? SharedStyle.Colors.Elements.inactive).opacity(0.15), in: Capsule())
+            .accessibilityLabel(String(localized: "Rooms.hats.tag", defaultValue: "Hat: \(hat.title)"))
+    }
+}
+
 /// A room's hats for its owners and admins: each with its wearers, made, changed, put on by address, taken off and
 /// destroyed through the room's urn:xmpp:hats:commands. A section a hat, its actions in the own menu on "…", a
 /// wearer taken off by the red button in the row (style guide 4в29).

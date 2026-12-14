@@ -233,19 +233,6 @@ final class RoomViewModel: ObservableObject {
         await askColors()
     }
 
-    /// The real JIDs the room shows, once per flush.
-    func refreshRealJIDs(of occupants: [TackyTypes.Occupant]? = nil) {
-        var jids = RoomRealJIDs()
-        for occupant in occupants ?? Array(state.occupants.values) {
-            if let jid = occupant.jid, !jid.isEmpty {
-                let bare = String(jid.split(separator: "/", maxSplits: 1).first ?? Substring(jid)).lowercased()
-                jids.byNick[occupant.nick] = bare
-                if let id = occupant.occupantId, !id.isEmpty { jids.byOccupantID[id] = bare }
-            }
-        }
-        authors.setRealJIDs(jids)
-    }
-
     /// The colours of the nicks never asked for, in one ask; a failed ask
     /// is forgotten, so the next change asks again.
     private func askColors() async {

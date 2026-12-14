@@ -24,6 +24,9 @@ final class RoomAuthorsModel: ObservableObject {
     /// nick → `#rrggbb`.
     @Published private(set) var colors: [String: String] = [:]
     @Published private(set) var realJIDs = RoomRealJIDs()
+    /// The XEP-0317 hats of who is in the room now, by occupant id, or by nick in a room without ids; only those
+    /// wearing any.
+    @Published private(set) var hats: [String: [TackyTypes.Hat]] = [:]
     /// We may retract others' messages (a moderator, in a room that supports it).
     @Published private(set) var canModerate = false
     let room: String
@@ -38,6 +41,12 @@ final class RoomAuthorsModel: ObservableObject {
     func name(for message: TackyMessage, fallback: String) -> String {
         if let name = names[message.fromJID], !name.isEmpty { return name }
         return fallback
+    }
+
+    /// By the id the message came with, as `RoomRealJIDs.author`: whoever takes the nick next does not lend their hats
+    /// to its rows.
+    func hats(for message: TackyMessage) -> [TackyTypes.Hat] {
+        hats[message.occupantID.isEmpty ? message.nick : message.occupantID] ?? []
     }
 
     /// `#rrggbb` (or `rrggbb`) as red, green, blue in 0...1; `nil` for anything else.
@@ -86,6 +95,17 @@ final class RoomAuthorsModel: ObservableObject {
 
     func setRealJIDs(_ jids: RoomRealJIDs) {
         if realJIDs != jids { realJIDs = jids }
+    }
+
+    func setHats(_ hats: [String: [TackyTypes.Hat]]) {
+        let hats = hats.mapValues { worn in
+            worn.map { hat in
+                var hat = hat
+                hat.title = hat.title.withoutInvisibleControls
+                return hat
+            }
+        }
+        if self.hats != hats { self.hats = hats }
     }
 
     func setCanModerate(_ allowed: Bool) {

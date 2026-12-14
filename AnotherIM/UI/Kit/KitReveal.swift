@@ -3,10 +3,12 @@ import SwiftUI
 /// A vertical scroll whose top hides a line (a list's search) until the list is pulled down past most of its
 /// height; then it stays, the content moved down under it, until scrolled away. It also stays while `keeps`
 /// holds (words in the search) and comes on each `revealRequests` change (⌘F). Its height is the line's own, so
-/// a larger text size grows it.
+/// a larger text size grows it. Each `topRequests` change scrolls it to its start: a mark in the content would be
+/// found moved down under the line, and the scroll would stop that much short.
 struct KitRevealScroll<Reveal: View, Content: View>: View {
     var keeps: Bool = false
     var revealRequests = 0
+    var topRequests = 0
     /// how far the content is moved down under the line, kept up to date for whoever draws beside it
     var shift: Binding<CGFloat> = .constant(0)
     @ViewBuilder let reveal: () -> Reveal
@@ -19,10 +21,26 @@ struct KitRevealScroll<Reveal: View, Content: View>: View {
     @State private var progress: CGFloat = 0
     @State private var isPinned = false
 
+    private static var topMark: String { "kit.reveal.top" }
+
     var body: some View {
+        ScrollViewReader { proxy in
+            scroll
+                .onChange(of: topRequests) {
+                    withAnimation(SharedStyle.Motion.bar) { proxy.scrollTo(Self.topMark, anchor: .top) }
+                }
+        }
+    }
+
+    private var scroll: some View {
         ScrollView {
-            content()
-                .offset(y: isPinned ? height * progress : 0)
+            VStack(spacing: 0) {
+                Color.clear
+                    .frame(height: 0)
+                    .id(Self.topMark)
+                content()
+                    .offset(y: isPinned ? height * progress : 0)
+            }
         }
         .scrollBounceBehavior(.always, axes: .vertical)
         .onScrollGeometryChange(for: CGFloat.self) { geometry in

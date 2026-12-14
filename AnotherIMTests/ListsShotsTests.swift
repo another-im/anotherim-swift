@@ -63,6 +63,66 @@ final class ListsShotsTests: XCTestCase {
         }
     }
 
+    /// the Chats tab tapped again with the search open (over a scrolled list and at its start) and with it closed:
+    /// the search closes and the list stands at its start, nothing over its first row
+    func testTheChatListRetap() async throws {
+        let now = Date().timeIntervalSince1970 * 1_000_000
+        var people: [JSONValue] = []
+        for index in 0 ..< 24 {
+            let stamp = JSONValue.number(now - Double(index) * 60_000_000)
+            let jid = JSONValue.string("person\(index)@example.org")
+            let content: JSONValue = ["type": "text", "body": .string("Message number \(index)")]
+            let last: JSONValue = ["id": .string("m\(index)"), "timestamp": stamp, "jid": jid, "content": content]
+            people.append(["jid": jid, "name": .string("Person \(index)"), "last_activity": stamp, "last_message": last])
+        }
+        let rows = JSONValue.array(people)
+        let env = try await environment { frame in
+            "\(frame.module) \(frame.method)" == "chatlist get" ? rows : nil
+        }
+        let model = ChatsListViewModel(appEnv: env)
+        await model.activate()
+        await waitUntil { await MainActor.run { model.hasLoaded && model.hasAnyChats } }
+        for (name, isOpen, scrolled) in [("retap-search-open", true, true), ("retap-search-open-top", true, false), ("retap-search-closed", false, true)] {
+            let taps = RetapTaps()
+            let root = RouterView { _ in RetapHost(taps: taps) { ChatsListScreen(viewModel: model, onNewChat: {}) } }
+                .environmentObject(env)
+                .environmentObject(env.avatars)
+            let host = UIHostingController(rootView: root)
+            host.overrideUserInterfaceStyle = UIUserInterfaceStyle.light
+            let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+            window.windowScene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+            window.rootViewController = host
+            window.makeKeyAndVisible()
+            model.isSearchOpen = isOpen
+            try await Task.sleep(for: .seconds(1.5))
+            let scroll = try XCTUnwrap(Self.scrollView(in: window))
+            if scrolled {
+                scroll.setContentOffset(CGPoint(x: 0, y: 600 - scroll.adjustedContentInset.top), animated: false)
+            }
+            try await Task.sleep(for: .seconds(1))
+            taps.count += 1
+            try await Task.sleep(for: .seconds(1.5))
+            let offset = scroll.contentOffset.y + scroll.adjustedContentInset.top
+            print("\(name): offset \(offset), search open \(model.isSearchOpen)")
+            XCTAssertEqual(offset, 0, accuracy: 1, name)
+            XCTAssertFalse(model.isSearchOpen, name)
+            let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+                window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+            }
+            window.isHidden = true
+            try XCTUnwrap(image.pngData()).write(to: dir.appendingPathComponent("\(name).png"))
+            model.isSearchOpen = false
+        }
+    }
+
+    private static func scrollView(in view: UIView) -> UIScrollView? {
+        if let scroll = view as? UIScrollView, scroll.contentSize.height > scroll.bounds.height { return scroll }
+        for sub in view.subviews {
+            if let found = scrollView(in: sub) { return found }
+        }
+        return nil
+    }
+
     func testTheContacts() async throws {
         let roster: JSONValue = [
             ["jid": "pavel@another.im", "name": "Pavel", "subscription": "both", "groups": ["Work"]],
@@ -158,5 +218,19 @@ final class ListsShotsTests: XCTestCase {
             window.isHidden = true
             try XCTUnwrap(image.pngData()).write(to: dir.appendingPathComponent("\(name)-\(suffix).png"))
         }
+    }
+}
+
+/// the tab bar's taps on the selected Chats tab, for a screen drawn without it
+private final class RetapTaps: ObservableObject {
+    @Published var count = 0
+}
+
+private struct RetapHost<Content: View>: View {
+    @ObservedObject var taps: RetapTaps
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        content().environment(\.listTopRequests, taps.count)
     }
 }

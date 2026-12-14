@@ -42,13 +42,10 @@ struct ChatMessageRow: View {
     var canModerate = false
     /// `message delete`: off this device, offered beside a retraction
     var canDeleteForMe = false
-    var canMessagePrivately = false
-    var onMention: () -> Void = {}
     /// the full reactions' clock and skin tone, for the menu's "+"; a menu without them remembers nothing
     var emoji: EmojiPreferences?
     /// a reactor's name for the reactions' hover and menu (ChatViewModel.reactorName)
     var reactorName: (String) -> String = { $0 }
-    var onMessagePrivately: () -> Void = {}
     var onModerate: () -> Void = {}
     var onOpenAuthor: () -> Void = {}
     /// an address or a mention tapped in the words (`BodyLinks`)

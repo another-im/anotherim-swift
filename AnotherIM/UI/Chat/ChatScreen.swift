@@ -414,18 +414,8 @@ private extension ChatScreen {
                 isGroupChat: viewModel.isGroupChat,
                 canModerate: viewModel.canModerate(message),
                 canDeleteForMe: viewModel.canDeleteForMe(message),
-                canMessagePrivately: viewModel.room?.authors.realJID(forNick: message.nick) != nil,
-                onMention: {
-                    viewModel.mention(message.nick)
-                    isInputFocused = true
-                },
                 emoji: EmojiPreferences.for(environment: env),
                 reactorName: viewModel.reactorName,
-                onMessagePrivately: {
-                    if let jid = viewModel.room?.authors.realJID(forNick: message.nick) {
-                        openPrivateChat(jid)
-                    }
-                },
                 onModerate: {
                     moderatingMessage = message
                 },
@@ -1579,13 +1569,6 @@ private extension ChatScreen {
             break
         }
         return .handled
-    }
-
-    /// A 1:1 chat with an occupant whose real JID the room shows.
-    func openPrivateChat(_ jid: BareJID) {
-        router.showScreen(.push) { _ in
-            ChatScreen(viewModel: ChatViewModel(appEnv: env, owner: viewModel.owner, peer: jid))
-        }
     }
 
     /// Leaving is confirmed; the owner is told when the room would lose its last one (§3.2).

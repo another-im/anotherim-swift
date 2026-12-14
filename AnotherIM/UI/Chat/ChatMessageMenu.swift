@@ -4,38 +4,21 @@ import UIKit
 // MARK: - The lines
 
 extension ChatMessageRow {
-    /// The message's own menu (style guide 4в8), built only when it opens: the reactions, our message's views,
-    /// then the acts, the destructive ones last.
+    /// The message's own menu (style guide 4в8), built only when it opens, in anotherim-js's order (chat-actions.ts):
+    /// the reactions; Reply, Forward…, Edit, Copy, Pin, Select; the files; the rare ones; Delete; our message's views
+    /// last. Each group only where it applies.
     var menuEntries: [KitMenuEntry] {
         var entries: [KitMenuEntry] = []
         if canReact {
             let mine = Set($container.reactionKinds.filter(\.mine).map(\.emoji))
             let preferences = emoji ?? EmojiPreferences { nil }
             entries.append(.custom("reactions", AnyView(ChatMenuReactions(mine: mine, preferences: preferences, onReact: onReact))))
-        }
-        // our message, in a room or a 1:1 chat: how many saw it and a few faces; none with no reader or reactor
-        let seen = isOwn ? seenBy() : .none
-        if !seen.isEmpty {
-            entries.append(.custom("views", AnyView(ChatMenuViews(seen: seen, authors: authors, avatars: avatars, owner: owner, onOpen: onOpenReader))))
-        }
-        if !entries.isEmpty {
             entries.append(.separator("head"))
         }
         if canReply {
             entries.append(item("reply", String(localized: .chatMessageActionsReply), "arrowshape.turn.up.left", onReply))
         }
-        if isGroupChat, !isOwn, !message.nick.isEmpty {
-            entries.append(item("mention", String(localized: "Rooms.message.mention", defaultValue: "Mention"), "at", onMention))
-            if offersPrivateMessage {
-                entries.append(item("private", String(localized: "Rooms.message.private", defaultValue: "Message privately"), "bubble.left", onMessagePrivately))
-            }
-            entries.append(item("author", String(localized: "Rooms.message.author", defaultValue: "About \(message.nick)"), "person.crop.circle", onOpenAuthor))
-        }
         if canRetry {
-            // why it failed, in the words of whatever refused it
-            if !message.error.isEmpty {
-                entries.append(.note("error", message.error))
-            }
             entries.append(item("retry", String(localized: .chatMessageActionsRetry), "paperplane.fill", onRetry))
         }
         if allowsPlaintextFallback {
@@ -43,26 +26,36 @@ extension ChatMessageRow {
                 "plaintext", String(localized: "Chat.message.actions.sendUnencrypted", defaultValue: "Send without encryption"), "lock.open", onPlaintextFallback
             ))
         }
+        if canForward {
+            entries.append(item("forward", String(localized: "Chat.message.actions.forward", defaultValue: "Forward…"), "arrowshape.turn.up.right", onForward))
+        }
         if canEdit {
             entries.append(item("edit", editTitle, "pencil", onEdit))
-        }
-        if message.hasHistory {
-            entries.append(item("history", String(localized: "Chat.message.actions.history", defaultValue: "Edit history"), "clock.arrow.circlepath", onShowHistory))
         }
         if !message.retracted, !message.body.isEmpty {
             entries.append(item("copy", String(localized: .chatMessageActionsCopy), "document.on.document", onCopy))
         }
-        if canForward {
-            entries.append(item("forward", String(localized: "Chat.message.actions.forward", defaultValue: "Forward…"), "arrowshape.turn.up.right", onForward))
-        }
-        entries += fileEntries()
+        entries += pinEntries
         if ChatSelectionModel.isSelectable(message) {
             entries.append(item("select", String(localized: "Chat.message.actions.select", defaultValue: "Select"), "checkmark.circle", onToggleSelection))
         }
-        entries += pinEntries
-        entries.append(item(
+        // the file's Delete from cache goes with the rare ones, as in js
+        let files = fileEntries()
+        let uncache = files.filter { $0.id == "file.remove" }
+        entries += group("files", files.filter { $0.id != "file.remove" })
+        var rare: [KitMenuEntry] = []
+        if message.hasHistory {
+            rare.append(item("history", String(localized: "Chat.message.actions.history", defaultValue: "Edit history"), "clock.arrow.circlepath", onShowHistory))
+        }
+        rare += uncache
+        rare.append(item(
             "xml", String(localized: "Chat.message.actions.viewXML", defaultValue: "View XML"), "chevron.left.forwardslash.chevron.right", onViewXML
         ))
+        // not in js's menu; kept beside View XML
+        if canReport {
+            rare.append(item("report", String(localized: "Report.action", defaultValue: "Report…"), "exclamationmark.bubble", onReport))
+        }
+        entries += group("rare", rare)
         if canRetract || canDeleteForMe {
             entries.append(.separator("delete"))
             entries.append(item("delete", String(localized: "Chat.message.actions.delete", defaultValue: "Delete"), "trash", role: .destructive, onDelete))
@@ -73,11 +66,29 @@ extension ChatMessageRow {
                 "moderate", String(localized: "Rooms.message.moderate", defaultValue: "Delete for everyone"), "trash.slash", role: .destructive, onModerate
             ))
         }
-        if canReport {
-            entries.append(.separator("report"))
-            entries.append(item("report", String(localized: "Report.action", defaultValue: "Report…"), "exclamationmark.bubble", onReport))
+        // our message, in a room or a 1:1 chat: how many saw it and a few faces, last under a rule (room-views.ts)
+        let seen = isOwn ? seenBy() : .none
+        if !seen.isEmpty {
+            entries.append(.separator("views"))
+            entries.append(.custom("views", AnyView(ChatMenuViews(seen: seen, authors: authors, avatars: avatars, owner: owner, onOpen: onOpenReader))))
         }
-        return entries
+        return Self.tidy(entries)
+    }
+
+    /// no rule at either end, nor two together, whichever groups were left out
+    static func tidy(_ entries: [KitMenuEntry]) -> [KitMenuEntry] {
+        var out: [KitMenuEntry] = []
+        for entry in entries {
+            if case .separator = entry, out.last.map({ if case .separator = $0 { true } else { false } }) ?? true { continue }
+            out.append(entry)
+        }
+        if case .separator = out.last { out.removeLast() }
+        return out
+    }
+
+    /// a group of lines under a rule of its own; none when it is empty
+    private func group(_ id: String, _ lines: [KitMenuEntry]) -> [KitMenuEntry] {
+        lines.isEmpty ? [] : [.separator(id)] + lines
     }
 
     /// Pin for this account, for both or everyone where the chat shares pins, and the matching Unpins.
@@ -119,10 +130,6 @@ extension ChatMessageRow {
     private var offersModeration: Bool {
         guard isGroupChat else { return canModerate }
         return authors.canModerate && !isOwn && !message.retracted && message.call == nil
-    }
-
-    private var offersPrivateMessage: Bool {
-        isGroupChat ? authors.realJID(forNick: message.nick) != nil : canMessagePrivately
     }
 
     /// a file's words are its caption: "Edit caption", or "Add caption" with none

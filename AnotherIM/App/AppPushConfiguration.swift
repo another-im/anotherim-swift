@@ -32,11 +32,18 @@ enum AppPushConfiguration {
         #if targetEnvironment(simulator)
             return true
         #else
-            guard let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision") else { return false }
-            guard let profile = try? Data(contentsOf: url) else { return false }
+            guard let profile = try? Data(contentsOf: profileURL) else { return false }
             return apsEnvironment(profile: profile) == "development"
         #endif
     }()
+
+    private static var profileURL: URL {
+        #if targetEnvironment(macCatalyst)
+            Bundle.main.bundleURL.appendingPathComponent("Contents/embedded.provisionprofile")
+        #else
+            Bundle.main.bundleURL.appendingPathComponent("embedded.mobileprovision")
+        #endif
+    }
 
     /// The `aps-environment` of a provisioning profile, whose plist sits
     /// unencrypted inside its CMS signature.
@@ -46,7 +53,7 @@ enum AppPushConfiguration {
         let xml = profile[start.lowerBound ..< end.upperBound]
         let plist = try? PropertyListSerialization.propertyList(from: xml, options: [], format: nil) as? [String: Any]
         let entitlements = plist?["Entitlements"] as? [String: Any]
-        return entitlements?["aps-environment"] as? String
+        return (entitlements?["aps-environment"] ?? entitlements?["com.apple.developer.aps-environment"]) as? String
     }
 
     /// The module of one token.

@@ -95,10 +95,17 @@ struct DeviceVerifySheet: View {
         }
     }
 
+    /// who started waits for the other device to be opened; the one that answers only waits for the keys to cross
+    static func waitingTitle(role: String) -> String {
+        role == "responder"
+            ? String(localized: "OwnVerify.waiting.connect", defaultValue: "Connecting to the other device")
+            : String(localized: "OwnVerify.waiting.open", defaultValue: "Open the app on the other device")
+    }
+
     @ViewBuilder private var emojiSection: some View {
         if session.state == "waiting" {
             Section {
-                waitingRow(String(localized: "OwnVerify.waiting.open", defaultValue: "Open the app on the other device"))
+                waitingRow(Self.waitingTitle(role: session.role))
             }
         } else {
             KitSection(note: String(localized: "OwnVerify.emoji.note", defaultValue: "Compare the emoji on both devices")) {
@@ -159,7 +166,7 @@ struct DeviceVerifySheet: View {
         }
         if session.state == "waiting" {
             Section {
-                waitingRow(String(localized: "OwnVerify.waiting.open", defaultValue: "Open the app on the other device"))
+                waitingRow(Self.waitingTitle(role: session.role))
             }
         } else {
             answers

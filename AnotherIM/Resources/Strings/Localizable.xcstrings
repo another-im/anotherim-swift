@@ -20484,6 +20484,17 @@
         }
       }
     },
+    "OwnVerify.waiting.connect" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connecting to the other device"
+          }
+        }
+      }
+    },
     "OwnVerify.waiting.open" : {
       "extractionState" : "manual",
       "localizations" : {

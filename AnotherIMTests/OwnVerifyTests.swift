@@ -135,4 +135,9 @@ final class OwnVerifyTests: XCTestCase {
         XCTAssertNil(verify.shown)
         XCTAssertTrue(verify.undecided.isEmpty)
     }
+
+    func testTheAnsweringDeviceIsNotToldToOpenTheOther() {
+        XCTAssertEqual(DeviceVerifySheet.waitingTitle(role: "initiator"), "Open the app on the other device")
+        XCTAssertEqual(DeviceVerifySheet.waitingTitle(role: "responder"), "Connecting to the other device")
+    }
 }

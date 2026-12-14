@@ -45,6 +45,24 @@ enum ChatDateFormatting {
         formatter.setLocalizedDateFormatFromTemplate("ddMM")
         return formatter
     }()
+
+    static let dayMonthYearFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = autoupdatingLocale
+        formatter.timeZone = autoupdatingTimeZone
+        formatter.setLocalizedDateFormatFromTemplate("ddMMyy")
+        return formatter
+    }()
+
+    /// when a correction was made, said beside the message's own time: the time on the message's day, the day on
+    /// another, with the year when it is not the message's or not this one
+    static func editedWhen(_ edited: Date, message: Date, now: Date = Date()) -> String {
+        let calendar = autoupdatingCalendar
+        if calendar.isDate(edited, inSameDayAs: message) { return timeOfDayFormatter.string(from: edited) }
+        let year = calendar.component(.year, from: edited)
+        let sameYear = year == calendar.component(.year, from: message) && year == calendar.component(.year, from: now)
+        return (sameYear ? dayAndMonthFormatter : dayMonthYearFormatter).string(from: edited)
+    }
 }
 
 @MainActor

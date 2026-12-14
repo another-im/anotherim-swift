@@ -9,13 +9,20 @@ struct ChatBubbleMeta: View {
     let readBy: ChatReadBy
     let tint: Color
 
+    /// libtacky's stamp of the correction shown (the server's, else its arrival; never the sender's), 0 for none
+    private var edited: String {
+        guard message.editedTimestamp > 0 else { return String(localized: .chatMessageEdited) }
+        let when = ChatDateFormatting.editedWhen(dateFromMicroseconds(message.editedTimestamp), message: message.date)
+        return String(localized: "Chat.message.editedAt", defaultValue: "edited \(when)")
+    }
+
     var body: some View {
         HStack(spacing: SharedStyle.Space.x4) {
             Text(ChatDateFormatting.timeOfDayFormatter.string(from: message.date))
                 .foregroundStyle(tint.opacity(0.7))
             // a live location's moves are corrections of its row, not edits
             if message.edited && !message.retracted && message.location == nil {
-                Text(String(localized: .chatMessageEdited))
+                Text(edited)
                     .foregroundStyle(tint.opacity(0.7))
             }
             if isPinned {

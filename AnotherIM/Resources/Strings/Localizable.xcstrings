@@ -5758,6 +5758,17 @@
         }
       }
     },
+    "Chat.message.editedAt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "edited %@"
+          }
+        }
+      }
+    },
     "Chat.message.editing" : {
       "extractionState" : "manual",
       "localizations" : {

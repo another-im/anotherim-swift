@@ -384,12 +384,8 @@ private extension ChatScreen {
                 onDelete: {
                     confirmDelete([message])
                 },
-                onPlaintextFallback: {
-                    confirmSendUnencrypted(message)
-                },
-                onCopy: {
-                    viewModel.copyBody(message)
-                },
+                onPlaintextFallback: { confirmSendUnencrypted(message) },
+                onCopy: { viewModel.copyBody(message) },
                 onDeleteHere: { viewModel.deleteForMe([message]) },
                 authors: viewModel.room?.authors ?? RoomAuthorsModel.none,
                 isGroupChat: viewModel.isGroupChat,
@@ -436,6 +432,8 @@ private extension ChatScreen {
                 onReport: {
                     report(message)
                 },
+                hiding: { viewModel.hideMenu(message) },
+                onHide: { viewModel.hide($0, on: message) },
                 replyTarget: viewModel.replyTarget(for: message),
                 join: viewModel.bubbleJoins.join(for: item.id),
                 fileEntries: { fileEntries(message) }

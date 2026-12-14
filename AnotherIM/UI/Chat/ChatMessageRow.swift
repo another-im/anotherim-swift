@@ -77,6 +77,9 @@ struct ChatMessageRow: View {
     /// Report… its author: someone else's message only
     var canReport = false
     var onReport: () -> Void = {}
+    /// what the menu offers of hiding a room message's sender, asked as it opens
+    var hiding: () -> ChatHideMenu = { .none }
+    var onHide: (ChatHideAct) -> Void = { _ in }
     /// the row the reply quotes, where the window holds it: its thumbnail for the quote
     var replyTarget: TackyMessage?
     /// the bubble's corners, observed: a neighbour's row coming or going redraws them without the list
@@ -141,6 +144,11 @@ private extension ChatMessageRow {
         VStack(alignment: isOwn ? .trailing : .leading, spacing: SharedStyle.Space.x2) {
             if let call = message.call {
                 ChatCallLogRow(call: call, date: message.date, isRoom: isGroupChat, isSelecting: isSelecting, callBack: callBack)
+            } else if config.isHidden {
+                ChatBubbleWidth(isOwn: isOwn) {
+                    folded
+                        .modifier(ChatBubbleHold(isEnabled: !isSelecting, trailing: false, entries: { foldedEntries }, lifted: { folded }))
+                }
             } else {
                 ChatBubbleWidth(isOwn: isOwn) {
                     bubble
@@ -208,7 +216,7 @@ private extension ChatMessageRow {
     }
 
     var canSwipeToReply: Bool {
-        canReply && !isSelecting && message.call == nil
+        canReply && !isSelecting && message.call == nil && !config.isHidden
     }
 }
 
@@ -248,6 +256,26 @@ extension ChatMessageRow {
         .clipShape(shape)
         .contentShape(shape)
         // one element for VoiceOver: the sender, the words, the time and the marks in the order drawn
+        .accessibilityElement(children: .combine)
+    }
+
+    /// a hidden sender's row, folded as a withdrawn one is: the name, and "Hidden message"
+    var folded: some View {
+        ChatBubbleColumn {
+            senderName
+            HStack(alignment: .firstTextBaseline, spacing: SharedStyle.Space.x4) {
+                Image(systemName: "eye.slash")
+                    .font(SharedStyle.Fonts.caption)
+                    .accessibilityHidden(true)
+                Text(String(localized: "Chat.hide.folded", defaultValue: "Hidden message"))
+                    .font(SharedStyle.Fonts.subheadline)
+            }
+            .foregroundStyle(SharedStyle.Colors.Chat.systemText)
+            .padding(contentPadding)
+        }
+        .background(ground)
+        .clipShape(shape)
+        .contentShape(shape)
         .accessibilityElement(children: .combine)
     }
 

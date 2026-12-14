@@ -133,6 +133,8 @@ final class ChatViewModel: ObservableObject {
     let room: RoomViewModel?
     /// The account's own pinned messages of this chat (ChatPins.swift).
     let pins: ChatPinsModel
+    /// a room's hidden people (`ChatHiddenSenders`); nil in a 1:1 chat
+    let hidden: ChatHiddenSenders?
     /// Who read the chat -- a room's occupants, a 1:1 chat's peer -- for each
     /// read row of ours and its menu's views (ChatReaders.swift).
     let readers: ChatReadersModel
@@ -295,6 +297,7 @@ final class ChatViewModel: ObservableObject {
         chatJID = isGroupChat ? RoomAddress.chat(peer.rawValue) : peer.rawValue
         room = isGroupChat ? RoomViewModel(appEnv: appEnv, owner: owner, room: peer, entry: entry) : nil
         pins = ChatPinsModel(owner: owner, chatJID: chatJID)
+        hidden = isGroupChat ? ChatHiddenSenders(owner: owner, room: peer.rawValue) : nil
         readers = ChatReadersModel(owner: owner, chatJID: chatJID)
         marks = ChatRowMarks()
         schedule = ChatSchedule(owner: owner, chat: chatJID, api: { try? appEnv.api() })
@@ -362,6 +365,15 @@ final class ChatViewModel: ObservableObject {
             objectWillChange.send()
         })
         pins.onError = { [weak self] text in self?.lastError = text }
+        hidden?.onError = { [weak self] text in self?.lastError = text }
+        if let hidden, let authors = room?.authors {
+            // a hidden sender's rows fold, a Show unfolds one, and a JID the room shows finds a person hidden by it
+            marksChange.append(hidden.$keys.combineLatest(hidden.$shown, authors.$realJIDs).sink { [weak self] keys, shown, jids in
+                guard let self else { return }
+                marks.set(hiding: ChatHidingMark(room: hidden.room, keys: keys, shown: shown, realJIDs: jids))
+                objectWillChange.send()
+            })
+        }
         disappearing.onError = { [weak self] text in self?.lastError = text }
         // The header's menu and the Send button's read the schedule: its changes redraw them.
         scheduleChange = schedule.objectWillChange.sink { [weak self] _ in
@@ -519,6 +531,7 @@ final class ChatViewModel: ObservableObject {
             pins.isSecret = { [weak self] in self?.isSecretChat ?? false }
             pins.canShare = { [weak self] in self?.canPinShared ?? false }
             await pins.start(api: runtime.api, runtime: runtime)
+            await hidden?.start(api: runtime.api, runtime: runtime)
             await readers.start(api: runtime.api, runtime: runtime)
             if let room {
                 // Not once the screen went, nor twice for one stay: a start
@@ -644,6 +657,7 @@ final class ChatViewModel: ObservableObject {
             room?.stop()
         }
         pins.stop()
+        hidden?.stop()
         readers.stop()
         selection.clear()
         schedule.stop()

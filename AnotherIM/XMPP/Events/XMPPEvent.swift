@@ -68,6 +68,9 @@ enum XMPPEventKind: Equatable, Sendable {
     /// sync store's `pins/<chat>`; 1.2's `chats PinnedMessages`). `pins` is
     /// nil: the reader reads the list again (`TackyAPI.chatPinnedMessages`).
     case pinnedMessages(TackyTypes.ChatsPinnedMessagesEvent)
+    /// The people hidden in a room changed, here or on another of our devices (the sync store's
+    /// `hide/<room>/…`, anotherim-js state/hidden-senders.ts): the room reads its list again.
+    case hiddenSenders(room: String)
     /// `sync Changed {ns, key, …}`: an entry of the account's sync store
     /// changed (XMPPRuntime keeps the copy and tells the kinds above).
     case syncChanged(key: String, remote: Bool)

@@ -103,6 +103,8 @@ struct ChatMessageContainerItem: Equatable, Sendable {
         var nickMentions: [TackyTypes.Mention] = []
         /// Where the chat's search matched this row's words (`ChatRowMarks`, ChatSearch.swift).
         var searchMatches: [Range<Int>] = []
+        /// Its sender is hidden in the room: drawn folded (`ChatHiddenSenders`).
+        var isHidden = false
     }
 
     let message: TackyMessage

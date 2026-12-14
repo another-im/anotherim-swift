@@ -47,6 +47,7 @@ extension ChatMessageRow {
             rare.append(item("report", String(localized: "Report.action", defaultValue: "Report…"), "exclamationmark.bubble", onReport))
         }
         entries += group("rare", rare)
+        entries += group("hide", hideEntries)
         // one line: ours, or another's in a room we moderate, asks for everyone or this device; the rest go from here only
         if canRetract || offersModeration {
             entries.append(.separator("delete"))
@@ -103,6 +104,31 @@ extension ChatMessageRow {
             delete.append(item("delete", String(localized: "Chat.message.actions.delete", defaultValue: "Delete"), "trash", role: .destructive, onDeleteHere))
         }
         return Self.tidy(send + group("words", words) + group("rare", [xml]) + group("delete", delete))
+    }
+
+    /// Hide messages from ‹nick›; on a hidden sender's message shown by Show, Hide and Stop hiding (hide-sender.ts)
+    private var hideEntries: [KitMenuEntry] {
+        switch hiding() {
+        case .offer(let nick):
+            return [item("hide", String(localized: "Chat.hide.from", defaultValue: "Hide messages from \(nick)"), "eye.slash") { onHide(.hide) }]
+
+        case .shown:
+            return [
+                item("hide.fold", String(localized: "Chat.hide.hide", defaultValue: "Hide"), "eye.slash") { onHide(.fold) },
+                item("hide.stop", String(localized: "Chat.hide.stop", defaultValue: "Stop hiding"), "person") { onHide(.stop) }
+            ]
+
+        case .none, .folded:
+            return []
+        }
+    }
+
+    /// a folded row's own short menu, no reactions over it: Show, Stop hiding (hide-sender.ts `hidden-message`)
+    var foldedEntries: [KitMenuEntry] {
+        [
+            item("hide.show", String(localized: "Chat.hide.show", defaultValue: "Show"), "eye") { onHide(.show) },
+            item("hide.stop", String(localized: "Chat.hide.stop", defaultValue: "Stop hiding"), "person") { onHide(.stop) }
+        ]
     }
 
     /// a group of lines under a rule of its own; none when it is empty

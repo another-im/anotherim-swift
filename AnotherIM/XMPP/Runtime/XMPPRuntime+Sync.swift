@@ -51,7 +51,7 @@ extension XMPPRuntime {
 
     /// The events a change of these keys makes: another device's draft for
     /// the open chat, every draft for the chat list's row, a chat's pins
-    /// read again, the folders.
+    /// read again, a room's hidden people, the folders.
     func derivedEvents(_ account: BareJID, keys: Set<String>, remote: Bool, raw: TackyEvent) -> [XMPPEvent] {
         let acc = account.rawValue
         var out: [XMPPEvent] = []
@@ -71,6 +71,10 @@ extension XMPPRuntime {
                 let chat = String(key.dropFirst(TackyAPI.pinsPrefix.count))
                 guard !chat.isEmpty else { continue }
                 out.append(XMPPEvent(account: account, kind: .pinnedMessages(TackyTypes.ChatsPinnedMessagesEvent(acc: acc, jid: chat, pins: nil)), raw: raw))
+            } else if key.hasPrefix(TackyAPI.hidePrefix) {
+                let room = key.dropFirst(TackyAPI.hidePrefix.count).split(separator: "/", maxSplits: 1).first.map(String.init) ?? ""
+                guard !room.isEmpty else { continue }
+                out.append(XMPPEvent(account: account, kind: .hiddenSenders(room: room), raw: raw))
             } else if key == TackyAPI.workspacesKey {
                 folders = true
             }

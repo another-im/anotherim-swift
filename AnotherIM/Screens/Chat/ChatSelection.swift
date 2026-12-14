@@ -172,6 +172,8 @@ struct ChatRowMarks {
     private var readers: [ChatRoomReader]?
     /// The search hit shown and its matched words (ChatSearch.swift).
     private var searchMark: ChatSearchMark?
+    /// A room's hidden people (ChatHiddenSenders.swift).
+    private var hiding: ChatHidingMark?
 
     mutating func set(items: [ChatScreenItem]) {
         self.items = items
@@ -209,8 +211,14 @@ struct ChatRowMarks {
         mark()
     }
 
+    mutating func set(hiding: ChatHidingMark?) {
+        guard hiding != self.hiding else { return }
+        self.hiding = hiding
+        mark()
+    }
+
     private mutating func mark() {
-        rows = Self.apply(to: items, pinned: pinned, picked: picked, readers: counting ? readers : nil, searchMark: searchMark)
+        rows = Self.apply(to: items, pinned: pinned, picked: picked, readers: counting ? readers : nil, searchMark: searchMark, hiding: hiding)
         pinnedRows = Self.pinnedRows(in: items, pinned: pinned)
     }
 
@@ -219,9 +227,11 @@ struct ChatRowMarks {
         pinned: Set<TackyMessageKey>,
         picked: Set<TackyMessageKey>?,
         readers: [ChatRoomReader]? = nil,
-        searchMark: ChatSearchMark? = nil
+        searchMark: ChatSearchMark? = nil,
+        hiding: ChatHidingMark? = nil
     ) -> [ChatScreenItem] {
-        guard !pinned.isEmpty || picked != nil || readers != nil || searchMark != nil else { return items }
+        let hiding = hiding?.keys.isEmpty == false ? hiding : nil
+        guard !pinned.isEmpty || picked != nil || readers != nil || searchMark != nil || hiding != nil else { return items }
         return items.map { item in
             guard case .message(let container) = item else { return item }
             let message = container.message
@@ -230,6 +240,7 @@ struct ChatRowMarks {
             config.isPinned = key.map(pinned.contains) ?? false
             config.readBy = readers.map { Self.readBy(message, readers: $0) } ?? .none
             config.searchMatches = searchMark?.timestamp == message.timestamp ? searchMark?.ranges ?? [] : []
+            config.isHidden = hiding?.veils(message) ?? false
             if let picked {
                 if !ChatSelectionModel.isSelectable(message) {
                     config.selection = .unavailable

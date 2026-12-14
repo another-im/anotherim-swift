@@ -160,6 +160,8 @@ extension TackyAPI {
     static let draftPrefix = "draft/"
     static let pinsPrefix = "pins/"
     static let workspacesKey = "workspaces"
+    /// `hide/<room>/occ:<id>`, `…/jid:<bare>`, `…/nick:<nick>` {"nick", "at"} (anotherim-js state/hidden-senders.ts)
+    static let hidePrefix = "hide/"
     /// A page of the store is local and answers at once; one that does not
     /// (a locked store, a dead backend) is not waited for as long as a
     /// network request is: a pin read waits on it.

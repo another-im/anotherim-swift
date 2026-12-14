@@ -146,6 +146,15 @@ final class AvatarService: ObservableObject {
         await unhold(key)
     }
 
+    /// Pictures are shown again (`profile_styles` back on): libtacky forgot the marks with the pictures, so every
+    /// pair drawn or kept is marked afresh.
+    func markAgain() async {
+        visible.removeAll()
+        for key in Set(holds.keys).union(kept) {
+            await mark(key)
+        }
+    }
+
     /// The pair's slot, to observe it alone (`PeerAvatarView`).
     func slot(for jid: BareJID, account: BareJID) -> AvatarSlot {
         let key = Key(account: account, jid: jid)

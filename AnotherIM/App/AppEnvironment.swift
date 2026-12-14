@@ -336,6 +336,9 @@ extension AppEnvironment {
         await runtime.api.settingSet(setting.key, value: setting.stored(on: on))
         privacySettings.set(setting, on: on)
         calls?.setCallsFromUnknownEnabled(privacySettings.isOn(.callsFromStrangers))
+        if setting == .profileStyles, on {
+            await avatars.markAgain()
+        }
     }
 
     /// "Format text": the bubbles read the word from this device as they draw, so it is kept here as

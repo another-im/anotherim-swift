@@ -116,7 +116,7 @@ enum SettingsIcon {
     case account, addAccount, status, visibility, power, network, password, storedPassword, linkDevice, backup
     case devices, sessions, history, blocked, capabilities, clearHistory, removeAccount, deleteAccount
     case receipts, roomReceipts, typing, lastActive, strangerMessages, strangerCalls, contactsFirst
-    case linkPreviews, fileMetadata, hideIP, preserveHistory, serverHistory
+    case linkPreviews, fileMetadata, hideIP, profilePictures, preserveHistory, serverHistory
     case autolock, lockNow, biometry(String), muteAll(Bool), systemSettings
     case theme, accent, textSize, autofocus, styling, menuBar, autodownload, files, wifi, cellular
     case website, privacyPolicy, openSource, rate, logs, deleteLogs, server
@@ -157,6 +157,7 @@ enum SettingsIcon {
         case .linkPreviews: "link"
         case .fileMetadata: "doc.badge.ellipsis"
         case .hideIP: "network.badge.shield.half.filled"
+        case .profilePictures: "person.crop.circle"
         case .preserveHistory: "clock.arrow.circlepath"
         case .serverHistory: "server.rack"
         case .autolock: "timer"
@@ -201,7 +202,7 @@ enum SettingsIcon {
         case .strangerMessages, .strangerCalls, .contactsFirst, .blocked:
             Color(.systemOrange)
 
-        case .network, .linkPreviews, .fileMetadata, .hideIP, .website, .wifi, .cellular, .openSource:
+        case .network, .linkPreviews, .fileMetadata, .hideIP, .profilePictures, .website, .wifi, .cellular, .openSource:
             Color(.systemTeal)
 
         case .clearHistory, .removeAccount, .deleteAccount, .deleteLogs:

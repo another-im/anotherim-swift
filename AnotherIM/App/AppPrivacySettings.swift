@@ -84,6 +84,9 @@ enum PrivacySwitch: String, CaseIterable, Sendable {
     /// (libtacky 1.2.22): off unless `1`; `send_chat_markers` `0` still
     /// sends none anywhere.
     case roomMarkersPublic = "room_markers_public"
+    /// Other people's pictures (libtacky 1.4.0; state/preferences.ts `PROFILE_STYLES`): on unless `0`. off, libtacky
+    /// asks for none, keeps none and drops those kept; our own stay.
+    case profileStyles = "profile_styles"
 
     var key: String {
         rawValue
@@ -95,7 +98,7 @@ enum PrivacySwitch: String, CaseIterable, Sendable {
         case .contactsFirst, .messagesFromStrangers, .callsFromStrangers, .relayOnly, .roomMarkersPublic:
             false
 
-        case .sendChatMarkers, .sendChatStates, .shareLastActive, .linkPreviews, .legacyFileMetadata, .preserveHistory:
+        case .sendChatMarkers, .sendChatStates, .shareLastActive, .linkPreviews, .legacyFileMetadata, .preserveHistory, .profileStyles:
             true
         }
     }
@@ -113,7 +116,7 @@ enum PrivacySwitch: String, CaseIterable, Sendable {
         case .linkPreviews:
             value != "never"
 
-        case .sendChatMarkers, .sendChatStates, .shareLastActive, .legacyFileMetadata, .preserveHistory:
+        case .sendChatMarkers, .sendChatStates, .shareLastActive, .legacyFileMetadata, .preserveHistory, .profileStyles:
             value != "0"
 
         case .messagesFromStrangers, .callsFromStrangers, .relayOnly, .roomMarkersPublic:

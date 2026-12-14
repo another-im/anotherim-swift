@@ -37,6 +37,8 @@ final class PrivacySettingsTests: XCTestCase {
             Written(.shareLastActive, true, ["key": "send_idle", "value": "1"]),
             Written(.linkPreviews, true, ["key": "link_previews", "value": "always"]),
             Written(.linkPreviews, false, ["key": "link_previews", "value": "never"]),
+            Written(.profileStyles, false, ["key": "profile_styles", "value": "0"]),
+            Written(.profileStyles, true, ["key": "profile_styles", "value": "1"]),
             Written(.legacyFileMetadata, false, ["key": "legacy_file_metadata", "value": "0"]),
             Written(.preserveHistory, false, ["key": "preserve_history", "value": "0"]),
             Written(.preserveHistory, true, ["key": "preserve_history", "value": "1"]),
@@ -101,7 +103,7 @@ final class PrivacySettingsTests: XCTestCase {
             transport.last("setting", "get_many")?.args,
             ["keys": [
                 "send_chat_markers", "send_chat_states", "contacts_first", "send_idle", "link_previews", "legacy_file_metadata", "preserve_history",
-                "messages_from_strangers", "calls_from_strangers", "ice_relay_only", "room_markers_public"
+                "messages_from_strangers", "calls_from_strangers", "ice_relay_only", "room_markers_public", "profile_styles"
             ]]
         )
     }

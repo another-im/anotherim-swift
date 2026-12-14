@@ -168,6 +168,12 @@ private extension PrivacySettingsScreen {
                 isOn: switchBinding(.relayOnly)
             )
             .disabled(relay.cover == .none && !relayOn)
+            SettingsToggleRow(
+                icon: .profilePictures,
+                title: String(localized: "Privacy.profilePictures", defaultValue: "Show profile pictures"),
+                subtitle: String(localized: "Privacy.profilePictures.subtitle", defaultValue: "When off, other people’s pictures are not fetched"),
+                isOn: switchBinding(.profileStyles)
+            )
         }
     }
 

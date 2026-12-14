@@ -5,12 +5,18 @@ import UIKit
 /// hosting view of its own, where SwiftUI's global space is the cell's and is not told of the list's scroll.
 @MainActor
 final class KitWindowFrame {
-    fileprivate weak var view: UIView?
+    private weak var view: UIView?
     /// the environment where the view stands, kept by the probe, for what is shown over the window from it
-    fileprivate(set) var environment = EnvironmentValues()
+    private(set) var environment = EnvironmentValues()
 
     var window: UIWindow? {
         view?.window
+    }
+
+    /// the view laid under it, by `KitWindowFrameProbe` or `KitHoldAnchor`
+    func place(_ view: UIView, environment: EnvironmentValues) {
+        self.view = view
+        self.environment = environment
     }
 
     var rect: CGRect {
@@ -26,13 +32,11 @@ struct KitWindowFrameProbe: UIViewRepresentable {
     func makeUIView(context: Context) -> UIView {
         let view = UIView()
         view.isUserInteractionEnabled = false
-        frame.view = view
-        frame.environment = context.environment
+        frame.place(view, environment: context.environment)
         return view
     }
 
     func updateUIView(_ view: UIView, context: Context) {
-        frame.view = view
-        frame.environment = context.environment
+        frame.place(view, environment: context.environment)
     }
 }

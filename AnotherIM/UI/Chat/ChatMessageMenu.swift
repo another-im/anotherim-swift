@@ -243,8 +243,7 @@ struct ChatBubbleHold<Lifted: View>: ViewModifier {
             }
         #else
             content
-                .background(KitWindowFrameProbe(frame: place))
-                .gesture(ChatHoldGesture(isEnabled: isEnabled, onHold: open))
+                .background(KitHoldAnchor(frame: place, isEnabled: isEnabled, onHold: open))
                 .onDisappear { cover.close() }
                 .accessibilityAction(named: String(localized: "Chat.message.menu", defaultValue: "Actions")) {
                     if isEnabled { open() }
@@ -283,27 +282,5 @@ private struct ChatBubbleHoldCover<Lifted: View>: View {
             }
         }
         .ignoresSafeArea()
-    }
-}
-
-/// a long press of the guide's hold that cancels the touch under it, so a bubble's link or button held for the
-/// menu does not also act
-private struct ChatHoldGesture: UIGestureRecognizerRepresentable {
-    let isEnabled: Bool
-    let onHold: () -> Void
-
-    func makeUIGestureRecognizer(context _: Context) -> UILongPressGestureRecognizer {
-        let recognizer = UILongPressGestureRecognizer()
-        recognizer.minimumPressDuration = SharedStyle.Motion.hold
-        recognizer.isEnabled = isEnabled
-        return recognizer
-    }
-
-    func updateUIGestureRecognizer(_ recognizer: UILongPressGestureRecognizer, context _: Context) {
-        recognizer.isEnabled = isEnabled
-    }
-
-    func handleUIGestureRecognizerAction(_ recognizer: UILongPressGestureRecognizer, context _: Context) {
-        if recognizer.state == .began { onHold() }
     }
 }

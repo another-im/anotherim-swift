@@ -280,7 +280,7 @@ final class ContentCardsTests: XCTestCase {
             avatars: env.avatars, owner: try BareJID("me@example.org"), chat: try BareJID("mari@example.org"), container: container,
             canRetry: false, canReply: true, canReact: false, canEdit: false, canRetract: false, canForward: false,
             allowsPlaintextFallback: false, replyAuthor: "", onRetry: {}, onReply: {}, onOpenReply: {}, onReact: { _ in },
-            onMoreReactions: {}, onEdit: {}, onForward: {}, onDelete: {}, onPlaintextFallback: {}, onCopy: {}
+            onEdit: {}, onForward: {}, onDelete: {}, onPlaintextFallback: {}, onCopy: {}
         )
         let host = UIHostingController(rootView: row)
         return host.sizeThatFits(in: CGSize(width: 390, height: CGFloat.greatestFiniteMagnitude)).height

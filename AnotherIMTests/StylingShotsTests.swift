@@ -63,7 +63,7 @@ final class StylingShotsTests: XCTestCase {
                 avatars: env.avatars, owner: owner, chat: peer, container: container,
                 canRetry: false, canReply: true, canReact: false, canEdit: false, canRetract: false, canForward: false,
                 allowsPlaintextFallback: false, replyAuthor: "Pavel", onRetry: {}, onReply: {}, onOpenReply: {}, onReact: { _ in },
-                onMoreReactions: {}, onEdit: {}, onForward: {}, onDelete: {}, onPlaintextFallback: {}, onCopy: {}
+                onEdit: {}, onForward: {}, onDelete: {}, onPlaintextFallback: {}, onCopy: {}
             ))
         })
         let host = UIHostingController(rootView: list.background(SharedStyle.Colors.ChatBackground.base))

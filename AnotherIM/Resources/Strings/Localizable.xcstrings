@@ -6572,6 +6572,17 @@
         }
       }
     },
+    "Chat.reactions.less" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back to actions"
+          }
+        }
+      }
+    },
     "Chat.reactions.add" : {
       "extractionState" : "manual",
       "localizations" : {

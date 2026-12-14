@@ -42,21 +42,30 @@ enum KitMenuEntry: Identifiable {
 struct KitMenuPanel: View {
     let entries: [KitMenuEntry]
     var maxHeight: CGFloat = .infinity
+    /// the custom line that takes the whole panel from the start, the pictures of the full reactions
+    var opened: String?
     /// the panel's whole size, before `maxHeight` cuts it, for placing it
     var onNaturalSize: (CGSize) -> Void = { _ in }
+    /// a custom line took the whole panel (`KitMenuExpand`), or gave it back
+    var onExpand: (Bool) -> Void = { _ in }
+    /// a line acted: the menu goes where it stands, nothing sent back (`KitLiftOverlay.leave`); else as `onDismiss`
+    var onAct: (() -> Void)?
+    /// closed without an act: Esc, a tap on the ground
     let onDismiss: () -> Void
 
     @State private var path: [KitMenuItem] = []
+    /// the custom line that took the whole panel, the reactions' full list; the other lines make way for it
+    @State private var expanded: String?
     @State private var contentHeight: CGFloat = 0
     @ScaledMetric(relativeTo: .body) private var width = SharedStyle.Size.menuWidth
     /// the keyboard's, where the menu is shown by `KitMenuCover`
     @Environment(KitMenuKeys.self) private var keys: KitMenuKeys?
 
     var body: some View {
-        let shown = path.last?.children ?? entries
+        let shown = expanded.map { id in entries.filter { $0.id == id } } ?? path.last?.children ?? entries
         ScrollView {
             VStack(spacing: 0) {
-                if let parent = path.last {
+                if let parent = path.last, expanded == nil {
                     backRow(parent)
                     separator
                 }
@@ -65,12 +74,12 @@ struct KitMenuPanel: View {
                     case .item(let item): row(item)
                     case .separator: separator
                     case .note(_, let text): KitMenuNote(text: text)
-                    case .custom(_, let view): view
+                    case .custom(_, let view): view.environment(\.kitMenuExpand, expander(entry.id))
                     }
                 }
             }
             .padding(.vertical, SharedStyle.Space.x8)
-            .environment(\.kitMenuDismiss, KitMenuDismiss(onDismiss))
+            .environment(\.kitMenuDismiss, KitMenuDismiss(onAct ?? onDismiss))
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
                 contentHeight = height
                 onNaturalSize(CGSize(width: panelWidth, height: height))
@@ -81,11 +90,25 @@ struct KitMenuPanel: View {
         .kitGlass(in: RoundedRectangle(cornerRadius: SharedStyle.Radius.menu, style: .continuous))
         .clipShape(RoundedRectangle(cornerRadius: SharedStyle.Radius.menu, style: .continuous))
         .animation(SharedStyle.Motion.menu, value: path.count)
+        .animation(SharedStyle.Motion.menu, value: expanded)
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
         .onAppear {
             keys?.onKey = { press($0) }
+            if let opened, expanded == nil { expand(opened) }
         }
+    }
+
+    private func expander(_ id: String) -> KitMenuExpand {
+        KitMenuExpand(isExpanded: expanded == id) { expand(id) }
+    }
+
+    /// the line `id` takes the whole panel, or gives it back; the keys are the field's while it has it
+    private func expand(_ id: String) {
+        expanded = expanded == id ? nil : id
+        keys?.lit = nil
+        keys?.takesTyping = expanded != nil
+        onExpand(expanded != nil)
     }
 
     private func act(_ item: KitMenuItem) {
@@ -93,14 +116,14 @@ struct KitMenuPanel: View {
             path.append(item)
             keys?.lit = nil
         } else {
-            onDismiss()
+            (onAct ?? onDismiss)()
             item.action?()
         }
     }
 
     /// an arrow lights the next line that acts, round from the end; right opens the lit submenu, left goes back
     private func press(_ key: KitMenuKeys.Key) {
-        guard let keys else { return }
+        guard let keys, expanded == nil else { return }
         let shown = path.last?.children ?? entries
         let lines = Self.lines(shown)
         let lit = lines.first { $0.id == keys.lit }
@@ -263,8 +286,40 @@ struct KitMenuDismiss {
     }
 }
 
+/// What lets a custom line take the whole panel, the other lines making way, and give it back: the reactions' "+"
+/// opening their full list in the menu, as Telegram's does.
+struct KitMenuExpand {
+    var isExpanded = false
+    private let action: () -> Void
+
+    init(isExpanded: Bool = false, _ action: @escaping () -> Void = {}) {
+        self.isExpanded = isExpanded
+        self.action = action
+    }
+
+    func callAsFunction() {
+        action()
+    }
+}
+
+/// What runs a custom line's act once the menu's cover is gone (`KitMenuEntry.deferred`), so it can present a page
+/// of its own; where nothing defers it, at once.
+struct KitMenuLater {
+    private let keep: (@escaping () -> Void) -> Void
+
+    init(_ keep: @escaping (@escaping () -> Void) -> Void = { $0() }) {
+        self.keep = keep
+    }
+
+    func callAsFunction(_ act: @escaping () -> Void) {
+        keep(act)
+    }
+}
+
 extension EnvironmentValues {
     @Entry var kitMenuDismiss = KitMenuDismiss()
+    @Entry var kitMenuLater = KitMenuLater()
+    @Entry var kitMenuExpand = KitMenuExpand()
 }
 
 /// The same lines as the system's menu, for a right click on the mac and wherever the system draws the menu:
@@ -358,24 +413,38 @@ enum KitMenuPlacement {
             )
         )
     }
+
+    /// a panel grown where it stood, its line expanded: it keeps its corner and grows down, going up only as far as
+    /// the room under it lacks, so the lines it kept do not jump and the row by it does not move
+    static func grown(from origin: CGPoint, panel: CGSize, in bounds: CGRect) -> CGPoint {
+        CGPoint(x: origin.x, y: max(bounds.minY, min(origin.y, bounds.maxY - panel.height)))
+    }
 }
 
 /// A row lifted over a dimmed screen with the own menu by it (style guide 4в8): `lifted` is drawn at
 /// `source`, a frame in the window, kept within the window's safe area; a tap on the ground or Esc closes it. Opened
-/// by the mac's right click, the menu stands at the pointer.
+/// by the mac's right click, the menu stands at the pointer and nothing is lifted (owner, 2026-12-14).
 struct KitLiftOverlay<Lifted: View>: View {
     let source: CGRect
     var trailing = false
     /// the right click's place in the window
     var pointer: CGPoint?
+    /// a custom line open over the whole panel from the start (`KitMenuPanel.opened`)
+    var opened: String?
     let entries: [KitMenuEntry]
     let onDismiss: () -> Void
+    /// a line acted and the menu goes where it stands: the view under the copy is shown again at once
+    var onLeave: () -> Void = {}
     @ViewBuilder let lifted: () -> Lifted
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(KitMenuKeys.self) private var keys: KitMenuKeys?
     @State private var panelSize: CGSize = .zero
+    /// where the panel and the row stood as a line of it took the whole panel
+    @State private var locked: KitMenuPlacement.Result?
     @State private var isShown = false
+    /// going after an act: the copy fades where it stands, not sent back
+    @State private var isLeaving = false
     @State private var scroll = ScrollPosition(edge: .top)
 
     var body: some View {
@@ -391,9 +460,15 @@ struct KitLiftOverlay<Lifted: View>: View {
                     width: max(0, geometry.size.width - insets.leading - insets.trailing),
                     height: max(0, geometry.size.height - insets.top - insets.bottom - SharedStyle.Space.x16)
                 )
-                let place = pointer.map {
+                let free = pointer.map {
                     KitMenuPlacement.place(pointer: CGPoint(x: $0.x - space.minX, y: $0.y - space.minY), panel: panelSize, in: bounds)
                 } ?? KitMenuPlacement.place(source: source, panel: panelSize, in: bounds, trailing: trailing)
+                let place = locked.map {
+                    KitMenuPlacement.Result(
+                        sourceShift: $0.sourceShift,
+                        panelOrigin: KitMenuPlacement.grown(from: $0.panelOrigin, panel: panelSize, in: bounds)
+                    )
+                } ?? free
                 // the menu's foot and the room under it, which is more than the screen once the two do not fit
                 let extent = place.panelOrigin.y + panelSize.height + geometry.size.height - bounds.maxY
                 ZStack(alignment: .topLeading) {
@@ -407,12 +482,22 @@ struct KitLiftOverlay<Lifted: View>: View {
                                 .onTapGesture(perform: close)
                                 .accessibilityLabel(String(localized: "Kit.menu.close", defaultValue: "Close menu"))
                                 .accessibilityAddTraits(.isButton)
-                            lifted()
-                                .frame(width: source.width, height: source.height)
-                                .offset(x: source.minX, y: source.minY + (isShown ? place.sourceShift : 0))
-                                .allowsHitTesting(true)
-                            KitMenuPanel(entries: entries, onNaturalSize: { panelSize = $0 }, onDismiss: close)
-                                .scaleEffect(isShown ? 1 : (pointer == nil ? 0.6 : 0.9), anchor: trailing ? .topTrailing : .topLeading)
+                            if pointer == nil {
+                                lifted()
+                                    .frame(width: source.width, height: source.height)
+                                    .offset(x: source.minX, y: source.minY + (isShown || isLeaving ? place.sourceShift : 0))
+                                    .opacity(isLeaving ? 0 : 1)
+                                    .allowsHitTesting(true)
+                            }
+                            KitMenuPanel(
+                                entries: entries,
+                                opened: opened,
+                                onNaturalSize: { panelSize = $0 },
+                                onExpand: { locked = $0 ? free : nil },
+                                onAct: leave,
+                                onDismiss: close
+                            )
+                                .scaleEffect(isShown || isLeaving ? 1 : (pointer == nil ? 0.6 : 0.9), anchor: trailing ? .topTrailing : .topLeading)
                                 .opacity(isShown && panelSize != .zero ? 1 : 0)
                                 .offset(x: place.panelOrigin.x, y: place.panelOrigin.y)
                         }
@@ -432,6 +517,22 @@ struct KitLiftOverlay<Lifted: View>: View {
         .accessibilityAction(.escape, close)
     }
 
+    /// after an act that opens something else or acts on the row (telegram's dismissWithoutContent): the view is shown
+    /// at once, the copy and the menu fade where they stand, none slides back
+    private func leave() {
+        guard !isLeaving else { return }
+        onLeave()
+        withAnimation(SharedStyle.Motion.fade) {
+            isLeaving = true
+            isShown = false
+        }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(180))
+            onDismiss()
+        }
+    }
+
+    /// Esc or a tap on the ground: the copy goes back where it stood and the menu shrinks away
     private func close() {
         withAnimation(SharedStyle.Motion.fade) {
             isShown = false

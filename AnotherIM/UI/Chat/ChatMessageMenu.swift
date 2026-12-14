@@ -10,7 +10,8 @@ extension ChatMessageRow {
         var entries: [KitMenuEntry] = []
         if canReact {
             let mine = Set($container.reactionKinds.filter(\.mine).map(\.emoji))
-            entries.append(.custom("reactions", AnyView(ChatMenuReactions(mine: mine, onReact: onReact, onMore: onMoreReactions))))
+            let preferences = emoji ?? EmojiPreferences { nil }
+            entries.append(.custom("reactions", AnyView(ChatMenuReactions(mine: mine, preferences: preferences, onReact: onReact))))
         }
         // our message, in a room or a 1:1 chat: how many saw it and a few faces; none with no reader or reactor
         let seen = isOwn ? seenBy() : .none
@@ -135,20 +136,37 @@ extension ChatMessageRow {
 
 // MARK: - Custom lines
 
-/// The menu's first line: the quick reactions, ours marked, and "+" for the picker; a pick closes the menu.
+/// The menu's first line: the quick reactions, ours marked, and "+", which opens every emoji under them in the menu
+/// itself, the actions making way (`ChatReactionPicker`), and gives the actions back; a pick closes the menu.
 struct ChatMenuReactions: View {
     let mine: Set<String>
+    let preferences: EmojiPreferences
     let onReact: (String) -> Void
-    let onMore: () -> Void
 
     @Environment(\.kitMenuDismiss) private var dismiss
+    @Environment(\.kitMenuExpand) private var expand
 
     var body: some View {
+        VStack(spacing: 0) {
+            quick
+            if expand.isExpanded {
+                ChatReactionPicker(preferences: preferences, mine: mine, onPick: pick)
+                    .transition(.opacity)
+            }
+        }
+    }
+
+    /// a pick, quick or from the full list, closes the menu and reacts as the row does (`viewModel.react`)
+    func pick(_ emoji: String) {
+        dismiss()
+        onReact(emoji)
+    }
+
+    private var quick: some View {
         HStack(spacing: 0) {
             ForEach(ChatReactionCatalog.quick, id: \.self) { emoji in
                 Button {
-                    dismiss()
-                    onReact(emoji)
+                    pick(emoji)
                 } label: {
                     Text(emoji)
                         .font(SharedStyle.Fonts.title2)
@@ -165,17 +183,18 @@ struct ChatMenuReactions: View {
                 .accessibilityAddTraits(mine.contains(emoji) ? .isSelected : [])
             }
             Button {
-                dismiss()
-                onMore()
+                expand()
             } label: {
-                Image(systemName: "plus")
+                Image(systemName: expand.isExpanded ? "chevron.up" : "plus")
                     .font(SharedStyle.Fonts.body.weight(.semibold))
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
                     .frame(maxWidth: .infinity, minHeight: SharedStyle.Size.hitTarget)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(String(localized: "Chat.reactions.add", defaultValue: "Add reaction"))
+            .accessibilityLabel(expand.isExpanded
+                ? String(localized: "Chat.reactions.less", defaultValue: "Back to actions")
+                : String(localized: "Chat.reactions.add", defaultValue: "Add reaction"))
         }
         .padding(.horizontal, SharedStyle.Space.x8)
     }
@@ -191,6 +210,7 @@ struct ChatMenuViews: View {
     let action: () -> Void
 
     @Environment(\.kitMenuDismiss) private var dismiss
+    @Environment(\.kitMenuLater) private var later
     @Environment(\.displayScale) private var displayScale
     @Environment(\.colorScheme) private var colorScheme
     @ScaledMetric(relativeTo: .body) private var faceSide = ChatReaderFaces.side
@@ -198,7 +218,8 @@ struct ChatMenuViews: View {
     var body: some View {
         Button {
             dismiss()
-            action()
+            // the readers' page opens once the menu is gone, as an item's does
+            later(action)
         } label: {
             HStack(spacing: SharedStyle.Space.x12) {
                 Text(seen.views)
@@ -225,9 +246,9 @@ struct ChatMenuViews: View {
 // MARK: - The long press
 
 /// A long press on a bubble lifts it where it stands over the dimmed window, its own menu by it (style guide 4в8),
-/// drawn over the whole window from the list's cell; on the mac a right click lifts it the same way, the menu at the
-/// pointer. The lines and the lifted copy are built only when it opens; the bubble itself is hidden while its copy is
-/// up, which moves when the menu does not fit by it.
+/// drawn over the whole window from the list's cell; on the mac a right click opens the same menu at the pointer and
+/// lifts nothing, the bubble staying as it is (owner, 2026-12-14). The lines and the lifted copy are built only when it
+/// opens; the bubble itself is hidden while its copy is up, which moves when the menu does not fit by it.
 struct ChatBubbleHold<Lifted: View>: ViewModifier {
     let isEnabled: Bool
     /// ours opens from the trailing edge
@@ -257,14 +278,20 @@ struct ChatBubbleHold<Lifted: View>: ViewModifier {
         let deferred = lines.map { $0.deferred { picked = $0 } }
         let cover = cover
         let place = place
-        let menu = ChatBubbleHoldCover(source: place.rect, trailing: trailing, pointer: pointer, entries: deferred, lifted: lifted()) {
-            place.hidesDrawing(false)
-            cover.close()
-        }
+        let menu = ChatBubbleHoldCover(
+            source: place.rect, trailing: trailing, pointer: pointer, entries: deferred, lifted: lifted(),
+            // hidden only once its copy is drawn, so no frame lacks both; a right click's menu draws no copy, and
+            // the bubble stays
+            onShown: { if cover.isOpen { place.hidesDrawing(true) } },
+            onLeave: { place.hidesDrawing(false) },
+            onDismiss: {
+                place.hidesDrawing(false)
+                cover.close()
+            }
+        )
         cover.open(menu, environment: place.environment, in: place.window) {
             KitMenuButton<EmptyView>.run(picked)
         }
-        place.hidesDrawing(cover.isOpen)
     }
 }
 
@@ -275,13 +302,18 @@ private struct ChatBubbleHoldCover<Lifted: View>: View {
     let pointer: CGPoint?
     let entries: [KitMenuEntry]
     let lifted: Lifted
+    /// the copy is in the window
+    let onShown: () -> Void
+    /// a line acted: the bubble back at once, the copy fading over it
+    let onLeave: () -> Void
     let onDismiss: () -> Void
 
     var body: some View {
-        KitLiftOverlay(source: source, trailing: trailing, pointer: pointer, entries: entries, onDismiss: onDismiss) {
+        KitLiftOverlay(source: source, trailing: trailing, pointer: pointer, entries: entries, onDismiss: onDismiss, onLeave: onLeave) {
             lifted
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
+                .onAppear(perform: onShown)
         }
         .onDisappear(perform: onDismiss)
     }

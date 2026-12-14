@@ -63,6 +63,8 @@ final class KitMenuKeys {
 
     /// the line lit by the arrows or the pointer
     var lit: String?
+    /// a field in the menu has the keys: only Esc is the menu's, the rest type
+    @ObservationIgnored var takesTyping = false
     @ObservationIgnored var onEscape: () -> Void = {}
     @ObservationIgnored var onKey: (Key) -> Void = { _ in }
 }
@@ -91,8 +93,11 @@ private final class KitMenuHost: UIHostingController<AnyView> {
     }
 
     override var keyCommands: [UIKeyCommand]? {
+        let escape = UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(escape))
+        escape.wantsPriorityOverSystemBehavior = true
+        guard !keys.takesTyping else { return [escape] }
         let commands = [
-            UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(escape)),
+            escape,
             UIKeyCommand(input: UIKeyCommand.inputUpArrow, modifierFlags: [], action: #selector(up)),
             UIKeyCommand(input: UIKeyCommand.inputDownArrow, modifierFlags: [], action: #selector(down)),
             UIKeyCommand(input: UIKeyCommand.inputLeftArrow, modifierFlags: [], action: #selector(left)),

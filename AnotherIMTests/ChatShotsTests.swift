@@ -59,7 +59,7 @@ final class ChatShotsTests: XCTestCase {
                     avatars: env.avatars, owner: self.owner, chat: self.peer, container: container,
                     canRetry: false, canReply: true, canReact: true, canEdit: true, canRetract: true, canForward: true,
                     allowsPlaintextFallback: false, replyAuthor: "", onRetry: {}, onReply: {}, onOpenReply: {}, onReact: { _ in },
-                    onMoreReactions: {}, onEdit: {}, onForward: {}, onDelete: {}, onPlaintextFallback: {}, onCopy: {}
+                    onEdit: {}, onForward: {}, onDelete: {}, onPlaintextFallback: {}, onCopy: {}
                 )
                 return AnyView(KitLiftOverlay(
                     source: CGRect(x: 150, y: 430, width: 235, height: 64), trailing: true, entries: row.menuEntries, onDismiss: {},

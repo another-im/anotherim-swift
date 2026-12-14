@@ -4,7 +4,7 @@ import XCTest
 
 /// The reaction picker after anotherim-js (state/emoji.ts,
 /// state/emoji-recents.ts, views/emoji-picker.ts): the bundled emoji and
-/// their words, the skin tone, the search, the tabs, and the emoji picked
+/// their words, the skin tone, the search, the grid in the menu, and the emoji picked
 /// last, kept in the profile's settings.
 final class EmojiPickerTests: XCTestCase {
     /// A few of the real file's emoji: a group of faces, a hand that takes
@@ -77,31 +77,67 @@ final class EmojiPickerTests: XCTestCase {
         XCTAssertEqual(catalog.name(of: "🧑‍🤝‍🧑"), "")
     }
 
-    func testSectionIsTheSearchTheClockOrAGroupInTheTone() throws {
+    func testTheClockComesFirstThenEveryGroupInTheTone() throws {
         let catalog = try catalog()
         XCTAssertEqual(
-            catalog.section(tab: "people", query: "", recents: ["😀"], tone: 1),
-            EmojiSection(title: .group("people"), emoji: ["☝🏻", "👍🏻", "🧑🏻‍🤝‍🧑🏻"])
+            catalog.sections(query: "", recents: ["👍🏽", "😀"], tone: 1),
+            [
+                EmojiSection(title: .recent, emoji: ["👍🏽", "😀"]),
+                EmojiSection(title: .group("smileys"), emoji: ["😀", "🐱", "😹", "☺️"]),
+                EmojiSection(title: .group("people"), emoji: ["☝🏻", "👍🏻", "🧑🏻‍🤝‍🧑🏻"])
+            ]
         )
-        XCTAssertEqual(
-            catalog.section(tab: EmojiRules.recentTab, query: "", recents: ["👍🏽", "😀"], tone: 1),
-            EmojiSection(title: .recent, emoji: ["👍🏽", "😀"])
-        )
-        XCTAssertEqual(
-            catalog.section(tab: "people", query: "thumbs", recents: [], tone: 2),
-            EmojiSection(title: .search, emoji: ["👍🏼"])
-        )
+        XCTAssertEqual(catalog.sections(query: "", recents: [], tone: 0).map(\.title), [.group("smileys"), .group("people")])
     }
 
-    // MARK: - The tabs
+    func testASearchShowsItsMatchesAloneInTheTone() throws {
+        let catalog = try catalog()
+        XCTAssertEqual(catalog.sections(query: "thumbs", recents: ["😀"], tone: 2), [EmojiSection(title: .search, emoji: ["👍🏼"])])
+        XCTAssertEqual(catalog.sections(query: "  ", recents: [], tone: 0).first?.title, .group("smileys"))
+    }
 
-    func testTheShownTabIsThePickedOneElseTheClockElseTheFirstGroup() {
-        let groups = ["smileys", "people"]
-        XCTAssertEqual(EmojiRules.shownTab(picked: nil, groups: groups, hasRecents: false), "smileys")
-        XCTAssertEqual(EmojiRules.shownTab(picked: nil, groups: groups, hasRecents: true), EmojiRules.recentTab)
-        XCTAssertEqual(EmojiRules.shownTab(picked: "people", groups: groups, hasRecents: true), "people")
-        XCTAssertEqual(EmojiRules.shownTab(picked: EmojiRules.recentTab, groups: groups, hasRecents: false), "smileys")
-        XCTAssertEqual(EmojiRules.shownTab(picked: "gone", groups: groups, hasRecents: false), "smileys")
+    // MARK: - The grid
+
+    func testTheGridHasAHeadingThenLinesOfTheQuickLinesCount() throws {
+        let catalog = try catalog()
+        let rows = EmojiRules.rows(catalog.sections(query: "", recents: ["🦊"], tone: 0), columns: 3)
+        XCTAssertEqual(rows.map(\.id), ["recent|0", "recent|1", "smileys|0", "smileys|1", "smileys|2", "people|0", "people|1"])
+        XCTAssertEqual(rows.map(\.emoji), [[], ["🦊"], [], ["😀", "🐱", "😹"], ["☺️"], [], ["☝️", "👍", "🧑‍🤝‍🧑"]])
+        XCTAssertTrue(rows[0].isHeading)
+        XCTAssertEqual(rows.map { EmojiGridRow.sectionKey(of: $0.id) }, ["recent", "recent", "smileys", "smileys", "smileys", "people", "people"])
+        XCTAssertEqual(ChatReactionPicker.columns, ChatReactionCatalog.quick.count + 1)
+    }
+
+    func testASearchThatFindsNothingHasNoLines() throws {
+        let catalog = try catalog()
+        XCTAssertEqual(EmojiRules.rows(catalog.sections(query: "zebra", recents: [], tone: 0), columns: 7), [])
+        XCTAssertEqual(EmojiRules.rows([EmojiSection(title: .recent, emoji: ["😀"])], columns: 0), [])
+    }
+
+    // MARK: - A pick
+
+    /// a pick in the full list is kept first in the clock and goes where the quick ones go: the menu closes and the
+    /// row's react (the chat's `viewModel.react`) gets it
+    @MainActor
+    func testAPickIsRememberedClosesTheMenuAndReacts() {
+        let preferences = EmojiPreferences { nil }
+        var reacted: [String] = []
+        let line = ChatMenuReactions(mine: [], preferences: preferences) { reacted.append($0) }
+        let picker = ChatReactionPicker(preferences: preferences, mine: [], onPick: line.pick)
+        picker.pick("🦊")
+        line.pick("👍")
+        XCTAssertEqual(reacted, ["🦊", "👍"])
+        // only the full list's picks are remembered, as the web's
+        XCTAssertEqual(preferences.recents, ["🦊"])
+    }
+
+    /// the panel keeps its corner as it grows, going up only as far as the room under it lacks
+    func testTheGrownPanelKeepsItsCornerAndRisesOnlyAsMuchAsItMust() {
+        let bounds = CGRect(x: 0, y: 40, width: 800, height: 600)
+        let origin = CGPoint(x: 100, y: 120)
+        XCTAssertEqual(KitMenuPlacement.grown(from: origin, panel: CGSize(width: 250, height: 380), in: bounds), origin)
+        XCTAssertEqual(KitMenuPlacement.grown(from: CGPoint(x: 100, y: 400), panel: CGSize(width: 250, height: 380), in: bounds), CGPoint(x: 100, y: 260))
+        XCTAssertEqual(KitMenuPlacement.grown(from: CGPoint(x: 100, y: 400), panel: CGSize(width: 250, height: 900), in: bounds), CGPoint(x: 100, y: 40))
     }
 
     // MARK: - The emoji picked last

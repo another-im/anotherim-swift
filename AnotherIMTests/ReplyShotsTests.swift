@@ -94,7 +94,7 @@ final class ReplyShotsTests: XCTestCase {
                 canRetry: false, canReply: true, canReact: false, canEdit: false, canRetract: false, canForward: false,
                 allowsPlaintextFallback: false, replyAuthor: message.replyAuthorJID == owner.rawValue ? "You" : "koplenov",
                 onRetry: {}, onReply: {}, onOpenReply: {}, onReact: { _ in },
-                onMoreReactions: {}, onEdit: {}, onForward: {}, onDelete: {}, onPlaintextFallback: {}, onCopy: {},
+                onEdit: {}, onForward: {}, onDelete: {}, onPlaintextFallback: {}, onCopy: {},
                 replyTarget: messages.first { $0.timestamp == message.replyToTimestamp }
             ))
         })

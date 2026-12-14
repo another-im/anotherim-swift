@@ -411,6 +411,8 @@ extension ChatListRow {
         if model.isOpen {
             ZStack {
                 SharedStyle.Colors.Background.light
+                // a pinned row keeps its tint round the accent, as the pinned rows beside it have
+                if entry.pinned > 0 { SharedStyle.Colors.Elements.active.opacity(0.06) }
                 RoundedRectangle(cornerRadius: SharedStyle.Radius.medium, style: .continuous)
                     .fill(SharedStyle.Colors.Elements.activeFill)
                     .padding(.horizontal, SharedStyle.Space.x4)

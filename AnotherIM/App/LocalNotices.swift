@@ -1,0 +1,340 @@
+import Foundation
+import UserNotifications
+
+/// The notices of the live session (anotherim-js state/notifications.ts,
+/// `NotificationController.cpp`'s job). While the app is connected the
+/// server sends no push, so what libtacky says deserves an alert is posted
+/// here:
+///
+/// - `notify <Notify>`: libtacky decides it, past the read point and never
+///   for a chat being looked at (`chats looking`, ChatLooking), so every one
+///   is shown, the window in front too (js, as Gajim and Conversations): the
+///   chat's name over the message, in a room "nick · room" as the push's.
+/// - `notify <Sealed>`: a message kept sealed while the messages are closed
+///   (a Mac's locked screen): who wrote and how many, as a push says it, by
+///   js's rules for it (`onSealed`).
+/// - `notify <MissedCall>`: a call nobody here answered.
+///
+/// A muted chat posts nothing, a mention let through its mute aside, and
+/// Settings' Mute all nothing at all (js `mutes().silences`; the extension
+/// shows a push silent instead only because the push promised a notice). A
+/// message sent quietly or from a chat on Quiet comes without a sound unless
+/// it mentions us. One notice per chat, its thread the push's
+/// (`AppPushThread`): a newer message replaces it, a push of the same chat
+/// takes its place (AppNoticeFold), and the chat's read point moving
+/// withdraws it (ChatNotificationWithdrawal on `message <OwnRead>`, here on
+/// `notify <SealedRead>`).
+@MainActor
+final class LocalNotices {
+    /// What a chat is called and how it alerts, from its list row.
+    struct Chat: Equatable {
+        let name: String
+        let isRoom: Bool
+        let kind: String
+        let quiet: Bool
+        /// our nick in a room, from its bookmark
+        let nick: String
+    }
+
+    /// The notices go through here: the system's, or a test's.
+    var center: any LocalNoticeCenter = SystemNoticeCenter()
+    /// The mute list as the app keeps it for the extension.
+    var mutes: () -> AppMuteMirror = { AppMuteMirror.load() }
+
+    private var chats: [String: [String: Chat]] = [:]
+    /// per thread, the messages a sealed notice counted since the chat was last read
+    private var sealed: [String: Int] = [:]
+    private var eventsTask: Task<Void, Never>?
+    private let logger = AppLogger()
+
+    deinit {
+        eventsTask?.cancel()
+    }
+
+    func start(runtime: XMPPRuntime) {
+        guard eventsTask == nil else { return }
+        eventsTask = Task { @MainActor [weak self] in
+            let events = await runtime.events(where: LocalNotices.wants)
+            for await event in events {
+                guard let self else { return }
+                await handle(event)
+            }
+        }
+    }
+
+    nonisolated static func wants(_ event: XMPPEvent) -> Bool {
+        switch event.kind {
+        case .notify, .notifySealed, .notifySealedRead, .notifyMissedCall, .messageOwnRead:
+            return true
+
+        case .chatListItem, .chatListRemove, .accountRemoved, .storageDestroyed:
+            return true
+
+        default:
+            return false
+        }
+    }
+
+    func handle(_ event: XMPPEvent) async {
+        switch event.kind {
+        case .notify(let notify):
+            await post(notify)
+
+        case .notifySealed(let sealed):
+            await post(sealed)
+
+        case .notifyMissedCall(let call):
+            await post(call)
+
+        case .notifySealedRead(let chat):
+            guard let account = event.account else { return }
+            let thread = AppPushThread.identifier(account: account.rawValue, chat: ChatEntry.stripJoin(chat))
+            await withdraw(thread)
+
+        case .messageOwnRead(let jid, _):
+            // the notices go with the list's withdrawal; the count starts over
+            guard let account = event.account else { return }
+            sealed[AppPushThread.identifier(account: account.rawValue, chat: ChatEntry.stripJoin(jid))] = nil
+
+        case .chatListItem(let entry):
+            if let account = event.account { note(account: account, entry: entry) }
+
+        case .chatListRemove(let jid):
+            if let account = event.account { chats[Self.key(account.rawValue), default: [:]][Self.key(ChatEntry.stripJoin(jid))] = nil }
+
+        case .accountRemoved:
+            if let account = event.account { chats[Self.key(account.rawValue)] = nil }
+
+        case .storageDestroyed:
+            chats = [:]
+            sealed = [:]
+
+        default:
+            break
+        }
+    }
+
+    /// A whole chat list, as read (`chatlist get`).
+    func note(account: BareJID, entries: [ChatEntry]) {
+        var rows: [String: Chat] = [:]
+        for entry in entries { rows[Self.key(entry.bareJID)] = Self.chat(account: account, entry: entry) }
+        chats[Self.key(account.rawValue)] = rows
+    }
+
+    private func note(account: BareJID, entry: ChatEntry) {
+        chats[Self.key(account.rawValue), default: [:]][Self.key(entry.bareJID)] = Self.chat(account: account, entry: entry)
+    }
+
+    private static func chat(account: BareJID, entry: ChatEntry) -> Chat {
+        let item = ChatListItem(owner: account, entry: entry)
+        // a name its person chose and nobody vouched for comes with the address (js stranger-name.ts)
+        let name = entry.strangerAddress.map { "\(item.displayName) (\($0))" } ?? item.displayName
+        return Chat(name: name, isRoom: entry.isRoom, kind: entry.kind, quiet: entry.quiet, nick: entry.raw["nick"].stringValue)
+    }
+
+    private func chat(account: String, jid: String) -> Chat? {
+        chats[Self.key(account)]?[Self.key(jid)]
+    }
+
+    private static func key(_ jid: String) -> String {
+        jid.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    }
+
+    // MARK: What is told
+
+    private func post(_ event: TackyTypes.NotifyNotifyEvent) async {
+        guard let raw = event.jid, !raw.isEmpty, !event.acc.isEmpty else { return }
+        let account = event.acc
+        // a room's private message, `room@service/nick`, goes in the room's thread
+        let jid = ChatEntry.stripJoin(raw)
+        let bare = AppPushThread.bareJID(jid)
+        let mention = event.mention ?? false
+        let mirror = mutes()
+        if mirror.isAllMuted() { return }
+        // by the chat's own mute: a private message's, not its room's (js keys it by its full JID)
+        if mirror.isMuted(account: account, jid: jid), !(mention && mirror.letsMentionsThrough(account: account, jid: jid)) { return }
+        let row = chat(account: account, jid: jid) ?? chat(account: account, jid: bare)
+        let nick = (event.nick ?? "").withoutInvisibleControls.trimmingCharacters(in: .whitespacesAndNewlines)
+        let inRoom = raw.hasSuffix("?join") || (chat(account: account, jid: bare)?.isRoom ?? mirror.isRoom(bare))
+        let title: String
+        if inRoom {
+            let room = chat(account: account, jid: bare)?.name ?? Self.localPart(bare)
+            title = nick.isEmpty ? room : "\(nick) · \(room)"
+        } else {
+            title = row?.name ?? (nick.isEmpty ? Self.localPart(bare) : "\(nick) (\(bare))")
+        }
+        // a Telegram secret chat's words stay on the device that owns it
+        let text = row?.kind == "mtproto" ? "" : (event.body ?? "").withoutInvisibleControls
+        let body = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? AppPushTitle.body(count: 1) : text
+        let quiet = (event.silent ?? false) || ((event.quiet ?? false) && !mention)
+        await deliver(LocalNotice(
+            identifier: LocalNotice.identifier(account: account, chat: bare),
+            thread: AppPushThread.identifier(account: account, chat: bare),
+            title: title,
+            body: body,
+            sound: !quiet,
+            ids: [event.id, event.serverId].compactMap { $0 }.filter { !$0.isEmpty }
+        ))
+    }
+
+    /// js `onSealed`: a room alerts only where it is on every message, a
+    /// muted chat never, a room's private message unless the room is
+    /// silenced; our own message in a room, written on another device, is
+    /// the room read.
+    private func post(_ event: TackyTypes.NotifySealedEvent) async {
+        let account = event.acc
+        let bare = AppPushThread.bareJID(ChatEntry.stripJoin(event.chat))
+        guard !account.isEmpty, !bare.isEmpty, event.kind != "secret" else { return }
+        let thread = AppPushThread.identifier(account: account, chat: bare)
+        let nick = (event.nick ?? "").withoutInvisibleControls.trimmingCharacters(in: .whitespacesAndNewlines)
+        let row = chat(account: account, jid: bare)
+        let mirror = mutes()
+        if event.kind == "groupchat", let row, !row.nick.isEmpty, nick == row.nick {
+            await withdraw(thread)
+            return
+        }
+        if mirror.isAllMuted() { return }
+        let muted = mirror.isMuted(account: account, jid: bare)
+        switch event.kind {
+        case "groupchat":
+            guard row?.isRoom == true, !muted else { return }
+
+        case "pm":
+            if muted, !mirror.letsMentionsThrough(account: account, jid: bare) { return }
+
+        default:
+            if muted { return }
+        }
+        let count = sealed[thread, default: 0] + 1
+        sealed[thread] = count
+        let title: String
+        if event.kind == "chat" {
+            title = row?.name ?? Self.localPart(bare)
+        } else {
+            let room = row?.name ?? Self.localPart(bare)
+            title = nick.isEmpty ? room : "\(nick) · \(room)"
+        }
+        await deliver(LocalNotice(
+            identifier: LocalNotice.identifier(account: account, chat: bare),
+            thread: thread,
+            title: title,
+            body: AppPushTitle.body(count: count),
+            sound: !event.silent && row?.quiet != true,
+            ids: [event.id, event.serverId].compactMap { $0 }.filter { !$0.isEmpty }
+        ))
+    }
+
+    /// By the chat's mute like a message (HANDBOOK notify <MissedCall>), a notice of its own in the chat's thread.
+    private func post(_ event: TackyTypes.NotifyMissedCallEvent) async {
+        let account = event.acc
+        let bare = AppPushThread.bareJID(event.jid)
+        guard !account.isEmpty, !bare.isEmpty else { return }
+        let mirror = mutes()
+        if mirror.isAllMuted() || mirror.isMuted(account: account, jid: bare) { return }
+        let nick = (event.nick ?? "").withoutInvisibleControls.trimmingCharacters(in: .whitespacesAndNewlines)
+        let title = chat(account: account, jid: bare)?.name ?? (nick.isEmpty ? Self.localPart(bare) : "\(nick) (\(bare))")
+        await deliver(LocalNotice(
+            identifier: "call|\(event.sid)",
+            thread: AppPushThread.identifier(account: account, chat: bare),
+            title: title,
+            body: event.video
+                ? String(localized: "Calls.row.missedVideo", defaultValue: "Missed video call")
+                : String(localized: "Calls.log.missed", defaultValue: "Missed call"),
+            sound: true,
+            ids: [],
+            folds: false
+        ))
+    }
+
+    /// The chat was read: its notices go (ChatNotificationWithdrawal's rule) and the count starts over.
+    private func withdraw(_ thread: String) async {
+        sealed[thread] = nil
+        let delivered = await center.delivered().map { (identifier: $0.identifier, thread: $0.thread) }
+        let withdrawn = ChatNotificationWithdrawal.identifiers(in: thread, of: delivered)
+        if !withdrawn.isEmpty { center.remove(withdrawn) }
+    }
+
+    /// AppNoticeFold: the chat's other notices give way, and a message told
+    /// of already (by a push) is shown again without a sound.
+    private func deliver(_ notice: LocalNotice) async {
+        var notice = notice
+        if notice.folds {
+            let decision = AppNoticeFold.fold(
+                thread: notice.thread, ids: notice.ids, keep: notice.identifier, delivered: await center.delivered()
+            )
+            if decision.told != nil { notice.sound = false }
+            if !decision.remove.isEmpty { center.remove(decision.remove) }
+        }
+        logger.log("[notify]", .trace, "local notice", ["thread": notice.thread, "sound": notice.sound ? "1" : "0"])
+        await center.post(notice)
+    }
+
+    private static func localPart(_ jid: String) -> String {
+        jid.split(separator: "@", maxSplits: 1).first.map(String.init) ?? jid
+    }
+}
+
+/// One notice as LocalNotices posts it.
+struct LocalNotice: Equatable, Sendable {
+    let identifier: String
+    let thread: String
+    let title: String
+    let body: String
+    var sound: Bool
+    /// the message's ids (AppNoticeFold)
+    let ids: [String]
+    /// whether the chat's other notices give way to it (not a missed call's)
+    var folds = true
+
+    /// One per chat, so a newer message replaces the one before.
+    static func identifier(account: String, chat: String) -> String {
+        "local|" + AppPushThread.identifier(account: account, chat: chat)
+    }
+}
+
+/// Where the notices go: the system's notification center, or a test's.
+@MainActor
+protocol LocalNoticeCenter: AnyObject {
+    func post(_ notice: LocalNotice) async
+    func delivered() async -> [AppNoticeFold.Delivered]
+    func remove(_ identifiers: [String])
+}
+
+@MainActor
+final class SystemNoticeCenter: LocalNoticeCenter {
+    private let logger = AppLogger()
+
+    func post(_ notice: LocalNotice) async {
+        let content = UNMutableNotificationContent()
+        content.title = notice.title
+        content.body = notice.body
+        content.threadIdentifier = notice.thread
+        content.userInfo = [AppNoticeFold.localKey: true, AppNoticeFold.idsKey: notice.ids]
+        if notice.sound {
+            content.sound = .default
+        } else {
+            content.interruptionLevel = .passive
+        }
+        do {
+            try await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: notice.identifier, content: content, trigger: nil))
+        } catch {
+            logger.log("[notify]", .warn, "local notice not posted", ["error": error.localizedDescription])
+        }
+    }
+
+    func delivered() async -> [AppNoticeFold.Delivered] {
+        await UNUserNotificationCenter.current().deliveredNotifications().map {
+            AppNoticeFold.Delivered(
+                identifier: $0.request.identifier,
+                thread: $0.request.content.threadIdentifier,
+                userInfo: $0.request.content.userInfo,
+                title: $0.request.content.title,
+                body: $0.request.content.body
+            )
+        }
+    }
+
+    func remove(_ identifiers: [String]) {
+        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: identifiers)
+    }
+}

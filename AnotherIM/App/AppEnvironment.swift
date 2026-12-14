@@ -78,6 +78,8 @@ final class AppEnvironment: ObservableObject {
     let storageNotices = StorageNotices()
     /// Which chats are on screen, so that none alerts for them.
     let chatLooking = ChatLooking()
+    /// The live session's notices (LocalNotices).
+    let localNotices = LocalNotices()
     private(set) lazy var composerTrays = ComposerTrays { [weak self] in try? self?.attachmentService() }
     /// Each account's block list, lowercased, as `blocking Changed` last
     /// said it (libtacky sends it on every connect) or a read noted it: a
@@ -1730,6 +1732,8 @@ extension AppEnvironment {
     private func startRuntimeEventConsumer(runtime: XMPPRuntime) {
         guard runtimeEventTask == nil else { return }
         storageNotices.start(runtime: runtime)
+        localNotices.mutes = { [weak self] in self?.muteMirror ?? AppMuteMirror() }
+        localNotices.start(runtime: runtime)
         chatLooking.start(runtime: runtime)
         runtimeEventTask = Task { @MainActor [weak self] in
             let events = await runtime.events(where: AppEnvironment.handlesRuntimeEvent)
@@ -1880,6 +1884,7 @@ extension AppEnvironment {
         }
         mirror.setRooms(account: account.rawValue, entries.filter(\.isRoom).map(\.bareJID))
         saveMuteMirror(mirror)
+        localNotices.note(account: account, entries: entries)
     }
 
     /// The store is gone: the copies kept for it while shut go with it.

@@ -77,8 +77,14 @@ enum XMPPEventKind: Equatable, Sendable {
     case syncSynced
     /// `notify Settings {jid, muted, mentions, until}` (NOTIFY.md §2).
     case notifySettings(jid: String, muted: Bool, mentions: Bool, until: String)
-    /// `notify Notify {jid, timestamp, nick, body, unread, mention}`: a message worth an alert.
-    case notify(jid: String, timestamp: Int64, nick: String, body: String, unread: Int, mention: Bool)
+    /// `notify Notify`: a message worth an alert, never for a chat being looked at (LocalNotices).
+    case notify(TackyTypes.NotifyNotifyEvent)
+    /// `notify MissedCall`: a call nobody here answered.
+    case notifyMissedCall(TackyTypes.NotifyMissedCallEvent)
+    /// `notify Sealed`: a message kept sealed while the messages are closed: who wrote, never what.
+    case notifySealed(TackyTypes.NotifySealedEvent)
+    /// `notify SealedRead`: a chat read on another device while the messages are closed.
+    case notifySealedRead(chat: String)
 
     // -- messages (all keyed by `jid` = the chat) --
     case messageNew(jid: String, message: TackyMessage)
@@ -303,11 +309,10 @@ struct XMPPEvent: Equatable, Sendable {
         case ("notify", "Settings"):
             return .notifySettings(jid: jid, muted: args["muted"].boolValue, mentions: args["mentions"].boolValue, until: args["until"].stringValue)
 
-        case ("notify", "Notify"):
-            return .notify(
-                jid: jid, timestamp: args["timestamp"].int64Value, nick: args["nick"].stringValue,
-                body: args["body"].stringValue, unread: args["unread"].intValue, mention: args["mention"].boolValue
-            )
+        case ("notify", "Notify"): return event.decode(TackyTypes.NotifyNotifyEvent.self).map(XMPPEventKind.notify) ?? .other
+        case ("notify", "MissedCall"): return event.decode(TackyTypes.NotifyMissedCallEvent.self).map(XMPPEventKind.notifyMissedCall) ?? .other
+        case ("notify", "Sealed"): return event.decode(TackyTypes.NotifySealedEvent.self).map(XMPPEventKind.notifySealed) ?? .other
+        case ("notify", "SealedRead"): return .notifySealedRead(chat: args["chat"].stringValue)
 
         case ("message", "New"): return .messageNew(jid: jid, message: TackyMessage(args["message"]))
         case ("message", "Edited"): return .messageEdited(jid: jid, message: TackyMessage(args["message"]))

@@ -11,6 +11,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 
     func application(_: UIApplication, didFinishLaunchingWithOptions _: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         configureVoIPPushRegistry()
+        UNUserNotificationCenter.current().delegate = self
         return true
     }
 
@@ -113,6 +114,24 @@ extension AppDelegate: @preconcurrency PKPushRegistryDelegate {
         await env.handleIncomingVoIPPush(
             payload.dictionaryPayload["apushEncrypted"] as? String
         )
+    }
+}
+
+/// A notice while the app is in front (anotherim-js: another chat's message
+/// is told with the window in front too, as Gajim and Conversations tell
+/// it): shown, unless it is of the chat being looked at (ChatLooking), which
+/// libtacky never alerts for and a push of it only repeats.
+extension AppDelegate: UNUserNotificationCenterDelegate {
+    nonisolated func userNotificationCenter(
+        _: UNUserNotificationCenter,
+        willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping @Sendable (UNNotificationPresentationOptions) -> Void
+    ) {
+        let thread = notification.request.content.threadIdentifier
+        let options: UNNotificationPresentationOptions = notification.request.content.sound == nil ? [.banner, .list] : [.banner, .list, .sound]
+        Task { @MainActor in
+            completionHandler(env.chatLooking.isLooking(thread: thread) ? [] : options)
+        }
     }
 }
 

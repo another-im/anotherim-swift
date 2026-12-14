@@ -31,7 +31,9 @@ final class PushEnvelopeTests: XCTestCase {
     func testAMessageSummaryOpens() throws {
         let json = #"{"v":2,"kind":"message","account":"ann@example.org","chat":"bob@example.org","name":"Bob","count":3,"id":"m1"}"#
         let payload = try AppPushEncryption.decryptPayload(seal(json))
-        XCTAssertEqual(payload, .summary(AppPushSummary(account: "ann@example.org", chat: "bob@example.org", name: "Bob", nick: nil, count: 3)))
+        var summary = AppPushSummary(account: "ann@example.org", chat: "bob@example.org", name: "Bob", nick: nil, count: 3)
+        summary.ids = ["m1"]
+        XCTAssertEqual(payload, .summary(summary))
     }
 
     func testACallSummaryOpensWithItsSessionAndMedia() throws {

@@ -105,7 +105,45 @@ final class NotificationService: UNNotificationServiceExtension {
             try? unread.save()
         }
         content.badge = NSNumber(value: unread.total)
-        contentHandler(content)
+        content.userInfo[AppNoticeFold.idsKey] = summary.ids
+        fold(content, contentHandler: contentHandler)
+    }
+
+    /// AppNoticeFold: the app's own notices of the chat (and a push's of the
+    /// same message) give way to this one; a message one of them told of
+    /// already keeps its words and comes without a sound.
+    private func fold(_ content: UNMutableNotificationContent, contentHandler: @escaping (UNNotificationContent) -> Void) {
+        let thread = content.threadIdentifier
+        let ids = content.userInfo[AppNoticeFold.idsKey] as? [String] ?? []
+        // the system holds both until the handler is called, once, from this one callback
+        nonisolated(unsafe) let content = content
+        nonisolated(unsafe) let contentHandler = contentHandler
+        UNUserNotificationCenter.current().getDeliveredNotifications { [logger] notifications in
+            let delivered = notifications.map {
+                AppNoticeFold.Delivered(
+                    identifier: $0.request.identifier,
+                    thread: $0.request.content.threadIdentifier,
+                    userInfo: $0.request.content.userInfo,
+                    title: $0.request.content.title,
+                    body: $0.request.content.body
+                )
+            }
+            let decision = AppNoticeFold.fold(thread: thread, ids: ids, delivered: delivered)
+            if let told = decision.told {
+                if told.isLocal {
+                    content.title = told.title
+                    content.body = told.body
+                }
+                content.sound = nil
+                content.interruptionLevel = .passive
+                logger.log("[nse]", .trace, "a message told already", ["local": told.isLocal ? "1" : "0"])
+            }
+            if !decision.remove.isEmpty {
+                UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: decision.remove)
+            }
+            contentHandler(content)
+            logger.flush()
+        }
     }
 
     override func serviceExtensionTimeWillExpire() {

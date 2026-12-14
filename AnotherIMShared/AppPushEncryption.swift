@@ -139,6 +139,7 @@ enum AppPushPayload: Equatable {
             summary.isMention = Self.flag(object["mention"])
             summary.isSilent = Self.flag(object["silent"])
             summary.isQuiet = Self.flag(object["quiet"])
+            summary.ids = ["id", "archive_id"].compactMap { object[$0] as? String }.filter { !$0.isEmpty }
             self = .summary(summary)
 
         case "call":
@@ -212,6 +213,9 @@ struct AppPushSummary: Equatable {
     var isSilent = false
     /// `"quiet":true`: from a chat on Quiet (with `silent`).
     var isQuiet = false
+    /// The message's stanza id and archive id (`id`, `archive_id`), for
+    /// AppNoticeFold to tell a message the app told of already.
+    var ids: [String] = []
 }
 
 /// A call push: the caller, the Jingle session it proposed, audio or video.

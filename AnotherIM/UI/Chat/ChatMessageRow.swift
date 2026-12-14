@@ -52,8 +52,10 @@ struct ChatMessageRow: View {
     var onOpenAuthor: () -> Void = {}
     /// an address or a mention tapped in the words (`BodyLinks`)
     var onOpenLink: (URL) -> OpenURLAction.Result = { _ in .systemAction }
-    /// the menu's views line of our message: who read it
-    var onShowReaders: () -> Void = {}
+    /// our message's readers and reactors as one list, worked out as the menu opens
+    var seenBy: () -> ChatSeenBy = { .none }
+    /// the menu's views line of our message: who saw it
+    var onShowReaders: (ChatSeenBy) -> Void = { _ in }
     var onAcceptInvite: () -> Void = {}
     var onDeclineInvite: () -> Void = {}
     var onJoinCall: (Bool) -> Void = { _ in }

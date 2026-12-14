@@ -2312,6 +2312,19 @@ final class ChatViewModel: ObservableObject {
     /// occupant's nick (or the room's name for a real JID), else the chat's
     /// title for the peer of a 1:1. libtacky lists reactors as it stored
     /// them: bare JIDs in a 1:1, `room/nick` or real JIDs in a room.
+    /// Our message's readers with the reactions they gave, and those who reacted without a read marker.
+    func seenBy(_ readBy: ChatReadBy, reactions kinds: [ChatReactionKind]) -> ChatSeenBy {
+        let owner = owner.rawValue
+        if let room {
+            // a room's reactor is their nick, and they are named by it
+            let me = room.state.me.nick
+            return ChatSeenBy.merged(readBy, kinds: kinds, isRoom: true, isOurs: { $0 == me }, name: { $0 })
+        }
+        return ChatSeenBy.merged(
+            readBy, kinds: kinds, isRoom: false, isOurs: { ChatSeenBy.key(ofReactor: $0, isRoom: false) == owner }, name: reactorName
+        )
+    }
+
     func reactorName(_ reactor: String) -> String {
         let you = String(localized: .chatMessageYou)
         if let room, let nick = RoomAddress.nick(ofOccupant: reactor) {

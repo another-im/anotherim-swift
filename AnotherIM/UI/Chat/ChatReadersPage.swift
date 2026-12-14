@@ -1,8 +1,10 @@
 import SwiftUI
 
-/// "Read by N people" (room-views.ts `openReaders`), from a message menu's views line: a row a reader, their
-/// picture, their name in their room colour, the real address where the room shows it, and when they read. In a
-/// room a row opens their card over the list; a 1:1 chat's one row, the peer, opens nothing.
+/// "Read by N people" (room-views.ts `openReaders`), from a message menu's views line, laid out as Telegram's seen-by
+/// list (ReactionListContextMenuContent): a row a person, their picture, their name in their room colour, under it a
+/// read mark and when they read, and their reactions at the trailing edge; who reacted first, then who only read. One
+/// who reacted with no read marker, or read at no known time, has no second line. In a room a row opens their card over the list; a 1:1 chat's
+/// one row, the peer, opens nothing.
 struct ChatReadersPage: View {
     @Environment(\.router) private var router
     @Environment(\.sharedModal) private var modal
@@ -11,44 +13,50 @@ struct ChatReadersPage: View {
     let room: RoomViewModel?
     let owner: BareJID
     @ObservedObject private var authors: RoomAuthorsModel
-    let readBy: ChatReadBy
+    let seen: ChatSeenBy
     /// "@nick" into the chat's field, from a card opened here
     var onMention: ((String) -> Void)?
 
-    init(room: RoomViewModel?, owner: BareJID, readBy: ChatReadBy, onMention: ((String) -> Void)? = nil) {
+    init(room: RoomViewModel?, owner: BareJID, seen: ChatSeenBy, onMention: ((String) -> Void)? = nil) {
         self.room = room
         self.owner = owner
         _authors = ObservedObject(wrappedValue: room?.authors ?? RoomAuthorsModel.none)
-        self.readBy = readBy
+        self.seen = seen
         self.onMention = onMention
     }
 
     var body: some View {
-        KitList {
-            ForEach(readBy.readers, id: \.reader) { reader in
-                if let room {
-                    KitNavigationRow { open(reader, in: room) } label: { row(reader) }
-                } else {
-                    row(reader)
+        Group {
+            if seen.isEmpty {
+                KitEmptyState(
+                    title: String(localized: "Chat.message.readBy.none", defaultValue: "Nobody has seen it yet"),
+                    systemImage: "checkmark.circle"
+                )
+            } else {
+                KitList {
+                    ForEach(seen.entries) { entry in
+                        if let room {
+                            KitNavigationRow { open(entry.reader, in: room) } label: { row(entry) }
+                        } else {
+                            row(entry)
+                        }
+                    }
                 }
+                .listStyle(.plain)
             }
         }
-        .listStyle(.plain)
-        .kitPageChrome(readBy.title)
+        .kitPageChrome(seen.isEmpty ? String(localized: "Chat.message.readers", defaultValue: "Readers") : seen.title)
     }
 
-    private func row(_ reader: ChatRoomReader) -> some View {
-        KitRow(
-            title: reader.name,
-            subtitle: room != nil ? Self.subtitle(of: reader) : nil,
-            value: Self.readTime(of: reader),
-            titleColor: authors.color(forNick: reader.nick) ?? SharedStyle.Colors.Text.main
+    private func row(_ entry: ChatSeenEntry) -> some View {
+        ChatSeenRow(
+            entry: entry,
+            time: entry.didRead ? Self.readTime(of: entry.reader) : nil,
+            nameColor: authors.color(forNick: entry.reader.nick) ?? SharedStyle.Colors.Text.main
         ) {
-            face(reader)
-        } trailing: {
-            EmptyView()
+            face(entry.reader)
         }
-        .lineLimit(1)
+        .accessibilityLabel(Self.spoken(entry))
         .accessibilityAddTraits(room == nil ? [] : .isButton)
     }
 
@@ -61,9 +69,14 @@ struct ChatReadersPage: View {
         }
     }
 
-    /// The real JID under the name, where the room shows it and it is not the name itself.
-    static func subtitle(of reader: ChatRoomReader) -> String? {
-        reader.realJid.isEmpty || reader.realJid == reader.name ? nil : reader.realJid
+    /// "Ann, read today at 14:05, 👍": the name, when they read, their reactions.
+    static func spoken(_ entry: ChatSeenEntry) -> String {
+        var parts = [entry.reader.name]
+        if entry.didRead, let time = readTime(of: entry.reader) {
+            parts.append(String(localized: "Chat.message.readAt", defaultValue: "read \(time)"))
+        }
+        parts += entry.reactions
+        return parts.joined(separator: ", ")
     }
 
     /// When they read: the time today, else the chat list's day and the
@@ -93,5 +106,67 @@ struct ChatReadersPage: View {
             return (reader.nick, nil)
         }
         return ("", jid.isEmpty ? nil : jid)
+    }
+}
+
+/// One person's row, `KitRow`'s measure: the picture, the name, under it the read mark (the bubble's own double
+/// check) and the time, the reactions at the trailing edge.
+struct ChatSeenRow<Face: View>: View {
+    let entry: ChatSeenEntry
+    /// when they read; `nil` for one with no read marker or no time known, and then there is no second line
+    let time: String?
+    let nameColor: Color
+    @ViewBuilder var face: () -> Face
+
+    var body: some View {
+        HStack(spacing: SharedStyle.Space.x12) {
+            face()
+            VStack(alignment: .leading, spacing: SharedStyle.Space.x2) {
+                Text(entry.reader.name)
+                    .font(SharedStyle.Fonts.body)
+                    .foregroundStyle(nameColor)
+                if let time {
+                    HStack(spacing: SharedStyle.Space.x4) {
+                        SharedMessageDeliveryIndicator(delivery: .read)
+                        Text(time)
+                            .font(SharedStyle.Fonts.subheadline)
+                    }
+                    .foregroundStyle(SharedStyle.Colors.Text.sub)
+                }
+            }
+            .lineLimit(1)
+            .layoutPriority(1)
+            Spacer(minLength: 0)
+            ChatSeenReactions(emojis: entry.reactions)
+        }
+        .frame(minHeight: SharedStyle.Size.hitTarget - SharedStyle.Space.x8)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .ignore)
+    }
+}
+
+/// A person's reactions at the row's trailing edge, the size of a row's glyph (Telegram's 22 pt); the few the row
+/// holds, the rest as "+N".
+struct ChatSeenReactions: View {
+    static let shown = 3
+
+    let emojis: [String]
+
+    var body: some View {
+        if !emojis.isEmpty {
+            HStack(spacing: SharedStyle.Space.x4) {
+                ForEach(emojis.prefix(emojis.count > Self.shown ? Self.shown - 1 : Self.shown), id: \.self) { emoji in
+                    Text(emoji)
+                        .font(SharedStyle.Fonts.glyph)
+                }
+                if emojis.count > Self.shown {
+                    Text(verbatim: "+\(emojis.count - Self.shown + 1)")
+                        .font(SharedStyle.Fonts.footnote)
+                        .monospacedDigit()
+                        .foregroundStyle(SharedStyle.Colors.Text.sub)
+                }
+            }
+            .fixedSize()
+        }
     }
 }

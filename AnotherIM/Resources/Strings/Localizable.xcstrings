@@ -333,6 +333,39 @@
         }
       }
     },
+    "Chat.message.readBy.none" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nobody has seen it yet"
+          }
+        }
+      }
+    },
+    "Chat.message.readAt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "read %@"
+          }
+        }
+      }
+    },
+    "Chat.message.readers" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Readers"
+          }
+        }
+      }
+    },
     "Chat.message.views" : {
       "extractionState" : "manual",
       "localizations" : {

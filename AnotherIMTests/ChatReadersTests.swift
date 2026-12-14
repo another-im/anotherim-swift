@@ -230,12 +230,6 @@ final class ChatReadersTests: XCTestCase {
         XCTAssertEqual(SharedMessageDeliveryIndicator(delivery: .sent, readBy: readBy).spokenLabel, MessageDelivery.sent.accessibilityLabel)
     }
 
-    func testAReadersRowShowsTheRealJIDWhereItIsNotTheName() {
-        XCTAssertEqual(ChatReadersPage.subtitle(of: three[1]), "bob@example.org")
-        XCTAssertNil(ChatReadersPage.subtitle(of: three[0]))
-        XCTAssertNil(ChatReadersPage.subtitle(of: ChatRoomReader(reader: "jid:x", name: "x@example.org", timestamp: 1, realJid: "x@example.org")))
-    }
-
     func testAReadersRowOpensTheirCard() {
         let both = ChatRoomReader(reader: "occ:b", name: "Bob", timestamp: 1, nick: "Bob", realJid: "bob@example.org/phone")
         XCTAssertEqual(ChatReadersPage.card(for: both, present: true).nick, "Bob", "in the room: by the nick")
@@ -322,5 +316,65 @@ final class ChatReadersTests: XCTestCase {
         XCTAssertEqual(configs(marks.rows).map(\.readBy.count), [1])
         marks.set(counting: false)
         XCTAssertEqual(configs(marks.rows).map(\.readBy), [.none])
+    }
+}
+
+/// Our message's readers and reactors as one list, after Telegram's seen-by list (ReactionListContextMenuContent).
+@MainActor
+final class ChatSeenByTests: XCTestCase {
+    private let account = "me@example.org"
+
+    private func person(_ nick: String, at stamp: Int64) -> ChatRoomReader {
+        ChatRoomReader(reader: "occ:" + nick, name: nick, timestamp: stamp, nick: nick)
+    }
+
+    private func kind(_ emoji: String, _ reactors: [String]) -> ChatReactionKind {
+        ChatReactionKind(emoji: emoji, count: reactors.count, mine: false, reactors: reactors)
+    }
+
+    func testInARoomAReactionStandsInItsReadersRowByTheNick() {
+        let readBy = ChatReadBy(readers: [person("Ann", at: 5), person("Bob", at: 3), person("Cy", at: 1)])
+        let seen = ChatSeenBy.merged(
+            readBy, kinds: [kind("👍", ["Bob", "Dee", "Me"]), kind("❤️", ["Cy", "Bob"])], isRoom: true, isOurs: { $0 == "Me" }, name: { $0 }
+        )
+        XCTAssertEqual(seen.entries.map(\.reader.name), ["Bob", "Cy", "Dee", "Ann"], "who reacted first, newest read first, then who only read")
+        XCTAssertEqual(seen.entries.map(\.reactions), [["👍", "❤️"], ["❤️"], ["👍"], []])
+        XCTAssertEqual(seen.entries.map(\.didRead), [true, true, false, true])
+        XCTAssertEqual(seen.count, 4, "our own reaction is no one's")
+        XCTAssertEqual(seen.entries[2].reader.nick, "Dee", "one who only reacted keeps the nick, for the picture and the card")
+        XCTAssertEqual(seen.faces.map(\.name), ["Bob", "Cy", "Dee"])
+    }
+
+    func testInAOneToOneChatThePeerIsMatchedByTheBareJID() {
+        let peer = ChatRoomReader(reader: "jid:peer@example.org", name: "Peer", timestamp: 4, realJid: "peer@example.org", readAt: 9)
+        let kinds = [kind("🔥", ["Peer@Example.org/phone", account])]
+        let seen = ChatSeenBy.merged(ChatReadBy(readers: [peer]), kinds: kinds, isRoom: false, isOurs: { $0 == self.account }, name: { _ in "Peer" })
+        XCTAssertEqual(seen.entries, [ChatSeenEntry(reader: peer, didRead: true, reactions: ["🔥"])])
+    }
+
+    func testOneWhoReactedWithoutAReadMarkerIsListed() {
+        let seen = ChatSeenBy.merged(.none, kinds: [kind("👍", ["peer@example.org"])], isRoom: false, isOurs: { _ in false }, name: { _ in "Peer" })
+        XCTAssertEqual(seen.entries.map(\.reader.name), ["Peer"])
+        XCTAssertEqual(seen.entries.first?.reader.realJid, "peer@example.org")
+        XCTAssertEqual(seen.entries.first?.didRead, false)
+        XCTAssertNil(ChatReadersPage.readTime(of: seen.entries[0].reader), "no read time for them")
+        XCTAssertEqual(seen.title, ChatReadBy.title(count: 1))
+    }
+
+    func testWithNoReactionsTheReadersKeepTheirOrder() {
+        let readBy = ChatReadBy(readers: [person("Ann", at: 3), person("Bob", at: 2), person("Cy", at: 1)])
+        let seen = ChatSeenBy.merged(readBy, kinds: [], isRoom: true, isOurs: { _ in false }, name: { $0 })
+        XCTAssertEqual(seen.entries.map(\.reader), readBy.readers)
+        XCTAssertTrue(seen.entries.allSatisfy { $0.didRead && $0.reactions.isEmpty })
+        XCTAssertEqual(seen.views, ChatReadBy.views(count: readBy.count))
+        XCTAssertTrue(ChatSeenBy.merged(.none, kinds: [], isRoom: true, isOurs: { _ in false }, name: { $0 }).isEmpty)
+    }
+
+    func testARowSaysTheNameTheReadTimeAndTheReactions() {
+        let now = Date()
+        let ann = ChatRoomReader(reader: "occ:a", name: "Ann", timestamp: 1, nick: "Ann", readAt: Int64(now.timeIntervalSince1970 * 1_000_000))
+        let time = ChatDateFormatting.timeOfDayFormatter.string(from: now)
+        XCTAssertEqual(ChatReadersPage.spoken(ChatSeenEntry(reader: ann, didRead: true, reactions: ["👍"])), "Ann, read \(time), 👍")
+        XCTAssertEqual(ChatReadersPage.spoken(ChatSeenEntry(reader: person("Dee", at: 0), didRead: false, reactions: ["👍"])), "Dee, 👍")
     }
 }

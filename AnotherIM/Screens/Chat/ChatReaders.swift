@@ -39,12 +39,14 @@ struct ChatReadBy: Equatable, Sendable {
         return shared || lhs.all.prefix(lhs.count).elementsEqual(rhs.all.prefix(rhs.count))
     }
     /// "Read by 10 people".
-    var title: String {
+    var title: String { Self.title(count: count) }
+
+    static func title(count: Int) -> String {
         String(localized: "Chat.message.readBy", defaultValue: "Read by \(count) people")
     }
 
     /// "10 views", the menu's line (the user, 2026-11-18: "Let it work like Telegram").
-    var views: String {
+    static func views(count: Int) -> String {
         String(localized: "Chat.message.views", defaultValue: "\(count) views")
     }
 }
@@ -311,5 +313,98 @@ final class ChatReadersModel: ObservableObject {
             realJid: reader.realJid,
             readAt: reader.readAt
         )
+    }
+}
+
+/// One person of our message's seen list: a reader, with the reactions they gave it, or someone who reacted and
+/// sent no read marker (Telegram's seen-by list, ReactionListContextMenuContent `mergedItems`).
+struct ChatSeenEntry: Equatable, Sendable, Identifiable {
+    let reader: ChatRoomReader
+    /// a read marker of theirs covers the message; `false` for one who only reacted
+    let didRead: Bool
+    /// their reactions, as the bubble orders its kinds
+    var reactions: [String] = []
+
+    var id: String { reader.reader }
+}
+
+/// Who saw our message, for its menu's views line and the list it opens: its readers and its reactors as one list,
+/// matched by the bare JID in a 1:1 chat and by the nick in a room, the nick being all libtacky names a room's
+/// reactor by (`Reaction.reactors`, the sender's resource). Those who reacted come first, then those who only read,
+/// each part newest read first and one with no read marker last (Telegram's order). Worked out as the menu opens,
+/// never per row.
+struct ChatSeenBy: Equatable, Sendable {
+    let entries: [ChatSeenEntry]
+
+    static let none = ChatSeenBy(entries: [])
+
+    var count: Int { entries.count }
+    var isEmpty: Bool { entries.isEmpty }
+    /// The few whose faces the views line shows, the reactors first.
+    var faces: [ChatRoomReader] { entries.prefix(ChatReadBy.faceLimit).map(\.reader) }
+    var title: String { ChatReadBy.title(count: count) }
+    var views: String { ChatReadBy.views(count: count) }
+
+    /// `readBy` with the reactions `kinds` tell: `isRoom` picks the key, `isOurs` drops our own reactions (we are
+    /// no reader of ours), `name` names a reactor who sent no read marker.
+    static func merged(
+        _ readBy: ChatReadBy,
+        kinds: [ChatReactionKind],
+        isRoom: Bool,
+        isOurs: (String) -> Bool,
+        name: (String) -> String
+    ) -> ChatSeenBy {
+        // each reactor's emojis in the kinds' order, and the reactors in the order they first come
+        var given: [String: [String]] = [:]
+        var reactors: [(key: String, label: String)] = []
+        for kind in kinds {
+            for label in kind.reactors where !label.isEmpty && !isOurs(label) {
+                let key = Self.key(ofReactor: label, isRoom: isRoom)
+                if given[key] == nil { reactors.append((key, label)) }
+                if !given[key, default: []].contains(kind.emoji) { given[key, default: []].append(kind.emoji) }
+            }
+        }
+        var reacted: [ChatSeenEntry] = []
+        var read: [ChatSeenEntry] = []
+        var matched = Set<String>()
+        for reader in readBy.readers {
+            let key = Self.key(of: reader, isRoom: isRoom)
+            if let key, let emojis = given[key], !matched.contains(key) {
+                matched.insert(key)
+                reacted.append(ChatSeenEntry(reader: reader, didRead: true, reactions: emojis))
+            } else {
+                read.append(ChatSeenEntry(reader: reader, didRead: true))
+            }
+        }
+        for reactor in reactors where !matched.contains(reactor.key) {
+            reacted.append(ChatSeenEntry(reader: Self.reader(reactor.label, key: reactor.key, isRoom: isRoom, name: name), didRead: false, reactions: given[reactor.key] ?? []))
+        }
+        return ChatSeenBy(entries: reacted + read)
+    }
+
+    /// A reader's key against a reactor's: the nick in a room, the bare JID in a 1:1 chat; `nil` with neither.
+    static func key(of reader: ChatRoomReader, isRoom: Bool) -> String? {
+        if isRoom {
+            if !reader.nick.isEmpty { return reader.nick }
+            return reader.reader.hasPrefix("nick:") ? String(reader.reader.dropFirst(5)) : nil
+        }
+        let jid = reader.realJid.isEmpty && reader.reader.hasPrefix("jid:") ? String(reader.reader.dropFirst(4)) : reader.realJid
+        let bare = Self.bare(jid)
+        return bare.isEmpty ? nil : bare
+    }
+
+    static func key(ofReactor label: String, isRoom: Bool) -> String {
+        isRoom ? label : bare(label)
+    }
+
+    /// One who reacted and sent no read marker, as a reader with no read point.
+    private static func reader(_ label: String, key: String, isRoom: Bool, name: (String) -> String) -> ChatRoomReader {
+        isRoom
+            ? ChatRoomReader(reader: "nick:" + key, name: name(label), timestamp: 0, nick: key)
+            : ChatRoomReader(reader: "jid:" + key, name: name(label), timestamp: 0, realJid: key)
+    }
+
+    private static func bare(_ jid: String) -> String {
+        (jid.split(separator: "/", maxSplits: 1).first.map(String.init) ?? "").lowercased()
     }
 }

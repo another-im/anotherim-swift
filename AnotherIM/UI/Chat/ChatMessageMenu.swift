@@ -12,9 +12,10 @@ extension ChatMessageRow {
             let mine = Set($container.reactionKinds.filter(\.mine).map(\.emoji))
             entries.append(.custom("reactions", AnyView(ChatMenuReactions(mine: mine, onReact: onReact, onMore: onMoreReactions))))
         }
-        // our message, in a room or a 1:1 chat: how many read it and a few faces; none with no reader
-        if isOwn, !config.readBy.isEmpty {
-            entries.append(.custom("views", AnyView(ChatMenuViews(readBy: config.readBy, authors: authors, avatars: avatars, owner: owner, action: onShowReaders))))
+        // our message, in a room or a 1:1 chat: how many saw it and a few faces; none with no reader or reactor
+        let seen = isOwn ? seenBy() : .none
+        if !seen.isEmpty {
+            entries.append(.custom("views", AnyView(ChatMenuViews(seen: seen, authors: authors, avatars: avatars, owner: owner) { onShowReaders(seen) })))
         }
         if !entries.isEmpty {
             entries.append(.separator("head"))
@@ -180,10 +181,10 @@ struct ChatMenuReactions: View {
     }
 }
 
-/// "N views" with a few readers' faces, our message's; a tap lists who read it. The faces are drawn when the line
+/// "N views" with a few faces of those who saw our message, the reactors' first; a tap lists them. The faces are drawn when the line
 /// shows, not when the menu's lines are built.
 struct ChatMenuViews: View {
-    let readBy: ChatReadBy
+    let seen: ChatSeenBy
     let authors: RoomAuthorsModel
     let avatars: AvatarService
     let owner: BareJID
@@ -200,7 +201,7 @@ struct ChatMenuViews: View {
             action()
         } label: {
             HStack(spacing: SharedStyle.Space.x12) {
-                Text(readBy.views)
+                Text(seen.views)
                     .font(SharedStyle.Fonts.body)
                     .foregroundStyle(SharedStyle.Colors.Text.main)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -212,11 +213,11 @@ struct ChatMenuViews: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(readBy.title)
+        .accessibilityLabel(seen.title)
     }
 
     private var picture: UIImage {
-        let faces = readBy.faces.compactMap { ChatReaderFace.of($0, authors: authors, avatars: avatars, owner: owner) }
+        let faces = seen.faces.compactMap { ChatReaderFace.of($0, authors: authors, avatars: avatars, owner: owner) }
         return ChatReaderFaces.image(faces, side: faceSide, scale: displayScale, colorScheme: colorScheme)
     }
 }

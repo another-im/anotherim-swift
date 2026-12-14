@@ -451,7 +451,8 @@ private extension ChatScreen {
                     showMemberCard(message.nick)
                 },
                 onOpenLink: openBodyLink,
-                onShowReaders: { showReaders(container.config.readBy) },
+                seenBy: { viewModel.seenBy(container.config.readBy, reactions: message.retracted ? [] : ChatReactionKind.kinds(message.reactions)) },
+                onShowReaders: { showReaders($0) },
                 onAcceptInvite: {
                     viewModel.acceptInvite(message)
                 },
@@ -1474,8 +1475,8 @@ private extension ChatScreen {
     /// "Read by N people" of our message, from its menu's views line
     /// (ChatRoomViews.swift): in a room each reader's card opens over it; a
     /// 1:1 chat's one row is the peer and when they read.
-    func showReaders(_ readBy: ChatReadBy) {
-        guard !readBy.isEmpty else { return }
+    func showReaders(_ seen: ChatSeenBy) {
+        guard !seen.isEmpty else { return }
         let room = viewModel.room
         let owner = viewModel.owner
         isInputFocused = false
@@ -1483,7 +1484,7 @@ private extension ChatScreen {
         Task { @MainActor in
             await Task.yield()
             router.showModal(size: .list) {
-                ChatReadersPage(room: room, owner: owner, readBy: readBy, onMention: { mention($0) })
+                ChatReadersPage(room: room, owner: owner, seen: seen, onMention: { mention($0) })
             }
         }
     }

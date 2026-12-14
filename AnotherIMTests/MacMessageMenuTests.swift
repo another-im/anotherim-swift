@@ -44,4 +44,61 @@ final class MacMessageMenuTests: XCTestCase {
         XCTAssertEqual(KitMenuPanel.step(ids, from: "reply", down: false), "delete")
         XCTAssertNil(KitMenuPanel.step([], from: nil, down: true))
     }
+
+    /// the same message's menu on the phone and on the mac: the same lines in the same order, words, glyphs and roles;
+    /// the one difference is where Save puts a picture, and so its glyph (a folder on the mac)
+    func testTheMacMenuIsThePhonesMenu() throws {
+        let env = AppEnvironment.makeForTesting(transport: FakeTransport())
+        let message = TackyMessage(.object([
+            "timestamp": 1_000_000, "is_outgoing": true, "jid": "peer@example.org", "content": ["body": "мясо хорошее"]
+        ]))
+        let items = ChatScreenLayout.buildItems([message], isGroupChat: false, highlightedTimestamp: nil)
+        guard case .message(let container) = try XCTUnwrap(items.last) else { return XCTFail("no message row") }
+        let photo = attachment("cat.jpg", mime: "image/jpeg")
+        let document = attachment("notes.pdf", mime: "application/pdf")
+
+        func menu(isMac: Bool) throws -> [KitMenuEntry] {
+            var row = ChatMessageRow(
+                avatars: env.avatars, owner: try BareJID("me@example.org"), chat: try BareJID("peer@example.org"), container: container,
+                canRetry: false, canReply: true, canReact: false, canEdit: true, canRetract: true, canForward: true,
+                allowsPlaintextFallback: false, replyAuthor: "", onRetry: {}, onReply: {}, onOpenReply: {}, onReact: { _ in },
+                onMoreReactions: {}, onEdit: {}, onForward: {}, onDelete: {}, onPlaintextFallback: {}, onCopy: {}
+            )
+            row.fileEntries = {
+                ChatAttachmentActions.entries([photo, document], state: { .loaded(fileURL: URL(filePath: "/tmp/" + $0.name), previewURL: nil) }, items: {
+                    ChatAttachmentActions.items($0, state: $1, open: nil, fetch: {}, save: { _ in }, share: { _ in }, remove: {}, isMac: isMac)
+                })
+            }
+            return row.menuEntries
+        }
+
+        // the picture's acts in a submenu of its own, the document's in another
+        let phone = try menu(isMac: false)
+        let mac = try menu(isMac: true)
+        XCTAssertEqual(lines(phone, glyphs: false), lines(mac, glyphs: false))
+        XCTAssertTrue(lines(phone, glyphs: false).contains("reply|Reply|normal"))
+        XCTAssertTrue(lines(phone, glyphs: false).contains { $0.hasPrefix("delete|") })
+        let differ = zip(lines(phone, glyphs: true), lines(mac, glyphs: true)).filter { $0 != $1 }
+        XCTAssertEqual(differ.map(\.0), ["  file.save|Save|normal|square.and.arrow.down"])
+        XCTAssertEqual(differ.map(\.1), ["  file.save|Save|normal|folder"])
+    }
+
+    /// every line, a submenu's under it, as id, words, role and (when asked) glyph
+    private func lines(_ entries: [KitMenuEntry], glyphs: Bool) -> [String] {
+        entries.flatMap { entry -> [String] in
+            switch entry {
+            case .item(let item):
+                let role = item.role == .destructive ? "destructive" : "normal"
+                let line = [item.id, item.title, role] + (glyphs ? [item.systemImage ?? "-"] : [])
+                return [line.joined(separator: "|")] + lines(item.children, glyphs: glyphs).map { "  " + $0 }
+
+            default:
+                return [entry.id]
+            }
+        }
+    }
+
+    private func attachment(_ name: String, mime: String) -> TackyAttachment {
+        TackyAttachment(["url": .string("https://files.example.net/" + name), "mime": .string(mime), "name": .string(name)])
+    }
 }

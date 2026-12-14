@@ -102,11 +102,12 @@ enum ChatAttachmentActions {
         cancel: (() -> Void)? = nil,
         save: @escaping (URL) -> Void,
         share: @escaping (URL) -> Void,
-        remove: @escaping () -> Void
+        remove: @escaping () -> Void,
+        isMac: Bool = ProcessInfo.processInfo.isMacCatalystApp
     ) -> [KitMenuItem] {
         switch state {
         case .loaded(let file, _):
-            let route = AttachmentSaveRoute.of(isMedia: attachment.isImage || attachment.isVideo)
+            let route = AttachmentSaveRoute.of(isMedia: attachment.isImage || attachment.isVideo, isMac: isMac)
             var items: [KitMenuItem] = []
             if let open {
                 items.append(KitMenuItem(id: "file.open", title: String(localized: .chatAttachmentsOpen), systemImage: "eye") { open(file) })

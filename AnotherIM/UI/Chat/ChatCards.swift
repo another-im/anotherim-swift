@@ -159,15 +159,32 @@ struct ChatContactCardView: View {
                 ChatCardGlyph(systemImage: "person.fill", isOwn: isOwnBubble)
             }
         } lines: {
-            ChatCardLines(title: card.displayName ?? ChatLocationText.contactWord, lines: details, isOwn: isOwnBubble)
+            ChatCardLines(title: card.displayName ?? ChatLocationText.contactWord, lines: Self.addressLines(of: card), isOwn: isOwnBubble)
+            // a tap on a phone copies it, as develop's card did
+            ForEach(Array(Self.phoneLines(of: card).enumerated()), id: \.offset) { _, phone in
+                Button {
+                    actions.copy(phone)
+                } label: {
+                    Text(phone)
+                        .font(SharedStyle.Fonts.caption)
+                        .foregroundStyle((isOwnBubble ? SharedStyle.Colors.Chat.outboundAttr : SharedStyle.Colors.Chat.inboundAttr).opacity(0.7))
+                        .lineLimit(2)
+                        .truncationMode(.middle)
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint(String(localized: .chatMessageActionsCopy))
+            }
         }
     }
 
-    private var details: [String] {
-        var lines: [String] = []
-        if !card.jid.isEmpty, card.jid != card.displayName { lines.append(card.jid) }
-        lines += card.phones.filter { $0 != card.displayName }
-        return lines
+    /// the address under the name, unless it is the name
+    static func addressLines(of card: TackyContactCard) -> [String] {
+        !card.jid.isEmpty && card.jid != card.displayName ? [card.jid] : []
+    }
+
+    /// the phones under it, each copied by a tap; a card of phones alone is headed by the first, not said twice
+    static func phoneLines(of card: TackyContactCard) -> [String] {
+        card.phones.filter { $0 != card.displayName }
     }
 
     private var cardActions: [ChatCardAction] {

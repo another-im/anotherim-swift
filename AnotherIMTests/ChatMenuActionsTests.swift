@@ -43,19 +43,94 @@ final class ChatMenuActionsTests: XCTestCase {
 }
 
 extension ChatMenuActionsTests {
-    /// the yes to "Call without encryption?" hands back the invite it was asked for, so a voice channel's call opens
-    /// its own screen, and only once
+    private func invite(_ room: String, voice: Bool = false) -> TackyMessage {
+        TackyMessage(["timestamp": 1, "id": "m1", "content": [
+            "type": "call_invite", "room": .string(room), "inviter": "ann@example.org", "state": "pending", "voice": .bool(voice)
+        ]])
+    }
+
+    /// refuse every `groupcall join` with these words
+    private func refuseJoins(_ transport: FakeTransport, _ why: String) {
+        transport.onSend = { [weak transport] frame in
+            guard let token = frame.token else { return }
+            if frame.module == "groupcall", frame.method == "join" { transport?.fail(token, why) } else { transport?.answer(token, .null) }
+        }
+    }
+
+    /// the yes to "Call without encryption?" hands back the invite it was asked for once joined, so a voice channel's
+    /// call opens its own screen, and only once
     func testTheYesToACallWithoutEncryptionHandsBackItsInvite() async throws {
         let (model, _) = try await model(jid: "voice.team@muc2.example")
-        XCTAssertNil(model.joinCallWithoutEncryption())
-        let invite = TackyMessage(["timestamp": 1, "id": "m1", "content": [
-            "type": "call_invite", "room": "voice.team@muc2.example", "inviter": "ann@example.org", "state": "pending", "voice": true
-        ]])
-        model.clearJoinAsk = ChatViewModel.ClearJoinAsk(message: invite, video: false)
-        let joined = try XCTUnwrap(model.joinCallWithoutEncryption())
+        let nothing = await model.joinCallWithoutEncryption()
+        XCTAssertNil(nothing)
+        model.clearJoinAsk = ChatViewModel.ClearJoinAsk(message: invite("voice.team@muc2.example", voice: true), video: false)
+        let answer = await model.joinCallWithoutEncryption()
+        let joined = try XCTUnwrap(answer)
         XCTAssertEqual(joined.callInvite?.voice, true)
         XCTAssertEqual(joined.callInvite?.room, "voice.team@muc2.example")
         XCTAssertNil(model.clearJoinAsk)
-        XCTAssertNil(model.joinCallWithoutEncryption())
+        let again = await model.joinCallWithoutEncryption()
+        XCTAssertNil(again)
+    }
+
+    /// the call screen opens only for a join that went out: a failed one opens nothing, and the yes to a refused
+    /// clear call that fails too hands back nothing
+    func testAJoinFromAnInviteOpensTheCallOnlyOnceItWentOut() async throws {
+        let (model, transport) = try await model(jid: "room@conf.example.org")
+        let room = invite("room@conf.example.org")
+        let joined = await model.joinFromInvite(room, video: false)
+        XCTAssertTrue(joined)
+        refuseJoins(transport, "not connected")
+        let failed = await model.joinFromInvite(room, video: false)
+        XCTAssertFalse(failed)
+        XCTAssertNil(model.clearJoinAsk)
+        model.clearJoinAsk = ChatViewModel.ClearJoinAsk(message: room, video: false)
+        let yes = await model.joinCallWithoutEncryption()
+        XCTAssertNil(yes)
+    }
+
+    /// a join refused as one that could not be encrypted opens nothing and asks
+    func testAJoinRefusedForEncryptionAsksInsteadOfOpeningTheCall() async throws {
+        let (model, transport) = try await model(jid: "room@conf.example.org")
+        refuseJoins(transport, "TACKY GROUPCALL ENCRYPTED")
+        let room = invite("room@conf.example.org")
+        let joined = await model.joinFromInvite(room, video: true)
+        XCTAssertFalse(joined)
+        XCTAssertEqual(model.clearJoinAsk, ChatViewModel.ClearJoinAsk(message: room, video: true))
+    }
+}
+
+extension ChatMenuActionsTests {
+    private func file(_ name: String, mime: String = "image/jpeg") -> TackyAttachment {
+        TackyAttachment(["url": .string("https://files.example.net/" + name), "mime": .string(mime), "name": .string(name)])
+    }
+
+    private func titles(_ entries: [KitMenuEntry]) -> [String] {
+        entries.compactMap { if case .item(let item) = $0 { item.title } else { nil } }
+    }
+
+    private func acts(_ attachment: TackyAttachment, _ state: AttachmentState) -> [KitMenuItem] {
+        ChatAttachmentActions.items(attachment, state: state, open: nil, fetch: {}, cancel: {}, save: { _ in }, share: { _ in }, remove: {})
+    }
+
+    /// one file's acts stand in the message menu as they are; each of several files gets them in a submenu of its own,
+    /// as develop gave every file its own long press
+    func testEveryFileOfAMessageHasItsOwnActs() throws {
+        let photo = file("a.jpg")
+        let document = file("b.pdf", mime: "application/pdf")
+        let loaded = AttachmentState.loaded(fileURL: URL(fileURLWithPath: "/tmp/a.jpg"), previewURL: nil)
+        let one = ChatAttachmentActions.entries([photo], state: { _ in loaded }, items: acts)
+        XCTAssertEqual(titles(one), titles(acts(photo, loaded).map { .item($0) }))
+
+        let states: [String: AttachmentState] = [photo.url: loaded, document.url: .loading(fraction: 0.5)]
+        let two = ChatAttachmentActions.entries([photo, document], state: { states[$0.url] }, items: acts)
+        XCTAssertEqual(titles(two), ["a.jpg", "b.pdf"])
+        guard case .item(let first) = two[0], case .item(let second) = two[1] else { return XCTFail("two submenus") }
+        XCTAssertEqual(titles(first.children), titles(acts(photo, loaded).map { .item($0) }))
+        XCTAssertEqual(second.children.map(\.id), ["file.cancel"])
+
+        // a file whose bubble showed no state yet is left out
+        let unknown = ChatAttachmentActions.entries([photo, document], state: { $0.url == photo.url ? loaded : nil }, items: acts)
+        XCTAssertEqual(titles(unknown), ["a.jpg"])
     }
 }

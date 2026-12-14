@@ -1409,10 +1409,12 @@ private extension ChatScreen {
         }
     }
 
-    /// The call a `call_invite` row points at, joined: its screen opens as the join goes out; refused as one that
+    /// The call a `call_invite` row points at, joined: its screen opens once the join went out; refused as one that
     /// could not be encrypted, the model asks through `clearJoinAsk`.
     func joinCall(from message: TackyMessage, video: Bool) {
-        if viewModel.joinCall(from: message, video: video) { showCall(for: message) }
+        Task {
+            if await viewModel.joinFromInvite(message, video: video) { showCall(for: message) }
+        }
     }
 
     /// "Call without encryption?" for a join from an invite (`clearJoinAsk`).
@@ -1420,7 +1422,9 @@ private extension ChatScreen {
         guard viewModel.clearJoinAsk != nil else { return }
         askCallWithoutEncryption(
             onYes: {
-                if let message = viewModel.joinCallWithoutEncryption() { showCall(for: message) }
+                Task {
+                    if let message = await viewModel.joinCallWithoutEncryption() { showCall(for: message) }
+                }
             },
             onNo: { viewModel.clearJoinAsk = nil }
         )
@@ -1481,29 +1485,30 @@ private extension ChatScreen {
         }
     }
 
-    /// a message of one file: its acts by the state its bubble last showed
+    /// a message's files: their acts by the states their bubbles last showed, each of several in a submenu of its own
     func fileEntries(_ message: TackyMessage) -> [KitMenuEntry] {
-        guard !message.retracted, message.attachments.count == 1, let attachment = message.attachments.first, !attachment.isSticker,
-              let state = viewModel.attachmentStates.state(of: attachment.url)
-        else { return [] }
+        guard !message.retracted else { return [] }
         let service = { try? env.attachmentService() }
         let owner = viewModel.owner
         let chat = viewModel.peer
-        return ChatAttachmentActions.items(
-            attachment,
-            state: state,
-            open: nil,
-            fetch: { Task { await service()?.fetch(attachment, account: owner, chat: chat, automatic: false) } },
-            cancel: { Task { await service()?.cancel(attachment, account: owner) } },
-            save: { file in saveToPhotos(file, isVideo: attachment.isVideo) },
-            share: { file in
-                Task { @MainActor in
-                    await Task.yield()
-                    shareFile = AttachmentFileItem(url: file)
-                }
-            },
-            remove: { Task { await service()?.remove(attachment, account: owner) } }
-        ).map { .item($0) }
+        let hub = viewModel.attachmentStates
+        return ChatAttachmentActions.entries(message.attachments, state: { hub.state(of: $0.url) }, items: { attachment, state in
+            ChatAttachmentActions.items(
+                attachment,
+                state: state,
+                open: nil,
+                fetch: { Task { await service()?.fetch(attachment, account: owner, chat: chat, automatic: false) } },
+                cancel: { Task { await service()?.cancel(attachment, account: owner) } },
+                save: { file in saveToPhotos(file, isVideo: attachment.isVideo) },
+                share: { file in
+                    Task { @MainActor in
+                        await Task.yield()
+                        shareFile = AttachmentFileItem(url: file)
+                    }
+                },
+                remove: { Task { await service()?.remove(attachment, account: owner) } }
+            )
+        })
     }
 
     func saveToPhotos(_ file: URL, isVideo: Bool) {

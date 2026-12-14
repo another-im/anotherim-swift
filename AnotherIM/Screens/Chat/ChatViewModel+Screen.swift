@@ -58,31 +58,28 @@ extension ChatViewModel {
         let video: Bool
     }
 
-    /// The join from a call invite's row, started here: whether it went out (the call screen opens then).
-    /// Busy with a 1:1 call it does not; a refusal for want of encryption is `clearJoinAsk`.
-    @discardableResult
-    func joinCall(from message: TackyMessage, video: Bool) -> Bool {
-        guard let invite = message.callInvite, invite.isJoinable else { return false }
-        guard !isInOneToOneCall else {
-            // the join refuses it and says why in `lastError`
-            Task { [weak self] in _ = await self?.joinCall(from: message, video: video, allowClear: false) }
+    /// The join from a call invite's row, awaited: whether it went out (the call screen opens then). A refusal for
+    /// want of encryption is `clearJoinAsk`, any other is said in `lastError`.
+    func joinFromInvite(_ message: TackyMessage, video: Bool) async -> Bool {
+        switch await joinCall(from: message, video: video, allowClear: false) {
+        case .joined:
+            return true
+
+        case .notEncrypted:
+            clearJoinAsk = ClearJoinAsk(message: message, video: video)
+            return false
+
+        case .failed:
             return false
         }
-        Task { [weak self] in
-            guard let self else { return }
-            if await joinCall(from: message, video: video, allowClear: false) == .notEncrypted {
-                clearJoinAsk = ClearJoinAsk(message: message, video: video)
-            }
-        }
-        return true
     }
 
-    /// The yes to "Call without encryption?" for the refused join: the invite's message, whose call screen opens.
-    @discardableResult
-    func joinCallWithoutEncryption() -> TackyMessage? {
+    /// The yes to "Call without encryption?" for the refused join, awaited: the invite's message once joined, whose
+    /// call screen opens.
+    func joinCallWithoutEncryption() async -> TackyMessage? {
         guard let ask = clearJoinAsk else { return nil }
         clearJoinAsk = nil
-        Task { [weak self] in _ = await self?.joinCall(from: ask.message, video: ask.video, allowClear: true) }
+        guard await joinCall(from: ask.message, video: ask.video, allowClear: true) == .joined else { return nil }
         return ask.message
     }
 }

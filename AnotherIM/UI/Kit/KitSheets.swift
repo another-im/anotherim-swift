@@ -36,6 +36,8 @@ struct KitFormSheet<Content: View>: View {
     let title: String
     let confirmTitle: String
     var canConfirm = true
+    /// off while a step the sheet waits for must not be left
+    var canCancel = true
     var isDestructive = false
     var isWorking = false
     var error: String?
@@ -62,6 +64,7 @@ struct KitFormSheet<Content: View>: View {
                 ToolbarItem(placement: .cancellationAction) {
                     if let onCancel {
                         Button(cancelTitle ?? String(localized: .globalCancel), action: onCancel)
+                            .disabled(!canCancel)
                     }
                 }
                 ToolbarItem(placement: .confirmationAction) {

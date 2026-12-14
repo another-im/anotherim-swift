@@ -133,6 +133,29 @@ enum ChatAttachmentActions {
             return [KitMenuItem(id: "file.download", title: String(localized: "Chat.Attachments.download", defaultValue: "Download"), systemImage: "arrow.down.circle", action: fetch)]
         }
     }
+
+    /// a message's files in its menu: one file's acts as they are, each of several in a submenu named by the file;
+    /// a file whose bubble showed no state yet, or with no acts, is left out
+    @MainActor
+    static func entries(
+        _ attachments: [TackyAttachment],
+        state: (TackyAttachment) -> AttachmentState?,
+        items: (TackyAttachment, AttachmentState) -> [KitMenuItem]
+    ) -> [KitMenuEntry] {
+        let files = attachments.filter { !$0.isSticker }
+        if files.count == 1, let file = files.first {
+            return state(file).map { items(file, $0).map { .item($0) } } ?? []
+        }
+        return files.enumerated().compactMap { index, file in
+            guard let known = state(file) else { return nil }
+            let acts = items(file, known)
+            guard !acts.isEmpty else { return nil }
+            let glyph = file.isImage ? "photo" : file.isVideo ? "video" : file.isAudio ? "waveform" : "doc"
+            return .item(KitMenuItem(
+                id: "file.\(index)", title: AttachmentNaming.displayName(for: file), systemImage: glyph, children: acts.map { .item($0) }
+            ))
+        }
+    }
 }
 
 /// What VoiceOver hears of a file's state.

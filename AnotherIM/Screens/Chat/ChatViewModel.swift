@@ -563,6 +563,7 @@ final class ChatViewModel: ObservableObject {
         shownScreens += 1
         guard !isVisible else { return }
         isVisible = true
+        appEnv.chatLooking.opened(account: owner, chat: chatJID)
         marks.set(counting: appEnv.privacySettings.deliveryReceipts)
         draftSync.setOpenChat(acc: owner.rawValue, jid: chatJID)
         markReadIfReading()
@@ -581,6 +582,7 @@ final class ChatViewModel: ObservableObject {
     private func hide() {
         guard isVisible else { return }
         isVisible = false
+        appEnv.chatLooking.closed(account: owner, chat: chatJID)
         draftSync.setOpenChat(acc: nil, jid: nil)
         draftSync.flushAll()
         typingTask?.cancel()

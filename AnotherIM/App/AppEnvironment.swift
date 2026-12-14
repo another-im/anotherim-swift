@@ -76,6 +76,8 @@ final class AppEnvironment: ObservableObject {
     private(set) lazy var muc2Voice = Muc2VoiceStore(runtime: runtime)
     /// A store found plaintext at start, and the accounts' stores at their one-time work after an upgrade.
     let storageNotices = StorageNotices()
+    /// Which chats are on screen, so that none alerts for them.
+    let chatLooking = ChatLooking()
     private(set) lazy var composerTrays = ComposerTrays { [weak self] in try? self?.attachmentService() }
     /// Each account's block list, lowercased, as `blocking Changed` last
     /// said it (libtacky sends it on every connect) or a read noted it: a
@@ -90,6 +92,8 @@ final class AppEnvironment: ObservableObject {
     private let attachments: AttachmentService?
     private var networkChangeMonitor: NetworkChangeMonitor?
     private var isForeground = false
+    /// the scene is `.active` (ChatLooking's app in front)
+    private var sceneActive = false
     private var muteMirror = AppMuteMirror.load()
     /// K2, the key that needs the person (`AppPresenceKey`; a test's fake).
     let presence: PresenceKeys
@@ -1726,6 +1730,7 @@ extension AppEnvironment {
     private func startRuntimeEventConsumer(runtime: XMPPRuntime) {
         guard runtimeEventTask == nil else { return }
         storageNotices.start(runtime: runtime)
+        chatLooking.start(runtime: runtime)
         runtimeEventTask = Task { @MainActor [weak self] in
             let events = await runtime.events(where: AppEnvironment.handlesRuntimeEvent)
             for await event in events {
@@ -1997,6 +2002,8 @@ extension AppEnvironment {
     }
 
     private func applyScenePhase(_ phase: ScenePhase) async {
+        sceneActive = phase == .active
+        updateLooking()
         switch phase {
         case .active:
             #if targetEnvironment(macCatalyst)
@@ -2093,6 +2100,11 @@ extension AppEnvironment {
         if let runtime, isStoreOpen { await runtime.setApplicationActive(false) }
     }
 
+    /// The chats on screen are looked at only with the scene active and, on a Mac, the screen unlocked and awake.
+    private func updateLooking() {
+        chatLooking.setInFront(sceneActive && macPower.isAtTheMac)
+    }
+
     /// One step of the Mac's lifecycle after the one before it.
     @discardableResult
     private func enqueueMacLifecycle(_ step: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
@@ -2115,6 +2127,7 @@ extension AppEnvironment {
     /// locked.
     private func handleMacPowerEvent(_ event: MacPowerEvents.Event) async {
         logger.log("[power]", .trace, "mac power event", ["event": "\(event)"])
+        defer { updateLooking() }
         switch event {
         case .screenLocked:
             guard !macPower.screenLocked else { return }

@@ -492,6 +492,16 @@ extension TackyAPI {
         await backend.tell(TackyWire.Chats.unmute(acc: acc, jid: jid))
     }
 
+    /// The chat is on screen: while the app is active it is looked at, and never alerts (ChatLooking).
+    func chatsShow(_ acc: String, jid: String) async {
+        await backend.tell(TackyWire.Chats.show(acc: acc, jid: jid))
+    }
+
+    /// The chat is off screen: its messages alert again.
+    func chatsHide(_ acc: String, jid: String) async {
+        await backend.tell(TackyWire.Chats.hide(acc: acc, jid: jid))
+    }
+
     /// Set a chat's mute outright (`notify set`); synced to our other devices.
     /// `quiet`: every message with no sound unless it mentions us (libtacky 1.3).
     func notifySet(_ acc: String, chat: String, muted: Bool, quiet: Bool? = nil) async {

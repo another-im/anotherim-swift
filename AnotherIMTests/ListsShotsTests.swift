@@ -39,6 +39,30 @@ final class ListsShotsTests: XCTestCase {
         }
     }
 
+    /// two room invitations with long addresses: one a bookmark names, one nobody named yet
+    func testTheInvitations() async throws {
+        let now = Date().timeIntervalSince1970 * 1_000_000
+        func invite(_ jid: String, _ name: String, minutesAgo: Double) -> JSONValue {
+            [
+                "jid": .string(jid), "name": .string(name), "groupchat": true, "kind": "muc", "autojoin": false,
+                "invited": true, "last_activity": .number(now - minutesAgo * 60_000_000)
+            ]
+        }
+        var rows = UIShotsTests.chatRows().prefix(2).map(\.raw)
+        rows.insert(invite("design-review-for-the-new-chat-list@conference.a-rather-long-server-name.example.org?join", "Design review", minutesAgo: 0), at: 0)
+        rows.insert(invite("weekly-planning-and-everything-else-that-comes-up@muc.another-long-domain.example.net?join", "", minutesAgo: 1), at: 1)
+        let list = JSONValue.array(rows)
+        let env = try await environment { frame in
+            "\(frame.module) \(frame.method)" == "chatlist get" ? list : nil
+        }
+        let model = ChatsListViewModel(appEnv: env)
+        await model.activate()
+        await waitUntil { await MainActor.run { model.hasLoaded && model.hasAnyChats } }
+        try shoot("invites", env: env) {
+            ChatsListScreen(viewModel: model, onNewChat: {})
+        }
+    }
+
     func testTheContacts() async throws {
         let roster: JSONValue = [
             ["jid": "pavel@another.im", "name": "Pavel", "subscription": "both", "groups": ["Work"]],

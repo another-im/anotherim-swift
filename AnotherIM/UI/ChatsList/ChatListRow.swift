@@ -93,7 +93,7 @@ struct ChatListRow: View {
             avatar
             VStack(alignment: .leading, spacing: SharedStyle.Space.x2) {
                 titleLine
-                if let address = strangerAddress {
+                if let address = strangerAddress ?? invitedRoomAddress {
                     Text(verbatim: address)
                         .font(SharedStyle.Fonts.rowPreview)
                         .foregroundStyle(subColor)
@@ -147,11 +147,19 @@ struct ChatListRow: View {
                     .frame(width: markSlot)
                     .accessibilityLabel(String(localized: "ChatsList.group", defaultValue: "Group"))
             }
-            Text(item.displayName)
-                .font(SharedStyle.Fonts.rowTitle)
-                .foregroundStyle(nameColor)
-                .italic(entry.isRoom && entry.roomState == "joining")
-                .lineLimit(1)
+            if let address = unnamedInviteAddress {
+                Text(verbatim: address)
+                    .font(SharedStyle.Fonts.rowPreview)
+                    .foregroundStyle(subColor)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            } else {
+                Text(item.displayName)
+                    .font(SharedStyle.Fonts.rowTitle)
+                    .foregroundStyle(nameColor)
+                    .italic(entry.isRoom && entry.roomState == "joining")
+                    .lineLimit(1)
+            }
             Spacer(minLength: SharedStyle.Space.x8)
             if let last = entry.lastMessage, let delivery = MessageDelivery.of(last) {
                 SharedMessageDeliveryIndicator(
@@ -281,6 +289,19 @@ extension ChatListRow {
               GatewayDomains.shared.knownNetwork(of: address, acc: item.owner.rawValue) == nil
         else { return nil }
         return address
+    }
+
+    /// a room we are invited to and know the name of: its address under the name, as a stranger's
+    var invitedRoomAddress: String? {
+        guard entry.invited, unnamedInviteAddress == nil, let address = item.peer?.rawValue, address != item.displayName else { return nil }
+        return address
+    }
+
+    /// a room we are invited to that no bookmark or earlier visit named (an invite carries no name): its address
+    /// alone, in the name's place, drawn as the line under a name
+    var unnamedInviteAddress: String? {
+        guard entry.invited, entry.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        return item.peer?.rawValue ?? entry.bareJID
     }
 
     /// a stranger's address takes the first of the preview's lines, so the row keeps its height

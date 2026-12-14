@@ -68,10 +68,8 @@ final class KitHoldRecognizer: UILongPressGestureRecognizer, UIGestureRecognizer
         if state == .began { onHold() }
     }
 
-    /// what the anchor is drawn in: its list cell, else the view beside it
     private var container: UIView? {
-        sequence(first: anchor as UIView?, next: { $0?.superview }).compactMap { $0 }.first { $0 is UICollectionViewCell }
-            ?? anchor?.superview
+        anchor?.kitDrawnIn
     }
 
     func gestureRecognizer(_: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
@@ -92,5 +90,12 @@ final class KitHoldRecognizer: UILongPressGestureRecognizer, UIGestureRecognizer
     func gestureRecognizer(_: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
         !(other is KitHoldRecognizer) && !(other is UIPanGestureRecognizer)
             && other.view.map { view in container.map { view.isDescendant(of: $0) } == true } == true
+    }
+}
+
+extension UIView {
+    /// what a view laid under a SwiftUI view is drawn in: its list cell, else the view beside it
+    var kitDrawnIn: UIView? {
+        sequence(first: self, next: \.superview).first { $0 is UICollectionViewCell } ?? superview
     }
 }

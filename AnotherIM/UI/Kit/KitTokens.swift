@@ -60,8 +60,10 @@ extension SharedStyle {
     }
 
     enum Dim {
-        /// the ground under the own menu
-        static let menu: Double = 0.25
+        /// the ground under the own menu, darker in the dark theme where black shows less
+        static func menu(_ scheme: ColorScheme) -> Double {
+            scheme == .dark ? 0.5 : 0.35
+        }
         /// a muted count, a disabled control
         static let muted: Double = 0.45
         /// the dark round and capsule over a picture

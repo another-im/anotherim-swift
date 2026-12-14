@@ -8940,18 +8940,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Trust new devices automatically"
-          }
-        }
-      }
-    },
-    "Omemo.devices.blindTrustFooter" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Applies to this account. New keys are trusted until you decide otherwise"
+            "value" : "Blind trust new devices automatically"
           }
         }
       }
@@ -8995,7 +8984,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This device can be trusted once its key arrives"
+            "value" : "This device can be verified once its key arrives"
           }
         }
       }
@@ -9051,17 +9040,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Rename"
-          }
-        }
-      }
-    },
-    "Omemo.devices.setAll" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Set all"
           }
         }
       }
@@ -9275,17 +9253,6 @@
         }
       }
     },
-    "Omemo.trust.choice.trusted" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Trust"
-          }
-        }
-      }
-    },
     "Omemo.trust.choice.undecided" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -9293,17 +9260,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Undecided"
-          }
-        }
-      }
-    },
-    "Omemo.trust.choice.untrusted" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Don't trust"
           }
         }
       }
@@ -9435,7 +9391,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "A new device has signed in to %@. Your messages are not encrypted to it, and it cannot read them, until you trust it. If you did not sign in anywhere new, do not trust it"
+            "value" : "A new device has signed in to %@. Your messages are not encrypted to it, and it cannot read them, until you verify it. If you did not sign in anywhere new, decline it"
           }
         }
       }
@@ -20436,6 +20392,567 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Could not download %@"
+          }
+        }
+      }
+    },
+    "OwnVerify.device" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Device %@"
+          }
+        }
+      }
+    },
+    "OwnVerify.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verify device"
+          }
+        }
+      }
+    },
+    "OwnVerify.close" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close"
+          }
+        }
+      }
+    },
+    "OwnVerify.device.note" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only verify a device that is in your hands. Verified devices share history and settings"
+          }
+        }
+      }
+    },
+    "OwnVerify.way" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How to compare"
+          }
+        }
+      }
+    },
+    "OwnVerify.way.emoji" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Emoji"
+          }
+        }
+      }
+    },
+    "OwnVerify.way.code" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "QR code"
+          }
+        }
+      }
+    },
+    "OwnVerify.way.fingerprint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fingerprint"
+          }
+        }
+      }
+    },
+    "OwnVerify.waiting.open" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open the app on the other device"
+          }
+        }
+      }
+    },
+    "OwnVerify.emoji.note" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compare the emoji on both devices"
+          }
+        }
+      }
+    },
+    "OwnVerify.code.note" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scan this code on the other device"
+          }
+        }
+      }
+    },
+    "OwnVerify.code.label" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This device’s code"
+          }
+        }
+      }
+    },
+    "OwnVerify.scan" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scan the other device’s code"
+          }
+        }
+      }
+    },
+    "OwnVerify.paste" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paste the code"
+          }
+        }
+      }
+    },
+    "OwnVerify.paste.use" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use"
+          }
+        }
+      }
+    },
+    "OwnVerify.fingerprint.note" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compare the fingerprints on both devices"
+          }
+        }
+      }
+    },
+    "OwnVerify.waiting.other" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for the other device"
+          }
+        }
+      }
+    },
+    "OwnVerify.match" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "They match"
+          }
+        }
+      }
+    },
+    "OwnVerify.mismatch" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "They don’t match"
+          }
+        }
+      }
+    },
+    "OwnVerify.done.mutual" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Devices verified"
+          }
+        }
+      }
+    },
+    "OwnVerify.done" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Device verified"
+          }
+        }
+      }
+    },
+    "OwnVerify.done.oneWay" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verify this device on the other one too"
+          }
+        }
+      }
+    },
+    "OwnVerify.again" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Try again"
+          }
+        }
+      }
+    },
+    "OwnVerify.reason.mismatch" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The emoji didn’t match"
+          }
+        }
+      }
+    },
+    "OwnVerify.reason.timeout" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The other device didn’t answer"
+          }
+        }
+      }
+    },
+    "OwnVerify.reason.peer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancelled on the other device"
+          }
+        }
+      }
+    },
+    "OwnVerify.reason.user" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancelled"
+          }
+        }
+      }
+    },
+    "OwnVerify.reason.failed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verification failed"
+          }
+        }
+      }
+    },
+    "OwnVerify.scan.badCode" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This code is from another verification"
+          }
+        }
+      }
+    },
+    "OwnVerify.scan.keyMismatch" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The code’s key is not this device’s"
+          }
+        }
+      }
+    },
+    "OwnVerify.scan.noCamera" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Camera access is off for another.im. Allow it in Settings, or paste the code instead"
+          }
+        }
+      }
+    },
+    "OwnVerify.scan.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scan the code"
+          }
+        }
+      }
+    },
+    "OwnVerify.verify" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verify"
+          }
+        }
+      }
+    },
+    "OwnVerify.strip.hide" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide"
+          }
+        }
+      }
+    },
+    "OwnVerify.strip.one" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unverified device"
+          }
+        }
+      }
+    },
+    "OwnVerify.strip.many" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld unverified devices"
+          }
+        }
+      }
+    },
+    "OwnVerify.strip.onAccount" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · %2$@"
+          }
+        }
+      }
+    },
+    "OwnVerify.standing.verified" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verified"
+          }
+        }
+      }
+    },
+    "OwnVerify.standing.unverified" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not verified"
+          }
+        }
+      }
+    },
+    "OwnVerify.standing.declined" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Declined"
+          }
+        }
+      }
+    },
+    "OwnVerify.standing.keyChanged" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Key changed"
+          }
+        }
+      }
+    },
+    "OwnVerify.decline" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Decline"
+          }
+        }
+      }
+    },
+    "Omemo.devices.verifyFooter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verify your devices to share history and settings between them"
+          }
+        }
+      }
+    },
+    "OwnVerify.decline.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Decline this device?"
+          }
+        }
+      }
+    },
+    "OwnVerify.decline.message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ #%2$@ will not get your messages, history or settings. Your contacts who verified you are told"
+          }
+        }
+      }
+    },
+    "Omemo.devices.newDevices" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New devices"
+          }
+        }
+      }
+    },
+    "Omemo.devices.blindTrust.subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Off: new devices may miss messages"
+          }
+        }
+      }
+    },
+    "Omemo.devices.autoTrust" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatic trust"
+          }
+        }
+      }
+    },
+    "Omemo.devices.autoTrust.subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New devices of verified contacts"
+          }
+        }
+      }
+    },
+    "OmemoPrompt.compare.own" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verify opens a comparison on both devices. Only verify a device that is in your hands"
+          }
+        }
+      }
+    },
+    "OmemoPrompt.lead.keyChanged.own" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A device of yours on %@ now has a different key. A reinstalled app looks like this, and so does someone else posing as the device. Verify it again, or decline it"
           }
         }
       }

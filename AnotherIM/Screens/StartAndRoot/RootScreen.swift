@@ -37,6 +37,10 @@ struct RootScreen: View {
                     OMEMOPromptSheet(prompt: prompt)
                         .environmentObject(env)
                 }
+                .modifier(OwnVerifySheetHost(
+                    verify: env.ownVerify,
+                    isActive: env.rootState == .main && env.pendingCertificate == nil && env.pendingOMEMOPrompt == nil
+                ))
             if let calls = env.calls {
                 CallOverlay(calls: calls)
             }

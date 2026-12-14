@@ -50,6 +50,8 @@ final class AppEnvironment: ObservableObject {
     @Published var pendingOMEMOPrompt: OMEMOPrompt?
     /// Encrypted history between the account's devices: the switch and the line (HistorySync.swift).
     private(set) lazy var historySync = HistorySync(api: { [weak self] in try? self?.api() })
+    /// The account's own devices verified by comparing: the session on screen, the reminder (OwnVerify.swift).
+    private(set) lazy var ownVerify = OwnVerify(api: { [weak self] in try? self?.api() })
     var omemoPromptQueue: [OMEMOPrompt] = []
     /// The `xmpp:` links handed to the app, waiting for a screen that can
     /// act on them (Features/Links).
@@ -983,6 +985,7 @@ extension AppEnvironment {
         // listening: libtacky tells each once as it comes, and again only
         // when pulled.
         await pullOMEMOPrompts(accounts.filter(\.enabled).map(\.bareJID))
+        await ownVerify.pull(accounts.filter(\.enabled).map(\.bareJID))
         await syncPushRegistrations()
     }
 
@@ -1740,7 +1743,7 @@ extension AppEnvironment {
         case .omemoNewDevice, .omemoFingerprintChanged, .omemoTrustChanged:
             return true
 
-        case .historyChanged:
+        case .historyChanged, .verifySession, .verifyUndecided:
             return true
 
         case .settingChanged(let key, _):
@@ -1756,6 +1759,7 @@ extension AppEnvironment {
 
     private func handleRuntimeEvent(_ event: XMPPEvent) async {
         if HistorySync.wants(event) { historySync.handle(event) }
+        if OwnVerify.wants(event) { ownVerify.handle(event) }
         switch event.kind {
         case .room(let roomEvent):
             if let account = event.account { destroyedRooms.apply(roomEvent, account: account.rawValue) }
@@ -1808,6 +1812,7 @@ extension AppEnvironment {
             // An account switched on asks about what waited while it was off.
             if case .accountEnabled = event.kind, let account = event.account {
                 await pullOMEMOPrompts([account])
+                await ownVerify.pull([account])
             }
 
         case .omemoNewDevice, .omemoFingerprintChanged:

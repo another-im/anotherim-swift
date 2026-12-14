@@ -163,6 +163,7 @@ struct ChatsListScreen: View {
     private var strip: some View {
         VStack(spacing: 0) {
             ChatListStorageStrip(notices: env.storageNotices)
+            OwnVerifyStrip(verify: env.ownVerify)
             if isWideWindow {
                 searchField
             }

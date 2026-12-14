@@ -159,6 +159,11 @@ enum XMPPEventKind: Equatable, Sendable {
     /// encrypt to until the user decides (blind trust off, or a device of
     /// that JID verified); `own` for one of our own account's.
     case omemoNewDevice(TackyTypes.OmemoNewDeviceEvent)
+    /// A comparison with another device of the account began or moved on (libtacky `verify`); one this device
+    /// did not start (`role` responder) is the cue to open its window.
+    case verifySession(TackyTypes.VerifySession)
+    /// Devices of the account nobody decided about, seen online now.
+    case verifyUndecided([TackyTypes.OmemoTrust])
     /// The history's asking moved on: `Progress` (chats `done` of `total`), `Pulled`, `Waiting`, `Received`.
     case historyChanged(name: String, done: Int, total: Int)
     /// A message OMEMO could not open. The event's `reason` is a code word
@@ -409,6 +414,9 @@ struct XMPPEvent: Equatable, Sendable {
 
         case ("omemo", "NewDevice"):
             return event.decode(TackyTypes.OmemoNewDeviceEvent.self).map(XMPPEventKind.omemoNewDevice) ?? .other
+
+        case ("verify", "Session"): return .verifySession(TackyTypes.VerifySession(fromWire: args))
+        case ("verify", "Undecided"): return .verifyUndecided(args["devices"].arrayValue.map(TackyTypes.OmemoTrust.init(fromWire:)))
 
         case ("history", "Progress"), ("history", "Pulled"), ("history", "Waiting"), ("history", "Received"):
             return .historyChanged(name: event.name.trimmingCharacters(in: CharacterSet(charactersIn: "<>")),

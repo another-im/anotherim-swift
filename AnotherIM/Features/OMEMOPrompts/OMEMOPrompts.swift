@@ -5,17 +5,19 @@ import SwiftUI
 /// `omemo NewDevice`: a device whose key came in and that nothing is
 /// encrypted to until the user decides -- blind trust is off, or a device of
 /// that JID is verified, so blind trust does not take it -- a contact's, or
-/// one of our own account's. Answered with `omemo trust`: trusted (the user
-/// compared the key: verified), trusted with `blind` (taken unchecked, as
-/// blind trust would have), or untrusted. The event is sent once per device;
+/// one of our own account's. A contact's is answered with `omemo trust`:
+/// trusted (the user compared the key: verified), trusted with `blind`
+/// (taken unchecked, as blind trust would have), or untrusted. One of our
+/// own is verified by comparing (`OwnVerify`) or refused; libtacky takes no
+/// trust by a tap for it. The event is sent once per device;
 /// what waited while the app was not listening is told again by `omemo pull`
 /// with `NewDevice`, sent per account once the store is open.
 ///
 /// `omemo FingerprintChanged`: a device's identity key changed. When the
 /// change waits for the user (the trust list's `new_fingerprint`: a device
 /// now `compromised`, or a trusted or untrusted one that keeps its trust on
-/// the old key), `omemo accept_identity` takes the new key -- only if it is
-/// still the one shown. The same event follows a change blind trust took by
+/// the old key), `omemo accept_identity` takes a contact's new key -- only if
+/// it is still the one shown; our own device's is compared again. The same event follows a change blind trust took by
 /// itself; that one asks nothing.
 ///
 /// One question at a time, from the root screen (`OMEMOPromptSheet`); the
@@ -39,8 +41,9 @@ struct OMEMOPrompt: Equatable, Sendable, Identifiable {
 
     var id: String { "\(account.rawValue)|\(jid)|\(device)" }
 
+    /// A device of the account itself: it is verified by comparing (`OwnVerify`), never trusted by a tap.
     var isOwnDevice: Bool {
-        kind == .newDevice(own: true)
+        kind == .newDevice(own: true) || jid == account.rawValue
     }
 
     init(kind: Kind, account: BareJID, jid: String, device: Int, fingerprint: String) {
@@ -129,13 +132,13 @@ extension AppEnvironment {
         let acc = prompt.account.rawValue
         switch answer {
         case .verified:
-            await api.omemoTrust(acc, jid: prompt.jid, device: prompt.device, state: OMEMOTrustChoice.trusted.rawValue)
+            await api.omemoTrust(acc, jid: prompt.jid, device: prompt.device, state: "trusted")
 
         case .blind:
-            await api.omemoTrust(acc, jid: prompt.jid, device: prompt.device, state: OMEMOTrustChoice.trusted.rawValue, blind: true)
+            await api.omemoTrust(acc, jid: prompt.jid, device: prompt.device, state: "trusted", blind: true)
 
         case .declined:
-            await api.omemoTrust(acc, jid: prompt.jid, device: prompt.device, state: OMEMOTrustChoice.untrusted.rawValue)
+            await api.omemoTrust(acc, jid: prompt.jid, device: prompt.device, state: "untrusted")
 
         case .acceptKey:
             try await api.omemoAcceptIdentity(acc, jid: prompt.jid, device: prompt.device, fingerprint: prompt.fingerprint)

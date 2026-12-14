@@ -10,14 +10,24 @@ final class OMEMODeviceTests: XCTestCase {
             "fingerprint": .string(fingerprint), "pending": .string(pending)])
     }
 
-    func testAKeylessDeviceIsNotOfferedTrust() {
+    func testAKeylessDeviceIsNotOfferedVerify() {
         let device = OMEMODevice(row("undecided", fingerprint: ""))
         XCTAssertFalse(device.hasKey)
-        XCTAssertEqual(device.choices, [.undecided, .untrusted])
+        XCTAssertFalse(device.canBeVerified)
         XCTAssertEqual(device.trust, .undecided)
 
-        let keyed = OMEMODevice(row("undecided", fingerprint: "ab"))
-        XCTAssertEqual(keyed.choices, OMEMOTrustChoice.allCases)
+        XCTAssertTrue(OMEMODevice(row("undecided", fingerprint: "ab")).canBeVerified)
+        XCTAssertTrue(OMEMODevice(row("untrusted", fingerprint: "ab")).canBeVerified, "a declined device can still be compared")
+        XCTAssertFalse(OMEMODevice(row("trusted", fingerprint: "ab")).canBeVerified, "nothing to do for a verified one")
+    }
+
+    func testAnOwnDevicesStandingFollowsItsTrust() {
+        XCTAssertEqual(OMEMODevice(row("trusted", fingerprint: "ab")).ownStanding, .verified)
+        XCTAssertEqual(OMEMODevice(row("undecided", fingerprint: "ab")).ownStanding, .unverified)
+        XCTAssertEqual(OMEMODevice(row("untrusted", fingerprint: "ab")).ownStanding, .declined)
+        let changed = OmemoTrustRow(["device": 7, "trust": "compromised", "active": true, "fingerprint": "ab", "new_fingerprint": "cd"])
+        XCTAssertEqual(OMEMODevice(changed).ownStanding, .keyChanged)
+        XCTAssertTrue(OMEMODevice(changed).canBeVerified)
     }
 
     func testAPendingRefusalReadsAsDontTrust() {

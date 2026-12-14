@@ -33,8 +33,10 @@ final class OMEMODevicesModel: ObservableObject {
     /// The peer is a chat of its own, whose state and mode are read: off
     /// for a room's member, whose keys alone the room's window lists.
     private(set) var isChat = true
-    /// "Trust new devices automatically" (BTBV), per account.
+    /// "Blind trust new devices automatically" (BTBV), per account.
     @Published private(set) var blindTrust = false
+    /// XEP-0450 automatic trust, per account; libtacky's default is on.
+    @Published private(set) var autoTrust = true
     /// This device's key, hex; `""` until the account has an OMEMO identity
     /// (a new account's comes after its first connect: `omemo IdentityReady`).
     @Published private(set) var ownFingerprint = ""
@@ -106,16 +108,6 @@ final class OMEMODevicesModel: ObservableObject {
         ownLabelRaw.isEmpty ? TackyConfiguration.clientName : ownLabelRaw
     }
 
-    /// How many rows a "Set all" would change; it is offered from two.
-    var settableCount: Int {
-        devices.settable.count
-    }
-
-    /// The choice every changeable row shares, or `nil` when they differ.
-    var commonTrust: OMEMOTrustChoice? {
-        devices.commonTrust
-    }
-
     // MARK: - Lifecycle
 
     /// A view is on screen: listen, read everything, and ask the backend to
@@ -164,6 +156,9 @@ final class OMEMODevicesModel: ObservableObject {
         if let blind = try? await api.omemoBlindTrust(owner.rawValue), current == epoch {
             blindTrust = blind
         }
+        if isOwn, let auto = try? await api.omemoAutoTrust(owner.rawValue), current == epoch {
+            autoTrust = auto
+        }
         if let fingerprint = try? await api.omemoOwnFingerprint(owner.rawValue), current == epoch {
             ownFingerprint = fingerprint
         }
@@ -191,18 +186,11 @@ final class OMEMODevicesModel: ObservableObject {
 
     // MARK: - Writes
 
-    /// `omemo trust`, a notify; the new list arrives as `omemo TrustList`.
-    func setTrust(_ device: Int, _ choice: OMEMOTrustChoice) async {
+    /// Automatic trust, per account: optimistic here; libtacky keeps it and tells nothing back.
+    func setAutoTrust(_ enabled: Bool) async {
         guard let api = self.api() else { return }
-        await api.omemoTrust(owner.rawValue, jid: peer.rawValue, device: device, state: choice.rawValue)
-    }
-
-    /// One `trust` per changeable row not already there (`setAllTrust`);
-    /// a device whose key is not in is left out of Trust.
-    func setAllTrust(_ choice: OMEMOTrustChoice) async {
-        for device in devices where device.isSettable && device.choices.contains(choice) && device.trust.choice != choice {
-            await setTrust(device.id, choice)
-        }
+        autoTrust = enabled
+        await api.omemoSetAutoTrust(owner.rawValue, enabled: enabled)
     }
 
     /// Blind trust, per account: optimistic here, `omemo BlindTrust` confirms it.

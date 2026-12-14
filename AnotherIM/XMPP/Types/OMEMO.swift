@@ -1,26 +1,5 @@
 import Foundation
 
-/// The three verdicts a person can give a device's key: the `state` of
-/// `omemo trust` (porting guide §F1). `compromised` is the backend's alone.
-enum OMEMOTrustChoice: String, CaseIterable, Equatable, Hashable, Identifiable, Sendable {
-    case trusted
-    case undecided
-    case untrusted
-
-    var id: String {
-        rawValue
-    }
-
-    /// What the picker's segment says (`TrustPicker.qml`: Trust / Undecided / Don't trust).
-    var title: String {
-        switch self {
-        case .trusted: return String(localized: "Omemo.trust.choice.trusted", defaultValue: "Trust")
-        case .undecided: return String(localized: "Omemo.trust.choice.undecided", defaultValue: "Undecided")
-        case .untrusted: return String(localized: "Omemo.trust.choice.untrusted", defaultValue: "Don't trust")
-        }
-    }
-}
-
 /// What the backend makes of a device's key, from the `trust` of an
 /// `omemo_trust` row.
 enum OMEMOTrustState: Equatable, Hashable, Sendable {
@@ -38,16 +17,6 @@ enum OMEMOTrustState: Equatable, Hashable, Sendable {
         case "untrusted": self = .untrusted
         case "compromised": self = .compromised(newFingerprint: newFingerprint)
         default: self = .undecided
-        }
-    }
-
-    /// The choice the state answers to; `nil` for a compromised device.
-    var choice: OMEMOTrustChoice? {
-        switch self {
-        case .trusted: return .trusted
-        case .untrusted: return .untrusted
-        case .undecided: return .undecided
-        case .compromised: return nil
         }
     }
 
@@ -152,11 +121,6 @@ struct OMEMODevice: Equatable, Hashable, Identifiable, Sendable {
         !fingerprint.isEmpty
     }
 
-    /// What the picker offers: no Trust for a key nobody has seen.
-    var choices: [OMEMOTrustChoice] {
-        hasKey ? OMEMOTrustChoice.allCases : [.undecided, .untrusted]
-    }
-
     /// The fingerprint in 8-hex groups.
     var fingerprintGroups: [String] {
         OMEMOFingerprint.groups(fingerprint)
@@ -180,24 +144,30 @@ struct OMEMODevice: Equatable, Hashable, Identifiable, Sendable {
     }
 }
 
-extension Array where Element == OMEMODevice {
-    /// The rows whose trust a person can change.
-    var settable: [OMEMODevice] {
-        filter(\.isSettable)
-    }
+/// Where one of the account's own devices stands (libtacky 1.4: an own device is trusted only by comparing).
+enum OMEMOOwnStanding: Equatable, Sendable {
+    case verified, unverified, declined, keyChanged
+}
 
-    /// The choice every changeable row shares, or `nil` when they differ
-    /// (`OmemoDevices.commonTrust`): what "Set all" shows.
-    var commonTrust: OMEMOTrustChoice? {
-        var shared: OMEMOTrustChoice?
-        for device in self where device.isSettable {
-            guard let choice = device.trust.choice else { continue }
-            if let shared, shared != choice { return nil }
-            shared = choice
+extension OMEMODevice {
+    var ownStanding: OMEMOOwnStanding {
+        switch trust {
+        case .trusted: .verified
+        case .untrusted: .declined
+        case .undecided: .unverified
+        case .compromised: .keyChanged
         }
-        return shared
     }
 
+    /// `verify start` takes a listed device with its key in; one whose key changed needs the key it claims now.
+    var canBeVerified: Bool {
+        guard active, ownStanding != .verified else { return false }
+        if case .compromised(let newFingerprint) = trust { return !newFingerprint.isEmpty }
+        return hasKey
+    }
+}
+
+extension Array where Element == OMEMODevice {
     /// Active devices first, then by id, so a list reads the same each time.
     func sortedForDisplay() -> [OMEMODevice] {
         sorted { lhs, rhs in

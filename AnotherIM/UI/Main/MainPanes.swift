@@ -37,12 +37,17 @@ struct ChatPaneView: View {
 /// A pushed chat that another can take the place of (the same chat on another account, ChatSendAs.swift):
 /// back then leaves both, where a second push left the first under it.
 private struct PushedChat: View {
+    @EnvironmentObject private var env: AppEnvironment
+    @Environment(\.router) private var router
     @State var chat: ChatViewModel
 
     var body: some View {
         ChatScreen(viewModel: chat)
             .id(ObjectIdentifier(chat))
             .environment(\.replaceChat) { chat = $0 }
+            .onChange(of: env.accountsRevision) {
+                if !ChatPane.isOpenable(chat, among: env.accounts) { router.dismissScreenStack() }
+            }
     }
 }
 
@@ -177,6 +182,16 @@ final class ChatPane {
 
     func isShowing(owner: BareJID, peer: BareJID) -> Bool {
         chat?.owner == owner && chat?.peer == peer
+    }
+
+    /// The chat closed when its account is switched off or removed, as the
+    /// list drops its rows then.
+    func closeUnlessEnabled(in accounts: [AccountRecord]) {
+        if let chat, !Self.isOpenable(chat, among: accounts) { close() }
+    }
+
+    static func isOpenable(_ chat: ChatViewModel, among accounts: [AccountRecord]) -> Bool {
+        accounts.contains { $0.bareJID == chat.owner && $0.enabled }
     }
 }
 

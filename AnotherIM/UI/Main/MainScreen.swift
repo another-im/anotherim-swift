@@ -197,6 +197,7 @@ struct MainScreen: View {
         }
         .onReceive(appEnv.$accountsRevision.removeDuplicates().dropFirst()) { _ in
             settingsPane.forget(accountsBut: appEnv.accounts.map(\.bareJID))
+            pane.closeUnlessEnabled(in: appEnv.accounts)
             Task {
                 await chatsListViewModel.accountsDidChange()
             }

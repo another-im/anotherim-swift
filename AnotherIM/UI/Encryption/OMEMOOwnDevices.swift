@@ -129,8 +129,8 @@ struct OMEMOOwnDeviceRow: View {
         VStack(alignment: .leading, spacing: SharedStyle.Space.x8) {
             HStack(alignment: .firstTextBaseline, spacing: SharedStyle.Space.x8) {
                 Text(device.displayName)
-                    .font(device.label.isEmpty ? SharedStyle.Fonts.body : SharedStyle.Fonts.body.weight(.semibold))
-                    .foregroundStyle(device.label.isEmpty ? SharedStyle.Colors.Text.sub : SharedStyle.Colors.Text.main)
+                    .font(device.name.isEmpty ? SharedStyle.Fonts.body : SharedStyle.Fonts.body.weight(.semibold))
+                    .foregroundStyle(device.name.isEmpty ? SharedStyle.Colors.Text.sub : SharedStyle.Colors.Text.main)
                     .lineLimit(1)
                 Text(verbatim: "#\(device.id)")
                     .font(SharedStyle.Fonts.subheadline)

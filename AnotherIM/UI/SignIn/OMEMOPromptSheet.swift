@@ -27,7 +27,7 @@ struct OMEMOPromptSheet: View {
                     if !prompt.isOwnDevice {
                         KitValueRow(title: String(localized: "OmemoPrompt.contact", defaultValue: "Contact"), value: prompt.jid)
                     }
-                    KitValueRow(title: String(localized: "OmemoPrompt.device", defaultValue: "Device"), value: "#\(String(prompt.device))")
+                    KitValueRow(title: prompt.name.isEmpty ? String(localized: "OmemoPrompt.device", defaultValue: "Device") : prompt.name, value: "#\(String(prompt.device))")
                     VStack(alignment: .leading, spacing: SharedStyle.Space.x8) {
                         Text(String(localized: "Omemo.fingerprint.caption", defaultValue: "OMEMO fingerprint"))
                             .font(SharedStyle.Fonts.body)

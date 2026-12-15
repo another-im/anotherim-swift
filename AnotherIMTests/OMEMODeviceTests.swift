@@ -39,4 +39,27 @@ final class OMEMODeviceTests: XCTestCase {
         XCTAssertEqual(ChatSecurityState(enabled: true, devices: [row("undecided", fingerprint: "", pending: "untrusted")]), .review)
         XCTAssertEqual(ChatSecurityState(enabled: true, devices: [row("undecided", fingerprint: "")]), .review)
     }
+
+    func testADeviceIsNamedByItsLabelThenItsClientThenItsResource() {
+        let gajim = DeviceClient(name: "Gajim", software: "", system: "Linux")
+        XCTAssertEqual(gajim.words, "Gajim · Linux")
+        XCTAssertEqual(DeviceClient(name: "x", software: "another.im (iOS)", system: "iOS").words, "another.im (iOS)", "the system is said once")
+        XCTAssertEqual(DeviceClient(system: "Android").words, "Android")
+
+        XCTAssertEqual(DeviceName.name(label: " Laptop ", client: gajim, resource: "gajim.AB12"), "Laptop")
+        XCTAssertEqual(DeviceName.name(label: "", client: gajim, resource: "gajim.AB12"), "Gajim · Linux")
+        XCTAssertEqual(DeviceName.name(label: "", client: nil, resource: "gajim.AB12"), "gajim.AB12")
+        XCTAssertEqual(DeviceName.name(label: "", client: nil, resource: ""), "")
+
+        let seen = OmemoTrustRow(["device": 7, "trust": "trusted", "active": true, "fingerprint": "ab", "resource": "gajim.AB12"])
+        XCTAssertEqual(OMEMODevice(seen, client: gajim).displayName, "Gajim · Linux")
+        XCTAssertEqual(OMEMODevice(seen).displayName, "gajim.AB12")
+        XCTAssertTrue(OMEMODevice(row("trusted", fingerprint: "ab")).name.isEmpty, "never seen writing: unnamed")
+
+        XCTAssertEqual(OwnVerify.deviceName("", known: "Gajim · Linux", device: 7), "Gajim · Linux")
+        XCTAssertEqual(OwnVerify.deviceName("Laptop", known: "Gajim · Linux", device: 7), "Laptop")
+        let presence = TackyPresence(["show": "available", "client": ["name": "Gajim", "os": "Linux"]])
+        XCTAssertEqual(presence.client, gajim)
+        XCTAssertNil(TackyPresence(["show": "available"]).client)
+    }
 }

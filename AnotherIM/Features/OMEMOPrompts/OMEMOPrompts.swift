@@ -38,6 +38,8 @@ struct OMEMOPrompt: Equatable, Sendable, Identifiable {
     let device: Int
     /// Hex; for `.keyChanged` the key the device claims now.
     let fingerprint: String
+    /// The device's name (`DeviceName`); `""` when none is known.
+    var name = ""
 
     var id: String { "\(account.rawValue)|\(jid)|\(device)" }
 
@@ -193,7 +195,12 @@ extension AppEnvironment {
         guard let rows = try? await api.omemoTrustList(prompt.account.rawValue, jid: prompt.jid) else {
             return prompt.fingerprint.isEmpty ? nil : prompt
         }
-        guard let current = prompt.current(in: rows) else { return nil }
+        guard var current = prompt.current(in: rows) else { return nil }
+        if let row = rows.first(where: { $0.device == current.device && ($0.jid.isEmpty || $0.jid == current.jid) }) {
+            let clients = row.label.isEmpty && !row.resource.isEmpty
+                ? await DeviceName.clients(api, account: prompt.account.rawValue, jid: prompt.jid) : [:]
+            current.name = DeviceName.name(label: row.label, client: clients[row.resource], resource: row.resource)
+        }
         if current.kind == .newDevice(own: true), let waiting = try? await api.verifyUndecided(prompt.account.rawValue),
            !waiting.contains(where: { $0.device == current.device && $0.online == true }) {
             return nil

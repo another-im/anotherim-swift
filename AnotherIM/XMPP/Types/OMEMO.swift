@@ -70,6 +70,8 @@ struct OMEMODevice: Equatable, Hashable, Identifiable, Sendable {
     let fingerprint: String
     /// The device's published name (OMEMO 2's label); `""` when it has none.
     let label: String
+    /// The label, else the client of the resource it last wrote from, else that resource; `""` when none is known.
+    let name: String
     /// Whether the device is on the peer's current device list.
     let active: Bool
     let trust: OMEMOTrustState
@@ -84,6 +86,7 @@ struct OMEMODevice: Equatable, Hashable, Identifiable, Sendable {
         id: Int,
         fingerprint: String,
         label: String,
+        name: String? = nil,
         active: Bool,
         trust: OMEMOTrustState,
         verified: Bool = true,
@@ -93,6 +96,7 @@ struct OMEMODevice: Equatable, Hashable, Identifiable, Sendable {
         self.id = id
         self.fingerprint = fingerprint
         self.label = label
+        self.name = name ?? label
         self.active = active
         self.trust = trust
         self.verified = verified
@@ -102,11 +106,12 @@ struct OMEMODevice: Equatable, Hashable, Identifiable, Sendable {
 
     /// A refusal made before the key came (`pending`) is shown as the
     /// device's trust: it is what the backend keeps and applies to the key.
-    init(_ row: OmemoTrustRow) {
+    init(_ row: OmemoTrustRow, client: DeviceClient? = nil) {
         self.init(
             id: row.device,
             fingerprint: row.fingerprint,
             label: row.label,
+            name: DeviceName.name(label: row.label, client: client, resource: row.resource),
             active: row.active,
             trust: OMEMOTrustState(wire: row.pending.isEmpty ? row.trust : row.pending, newFingerprint: row.newFingerprint),
             verified: row.verified && row.trust != "blind",
@@ -138,9 +143,9 @@ struct OMEMODevice: Equatable, Hashable, Identifiable, Sendable {
         trust.isSettable
     }
 
-    /// The label, or "Unnamed device" when the device published none.
+    /// The name, or "Unnamed device" when none is known.
     var displayName: String {
-        label.isEmpty ? String(localized: "Omemo.devices.unnamed", defaultValue: "Unnamed device") : label
+        name.isEmpty ? String(localized: "Omemo.devices.unnamed", defaultValue: "Unnamed device") : name
     }
 }
 

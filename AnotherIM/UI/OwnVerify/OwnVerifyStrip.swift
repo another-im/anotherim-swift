@@ -59,7 +59,7 @@ struct OwnVerifyStrip: View {
     /// the first device's name, and the account when there are several
     static func subtitle(_ reminder: OwnVerifyReminder, accounts: Int) -> String {
         guard let first = reminder.devices.first else { return "" }
-        let name = OwnVerify.deviceName(first.label ?? "", device: first.device)
+        let name = reminder.name(first)
         let account = reminder.account.rawValue
         return accounts > 1 ? String(localized: "OwnVerify.strip.onAccount", defaultValue: "\(name) · \(account)") : name
     }

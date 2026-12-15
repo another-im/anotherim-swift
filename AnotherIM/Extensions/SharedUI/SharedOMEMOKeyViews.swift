@@ -117,7 +117,7 @@ struct SharedOMEMOKeyRow: View {
     private var nameLine: some View {
         (Text(device.displayName)
             .font(SharedStyle.Fonts.callout.weight(.semibold))
-            .foregroundStyle(device.label.isEmpty ? SharedStyle.Colors.Text.sub : SharedStyle.Colors.Text.main)
+            .foregroundStyle(device.name.isEmpty ? SharedStyle.Colors.Text.sub : SharedStyle.Colors.Text.main)
             + Text(verbatim: "  #\(device.id)")
             .font(SharedStyle.Fonts.caption)
             .foregroundStyle(SharedStyle.Colors.Text.sub)

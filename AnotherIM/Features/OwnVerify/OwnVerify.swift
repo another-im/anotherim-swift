@@ -4,17 +4,25 @@ import Foundation
 struct OwnVerifySession: Identifiable, Equatable {
     let account: BareJID
     var session: TackyTypes.VerifySession
+    /// what the device is known by when it gave itself no name: its client, else its resource
+    var known = ""
 
     var id: String { "\(account.rawValue) \(session.device)" }
     var isRunning: Bool { session.state != "done" && session.state != "cancelled" }
-    /// the other device's own name, else its number
-    var deviceName: String { OwnVerify.deviceName(session.label, device: session.device) }
+    /// the other device's own name, else its client or resource, else its number
+    var deviceName: String { OwnVerify.deviceName(session.label, known: known, device: session.device) }
 }
 
 /// A device of the account nobody decided about, online now.
 struct OwnVerifyReminder: Equatable {
     let account: BareJID
     let devices: [TackyTypes.OmemoTrust]
+    /// the devices' clients or resources, by device id (`OwnVerify.known`)
+    var known: [Int: String] = [:]
+
+    func name(_ device: TackyTypes.OmemoTrust) -> String {
+        OwnVerify.deviceName(device.label ?? "", known: known[device.device] ?? "", device: device.device)
+    }
 }
 
 /// The account's own devices verified by comparing (libtacky `verify`, https://ns.another.im/verify/0; since
@@ -27,6 +35,8 @@ final class OwnVerify: ObservableObject {
     @Published private(set) var shown: OwnVerifySession?
     /// The undecided devices online, per account, as libtacky last named them.
     @Published private(set) var undecided: [BareJID: [TackyTypes.OmemoTrust]] = [:]
+    /// what the unnamed devices are known by, by account then device id
+    @Published private(set) var known: [BareJID: [Int: String]] = [:]
     /// The reminders the person closed: back when the device is seen online again.
     @Published private(set) var hidden: Set<String> = []
 
@@ -36,8 +46,9 @@ final class OwnVerify: ObservableObject {
         self.api = api
     }
 
-    nonisolated static func deviceName(_ label: String, device: Int) -> String {
-        label.isEmpty ? String(localized: "OwnVerify.device", defaultValue: "Device \(String(device))") : label
+    nonisolated static func deviceName(_ label: String, known: String = "", device: Int) -> String {
+        let name = label.isEmpty ? known : label
+        return name.isEmpty ? String(localized: "OwnVerify.device", defaultValue: "Device \(String(device))") : name
     }
 
     private static func key(_ account: BareJID, _ device: Int) -> String { "\(account.rawValue) \(device)" }
@@ -49,7 +60,7 @@ final class OwnVerify: ObservableObject {
                 !hidden.contains(Self.key(account, device.device))
                     && !(shown?.account == account && shown?.session.device == device.device && shown?.isRunning == true)
             }
-            if !devices.isEmpty { return OwnVerifyReminder(account: account, devices: devices) }
+            if !devices.isEmpty { return OwnVerifyReminder(account: account, devices: devices, known: known[account] ?? [:]) }
         }
         return nil
     }
@@ -86,6 +97,7 @@ final class OwnVerify: ObservableObject {
 
         case .accountRemoved:
             undecided[account] = nil
+            known[account] = nil
             hidden = hidden.filter { !$0.hasPrefix(account.rawValue + " ") }
             if shown?.account == account { shown = nil }
 
@@ -97,7 +109,7 @@ final class OwnVerify: ObservableObject {
     /// The session on screen moves on; another device's request opens the sheet when nothing runs in it. A
     /// request from the device being compared takes the sheet over: libtacky ended ours for it (`conflict`).
     private func took(_ session: TackyTypes.VerifySession, account: BareJID) {
-        let next = OwnVerifySession(account: account, session: session)
+        let next = self.session(session, account: account)
         if let shown, shown.account == account, shown.session.sid == session.sid {
             self.shown = next
         } else if next.isRunning, session.role == "responder", shown?.isRunning != true {
@@ -112,13 +124,18 @@ final class OwnVerify: ObservableObject {
             guard shown == nil, let api = api(), let sessions = try? await api.verifySessions(account.rawValue),
                   let waiting = sessions.first(where: { $0.role == "responder" && $0.state != "done" && $0.state != "cancelled" })
             else { continue }
-            shown = OwnVerifySession(account: account, session: waiting)
+            shown = session(waiting, account: account)
         }
+    }
+
+    private func session(_ session: TackyTypes.VerifySession, account: BareJID) -> OwnVerifySession {
+        OwnVerifySession(account: account, session: session, known: known[account]?[session.device] ?? "")
     }
 
     /// The devices still undecided and online: a device decided about leaves the reminder.
     func readUndecided(_ account: BareJID) async {
         guard let api = api(), let devices = try? await api.verifyUndecided(account.rawValue) else { return }
+        await name(devices, account: account)
         let online = devices.filter { $0.online == true }
         if online.isEmpty {
             undecided[account] = nil
@@ -127,13 +144,26 @@ final class OwnVerify: ObservableObject {
         }
     }
 
+    /// The unnamed devices by the client of the resource they wrote from, else by that resource; a session on
+    /// screen with one of them takes its name.
+    private func name(_ devices: [TackyTypes.OmemoTrust], account: BareJID) async {
+        let unnamed = devices.filter { ($0.label ?? "").isEmpty && !($0.resource ?? "").isEmpty }
+        guard !unnamed.isEmpty, let api = api() else { return }
+        let clients = await DeviceName.clients(api, account: account.rawValue, jid: account.rawValue)
+        for device in unnamed {
+            let resource = device.resource ?? ""
+            known[account, default: [:]][device.device] = DeviceName.name(label: "", client: clients[resource], resource: resource)
+        }
+        if let shown, shown.account == account, let name = known[account]?[shown.session.device] { self.shown?.known = name }
+    }
+
     // MARK: The person's part
 
     /// Verify pressed: ask the device, and show the session.
     func start(_ account: BareJID, device: Int) async throws {
         guard let api = api() else { throw XMPPError.notRunning }
         let session = try await api.verifyStart(account.rawValue, device: device)
-        shown = OwnVerifySession(account: account, session: session)
+        shown = self.session(session, account: account)
     }
 
     /// "They match".
@@ -170,7 +200,7 @@ final class OwnVerify: ObservableObject {
         guard shown == nil, let sessions = try? await api.verifySessions(closed.account.rawValue),
               let waiting = sessions.first(where: { $0.role == "responder" && $0.state != "done" && $0.state != "cancelled" && $0.sid != closed.session.sid })
         else { return }
-        shown = OwnVerifySession(account: closed.account, session: waiting)
+        shown = session(waiting, account: closed.account)
     }
 
     /// Decline: the device is refused, nothing is encrypted to it.

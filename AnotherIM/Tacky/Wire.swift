@@ -1148,6 +1148,15 @@ struct TackyPresence: Equatable, Sendable {
         raw = value
     }
 
+    /// the client behind the resource; nil when its caps said nothing
+    var client: DeviceClient? {
+        let trimmed = { (text: String) in text.trimmingCharacters(in: .whitespacesAndNewlines) }
+        let client = DeviceClient(
+            name: trimmed(clientName), software: trimmed(raw["client"]["software"].stringValue), system: trimmed(raw["client"]["os"].stringValue)
+        )
+        return client == DeviceClient() ? nil : client
+    }
+
     /// Online only on a show an available resource has: libtacky stores a
     /// bare `<presence/>` as `available`, so no show, an empty one or
     /// anything else (the offline shape, a backend without the module) is
@@ -1201,6 +1210,8 @@ struct OmemoTrustRow: Equatable, Sendable, Identifiable {
     /// meanwhile). Empty otherwise.
     let pending: String
     let label: String
+    /// The resource the device last wrote from; `""` when none was seen. Display only.
+    let resource: String
     /// The member the device belongs to, in a room's list (`trust_list` with the room's JID).
     let jid: String
     /// A `trusted` key the user checked, rather than one trusted blindly.
@@ -1221,6 +1232,7 @@ struct OmemoTrustRow: Equatable, Sendable, Identifiable {
         trust = value["trust"].stringValue
         pending = value["pending"].stringValue
         label = value["label"].stringValue
+        resource = value["resource"].stringValue
         verified = value["verified"].boolValue
         profiles = value["profiles"].stringArray
         lastActive = value["last_active"].int64Value

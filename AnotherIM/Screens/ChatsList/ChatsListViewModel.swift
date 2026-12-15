@@ -277,7 +277,8 @@ final class ChatsListViewModel: ObservableObject {
 
     /// "Mark as read" from the row: the read point moves to the newest
     /// message as if the chat had been read to its end (`ChatViewModel`'s
-    /// `markReadIfReading`); the backend's row brings the count down.
+    /// `markReadIfReading`), and every row a correction made unread again is
+    /// read; the backend's row brings the count down.
     func markRead(_ item: ChatListItem) async {
         // Marked unread with nothing really unread: only the mark goes.
         if item.entry.unread == 0, item.entry.markedUnread {
@@ -288,11 +289,30 @@ final class ChatsListViewModel: ObservableObject {
         // read (libtacky takes it away on `mark_own_read`).
         guard item.entry.unread > 0, !isBlocked(item), let last = item.entry.lastMessage, last.timestamp > 0, !last.rowID.isEmpty,
               let api = try? appEnv.api() else { return }
-        await api.messageMarkOwnRead(item.owner.rawValue, chat: item.entry.jid, id: last.rowID)
-        // The peer's XEP-0333 marker in a 1:1, the XEP-0490 read point in a room.
-        await api.messageMarkDisplayed(item.owner.rawValue, chat: item.entry.jid, id: last.rowID)
+        let acc = item.owner.rawValue
+        let chat = item.entry.jid
+        // only rows unread again: the read point stays, the peer is not told again
+        if item.entry.unread > item.entry.unreadAgain {
+            await api.messageMarkOwnRead(acc, chat: chat, id: last.rowID)
+            // The peer's XEP-0333 marker in a 1:1, the XEP-0490 read point in a room.
+            await api.messageMarkDisplayed(acc, chat: chat, id: last.rowID)
+        }
+        if item.entry.unreadAgain > 0 { await Self.readAgainRows(api, acc: acc, chat: chat) }
         ChatNotificationWithdrawal.withdraw(account: item.owner, chat: item.entry.bareJID)
     }
+
+    /// `mark_own_read` reads the one row it names, so the oldest unread again is asked for and read until none is
+    /// left; a row that stays named, or the cap, ends it
+    private static func readAgainRows(_ api: TackyAPI, acc: String, chat: String) async {
+        var read = ""
+        for _ in 0 ..< againReadCap {
+            guard let again = try? await api.messageUnreadAgain(acc, chat: chat), again.id != read else { return }
+            read = again.id
+            await api.messageMarkOwnRead(acc, chat: chat, id: again.id)
+        }
+    }
+
+    private static let againReadCap = 100
 
     /// "Mark as unread" (libtacky 1.2.5): a dot until the chat is read, here
     /// or on the account's other devices. A refusal leaves the row as it was.

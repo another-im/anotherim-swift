@@ -14,6 +14,7 @@ struct ChatMessageRow: View {
     @State private var isArmed = false
     /// a spoiler the reader asked to see; hidden again when the row is drawn anew
     @State private var spoilerShown = false
+    @Environment(\.scrollEngineRowResized) private var rowResized
 
     let owner: BareJID
     let chat: BareJID
@@ -111,6 +112,8 @@ struct ChatMessageRow: View {
         .background(alignment: .trailing) {
             if canSwipeToReply { replyArrow }
         }
+        // what was hidden is another height: the list measures the row again
+        .onChange(of: spoilerShown) { rowResized() }
         .background(wash)
         .contentShape(Rectangle())
         .gesture(ChatReplyPanGesture(isEnabled: canSwipeToReply, onChanged: pulled, onEnded: released))

@@ -52,7 +52,7 @@ final class CallsModel: ObservableObject {
 
     @Published private(set) var activeCall: ActiveCall? { didSet { callChanged(from: oldValue) } }
     /// The live call folded into the bar over the app (`CallMinimisedBar`), its screen away; its media goes on.
-    @Published private(set) var isMinimised = false
+    @Published private(set) var isMinimised = false { didSet { keepScreenAwake() } }
     /// A transient line for the screen that asked: a refused `calls start`,
     /// a denied permission. Cleared after a few seconds.
     @Published private(set) var notice: String?
@@ -74,6 +74,9 @@ final class CallsModel: ObservableObject {
     private var isAppInFront = UIApplication.shared.applicationState != .background
     /// What the engine was last told of our camera, by sid; a video call starts with it on.
     private var toldVideo: (sid: String, on: Bool)?
+    private var isScreenKeptAwake = false
+    /// The system's idle timer; the tests' in its place.
+    var setScreenAwake: @MainActor (Bool) -> Void = { UIApplication.shared.isIdleTimerDisabled = $0 }
     private var allowsCallsFromUnknown = true
     /// The rings no event may be left to stop (`CallRingWatch`), on `now`.
     private var ringWatch = CallRingWatch()
@@ -589,7 +592,7 @@ extension CallsModel {
     }
 }
 
-// MARK: - The screen minimised, and the camera while away
+// MARK: - The screen, minimised, kept awake, and the camera while away
 extension CallsModel {
     /// Folds the live call into the bar over the app; a ringing call is never folded.
     func minimise() {
@@ -605,7 +608,16 @@ extension CallsModel {
         if isMinimised, activeCall?.id != old?.id {
             isMinimised = false
         }
+        keepScreenAwake()
         syncVideoSent()
+    }
+
+    /// Every change of the call or of the bar passes here, its end too, so the flag never outlives the call.
+    private func keepScreenAwake() {
+        let awake = CallPresentation.keepsScreenAwake(activeCall, minimised: isMinimised)
+        guard awake != isScreenKeptAwake else { return }
+        isScreenKeptAwake = awake
+        setScreenAwake(awake)
     }
 
     /// The engine hears our camera off while the app is away and on again once it is back, the user's choice left as

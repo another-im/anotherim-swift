@@ -4,8 +4,8 @@ import SwiftUI
 import XCTest
 @testable import AnotherIM
 
-/// The call screen's rules that need no media: which screen shows while a call rings, our camera held off while
-/// the app is away, the peer's own state, the call minimised and the self-view's mirror.
+/// The call screen's rules that need no media: which screen shows while a call rings, the screen kept awake, our
+/// camera held off while the app is away, the peer's own state, the call minimised and the self-view's mirror.
 @MainActor
 final class CallScreenRulesTests: XCTestCase {
     private let account = try! BareJID("me@example.org") // swiftlint:disable:this force_try
@@ -37,6 +37,39 @@ final class CallScreenRulesTests: XCTestCase {
     func testAMinimisedCallHasNoScreen() {
         XCTAssertTrue(CallPresentation.showsScreen(call(state: .calling), minimised: false, systemRingsAlone: true))
         XCTAssertFalse(CallPresentation.showsScreen(call(), minimised: true, systemRingsAlone: true))
+    }
+
+    // MARK: - The screen kept awake
+
+    func testTheScreenStaysAwakeWhileALiveCallsScreenShows() {
+        XCTAssertFalse(CallPresentation.keepsScreenAwake(nil, minimised: false))
+        XCTAssertTrue(CallPresentation.keepsScreenAwake(call(), minimised: false, systemRingsAlone: true))
+        XCTAssertTrue(CallPresentation.keepsScreenAwake(call(state: .calling), minimised: false, systemRingsAlone: true))
+        XCTAssertFalse(CallPresentation.keepsScreenAwake(call(state: .ended), minimised: false, systemRingsAlone: true))
+        XCTAssertFalse(CallPresentation.keepsScreenAwake(call(.incoming, state: .incoming), minimised: false, systemRingsAlone: true), "the system's banner rings, not our screen")
+    }
+
+    func testAMinimisedCallKeepsTheScreenAwakeOnlyWhileItSendsOurCamera() {
+        XCTAssertFalse(CallPresentation.keepsScreenAwake(call(), minimised: true))
+        var video = call(video: true)
+        XCTAssertTrue(CallPresentation.keepsScreenAwake(video, minimised: true))
+        video.isVideoEnabled = false
+        XCTAssertFalse(CallPresentation.keepsScreenAwake(video, minimised: true))
+    }
+
+    func testTheModelLetsTheScreenSleepWhenTheCallIsOver() async throws {
+        let (model, _) = try await makeModel()
+        let awake = Flags()
+        model.setScreenAwake = { awake.values.append($0) }
+        await model.startCall(to: contact, account: account, video: false)
+        XCTAssertEqual(awake.values, [true])
+        model.minimise()
+        XCTAssertEqual(awake.values, [true, false])
+        model.restore()
+        XCTAssertEqual(awake.values, [true, false, true])
+        model.hangUp()
+        await waitUntil { await MainActor.run { model.activeCall?.isLive != true } }
+        XCTAssertEqual(awake.values.last, false)
     }
 
     // MARK: - Our camera while the app is away
@@ -132,6 +165,10 @@ final class CallScreenRulesTests: XCTestCase {
 
     // MARK: - Helpers
 
+    private final class Flags {
+        var values: [Bool] = []
+    }
+
     private func makeModel() async throws -> (CallsModel, FakeTransport) {
         let (runtime, transport) = try await makeRuntime()
         let url = FileManager.default.temporaryDirectory
@@ -148,6 +185,7 @@ final class CallScreenRulesTests: XCTestCase {
         }
         let model = CallsModel(runtime: runtime, logger: AppLogger(), callKit: FakeCallKit(), callersURL: url)
         model.checkPermissions = { _ in CallPermissionResult(microphone: true, camera: true) }
+        model.setScreenAwake = { _ in }
         await model.start()
         addTeardownBlock { await model.stop() }
         return (model, transport)

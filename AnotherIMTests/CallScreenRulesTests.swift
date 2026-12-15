@@ -4,8 +4,8 @@ import SwiftUI
 import XCTest
 @testable import AnotherIM
 
-/// The call screen's rules that need no media: our camera held off while the app is away, the peer's own state and
-/// the self-view's mirror.
+/// The call screen's rules that need no media: our camera held off while the app is away, the peer's own state, the
+/// call minimised and the self-view's mirror.
 @MainActor
 final class CallScreenRulesTests: XCTestCase {
     private let account = try! BareJID("me@example.org") // swiftlint:disable:this force_try
@@ -71,6 +71,26 @@ final class CallScreenRulesTests: XCTestCase {
         held.takePeerState(TackyTypes.CallsPeerStateEvent(fromWire: .object(["held": 1, "audio_muted": 0, "video_muted": 0])))
         XCTAssertTrue(held.isPeerVideoPaused)
         XCTAssertNotNil(held.peerNote)
+    }
+
+    // MARK: - Minimised
+
+    func testACallEndingMinimisedLeavesNoScreen() async throws {
+        let (model, transport) = try await makeModel()
+        await model.startCall(to: contact, account: account, video: false)
+        model.minimise()
+        XCTAssertTrue(model.isMinimised)
+        transport.emit("calls", "Ended", ["acc": .string(account.rawValue), "sid": "tk-out", "outcome": "declined"])
+        await waitUntil { await MainActor.run { model.activeCall == nil } }
+        XCTAssertFalse(model.isMinimised)
+    }
+
+    func testARingingCallIsNeverMinimised() async throws {
+        let (model, transport) = try await makeModel()
+        transport.emit("calls", "Incoming", ["acc": .string(account.rawValue), "sid": "tk-in", "from": .string(contact.rawValue), "video": false])
+        await waitUntil { await MainActor.run { model.activeCall?.id == "tk-in" } }
+        model.minimise()
+        XCTAssertFalse(model.isMinimised)
     }
 
     // MARK: - The self-view's mirror

@@ -51,6 +51,8 @@ final class CallsModel: ObservableObject {
     }
 
     @Published private(set) var activeCall: ActiveCall? { didSet { callChanged(from: oldValue) } }
+    /// The live call folded into the bar over the app (`CallMinimisedBar`), its screen away; its media goes on.
+    @Published private(set) var isMinimised = false
     /// A transient line for the screen that asked: a refused `calls start`,
     /// a denied permission. Cleared after a few seconds.
     @Published private(set) var notice: String?
@@ -587,9 +589,22 @@ extension CallsModel {
     }
 }
 
-// MARK: - The camera while away
+// MARK: - The screen minimised, and the camera while away
 extension CallsModel {
-    private func callChanged(from _: ActiveCall?) {
+    /// Folds the live call into the bar over the app; a ringing call is never folded.
+    func minimise() {
+        guard let call = activeCall, call.isLive, !call.isIncomingRinging else { return }
+        isMinimised = true
+    }
+
+    func restore() {
+        isMinimised = false
+    }
+
+    private func callChanged(from old: ActiveCall?) {
+        if isMinimised, activeCall?.id != old?.id {
+            isMinimised = false
+        }
         syncVideoSent()
     }
 
@@ -1025,7 +1040,9 @@ private extension CallsModel {
         call.finishedAt = Date()
         call.isLocalVideoAvailable = false
         call.isRemoteVideoAvailable = false
-        activeCall = call
+        // a call minimised ends with its bar: no screen comes back over what the user is doing
+        let minimised = isMinimised
+        activeCall = minimised ? nil : call
 
         await rtc.closeAll()
         if !call.isKnownToCallKit || !Self.callKitActivatesAudio {
@@ -1041,6 +1058,7 @@ private extension CallsModel {
             activeCall = nil
             return
         }
+        guard !minimised else { return }
         guard local || outcome == .ended || outcome == .otherDevice else { return }
         cleanupTask?.cancel()
         cleanupTask = Task { [weak self] in

@@ -5,7 +5,8 @@ import UIKit
 /// taken from their picture), the state or the time, the security line with the seven emoji; a video call: their
 /// camera filling the screen and ours in a small window that swaps with it by a tap, the bars hidden by a tap on the
 /// video. Under it the round buttons with their words: Speaker, Mute, Video, Flip and End; Decline and Answer while it
-/// rings; Retry and Close once it is over. A notice from the calls slides in at the top.
+/// rings; Retry and Close once it is over. Over it, top leading, the button that folds the call into the bar over the
+/// app. A notice from the calls slides in at the top.
 struct CallScreen: View {
     @Environment(\.colorScheme) private var colorScheme
     @EnvironmentObject private var avatars: AvatarService
@@ -16,6 +17,7 @@ struct CallScreen: View {
     @State private var localFullscreen = false
     @State private var photoBackground: SharedStyle.Avatar.PhotoBackground?
     @State private var screenHeight: CGFloat = 0
+    @State private var safeArea = EdgeInsets()
     @State private var controlsHeight: CGFloat = 0
     @State private var identityHeight: CGFloat = 0
 
@@ -27,8 +29,9 @@ struct CallScreen: View {
                 ground.overlay { identity(size: pictureSize(CallMetrics.picture)) }
             }
             VStack(spacing: 0) {
-                if liveVideo {
-                    videoHeader
+                if chromeVisible {
+                    topBar
+                        .transition(.move(edge: .top).combined(with: .opacity))
                 }
                 Spacer()
                 if chromeVisible {
@@ -38,7 +41,8 @@ struct CallScreen: View {
                 }
             }
             .padding(.horizontal, SharedStyle.Space.x24)
-            .padding(.vertical, SharedStyle.Space.x20)
+            .padding(.top, safeArea.top)
+            .padding(.bottom, SharedStyle.Space.x20)
             if let notice = calls.notice {
                 VStack {
                     noticeBanner(notice)
@@ -52,6 +56,7 @@ struct CallScreen: View {
         .background(ground)
         .ignoresSafeArea()
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { screenHeight = $0 }
+        .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { safeArea = $0 }
         .contentShape(Rectangle())
         .task(id: call.id) {
             await avatars.request(call.peer, account: call.account)
@@ -101,9 +106,33 @@ private extension CallScreen {
         !liveVideo
     }
 
-    /// the buttons; hidden by a tap over a live camera only
+    /// the bars and the buttons; hidden by a tap over a live camera only
     var chromeVisible: Bool {
         controlsVisible || !liveVideo || call.isEndingOrFinished
+    }
+
+    var canMinimise: Bool {
+        call.isLive && !call.isIncomingRinging
+    }
+
+    /// the fold button and, over a live camera, the name, the time and the security line
+    var topBar: some View {
+        VStack(spacing: SharedStyle.Space.x4) {
+            if canMinimise {
+                HStack {
+                    KitBarButton(
+                        systemImage: "chevron.down",
+                        label: String(localized: "Muc2.voice.fold", defaultValue: "Hide the call"),
+                        tint: onColour ? SharedStyle.Colors.Text.main : SharedStyle.Colors.Shape.white,
+                        action: calls.minimise
+                    )
+                    Spacer()
+                }
+            }
+            if liveVideo {
+                videoHeader
+            }
+        }
     }
 
     var videoHeader: some View {
@@ -121,7 +150,6 @@ private extension CallScreen {
             }
             securityLine(onVideo: true)
         }
-        .padding(.top, SharedStyle.Space.x48)
         .frame(maxWidth: .infinity)
         .foregroundStyle(SharedStyle.Colors.Shape.white)
     }

@@ -3,11 +3,13 @@ import UIKit
 
 /// A one-to-one call over the whole window. A voice call: the peer's picture and name on their colour (or a colour
 /// taken from their picture), the state or the time, the security line with the seven emoji; a video call: their
-/// camera filling the screen and ours in a small window that swaps with it by a tap, the bars hidden by a tap on the
-/// video. Under it the round buttons with their words: Speaker, Mute, Video, Flip and End; Decline and Answer while it
-/// rings; Retry and Close once it is over. Over it, top leading, the button that folds the call into the bar over the
-/// app. A notice from the calls slides in at the top.
+/// camera filling the screen and ours in a small window that a finger moves to any corner and a tap swaps with it,
+/// the bars hidden by a tap on the video. Under it the round buttons with their words: Speaker, Mute, Video, Flip and
+/// End; Decline and Answer while it rings; Retry and Close once it is over. Over it, top leading, the button that
+/// folds the call into the bar over the app. A notice from the calls slides in at the top.
 struct CallScreen: View {
+    private static let space = "call"
+
     @Environment(\.colorScheme) private var colorScheme
     @EnvironmentObject private var avatars: AvatarService
     @ObservedObject var calls: CallsModel
@@ -18,6 +20,8 @@ struct CallScreen: View {
     @State private var photoBackground: SharedStyle.Avatar.PhotoBackground?
     @State private var screenHeight: CGFloat = 0
     @State private var safeArea = EdgeInsets()
+    @State private var topBarBottom: CGFloat = 0
+    @State private var controlsTop: CGFloat = 0
     @State private var controlsHeight: CGFloat = 0
     @State private var identityHeight: CGFloat = 0
 
@@ -31,12 +35,16 @@ struct CallScreen: View {
             VStack(spacing: 0) {
                 if chromeVisible {
                     topBar
+                        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(Self.space)).maxY } action: { topBarBottom = $0 }
                         .transition(.move(edge: .top).combined(with: .opacity))
                 }
                 Spacer()
                 if chromeVisible {
                     controls
-                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { controlsHeight = $0 }
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: {
+                            controlsTop = $0.minY
+                            controlsHeight = $0.height
+                        }
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
@@ -57,6 +65,7 @@ struct CallScreen: View {
         .ignoresSafeArea()
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { screenHeight = $0 }
         .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { safeArea = $0 }
+        .coordinateSpace(.named(Self.space))
         .contentShape(Rectangle())
         .task(id: call.id) {
             await avatars.request(call.peer, account: call.account)
@@ -291,21 +300,31 @@ private extension CallScreen {
     }
 
     var videoSurface: some View {
-        ZStack(alignment: .topTrailing) {
+        ZStack {
             fullscreenVideo
                 .ignoresSafeArea()
             if hasPictureInPicture {
-                Button {
-                    withAnimation(SharedStyle.Motion.bar) { localFullscreen.toggle() }
-                } label: {
+                CallVideoTile(insets: tileInsets, swap: swapVideos) {
                     pictureInPicture
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(String(localized: "Call.video.swap", defaultValue: "Swap the videos"))
-                .padding(.top, CallMetrics.pictureInPictureTop)
-                .padding(.trailing, SharedStyle.Space.x16)
             }
         }
+    }
+
+    func swapVideos() {
+        withAnimation(SharedStyle.Motion.bar) { localFullscreen.toggle() }
+    }
+
+    /// the corners keep clear of the safe area, and of the bars and the buttons while they show
+    var tileInsets: EdgeInsets {
+        let top = chromeVisible ? max(topBarBottom, safeArea.top) : safeArea.top
+        let bottom = chromeVisible && controlsTop > 0 ? max(screenHeight - controlsTop, safeArea.bottom) : safeArea.bottom
+        return EdgeInsets(
+            top: top + SharedStyle.Space.x12,
+            leading: safeArea.leading + SharedStyle.Space.x16,
+            bottom: bottom + SharedStyle.Space.x12,
+            trailing: safeArea.trailing + SharedStyle.Space.x16
+        )
     }
 
     @ViewBuilder
@@ -319,22 +338,13 @@ private extension CallScreen {
         }
     }
 
+    @ViewBuilder
     var pictureInPicture: some View {
-        Group {
-            if localFullscreen, remoteVideoReady {
-                WebRTCRenderView(registry: calls.rendererRegistry, kind: .remote, mirrored: false)
-            } else {
-                localVideo
-            }
+        if localFullscreen, remoteVideoReady {
+            WebRTCRenderView(registry: calls.rendererRegistry, kind: .remote, mirrored: false)
+        } else {
+            localVideo
         }
-        .frame(width: CallMetrics.pictureInPicture.width, height: CallMetrics.pictureInPicture.height)
-        .background(SharedStyle.Colors.Shape.black.opacity(0.65))
-        .clipShape(RoundedRectangle(cornerRadius: SharedStyle.Radius.field, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: SharedStyle.Radius.field, style: .continuous)
-                .stroke(SharedStyle.Colors.Shape.white.opacity(0.18), lineWidth: SharedStyle.Size.hairline)
-        }
-        .shadow(color: SharedStyle.Colors.Shape.black.opacity(0.4), radius: SharedStyle.Space.x16, y: SharedStyle.Space.x8)
     }
 
     @ViewBuilder

@@ -5,7 +5,8 @@ import XCTest
 @testable import AnotherIM
 
 /// The call screen's rules that need no media: which screen shows while a call rings, the screen kept awake, our
-/// camera held off while the app is away, the peer's own state, the call minimised and the self-view's mirror.
+/// camera held off while the app is away, the peer's own state, the call minimised, the self-view's mirror and the
+/// small video's corner after a throw.
 @MainActor
 final class CallScreenRulesTests: XCTestCase {
     private let account = try! BareJID("me@example.org") // swiftlint:disable:this force_try
@@ -161,6 +162,35 @@ final class CallScreenRulesTests: XCTestCase {
         XCTAssertEqual(camera.position, .back)
         camera.reset()
         XCTAssertEqual(camera.position, .front)
+    }
+
+    // MARK: - The small video's corner
+
+    private let layout = CallTileLayout(
+        area: CGSize(width: 390, height: 844),
+        insets: EdgeInsets(top: 160, leading: 16, bottom: 300, trailing: 16),
+        tile: CGSize(width: 112, height: 164)
+    )
+
+    func testTheCornersKeepClearOfTheBars() {
+        XCTAssertEqual(layout.origin(.topLeading), CGPoint(x: 16, y: 160))
+        XCTAssertEqual(layout.origin(.topTrailing), CGPoint(x: 262, y: 160))
+        XCTAssertEqual(layout.origin(.bottomTrailing), CGPoint(x: 262, y: 380))
+        let cramped = CallTileLayout(area: CGSize(width: 390, height: 500), insets: layout.insets, tile: layout.tile)
+        XCTAssertEqual(cramped.origin(.bottomLeading).y, 160, "never above the top corners")
+    }
+
+    func testALetGoTileGoesToTheNearestCorner() {
+        XCTAssertEqual(layout.corner(releasedAt: CGPoint(x: 40, y: 170), velocity: .zero), .topLeading)
+        XCTAssertEqual(layout.corner(releasedAt: CGPoint(x: 240, y: 360), velocity: .zero), .bottomTrailing)
+    }
+
+    func testAThrowCarriesTheTilePastTheMiddle() {
+        let topTrailing = layout.origin(.topTrailing)
+        XCTAssertEqual(layout.corner(releasedAt: topTrailing, velocity: .zero), .topTrailing)
+        XCTAssertEqual(layout.corner(releasedAt: topTrailing, velocity: CGSize(width: -3000, height: 0)), .topLeading)
+        XCTAssertEqual(layout.corner(releasedAt: topTrailing, velocity: CGSize(width: 0, height: 3000)), .bottomTrailing)
+        XCTAssertEqual(CallTileLayout.projected(100, velocity: 1000), 100 - 1000 / (1000 * log(0.99)), accuracy: 0.001)
     }
 
     // MARK: - Helpers

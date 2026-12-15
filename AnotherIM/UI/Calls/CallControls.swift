@@ -16,8 +16,6 @@ enum CallMetrics {
     static let shortScreen: CGFloat = 700
     /// our camera's or their camera's small window
     static let pictureInPicture = CGSize(width: 112, height: 164)
-    /// how far under the top the small window stands
-    static let pictureInPictureTop: CGFloat = 112
 }
 
 /// A round button of a call and its word under it: the glyph on a wash, the word in `caption`. Its look is given by

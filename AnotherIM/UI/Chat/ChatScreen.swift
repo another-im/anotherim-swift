@@ -102,7 +102,8 @@ struct ChatScreen: View {
                 viewModel.setAtBottom(atBottom)
             },
             readerPlace: viewModel.readerPlace,
-            onReaderPlaceChanged: { viewModel.readerPlace = $0 }
+            onReaderPlaceChanged: { viewModel.readerPlace = $0 },
+            onRowsShown: viewModel.rowsShown
         )
         .ignoresSafeArea(.container, edges: [.top, .bottom])
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -446,7 +447,6 @@ private extension ChatScreen {
                 join: viewModel.bubbleJoins.join(for: item.id),
                 fileEntries: { fileEntries(message) }
             )
-            .onAppear { viewModel.sawEdited(message) }
             .onChange(of: message.unreadAgain) { viewModel.sawEdited(message) }
             // A cell's hosting configuration starts from an environment of its own.
             .environment(\.chatCardActions, .chat(router: router, chatPane: chatPane, env: env, owner: viewModel.owner))

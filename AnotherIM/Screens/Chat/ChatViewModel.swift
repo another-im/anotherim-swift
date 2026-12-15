@@ -242,6 +242,7 @@ final class ChatViewModel: ObservableObject {
     private var seeksEdited = false
     /// the rows unread again that this visit has shown, by row id, and the correction each was read at
     private var seenEdited: [String: Int64] = [:]
+    private var shownRows: Set<ChatScreenItem.ID> = []
     private var readPoint: Int64?
     /// The read point this visit opened with, kept once the line is
     /// placed: a catch-up that covered the opening may bring unread rows
@@ -1770,10 +1771,23 @@ final class ChatViewModel: ObservableObject {
         }
     }
 
+    /// The rows between the bars now, as the list tells them.
+    func rowsShown(_ ids: [ChatScreenItem.ID]) {
+        shownRows = Set(ids)
+        sawShownEdited()
+    }
+
+    private func sawShownEdited() {
+        for case .message(let container) in items where container.message.unreadAgain && shownRows.contains(ChatScreenItem.messageID(container.message.timestamp)) {
+            sawEdited(container.message)
+        }
+    }
+
     /// A row unread again is on screen: it is read (`mark_own_read` naming it; the read point stays, no marker goes
     /// back), once a correction, and stays washed until the chat is left.
     func sawEdited(_ message: TackyMessage) {
         guard message.unreadAgain, isVisible, isAppActive, !isBlocked else { return }
+        guard shownRows.contains(ChatScreenItem.messageID(message.timestamp)) else { return }
         let id = message.rowID
         guard !id.isEmpty, seenEdited[id] != message.editedTimestamp, let api = try? appEnv.api() else { return }
         seenEdited[id] = message.editedTimestamp
@@ -1796,6 +1810,7 @@ final class ChatViewModel: ObservableObject {
     /// chat again does not tell the peer again. The chat's delivered
     /// notifications are withdrawn by the list model on `message OwnRead`.
     func markReadIfReading() {
+        sawShownEdited()
         guard isVisible, isAppActive, isAtBottom, atTail, !isBlocked, !holdsReading else { return }
         let timestamp = newestTimestamp
         let newestID = messages.last?.rowID ?? ""

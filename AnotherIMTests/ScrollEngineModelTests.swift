@@ -135,6 +135,22 @@ final class ScrollEngineModelTests: XCTestCase {
         XCTAssertEqual(rows.measured, [false, false, true, true])
     }
 
+    func testTheRowsShownAreBetweenTheBarsAndMeasured() {
+        var rows = stack(Array(repeating: 100, count: 20))
+        // The bars leave 1300 to 1950: row 12 is under the top bar, row 19 starts above the composer.
+        let reading = viewport(offset: 1200)
+        XCTAssertEqual(rows.shown(in: reading), 13 ..< 20)
+        rows.invalidateMeasurement(at: 12)
+        rows.invalidateMeasurement(at: 0)
+        XCTAssertEqual(rows.shown(in: reading), 13 ..< 20, "an estimate outside the bars does not count")
+        rows.invalidateMeasurement(at: 15)
+        XCTAssertNil(rows.shown(in: reading), "an estimate between the bars may be somewhere else")
+        rows.setHeight(100, at: 15)
+        XCTAssertEqual(rows.shown(in: reading), 13 ..< 20)
+        var none = ScrollEngineRows()
+        XCTAssertEqual(none.shown(in: reading), 0 ..< 0)
+    }
+
     // MARK: The anchor
 
     func testAtTheBottomTheAnchorIsTheBottom() {

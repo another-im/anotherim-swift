@@ -165,7 +165,13 @@ final class LocalNotices {
         }
         // a Telegram secret chat's words stay on the device that owns it
         let text = row?.kind == "mtproto" ? "" : (event.body ?? "").withoutInvisibleControls
-        let words = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? AppPushTitle.body(count: 1) : text
+        let words: String
+        if event.spoiler ?? false {
+            // libtacky's body is a spoiler's hint, else the word "Spoiler", never its words (js notifications.ts)
+            words = ChatMessagePreview.spoilerWord(text == "Spoiler" ? "" : text)
+        } else {
+            words = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? AppPushTitle.body(count: 1) : text
+        }
         // no new message: one read already that a correction made unread again, told without a sound
         let edited = event.edited ?? false
         let body = edited ? String(localized: "Notice.edited", defaultValue: "Edited: \(words)") : words

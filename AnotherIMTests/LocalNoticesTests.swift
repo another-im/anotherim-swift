@@ -76,6 +76,23 @@ final class LocalNoticesTests: XCTestCase {
         XCTAssertEqual(center.posted.first?.sound, false, "libtacky sends it as a mention, which would ring")
     }
 
+    func testASpoilerIsToldByItsHint() async throws {
+        let (center, transport) = try await start()
+        notify(transport, ["spoiler": true, "body": "Kompot"])
+        await waitUntil { await MainActor.run { center.posted.count == 1 } }
+        XCTAssertEqual(center.posted.first?.body, "Spoiler: Kompot")
+    }
+
+    func testASpoilerWithoutAHintIsToldAsASpoiler() async throws {
+        let (center, transport) = try await start()
+        notify(transport, ["spoiler": true, "body": "Spoiler"])
+        await waitUntil { await MainActor.run { center.posted.count == 1 } }
+        XCTAssertEqual(center.posted.first?.body, "Spoiler")
+        notify(transport, ["spoiler": true, "body": "", "id": "m2", "server_id": "a2"])
+        await waitUntil { await MainActor.run { center.posted.count == 2 } }
+        XCTAssertEqual(center.posted.last?.body, "Spoiler")
+    }
+
     func testANotifyPostsOneNoticeInTheChatsThread() async throws {
         let (center, transport) = try await start()
         transport.emit("chatlist", "Item", ["acc": "me@example.org", "item": ["jid": "ann@example.org", "kind": "chat", "name": "Ann Lee", "source": "roster"]])

@@ -3,9 +3,9 @@ import SwiftUI
 import UIKit
 
 /// A contact's card (web's contact-info.ts `#personPage`) on the kit: the picture, the name with the presence dot and
-/// the chat header's line; the actions Open chat, Call, Encryption and More; Only devices with modern encryption while
-/// the chat is encrypted; the facts (the address with copy and QR, the card, their local time, their devices, the
-/// account); what each side sees of the other's status; Remove, Block, Report…; the chat's media at the foot.
+/// the chat header's line; the actions Open chat, Call, Encryption and More; the facts (the address with copy and QR,
+/// the card, their local time, their devices, the account); what each side sees of the other's status; Remove, Block,
+/// Report…; the chat's media at the foot.
 /// The bar takes their name once the head has scrolled away.
 struct ContactInfoScreen: View {
     @Environment(\.router) private var router
@@ -37,7 +37,6 @@ struct ContactInfoScreen: View {
     var body: some View {
         KitForm {
             headSection
-            modernOnlySection
             factsSection
             sharingSection
             lastSection
@@ -169,18 +168,6 @@ private extension ContactInfoScreen {
         }
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .fixedSize(horizontal: false, vertical: true)
-    }
-
-    /// the chat's OMEMO mode as one switch while it is encrypted (web's views/modern-only.ts)
-    @ViewBuilder
-    var modernOnlySection: some View {
-        if let omemo = viewModel.omemo, omemo.chatState?.enabled == true {
-            Section {
-                ContactModernOnlyRow(model: omemo, isOnline: viewModel.connection.permitsOnlineActions) { message in
-                    router.showStatusToast(.warning(title: message))
-                }
-            }
-        }
     }
 
     var factsSection: some View {
@@ -478,38 +465,6 @@ struct ContactEncryptionAction: View {
             action: action
         )
         .accessibilityIdentifier("contact.tile.encryption")
-    }
-}
-
-/// Only devices with modern encryption (web's views/modern-only.ts): on `modern`, off `auto`; greyed offline or while
-/// the mode is read; a refusal is said and the switch goes back.
-struct ContactModernOnlyRow: View {
-    @ObservedObject var model: OMEMODevicesModel
-    let isOnline: Bool
-    let onError: (String) -> Void
-
-    var body: some View {
-        KitToggleRow(
-            title: String(localized: "ContactInfo.modernOnly.title", defaultValue: "Only devices with modern encryption"),
-            subtitle: String(localized: "ContactInfo.modernOnly.subtitle", defaultValue: "Older apps won’t read your messages"),
-            systemImage: "lock.shield",
-            tint: Color(.systemGreen),
-            isOn: Binding(
-                get: { model.mode == .modern },
-                set: { on in
-                    Task {
-                        do {
-                            try await model.setModernOnly(on)
-                        } catch {
-                            let reason = XMPPError.from(error).message
-                            onError(String(localized: "ContactInfo.modernOnly.failed", defaultValue: "Could not change the encryption: \(reason)"))
-                        }
-                    }
-                }
-            )
-        )
-        .disabled(!isOnline || model.mode == nil)
-        .accessibilityIdentifier("contact.modernOnly")
     }
 }
 

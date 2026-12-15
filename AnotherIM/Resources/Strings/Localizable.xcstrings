@@ -15376,7 +15376,7 @@
         }
       }
     },
-    "ContactInfo.modernOnly.failed" : {
+    "Omemo.modernOnly.failed" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -15387,7 +15387,7 @@
         }
       }
     },
-    "ContactInfo.modernOnly.title" : {
+    "Omemo.modernOnly.title" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -15398,7 +15398,7 @@
         }
       }
     },
-    "ContactInfo.modernOnly.subtitle" : {
+    "Omemo.modernOnly.subtitle" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {

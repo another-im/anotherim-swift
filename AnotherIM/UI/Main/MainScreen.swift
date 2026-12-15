@@ -167,6 +167,12 @@ struct MainScreen: View {
                 appEnv.showUnread(byThread)
             }
         }
+        // the extension and the read push write the badge too: back in front, it is the list's again
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            if chatsListViewModel.hasLoaded {
+                appEnv.showUnread(chatsListViewModel.unreadByThread)
+            }
+        }
         .onChange(of: chatsListViewModel.hasMenuBarUnread) { _, value in
             appEnv.menuBar.setUnread(value)
         }

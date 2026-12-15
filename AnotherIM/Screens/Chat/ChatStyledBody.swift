@@ -91,18 +91,38 @@ private struct ChatStyledPiece: View {
     }
 }
 
+extension EnvironmentValues {
+    /// some of a bubble's words are a spoiler's, not shown yet
+    @Entry var chatWordsVeiled = false
+}
+
 /// Lines of words in the bubble's type: a run's spans are its presentation
-/// intents, drawn in this font at the reader's size.
+/// intents, drawn in this font at the reader's size. A spoiler's words are
+/// not said aloud nor selected until shown.
 struct ChatStyledText: View {
+    @Environment(\.chatWordsVeiled) private var veiled
+    @Environment(\.openURL) private var openURL
+
     let text: AttributedString
     let color: Color
 
     var body: some View {
+        if veiled, BodyLinks.isVeiled(text) {
+            words
+                .accessibilityLabel(BodyLinks.spoken(text))
+                .accessibilityAction(named: String(localized: "Chat.spoiler.show", defaultValue: "Tap to show")) {
+                    if let url = BodyLinks.veilURL { openURL(url) }
+                }
+        } else {
+            words.textSelection(.enabled)
+        }
+    }
+
+    private var words: some View {
         Text(text)
             .font(SharedStyle.Fonts.messageText)
             .foregroundStyle(color)
             .multilineTextAlignment(.leading)
             .lineLimit(nil)
-            .textSelection(.enabled)
     }
 }

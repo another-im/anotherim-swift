@@ -44,6 +44,8 @@ extension ChatViewModel {
         case contact(BareJID)
         /// an `xmpp:` link for the app's own links (`AppEnvironment.links`)
         case xmpp(String)
+        /// words standing for an address that is not them: asked about first, the address shown
+        case hidden(URL)
         case system
         /// a mention of the whole room, a role or ourselves: nothing to open
         case nothing
@@ -57,6 +59,7 @@ extension ChatViewModel {
             if let room, room.state.mentionCandidates.contains(where: { $0.jid == jid.rawValue }) { return .memberAddress(jid.rawValue) }
             return .contact(jid)
         }
+        if let address = BodyLinks.hiddenAddress(of: url) { return .hidden(address) }
         return url.scheme?.lowercased() == "xmpp" ? .xmpp(url.absoluteString) : .system
     }
 

@@ -21067,6 +21067,28 @@
         }
       }
     },
+    "Chat.link.open.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open link?"
+          }
+        }
+      }
+    },
+    "Chat.link.open" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open"
+          }
+        }
+      }
+    },
     "Chat.send.spoiler" : {
       "extractionState" : "manual",
       "localizations" : {

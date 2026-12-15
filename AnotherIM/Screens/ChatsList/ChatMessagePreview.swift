@@ -159,8 +159,9 @@ enum ChatMessagePreview {
 
     /// The body, but a caption that is one `aesgcm://` link (anotherim-js
     /// `messageBody`): a share's stand-in, its key in the fragment, never words.
+    /// A spoiler's words (`spans`) are not in it.
     private static func shownBody(_ message: TackyMessage) -> String {
-        let body = message.body
+        let body = BodyLinks.veiled(message.body, spans: message.spans)
         guard message.content?.type == .media else { return body }
         let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let isShare = (trimmed.hasPrefix("aesgcm://") || trimmed.hasPrefix("aescbc://"))

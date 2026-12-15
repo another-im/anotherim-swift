@@ -449,6 +449,8 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
     let occupantID: String
     /// XEP-0372 references, offsets in code points into `body`.
     let mentions: [TackyTypes.Mention]
+    /// hidden links and spoilers over the words (https://ns.another.im/spans/0), offsets in code points into `body`
+    let spans: [TackyTypes.Span]
     /// Whether the row names us, as libtacky decided when it arrived: the
     /// rules notifications and `unread_mentions` follow (noping, a role
     /// mention only from a moderator, our nick in the text).
@@ -519,6 +521,7 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
         forwardFrom = value["forward_from"].stringValue
         occupantID = value["occupant_id"].stringValue
         mentions = value["mentions"].arrayValue.map(TackyTypes.Mention.init(fromWire:))
+        spans = value["spans"].arrayValue.map(TackyTypes.Span.init(fromWire:))
         mentionsMe = value["mentions_me"].boolValue
         unreadAgain = !value["unread_again"].stringValue.isEmpty
         spoiler = value["spoiler"].boolValue && !retracted

@@ -15,6 +15,8 @@ struct ChatMessageRow: View {
     /// a spoiler the reader asked to see; hidden again when the row is drawn anew
     @State private var spoilerShown = false
     @Environment(\.scrollEngineRowResized) private var rowResized
+    /// the words with their spoilers shown, once the reader tapped one; hidden again when the words change
+    @State private var shownWords: (plain: AttributedString, styled: [StyledPiece]?)?
 
     let owner: BareJID
     let chat: BareJID
@@ -392,9 +394,18 @@ private extension ChatMessageRow {
             }
             // a sticker's words are its name, the picture's alt, not a body
             if !message.body.isEmpty && !isSticker {
-                ChatMessageBodyText(plain: $container.bodyText, styled: $container.styledBody, color: words, rule: rule)
-                    .tint(rule)
-                    .environment(\.openURL, OpenURLAction(handler: onOpenLink))
+                ChatMessageBodyText(
+                    plain: shownWords?.plain ?? $container.bodyText, styled: shownWords.map(\.styled) ?? $container.styledBody, color: words,
+                    rule: rule
+                )
+                .tint(rule)
+                .environment(\.chatWordsVeiled, $container.isVeiled && shownWords == nil)
+                .environment(\.openURL, OpenURLAction { url in
+                    guard url == BodyLinks.veilURL else { return onOpenLink(url) }
+                    shownWords = $container.unveiled
+                    return .handled
+                })
+                .onChange(of: $container.bodyText) { shownWords = nil }
             } else if message.attachments.isEmpty {
                 Text(fallbackText)
                     .font(SharedStyle.Fonts.messageText)

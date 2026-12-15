@@ -1543,6 +1543,9 @@ private extension ChatScreen {
         case .xmpp(let link):
             env.links.receive(text: link)
 
+        case .hidden(let address):
+            askHiddenLink(address)
+
         case .system:
             return .systemAction
 
@@ -1550,6 +1553,24 @@ private extension ChatScreen {
             break
         }
         return .handled
+    }
+
+    /// A hidden link says where it goes before it opens (libtacky spans-0 §5).
+    func askHiddenLink(_ address: URL) {
+        router.showAlert(.alert, title: String(localized: "Chat.link.open.title", defaultValue: "Open link?"), subtitle: address.absoluteString) {
+            Button(role: .cancel) {} label: {
+                Text(String(localized: .globalCancel))
+            }
+            Button {
+                if address.scheme?.lowercased() == "xmpp" {
+                    env.links.receive(text: address.absoluteString)
+                } else {
+                    UIApplication.shared.open(address)
+                }
+            } label: {
+                Text(String(localized: "Chat.link.open", defaultValue: "Open"))
+            }
+        }
     }
 
     /// Leaving is confirmed; the owner is told when the room would lose its last one (§3.2).

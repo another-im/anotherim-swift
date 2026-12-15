@@ -86,8 +86,8 @@ struct RoomBannerView: View {
                 .foregroundStyle(SharedStyle.Colors.Text.main)
             }
             .buttonStyle(.plain)
-            .contextMenu {
-                Button(String(localized: "Rooms.info.title", defaultValue: "Group info"), systemImage: "info.circle", action: onShowInfo)
+            .kitHoldMenu {
+                [.item(KitMenuItem(id: "info", title: String(localized: "Rooms.info.title", defaultValue: "Group info"), systemImage: "info.circle", action: onShowInfo))]
             }
         }
     }

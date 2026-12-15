@@ -119,11 +119,11 @@ struct AttachmentBubbleView: View {
         }
     }
 
-    /// outside a chat the file's own long press; in one the message's menu has its acts
+    /// outside a chat the file's own held menu; in one the message's menu has its acts
     @ViewBuilder
     private func standalone(_ face: some View) -> some View {
         if hub == nil {
-            face.contextMenu { menu }
+            face.kitHoldMenu { menu.map { .item($0) } }
         } else {
             face
         }
@@ -227,9 +227,8 @@ private extension AttachmentBubbleView {
         )
     }
 
-    @ViewBuilder
-    var menu: some View {
-        ForEach(ChatAttachmentActions.items(
+    var menu: [KitMenuItem] {
+        ChatAttachmentActions.items(
             attachment,
             state: state,
             open: open,
@@ -238,13 +237,7 @@ private extension AttachmentBubbleView {
             save: save,
             share: { shareItem = AttachmentFileItem(url: $0) },
             remove: { Task { await service?.remove(attachment, account: owner) } }
-        )) { item in
-            Button(role: item.role == .destructive ? .destructive : nil) {
-                item.action?()
-            } label: {
-                Label(item.title, systemImage: item.systemImage ?? "")
-            }
-        }
+        )
     }
 
     func fetch() async {

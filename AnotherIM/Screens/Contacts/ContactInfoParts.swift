@@ -137,8 +137,8 @@ struct ContactFieldRow<Trailing: View>: View {
             trailing()
         }
         .listRowInsets(SharedStyle.Row.insets)
-        .contextMenu {
-            Button(String(localized: .chatMessageActionsCopy), systemImage: "document.on.document", action: onCopy)
+        .kitHoldMenu {
+            [.item(KitMenuItem(id: "copy", title: String(localized: .chatMessageActionsCopy), systemImage: "document.on.document", action: onCopy))]
         }
     }
 

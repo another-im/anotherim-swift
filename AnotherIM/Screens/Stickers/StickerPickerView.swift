@@ -114,15 +114,14 @@ private extension StickerPickerView {
                             Image(systemName: "square.dashed")
                         }
                     }
-                    .contextMenu {
-                        Button(String(localized: "Stickers.pack.open", defaultValue: "Open pack"), systemImage: "square.grid.2x2") {
-                            open(pack)
-                        }
-                        Button(role: .destructive) {
-                            removal = pack
-                        } label: {
-                            Label(String(localized: "Stickers.pack.remove", defaultValue: "Remove pack…"), systemImage: "trash")
-                        }
+                    .kitHoldMenu {
+                        [
+                            openPackItem(pack),
+                            .item(KitMenuItem(
+                                id: "pack.remove", title: String(localized: "Stickers.pack.remove", defaultValue: "Remove pack…"), systemImage: "trash",
+                                role: .destructive
+                            ) { removal = pack })
+                        ]
                     }
                 }
             }
@@ -190,13 +189,11 @@ private extension StickerPickerView {
         }
         .buttonStyle(.plain)
         .accessibilityLabel((item.sticker.name ?? "").isEmpty ? String(localized: "Stickers.sticker", defaultValue: "Sticker") : item.sticker.name ?? "")
-        .contextMenu {
-            Button(String(localized: "Stickers.send", defaultValue: "Send"), systemImage: "paperplane") {
-                send(item)
-            }
-            Button(String(localized: "Stickers.pack.open", defaultValue: "Open pack"), systemImage: "square.grid.2x2") {
-                open(item.pack)
-            }
+        .kitHoldMenu {
+            [
+                .item(KitMenuItem(id: "sticker.send", title: String(localized: "Stickers.send", defaultValue: "Send"), systemImage: "paperplane") { send(item) }),
+                openPackItem(item.pack)
+            ]
         }
     }
 
@@ -226,6 +223,12 @@ private extension StickerPickerView {
     func send(_ item: PackSticker) {
         onSend(item)
         dismiss()
+    }
+
+    func openPackItem(_ pack: TackyTypes.StickerPack) -> KitMenuEntry {
+        .item(KitMenuItem(id: "pack.open", title: String(localized: "Stickers.pack.open", defaultValue: "Open pack"), systemImage: "square.grid.2x2") {
+            open(pack)
+        })
     }
 
     func open(_ pack: TackyTypes.StickerPack) {

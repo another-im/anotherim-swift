@@ -4,7 +4,8 @@ import SwiftUI
 import XCTest
 @testable import AnotherIM
 
-/// The call screen's rules that need no media: the peer's own state and the self-view's mirror.
+/// The call screen's rules that need no media: our camera held off while the app is away, the peer's own state and
+/// the self-view's mirror.
 @MainActor
 final class CallScreenRulesTests: XCTestCase {
     private let account = try! BareJID("me@example.org") // swiftlint:disable:this force_try
@@ -12,6 +13,41 @@ final class CallScreenRulesTests: XCTestCase {
 
     private func call(_ direction: CallDirection = .outgoing, video: Bool = false, state: CallState = .connected) -> ActiveCall {
         ActiveCall(id: "tk-1", account: account, peer: contact, name: "Ann", direction: direction, video: video, state: state)
+    }
+
+    // MARK: - Our camera while the app is away
+
+    func testOurCameraIsHeldOffWhileTheAppIsAwayOnAPhone() {
+        XCTAssertTrue(CallPresentation.sendsVideo(userOn: true, inFront: true, pausesAway: true))
+        XCTAssertFalse(CallPresentation.sendsVideo(userOn: true, inFront: false, pausesAway: true))
+        XCTAssertFalse(CallPresentation.sendsVideo(userOn: false, inFront: true, pausesAway: true))
+        XCTAssertTrue(CallPresentation.sendsVideo(userOn: true, inFront: false, pausesAway: false), "a Mac's camera goes on with its window away")
+    }
+
+    func testTheEngineHearsTheCameraOffAwayAndOnAgainBackWithoutTheUsersChoiceChanging() async throws {
+        let (model, transport) = try await makeModel()
+        model.setForeground(true)
+        await model.startCall(to: contact, account: account, video: true)
+        await settle()
+        XCTAssertNil(transport.last("calls", "set_video"), "a video call starts with the camera on")
+        model.setForeground(false)
+        await waitUntil { transport.last("calls", "set_video")?.args["on"] == 0 }
+        XCTAssertEqual(model.activeCall?.isVideoEnabled, true)
+        model.setForeground(true)
+        await waitUntil { transport.last("calls", "set_video")?.args["on"] == 1 }
+        XCTAssertEqual(transport.calls("calls", "set_video").count, 2)
+    }
+
+    func testACameraTheUserTurnedOffStaysOffBackInFront() async throws {
+        let (model, transport) = try await makeModel()
+        model.setForeground(true)
+        await model.startCall(to: contact, account: account, video: true)
+        model.toggleVideo()
+        await waitUntil { transport.last("calls", "set_video")?.args["on"] == 0 }
+        model.setForeground(false)
+        model.setForeground(true)
+        await settle()
+        XCTAssertEqual(transport.calls("calls", "set_video").count, 1)
     }
 
     // MARK: - The peer's state

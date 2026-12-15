@@ -1,6 +1,7 @@
 import CallKit
 import Combine
 import Foundation
+import UIKit
 
 // swiftlint:disable file_length
 
@@ -49,7 +50,7 @@ final class CallsModel: ObservableObject {
         let video: Bool
     }
 
-    @Published private(set) var activeCall: ActiveCall?
+    @Published private(set) var activeCall: ActiveCall? { didSet { callChanged(from: oldValue) } }
     /// A transient line for the screen that asked: a refused `calls start`,
     /// a denied permission. Cleared after a few seconds.
     @Published private(set) var notice: String?
@@ -67,6 +68,10 @@ final class CallsModel: ObservableObject {
     private var pendingVoIPPushes: [String: PendingVoIPPush] = [:]
     private var pendingOutgoing: PendingOutgoing?
     private var acceptsIncomingCalls = true
+    /// The app is not in the background, where the system stops the camera (`CallPresentation.sendsVideo`).
+    private var isAppInFront = UIApplication.shared.applicationState != .background
+    /// What the engine was last told of our camera, by sid; a video call starts with it on.
+    private var toldVideo: (sid: String, on: Bool)?
     private var allowsCallsFromUnknown = true
     /// The rings no event may be left to stop (`CallRingWatch`), on `now`.
     private var ringWatch = CallRingWatch()
@@ -212,6 +217,8 @@ final class CallsModel: ObservableObject {
 
     func setForeground(_ foreground: Bool) {
         acceptsIncomingCalls = foreground
+        isAppInFront = foreground
+        syncVideoSent()
     }
 
     func setCallsFromUnknownEnabled(_ enabled: Bool) {
@@ -564,22 +571,38 @@ extension CallsModel {
         }
     }
 
-    /// The camera on or off: `calls set_video`, which the backend answers
-    /// with a `setVideoEnabled` command for the peer connection.
+    /// The camera on or off: `calls set_video` (`syncVideoSent`), which the backend answers with a
+    /// `setVideoEnabled` command for the peer connection.
     func toggleVideo() {
         guard var call = activeCall, call.isLive, call.video else { return }
         call.isVideoEnabled.toggle()
         activeCall = call
-        let on = call.isVideoEnabled
-        Task { [api] in
-            await api.callsSetVideo(call.account.rawValue, sid: call.id, on: on)
-        }
     }
 
     func switchCamera() {
         guard let call = activeCall, call.isLive, call.video, call.isVideoEnabled else { return }
         Task { [rtc] in
             await rtc.switchCamera()
+        }
+    }
+}
+
+// MARK: - The camera while away
+extension CallsModel {
+    private func callChanged(from _: ActiveCall?) {
+        syncVideoSent()
+    }
+
+    /// The engine hears our camera off while the app is away and on again once it is back, the user's choice left as
+    /// it is: the peer sees the video paused, not its last frame frozen.
+    private func syncVideoSent() {
+        guard let call = activeCall, call.isLive, call.video else { return }
+        let on = CallPresentation.sendsVideo(userOn: call.isVideoEnabled, inFront: isAppInFront)
+        let told = toldVideo.flatMap { $0.sid == call.id ? $0.on : nil } ?? true
+        guard on != told else { return }
+        toldVideo = (call.id, on)
+        Task { [api] in
+            await api.callsSetVideo(call.account.rawValue, sid: call.id, on: on)
         }
     }
 }

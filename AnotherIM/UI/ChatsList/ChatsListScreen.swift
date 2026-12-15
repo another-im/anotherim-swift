@@ -1,3 +1,4 @@
+import Combine
 import SwiftfulRouting
 import SwiftUI
 
@@ -34,6 +35,8 @@ struct ChatsListScreen: View {
     @State private var rowMenu: ChatListRowMenuTarget?
     /// the list stood at its start when the search opened: its Cancel takes it back there
     @State private var searchFromTop = true
+    /// the start of today, for the rows' time labels; moved on by `dayChanges`
+    @State private var today = Self.startOfToday
 
     private static let topID = "chats.top"
     private static let neighborTopID = "chats.neighbor.top"
@@ -102,6 +105,10 @@ struct ChatsListScreen: View {
         }
         .onAppear(perform: handRowsToMuc2)
         .onChange(of: viewModel.chats) { _, _ in handRowsToMuc2() }
+        .onReceive(Self.dayChanges) { _ in
+            let day = Self.startOfToday
+            if day != today { today = day }
+        }
     }
 
     // MARK: - Bar
@@ -259,6 +266,7 @@ struct ChatsListScreen: View {
                     owner: owner,
                     items: viewModel.chats[owner] ?? [],
                     grouping: !isSearching,
+                    today: today,
                     onOpenRoom: openMuc2Room
                 ) { item in
                     chatRow(item, openChat: openChat, live: true)
@@ -275,6 +283,7 @@ struct ChatsListScreen: View {
                         chatName: chat.name,
                         isRoom: isRoom,
                         query: viewModel.searchString,
+                        today: today,
                         onOpen: { open(hit, entry: chat.entry, name: chat.name, isRoom: isRoom) }
                     )
                 }
@@ -284,26 +293,13 @@ struct ChatsListScreen: View {
         .environment(\.kitSwipeEdgesOnly, swipesTabs && !SharedStyle.isMac)
     }
 
-    private func sectionTitle(_ text: String) -> some View {
-        Text(text)
-            .font(SharedStyle.Fonts.sectionTitle)
-            .textCase(.uppercase)
-            .foregroundStyle(SharedStyle.Colors.Text.sub)
-            .lineLimit(1)
-            .truncationMode(.middle)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, SharedStyle.Space.x16)
-            .padding(.top, SharedStyle.Space.x16)
-            .padding(.bottom, SharedStyle.Space.x6)
-            .accessibilityAddTraits(.isHeader)
-    }
-
     /// one chat's row; `live` false draws it for the tab beside the list while it is swiped, nothing to touch
     private func chatRow(_ item: ChatListItem, openChat: (owner: BareJID, peer: BareJID)?, live: Bool) -> some View {
         ChatListRow(
             avatars: env.avatars,
             model: ChatListRowModel(
                 item: item,
+                today: today,
                 isBlocked: viewModel.isBlocked(item),
                 isOpen: openChat.map { $0.owner == item.owner && $0.peer == item.peer } ?? false
             ),
@@ -339,7 +335,7 @@ struct ChatsListScreen: View {
         if let target = rowMenu {
             ChatListRowMenuOverlay(
                 target: target,
-                model: ChatListRowModel(item: target.item, isBlocked: viewModel.isBlocked(target.item), isLifted: true),
+                model: ChatListRowModel(item: target.item, today: today, isBlocked: viewModel.isBlocked(target.item), isLifted: true),
                 avatars: env.avatars,
                 onAction: { act($0, on: target.item) },
                 onDismiss: { rowMenu = nil }
@@ -400,6 +396,35 @@ extension ChatsListScreen {
         withAnimation(KitSwipe.settle) { swipedRow = nil }
     }
 
+    private func sectionTitle(_ text: String) -> some View {
+        Text(text)
+            .font(SharedStyle.Fonts.sectionTitle)
+            .textCase(.uppercase)
+            .foregroundStyle(SharedStyle.Colors.Text.sub)
+            .lineLimit(1)
+            .truncationMode(.middle)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, SharedStyle.Space.x16)
+            .padding(.top, SharedStyle.Space.x16)
+            .padding(.bottom, SharedStyle.Space.x6)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    static var startOfToday: Date {
+        ChatDateFormatting.autoupdatingCalendar.startOfDay(for: .now)
+    }
+
+    /// when today may have become another day: midnight, the clock or the time zone set, the app back in front
+    static let dayChanges = Publishers.MergeMany(
+        [
+            Notification.Name.NSCalendarDayChanged,
+            UIApplication.significantTimeChangeNotification,
+            Notification.Name.NSSystemTimeZoneDidChange,
+            UIApplication.didBecomeActiveNotification
+        ].map { NotificationCenter.default.publisher(for: $0) }
+    )
+    .receive(on: DispatchQueue.main)
+
     /// enough rows of the tab beside to fill the tallest window while it is swiped in
     private static let neighborRows = 30
 
@@ -424,6 +449,7 @@ extension ChatsListScreen {
                                 owner: owner,
                                 items: Array((chats[owner] ?? []).prefix(Self.neighborRows)),
                                 grouping: true,
+                                today: today,
                                 onOpenRoom: { _, _ in },
                                 row: { item in chatRow(item, openChat: nil, live: false) }
                             )

@@ -4,6 +4,8 @@ import SwiftUI
 /// redraws only the rows that changed.
 struct ChatListRowModel: Equatable {
     let item: ChatListItem
+    /// the start of today, for the time's label: a new day draws the row again
+    let today: Date
     var isBlocked = false
     /// the chat open in the wide window's pane: filled with the accent
     var isOpen = false
@@ -172,7 +174,7 @@ struct ChatListRow: View {
                 )
             }
             if let date = entry.lastActivityDate {
-                Text(date.chatListDateString())
+                Text(date.chatListDateString(referenceDate: model.today))
                     .font(SharedStyle.Fonts.rowDate)
                     .foregroundStyle(dateColor)
                     .fixedSize()

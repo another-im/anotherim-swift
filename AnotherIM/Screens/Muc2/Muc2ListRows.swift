@@ -10,6 +10,7 @@ struct Muc2GroupedRows<Row: View>: View {
     let owner: BareJID
     let items: [ChatListItem]
     let grouping: Bool
+    let today: Date
     let onOpenRoom: (BareJID, String) -> Void
     @ViewBuilder let row: (ChatListItem) -> Row
     /// The grouped lines of the last draw and the rows they came from: the list redraws for many
@@ -37,7 +38,7 @@ struct Muc2GroupedRows<Row: View>: View {
                 row(item)
 
             case .head(let head):
-                Muc2HeadRow(avatars: avatars, head: head) { onOpenRoom(owner, head.room) }
+                Muc2HeadRow(avatars: avatars, head: head, today: today) { onOpenRoom(owner, head.room) }
             }
         }
         // a change in the store (a channel, a room's name) groups again
@@ -51,6 +52,7 @@ struct Muc2GroupedRows<Row: View>: View {
 struct Muc2HeadRow: View {
     let avatars: AvatarService
     let head: Muc2Head
+    let today: Date
     let onOpen: () -> Void
 
     private var entry: ChatEntry { head.newest.entry }
@@ -71,7 +73,7 @@ struct Muc2HeadRow: View {
                         .lineLimit(1)
                     Spacer(minLength: SharedStyle.Space.x8)
                     if let date = entry.lastActivityDate {
-                        Text(date.chatListDateString())
+                        Text(date.chatListDateString(referenceDate: today))
                             .font(SharedStyle.Fonts.rowDate)
                             .foregroundStyle(head.unread > 0 ? SharedStyle.Colors.Elements.active : SharedStyle.Colors.Text.sub)
                     }

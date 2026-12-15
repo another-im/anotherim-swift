@@ -27,7 +27,7 @@ final class UIShotsTests: XCTestCase {
             let list = ScrollView {
                 LazyVStack(spacing: 0) {
                     ForEach(items) { item in
-                        ChatListRow(avatars: env.avatars, model: ChatListRowModel(item: item), onAction: { _ in })
+                        ChatListRow(avatars: env.avatars, model: ChatListRowModel(item: item, today: ChatsListScreen.startOfToday), onAction: { _ in })
                     }
                 }
             }

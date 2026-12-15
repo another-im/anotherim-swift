@@ -33,4 +33,15 @@ final class ChatDateFormattingTests: XCTestCase {
             "a year gone by is said"
         )
     }
+
+    @MainActor func testTheListsLabelMovesOnAtMidnight() throws {
+        let calendar = ChatDateFormatting.autoupdatingCalendar
+        let sent = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 14, hour: 22, minute: 50)))
+        let today = calendar.startOfDay(for: sent)
+        let tomorrow = try XCTUnwrap(calendar.date(byAdding: .day, value: 1, to: today))
+        XCTAssertEqual(sent.chatListDateString(referenceDate: today), ChatDateFormatting.timeOfDayFormatter.string(from: sent))
+        XCTAssertEqual(sent.chatListDateString(referenceDate: tomorrow), String(localized: .chatDateYesterday))
+        let item = ChatListItem(owner: try BareJID("me@example.org"), entry: ChatEntry(["jid": "ann@example.org"]))
+        XCTAssertNotEqual(ChatListRowModel(item: item, today: today), ChatListRowModel(item: item, today: tomorrow), "a new day draws the row again")
+    }
 }

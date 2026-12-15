@@ -6,7 +6,7 @@ import XCTest
 
 /// The call screen's rules that need no media: which screen shows while a call rings, the screen kept awake, our
 /// camera held off while the app is away, the peer's own state, the self-view's mirror, the small video's corner
-/// after a throw and the pinch's zoom.
+/// after a throw, the pinch's zoom and what the call's window draws and takes touches on.
 @MainActor
 final class CallScreenRulesTests: XCTestCase {
     private let account = try! BareJID("me@example.org") // swiftlint:disable:this force_try
@@ -149,6 +149,43 @@ final class CallScreenRulesTests: XCTestCase {
         await waitUntil { await MainActor.run { model.activeCall?.id == "tk-in" } }
         model.minimise()
         XCTAssertFalse(model.isMinimised)
+    }
+
+    // MARK: - The call's window
+
+    func testTheCallsWindowDrawsTheScreenTheBarOrNothing() {
+        XCTAssertEqual(CallPresentation.layer(nil, minimised: false), .none)
+        XCTAssertEqual(CallPresentation.layer(call(state: .calling), minimised: false, systemRingsAlone: true), .screen)
+        XCTAssertEqual(CallPresentation.layer(call(), minimised: true, systemRingsAlone: true), .bar)
+        XCTAssertEqual(CallPresentation.layer(call(state: .ended), minimised: false, systemRingsAlone: true), .screen, "Retry and Close")
+        XCTAssertEqual(CallPresentation.layer(call(state: .ended), minimised: true, systemRingsAlone: true), .none)
+    }
+
+    func testARingingCallLeavesTheWindowEmptyWhereTheSystemRingsAlone() {
+        var ringing = call(.incoming, state: .incoming)
+        ringing.isKnownToCallKit = true
+        XCTAssertEqual(CallPresentation.layer(ringing, minimised: false, systemRingsAlone: true), .none)
+        XCTAssertEqual(CallPresentation.layer(ringing, minimised: false, systemRingsAlone: false), .screen)
+    }
+
+    func testTheWindowTakesATouchOnlyOnWhatItDraws() {
+        let bar = CGRect(x: 0, y: 47, width: 390, height: 44)
+        let tile = CGRect(x: 250, y: 600, width: 120, height: 160)
+        XCTAssertTrue(CallPresentation.takesTouch(at: CGPoint(x: 10, y: 60), layer: .bar, drawn: [bar, tile]))
+        XCTAssertTrue(CallPresentation.takesTouch(at: CGPoint(x: 300, y: 700), layer: .bar, drawn: [bar, tile]))
+        XCTAssertFalse(CallPresentation.takesTouch(at: CGPoint(x: 10, y: 700), layer: .bar, drawn: [bar, tile]), "between the views, to the app")
+        XCTAssertFalse(CallPresentation.takesTouch(at: CGPoint(x: 10, y: 20), layer: .bar, drawn: [bar]), "the status bar's strip")
+        XCTAssertTrue(CallPresentation.takesTouch(at: CGPoint(x: 10, y: 700), layer: .screen, drawn: []))
+        XCTAssertFalse(CallPresentation.takesTouch(at: CGPoint(x: 10, y: 60), layer: .none, drawn: [bar]))
+    }
+
+    func testTheBarsRoomIsItsHeightAndGoesWithIt() {
+        let room = CallWindowRoom()
+        room.place(.bar, CGRect(x: 0, y: 47, width: 390, height: 44))
+        XCTAssertEqual(room.barHeight, 44)
+        room.place(.bar, nil)
+        XCTAssertEqual(room.barHeight, 0)
+        XCTAssertTrue(room.drawn.isEmpty)
     }
 
     // MARK: - The self-view's mirror

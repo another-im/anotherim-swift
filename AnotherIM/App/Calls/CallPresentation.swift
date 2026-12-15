@@ -18,6 +18,32 @@ enum CallPresentation {
         return !minimised
     }
 
+    /// What the call's window over the app draws (`CallWindow`): nothing, the bar of a call put aside, or the call's
+    /// screen.
+    enum Layer {
+        case none
+        case bar
+        case screen
+    }
+
+    static func layer(_ call: ActiveCall?, minimised: Bool, systemRingsAlone: Bool = systemRingsAlone) -> Layer {
+        guard let call else { return .none }
+        if showsScreen(call, minimised: minimised, systemRingsAlone: systemRingsAlone) {
+            return .screen
+        }
+        return minimised && call.isLive ? .bar : .none
+    }
+
+    /// The call's window takes a touch only on what it draws: all of it under the screen, the bar's frame (and any
+    /// other view drawn while minimised) under the bar; elsewhere the touch goes to the app below.
+    static func takesTouch(at point: CGPoint, layer: Layer, drawn: some Sequence<CGRect>) -> Bool {
+        switch layer {
+        case .none: false
+        case .bar: drawn.contains { $0.contains(point) }
+        case .screen: true
+        }
+    }
+
     /// The screen stays lit while a live call's screen is shown, a voice call's too, and while a minimised video call
     /// sends our camera.
     static func keepsScreenAwake(_ call: ActiveCall?, minimised: Bool, systemRingsAlone: Bool = systemRingsAlone) -> Bool {

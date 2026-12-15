@@ -36,6 +36,7 @@ struct MainScreen: View {
     @State private var searchRequests = 0
     /// The rail's or the tab bar's selected item clicked again so far, per tab, for its list (`listTopRequests`).
     @State private var listTopRequests: [MainTab: Int] = [:]
+    @Environment(\.callBarShown) private var callBarShown
 
     init(appEnv: AppEnvironment) {
         self.appEnv = appEnv
@@ -55,8 +56,11 @@ struct MainScreen: View {
             // traffic lights: the title bar's height, which the window gives
             // as its top safe area (none in full screen). Read from the
             // window alone, never from a bar, so no bar can move it
-            // (MacWindowChrome). A narrow window keeps its panes below.
-            let titlebarRoom = isWide && MacWindowChrome.drawsUnderTitlebar ? geometry.safeAreaInsets.top : 0
+            // (MacWindowChrome). A narrow window keeps its panes below, and
+            // so does a wide one under a call's bar, which takes the title
+            // bar's place under the traffic lights: the top inset is then the
+            // title bar's and the bar's, counted once.
+            let titlebarRoom = isWide && MacWindowChrome.drawsUnderTitlebar && !callBarShown ? geometry.safeAreaInsets.top : 0
             HStack(spacing: 0) {
                 if isWide {
                     MainRail(

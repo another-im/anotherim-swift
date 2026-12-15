@@ -2,11 +2,11 @@ import SwiftUI
 import UIKit
 
 /// A one-to-one call over the whole window. A voice call: the peer's picture and name on their colour (or a colour
-/// taken from their picture), the state or the time, the security line with the seven emoji; a video call: their
-/// camera filling the screen and ours in a small window that a finger moves to any corner and a tap swaps with it,
-/// the bars hidden by a tap on the video. Under it the round buttons with their words: Speaker, Mute, Video, Flip and
-/// End; Decline and Answer while it rings; Retry and Close once it is over. Over it, top leading, the button that
-/// folds the call into the bar over the app. A notice from the calls slides in at the top.
+/// taken from their picture), the state or the time, the security emoji in a small row that opens their card; a video
+/// call: their camera filling the screen and ours in a small window that a finger moves to any corner and a tap swaps
+/// with it, the bars hidden by a tap on the video. Under it the round buttons with their words:
+/// Speaker, Mute, Video, Flip and End; Decline and Answer while it rings; Retry and Close once it is over. Over it,
+/// top leading, the button that folds the call into the bar over the app. A notice from the calls slides in at the top.
 struct CallScreen: View {
     private static let space = "call"
 
@@ -17,6 +17,7 @@ struct CallScreen: View {
 
     @State private var controlsVisible = true
     @State private var localFullscreen = false
+    @State private var securityExpanded = false
     @State private var photoBackground: SharedStyle.Avatar.PhotoBackground?
     @State private var screenHeight: CGFloat = 0
     @State private var safeArea = EdgeInsets()
@@ -51,6 +52,12 @@ struct CallScreen: View {
             .padding(.horizontal, SharedStyle.Space.x24)
             .padding(.top, safeArea.top)
             .padding(.bottom, SharedStyle.Space.x20)
+            if securityExpanded {
+                CallSecurityCard(call: call) {
+                    withAnimation(SharedStyle.Motion.fade) { securityExpanded = false }
+                }
+                .transition(.opacity)
+            }
             if let notice = calls.notice {
                 VStack {
                     noticeBanner(notice)
@@ -72,6 +79,9 @@ struct CallScreen: View {
         }
         .task(id: pictureID) {
             photoBackground = picture.flatMap { SharedStyle.Avatar.photoBackground(for: $0) }
+        }
+        .onChange(of: call.showsSecurity) { _, shows in
+            if !shows { securityExpanded = false }
         }
         .onTapGesture {
             guard liveVideo, !call.isEndingOrFinished else { return }
@@ -124,7 +134,7 @@ private extension CallScreen {
         call.isLive && !call.isIncomingRinging
     }
 
-    /// the fold button and, over a live camera, the name, the time and the security line
+    /// the fold button and, over a live camera, the name, the time and the security row
     var topBar: some View {
         VStack(spacing: SharedStyle.Space.x4) {
             if canMinimise {
@@ -157,10 +167,14 @@ private extension CallScreen {
                     .font(SharedStyle.Fonts.footnote)
                     .foregroundStyle(SharedStyle.Colors.Shape.white.opacity(0.72))
             }
-            securityLine(onVideo: true)
+            CallSecurityKey(call: call, tint: SharedStyle.Colors.Shape.white, expand: expandSecurity)
         }
         .frame(maxWidth: .infinity)
         .foregroundStyle(SharedStyle.Colors.Shape.white)
+    }
+
+    func expandSecurity() {
+        withAnimation(SharedStyle.Motion.fade) { securityExpanded = true }
     }
 
     /// two thirds of the picture on a short phone, where the name and the buttons need the room
@@ -198,7 +212,7 @@ private extension CallScreen {
                         .multilineTextAlignment(.center)
                 }
             }
-            securityLine(onVideo: false)
+            CallSecurityKey(call: call, tint: SharedStyle.Colors.Text.main, expand: expandSecurity)
         }
         .padding(.horizontal, SharedStyle.Space.x32)
         .foregroundStyle(SharedStyle.Colors.Text.main)
@@ -234,53 +248,6 @@ private extension CallScreen {
         } else {
             Text(call.name)
                 .lineLimit(1)
-        }
-    }
-
-    /// how the peer's DTLS fingerprint reached us, and the seven emoji both ends derive from the two fingerprints:
-    /// read aloud and compared, they catch a fingerprint swapped on the way whatever the seal (`calls Security`)
-    @ViewBuilder
-    func securityLine(onVideo: Bool) -> some View {
-        if call.isLive, !call.sas.isEmpty || call.encryption == "omemo" {
-            let tint = onVideo ? SharedStyle.Colors.Shape.white : SharedStyle.Colors.Text.main
-            VStack(spacing: SharedStyle.Space.x8) {
-                if call.encryption == "omemo" {
-                    Label(verdictText, systemImage: "lock.fill")
-                        .font(SharedStyle.Fonts.footnote)
-                        .foregroundStyle(tint.opacity(0.72))
-                        .multilineTextAlignment(.center)
-                }
-                if !call.sas.isEmpty {
-                    HStack(spacing: SharedStyle.Space.x12) {
-                        ForEach(Array(call.sas.enumerated()), id: \.offset) { _, entry in
-                            VStack(spacing: SharedStyle.Space.x2) {
-                                Text(entry.emoji)
-                                    .font(SharedStyle.Fonts.title2)
-                                Text(entry.name)
-                                    .font(SharedStyle.Fonts.caption2)
-                                    .foregroundStyle(tint.opacity(0.6))
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.7)
-                            }
-                        }
-                    }
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(String(localized: "Call.security.sasAccessibility", defaultValue: "Security emoji: \(call.sasNames.joined(separator: ", "))"))
-                    Text(String(localized: "Call.security.compare", defaultValue: "Compare these with \(call.name). If they differ, someone is between you"))
-                        .font(SharedStyle.Fonts.caption)
-                        .foregroundStyle(tint.opacity(0.6))
-                        .multilineTextAlignment(.center)
-                }
-            }
-            .padding(.horizontal, SharedStyle.Space.x12)
-        }
-    }
-
-    var verdictText: String {
-        switch call.trust {
-        case "trusted": String(localized: "Call.security.trusted", defaultValue: "Verified with a trusted OMEMO key")
-        case "undecided": String(localized: "Call.security.undecided", defaultValue: "Encrypted; the OMEMO key is not verified yet")
-        default: String(localized: "Call.security.untrusted", defaultValue: "Encrypted; the OMEMO key is \(call.trust.isEmpty ? "of unknown trust" : call.trust)")
         }
     }
 

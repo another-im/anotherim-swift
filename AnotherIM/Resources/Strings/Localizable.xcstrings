@@ -4251,6 +4251,17 @@
         }
       }
     },
+    "Call.security.collapseHint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hides the explanation"
+          }
+        }
+      }
+    },
     "Call.security.compare" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -4258,6 +4269,17 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Compare these with %@. If they differ, someone is between you"
+          }
+        }
+      }
+    },
+    "Call.security.expandHint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shows the emoji larger and how to compare them"
           }
         }
       }

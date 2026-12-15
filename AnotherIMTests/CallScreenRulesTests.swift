@@ -5,8 +5,8 @@ import XCTest
 @testable import AnotherIM
 
 /// The call screen's rules that need no media: which screen shows while a call rings, the screen kept awake, our
-/// camera held off while the app is away, the peer's own state, the call minimised, the self-view's mirror and the
-/// small video's corner after a throw.
+/// camera held off while the app is away, the peer's own state, the call minimised, the self-view's mirror, the
+/// small video's corner after a throw and the security row.
 @MainActor
 final class CallScreenRulesTests: XCTestCase {
     private let account = try! BareJID("me@example.org") // swiftlint:disable:this force_try
@@ -191,6 +191,26 @@ final class CallScreenRulesTests: XCTestCase {
         XCTAssertEqual(layout.corner(releasedAt: topTrailing, velocity: CGSize(width: -3000, height: 0)), .topLeading)
         XCTAssertEqual(layout.corner(releasedAt: topTrailing, velocity: CGSize(width: 0, height: 3000)), .bottomTrailing)
         XCTAssertEqual(CallTileLayout.projected(100, velocity: 1000), 100 - 1000 / (1000 * log(0.99)), accuracy: 0.001)
+    }
+
+    // MARK: - The security row
+
+    func testTheSecurityRowComesWithTheEmojiOrTheSeal() {
+        var sealed = call()
+        XCTAssertFalse(sealed.showsSecurity)
+        sealed.encryption = "omemo"
+        XCTAssertTrue(sealed.showsSecurity)
+        var compared = call()
+        compared.sas = [CallSASEmoji(emoji: "🐶", name: "Dog")]
+        XCTAssertTrue(compared.showsSecurity)
+        compared.state = .ended
+        XCTAssertFalse(compared.showsSecurity, "gone once the call is over")
+    }
+
+    func testAnEmojiWithNoNameIsReadAsItself() {
+        var gateway = call()
+        gateway.sas = [CallSASEmoji(emoji: "🐶", name: "Dog"), CallSASEmoji(emoji: "🔑", name: "")]
+        XCTAssertTrue(gateway.securityWords.hasSuffix("Dog, 🔑"))
     }
 
     // MARK: - Helpers

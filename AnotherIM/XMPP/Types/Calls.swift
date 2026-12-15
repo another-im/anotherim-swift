@@ -180,10 +180,6 @@ struct ActiveCall: Equatable, Identifiable, Sendable {
         sas.map(\.emoji)
     }
 
-    var sasNames: [String] {
-        sas.map(\.name)
-    }
-
     /// The peer sends no picture now: its last frame would stay frozen on screen.
     var isPeerVideoPaused: Bool {
         peerVideoMuted || peerHeld

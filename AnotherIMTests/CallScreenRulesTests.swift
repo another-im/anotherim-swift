@@ -347,6 +347,17 @@ extension CallScreenRulesTests {
     }
 }
 
+// MARK: - The small video let go
+
+extension CallScreenRulesTests {
+    func testALetGoTileSpringsOnFromTheFingersSpeed() {
+        XCTAssertEqual(CallTileLayout.springVelocity(CGSize(width: 1000, height: 0), toward: CGSize(width: 200, height: 0)), 5)
+        XCTAssertEqual(CallTileLayout.springVelocity(CGSize(width: 0, height: 1000), toward: CGSize(width: 200, height: 0)), 0, "across the way")
+        XCTAssertEqual(CallTileLayout.springVelocity(CGSize(width: -400, height: 0), toward: CGSize(width: 200, height: 0)), -2, "thrown away from it")
+        XCTAssertEqual(CallTileLayout.springVelocity(CGSize(width: 1000, height: 1000), toward: .zero), 0, "already there")
+    }
+}
+
 // MARK: - The proximity sensor
 
 extension CallScreenRulesTests {

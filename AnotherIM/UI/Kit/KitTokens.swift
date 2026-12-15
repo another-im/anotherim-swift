@@ -58,6 +58,10 @@ extension SharedStyle {
     enum Motion {
         /// a bar, a strip or a banner coming and going
         static let bar = Animation.spring(response: 0.32, dampingFraction: 0.9)
+        /// a thing let go by the finger settling as a bar does, from the speed it had (a fraction of its way a second)
+        static func thrown(velocity: Double) -> Animation {
+            .interpolatingSpring(Spring(response: 0.32, dampingRatio: 0.9), initialVelocity: velocity)
+        }
         /// the own menu lifting a row and closing
         static let menu = Animation.spring(response: 0.3, dampingFraction: 0.86)
         /// a fade

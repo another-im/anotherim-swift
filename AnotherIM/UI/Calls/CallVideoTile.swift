@@ -49,11 +49,18 @@ struct CallTileLayout: Equatable {
         }
         return distances.min { $0.1 < $1.1 }?.0 ?? .topTrailing
     }
+
+    /// the finger's speed along the way left to go, as a fraction of that way a second: what a spring starts from
+    static func springVelocity(_ velocity: CGSize, toward distance: CGSize) -> Double {
+        let squared = distance.width * distance.width + distance.height * distance.height
+        guard squared >= 1 else { return 0 }
+        return (velocity.width * distance.width + velocity.height * distance.height) / squared
+    }
 }
 
 /// The small video over the large one: it follows the finger and, let go, springs to the nearest corner the throw
 /// points at; a tap swaps the two videos. Only its offset moves (a render transform): the video inside stays the same
-/// view, and only this view is drawn again while it is dragged.
+/// view, and only this view is drawn again while it is dragged. A touch that moves less than a sloppy tap does is a tap.
 struct CallVideoTile<Content: View>: View {
     /// the room the corners keep clear: the safe area, the header and the buttons while they show
     let insets: EdgeInsets
@@ -63,7 +70,8 @@ struct CallVideoTile<Content: View>: View {
     @ViewBuilder let content: Content
 
     @State private var area: CGSize = .zero
-    @GestureState(resetTransaction: Transaction(animation: SharedStyle.Motion.bar)) private var drag: CGSize = .zero
+    @State private var drag: CGSize = .zero
+    @GestureState private var dragging = false
 
     var body: some View {
         let layout = CallTileLayout(area: area, insets: insets, tile: CallMetrics.pictureInPicture)
@@ -75,15 +83,25 @@ struct CallVideoTile<Content: View>: View {
                     tile
                         .offset(x: origin.x + drag.width, y: origin.y + drag.height)
                         .gesture(
-                            DragGesture(minimumDistance: SharedStyle.Space.x4)
-                                .updating($drag) { value, state, _ in state = value.translation }
+                            DragGesture(minimumDistance: SharedStyle.Space.x12)
+                                .updating($dragging) { _, state, _ in state = true }
+                                .onChanged { drag = $0.translation }
                                 .onEnded { value in
                                     let released = CGPoint(x: origin.x + value.translation.width, y: origin.y + value.translation.height)
-                                    withAnimation(SharedStyle.Motion.bar) {
-                                        corner = layout.corner(releasedAt: released, velocity: value.velocity)
+                                    let target = layout.corner(releasedAt: released, velocity: value.velocity)
+                                    let end = layout.origin(target)
+                                    let way = CGSize(width: end.x - released.x, height: end.y - released.y)
+                                    withAnimation(SharedStyle.Motion.thrown(velocity: CallTileLayout.springVelocity(value.velocity, toward: way))) {
+                                        corner = target
+                                        drag = .zero
                                     }
                                 }
                         )
+                        .onChange(of: dragging) { _, dragging in
+                            // a drag the system takes away ends without onEnded
+                            guard !dragging, drag != .zero else { return }
+                            withAnimation(SharedStyle.Motion.bar) { drag = .zero }
+                        }
                         .onTapGesture(perform: swap)
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel(String(localized: "Call.video.swap", defaultValue: "Swap the videos"))

@@ -3,8 +3,8 @@ import UIKit
 
 /// A one-to-one call over the whole window. A voice call: the peer's picture and name on their colour (or a colour
 /// taken from their picture), the state or the time, the security emoji in a small row that opens their card; a video
-/// call: their camera filling the screen and ours in a small window that a finger moves to any corner and a tap swaps
-/// with it, the bars hidden by a tap on the video. Under it the round buttons with their words:
+/// call: their camera filling the screen, zoomed by a pinch, and ours in a small window that a finger moves to any
+/// corner and a tap swaps with it, the bars hidden by a tap on the video. Under it the round buttons with their words:
 /// Speaker, Mute, Video, Flip and End; Decline and Answer while it rings; Retry and Close once it is over. Over it,
 /// top leading, the button that folds the call into the bar over the app. A notice from the calls slides in at the top.
 struct CallScreen: View {
@@ -268,8 +268,9 @@ private extension CallScreen {
 
     var videoSurface: some View {
         ZStack {
-            fullscreenVideo
-                .ignoresSafeArea()
+            CallZoomableVideo(isEnabled: liveVideo && !securityExpanded) {
+                fullscreenVideo
+            }
             if hasPictureInPicture {
                 CallVideoTile(insets: tileInsets, swap: swapVideos) {
                     pictureInPicture

@@ -5,8 +5,8 @@ import XCTest
 @testable import AnotherIM
 
 /// The call screen's rules that need no media: which screen shows while a call rings, the screen kept awake, our
-/// camera held off while the app is away, the peer's own state, the call minimised, the self-view's mirror, the
-/// small video's corner after a throw and the security row.
+/// camera held off while the app is away, the peer's own state, the self-view's mirror, the small video's corner
+/// after a throw and the pinch's zoom.
 @MainActor
 final class CallScreenRulesTests: XCTestCase {
     private let account = try! BareJID("me@example.org") // swiftlint:disable:this force_try
@@ -211,6 +211,40 @@ final class CallScreenRulesTests: XCTestCase {
         var gateway = call()
         gateway.sas = [CallSASEmoji(emoji: "🐶", name: "Dog"), CallSASEmoji(emoji: "🔑", name: "")]
         XCTAssertTrue(gateway.securityWords.hasSuffix("Dog, 🔑"))
+    }
+
+    // MARK: - The pinch's zoom
+
+    private let screen = CGSize(width: 390, height: 844)
+
+    func testTheZoomStaysBetweenOneAndItsMaximum() {
+        XCTAssertEqual(CallZoom(gestureScale: 0.5, pinchLocation: CGPoint(x: 195, y: 422), translation: .zero, size: screen).scale, 1)
+        XCTAssertEqual(CallZoom(gestureScale: 40, pinchLocation: CGPoint(x: 195, y: 422), translation: .zero, size: screen).scale, CallZoom.maxScale)
+        XCTAssertEqual(CallZoom(gestureScale: 0.5, pinchLocation: CGPoint(x: 10, y: 10), translation: CGSize(width: 50, height: 50), size: screen).offset, .zero)
+    }
+
+    func testThePointUnderTheFingersStaysPut() {
+        let location = CGPoint(x: 300, y: 200)
+        let zoom = CallZoom(gestureScale: 3, pinchLocation: location, translation: .zero, size: screen)
+        let fromCentre = CGSize(width: location.x - screen.width / 2, height: location.y - screen.height / 2)
+        XCTAssertEqual(fromCentre.width * zoom.scale + zoom.offset.width, fromCentre.width, accuracy: 0.001)
+        XCTAssertEqual(fromCentre.height * zoom.scale + zoom.offset.height, fromCentre.height, accuracy: 0.001)
+    }
+
+    func testThePanNeverUncoversTheEdge() {
+        let zoom = CallZoom(gestureScale: 2, pinchLocation: CGPoint(x: 195, y: 422), translation: CGSize(width: 2000, height: -2000), size: screen)
+        XCTAssertEqual(zoom.offset.width, screen.width / 2)
+        XCTAssertEqual(zoom.offset.height, -screen.height / 2)
+    }
+
+    func testAFingerLiftedDoesNotMoveThePicture() {
+        var pinch = CallPinch(location: CGPoint(x: 100, y: 100), touches: 2)
+        pinch.update(location: CGPoint(x: 120, y: 110), touches: 2)
+        XCTAssertEqual(pinch.translation, CGSize(width: 20, height: 10))
+        pinch.update(location: CGPoint(x: 200, y: 300), touches: 1)
+        XCTAssertEqual(pinch.translation, CGSize(width: 20, height: 10))
+        pinch.update(location: CGPoint(x: 205, y: 300), touches: 1)
+        XCTAssertEqual(pinch.translation, CGSize(width: 25, height: 10))
     }
 
     // MARK: - Helpers

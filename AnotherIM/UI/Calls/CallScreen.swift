@@ -105,7 +105,8 @@ private extension CallScreen {
             Text(call.name)
                 .font(SharedStyle.Fonts.title2.weight(.semibold))
                 .lineLimit(1)
-            statusLabel
+            CallStatusLabel(call: call)
+                .font(SharedStyle.Fonts.subheadline.monospacedDigit())
                 .foregroundStyle(SharedStyle.Colors.Shape.white.opacity(0.72))
             securityLine(onVideo: true)
         }
@@ -134,7 +135,8 @@ private extension CallScreen {
                 peerTitle
                     .font(SharedStyle.Fonts.largeTitle.weight(.semibold))
                     .multilineTextAlignment(.center)
-                statusLabel
+                CallStatusLabel(call: call)
+                    .font(SharedStyle.Fonts.subheadline.monospacedDigit())
                     .foregroundStyle(SharedStyle.Colors.Text.main.opacity(0.62))
                 if !call.warning.isEmpty, call.isLive {
                     Text(call.warning)
@@ -179,13 +181,6 @@ private extension CallScreen {
         } else {
             Text(call.name)
                 .lineLimit(1)
-        }
-    }
-
-    var statusLabel: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
-            Text(status(at: context.date))
-                .font(SharedStyle.Fonts.subheadline.monospacedDigit())
         }
     }
 
@@ -407,7 +402,7 @@ private extension CallScreen {
 
     var endedControls: some View {
         VStack(spacing: SharedStyle.Space.x20) {
-            Text(finishText)
+            Text(call.finishText)
                 .font(SharedStyle.Fonts.headline)
                 .multilineTextAlignment(.center)
             if call.state == .failed, !call.endReason.isEmpty {
@@ -438,39 +433,5 @@ private extension CallScreen {
         .padding(.horizontal, SharedStyle.Space.x20)
         .padding(.bottom, SharedStyle.Space.x32)
         .foregroundStyle(onColour ? SharedStyle.Colors.Text.main : SharedStyle.Colors.Shape.white)
-    }
-
-    func status(at date: Date) -> String {
-        switch call.state {
-        case .calling: String(localized: .callStatusCalling)
-        case .ringing: String(localized: .callStatusRinging)
-        case .incoming: String(localized: .callStatusIncoming)
-        case .connecting: String(localized: .callStatusConnecting)
-        case .connected: duration(from: call.connectedAt, to: date)
-        case .ended, .failed: finishText
-        }
-    }
-
-    func duration(from start: Date?, to end: Date) -> String {
-        guard let start else { return String(localized: .callStatusActive) }
-        let seconds = max(0, Int(end.timeIntervalSince(start)))
-        return String(format: "%02d:%02d", seconds / 60, seconds % 60)
-    }
-
-    /// the end in the app's words, from the backend's outcome
-    var finishText: String {
-        if call.state == .failed {
-            return call.endReason.localizedCaseInsensitiveContains("media path")
-                ? String(localized: .callFinishConnectivity)
-                : String(localized: .callFinishApplication)
-        }
-        switch call.outcome ?? .ended {
-        case .ended, .unknown: return String(localized: .callFinishEnded)
-        case .declined: return String(localized: .callFinishDeclined)
-        case .unanswered: return String(localized: .callFinishTimeout)
-        case .missed: return String(localized: .callFinishCancelled)
-        case .otherDevice: return String(localized: .callFinishAnsweredElsewhere)
-        case .failed: return String(localized: .callFinishApplication)
-        }
     }
 }

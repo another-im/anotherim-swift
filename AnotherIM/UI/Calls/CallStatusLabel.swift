@@ -1,0 +1,53 @@
+import SwiftUI
+
+/// The call's state in words, or its time once connected: only then it ticks, once a second, and only this label is
+/// drawn again.
+struct CallStatusLabel: View {
+    let call: ActiveCall
+
+    var body: some View {
+        if call.state == .connected {
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                Text(call.status(at: context.date))
+            }
+        } else {
+            Text(call.status(at: .now))
+        }
+    }
+}
+
+extension ActiveCall {
+    func status(at date: Date) -> String {
+        switch state {
+        case .calling: String(localized: .callStatusCalling)
+        case .ringing: String(localized: .callStatusRinging)
+        case .incoming: String(localized: .callStatusIncoming)
+        case .connecting: String(localized: .callStatusConnecting)
+        case .connected: duration(to: date)
+        case .ended, .failed: finishText
+        }
+    }
+
+    private func duration(to end: Date) -> String {
+        guard let connectedAt else { return String(localized: .callStatusActive) }
+        let seconds = max(0, Int(end.timeIntervalSince(connectedAt)))
+        return String(format: "%02d:%02d", seconds / 60, seconds % 60)
+    }
+
+    /// the end in the app's words, from the backend's outcome
+    var finishText: String {
+        if state == .failed {
+            return endReason.localizedCaseInsensitiveContains("media path")
+                ? String(localized: .callFinishConnectivity)
+                : String(localized: .callFinishApplication)
+        }
+        switch outcome ?? .ended {
+        case .ended, .unknown: return String(localized: .callFinishEnded)
+        case .declined: return String(localized: .callFinishDeclined)
+        case .unanswered: return String(localized: .callFinishTimeout)
+        case .missed: return String(localized: .callFinishCancelled)
+        case .otherDevice: return String(localized: .callFinishAnsweredElsewhere)
+        case .failed: return String(localized: .callFinishApplication)
+        }
+    }
+}

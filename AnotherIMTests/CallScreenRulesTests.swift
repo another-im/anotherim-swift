@@ -4,9 +4,39 @@ import SwiftUI
 import XCTest
 @testable import AnotherIM
 
-/// The call screen's rules that need no media: the self-view's mirror.
+/// The call screen's rules that need no media: the peer's own state and the self-view's mirror.
 @MainActor
 final class CallScreenRulesTests: XCTestCase {
+    private let account = try! BareJID("me@example.org") // swiftlint:disable:this force_try
+    private let contact = try! BareJID("ann@example.org") // swiftlint:disable:this force_try
+
+    private func call(_ direction: CallDirection = .outgoing, video: Bool = false, state: CallState = .connected) -> ActiveCall {
+        ActiveCall(id: "tk-1", account: account, peer: contact, name: "Ann", direction: direction, video: video, state: state)
+    }
+
+    // MARK: - The peer's state
+
+    func testThePeersStateIsKeptOnTheCall() async throws {
+        let (model, transport) = try await makeModel()
+        await model.startCall(to: contact, account: account, video: true)
+        let args: TackyArgs = ["acc": .string(account.rawValue), "sid": "tk-out", "held": 0, "audio_muted": 1, "video_muted": 1]
+        transport.emit("calls", "PeerState", args)
+        await waitUntil { await MainActor.run { model.activeCall?.peerVideoMuted == true } }
+        XCTAssertEqual(model.activeCall?.peerAudioMuted, true)
+        XCTAssertEqual(model.activeCall?.peerHeld, false)
+        XCTAssertEqual(model.activeCall?.isPeerVideoPaused, true)
+        transport.emit("calls", "PeerState", ["acc": .string(account.rawValue), "sid": "tk-out", "held": 0, "audio_muted": 0, "video_muted": 0])
+        await waitUntil { await MainActor.run { model.activeCall?.isPeerVideoPaused == false } }
+        XCTAssertNil(model.activeCall?.peerNote)
+    }
+
+    func testAPeerOnHoldIsPaused() {
+        var held = call(video: true)
+        held.takePeerState(TackyTypes.CallsPeerStateEvent(fromWire: .object(["held": 1, "audio_muted": 0, "video_muted": 0])))
+        XCTAssertTrue(held.isPeerVideoPaused)
+        XCTAssertNotNil(held.peerNote)
+    }
+
     // MARK: - The self-view's mirror
 
     func testTheSelfViewIsAMirrorUnlessTheCameraIsTheBackOne() {
@@ -18,5 +48,28 @@ final class CallScreenRulesTests: XCTestCase {
         XCTAssertEqual(camera.position, .back)
         camera.reset()
         XCTAssertEqual(camera.position, .front)
+    }
+
+    // MARK: - Helpers
+
+    private func makeModel() async throws -> (CallsModel, FakeTransport) {
+        let (runtime, transport) = try await makeRuntime()
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+            .appendingPathComponent("callers.json")
+        addTeardownBlock { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        transport.onSend = { [weak transport] frame in
+            guard let transport, let token = frame.token else { return }
+            if frame.module == "calls", frame.method == "start" {
+                transport.answer(token, "tk-out")
+            } else {
+                transport.answer(token, "")
+            }
+        }
+        let model = CallsModel(runtime: runtime, logger: AppLogger(), callKit: FakeCallKit(), callersURL: url)
+        model.checkPermissions = { _ in CallPermissionResult(microphone: true, camera: true) }
+        await model.start()
+        addTeardownBlock { await model.stop() }
+        return (model, transport)
     }
 }

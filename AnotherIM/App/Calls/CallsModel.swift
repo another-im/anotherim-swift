@@ -719,6 +719,9 @@ private extension CallsModel {
                 $0.isLocalVideoAvailable = false
             }
 
+        case "PeerState":
+            update(sid) { $0.takePeerState(TackyTypes.CallsPeerStateEvent(fromWire: args)) }
+
         default:
             break
         }
@@ -885,6 +888,9 @@ private extension CallsModel {
             call.encryption = row.raw["encryption"].stringValue
             call.trust = call.encryption == "omemo" ? row.raw["omemo_trust"].stringValue : ""
             call.sas = CallSASEmoji.parse(emoji: row.raw["sas_emoji"], names: row.raw["sas_names"])
+            call.peerVideoMuted = row.raw["peer_video_muted"].boolValue
+            call.peerAudioMuted = row.raw["peer_audio_muted"].boolValue
+            call.peerHeld = row.raw["peer_held"].boolValue
             if call.state == .connected {
                 call.connectedAt = Date()
             }

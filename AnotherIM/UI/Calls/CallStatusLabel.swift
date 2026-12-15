@@ -50,4 +50,19 @@ extension ActiveCall {
         case .failed: return String(localized: .callFinishApplication)
         }
     }
+
+    /// what the peer says of its side, in a few words; nil when it sends as usual
+    var peerNote: String? {
+        if peerHeld {
+            return String(localized: "Call.peer.held", defaultValue: "On hold")
+        }
+        var parts: [String] = []
+        if isVideo, peerVideoMuted {
+            parts.append(String(localized: "Call.peer.videoPaused", defaultValue: "Video paused"))
+        }
+        if peerAudioMuted {
+            parts.append(String(localized: "Call.peer.muted", defaultValue: "Microphone off"))
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
 }

@@ -129,6 +129,11 @@ struct ActiveCall: Equatable, Identifiable, Sendable {
     var isLocalVideoAvailable = false
     /// The peer's video track is rendering.
     var isRemoteVideoAvailable = false
+    /// What the peer says of its side (`PeerState`, XEP-0167 session-info): it muted its camera, its microphone,
+    /// or has us on hold
+    var peerVideoMuted = false
+    var peerAudioMuted = false
+    var peerHeld = false
     /// Our camera is not the back one, so the self-view is drawn as a mirror.
     var isSelfViewMirrored = true
 
@@ -177,6 +182,18 @@ struct ActiveCall: Equatable, Identifiable, Sendable {
 
     var sasNames: [String] {
         sas.map(\.name)
+    }
+
+    /// The peer sends no picture now: its last frame would stay frozen on screen.
+    var isPeerVideoPaused: Bool {
+        peerVideoMuted || peerHeld
+    }
+
+    /// `PeerState` carries the whole state after the change.
+    mutating func takePeerState(_ state: TackyTypes.CallsPeerStateEvent) {
+        peerVideoMuted = state.videoMuted
+        peerAudioMuted = state.audioMuted
+        peerHeld = state.held
     }
 }
 

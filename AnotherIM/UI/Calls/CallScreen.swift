@@ -31,7 +31,7 @@ struct CallScreen: View {
                     videoHeader
                 }
                 Spacer()
-                if controlsVisible || !call.isVideo || call.isEndingOrFinished {
+                if chromeVisible {
                     controls
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { controlsHeight = $0 }
                         .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -85,8 +85,9 @@ private extension CallScreen {
         photoBackground?.color(for: colorScheme) ?? peerStyle.callBackground
     }
 
+    /// the peer's camera is there and sends; a paused one shows its picture, not its last frame frozen
     var remoteVideoReady: Bool {
-        call.isRemoteVideoAvailable && call.state == .connected
+        call.isRemoteVideoAvailable && call.state == .connected && !call.isPeerVideoPaused
     }
 
     /// a camera fills the screen: the bars go white over it and hide by a tap
@@ -100,6 +101,11 @@ private extension CallScreen {
         !liveVideo
     }
 
+    /// the buttons; hidden by a tap over a live camera only
+    var chromeVisible: Bool {
+        controlsVisible || !liveVideo || call.isEndingOrFinished
+    }
+
     var videoHeader: some View {
         VStack(spacing: SharedStyle.Space.x6) {
             Text(call.name)
@@ -108,6 +114,11 @@ private extension CallScreen {
             CallStatusLabel(call: call)
                 .font(SharedStyle.Fonts.subheadline.monospacedDigit())
                 .foregroundStyle(SharedStyle.Colors.Shape.white.opacity(0.72))
+            if let note = call.peerNote {
+                Text(note)
+                    .font(SharedStyle.Fonts.footnote)
+                    .foregroundStyle(SharedStyle.Colors.Shape.white.opacity(0.72))
+            }
             securityLine(onVideo: true)
         }
         .padding(.top, SharedStyle.Space.x48)
@@ -138,6 +149,11 @@ private extension CallScreen {
                 CallStatusLabel(call: call)
                     .font(SharedStyle.Fonts.subheadline.monospacedDigit())
                     .foregroundStyle(SharedStyle.Colors.Text.main.opacity(0.62))
+                if let note = call.peerNote, call.isLive {
+                    Text(note)
+                        .font(SharedStyle.Fonts.footnote)
+                        .foregroundStyle(SharedStyle.Colors.Text.main.opacity(0.62))
+                }
                 if !call.warning.isEmpty, call.isLive {
                     Text(call.warning)
                         .font(SharedStyle.Fonts.footnote)

@@ -85,7 +85,7 @@ struct RoomMembersScreen: View {
             await blocking.load(account: room.owner)
         }
         .onDisappear { room.stop() }
-        .sheet(isPresented: $showsInvite) {
+        .sharedSheet(isPresented: $showsInvite) {
             ContactPickerSheet(
                 owner: room.owner,
                 title: String(localized: "Rooms.invite.action", defaultValue: "Invite"),

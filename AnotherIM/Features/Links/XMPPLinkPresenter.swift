@@ -79,7 +79,7 @@ struct XMPPLinkPresenter: ViewModifier {
                     handleNext()
                 }
             }
-            .sheet(item: $sheet) { sheet in
+            .sharedSheet(item: $sheet) { sheet in
                 switch sheet {
                 case .invitation(let uri):
                     InviteContactSheet(env: env, acceptURI: uri)

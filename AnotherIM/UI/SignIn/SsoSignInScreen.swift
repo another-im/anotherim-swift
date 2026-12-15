@@ -98,10 +98,10 @@ struct SsoSignInScreen: View {
         .onDisappear {
             login.cancel()
         }
-        .sheet(isPresented: webSheetBinding) {
+        .sharedSheet(isPresented: webSheetBinding) {
             SsoWebSheet(login: login)
         }
-        .sheet(item: $profileTarget, onDismiss: finish) { target in
+        .sharedSheet(item: $profileTarget, onDismiss: finish) { target in
             ProfileSetupSheet(env: env, account: target.account, profile: target.profile)
         }
         .onChange(of: login.signedIn) { _, signedIn in

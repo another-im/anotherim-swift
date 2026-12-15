@@ -65,6 +65,30 @@ struct SharedModalSize: PresentationSizing {
     }
 }
 
+extension View {
+    /// A sheet of the modal's own size on an iPad or a Mac, where the system's is too low for a page; the
+    /// system's share sheet and a sheet with a size of its own keep `sheet`.
+    func sharedSheet<Content: View>(
+        isPresented: Binding<Bool>,
+        onDismiss: (() -> Void)? = nil,
+        @ViewBuilder content: @escaping () -> Content
+    ) -> some View {
+        sheet(isPresented: isPresented, onDismiss: onDismiss) {
+            content().presentationSizing(SharedModalSize.page)
+        }
+    }
+
+    func sharedSheet<Item: Identifiable, Content: View>(
+        item: Binding<Item?>,
+        onDismiss: (() -> Void)? = nil,
+        @ViewBuilder content: @escaping (Item) -> Content
+    ) -> some View {
+        sheet(item: item, onDismiss: onDismiss) { item in
+            content(item).presentationSizing(SharedModalSize.page)
+        }
+    }
+}
+
 extension EnvironmentValues {
     /// The modal the page is in; nil outside one.
     @Entry var sharedModal: SharedModal?

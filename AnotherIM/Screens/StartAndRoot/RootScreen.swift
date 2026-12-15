@@ -30,7 +30,7 @@ struct RootScreen: View {
                 // for a certificate question to be answered first. It is
                 // closed by its own buttons only (Later among them): a write
                 // of nil here also comes as one question gives way to the next.
-                .sheet(item: Binding(
+                .sharedSheet(item: Binding(
                     get: { env.rootState == .main && env.pendingCertificate == nil ? env.pendingOMEMOPrompt : nil },
                     set: { _ in }
                 )) { prompt in
@@ -48,7 +48,7 @@ struct RootScreen: View {
         // Never over the lock screen: a store a background wake opened can
         // connect while the PIN screen is up, and the question (trust, or
         // ignore for a week) is the person's after the PIN. It stays queued.
-        .sheet(item: Binding(
+        .sharedSheet(item: Binding(
             get: { showsCertificatePrompt ? env.pendingCertificate : nil },
             set: { if $0 == nil, showsCertificatePrompt { env.dismissPendingCertificate() } }
         )) { certificate in

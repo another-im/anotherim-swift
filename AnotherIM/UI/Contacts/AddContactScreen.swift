@@ -49,7 +49,7 @@ struct AddContactScreen: View {
                 .disabled(viewModel.addPhase == .inProgress)
             }
         )
-        .sheet(item: $linking, onDismiss: viewModel.translate) { entry in
+        .sharedSheet(item: $linking, onDismiss: viewModel.translate) { entry in
             GatewayLinkSheet(entry: entry, api: try? env.api())
         }
         .task {

@@ -64,7 +64,7 @@ struct ContactsListScreen: View {
                     .padding(.vertical, SharedStyle.Space.x6)
             }
         )
-        .sheet(isPresented: $showsInvite) {
+        .sharedSheet(isPresented: $showsInvite) {
             InviteContactSheet(env: env)
         }
         .alert(

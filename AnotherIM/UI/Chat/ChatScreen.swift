@@ -199,7 +199,7 @@ struct ChatScreen: View {
         // ⌘F: from inside the chat, or with no list beside it, this chat's search
         .focusedValue(\.chatSearchOpener, ChatSearchOpener(open: viewModel.search.open))
         .focusedSceneValue(\.chatSearchOpener, isWideWindow ? nil : ChatSearchOpener(open: viewModel.search.open))
-        .sheet(isPresented: $showsChannelNotify) {
+        .sharedSheet(isPresented: $showsChannelNotify) {
             if let room = channelNotifyRoom {
                 Muc2ChannelNotifySheet(
                     api: try? env.api(), owner: viewModel.owner, room: room, channel: RoomAddress.room(viewModel.chatJID),
@@ -239,7 +239,7 @@ struct ChatScreen: View {
                 isInputFocused = false
             }
         }
-        .sheet(item: $historyMessage) { message in
+        .sharedSheet(item: $historyMessage) { message in
             MessageHistorySheet(load: { try await viewModel.revisions(of: message) })
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
@@ -247,7 +247,7 @@ struct ChatScreen: View {
         .sheet(item: $shareFile) { item in
             AttachmentShareSheet(items: [item.url])
         }
-        .sheet(item: $xmlMessage) { message in
+        .sharedSheet(item: $xmlMessage) { message in
             MessageXMLSheet(load: { try await viewModel.rawXML(of: message) })
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
@@ -303,7 +303,7 @@ private extension ChatScreen {
             .onChange(of: viewModel.room?.didForget) { _, forgot in
                 if forgot == true { close() }
             }
-            .sheet(isPresented: captchaBinding) {
+            .sharedSheet(isPresented: captchaBinding) {
                 if let room = viewModel.room, let challenge = room.captcha {
                     RoomCaptchaSheet(challenge: challenge, onAnswer: { values in
                         Task { await room.answerCaptcha(values) }

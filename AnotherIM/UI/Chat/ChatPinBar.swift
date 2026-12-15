@@ -57,7 +57,7 @@ struct ChatPinnedBar: View {
                     pins.unpinAny(asked)
                 }
             }
-            .sheet(isPresented: $showsList) {
+            .sharedSheet(isPresented: $showsList) {
                 ChatPinnedList(pins: pins, window: window, onGoto: onGoto)
                     .presentationDetents([.medium, .large])
                     .presentationDragIndicator(.visible)

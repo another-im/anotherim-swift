@@ -85,19 +85,19 @@ struct ChatsListScreen: View {
             }
         )
         .overlay { rowMenuOverlay }
-        .sheet(isPresented: $showsNewGroup) {
+        .sharedSheet(isPresented: $showsNewGroup) {
             NewGroupSheet(onCreated: openRoom)
                 .environmentObject(env)
         }
-        .sheet(isPresented: $showsJoinGroup) {
+        .sharedSheet(isPresented: $showsJoinGroup) {
             JoinRoomSheet(onJoined: openRoom)
                 .environmentObject(env)
         }
-        .sheet(isPresented: $showsMuc2Join) {
+        .sharedSheet(isPresented: $showsMuc2Join) {
             Muc2JoinSheet(store: env.muc2, onJoined: openMuc2Room)
                 .environmentObject(env)
         }
-        .sheet(isPresented: $showsInvite) {
+        .sharedSheet(isPresented: $showsInvite) {
             InviteContactSheet(env: env)
         }
         .onAppear(perform: handRowsToMuc2)

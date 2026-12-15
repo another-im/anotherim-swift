@@ -69,7 +69,7 @@ struct RoomHatsSheet: View {
             }
         })
         .task { await load() }
-        .sheet(item: $editing) { draft in
+        .sharedSheet(item: $editing) { draft in
             RoomHatEditSheet(api: api, draft: draft, autoAngle: autoAngles[draft.uri]) { title, angle in
                 try await api?.mucCreateHat(owner.rawValue, jid: room, title: title, uri: draft.uri, hue: angle)
                 await load()

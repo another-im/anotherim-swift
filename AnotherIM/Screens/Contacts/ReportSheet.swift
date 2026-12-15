@@ -371,7 +371,7 @@ private struct ReportPresenter: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .sheet(item: target, onDismiss: reported) { target in
+            .sharedSheet(item: target, onDismiss: reported) { target in
                 ReportSheet(target: target, api: try? env.api()) { outcome = $0 }
             }
             .alert(

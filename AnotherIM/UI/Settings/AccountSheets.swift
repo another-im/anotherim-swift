@@ -112,7 +112,7 @@ struct OwnStatusRow: View {
         }
         .disabled(!isEnabled)
         .accessibilityIdentifier("ownStatus.row")
-        .sheet(isPresented: $showsSheet) {
+        .sharedSheet(isPresented: $showsSheet) {
             OwnStatusSheet(model: model)
         }
     }

@@ -69,7 +69,7 @@ struct ContactInfoScreen: View {
                 router.dismissScreen()
             }
         }
-        .sheet(isPresented: $showsQRCode) {
+        .sharedSheet(isPresented: $showsQRCode) {
             ContactAddressQRSheet(name: viewModel.displayName, jid: viewModel.peerJID.rawValue)
         }
         .reportSheet($reportRequest)

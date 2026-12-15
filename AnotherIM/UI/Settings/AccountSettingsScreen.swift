@@ -54,7 +54,7 @@ struct AccountSettingsScreen: View {
             guard let item else { return }
             Task { await importAvatar(item) }
         }
-        .sheet(isPresented: $showsServerPasswordSheet) {
+        .sharedSheet(isPresented: $showsServerPasswordSheet) {
             AccountPasswordSheet(
                 title: String(localized: .settingsAccountPasswordChange),
                 footer: String(localized: "Settings.Account.password.serverFooter", defaultValue: "Changed at the server (XEP-0077) and kept here")
@@ -67,7 +67,7 @@ struct AccountSettingsScreen: View {
                 }
             }
         }
-        .sheet(isPresented: $showsStoredPasswordSheet) {
+        .sharedSheet(isPresented: $showsStoredPasswordSheet) {
             AccountPasswordSheet(
                 title: String(localized: "Settings.Account.password.stored", defaultValue: "Stored password"),
                 footer: String(
@@ -83,10 +83,10 @@ struct AccountSettingsScreen: View {
                 }
             }
         }
-        .sheet(isPresented: $showsBackupSheet) {
+        .sharedSheet(isPresented: $showsBackupSheet) {
             BackupExportSheet(appEnv: env)
         }
-        .sheet(isPresented: $showsEndpointSheet) {
+        .sharedSheet(isPresented: $showsEndpointSheet) {
             AccountEndpointSheet(current: viewModel.savedWebsocketURL, error: SignInModel.websocketURLError(for:)) { value in
                 showsEndpointSheet = false
                 viewModel.websocketURL = value

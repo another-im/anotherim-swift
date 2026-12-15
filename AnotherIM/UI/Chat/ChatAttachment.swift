@@ -70,7 +70,7 @@ struct AttachmentBubbleView: View {
             .sheet(item: $shareItem) { item in
                 AttachmentShareSheet(items: [item.url])
             }
-            .sheet(item: $stickerPack) { request in
+            .sharedSheet(item: $stickerPack) { request in
                 ChatStickerPackSheet(owner: owner, request: request, hero: preview ?? thumbImage)
             }
             .alert(

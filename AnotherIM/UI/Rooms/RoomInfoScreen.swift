@@ -73,16 +73,16 @@ struct RoomInfoScreen: View {
                 avatarItem = nil
             }
         }
-        .sheet(isPresented: $showsHats) {
+        .sharedSheet(isPresented: $showsHats) {
             RoomHatsSheet(api: try? env.api(), owner: room.owner, room: room.roomJID)
         }
         .sheet(isPresented: Binding(get: { sharing != nil }, set: { if !$0 { sharing = nil } })) {
             KitActivitySheet(items: [sharing ?? ""])
         }
-        .sheet(isPresented: $showsQRCode) {
+        .sharedSheet(isPresented: $showsQRCode) {
             ContactAddressQRSheet(name: room.title, jid: room.roomJID, uri: RoomAddress.shareURI(room.roomJID))
         }
-        .sheet(isPresented: $showsInvite) {
+        .sharedSheet(isPresented: $showsInvite) {
             ContactPickerSheet(
                 owner: room.owner,
                 title: String(localized: "Rooms.invite.action", defaultValue: "Invite"),

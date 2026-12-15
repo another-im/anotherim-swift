@@ -129,6 +129,8 @@ struct ActiveCall: Equatable, Identifiable, Sendable {
     var isLocalVideoAvailable = false
     /// The peer's video track is rendering.
     var isRemoteVideoAvailable = false
+    /// Our camera is not the back one, so the self-view is drawn as a mirror.
+    var isSelfViewMirrored = true
 
     init(
         id: String,

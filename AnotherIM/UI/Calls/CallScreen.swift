@@ -301,7 +301,7 @@ private extension CallScreen {
     @ViewBuilder
     var localVideo: some View {
         if call.isLocalVideoAvailable, call.isVideoEnabled {
-            WebRTCRenderView(registry: calls.rendererRegistry, kind: .local, mirrored: true)
+            WebRTCRenderView(registry: calls.rendererRegistry, kind: .local, mirrored: call.isSelfViewMirrored)
         } else {
             SharedStyle.Colors.Shape.black.opacity(0.8)
                 .overlay {

@@ -19,6 +19,10 @@ struct WebRTCCameraState {
     mutating func toggle() {
         position = position == .front ? .back : .front
     }
+
+    static func mirrors(_ position: AVCaptureDevice.Position) -> Bool {
+        position != .back
+    }
 }
 
 struct WebRTCFailure: Error, CustomStringConvertible {
@@ -52,6 +56,8 @@ final actor WebRTCWrapper {
         case host(pc: String, type: String, fields: TackyArgs)
         /// The self-view exists and captures (or stopped).
         case localVideo(pc: String, available: Bool)
+        /// The camera that captures now: the self-view is a mirror unless it is the back one (a Mac's is unspecified).
+        case camera(pc: String, mirrored: Bool)
         /// The peer's video track is rendering (or went).
         case remoteVideo(pc: String, available: Bool)
         /// For the log alone: which ICE pair the connection runs on.
@@ -330,6 +336,8 @@ final actor WebRTCWrapper {
 // MARK: - The commands, one by one
 private extension WebRTCWrapper {
     func createPeer(_ command: MediaHostCommand) async {
+        // a call starts on the front camera, whichever the last one ended on
+        if peers.isEmpty { cameraState.reset() }
         if peers[command.pc] != nil {
             await closePeer(command.pc)
         }
@@ -688,6 +696,7 @@ private extension WebRTCWrapper {
         }
         guard peers[handle] === peer else { return }
         if started {
+            continuation.yield(.camera(pc: handle, mirrored: WebRTCCameraState.mirrors(device.position)))
             continuation.yield(.localVideo(pc: handle, available: true))
         } else {
             emitError(handle, op: "attachVideoSender", reason: "camera capture failed", fatal: false)

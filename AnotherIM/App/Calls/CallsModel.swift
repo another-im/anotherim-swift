@@ -1294,6 +1294,11 @@ private extension CallsModel {
                 update(call.id) { $0.isLocalVideoAvailable = available }
             }
 
+        case .camera(_, let mirrored):
+            if let call = activeCall, call.isLive, call.isSelfViewMirrored != mirrored {
+                update(call.id) { $0.isSelfViewMirrored = mirrored }
+            }
+
         case .remoteVideo(_, let available):
             if let call = activeCall, call.isLive {
                 update(call.id) { $0.isRemoteVideoAvailable = available }

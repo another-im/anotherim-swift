@@ -175,6 +175,8 @@ final class CallWindow: UIWindow {
         host.ownsStatusBar = modal
         host.setNeedsStatusBarAppearanceUpdate()
         if modal != wasModal {
+            // the modal flag is not known to hide another window, so the app's is hidden too
+            host.below?.accessibilityElementsHidden = modal
             UIAccessibility.post(notification: .screenChanged, argument: nil)
         }
     }

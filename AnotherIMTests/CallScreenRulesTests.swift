@@ -4,8 +4,8 @@ import SwiftUI
 import XCTest
 @testable import AnotherIM
 
-/// The call screen's rules that need no media: our camera held off while the app is away, the peer's own state, the
-/// call minimised and the self-view's mirror.
+/// The call screen's rules that need no media: which screen shows while a call rings, our camera held off while
+/// the app is away, the peer's own state, the call minimised and the self-view's mirror.
 @MainActor
 final class CallScreenRulesTests: XCTestCase {
     private let account = try! BareJID("me@example.org") // swiftlint:disable:this force_try
@@ -13,6 +13,30 @@ final class CallScreenRulesTests: XCTestCase {
 
     private func call(_ direction: CallDirection = .outgoing, video: Bool = false, state: CallState = .connected) -> ActiveCall {
         ActiveCall(id: "tk-1", account: account, peer: contact, name: "Ann", direction: direction, video: video, state: state)
+    }
+
+    // MARK: - While it rings
+
+    func testAnIncomingCallRingsInTheSystemsBannerAloneOnAPhone() {
+        var ringing = call(.incoming, state: .incoming)
+        XCTAssertFalse(CallPresentation.showsScreen(ringing, minimised: false, systemRingsAlone: true))
+        ringing.isKnownToCallKit = true
+        XCTAssertFalse(CallPresentation.showsScreen(ringing, minimised: false, systemRingsAlone: true))
+        var answered = ringing
+        answered.state = .connecting
+        XCTAssertTrue(CallPresentation.showsScreen(answered, minimised: false, systemRingsAlone: true))
+    }
+
+    func testTheMacKeepsItsRingingScreenOnceCallKitHasTheCall() {
+        var ringing = call(.incoming, state: .incoming)
+        XCTAssertFalse(CallPresentation.showsScreen(ringing, minimised: false, systemRingsAlone: false))
+        ringing.isKnownToCallKit = true
+        XCTAssertTrue(CallPresentation.showsScreen(ringing, minimised: false, systemRingsAlone: false))
+    }
+
+    func testAMinimisedCallHasNoScreen() {
+        XCTAssertTrue(CallPresentation.showsScreen(call(state: .calling), minimised: false, systemRingsAlone: true))
+        XCTAssertFalse(CallPresentation.showsScreen(call(), minimised: true, systemRingsAlone: true))
     }
 
     // MARK: - Our camera while the app is away

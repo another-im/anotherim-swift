@@ -1,7 +1,8 @@
 import SwiftUI
 import UIKit
 
-/// The one-to-one call's screen over the app, while it is not folded into `CallMinimisedBar`.
+/// The one-to-one call's screen over the app, while it is not folded into `CallMinimisedBar`. On the iPhone and the
+/// iPad an incoming call rings in the system's banner alone (`CallPresentation.showsScreen`).
 struct CallOverlay: View {
     @ObservedObject var calls: CallsModel
 

@@ -2650,7 +2650,7 @@ final class ChatViewModel: ObservableObject {
 
     private func updateCanSend() {
         if canSend != !isBlocked { canSend = !isBlocked }
-        let callable = !isGroupChat && !isBlocked && !isSelfChat && (entry?.callable ?? false)
+        let callable = !isBlocked && CallReach(entry, owner: owner, connected: true) == .ready
         if canCall != (callable && isOnline) { canCall = callable && isOnline }
         callBack.update(shown: callable, ready: canCall)
     }

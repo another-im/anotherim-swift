@@ -23,6 +23,8 @@ struct ContactInfoScreen: View {
     @State private var showsStopSharingAlert = false
     @State private var showsStopSeeingAlert = false
     @State private var showsRename = false
+    @State private var showsOfflineCall = false
+    @State private var offlineCallVideo = false
     @State private var showsQRCode = false
     @State private var reportRequest: ReportRequest?
     @State private var nameDraft = ""
@@ -87,6 +89,12 @@ struct ContactInfoScreen: View {
             nameDraft: $nameDraft,
             keepsHistory: env.privacySettings.isOn(.preserveHistory)
         ))
+        .alert(CallReach.offlineQuestion(viewModel.displayName), isPresented: $showsOfflineCall, presenting: offlineCallVideo) { video in
+            Button(.globalCancel, role: .cancel) {}
+            Button(String(localized: "ContactInfo.tile.call")) {
+                startCall(video: video)
+            }
+        }
     }
 }
 
@@ -154,10 +162,11 @@ private extension ContactInfoScreen {
             KitActionButton(systemImage: "message", title: String(localized: "ContactInfo.tile.openChat", defaultValue: "Open chat"), action: openChat)
             if env.calls != nil, !viewModel.isSelf {
                 KitActionButton(systemImage: "phone", title: String(localized: "ContactInfo.tile.call", defaultValue: "Call")) {
-                    startCall(video: false)
+                    call(video: false)
                 }
-                .disabled(!viewModel.canCall)
-                .opacity(viewModel.canCall ? 1 : SharedStyle.Dim.muted)
+                .disabled(viewModel.isBlocked)
+                .opacity(viewModel.callReach == .ready && !viewModel.isBlocked ? 1 : SharedStyle.Dim.muted)
+                .accessibilityHint(callHint)
             }
             if let omemo = viewModel.omemo {
                 ContactEncryptionAction(model: omemo, action: showEncryption)
@@ -319,8 +328,8 @@ private extension ContactInfoScreen {
             }))
         }
         if env.calls != nil, !viewModel.isSelf {
-            entries.append(.item(KitMenuItem(id: "video", title: String(localized: .contactInfoActionVideoCall), systemImage: "video", isEnabled: viewModel.canCall) {
-                startCall(video: true)
+            entries.append(.item(KitMenuItem(id: "video", title: String(localized: .contactInfoActionVideoCall), systemImage: "video", isEnabled: !viewModel.isBlocked && viewModel.callReach != .unreachable) {
+                call(video: true)
             }))
         }
         if let address = URL(string: "xmpp:\(viewModel.peerJID.rawValue)") {
@@ -369,6 +378,29 @@ private extension ContactInfoScreen {
     /// their keys: over the window beside the panel, or in place of this page's sheet on a phone
     func showEncryption() {
         router.showEncryption(.contact(owner: viewModel.owner, peer: viewModel.peerJID), env: env, from: modal, isWideWindow: isWideWindow)
+    }
+
+    /// rings at once where they can take a call, asks first where they appear offline, says why not otherwise
+    func call(video: Bool) {
+        switch viewModel.callReach {
+        case .ready:
+            startCall(video: video)
+
+        case .offline:
+            offlineCallVideo = video
+            showsOfflineCall = true
+
+        case .unreachable:
+            router.showStatusToast(.warning(title: CallReach.cannotCall))
+        }
+    }
+
+    var callHint: String {
+        switch viewModel.callReach {
+        case .ready: ""
+        case .offline: CallReach.offlineHint(viewModel.displayName)
+        case .unreachable: CallReach.cannotCall
+        }
     }
 
     func startCall(video: Bool) {

@@ -4185,6 +4185,39 @@
         }
       }
     },
+    "Call.reach.cannot" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This contact cannot take a call right now"
+          }
+        }
+      }
+    },
+    "Call.reach.offline" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ appears to be offline"
+          }
+        }
+      }
+    },
+    "Call.reach.offlineQuestion" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ appears to be offline. Call anyway?"
+          }
+        }
+      }
+    },
     "Call.security.compare" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {

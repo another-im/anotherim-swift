@@ -23,6 +23,8 @@ final class ContactInfoViewModel: ObservableObject {
     @Published private(set) var isMuted = false
     @Published private(set) var blockingSupported = false
     @Published private(set) var connection: XMPPConnectionState = .stopped
+    /// Their chat's row, for whether they can take a call; nil with no chat.
+    @Published private(set) var chatRow: ChatEntry?
     @Published var rosterName = ""
     @Published private(set) var isWorking = false
     @Published private(set) var didRemoveContact = false
@@ -108,11 +110,9 @@ final class ContactInfoViewModel: ObservableObject {
         peerJID.localpart != nil
     }
 
-    var canCall: Bool {
-        !isSelf
-            && peerJID.localpart != nil
-            && connection.permitsOnlineActions
-            && !isBlocked
+    /// Whether a call rings now, after a question, or not at all, from the chat header's facts.
+    var callReach: CallReach {
+        peerJID.localpart == nil ? .unreachable : CallReach(chatRow, owner: owner, connected: connection.permitsOnlineActions)
     }
 
     var receivesPresence: Bool {
@@ -311,6 +311,9 @@ extension ContactInfoViewModel {
         case .chatListItem(let entry):
             return isPeer(entry.bareJID)
 
+        case .chatListRemove(let jid):
+            return isPeer(jid)
+
         default:
             return false
         }
@@ -348,7 +351,18 @@ private extension ContactInfoViewModel {
         await reloadNick(runtime: runtime, generation: generation)
         await reloadPresence(runtime: runtime, generation: generation)
         await reloadBlocking(runtime: runtime, generation: generation)
+        await reloadChatRow(runtime: runtime, generation: generation)
         await fetchVCardIfNeeded(runtime: runtime, generation: generation)
+    }
+
+    /// Their chat's row: the chat list's copy, else read once.
+    func reloadChatRow(runtime: XMPPRuntime, generation: UInt64) async {
+        if let row = appEnv.heldChatRow?(owner, peerJID.rawValue) {
+            chatRow = row
+            return
+        }
+        guard let rows = try? await runtime.api.chatList(owner.rawValue), generation == loadGeneration else { return }
+        chatRow = rows.first { (try? BareJID($0.jid)) == peerJID }
     }
 
     func reloadRoster(runtime: XMPPRuntime, generation: UInt64) async {
@@ -510,9 +524,14 @@ private extension ContactInfoViewModel {
 
         case .chatListItem(let entry):
             guard (try? BareJID(entry.bareJID)) == peerJID else { return }
+            chatRow = entry
             isMuted = entry.isMuted()
             // The row's presence, status and idle time, as the chat's header takes them.
             peerPresence.apply(entry)
+
+        case .chatListRemove(let jid):
+            guard (try? BareJID(jid)) == peerJID else { return }
+            chatRow = nil
 
         case .blockingChanged(let list):
             blockingSupported = true

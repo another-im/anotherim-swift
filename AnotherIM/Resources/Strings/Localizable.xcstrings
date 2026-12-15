@@ -21067,6 +21067,17 @@
         }
       }
     },
+    "Chat.spoiler.showMac" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click to show"
+          }
+        }
+      }
+    },
     "Chat.link.open.title" : {
       "extractionState" : "manual",
       "localizations" : {

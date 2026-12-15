@@ -17,7 +17,7 @@ struct ChatSpoilerCover: View {
                     Text(ChatMessagePreview.spoilerWord(hint))
                         .font(SharedStyle.Fonts.messageText)
                         .multilineTextAlignment(.leading)
-                    Text(String(localized: "Chat.spoiler.show", defaultValue: "Tap to show"))
+                    Text(Self.showWord)
                         .font(SharedStyle.Fonts.messageMeta)
                         .opacity(0.7)
                 }
@@ -27,5 +27,12 @@ struct ChatSpoilerCover: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("chat.spoiler.show")
+    }
+
+    /// A click on the Mac, a tap elsewhere.
+    static var showWord: String {
+        ProcessInfo.processInfo.isMacCatalystApp
+            ? String(localized: "Chat.spoiler.showMac", defaultValue: "Click to show")
+            : String(localized: "Chat.spoiler.show", defaultValue: "Tap to show")
     }
 }

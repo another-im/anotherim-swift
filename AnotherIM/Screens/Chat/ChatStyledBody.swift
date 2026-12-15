@@ -110,7 +110,7 @@ struct ChatStyledText: View {
         if veiled, BodyLinks.isVeiled(text) {
             words
                 .accessibilityLabel(BodyLinks.spoken(text))
-                .accessibilityAction(named: String(localized: "Chat.spoiler.show", defaultValue: "Tap to show")) {
+                .accessibilityAction(named: ChatSpoilerCover.showWord) {
                     if let url = BodyLinks.veilURL { openURL(url) }
                 }
         } else {

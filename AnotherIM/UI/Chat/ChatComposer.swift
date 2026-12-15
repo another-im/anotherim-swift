@@ -353,10 +353,9 @@ private extension ChatComposer {
         .kitHoldMenu { sendMenu }
     }
 
-    /// the same words with no sound at the other end, or hidden until the reader asks; not with files queued,
-    /// which go as they are
+    /// the same words and files with no sound at the other end, or hidden until the reader asks
     var sendMenu: [KitMenuEntry] {
-        guard editingMessage == nil, canSend, tray.isEmpty else { return [] }
+        guard editingMessage == nil, canSend else { return [] }
         return [
             .item(KitMenuItem(id: "send.silent", title: String(localized: "Chat.send.silent", defaultValue: "Send without sound"), systemImage: "bell.slash") {
                 sendMessage(ChatSendOptions(silent: true))

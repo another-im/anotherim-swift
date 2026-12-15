@@ -1973,9 +1973,10 @@ final class ChatViewModel: ObservableObject {
     /// its caption, the reply on it -- with what the tray already
     /// uploaded (`AttachmentService.stage`). The composer does not wait for
     /// the uploads still going: the message goes when they end, and their
-    /// progress is the chat's `pendingUploads` from now.
-    func sendTray(_ text: String, replyTo: TackyMessage? = nil) async -> Bool {
-        guard !tray.isEmpty else { return await sendMessage(text, replyTo: replyTo) }
+    /// progress is the chat's `pendingUploads` from now. `options` send them with no sound, or each file as a
+    /// spoiler, the words hidden with the last.
+    func sendTray(_ text: String, replyTo: TackyMessage? = nil, options: ChatSendOptions = ChatSendOptions()) async -> Bool {
+        guard !tray.isEmpty else { return await sendMessage(text, replyTo: replyTo, options: options) }
         // Refused as `sendMessage` refuses words, the tray kept for later.
         guard canSend else {
             lastError = isBlocked ? String(localized: "Chat.Error.blocked") : String(localized: .omemoSyncSetupFailed)
@@ -1990,7 +1991,7 @@ final class ChatViewModel: ObservableObject {
         draftSync.onSent(acc: owner.rawValue, jid: chatJID)
         let replyID = replyTo?.rowID
         Task { [weak self] in
-            await self?.sendAttachments(outgoing.files, albumCaption: outgoing.caption, replyTo: replyID)
+            await self?.sendAttachments(outgoing.files, albumCaption: outgoing.caption, replyTo: replyID, options: options)
         }
         return true
     }
@@ -2001,7 +2002,9 @@ final class ChatViewModel: ObservableObject {
     /// `albumCaption` under them, as anotherim-js sends a tray of two or
     /// more; one with its own caption. To `chatJID`, as text goes: a room's
     /// bare JID would be a 1:1 chat with the room (BUG_86).
-    func sendAttachments(_ picked: [PickedAttachment], albumCaption: String? = nil, replyTo: String? = nil) async {
+    func sendAttachments(
+        _ picked: [PickedAttachment], albumCaption: String? = nil, replyTo: String? = nil, options: ChatSendOptions = ChatSendOptions()
+    ) async {
         guard !picked.isEmpty else { return }
         guard let service = try? appEnv.attachmentService() else {
             lastError = XMPPError.notRunning.message
@@ -2010,7 +2013,7 @@ final class ChatViewModel: ObservableObject {
         if picked.count > 1, !picked.contains(where: \.isVoiceNote) {
             let caption = albumCaption ?? picked.lazy.compactMap(\.caption).first { !$0.isEmpty }
             do {
-                try await service.sendAlbum(picked, caption: caption, replyTo: replyTo, account: owner, chat: chatJID)
+                try await service.sendAlbum(picked, caption: caption, replyTo: replyTo, options: options, account: owner, chat: chatJID)
             } catch is CancellationError {
             } catch {
                 setError(error, operation: "attachment.send")
@@ -2019,7 +2022,7 @@ final class ChatViewModel: ObservableObject {
         }
         for (index, item) in picked.enumerated() {
             do {
-                try await service.send(item, replyTo: index == 0 ? replyTo : nil, account: owner, chat: chatJID)
+                try await service.send(item, replyTo: index == 0 ? replyTo : nil, options: options, account: owner, chat: chatJID)
             } catch is CancellationError {
                 return
             } catch {

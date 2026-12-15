@@ -261,6 +261,20 @@ final class AttachmentStagingTests: XCTestCase {
         XCTAssertNil(fixture.transport.last("message", "send_file"))
     }
 
+    func testFilesSentAsSpoilersGoOneByOneTheCaptionWithTheLast() async throws {
+        let fixture = try await makeFixture()
+        let items = [picked(fixture, name: "a.png"), picked(fixture, name: "b.png")]
+
+        try await fixture.service.sendAlbum(items, caption: "trip", options: ChatSendOptions(spoiler: ""), account: fixture.account, chat: Self.chat)
+
+        XCTAssertNil(fixture.transport.last("message", "send_album"), "an album is hidden by nothing")
+        let files = fixture.transport.calls("message", "send_file")
+        XCTAssertEqual(files.map { $0.args["name"] }, ["a.png", "b.png"])
+        XCTAssertEqual(files.map { $0.args["spoiler"].boolValue }, [true, true])
+        XCTAssertEqual(files.map { $0.args["caption"] }, [.null, "trip"], "the words come after the pictures, hidden with the last")
+        XCTAssertEqual(files.first?.args["spoiler_hint"], .null)
+    }
+
     func testAnEncryptedUploadKeepsItsKeyInTheURLForTheLaterSend() async throws {
         let fixture = try await makeFixture()
         fixture.backend.encrypt = true

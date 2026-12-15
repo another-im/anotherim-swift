@@ -15,6 +15,8 @@ extension AttachmentService {
         var caption: String?
         /// The message it answers (XEP-0461), carried as the caption is.
         var replyTo: String?
+        /// with no sound, or hidden as a spoiler: kept for the retry
+        var options = ChatSendOptions()
         let createdAt: Date
         /// Kept once it succeeded: its value is what went up, for Send.
         var task: Task<Uploaded, any Error>?

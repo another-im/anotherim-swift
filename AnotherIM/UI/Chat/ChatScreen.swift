@@ -544,7 +544,7 @@ private extension ChatScreen {
                                 return await viewModel.sendPendingForward(comment: text, options: options)
                             }
                             if !viewModel.tray.isEmpty {
-                                return await viewModel.sendTray(text, replyTo: replyTo)
+                                return await viewModel.sendTray(text, replyTo: replyTo, options: options)
                             }
                             return await viewModel.sendMessage(text, replyTo: replyTo, options: options)
                         },

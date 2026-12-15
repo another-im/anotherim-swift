@@ -2004,6 +2004,11 @@ final class ChatViewModel: ObservableObject {
         let outgoing = ComposerTray.outgoing(words: text, items: tray.take())
         draftText = ""
         draftSync.onSent(acc: owner.rawValue, jid: chatJID)
+        // only a text send deletes the stored draft, and the words went as a caption
+        if let api = try? appEnv.api() {
+            let sendAcc = owner.rawValue, sendChat = chatJID
+            Task { await api.clearDraftAfterSend(sendAcc, chat: sendChat) }
+        }
         let replyID = replyTo?.rowID
         Task { [weak self] in
             await self?.sendAttachments(outgoing.files, albumCaption: outgoing.caption, replyTo: replyID, options: options)

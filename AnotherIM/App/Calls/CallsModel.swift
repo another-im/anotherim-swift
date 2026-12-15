@@ -53,6 +53,9 @@ final class CallsModel: ObservableObject {
     @Published private(set) var activeCall: ActiveCall? { didSet { callChanged(from: oldValue) } }
     /// The live call folded into the bar over the app (`CallMinimisedBar`), its screen away; its media goes on.
     @Published private(set) var isMinimised = false { didSet { keepScreenAwake() } }
+    /// The corner of the small video on the call's screen (`CallVideoTile`), kept while the tile and the screen come
+    /// and go, reset with each call.
+    @Published var selfViewCorner = CallTileCorner.topTrailing
     /// A transient line for the screen that asked: a refused `calls start`,
     /// a denied permission. Cleared after a few seconds.
     @Published private(set) var notice: String?
@@ -605,8 +608,13 @@ extension CallsModel {
     }
 
     private func callChanged(from old: ActiveCall?) {
-        if isMinimised, activeCall?.id != old?.id {
-            isMinimised = false
+        if activeCall?.id != old?.id {
+            if isMinimised {
+                isMinimised = false
+            }
+            if selfViewCorner != .topTrailing {
+                selfViewCorner = .topTrailing
+            }
         }
         keepScreenAwake()
         syncVideoSent()

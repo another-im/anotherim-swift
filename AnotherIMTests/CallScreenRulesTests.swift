@@ -143,6 +143,20 @@ final class CallScreenRulesTests: XCTestCase {
         XCTAssertFalse(model.isMinimised)
     }
 
+    func testTheSmallVideosCornerOutlivesTheScreenAndGoesWithTheCall() async throws {
+        let (model, transport) = try await makeModel()
+        await model.startCall(to: contact, account: account, video: true)
+        model.selfViewCorner = .bottomLeading
+        model.minimise()
+        model.restore()
+        XCTAssertEqual(model.selfViewCorner, .bottomLeading)
+        transport.emit("calls", "Ended", ["acc": .string(account.rawValue), "sid": "tk-out", "outcome": "ended"])
+        await waitUntil { await MainActor.run { model.activeCall?.isLive == false } }
+        XCTAssertEqual(model.selfViewCorner, .bottomLeading, "kept while the ended call stays")
+        model.closeFinished()
+        XCTAssertEqual(model.selfViewCorner, .topTrailing)
+    }
+
     func testARingingCallIsNeverMinimised() async throws {
         let (model, transport) = try await makeModel()
         transport.emit("calls", "Incoming", ["acc": .string(account.rawValue), "sid": "tk-in", "from": .string(contact.rawValue), "video": false])

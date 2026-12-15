@@ -272,7 +272,7 @@ private extension CallScreen {
                 fullscreenVideo
             }
             if hasPictureInPicture {
-                CallVideoTile(insets: tileInsets, swap: swapVideos) {
+                CallVideoTile(insets: tileInsets, corner: $calls.selfViewCorner, swap: swapVideos) {
                     pictureInPicture
                 }
             }

@@ -57,10 +57,11 @@ struct CallTileLayout: Equatable {
 struct CallVideoTile<Content: View>: View {
     /// the room the corners keep clear: the safe area, the header and the buttons while they show
     let insets: EdgeInsets
+    /// held above the tile, which comes and goes with our camera
+    @Binding var corner: CallTileCorner
     let swap: () -> Void
     @ViewBuilder let content: Content
 
-    @State private var corner: CallTileCorner = .topTrailing
     @State private var area: CGSize = .zero
     @GestureState(resetTransaction: Transaction(animation: SharedStyle.Motion.bar)) private var drag: CGSize = .zero
 

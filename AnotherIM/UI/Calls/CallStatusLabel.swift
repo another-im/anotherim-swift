@@ -54,15 +54,23 @@ extension ActiveCall {
     /// what the peer says of its side, in a few words; nil when it sends as usual
     var peerNote: String? {
         if peerHeld {
-            return String(localized: "Call.peer.held", defaultValue: "On hold")
+            return peerPauseNote
         }
-        var parts: [String] = []
-        if isVideo, peerVideoMuted {
-            parts.append(String(localized: "Call.peer.videoPaused", defaultValue: "Video paused"))
-        }
+        var parts = [peerPauseNote].compactMap(\.self)
         if peerAudioMuted {
             parts.append(String(localized: "Call.peer.muted", defaultValue: "Microphone off"))
         }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    /// the one caption picture in picture has room for: on hold, else their video paused
+    var peerPauseNote: String? {
+        if peerHeld {
+            return String(localized: "Call.peer.held", defaultValue: "On hold")
+        }
+        if isVideo, peerVideoMuted {
+            return String(localized: "Call.peer.videoPaused", defaultValue: "Video paused")
+        }
+        return nil
     }
 }

@@ -662,6 +662,17 @@ extension CallsModel {
         setScreenAwake(awake)
     }
 
+    /// The call shows in the system's picture in picture (`CallSystemPiP`), where our camera may run on with the app
+    /// away.
+    var isSystemPiPActive: Bool {
+        camera.systemPiPActive
+    }
+
+    func setSystemPiPActive(_ active: Bool) {
+        camera.systemPiPActive = active
+        syncVideoSent()
+    }
+
     /// What the capture session says of our camera: let run while multitasking, taken by the system now.
     func cameraAccessChanged(multitasking: Bool, interrupted: Bool) {
         camera.multitasking = multitasking

@@ -185,6 +185,12 @@ struct ActiveCall: Equatable, Identifiable, Sendable {
         peerVideoMuted || peerHeld
     }
 
+    /// The peer's camera is there and sends: shown on the call's screen and in the system's picture in picture; a
+    /// paused one shows their picture, not its last frame frozen.
+    var isRemoteVideoReady: Bool {
+        isRemoteVideoAvailable && state == .connected && !isPeerVideoPaused
+    }
+
     /// `PeerState` carries the whole state after the change.
     mutating func takePeerState(_ state: TackyTypes.CallsPeerStateEvent) {
         peerVideoMuted = state.videoMuted

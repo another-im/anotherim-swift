@@ -9,6 +9,9 @@ enum CallPresentation {
     static let systemRingsAlone = !ProcessInfo.processInfo.isMacCatalystApp
     /// the system stops the camera of an app in the background; a Mac's window put away keeps it
     static let pausesVideoAway = !ProcessInfo.processInfo.isMacCatalystApp
+    /// a video call goes on in the system's picture in picture on the iPhone and the iPad (an iPad app on a Mac
+    /// too); the Mac keeps the bar alone
+    static let usesSystemPiP = !ProcessInfo.processInfo.isMacCatalystApp
 
     /// Our call screen over the app. A ringing incoming call is always CallKit's: one it refused is declined
     /// (`handleIncoming`), so none rings without a way to answer.
@@ -39,6 +42,13 @@ enum CallPresentation {
     /// their picture) has it back, so the screen is never our black placeholder under the bars.
     static func showsSelfViewLarge(_ call: ActiveCall, swapped: Bool) -> Bool {
         swapped && call.isLocalVideoAvailable && call.isVideoEnabled
+    }
+
+    /// A connected video call goes on in the system's picture in picture when it is folded into the bar or the app
+    /// is left (`CallSystemPiP`); a voice call, one not yet connected or one on the Mac has the bar alone.
+    static func offersSystemPiP(_ call: ActiveCall?, usesSystemPiP: Bool = usesSystemPiP) -> Bool {
+        guard usesSystemPiP, let call else { return false }
+        return call.isVideo && call.state == .connected
     }
 
     /// The call's window takes a touch only on what it draws: all of it under the screen, the bar's frame (and any

@@ -594,10 +594,18 @@ private extension WebRTCWrapper {
         let on = command.args["on"].boolValue
         peer.cameraOn = on
         peer.localVideoTrack?.isEnabled = on
+        let session = peer.capturer?.captureSession
         if on {
-            await startCapture(peer)
+            if session?.isRunning == true {
+                continuation.yield(.localVideo(pc: peer.handle, available: true))
+            } else {
+                await startCapture(peer)
+            }
         } else {
-            await stopCapture(peer)
+            // a camera the system holds stays asked for, so it runs again by itself once given back
+            if session?.isInterrupted != true {
+                await stopCapture(peer)
+            }
             continuation.yield(.localVideo(pc: peer.handle, available: false))
         }
     }

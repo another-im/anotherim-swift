@@ -108,14 +108,9 @@ private extension CallScreen {
         photoBackground?.color(for: colorScheme) ?? peerStyle.callBackground
     }
 
-    /// the peer's camera is there and sends; a paused one shows its picture, not its last frame frozen
-    var remoteVideoReady: Bool {
-        call.isRemoteVideoAvailable && call.state == .connected && !call.isPeerVideoPaused
-    }
-
     /// a camera fills the screen: the bars go white over it and hide by a tap
     var liveVideo: Bool {
-        call.isVideo && (selfViewLarge || remoteVideoReady)
+        call.isVideo && (selfViewLarge || call.isRemoteVideoReady)
     }
 
     var selfViewLarge: Bool {
@@ -194,7 +189,7 @@ private extension CallScreen {
 
     func identity(size: CGFloat) -> some View {
         VStack(spacing: SharedStyle.Space.x24) {
-            peerPicture(size: size)
+            CallPeerPicture(call: call, picture: picture, size: size)
             VStack(spacing: SharedStyle.Space.x6) {
                 peerTitle
                     .font(SharedStyle.Fonts.largeTitle.weight(.semibold))
@@ -220,21 +215,6 @@ private extension CallScreen {
         .foregroundStyle(SharedStyle.Colors.Text.main)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { identityHeight = $0 }
         .offset(y: -identityLift)
-    }
-
-    @ViewBuilder
-    func peerPicture(size: CGFloat) -> some View {
-        if let picture {
-            Image(uiImage: picture)
-                .resizable()
-                .scaledToFill()
-                .frame(width: size, height: size)
-                .clipShape(Circle())
-                .accessibilityHidden(true)
-        } else {
-            SharedLetterAvatarView(jid: call.peer, size: size, letterSource: call.name)
-                .accessibilityHidden(true)
-        }
     }
 
     /// an address with no name in two lines, the local part over the domain
@@ -301,7 +281,7 @@ private extension CallScreen {
     var fullscreenVideo: some View {
         if selfViewLarge {
             localVideo
-        } else if remoteVideoReady {
+        } else if call.isRemoteVideoReady {
             WebRTCRenderView(registry: calls.rendererRegistry, kind: .remote, mirrored: false)
         } else {
             ground.overlay { identity(size: pictureSize(CallMetrics.videoPicture)) }
@@ -310,7 +290,7 @@ private extension CallScreen {
 
     @ViewBuilder
     var pictureInPicture: some View {
-        if selfViewLarge, remoteVideoReady {
+        if selfViewLarge, call.isRemoteVideoReady {
             WebRTCRenderView(registry: calls.rendererRegistry, kind: .remote, mirrored: false)
         } else {
             localVideo
@@ -333,7 +313,7 @@ private extension CallScreen {
     }
 
     var hasPictureInPicture: Bool {
-        selfViewLarge ? remoteVideoReady : call.isLocalVideoAvailable
+        selfViewLarge ? call.isRemoteVideoReady : call.isLocalVideoAvailable
     }
 }
 
@@ -457,5 +437,27 @@ private extension CallScreen {
         .padding(.horizontal, SharedStyle.Space.x20)
         .padding(.bottom, SharedStyle.Space.x32)
         .foregroundStyle(onColour ? SharedStyle.Colors.Text.main : SharedStyle.Colors.Shape.white)
+    }
+}
+
+/// The peer's picture in a circle, or their letter on their colour; the call's screen and the system's picture in
+/// picture show it.
+struct CallPeerPicture: View {
+    let call: ActiveCall
+    let picture: UIImage?
+    let size: CGFloat
+
+    var body: some View {
+        if let picture {
+            Image(uiImage: picture)
+                .resizable()
+                .scaledToFill()
+                .frame(width: size, height: size)
+                .clipShape(Circle())
+                .accessibilityHidden(true)
+        } else {
+            SharedLetterAvatarView(jid: call.peer, size: size, letterSource: call.name)
+                .accessibilityHidden(true)
+        }
     }
 }

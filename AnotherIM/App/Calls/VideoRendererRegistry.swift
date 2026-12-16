@@ -9,6 +9,9 @@ final class RTCVideoTrackBox: @unchecked Sendable {
     }
 }
 
+/// The screen's two views on the call's tracks, and a second renderer of the peer's video (the system's picture in
+/// picture): while that one is attached the screen is not seen, so its views are kept off the tracks, and they are
+/// put back on once it goes.
 @MainActor
 final class VideoRendererRegistry {
     enum Kind {
@@ -16,35 +19,47 @@ final class VideoRendererRegistry {
         case remote
     }
 
-    private weak var local: RTCMTLVideoView?
-    private weak var remote: RTCMTLVideoView?
+    private weak var local: (any RTCVideoRenderer)?
+    private weak var remote: (any RTCVideoRenderer)?
     /// a second renderer of the peer's video, held only while it is wanted
     private var extraRemote: (any RTCVideoRenderer)?
     private var localTrack: RTCVideoTrackBox?
     private var remoteTrack: RTCVideoTrackBox?
 
-    func install(_ view: RTCMTLVideoView, kind: Kind) {
+    private var screenDraws: Bool {
+        extraRemote == nil
+    }
+
+    func install(_ view: any RTCVideoRenderer, kind: Kind) {
         switch kind {
         case .local:
             local = view
-            localTrack?.value.add(view)
+            if screenDraws {
+                localTrack?.value.add(view)
+            }
 
         case .remote:
             remote = view
-            remoteTrack?.value.add(view)
+            if screenDraws {
+                remoteTrack?.value.add(view)
+            }
         }
     }
 
-    func remove(_ view: RTCMTLVideoView, kind: Kind) {
+    func remove(_ view: any RTCVideoRenderer, kind: Kind) {
         switch kind {
         case .local:
-            localTrack?.value.remove(view)
+            if screenDraws {
+                localTrack?.value.remove(view)
+            }
             if local === view {
                 local = nil
             }
 
         case .remote:
-            remoteTrack?.value.remove(view)
+            if screenDraws {
+                remoteTrack?.value.remove(view)
+            }
             if remote === view {
                 remote = nil
             }
@@ -52,29 +67,38 @@ final class VideoRendererRegistry {
     }
 
     func attachExtraRemote(_ renderer: any RTCVideoRenderer) {
-        detachExtraRemote()
+        if let extraRemote {
+            remoteTrack?.value.remove(extraRemote)
+        } else {
+            takeScreenOff()
+        }
         extraRemote = renderer
         remoteTrack?.value.add(renderer)
     }
 
     func detachExtraRemote() {
-        if let extraRemote {
-            remoteTrack?.value.remove(extraRemote)
+        guard let extraRemote else { return }
+        remoteTrack?.value.remove(extraRemote)
+        self.extraRemote = nil
+        if let local {
+            localTrack?.value.add(local)
         }
-        extraRemote = nil
+        if let remote {
+            remoteTrack?.value.add(remote)
+        }
     }
 
     func setTrack(_ track: RTCVideoTrackBox?, kind: Kind) {
         switch kind {
         case .local:
-            if let local {
+            if let local, screenDraws {
                 localTrack?.value.remove(local)
                 track?.value.add(local)
             }
             localTrack = track
 
         case .remote:
-            if let remote {
+            if let remote, screenDraws {
                 remoteTrack?.value.remove(remote)
                 track?.value.add(remote)
             }
@@ -87,14 +111,22 @@ final class VideoRendererRegistry {
     }
 
     func clear() {
+        if let extraRemote {
+            remoteTrack?.value.remove(extraRemote)
+        } else {
+            takeScreenOff()
+        }
+        extraRemote = nil
+        localTrack = nil
+        remoteTrack = nil
+    }
+
+    private func takeScreenOff() {
         if let local {
             localTrack?.value.remove(local)
         }
         if let remote {
             remoteTrack?.value.remove(remote)
         }
-        detachExtraRemote()
-        localTrack = nil
-        remoteTrack = nil
     }
 }

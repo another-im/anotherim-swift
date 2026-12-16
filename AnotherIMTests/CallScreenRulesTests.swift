@@ -456,3 +456,38 @@ extension CallScreenRulesTests {
         XCTAssertEqual(transport.calls("calls", "set_video").count, 1)
     }
 }
+
+// MARK: - Our camera in the system's picture in picture
+
+extension CallScreenRulesTests {
+    func testOurCameraStaysOnInPictureInPictureUntilTheSystemTakesItAndAgainOnceItGivesItBack() async throws {
+        let (model, transport) = try await makeModel()
+        model.setForeground(true)
+        await model.startCall(to: contact, account: account, video: true)
+        model.cameraAccessChanged(multitasking: true, interrupted: false)
+        model.setSystemPiPActive(true)
+        model.setForeground(false)
+        await settle()
+        XCTAssertNil(transport.last("calls", "set_video"), "picture in picture lets the camera run")
+        model.cameraAccessChanged(multitasking: true, interrupted: true)
+        await waitUntil { transport.last("calls", "set_video")?.args["on"] == 0 }
+        model.cameraAccessChanged(multitasking: true, interrupted: false)
+        await waitUntil { transport.last("calls", "set_video")?.args["on"] == 1 }
+        model.setSystemPiPActive(false)
+        await waitUntil { transport.last("calls", "set_video")?.args["on"] == 0 }
+        XCTAssertFalse(model.isSystemPiPActive)
+        model.setForeground(true)
+        await waitUntil { transport.last("calls", "set_video")?.args["on"] == 1 }
+        XCTAssertEqual(transport.calls("calls", "set_video").count, 4)
+    }
+
+    func testPictureInPictureWithoutTheCameraLetMultitaskStillPausesIt() async throws {
+        let (model, transport) = try await makeModel()
+        model.setForeground(true)
+        await model.startCall(to: contact, account: account, video: true)
+        model.setSystemPiPActive(true)
+        model.setForeground(false)
+        await waitUntil { transport.last("calls", "set_video")?.args["on"] == 0 }
+        XCTAssertTrue(model.isSystemPiPActive)
+    }
+}

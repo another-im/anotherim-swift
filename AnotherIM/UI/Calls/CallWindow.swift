@@ -1,3 +1,4 @@
+import AVKit
 import Combine
 import SwiftUI
 import UIKit
@@ -127,6 +128,9 @@ final class CallWindow: UIWindow {
     private let host: CallLayerHost
     private var shows = CallPresentation.Layer.none
     private var watch: AnyCancellable?
+    #if !targetEnvironment(macCatalyst)
+        private var systemPiP: CallSystemPiP?
+    #endif
 
     init(scene: UIWindowScene, below: UIWindow?, calls: CallsModel, env: AppEnvironment, room: CallWindowRoom) {
         self.calls = calls
@@ -142,6 +146,11 @@ final class CallWindow: UIWindow {
             .map { CallPresentation.layer($0, minimised: $1) }
             .removeDuplicates()
             .sink { [weak self] in self?.show($0) }
+        #if !targetEnvironment(macCatalyst)
+            if CallPresentation.usesSystemPiP, AVPictureInPictureController.isPictureInPictureSupported() {
+                systemPiP = CallSystemPiP(window: self, calls: calls, avatars: env.avatars)
+            }
+        #endif
     }
 
     required init?(coder _: NSCoder) {
@@ -159,6 +168,10 @@ final class CallWindow: UIWindow {
 
     func close() {
         watch = nil
+        #if !targetEnvironment(macCatalyst)
+            systemPiP?.close()
+            systemPiP = nil
+        #endif
         show(.none)
         windowScene = nil
     }

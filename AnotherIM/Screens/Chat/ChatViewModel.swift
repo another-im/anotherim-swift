@@ -2644,7 +2644,7 @@ final class ChatViewModel: ObservableObject {
         let peer = peer
         let owner = owner
         Task { @MainActor in
-            await calls.startCall(to: peer, account: owner, video: video)
+            await calls.startCall(to: peer, account: owner)
         }
     }
 

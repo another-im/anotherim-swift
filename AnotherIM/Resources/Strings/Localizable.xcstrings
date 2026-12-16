@@ -4086,6 +4086,17 @@
         }
       }
     },
+    "Call.action.camera" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Camera"
+          }
+        }
+      }
+    },
     "Call.finish.answeredElsewhere" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -20227,6 +20238,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hides the notice"
+          }
+        }
+      }
+    },
+    "Call.notice.cameraPermission" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow camera access in Settings to turn the camera on"
+          }
+        }
+      }
+    },
+    "Call.notice.cameraRefused" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Camera could not be turned on"
           }
         }
       }

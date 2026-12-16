@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import XCTest
 @testable import AnotherIM
@@ -232,5 +233,53 @@ final class CallRulesTests: XCTestCase {
         XCTAssertEqual(CallRules.routeForCameraOn(.receiver), .speaker)
         XCTAssertEqual(CallRules.routeForCameraOn(.speaker), .speaker)
         XCTAssertEqual(CallRules.routeForCameraOn(.headset), .headset)
+    }
+}
+
+// MARK: - The route, the camera's refusals, the lines an answer rejects
+
+extension CallRulesTests {
+    func testTheRouteIsTheEarpieceOnlyWhenItAloneHasTheSound() {
+        XCTAssertEqual(CallAudioRoute(outputs: [.builtInReceiver]), .receiver)
+        XCTAssertEqual(CallAudioRoute(outputs: [.builtInSpeaker]), .speaker)
+        XCTAssertEqual(CallAudioRoute(outputs: []), .speaker, "no route is not at the ear")
+        for headset: AVAudioSession.Port in [.headphones, .bluetoothHFP, .bluetoothA2DP, .carAudio, .usbAudio] {
+            XCTAssertEqual(CallAudioRoute(outputs: [headset]), .headset, "\(headset)")
+        }
+        XCTAssertEqual(CallAudioRoute(outputs: [.builtInReceiver, .airPlay]), .headset)
+    }
+
+    func testTheSpeakerChosenOffGoesBackToTheEarpieceOrStaysOnAHeadset() {
+        XCTAssertEqual(CallAudioRoute.receiver.choosingSpeaker(true), .speaker)
+        XCTAssertEqual(CallAudioRoute.speaker.choosingSpeaker(false), .receiver)
+        XCTAssertEqual(CallAudioRoute.headset.choosingSpeaker(false), .headset)
+    }
+
+    func testTheEnginesReasonsSayWhoRefusedTheCamera() {
+        XCTAssertEqual(CallsModel.cameraRefusal("the media backend does not renegotiate"), .engine)
+        XCTAssertEqual(CallsModel.cameraRefusal("the session is not established"), .engine)
+        XCTAssertEqual(CallsModel.cameraRefusal("the peer refused the content-add (not-acceptable)"), .peer)
+        XCTAssertEqual(CallsModel.cameraRefusal("no answer to the content-add"), .peer)
+        XCTAssertEqual(CallsModel.cameraRefusal("a renegotiation is under way"), .busy)
+    }
+
+    func testAnAnswerRejectsTheLinesWithPortZero() {
+        let answer = [
+            "v=0", "m=audio 9 UDP/TLS/RTP/SAVPF 111", "a=mid:0",
+            "m=video 0 UDP/TLS/RTP/SAVPF 96", "a=mid:1",
+            "m=video 9 UDP/TLS/RTP/SAVPF 96", "a=mid:2"
+        ].joined(separator: "\r\n")
+        XCTAssertEqual(WebRTCWrapper.rejectedMids(answer), ["1"])
+    }
+
+    func testTheCameraRunsAwayOnlyInPictureInPictureLetMultitaskAndNotTaken() {
+        var away = CallCameraAway()
+        XCTAssertFalse(away.runsAway)
+        away.systemPiPActive = true
+        XCTAssertFalse(away.runsAway, "not let multitask")
+        away.multitasking = true
+        XCTAssertTrue(away.runsAway)
+        away.interrupted = true
+        XCTAssertFalse(away.runsAway, "picture in picture put aside or the phone locked")
     }
 }

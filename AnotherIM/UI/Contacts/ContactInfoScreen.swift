@@ -405,7 +405,7 @@ private extension ContactInfoScreen {
 
     func startCall(video: Bool) {
         let (peer, owner) = (viewModel.peerJID, viewModel.owner)
-        Task { await env.calls?.startCall(to: peer, account: owner, video: video) }
+        Task { await env.calls?.startCall(to: peer, account: owner) }
     }
 }
 

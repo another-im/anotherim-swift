@@ -24,7 +24,7 @@ struct CallKitActionStore {
 
 /// The system's side of a call: `CXProvider` for what the system tells us
 /// (answer, end, mute, the audio session) and `CXCallController` for what
-/// we ask of it. Calls are named by `ActiveCall.callKitID`; a VoIP push
+/// we ask of it. Calls are named by `CallSnapshot.callKitID`; a VoIP push
 /// reports one before the backend has seen the call, under a UUID the
 /// model keeps until the `calls Incoming` arrives.
 final class CallKitController: NSObject, CXProviderDelegate, CallKitReporting, @unchecked Sendable {
@@ -70,18 +70,19 @@ final class CallKitController: NSObject, CXProviderDelegate, CallKitReporting, @
 
     // MARK: - Requests
 
-    func requestStart(_ call: ActiveCall) {
+    /// a call starts as voice: the system hears of video once it is in play (`reportVideo`)
+    func requestStart(_ call: CallSnapshot) {
         let action = CXStartCallAction(call: call.callKitID, handle: handle(for: call))
-        action.isVideo = call.isVideo
+        action.isVideo = false
         action.contactIdentifier = call.peer.rawValue
         request(CXTransaction(action: action), kind: .start, callID: call.callKitID)
     }
 
-    func requestAnswer(_ call: ActiveCall) {
+    func requestAnswer(_ call: CallSnapshot) {
         request(CXTransaction(action: CXAnswerCallAction(call: call.callKitID)), kind: .answer, callID: call.callKitID)
     }
 
-    func requestEnd(_ call: ActiveCall) {
+    func requestEnd(_ call: CallSnapshot) {
         requestEnd(callID: call.callKitID)
     }
 
@@ -89,7 +90,7 @@ final class CallKitController: NSObject, CXProviderDelegate, CallKitReporting, @
         request(CXTransaction(action: CXEndCallAction(call: callID)), kind: .end, callID: callID)
     }
 
-    func requestMute(_ call: ActiveCall, muted: Bool) {
+    func requestMute(_ call: CallSnapshot, muted: Bool) {
         request(CXTransaction(action: CXSetMutedCallAction(call: call.callKitID, muted: muted)), kind: .mute, callID: call.callKitID)
     }
 
@@ -104,21 +105,30 @@ final class CallKitController: NSObject, CXProviderDelegate, CallKitReporting, @
         try await provider.reportNewIncomingCall(with: callID, update: update)
     }
 
-    func updateIncoming(_ call: ActiveCall) {
+    func updateIncoming(_ call: CallSnapshot, hasVideo: Bool) {
         let update = CXCallUpdate()
         update.remoteHandle = handle(for: call)
         update.localizedCallerName = call.name
-        update.hasVideo = call.isVideo
+        update.hasVideo = hasVideo
         provider.reportCall(with: call.callKitID, updated: update)
     }
 
-    func reportConnected(_ call: ActiveCall) {
+    /// whether video is in play on the call now, either side's (`CallRules.callKitHasVideo`)
+    func reportVideo(_ call: CallSnapshot, hasVideo: Bool) {
+        let update = CXCallUpdate()
+        update.hasVideo = hasVideo
+        provider.reportCall(with: call.callKitID, updated: update)
+    }
+
+    func reportConnected(_ call: CallSnapshot) {
         guard call.direction == .outgoing else { return }
         provider.reportOutgoingCall(with: call.callKitID, connectedAt: call.connectedAt ?? Date())
     }
 
-    func reportEnded(_ call: ActiveCall, reason: CXCallEndedReason) {
-        provider.reportCall(with: call.callKitID, endedAt: call.finishedAt ?? Date(), reason: reason)
+    func reportEnded(_ call: CallSnapshot, reason: CXCallEndedReason) {
+        var endedAt = Date()
+        if case .ended(let end) = call.phase { endedAt = end.at }
+        provider.reportCall(with: call.callKitID, endedAt: endedAt, reason: reason)
     }
 
     func reportEnded(callID: UUID, reason: CXCallEndedReason) {
@@ -217,7 +227,7 @@ final class CallKitController: NSObject, CXProviderDelegate, CallKitReporting, @
         }
     }
 
-    private func handle(for call: ActiveCall) -> CXHandle {
+    private func handle(for call: CallSnapshot) -> CXHandle {
         CXHandle(type: .generic, value: call.name)
     }
 
@@ -247,21 +257,22 @@ private extension NSLock {
 /// in the tests, where the simulator's own CallKit keeps calls across tests.
 protocol CallKitReporting: AnyObject, Sendable {
     var events: AsyncStream<CallKitController.Event> { get }
-    func requestStart(_ call: ActiveCall)
-    func requestAnswer(_ call: ActiveCall)
-    func requestEnd(_ call: ActiveCall)
+    func requestStart(_ call: CallSnapshot)
+    func requestAnswer(_ call: CallSnapshot)
+    func requestEnd(_ call: CallSnapshot)
     func requestEnd(callID: UUID)
-    func requestMute(_ call: ActiveCall, muted: Bool)
+    func requestMute(_ call: CallSnapshot, muted: Bool)
     func reportIncoming(callID: UUID, name: String, video: Bool) async throws
-    func updateIncoming(_ call: ActiveCall)
-    func reportConnected(_ call: ActiveCall)
-    func reportEnded(_ call: ActiveCall, reason: CXCallEndedReason)
+    func updateIncoming(_ call: CallSnapshot, hasVideo: Bool)
+    func reportVideo(_ call: CallSnapshot, hasVideo: Bool)
+    func reportConnected(_ call: CallSnapshot)
+    func reportEnded(_ call: CallSnapshot, reason: CXCallEndedReason)
     func reportEnded(callID: UUID, reason: CXCallEndedReason)
     func complete(_ actionID: UUID, success: Bool)
 }
 
 extension CallKitReporting {
-    func reportIncoming(_ call: ActiveCall) async throws {
-        try await reportIncoming(callID: call.callKitID, name: call.name, video: call.isVideo)
+    func reportIncoming(_ call: CallSnapshot, video: Bool) async throws {
+        try await reportIncoming(callID: call.callKitID, name: call.name, video: video)
     }
 }

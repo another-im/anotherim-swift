@@ -172,8 +172,7 @@ final class CallsListViewModel: ObservableObject {
 
     func callAgain(_ item: CallHistoryListItem) async -> String? {
         guard let calls = appEnv.calls else { return nil }
-        await calls.startCall(to: item.peer, account: item.owner, video: item.call.video)
-        return calls.notice
+        return await calls.startCall(to: item.peer, account: item.owner)
     }
 }
 

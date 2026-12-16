@@ -17,16 +17,6 @@ final class CallSystemPiPTests: XCTestCase {
 
     // MARK: - Which call
 
-    func testOnlyAConnectedVideoCallGoesToPictureInPicture() {
-        XCTAssertTrue(CallPresentation.offersSystemPiP(call(), usesSystemPiP: true))
-        XCTAssertFalse(CallPresentation.offersSystemPiP(nil, usesSystemPiP: true))
-        XCTAssertFalse(CallPresentation.offersSystemPiP(call(video: false), usesSystemPiP: true), "a voice call has the bar alone")
-        for state in [CallState.calling, .ringing, .connecting, .ended, .failed] {
-            XCTAssertFalse(CallPresentation.offersSystemPiP(call(state: state), usesSystemPiP: true), "\(state)")
-        }
-        XCTAssertFalse(CallPresentation.offersSystemPiP(call(), usesSystemPiP: false), "the Mac has the bar alone")
-    }
-
     func testTheScreenAndPictureInPictureShowThePeersVideoOnlyWhileItSends() {
         var peer = call()
         XCTAssertFalse(peer.isRemoteVideoReady)

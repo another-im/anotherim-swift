@@ -361,8 +361,8 @@ struct CallLedger {
     var cameraWanted = false
     /// our own offer of video is out, its `Renegotiated` to come
     var offerOut = false
-    /// our offer was crossed by the peer's: the camera goes on the peer's line once it is answered
-    var retryOnPeersLine = false
+    /// our offer was crossed by the peer's: the camera is asked for again once the peer's renegotiation is over
+    var retryAfterPeers = false
     /// what CallKit was last told of video
     var toldCallKitVideo = false
     /// the loudspeaker chosen, by the user or by the camera turned on

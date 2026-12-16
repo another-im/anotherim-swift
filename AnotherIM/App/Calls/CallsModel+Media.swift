@@ -64,7 +64,7 @@ extension CallsModel {
 
     /// the call is live: a camera asked for before it was is put on now
     func cameraCallLive() {
-        guard let call, call.camera == .pending, !ledger.offerOut, !ledger.retryOnPeersLine else { return }
+        guard let call, call.camera == .pending, !ledger.offerOut, !ledger.retryAfterPeers else { return }
         let sid = call.id
         Task { [weak self] in await self?.putCameraOn(sid) }
     }
@@ -72,12 +72,14 @@ extension CallsModel {
     /// on a line the call sends video on, or on a line of ours the peer is offered; before the call is live it waits
     func putCameraOn(_ sid: String) async {
         guard let call, call.id == sid, call.camera == .pending, call.phase == .live, let pc = ledger.pc else { return }
-        cameraTimeout?.cancel()
-        cameraTimeout = Task { [weak self, cameraPendingLimit] in
-            try? await Task.sleep(for: cameraPendingLimit)
-            guard !Task.isCancelled, let self, self.call?.id == sid, self.call?.camera == .pending else { return }
-            log("camera: no word on our video in time", sid: sid)
-            refuseCamera(sid, .engine)
+        // asked again after a crossing, the first ask's time still runs
+        if cameraTimeout == nil {
+            cameraTimeout = Task { [weak self, cameraPendingLimit] in
+                try? await Task.sleep(for: cameraPendingLimit)
+                guard !Task.isCancelled, let self, self.call?.id == sid, self.call?.camera == .pending else { return }
+                log("camera: no word on our video in time", sid: sid)
+                refuseCamera(sid, .engine)
+            }
         }
         syncCamera()
         if await cameraMedia.useCameraSlot(pc: pc) {
@@ -99,7 +101,7 @@ extension CallsModel {
     func cameraOff(_ sid: String) {
         cameraTimeout?.cancel()
         cameraTimeout = nil
-        ledger.retryOnPeersLine = false
+        ledger.retryAfterPeers = false
         update(sid) { $0.camera = .off }
     }
 
@@ -107,7 +109,7 @@ extension CallsModel {
         cameraTimeout?.cancel()
         cameraTimeout = nil
         ledger.offerOut = false
-        ledger.retryOnPeersLine = false
+        ledger.retryAfterPeers = false
         update(sid) { $0.camera = .refused(refusal) }
         showNotice(refusal == .permission
             ? String(localized: "Call.notice.cameraPermission", defaultValue: "Allow camera access in Settings to turn the camera on")
@@ -142,27 +144,30 @@ extension CallsModel {
             }
             let refusal = Self.cameraRefusal(event.reason ?? "")
             if refusal == .busy {
-                // crossed by the peer's offer: its video line, once answered, may take our camera
-                ledger.retryOnPeersLine = true
+                // crossed by the peer's offer, which rolled ours back: asked again once it is over
+                ledger.retryAfterPeers = true
             } else {
                 refuseCamera(sid, refusal)
             }
             syncCamera()
             return
         }
-        if self.call?.camera == .pending {
+        switch self.call?.camera {
+        case .pending:
             if wasOurs, event.videoLocal {
                 cameraIsOn(sid)
-            } else if ledger.retryOnPeersLine {
-                ledger.retryOnPeersLine = false
-                if event.videoLocal {
-                    Task { [weak self] in await self?.putCameraOn(sid) }
-                } else {
-                    refuseCamera(sid, .busy)
-                }
+            } else if ledger.retryAfterPeers {
+                ledger.retryAfterPeers = false
+                Task { [weak self] in await self?.putCameraOn(sid) }
             }
+
+        case .on where !event.videoLocal:
+            // the peer removed the line our camera was on
+            cameraOff(sid)
+
+        default:
+            break
         }
-        // the peer added video and ours stays off: the engine tells the peer our camera is muted
         syncCamera()
     }
 
@@ -278,7 +283,7 @@ extension CallsModel {
         case .localVideo(let pc, let available):
             guard let call, call.isLive, pc == ledger.pc else { return }
             update(call.id) { $0.isSelfViewRendering = available }
-            if available, call.camera == .pending, !ledger.offerOut, !ledger.retryOnPeersLine {
+            if available, call.camera == .pending, !ledger.offerOut, !ledger.retryAfterPeers {
                 cameraIsOn(call.id)
             }
 

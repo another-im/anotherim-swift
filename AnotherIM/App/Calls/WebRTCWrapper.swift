@@ -414,6 +414,10 @@ private extension WebRTCWrapper {
         default:
             wantsAnswer = peer.remoteDescriptionApplied && peer.connection.remoteDescription?.type == .offer
         }
+        // the peer's renegotiation offer that would not apply was refused with its error: nothing to answer
+        if wantsAnswer, peer.remoteDescriptionApplied, peer.connection.signalingState == .stable {
+            return
+        }
         // The backend's own ICE restart (calls.tcl RestartIce): the offer
         // goes out under new credentials.
         if !wantsAnswer, command.args["iceRestart"].boolValue {
@@ -463,6 +467,7 @@ private extension WebRTCWrapper {
         if type == .offer {
             await rollBackOwnOffer(peer)
         }
+        let renegotiating = peer.remoteDescriptionApplied
         let knownMids = Set(peer.connection.transceivers.map(\.mid).filter { !$0.isEmpty })
         do {
             try await applyRemoteDescription(peer.connection, type: type, sdp: command.sdp)
@@ -479,10 +484,8 @@ private extension WebRTCWrapper {
         guard peers[command.pc] === peer else { return }
         peer.remoteDescriptionApplied = true
         if type == .offer {
-            // the offer's new lines are opened for sending too, so a camera or microphone attached later needs no
-            // renegotiation; the lines the call had keep the direction they were given
-            for transceiver in peer.connection.transceivers where !knownMids.contains(transceiver.mid) && transceiver.direction != .sendRecv {
-                transceiver.setDirection(.sendRecv, error: nil)
+            for transceiver in peer.connection.transceivers where !knownMids.contains(transceiver.mid) {
+                transceiver.setDirection(Self.answerDirection(transceiver.mediaType, renegotiating: renegotiating), error: nil)
             }
             await dropOrphanedOwnVideo(peer)
         } else {

@@ -79,7 +79,7 @@ final class CallCameraTests: XCTestCase {
         XCTAssertNil(transport.last("calls", "set_video"), "the engine takes a new line as on")
     }
 
-    func testAnOfferCrossedByThePeersPutsTheCameraOnThePeersLine() async throws {
+    func testAnOfferCrossedByThePeersIsMadeAgainOnceThePeersIsOver() async throws {
         let rig = try await liveCall()
         let model = rig.model
         let transport = rig.transport
@@ -89,12 +89,13 @@ final class CallCameraTests: XCTestCase {
         renegotiated(transport, local: 0, remote: 0, rejected: "a renegotiation is under way")
         try await Task.sleep(for: .milliseconds(50))
         XCTAssertEqual(model.call?.camera, .pending, "the peer's own offer is coming")
-        await media.setSlot(true)
-        renegotiated(transport, local: 1, remote: 1)
-        await waitUntil { await media.slotsAsked.count == 2 }
-        await model.handleMedia(.localVideo(pc: pc, available: true))
-        XCTAssertEqual(model.call?.camera, .on)
+        XCTAssertNil(model.call?.notice)
+        renegotiated(transport, local: 0, remote: 1)
+        await waitUntil { await media.offered.count == 2 }
+        XCTAssertEqual(model.call?.camera, .pending)
         XCTAssertEqual(model.call?.peerMedia.sendsVideo, true)
+        renegotiated(transport, local: 1, remote: 1)
+        await waitUntil { await MainActor.run { model.call?.camera == .on } }
     }
 
     func testACameraWithoutPermissionIsRefusedAndNothingIsOffered() async throws {
@@ -147,19 +148,34 @@ final class CallCameraTests: XCTestCase {
 
     // MARK: - The peer's video
 
-    func testThePeerAddingVideoShowsTheirsAndKeepsOursOffAndMuted() async throws {
+    func testThePeerAddingVideoShowsTheirsAndLeavesOursOff() async throws {
         let rig = try await liveCall()
         let model = rig.model
         let transport = rig.transport
         let media = rig.media
-        renegotiated(transport, local: 1, remote: 1)
-        await waitUntil { transport.last("calls", "set_video")?.args["on"] == 0 }
+        renegotiated(transport, local: 0, remote: 1)
+        await waitUntil { await MainActor.run { model.call?.peerMedia.sendsVideo == true } }
         XCTAssertEqual(model.call?.camera, .off)
-        XCTAssertEqual(model.call?.peerMedia.sendsVideo, true)
         await model.handleMedia(.remoteVideo(pc: pc, available: true))
         XCTAssertTrue(model.call?.showsPeerVideo == true)
+        XCTAssertNil(transport.last("calls", "set_video"), "taken to receive only: nothing of ours to mute")
         let wanted = await media.wanted
         XCTAssertFalse(wanted.contains(true), "our camera never captured")
+    }
+
+    func testThePeerRemovingTheLineOurCameraIsOnTurnsItOff() async throws {
+        let rig = try await liveCall()
+        let model = rig.model
+        let transport = rig.transport
+        let media = rig.media
+        model.toggleCamera()
+        await waitUntil { await media.offered.count == 1 }
+        renegotiated(transport, local: 1, remote: 0)
+        await waitUntil { await MainActor.run { model.call?.camera == .on } }
+        renegotiated(transport, local: 0, remote: 0)
+        await waitUntil { await MainActor.run { model.call?.camera == .off } }
+        await waitUntil { await media.wanted.last == false }
+        XCTAssertNil(model.call?.notice)
     }
 
     func testAnIncomingVideoCallRingsAsVideoAndIsAnsweredWithTheCameraOff() async throws {

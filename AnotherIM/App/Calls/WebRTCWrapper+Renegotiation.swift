@@ -1,12 +1,12 @@
 import Foundation
 @preconcurrency import WebRTC
 
-// video added to a one-to-one call that has none of ours to send on: our own offer, which the engine turns into a
-// content-add and answers with the peer's word; the peer's offer crossing ours rolled back first; a line the answer
-// rejected let go
+// video added to or ended in a one-to-one call that is up (media_host.tcl, the app's renegotiation): our own offer,
+// which the engine turns into a content-add and answers with the peer's word; the peer's offer, crossing ours, rolls
+// ours back; a line the answer rejected let go; the peer's new video taken to receive only
 extension WebRTCWrapper {
-    /// the camera bound to a video line the call already sends on (negotiated with video, or the peer's added line
-    /// answered for sending); false when there is none and video needs an offer
+    /// the camera bound to a video line the call already sends on (negotiated with video, or our own line taken);
+    /// false when there is none and video needs an offer
     func useCameraSlot(pc: String) async -> Bool {
         guard let peer = peers[pc], !peer.isGroupLeg else { return false }
         guard let slot = peer.connection.transceivers.first(where: { $0.mediaType == .video && Self.sends($0) }) else { return false }
@@ -19,28 +19,25 @@ extension WebRTCWrapper {
     /// when no offer could be made now (another under way, no connection)
     func addVideo(pc: String) async -> Bool {
         guard let peer = peers[pc], !peer.isGroupLeg, peer.ownVideo == nil, peer.connection.signalingState == .stable else { return false }
-        // added as a track, not a transceiver: crossed by the peer's offer and rolled back, it can be taken by the
-        // peer's new video line (jsep 5.10)
+        // a line of its own: a line the peer's video came on is answered for receiving alone, and the engine has no
+        // way to turn it around
         let track = await cameraTrack(peer)
-        guard let sender = peer.connection.add(track, streamIds: ["stream"]) else { return false }
-        peer.ownVideo = sender
+        let lineInit = RTCRtpTransceiverInit()
+        lineInit.direction = .sendRecv
+        lineInit.streamIds = ["stream"]
+        guard let line = peer.connection.addTransceiver(with: track, init: lineInit) else { return false }
+        peer.ownVideo = line.sender
         await applyCapture(peer)
-        let constraints = RTCMediaConstraints(
-            mandatoryConstraints: [
-                kRTCMediaConstraintsOfferToReceiveAudio: kRTCMediaConstraintsValueTrue,
-                kRTCMediaConstraintsOfferToReceiveVideo: kRTCMediaConstraintsValueTrue
-            ],
-            optionalConstraints: nil
-        )
         do {
-            let offer = try await createOffer(peer.connection, constraints: constraints)
+            let offer = try await createOffer(peer.connection, constraints: RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil))
             try await applyLocalDescription(peer.connection, type: offer.type, sdp: offer.sdp)
         } catch {
             stopOwnVideo(peer)
             continuation.yield(.diagnostic(pc: pc, message: "video offer not made", fields: ["error": String(describing: error)]))
             return false
         }
-        guard peers[pc] === peer else { return false }
+        // the peer's offer came meanwhile and rolled ours back
+        guard peers[pc] === peer, peer.ownVideo != nil, peer.connection.signalingState == .haveLocalOffer else { return false }
         let sdp = peer.connection.localDescription?.sdp ?? ""
         emitHost(pc, "localDescription", ["sdp": .string(sdp), "sdpType": "offer"])
         return true
@@ -56,19 +53,11 @@ extension WebRTCWrapper {
         }
     }
 
-    /// after the peer's offer: our line, rolled back and taken by none of its lines, would come up again in the
-    /// next offer as a content nobody asked for
+    /// after the peer's offer: our line rolled back would come up again in the next offer as a content nobody asked for
     func dropOrphanedOwnVideo(_ peer: Peer) async {
         guard let sender = peer.ownVideo else { return }
-        guard let line = peer.connection.transceivers.first(where: { $0.sender.senderId == sender.senderId }) else {
-            peer.ownVideo = nil
-            return
-        }
-        guard line.mid.isEmpty else {
-            // taken by the peer's video line: ours from now on, no longer an offer of ours
-            peer.ownVideo = nil
-            return
-        }
+        let line = peer.connection.transceivers.first { $0.sender.senderId == sender.senderId }
+        guard line?.mid.isEmpty ?? true else { return }
         stopOwnVideo(peer)
     }
 
@@ -98,6 +87,13 @@ extension WebRTCWrapper {
         var direction = RTCRtpTransceiverDirection.inactive
         guard transceiver.currentDirection(&direction) else { return false }
         return direction == .sendRecv || direction == .sendOnly
+    }
+
+    /// how a line new in the peer's offer is answered: the call's first lines and new audio both ways, so a camera
+    /// or microphone attached later needs no renegotiation; video the peer adds to a call that is up only received,
+    /// so it never turns our camera on and ours comes on a line of its own
+    nonisolated static func answerDirection(_ kind: RTCRtpMediaType, renegotiating: Bool) -> RTCRtpTransceiverDirection {
+        renegotiating && kind == .video ? .recvOnly : .sendRecv
     }
 
     /// the mids of the lines a description rejects: an m-line whose port is 0

@@ -50,6 +50,7 @@ struct CallVideoTile<Content: View>: View {
     let insets: EdgeInsets
     /// held above the tile, which comes and goes with our camera
     @Binding var corner: CallTileCorner
+    var size = CallMetrics.pictureInPicture
     let swap: () -> Void
     @ViewBuilder let content: Content
 
@@ -58,7 +59,7 @@ struct CallVideoTile<Content: View>: View {
     @GestureState private var dragging = false
 
     var body: some View {
-        let layout = CallTileLayout(area: area, insets: insets, tile: CallMetrics.pictureInPicture)
+        let layout = CallTileLayout(area: area, insets: insets, tile: size)
         let origin = layout.origin(corner)
         Color.clear
             .onGeometryChange(for: CGSize.self) { $0.size } action: { area = $0 }
@@ -99,7 +100,7 @@ struct CallVideoTile<Content: View>: View {
     /// with every frame. dark in both themes: the kit's black turns light in the dark one and glowed
     private var tile: some View {
         content
-            .frame(width: CallMetrics.pictureInPicture.width, height: CallMetrics.pictureInPicture.height)
+            .frame(width: size.width, height: size.height)
             .background(SharedStyle.Colors.OverMedia.shade.opacity(0.65))
             .clipShape(RoundedRectangle(cornerRadius: SharedStyle.Radius.field, style: .continuous))
             .overlay {

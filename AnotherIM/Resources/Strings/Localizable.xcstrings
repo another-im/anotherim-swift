@@ -4097,6 +4097,17 @@
         }
       }
     },
+    "Call.camera.pending" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turning on"
+          }
+        }
+      }
+    },
     "Call.finish.answeredElsewhere" : {
       "extractionState" : "manual",
       "localizations" : {

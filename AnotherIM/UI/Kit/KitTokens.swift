@@ -96,6 +96,9 @@ extension SharedStyle.Colors {
         static let ink = Color.white
         /// a shade, a shadow
         static let shade = Color.black
+        /// a round button at rest and a capsule: grey enough to show as a disc on a black picture, dark enough for
+        /// a white glyph at 3:1 on a white one with no shade
+        static let wash = Color(white: 0.25).opacity(0.6)
     }
 }
 

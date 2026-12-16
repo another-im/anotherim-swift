@@ -271,7 +271,7 @@
             GeometryReader { proxy in
                 if let call {
                     VStack(spacing: SharedStyle.Space.x8) {
-                        CallPeerPicture(avatars: avatars, call: call, size: (min(proxy.size.width, proxy.size.height) * 0.4).rounded())
+                        CallPeerPicture(avatars: avatars, peer: call.peer, account: call.account, name: call.name, size: (min(proxy.size.width, proxy.size.height) * 0.4).rounded())
                         if let note = call.peerPauseNote {
                             Text(note)
                                 .font(SharedStyle.Fonts.footnote)

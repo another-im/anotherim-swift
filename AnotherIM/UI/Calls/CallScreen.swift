@@ -187,7 +187,7 @@ private extension CallScreen {
 
     func identity(size: CGFloat) -> some View {
         VStack(spacing: SharedStyle.Space.x24) {
-            CallPeerPicture(avatars: avatars, call: call, size: size)
+            CallPeerPicture(avatars: avatars, peer: call.peer, account: call.account, name: call.name, size: size)
             VStack(spacing: SharedStyle.Space.x6) {
                 peerTitle
                     .font(SharedStyle.Fonts.largeTitle.weight(.semibold))
@@ -458,32 +458,36 @@ extension CallScreen {
 /// picture show it.
 struct CallPeerPicture: View {
     let avatars: AvatarService
-    let call: ActiveCall
+    let peer: BareJID
+    let account: BareJID
+    let name: String
     let size: CGFloat
     @ObservedObject private var slot: AvatarSlot
 
-    init(avatars: AvatarService, call: ActiveCall, size: CGFloat) {
+    init(avatars: AvatarService, peer: BareJID, account: BareJID, name: String, size: CGFloat) {
         self.avatars = avatars
-        self.call = call
+        self.peer = peer
+        self.account = account
+        self.name = name
         self.size = size
-        _slot = ObservedObject(wrappedValue: avatars.slot(for: call.peer, account: call.account))
+        _slot = ObservedObject(wrappedValue: avatars.slot(for: peer, account: account))
     }
 
     var body: some View {
         Group {
-            if let picture = avatars.image(for: call.peer, account: call.account) {
+            if let picture = avatars.image(for: peer, account: account) {
                 Image(uiImage: picture)
                     .resizable()
                     .scaledToFill()
                     .frame(width: size, height: size)
                     .clipShape(Circle())
             } else {
-                SharedLetterAvatarView(jid: call.peer, size: size, letterSource: call.name)
+                SharedLetterAvatarView(jid: peer, size: size, letterSource: name)
             }
         }
         .accessibilityHidden(true)
-        .task(id: call.peer) {
-            await avatars.watch(call.peer, account: call.account)
+        .task(id: peer) {
+            await avatars.watch(peer, account: account)
         }
     }
 }

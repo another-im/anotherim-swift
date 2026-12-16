@@ -8,8 +8,6 @@ import UIKit
 /// Speaker, Mute, Video, Flip and End; Decline and Answer while it rings; Retry and Close once it is over. Over it,
 /// top leading, the button that folds the call into the bar over the app. A notice from the calls slides in at the top.
 struct CallScreen: View {
-    private static let space = "call"
-
     @Environment(\.colorScheme) private var colorScheme
     @EnvironmentObject private var avatars: AvatarService
     @ObservedObject var calls: CallsModel
@@ -20,8 +18,7 @@ struct CallScreen: View {
     @State private var photoBackground: SharedStyle.Avatar.PhotoBackground?
     @State private var screenHeight: CGFloat = 0
     @State private var safeArea = EdgeInsets()
-    @State private var topBarBottom: CGFloat = 0
-    @State private var controlsTop: CGFloat = 0
+    @State private var topBarHeight: CGFloat = 0
     @State private var controlsHeight: CGFloat = 0
     @State private var identityHeight: CGFloat = 0
 
@@ -35,16 +32,13 @@ struct CallScreen: View {
             VStack(spacing: 0) {
                 if chromeVisible {
                     topBar
-                        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(Self.space)).maxY } action: { topBarBottom = $0 }
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { topBarHeight = $0 }
                         .transition(.move(edge: .top).combined(with: .opacity))
                 }
                 Spacer()
                 if chromeVisible {
                     controls
-                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: {
-                            controlsTop = $0.minY
-                            controlsHeight = $0.height
-                        }
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { controlsHeight = $0 }
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
@@ -71,7 +65,6 @@ struct CallScreen: View {
         .ignoresSafeArea()
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { screenHeight = $0 }
         .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { safeArea = $0 }
-        .coordinateSpace(.named(Self.space))
         .contentShape(Rectangle())
         .task(id: call.id) {
             await avatars.request(call.peer, account: call.account)
@@ -265,16 +258,8 @@ private extension CallScreen {
         withAnimation(SharedStyle.Motion.bar) { calls.isSelfViewSwapped = CallPresentation.showsSelfViewLarge(call, swapped: !selfViewLarge) }
     }
 
-    /// the corners keep clear of the safe area, and of the bars and the buttons while they show
     var tileInsets: EdgeInsets {
-        let top = chromeVisible ? max(topBarBottom, safeArea.top) : safeArea.top
-        let bottom = chromeVisible && controlsTop > 0 ? max(screenHeight - controlsTop, safeArea.bottom) : safeArea.bottom
-        return EdgeInsets(
-            top: top + SharedStyle.Space.x12,
-            leading: safeArea.leading + SharedStyle.Space.x16,
-            bottom: bottom + SharedStyle.Space.x12,
-            trailing: safeArea.trailing + SharedStyle.Space.x16
-        )
+        Self.tileInsets(safeArea: safeArea, topBar: chromeVisible ? topBarHeight : 0, controls: chromeVisible ? controlsHeight : 0)
     }
 
     @ViewBuilder
@@ -437,6 +422,20 @@ private extension CallScreen {
         .padding(.horizontal, SharedStyle.Space.x20)
         .padding(.bottom, SharedStyle.Space.x32)
         .foregroundStyle(onColour ? SharedStyle.Colors.Text.main : SharedStyle.Colors.Shape.white)
+    }
+}
+
+extension CallScreen {
+    /// the corners keep clear of the safe area, and of the bars and the buttons while they show: from their heights
+    /// alone, which a show or hide moving them leaves as they are
+    static func tileInsets(safeArea: EdgeInsets, topBar: CGFloat, controls: CGFloat) -> EdgeInsets {
+        let bottom = controls > 0 ? max(controls + SharedStyle.Space.x20, safeArea.bottom) : safeArea.bottom
+        return EdgeInsets(
+            top: safeArea.top + topBar + SharedStyle.Space.x12,
+            leading: safeArea.leading + SharedStyle.Space.x16,
+            bottom: bottom + SharedStyle.Space.x12,
+            trailing: safeArea.trailing + SharedStyle.Space.x16
+        )
     }
 }
 

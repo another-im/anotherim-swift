@@ -491,3 +491,18 @@ extension CallScreenRulesTests {
         XCTAssertTrue(model.isSystemPiPActive)
     }
 }
+
+// MARK: - The small video's room
+
+extension CallScreenRulesTests {
+    func testTheTilesRoomComesFromTheBarsHeightsAndTheSafeArea() {
+        let safe = EdgeInsets(top: 59, leading: 0, bottom: 34, trailing: 0)
+        let shown = CallScreen.tileInsets(safeArea: safe, topBar: 120, controls: 200)
+        XCTAssertEqual(shown.top, 59 + 120 + 12)
+        XCTAssertEqual(shown.bottom, 200 + 20 + 12)
+        XCTAssertEqual(shown.leading, 16)
+        let hidden = CallScreen.tileInsets(safeArea: safe, topBar: 0, controls: 0)
+        XCTAssertEqual(hidden.top, 59 + 12)
+        XCTAssertEqual(hidden.bottom, 34 + 12)
+    }
+}

@@ -1,3 +1,4 @@
+import AVFoundation
 import CallKit
 import Combine
 import Foundation
@@ -80,6 +81,12 @@ final class CallsModel: ObservableObject {
     private var isScreenKeptAwake = false
     /// The system's idle timer; the tests' in its place.
     var setScreenAwake: @MainActor (Bool) -> Void = { UIApplication.shared.isIdleTimerDisabled = $0 }
+    /// The system's proximity sensor; the tests' in its place.
+    var setProximityMonitored: @MainActor (Bool) -> Void = { UIDevice.current.isProximityMonitoringEnabled = $0 }
+    private var isProximityMonitored = false
+    /// Where the system sends the sound now; the tests' in its place.
+    var audioOutputs: @MainActor () -> [AVAudioSession.Port] = { AVAudioSession.sharedInstance().currentRoute.outputs.map(\.portType) }
+    private var routeTask: Task<Void, Never>?
     private var allowsCallsFromUnknown = true
     /// The rings no event may be left to stop (`CallRingWatch`), on `now`.
     private var ringWatch = CallRingWatch()
@@ -143,6 +150,7 @@ final class CallsModel: ObservableObject {
         cleanupTask?.cancel()
         noticeTask?.cancel()
         ringWatchTask?.cancel()
+        routeTask?.cancel()
         for pending in pendingVoIPPushes.values {
             pending.timeout?.cancel()
         }
@@ -153,24 +161,6 @@ final class CallsModel: ObservableObject {
     }
 
     // MARK: - What the environment asks
-
-    /// The account of the call in flight; the one whose session must stay
-    /// up in the background.
-    var activeAccount: BareJID? {
-        guard let call = activeCall, call.isLive else { return nil }
-        return call.account
-    }
-
-    /// A call in flight, a 1:1 or a group call: a second is refused as busy.
-    var hasLiveCall: Bool {
-        hasLiveOneToOneCall || isInGroupCall
-    }
-
-    var hasLiveOneToOneCall: Bool {
-        if pendingVoIPPushes.values.contains(where: { !$0.isEnded }) { return true }
-        if pendingOutgoing != nil || isPlacingCall { return true }
-        return activeCall?.isLive ?? false
-    }
 
     /// returns once the runtime's events are heard: one emitted before that would be lost
     func start() async {
@@ -196,6 +186,11 @@ final class CallsModel: ObservableObject {
                 await self?.handle(event)
             }
         }
+        routeTask = Task { @MainActor [weak self] in
+            for await _ in NotificationCenter.default.notifications(named: AVAudioSession.routeChangeNotification) {
+                self?.monitorProximity()
+            }
+        }
         _ = await subscribed.value
     }
 
@@ -206,6 +201,8 @@ final class CallsModel: ObservableObject {
         callKitTask = nil
         rtcTask?.cancel()
         rtcTask = nil
+        routeTask?.cancel()
+        routeTask = nil
         cleanupTask?.cancel()
         cleanupTask = nil
         for (_, pending) in pendingVoIPPushes {
@@ -420,6 +417,27 @@ final class CallsModel: ObservableObject {
     }
 }
 
+// MARK: - A call in flight
+extension CallsModel {
+    /// The account of the call in flight; the one whose session must stay
+    /// up in the background.
+    var activeAccount: BareJID? {
+        guard let call = activeCall, call.isLive else { return nil }
+        return call.account
+    }
+
+    /// A call in flight, a 1:1 or a group call: a second is refused as busy.
+    var hasLiveCall: Bool {
+        hasLiveOneToOneCall || isInGroupCall
+    }
+
+    var hasLiveOneToOneCall: Bool {
+        if pendingVoIPPushes.values.contains(where: { !$0.isEnded }) { return true }
+        if pendingOutgoing != nil || isPlacingCall { return true }
+        return activeCall?.isLive ?? false
+    }
+}
+
 // MARK: - The call-end push
 extension CallsModel {
     /// mod_apush's call-end push for `end.sessionID`: another device of ours
@@ -617,7 +635,17 @@ extension CallsModel {
             }
         }
         keepScreenAwake()
+        monitorProximity()
         syncVideoSent()
+    }
+
+    /// Every change of the call or of the sound's route passes here, the call's end too, so the sensor never outlives
+    /// the call.
+    private func monitorProximity() {
+        let monitored = CallPresentation.monitorsProximity(activeCall, outputs: audioOutputs())
+        guard monitored != isProximityMonitored else { return }
+        isProximityMonitored = monitored
+        setProximityMonitored(monitored)
     }
 
     /// Every change of the call or of the bar passes here, its end too, so the flag never outlives the call.

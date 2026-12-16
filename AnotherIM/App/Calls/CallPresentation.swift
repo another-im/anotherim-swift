@@ -1,7 +1,8 @@
+import AVFoundation
 import Foundation
 
 /// What a call shows and keeps on around it: the call's own screen or only the system's ring, the screen kept
-/// awake, our camera sent while the app is away.
+/// awake, the proximity sensor, our camera sent while the app is away.
 enum CallPresentation {
     /// on the iPhone and the iPad an incoming call rings in the system's banner alone, and our screen comes once it is
     /// answered; on the Mac our ringing screen stays, as it was, until the Mac's ring is checked
@@ -52,6 +53,15 @@ enum CallPresentation {
             return call.isVideo && call.isVideoEnabled
         }
         return showsScreen(call, minimised: false, systemRingsAlone: systemRingsAlone)
+    }
+
+    /// The proximity sensor darkens the screen at the ear, so the cheek presses nothing, while a live voice call goes
+    /// on without CallKit (it refused the start) and its sound comes from the earpiece alone; a call CallKit has is
+    /// left to the system, a video call is looked at, the speaker or a headset is not held to the ear. Devices without
+    /// the sensor ignore it.
+    static func monitorsProximity(_ call: ActiveCall?, outputs: [AVAudioSession.Port]) -> Bool {
+        guard let call, call.isLive, !call.isVideo, !call.isIncomingRinging, !call.isKnownToCallKit else { return false }
+        return !outputs.isEmpty && outputs.allSatisfy { $0 == .builtInReceiver }
     }
 
     /// Whether the engine is to send our camera: the user's choice, held off while the app is away where the system

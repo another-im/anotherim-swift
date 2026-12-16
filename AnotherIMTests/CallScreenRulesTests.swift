@@ -6,11 +6,12 @@ import XCTest
 
 /// The call screen's rules that need no media: which screen shows while a call rings, the screen kept awake, our
 /// camera held off while the app is away, the peer's own state, the self-view's mirror, the small video's corner
-/// after a throw, the pinch's zoom and what the call's window draws and takes touches on.
+/// after a throw, the pinch's zoom, what the call's window draws and takes touches on and the proximity sensor.
 @MainActor
 final class CallScreenRulesTests: XCTestCase {
     private let account = try! BareJID("me@example.org") // swiftlint:disable:this force_try
     private let contact = try! BareJID("ann@example.org") // swiftlint:disable:this force_try
+    private let callKit = FakeCallKit()
 
     private func call(_ direction: CallDirection = .outgoing, video: Bool = false, state: CallState = .connected) -> ActiveCall {
         ActiveCall(id: "tk-1", account: account, peer: contact, name: "Ann", direction: direction, video: video, state: state)
@@ -300,7 +301,7 @@ final class CallScreenRulesTests: XCTestCase {
 
     // MARK: - Helpers
 
-    private final class Flags {
+    @MainActor private final class Flags {
         var values: [Bool] = []
     }
 
@@ -318,11 +319,63 @@ final class CallScreenRulesTests: XCTestCase {
                 transport.answer(token, "")
             }
         }
-        let model = CallsModel(runtime: runtime, logger: AppLogger(), callKit: FakeCallKit(), callersURL: url)
+        let model = CallsModel(runtime: runtime, logger: AppLogger(), callKit: callKit, callersURL: url)
         model.checkPermissions = { _ in CallPermissionResult(microphone: true, camera: true) }
         model.setScreenAwake = { _ in }
+        model.setProximityMonitored = { _ in }
         await model.start()
         addTeardownBlock { await model.stop() }
         return (model, transport)
+    }
+}
+
+// MARK: - The proximity sensor
+
+extension CallScreenRulesTests {
+    func testTheSensorWatchesOnlyALiveVoiceCallCallKitDoesNotHave() {
+        let receiver: [AVAudioSession.Port] = [.builtInReceiver]
+        XCTAssertFalse(CallPresentation.monitorsProximity(nil, outputs: receiver))
+        var voice = call()
+        XCTAssertTrue(CallPresentation.monitorsProximity(voice, outputs: receiver))
+        XCTAssertTrue(CallPresentation.monitorsProximity(call(state: .calling), outputs: receiver))
+        XCTAssertFalse(CallPresentation.monitorsProximity(call(video: true), outputs: receiver), "a video call is looked at")
+        XCTAssertFalse(CallPresentation.monitorsProximity(call(.incoming, state: .incoming), outputs: receiver))
+        XCTAssertFalse(CallPresentation.monitorsProximity(call(state: .ended), outputs: receiver))
+        voice.isKnownToCallKit = true
+        XCTAssertFalse(CallPresentation.monitorsProximity(voice, outputs: receiver), "left to the system")
+    }
+
+    func testTheSensorWatchesOnlyWhileTheSoundComesFromTheEarpiece() {
+        let voice = call()
+        XCTAssertFalse(CallPresentation.monitorsProximity(voice, outputs: [.builtInSpeaker]))
+        XCTAssertFalse(CallPresentation.monitorsProximity(voice, outputs: [.headphones]))
+        XCTAssertFalse(CallPresentation.monitorsProximity(voice, outputs: [.bluetoothHFP]))
+        XCTAssertFalse(CallPresentation.monitorsProximity(voice, outputs: [.bluetoothA2DP]))
+        XCTAssertFalse(CallPresentation.monitorsProximity(voice, outputs: [.carAudio]))
+        XCTAssertFalse(CallPresentation.monitorsProximity(voice, outputs: [.builtInReceiver, .airPlay]))
+        XCTAssertFalse(CallPresentation.monitorsProximity(voice, outputs: []), "no route")
+    }
+
+    func testTheSensorFollowsTheRouteAndIsLetGoWhenTheCallIsOver() async throws {
+        let (model, transport) = try await makeModel()
+        let monitored = Flags()
+        model.setProximityMonitored = { monitored.values.append($0) }
+        model.audioOutputs = { [.builtInReceiver] }
+        await model.startCall(to: contact, account: account, video: false)
+        await waitUntil { await MainActor.run { model.activeCall?.isKnownToCallKit == true } }
+        XCTAssertNotEqual(monitored.values.last, true, "CallKit has it")
+        let callKitID = try XCTUnwrap(model.activeCall?.callKitID)
+        callKit.deliver(.transactionFailed(.start, callKitID, "refused"))
+        await waitUntil { await MainActor.run { model.activeCall?.isKnownToCallKit == false } }
+        XCTAssertEqual(monitored.values.last, true)
+        model.audioOutputs = { [.builtInSpeaker] }
+        NotificationCenter.default.post(name: AVAudioSession.routeChangeNotification, object: nil)
+        await waitUntil { await MainActor.run { monitored.values.last == false } }
+        model.audioOutputs = { [.builtInReceiver] }
+        NotificationCenter.default.post(name: AVAudioSession.routeChangeNotification, object: nil)
+        await waitUntil { await MainActor.run { monitored.values.last == true } }
+        transport.emit("calls", "Ended", ["acc": .string(account.rawValue), "sid": "tk-out", "outcome": "ended"])
+        await waitUntil { await MainActor.run { model.activeCall?.isLive != true } }
+        XCTAssertEqual(monitored.values.last, false)
     }
 }

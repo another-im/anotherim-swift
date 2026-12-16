@@ -526,3 +526,21 @@ extension CallScreenRulesTests {
         XCTAssertEqual(published.values.count, 1, "the same state again is not a change")
     }
 }
+
+// MARK: - The call's time
+
+extension CallScreenRulesTests {
+    func testTheTimeTicksOnTheCallsWholeSeconds() {
+        var connected = call()
+        let start = Date(timeIntervalSinceReferenceDate: 800_000_000.37)
+        connected.connectedAt = start
+        let tick = connected.lastWholeSecond(at: start.addingTimeInterval(65.8))
+        XCTAssertEqual(tick.timeIntervalSince(start), 65, accuracy: 0.000_001)
+        XCTAssertEqual(connected.lastWholeSecond(at: start.addingTimeInterval(-1)), start, "a clock behind starts at the call")
+        for second in 0 ..< 3600 {
+            let status = connected.status(at: start.addingTimeInterval(Double(second)))
+            XCTAssertEqual(status, String(format: "%02d:%02d", second / 60, second % 60))
+        }
+        XCTAssertEqual(call().lastWholeSecond(at: start), start, "no start yet: from now")
+    }
+}

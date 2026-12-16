@@ -7,7 +7,7 @@ struct CallStatusLabel: View {
 
     var body: some View {
         if call.state == .connected {
-            TimelineView(.periodic(from: .now, by: 1)) { context in
+            TimelineView(.periodic(from: call.lastWholeSecond(at: .now), by: 1)) { context in
                 Text(call.status(at: context.date))
             }
         } else {
@@ -26,6 +26,12 @@ extension ActiveCall {
         case .connected: duration(to: date)
         case .ended, .failed: finishText
         }
+    }
+
+    /// where the time ticks from: the call's whole seconds, not the moment the label came
+    func lastWholeSecond(at date: Date) -> Date {
+        guard let connectedAt else { return date }
+        return connectedAt.addingTimeInterval(max(0, date.timeIntervalSince(connectedAt)).rounded(.down))
     }
 
     private func duration(to end: Date) -> String {

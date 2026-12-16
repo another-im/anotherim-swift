@@ -55,7 +55,7 @@ struct CallScreen: View {
             .padding(.top, safeArea.top)
             .padding(.bottom, SharedStyle.Space.x20)
             if securityExpanded {
-                CallSecurityCard(call: call) {
+                CallSecurityCard(call: call, insets: safeArea) {
                     withAnimation(SharedStyle.Motion.fade) { securityExpanded = false }
                 }
                 .transition(.opacity)
@@ -181,12 +181,8 @@ private extension CallScreen {
         screenHeight > 0 && screenHeight < CallMetrics.shortScreen ? (size * 2 / 3).rounded() : size
     }
 
-    /// how far the centred name and picture move up to clear the buttons; none where the screen has the room
     var identityLift: CGFloat {
-        guard screenHeight > 0 else { return 0 }
-        let identityBottom = (screenHeight + identityHeight) / 2
-        let controlsTop = screenHeight - controlsHeight - SharedStyle.Space.x20
-        return max(0, identityBottom - controlsTop + SharedStyle.Space.x16)
+        Self.identityLift(screen: screenHeight, identity: identityHeight, controls: controlsHeight, top: safeArea.top + topBarHeight)
     }
 
     func identity(size: CGFloat) -> some View {
@@ -435,6 +431,16 @@ private extension CallScreen {
 }
 
 extension CallScreen {
+    /// how far the centred name and picture move up to clear the buttons; none where the screen has the room, and
+    /// never past `top`, the bottom of the fold button's row
+    static func identityLift(screen: CGFloat, identity: CGFloat, controls: CGFloat, top: CGFloat) -> CGFloat {
+        guard screen > 0 else { return 0 }
+        let identityBottom = (screen + identity) / 2
+        let controlsTop = screen - controls - SharedStyle.Space.x20
+        let room = (screen - identity) / 2 - top
+        return max(0, min(identityBottom - controlsTop + SharedStyle.Space.x16, room))
+    }
+
     /// the corners keep clear of the safe area, and of the bars and the buttons while they show: from their heights
     /// alone, which a show or hide moving them leaves as they are
     static func tileInsets(safeArea: EdgeInsets, topBar: CGFloat, controls: CGFloat) -> EdgeInsets {

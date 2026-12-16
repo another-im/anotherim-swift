@@ -45,50 +45,64 @@ struct CallSecurityKey: View {
 }
 
 /// The emoji large, their names, the key's verdict and how to compare them, over a plain dark wash (no material: it
-/// would be drawn again with every frame of the video under it). A tap anywhere closes it.
+/// would be drawn again with every frame of the video under it), scrolling where it does not fit. A tap anywhere
+/// closes it.
 struct CallSecurityCard: View {
     let call: ActiveCall
+    /// the screen's safe area, which the call's screen draws under
+    let insets: EdgeInsets
     let collapse: () -> Void
 
     var body: some View {
         ZStack {
             SharedStyle.Colors.Shape.black.opacity(0.6)
-            VStack(spacing: SharedStyle.Space.x16) {
-                ViewThatFits(in: .horizontal) {
-                    emojiRow(spacing: SharedStyle.Space.x12)
-                    emojiRow(spacing: SharedStyle.Space.x4)
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: SharedStyle.Space.x4), count: 4), spacing: SharedStyle.Space.x12) {
-                        emojiCells
-                    }
-                }
-                if call.encryption == "omemo" {
-                    Label(call.verdictText, systemImage: "lock.fill")
-                        .font(SharedStyle.Fonts.footnote)
-                        .multilineTextAlignment(.center)
-                }
-                if !call.sas.isEmpty {
-                    Text(String(localized: "Call.security.compare", defaultValue: "Compare these with \(call.name). If they differ, someone is between you"))
-                        .font(SharedStyle.Fonts.footnote)
-                        .foregroundStyle(SharedStyle.Colors.Shape.white.opacity(0.72))
-                        .multilineTextAlignment(.center)
+            ViewThatFits(in: .vertical) {
+                panel
+                ScrollView {
+                    panel
                 }
             }
-            .foregroundStyle(SharedStyle.Colors.Shape.white)
-            .padding(SharedStyle.Space.x20)
-            .background(
-                SharedStyle.Colors.Shape.black.opacity(0.5),
-                in: RoundedRectangle(cornerRadius: SharedStyle.Radius.panel, style: .continuous)
-            )
-            .padding(.horizontal, SharedStyle.Space.x16)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(cardWords)
-            .accessibilityAddTraits([.isModal, .isButton])
-            .accessibilityHint(String(localized: "Call.security.collapseHint", defaultValue: "Hides the explanation"))
-            .accessibilityAction(.default, collapse)
-            .accessibilityAction(.escape, collapse)
+            .padding(.top, insets.top)
+            .padding(.bottom, insets.bottom)
         }
         .contentShape(Rectangle())
         .onTapGesture(perform: collapse)
+    }
+
+    private var panel: some View {
+        VStack(spacing: SharedStyle.Space.x16) {
+            ViewThatFits(in: .horizontal) {
+                emojiRow(spacing: SharedStyle.Space.x12)
+                emojiRow(spacing: SharedStyle.Space.x4)
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: SharedStyle.Space.x4), count: 4), spacing: SharedStyle.Space.x12) {
+                    emojiCells
+                }
+            }
+            if call.encryption == "omemo" {
+                Label(call.verdictText, systemImage: "lock.fill")
+                    .font(SharedStyle.Fonts.footnote)
+                    .multilineTextAlignment(.center)
+            }
+            if !call.sas.isEmpty {
+                Text(String(localized: "Call.security.compare", defaultValue: "Compare these with \(call.name). If they differ, someone is between you"))
+                    .font(SharedStyle.Fonts.footnote)
+                    .foregroundStyle(SharedStyle.Colors.Shape.white.opacity(0.72))
+                    .multilineTextAlignment(.center)
+            }
+        }
+        .foregroundStyle(SharedStyle.Colors.Shape.white)
+        .padding(SharedStyle.Space.x20)
+        .background(
+            SharedStyle.Colors.Shape.black.opacity(0.5),
+            in: RoundedRectangle(cornerRadius: SharedStyle.Radius.panel, style: .continuous)
+        )
+        .padding(.horizontal, SharedStyle.Space.x16)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(cardWords)
+        .accessibilityAddTraits([.isModal, .isButton])
+        .accessibilityHint(String(localized: "Call.security.collapseHint", defaultValue: "Hides the explanation"))
+        .accessibilityAction(.default, collapse)
+        .accessibilityAction(.escape, collapse)
     }
 
     private func emojiRow(spacing: CGFloat) -> some View {

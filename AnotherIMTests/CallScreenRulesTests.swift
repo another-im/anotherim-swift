@@ -544,3 +544,14 @@ extension CallScreenRulesTests {
         XCTAssertEqual(call().lastWholeSecond(at: start), start, "no start yet: from now")
     }
 }
+
+// MARK: - The name and picture over the buttons
+
+extension CallScreenRulesTests {
+    func testTheNameAndPictureRiseOverTheButtonsButNeverIntoTheFoldButtonsRow() {
+        XCTAssertEqual(CallScreen.identityLift(screen: 844, identity: 300, controls: 200, top: 59 + 44), 0, "room enough")
+        XCTAssertEqual(CallScreen.identityLift(screen: 667, identity: 300, controls: 200, top: 20 + 44), 52.5)
+        XCTAssertEqual(CallScreen.identityLift(screen: 667, identity: 520, controls: 260, top: 20 + 44), 9.5, "the top stays under the fold button's row")
+        XCTAssertEqual(CallScreen.identityLift(screen: 667, identity: 560, controls: 260, top: 20 + 44), 0, "no room above: not lifted into the row")
+    }
+}

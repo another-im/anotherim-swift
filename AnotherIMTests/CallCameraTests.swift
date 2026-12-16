@@ -98,6 +98,21 @@ final class CallCameraTests: XCTestCase {
         await waitUntil { await MainActor.run { model.call?.camera == .on } }
     }
 
+    func testANewAskClearsTheOldRefusalAtOnce() async throws {
+        let rig = try await liveCall()
+        let model = rig.model
+        let transport = rig.transport
+        let media = rig.media
+        model.toggleCamera()
+        await waitUntil { await media.offered.count == 1 }
+        renegotiated(transport, local: 0, remote: 0, rejected: "the peer refused the content-add (not-acceptable)")
+        await waitUntil { await MainActor.run { model.call?.camera == .refused(.peer) } }
+        XCTAssertNotNil(model.call?.notice)
+        model.toggleCamera()
+        XCTAssertEqual(model.call?.camera, .pending)
+        XCTAssertNil(model.call?.notice)
+    }
+
     func testACameraWithoutPermissionIsRefusedAndNothingIsOffered() async throws {
         let rig = try await liveCall()
         let model = rig.model

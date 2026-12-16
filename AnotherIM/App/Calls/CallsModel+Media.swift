@@ -41,6 +41,7 @@ extension CallsModel {
             cameraOff(call.id)
 
         case .off, .refused:
+            if case .refused = call.camera { dismissNotice() }
             update(call.id) { $0.camera = .pending }
             let sid = call.id
             Task { [weak self] in await self?.askForCamera(sid) }

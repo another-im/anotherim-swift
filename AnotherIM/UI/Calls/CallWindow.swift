@@ -1,11 +1,10 @@
-import AVKit
 import Combine
 import SwiftUI
 import UIKit
 
 /// The call's screen and its bar in a window of their own over the scene's, so a sheet or a cover the app shows is
 /// under them too. The window is never key: a field in the app keeps the keyboard while the call is put aside. It
-/// takes a touch only on what it draws (`CallPresentation.takesTouch`), and VoiceOver stays in it while the screen
+/// takes a touch only on what it draws (`CallRules.takesTouch`), and VoiceOver stays in it while the screen
 /// shows. The bar's room is taken from the app as `CallBarRoom` says, laid out as the bar comes and goes; nothing of
 /// the call's state reaches the app's views.
 struct CallWindowHost: ViewModifier {
@@ -151,7 +150,7 @@ final class CallWindow: UIWindow {
     let calls: CallsModel
     private let room: CallWindowRoom
     private let host: CallLayerHost
-    private var shows = CallPresentation.Layer.none
+    private var shows = CallSurface.none
     private var watch: AnyCancellable?
     private var barWatch: AnyCancellable?
     private var appMoved = false
@@ -169,15 +168,15 @@ final class CallWindow: UIWindow {
         windowLevel = .normal + 1
         rootViewController = host
         isHidden = true
-        watch = calls.$activeCall.combineLatest(calls.$isMinimised)
-            .map { CallPresentation.layer($0, minimised: $1) }
+        watch = calls.screen.$call.combineLatest(calls.screen.$stage)
+            .map { CallWindowLook(call: $0, stage: $1) }
             .removeDuplicates()
             .sink { [weak self] in self?.show($0) }
         if CallBarRoom.movesWindow {
             barWatch = room.$bar.sink { [weak self] in self?.placeApp(under: $0) }
         }
         #if !targetEnvironment(macCatalyst)
-            if CallPresentation.usesSystemPiP, AVPictureInPictureController.isPictureInPictureSupported() {
+            if CallSystemPiP.isAvailable {
                 systemPiP = CallSystemPiP(window: self, calls: calls, avatars: env.avatars)
             }
         #endif
@@ -192,7 +191,7 @@ final class CallWindow: UIWindow {
     }
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        guard CallPresentation.takesTouch(at: point, layer: shows, drawn: room.drawn.values) else { return nil }
+        guard CallRules.takesTouch(at: point, surface: shows, drawn: room.drawn.values) else { return nil }
         return super.hitTest(point, with: event)
     }
 
@@ -210,7 +209,7 @@ final class CallWindow: UIWindow {
             systemPiP?.close()
             systemPiP = nil
         #endif
-        show(.none)
+        show(CallWindowLook(call: nil, stage: CallStage()))
         barWatch = nil
         windowScene = nil
     }
@@ -226,7 +225,8 @@ final class CallWindow: UIWindow {
         }
     }
 
-    private func show(_ layer: CallPresentation.Layer) {
+    private func show(_ look: CallWindowLook) {
+        let layer = look.surface
         let modal = layer == .screen
         let wasModal = shows == .screen
         shows = layer
@@ -235,7 +235,7 @@ final class CallWindow: UIWindow {
         }
         isHidden = layer == .none
         accessibilityViewIsModal = modal
-        host.shows = layer
+        host.look = look
         host.setNeedsStatusBarAppearanceUpdate()
         if modal != wasModal {
             // the modal flag is not known to hide another window, so the app's is hidden too
@@ -245,17 +245,33 @@ final class CallWindow: UIWindow {
     }
 }
 
-/// Over the bar the status bar is light on the green, shown or hidden as the app has it; the screen's own over it.
+/// What the call's window shows, and the status bar over it: light on the bar's green and over the screen's video,
+/// with the voice look the appearance's, as that look follows it. Shown over the screen, chrome hidden or not; over
+/// the bar shown or hidden as the app has it.
+struct CallWindowLook: Equatable {
+    let surface: CallSurface
+    let lightStatusBar: Bool
+
+    init(call: CallSnapshot?, stage: CallStage, systemRingsAlone: Bool = CallRules.systemRingsAlone) {
+        surface = CallRules.surface(call, stage: stage, systemRingsAlone: systemRingsAlone)
+        lightStatusBar = switch surface {
+        case .bar: true
+        case .screen: call?.showsVideoLook == true
+        case .none: false
+        }
+    }
+}
+
 private final class CallLayerHost: UIHostingController<CallLayer> {
     weak var below: UIWindow?
-    var shows = CallPresentation.Layer.none
+    var look = CallWindowLook(call: nil, stage: CallStage())
 
     override var preferredStatusBarStyle: UIStatusBarStyle {
-        shows == .bar ? .lightContent : .default
+        look.lightStatusBar ? .lightContent : .default
     }
 
     override var childForStatusBarHidden: UIViewController? {
-        shows == .screen ? nil : front
+        look.surface == .screen ? nil : front
     }
 
     /// the app's controller that has the status bar: the root, or the last one shown over it that takes it
@@ -280,8 +296,8 @@ struct CallLayer: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            CallMinimisedBar(calls: calls, room: room)
-            CallOverlay(calls: calls, avatars: env.avatars)
+            CallMinimisedBar(screen: calls.screen, room: room)
+            CallOverlay(screen: calls.screen, avatars: env.avatars)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .ignoresSafeArea(.keyboard)

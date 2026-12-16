@@ -4075,17 +4075,6 @@
         }
       }
     },
-    "Call.action.video" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Video"
-          }
-        }
-      }
-    },
     "Call.action.camera" : {
       "extractionState" : "manual",
       "localizations" : {

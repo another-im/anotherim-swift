@@ -156,7 +156,7 @@ struct CallScreenHeader: View {
     }
 
     private var status: some View {
-        CallStatusLabelNext(call: call)
+        CallStatusLabel(call: call)
             .font(SharedStyle.Fonts.subheadline.monospacedDigit())
             .lineLimit(1)
             .fixedSize()
@@ -173,7 +173,7 @@ struct CallScreenHeader: View {
     @ViewBuilder
     private var security: some View {
         if call.security.shows {
-            CallSecurityRowNext(security: call.security, ink: look.ink, wash: look.wash, emojiFont: SharedStyle.Fonts.caption, spacing: SharedStyle.Space.x2, expand: expandSecurity)
+            CallSecurityKey(security: call.security, ink: look.ink, wash: look.wash, emojiFont: SharedStyle.Fonts.caption, spacing: SharedStyle.Space.x2, expand: expandSecurity)
         }
     }
 }
@@ -186,7 +186,7 @@ struct CallScreenFacts: View {
     let expandSecurity: () -> Void
 
     var body: some View {
-        CallStatusLabelNext(call: call)
+        CallStatusLabel(call: call)
             .font(SharedStyle.Fonts.subheadline.monospacedDigit())
             .foregroundStyle(look.secondary)
             .lineLimit(2)
@@ -201,7 +201,7 @@ struct CallScreenFacts: View {
             line(end.reason)
         }
         if call.isLive, call.security.shows {
-            CallSecurityRowNext(security: call.security, ink: look.ink, wash: look.wash, expand: expandSecurity)
+            CallSecurityKey(security: call.security, ink: look.ink, wash: look.wash, expand: expandSecurity)
                 .padding(.top, SharedStyle.Space.x4)
         }
     }

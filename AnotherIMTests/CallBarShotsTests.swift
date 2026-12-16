@@ -48,7 +48,7 @@ final class CallBarShotsTests: XCTestCase {
         let size = phone.size
         let windowScene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
         let room = CallWindowRoom()
-        let barHost = UIHostingController(rootView: CallMinimisedBar(calls: calls, room: room)
+        let barHost = UIHostingController(rootView: CallMinimisedBar(screen: calls.screen, room: room)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top))
         barHost.view.backgroundColor = .clear
         let callWindow = window(barHost, frame: CGRect(origin: .zero, size: size), scene: windowScene, style: style)

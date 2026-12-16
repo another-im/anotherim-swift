@@ -4,52 +4,10 @@ import XCTest
 @preconcurrency import WebRTC
 @testable import AnotherIM
 
-/// The system's picture in picture without media: which call goes there, what it shows and says, the peer's frames
-/// turned, copied into NV12 and wrapped as samples shown at once.
+/// The system's picture in picture without media: the peer's frames turned, copied into NV12 and wrapped as samples
+/// shown at once. Which call goes there is CallRulesTests', what it says CallScreenRulesTests'.
 @MainActor
 final class CallSystemPiPTests: XCTestCase {
-    private let account = try! BareJID("me@example.org") // swiftlint:disable:this force_try
-    private let contact = try! BareJID("ann@example.org") // swiftlint:disable:this force_try
-
-    private func call(video: Bool = true, state: CallState = .connected) -> ActiveCall {
-        ActiveCall(id: "tk-1", account: account, peer: contact, name: "Ann", direction: .outgoing, video: video, state: state)
-    }
-
-    // MARK: - Which call
-
-    func testTheScreenAndPictureInPictureShowThePeersVideoOnlyWhileItSends() {
-        var peer = call()
-        XCTAssertFalse(peer.isRemoteVideoReady)
-        peer.isRemoteVideoAvailable = true
-        XCTAssertTrue(peer.isRemoteVideoReady)
-        peer.peerVideoMuted = true
-        XCTAssertFalse(peer.isRemoteVideoReady, "their picture and Video paused, no frozen frame")
-        peer.peerVideoMuted = false
-        peer.peerHeld = true
-        XCTAssertFalse(peer.isRemoteVideoReady, "their picture and On hold")
-        peer.peerHeld = false
-        peer.state = .connecting
-        XCTAssertFalse(peer.isRemoteVideoReady)
-    }
-
-    func testPictureInPictureCaptionsOnlyAHoldOrAPausedVideo() {
-        var peer = call()
-        peer.peerAudioMuted = true
-        XCTAssertNil(peer.peerPauseNote, "the microphone is the screen's to say")
-        XCTAssertNotNil(peer.peerNote)
-        peer.peerVideoMuted = true
-        let paused = peer.peerPauseNote
-        XCTAssertNotNil(paused)
-        XCTAssertNotEqual(paused, peer.peerNote)
-        XCTAssertTrue(peer.peerNote?.hasPrefix(paused ?? "-") == true)
-        peer.peerHeld = true
-        XCTAssertNotEqual(peer.peerPauseNote, paused, "on hold comes first")
-        XCTAssertEqual(peer.peerPauseNote, peer.peerNote)
-        var voice = call(video: false)
-        voice.peerVideoMuted = true
-        XCTAssertNil(voice.peerPauseNote)
-    }
-
     // MARK: - The picture turned
 
     func testAQuarterTurnSwapsTheSidesAndTurnsClockwise() {

@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The call's phase in words, or its time once live: only then it ticks, on the call's whole seconds, and only this
 /// label is drawn again.
-struct CallStatusLabelNext: View {
+struct CallStatusLabel: View {
     let call: CallSnapshot
 
     var body: some View {
@@ -45,19 +45,29 @@ extension CallSnapshot {
         return nil
     }
 
+    /// either side's video while the call goes on: the screen's video look, its light status bar. an ended call shows
+    /// its end on the peer's colour
+    var showsVideoLook: Bool {
+        isLive && videoInPlay
+    }
+
     /// what the peer says of its side, in a few words; nil when it sends as usual
     var peerNote: String? {
         if peerMedia.held {
+            return peerPauseNote
+        }
+        let parts = [peerPauseNote, peerMedia.audioMuted ? String(localized: "Call.peer.muted", defaultValue: "Microphone off") : nil]
+        let note = parts.compactMap(\.self)
+        return note.isEmpty ? nil : note.joined(separator: " · ")
+    }
+
+    /// why the peer's video does not show, for the system's picture in picture: a hold, or their camera paused; the
+    /// microphone is the screen's to say
+    var peerPauseNote: String? {
+        if peerMedia.held {
             return String(localized: "Call.peer.held", defaultValue: "On hold")
         }
-        var parts: [String] = []
-        if peerMedia.sendsVideo, peerMedia.videoMuted {
-            parts.append(String(localized: "Call.peer.videoPaused", defaultValue: "Video paused"))
-        }
-        if peerMedia.audioMuted {
-            parts.append(String(localized: "Call.peer.muted", defaultValue: "Microphone off"))
-        }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        return peerMedia.sendsVideo && peerMedia.videoMuted ? String(localized: "Call.peer.videoPaused", defaultValue: "Video paused") : nil
     }
 
     /// a call we placed and did not end ourselves may be placed again
@@ -117,9 +127,9 @@ extension CallSecurity {
 }
 
 /// The lock and the emoji both ends derive from the two DTLS fingerprints, in a small row on a wash; a tap opens
-/// `CallSecurityCardNext`. The emoji are pictures: past the first accessibility size they grow no further here, the
+/// `CallSecurityCard`. The emoji are pictures: past the first accessibility size they grow no further here, the
 /// card shows them large.
-struct CallSecurityRowNext: View {
+struct CallSecurityKey: View {
     let security: CallSecurity
     let ink: Color
     let wash: Color
@@ -165,7 +175,7 @@ struct CallSecurityRowNext: View {
 /// The emoji large, their names, the key's verdict and how to compare them, over a plain dark wash that stays dark
 /// in both themes (no material: it would be drawn again with every frame of the video under it), scrolling where it
 /// does not fit. A tap anywhere closes it.
-struct CallSecurityCardNext: View {
+struct CallSecurityCard: View {
     let security: CallSecurity
     let name: String
     /// the screen's safe area, which the call's screen draws under
@@ -247,6 +257,44 @@ struct CallSecurityCardNext: View {
                         .fixedSize()
                 }
             }
+        }
+    }
+}
+
+/// The peer's picture in a circle, or their letter on their colour; the call's screen and the system's picture in
+/// picture show it.
+struct CallPeerPicture: View {
+    let avatars: AvatarService
+    let peer: BareJID
+    let account: BareJID
+    let name: String
+    let size: CGFloat
+    @ObservedObject private var slot: AvatarSlot
+
+    init(avatars: AvatarService, peer: BareJID, account: BareJID, name: String, size: CGFloat) {
+        self.avatars = avatars
+        self.peer = peer
+        self.account = account
+        self.name = name
+        self.size = size
+        _slot = ObservedObject(wrappedValue: avatars.slot(for: peer, account: account))
+    }
+
+    var body: some View {
+        Group {
+            if let picture = avatars.image(for: peer, account: account) {
+                Image(uiImage: picture)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: size, height: size)
+                    .clipShape(Circle())
+            } else {
+                SharedLetterAvatarView(jid: peer, size: size, letterSource: name)
+            }
+        }
+        .accessibilityHidden(true)
+        .task(id: peer) {
+            await avatars.watch(peer, account: account)
         }
     }
 }

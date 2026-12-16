@@ -2,25 +2,27 @@ import SwiftUI
 import XCTest
 @testable import AnotherIM
 
-/// The call's screen drawn from a hand-made `CallScreenModel` into PNGs, for the eye, with stand-in pictures for the
-/// videos: black, white or busy. Each state in both themes, over the three pictures where video shows, with the
+/// The call's screen drawn into PNGs, for the eye, from a call set by hand on the calls' own `CallScreenModel` and
+/// hosted as the call's window hosts it (`CallLayer`), with stand-in pictures for the videos: black, white or busy.
+/// What that host cannot be told (the chrome hidden, the security card open, a text size of the test's own, a call
+/// ringing in the system's banner) is the screen alone. Each state in both themes, over the three pictures where video shows, with the
 /// chrome shown and hidden, at a small phone's, a 6.9 inch phone's, an iPad's and a Mac window's size, and at an
-/// accessibility text size. Only with CALL_SCREEN_NEXT_SHOTS_DIR set (TEST_RUNNER_CALL_SCREEN_NEXT_SHOTS_DIR for
+/// accessibility text size. Only with CALL_SCREEN_SHOTS_DIR set (TEST_RUNNER_CALL_SCREEN_SHOTS_DIR for
 /// xcodebuild).
 @MainActor
-final class CallScreenNextShotsTests: XCTestCase {
+final class CallScreenShotsTests: XCTestCase {
     private let account = try! BareJID("me@example.org") // swiftlint:disable:this force_try
     private let contact = try! BareJID("ann@example.org") // swiftlint:disable:this force_try
     private let longContact = try! BareJID("alexandra.konstantinopolskaya-vasilieva@conference.example.org") // swiftlint:disable:this force_try
-    private let dir = URL(fileURLWithPath: ProcessInfo.processInfo.environment["CALL_SCREEN_NEXT_SHOTS_DIR"] ?? NSTemporaryDirectory())
+    private let dir = URL(fileURLWithPath: ProcessInfo.processInfo.environment["CALL_SCREEN_SHOTS_DIR"] ?? NSTemporaryDirectory())
 
     override func setUpWithError() throws {
-        let path = try XCTUnwrap(ProcessInfo.processInfo.environment["CALL_SCREEN_NEXT_SHOTS_DIR"], "no CALL_SCREEN_NEXT_SHOTS_DIR")
+        let path = try XCTUnwrap(ProcessInfo.processInfo.environment["CALL_SCREEN_SHOTS_DIR"], "no CALL_SCREEN_SHOTS_DIR")
         try FileManager.default.createDirectory(at: URL(fileURLWithPath: path), withIntermediateDirectories: true)
     }
 
     override static var defaultTestSuite: XCTestSuite {
-        ProcessInfo.processInfo.environment["CALL_SCREEN_NEXT_SHOTS_DIR"] == nil ? XCTestSuite(name: "CallScreenNextShotsTests (off)") : super.defaultTestSuite
+        ProcessInfo.processInfo.environment["CALL_SCREEN_SHOTS_DIR"] == nil ? XCTestSuite(name: "CallScreenShotsTests (off)") : super.defaultTestSuite
     }
 
     private enum Picture: String, CaseIterable {
@@ -41,7 +43,11 @@ final class CallScreenNextShotsTests: XCTestCase {
     private let mac = Device(name: "1000x700", size: CGSize(width: 1000, height: 700), safeArea: UIEdgeInsets(top: 28, left: 0, bottom: 0, right: 0))
 
     func testTheScreen() throws {
-        let avatars = AppEnvironment.makeForTesting(transport: FakeTransport()).avatars
+        let env = AppEnvironment.makeForTesting(transport: FakeTransport())
+        let avatars = env.avatars
+        let calls = try XCTUnwrap(env.calls)
+        calls.setScreenAwake = { _ in }
+        calls.setProximityMonitored = { _ in }
         for style in [UIUserInterfaceStyle.light, .dark] {
             let theme = style == .dark ? "dark" : "light"
             func shoot(
@@ -49,16 +55,20 @@ final class CallScreenNextShotsTests: XCTestCase {
                 device: Device? = nil, type: DynamicTypeSize? = nil, controls: Bool = true, security: Bool = false
             ) throws {
                 let device = device ?? large
-                let model = CallScreenModel()
-                model.call = call
-                model.stage = stage
-                model.video = Self.videos(picture, mineLarge: mineLarge)
-                let screen = CallScreenNext(model: model, avatars: avatars, controlsVisible: controls, securityExpanded: security)
+                calls.screen.call = call
+                calls.screen.stage = stage
+                calls.screen.video = Self.videos(picture, mineLarge: mineLarge)
+                let hosted = type == nil && controls && !security && CallRules.surface(call, stage: stage) != .none
+                let screen = hosted
+                    ? AnyView(CallLayer(env: env, calls: calls, room: CallWindowRoom()))
+                    : AnyView(CallScreen(model: calls.screen, avatars: avatars, controlsVisible: controls, securityExpanded: security))
                 let suffix = type.map { $0 == .accessibility5 ? "-ax5" : "-xxxl" } ?? ""
                 try self.shoot("\(name)\(suffix)-\(theme)-\(device.name)", screen, avatars: avatars, style: style, device: device, type: type)
             }
 
             try shoot("connecting", call(.connecting))
+            try shoot("bar", call(), stage: CallStage(fold: .bar))
+            try shoot("bar-video", both(), stage: CallStage(fold: .bar))
             for device in [large, small, pad, mac] {
                 try shoot("voice", call(), device: device)
             }

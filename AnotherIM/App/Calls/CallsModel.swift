@@ -105,11 +105,6 @@ final class CallsModel: ObservableObject {
     /// The room of the group call holding the session.
     var groupCallRoom: String?
 
-    // MARK: - The old screen's mirror (CallsModel+OldScreen.swift), gone with it
-
-    @Published var activeCall: ActiveCall?
-    @Published var isMinimised = false
-
     init(
         runtime: XMPPRuntime,
         logger: AppLogger,
@@ -278,12 +273,10 @@ final class CallsModel: ObservableObject {
         monitorProximity()
         syncCamera()
         syncCallKitVideo()
-        mirrorForOldScreen(stage: stage)
     }
 
     func stageChanged(_ stage: CallStage) {
         keepScreenAwake(stage: stage)
-        mirrorForOldScreen(stage: stage)
     }
 
     /// The notifies and the media steps run in the order they were asked for.

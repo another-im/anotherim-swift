@@ -4,14 +4,17 @@
     import SwiftUI
     import UIKit
 
-    /// A live video call in the system's picture in picture once it is folded into the bar or the app is left: the
-    /// peer's video, or their picture with a short caption while their camera is off or they hold the call
-    /// (`ActiveCall.isRemoteVideoReady`). The call's window makes it, its whole frame the source the picture shrinks
-    /// from and grows back to. Its restore button, a tap on the bar or the app brought back give the call's screen back;
-    /// closed by its cross the call goes on under the bar, and it comes again the next time the app is left. The peer's
-    /// frames reach it only while it shows (`CallSystemPiPFrames`).
+    /// A live call in the system's picture in picture once it is folded into the bar or the app is left, while the
+    /// calls offer it (`CallRules.offersSystemPiP`): the peer's video, or their picture with a short caption (a hold,
+    /// a paused camera) while it does not show (`CallSnapshot.showsPeerVideo`). The call's window makes it, its
+    /// whole frame the source the picture shrinks from and grows back to. Its restore button, a tap on the bar or the
+    /// app brought back give the call's screen back; closed by its cross the call goes on under the bar, and it comes
+    /// again the next time the app is left. The peer's frames reach it only while it shows (`CallSystemPiPFrames`).
     @MainActor
     final class CallSystemPiP: NSObject {
+        /// not on a Mac, where the window itself stays on screen
+        static let isAvailable = !ProcessInfo.processInfo.isMacCatalystApp && AVPictureInPictureController.isPictureInPictureSupported()
+
         private let calls: CallsModel
         private let source = UIView()
         private let content: CallSystemPiPContent
@@ -34,13 +37,14 @@
             source.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             source.isUserInteractionEnabled = false
             window.insertSubview(source, at: 0)
-            calls.$activeCall
-                .sink { [weak self] in self?.callChanged($0) }
+            calls.screen.$call.combineLatest(calls.screen.$stage)
+                .sink { [weak self] in self?.callChanged($0, stage: $1) }
                 .store(in: &watches)
-            calls.$isMinimised
+            calls.screen.$stage
+                .map { $0.fold != .open }
                 .removeDuplicates()
                 .dropFirst()
-                .sink { [weak self] in self?.minimisedChanged($0) }
+                .sink { [weak self] in self?.foldedChanged($0) }
                 .store(in: &watches)
             NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)
                 .sink { [weak self] _ in self?.cameBack() }
@@ -53,8 +57,8 @@
             source.removeFromSuperview()
         }
 
-        private func callChanged(_ call: ActiveCall?) {
-            guard CallPresentation.offersSystemPiP(call) else {
+        private func callChanged(_ call: CallSnapshot?, stage: CallStage) {
+            guard CallRules.offersSystemPiP(call, stage: stage) else {
                 end()
                 return
             }
@@ -72,8 +76,8 @@
         }
 
         /// folded, it goes on in picture in picture; brought back, picture in picture is let go
-        private func minimisedChanged(_ minimised: Bool) {
-            if minimised {
+        private func foldedChanged(_ folded: Bool) {
+            if folded {
                 controller?.startPictureInPicture()
             } else {
                 stop()
@@ -86,7 +90,7 @@
             Task { [weak self] in
                 try? await Task.sleep(for: .milliseconds(500))
                 guard let self, isActive, !isStopping else { return }
-                calls.restore()
+                calls.unfold()
                 stop()
             }
         }
@@ -108,8 +112,8 @@
             self.controller = nil
         }
 
-        private func show(_ call: ActiveCall) {
-            let video = call.isRemoteVideoReady
+        private func show(_ call: CallSnapshot) {
+            let video = call.showsPeerVideo
             let wasVideo = frames.isEnabled
             frames.isEnabled = video
             if !video, wasVideo {
@@ -134,7 +138,7 @@
     extension CallSystemPiP: AVPictureInPictureControllerDelegate {
         nonisolated func pictureInPictureControllerWillStartPictureInPicture(_: AVPictureInPictureController) {
             Self.onMain { [self] in
-                guard let call = calls.activeCall else { return }
+                guard let call = calls.screen.call else { return }
                 isActive = true
                 isStopping = false
                 show(call)
@@ -168,9 +172,9 @@
             let reply = RestoreReply(completionHandler)
             Self.onMain { [self] in
                 isStopping = true
-                let restores = controller != nil && CallPresentation.offersSystemPiP(calls.activeCall)
+                let restores = controller != nil && CallRules.offersSystemPiP(calls.screen.call, stage: calls.screen.stage)
                 if restores {
-                    calls.restore()
+                    calls.unfold()
                 }
                 reply.send(restores)
             }
@@ -233,7 +237,7 @@
             layOutVideo()
         }
 
-        func show(_ call: ActiveCall, video shown: Bool) {
+        func show(_ call: CallSnapshot, video shown: Bool) {
             placeholder.rootView = CallSystemPiPPlaceholder(avatars: placeholder.rootView.avatars, call: call)
             placeholder.view.isHidden = shown
             video.isHidden = !shown
@@ -265,7 +269,7 @@
     /// The peer's picture on a dark ground, one short caption under it: the call on hold, their camera off.
     private struct CallSystemPiPPlaceholder: View {
         let avatars: AvatarService
-        let call: ActiveCall?
+        let call: CallSnapshot?
 
         var body: some View {
             GeometryReader { proxy in

@@ -2,15 +2,14 @@ import SwiftUI
 import UIKit
 
 /// The one-to-one call's screen over the app, while it is not folded into `CallMinimisedBar`. On the iPhone and the
-/// iPad an incoming call rings in the system's banner alone (`CallPresentation.showsScreen`).
+/// iPad an incoming call rings in the system's banner alone (`CallRules.surface`).
 struct CallOverlay: View {
-    @ObservedObject var calls: CallsModel
+    @ObservedObject var screen: CallScreenModel
     let avatars: AvatarService
 
     var body: some View {
-        if let call = calls.activeCall, CallPresentation.showsScreen(call, minimised: calls.isMinimised) {
-            CallScreen(calls: calls, call: call, avatars: avatars)
-                .id(call.id)
+        if CallRules.surface(screen.call, stage: screen.stage) == .screen {
+            CallScreen(model: screen, avatars: avatars)
                 .onAppear {
                     UIApplication.shared.sendAction(
                         #selector(UIResponder.resignFirstResponder),
@@ -31,14 +30,14 @@ struct CallOverlay: View {
 /// the Mac it stands under the title bar at the touch's height. Laid out once as it comes and once as it goes; only
 /// the time ticks, once a second.
 struct CallMinimisedBar: View {
-    @ObservedObject var calls: CallsModel
+    @ObservedObject var screen: CallScreenModel
     let room: CallWindowRoom
     @State private var statusArea: CGFloat = 0
 
     var body: some View {
-        if calls.isMinimised, let call = calls.activeCall, call.isLive {
+        if let call = screen.call, CallRules.surface(call, stage: screen.stage) == .bar {
             let reachesUp = CallBarRoom.movesWindow
-            Button(action: calls.restore) {
+            Button(action: screen.actions.unfold) {
                 HStack(spacing: SharedStyle.Space.x6) {
                     Text(call.name)
                         .lineLimit(1)
@@ -53,7 +52,7 @@ struct CallMinimisedBar: View {
                 .padding(.top, statusArea)
                 .frame(minHeight: SharedStyle.Size.hitTarget, alignment: reachesUp ? .bottom : .center)
                 .background {
-                    (call.state == .connected ? SharedStyle.Colors.Status.green : SharedStyle.Colors.Elements.inactive)
+                    (call.phase == .live ? SharedStyle.Colors.Status.green : SharedStyle.Colors.Elements.inactive)
                         .ignoresSafeArea(edges: .top)
                 }
                 .contentShape(Rectangle())

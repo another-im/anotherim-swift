@@ -10,12 +10,8 @@ enum CallMetrics {
     static let compactControl: CGFloat = 48
     /// the answer, decline, hang up and retry
     static let primary: CGFloat = 74
-    /// the picture over the name in a voice call; two thirds of it on a short phone
+    /// the picture over the name in a voice call; two thirds of it, or none, where it does not fit
     static let picture: CGFloat = 156
-    /// the picture while a video call waits for the peer's camera
-    static let videoPicture: CGFloat = 128
-    /// below this the screen is a short phone's (4" and 4.7")
-    static let shortScreen: CGFloat = 700
     /// our camera's or their camera's small window
     static let pictureInPicture = CGSize(width: 112, height: 164)
     /// the shade behind the strip over video at its darkest: white small words keep 4.5:1 on a white picture, a black

@@ -3,16 +3,16 @@ import SwiftUI
 import XCTest
 @testable import AnotherIM
 
-/// The old call screen's geometry: the bar's room, the self-view's mirror, the small video's corner after a throw,
-/// the pinch's zoom, the security row, the call's time and the name over the buttons. The model's rules are
-/// CallRulesTests'.
+/// The call screen's rules apart from its layout: the bar's room, the self-view's mirror, the small video's corner
+/// after a throw, the pinch's zoom, the security row, the call's time and the peer's notes. The layout's are
+/// CallScreenLayoutTests', the model's CallRulesTests'.
 @MainActor
 final class CallScreenRulesTests: XCTestCase {
     private let account = try! BareJID("me@example.org") // swiftlint:disable:this force_try
     private let contact = try! BareJID("ann@example.org") // swiftlint:disable:this force_try
 
-    private func call(_ direction: CallDirection = .outgoing, video: Bool = false, state: CallState = .connected) -> ActiveCall {
-        ActiveCall(id: "tk-1", account: account, peer: contact, name: "Ann", direction: direction, video: video, state: state)
+    private func call(_ phase: CallPhase = .live) -> CallSnapshot {
+        CallSnapshot(id: "tk-1", callKitID: UUID(), account: account, peer: contact, name: "Ann", direction: .outgoing, phase: phase)
     }
 
     func testTheBarsRoomIsItsFrameAndGoesWithIt() {
@@ -69,21 +69,17 @@ final class CallScreenRulesTests: XCTestCase {
     // MARK: - The security row
 
     func testTheSecurityRowComesWithTheEmojiOrTheSeal() {
-        var sealed = call()
-        XCTAssertFalse(sealed.showsSecurity)
+        var sealed = CallSecurity()
+        XCTAssertFalse(sealed.shows)
         sealed.encryption = "omemo"
-        XCTAssertTrue(sealed.showsSecurity)
-        var compared = call()
-        compared.sas = [CallSASEmoji(emoji: "🐶", name: "Dog")]
-        XCTAssertTrue(compared.showsSecurity)
-        compared.state = .ended
-        XCTAssertFalse(compared.showsSecurity, "gone once the call is over")
+        XCTAssertTrue(sealed.shows)
+        let compared = CallSecurity(sas: [CallSASEmoji(emoji: "🐶", name: "Dog")])
+        XCTAssertTrue(compared.shows)
     }
 
     func testAnEmojiWithNoNameIsReadAsItself() {
-        var gateway = call()
-        gateway.sas = [CallSASEmoji(emoji: "🐶", name: "Dog"), CallSASEmoji(emoji: "🔑", name: "")]
-        XCTAssertTrue(gateway.securityWords.hasSuffix("Dog, 🔑"))
+        let gateway = CallSecurity(sas: [CallSASEmoji(emoji: "🐶", name: "Dog"), CallSASEmoji(emoji: "🔑", name: "")])
+        XCTAssertTrue(gateway.words.hasSuffix("Dog, 🔑"))
     }
 
     // MARK: - The pinch's zoom
@@ -132,21 +128,6 @@ extension CallScreenRulesTests {
     }
 }
 
-// MARK: - The small video's room
-
-extension CallScreenRulesTests {
-    func testTheTilesRoomComesFromTheBarsHeightsAndTheSafeArea() {
-        let safe = EdgeInsets(top: 59, leading: 0, bottom: 34, trailing: 0)
-        let shown = CallScreen.tileInsets(safeArea: safe, topBar: 120, controls: 200)
-        XCTAssertEqual(shown.top, 59 + 120 + 12)
-        XCTAssertEqual(shown.bottom, 200 + 20 + 12)
-        XCTAssertEqual(shown.leading, 16)
-        let hidden = CallScreen.tileInsets(safeArea: safe, topBar: 0, controls: 0)
-        XCTAssertEqual(hidden.top, 59 + 12)
-        XCTAssertEqual(hidden.bottom, 34 + 12)
-    }
-}
-
 // MARK: - The call's time
 
 extension CallScreenRulesTests {
@@ -165,13 +146,55 @@ extension CallScreenRulesTests {
     }
 }
 
-// MARK: - The name and picture over the buttons
+// MARK: - The peer's notes
 
 extension CallScreenRulesTests {
-    func testTheNameAndPictureRiseOverTheButtonsButNeverIntoTheFoldButtonsRow() {
-        XCTAssertEqual(CallScreen.identityLift(screen: 844, identity: 300, controls: 200, top: 59 + 44), 0, "room enough")
-        XCTAssertEqual(CallScreen.identityLift(screen: 667, identity: 300, controls: 200, top: 20 + 44), 52.5)
-        XCTAssertEqual(CallScreen.identityLift(screen: 667, identity: 520, controls: 260, top: 20 + 44), 9.5, "the top stays under the fold button's row")
-        XCTAssertEqual(CallScreen.identityLift(screen: 667, identity: 560, controls: 260, top: 20 + 44), 0, "no room above: not lifted into the row")
+    func testPictureInPictureCaptionsOnlyAHoldOrAPausedVideo() {
+        var peer = call()
+        peer.peerMedia.sendsVideo = true
+        peer.peerMedia.audioMuted = true
+        XCTAssertNil(peer.peerPauseNote, "the microphone is the screen's to say")
+        XCTAssertNotNil(peer.peerNote)
+        peer.peerMedia.videoMuted = true
+        let paused = peer.peerPauseNote
+        XCTAssertNotNil(paused)
+        XCTAssertNotEqual(paused, peer.peerNote)
+        XCTAssertTrue(peer.peerNote?.hasPrefix(paused ?? "-") == true)
+        peer.peerMedia.held = true
+        XCTAssertNotEqual(peer.peerPauseNote, paused, "on hold comes first")
+        XCTAssertEqual(peer.peerPauseNote, peer.peerNote)
+        var voice = call()
+        voice.peerMedia.videoMuted = true
+        XCTAssertNil(voice.peerPauseNote, "no video line, nothing paused")
+    }
+}
+
+// MARK: - The call's window
+
+extension CallScreenRulesTests {
+    func testTheStatusBarIsLightOverTheBarAndTheVideoAndTheAppearancesWithTheVoiceLook() {
+        let none = CallWindowLook(call: nil, stage: CallStage())
+        XCTAssertEqual(none.surface, .none)
+        let voice = CallWindowLook(call: call(), stage: CallStage())
+        XCTAssertEqual(voice.surface, .screen)
+        XCTAssertFalse(voice.lightStatusBar, "the voice look follows the appearance")
+        var ours = call()
+        ours.camera = .on
+        XCTAssertTrue(CallWindowLook(call: ours, stage: CallStage()).lightStatusBar)
+        var theirs = call()
+        theirs.isPeerVideoRendering = true
+        XCTAssertTrue(CallWindowLook(call: theirs, stage: CallStage()).lightStatusBar)
+        for fold in [CallFold.bar, .pip] {
+            let folded = CallWindowLook(call: call(), stage: CallStage(fold: fold))
+            XCTAssertEqual(folded.surface, .bar)
+            XCTAssertTrue(folded.lightStatusBar, "white on the green")
+        }
+        var ended = call(.ended(CallEnd(outcome: .ended, reason: "", failed: false, at: Date())))
+        ended.camera = .on
+        XCTAssertFalse(CallWindowLook(call: ended, stage: CallStage()).lightStatusBar, "an end on the peer's colour")
+        var ringing = call(.ringingIn)
+        ringing.isKnownToCallKit = true
+        XCTAssertEqual(CallWindowLook(call: ringing, stage: CallStage(), systemRingsAlone: true).surface, .none)
+        XCTAssertFalse(CallWindowLook(call: ringing, stage: CallStage(), systemRingsAlone: false).lightStatusBar)
     }
 }

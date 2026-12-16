@@ -182,7 +182,7 @@ struct ContactMediaRows: View {
     }
 
     private func grid(_ items: [ContactAttachmentsItem]) -> some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 0), spacing: 1), count: 3), spacing: 1) {
+        ContactMediaGrid {
             ForEach(items) { item in
                 if let attachment = item.attachment {
                     // a tap of its own, not a button: in a form's row a button acts on release even after the hold
@@ -203,7 +203,6 @@ struct ContactMediaRows: View {
     private func mediaCell(_ attachment: TackyAttachment) -> some View {
         let state = viewModel.state(of: attachment)
         return Color(.tertiarySystemFill)
-            .aspectRatio(1, contentMode: .fit)
             .overlay {
                 ZStack {
                     ContactMediaThumbnail(attachment: attachment, state: state)
@@ -408,6 +407,45 @@ struct ContactMediaRows: View {
             return String(localized: "Last Month")
         }
         return month.formatted(.dateTime.month(.wide).year())
+    }
+}
+
+/// a month's pictures three to a row, each row whole points high: square cells a fraction of a point high made the
+/// row a point higher or lower by where the list put it, and iOS 26 laid it out again until UIKit stopped the app
+struct ContactMediaGrid: Layout {
+    static let columns = 3
+    static let spacing: CGFloat = 1
+
+    /// a cell's width: the row's width shared by the columns
+    static func cellWidth(_ width: CGFloat) -> CGFloat {
+        max(0, (width - spacing * CGFloat(columns - 1)) / CGFloat(columns))
+    }
+
+    /// a row's height: the cell's width, cut to whole points
+    static func rowHeight(_ width: CGFloat) -> CGFloat {
+        cellWidth(width).rounded(.down)
+    }
+
+    static func height(count: Int, width: CGFloat) -> CGFloat {
+        let rows = (count + columns - 1) / columns
+        guard rows > 0 else { return 0 }
+        return CGFloat(rows) * rowHeight(width) + CGFloat(rows - 1) * spacing
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout Void) -> CGSize {
+        let width = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? 0
+        return CGSize(width: width, height: Self.height(count: subviews.count, width: width))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout Void) {
+        let (width, height) = (Self.cellWidth(bounds.width), Self.rowHeight(bounds.width))
+        for (index, subview) in subviews.enumerated() {
+            let origin = CGPoint(
+                x: bounds.minX + CGFloat(index % Self.columns) * (width + Self.spacing),
+                y: bounds.minY + CGFloat(index / Self.columns) * (height + Self.spacing)
+            )
+            subview.place(at: origin, proposal: ProposedViewSize(width: width, height: height))
+        }
     }
 }
 

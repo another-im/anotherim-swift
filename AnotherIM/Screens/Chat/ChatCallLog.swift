@@ -85,11 +85,9 @@ extension TackyCallLog {
         "\(title), \(detail(at: date))"
     }
 
-    /// The telephone's name, which says how it rings back.
+    /// the telephone's name: it rings back as a voice call, whatever the call was
     var callBackLabel: String {
-        video
-            ? String(localized: "Calls.row.videoCall", defaultValue: "Video call")
-            : String(localized: "Calls.row.audioCall", defaultValue: "Audio call")
+        String(localized: "Chat.call", defaultValue: "Call")
     }
 }
 
@@ -110,15 +108,15 @@ final class ChatCallBack: ObservableObject {
 
     private var isReady = false
     private let isBusy: () -> Bool
-    private let start: (Bool) -> Void
+    private let start: () -> Void
     private var watch: AnyCancellable?
 
-    /// `calls` is watched for a call going up or down; `start` places the call, audio or video.
-    init(calls: CallsModel? = nil, start: @escaping (Bool) -> Void = { _ in }) {
+    /// `calls` and its call's screen are watched for a call going up or down; `start` places the call.
+    init(calls: CallsModel? = nil, start: @escaping () -> Void = {}) {
         isBusy = { [weak calls] in calls?.hasLiveCall ?? false }
         self.start = start
         // objectWillChange comes before the change: read it on the next turn.
-        watch = calls?.objectWillChange
+        watch = calls.map { $0.objectWillChange.merge(with: $0.screen.objectWillChange) }?
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.refresh() }
     }
@@ -130,9 +128,9 @@ final class ChatCallBack: ObservableObject {
         refresh()
     }
 
-    func ring(video: Bool) {
+    func ring() {
         guard canStart else { return }
-        start(video)
+        start()
     }
 
     private func refresh() {

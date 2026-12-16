@@ -617,8 +617,8 @@ private extension ChatScreen {
     }
 
     /// The tools at the header's trailing edge (anotherim-js chat-view.ts
-    /// `.tools`): a room's people, one call button whose menu says audio or
-    /// video, and the menu, after the padlock (`#lockButton`) on every
+    /// `.tools`): a room's people, the call button (a voice call, the camera
+    /// turned on in it), and the menu, after the padlock (`#lockButton`) on every
     /// device (the user, 2026-11-10: on the iPhone too, "exactly like in
     /// anotherim-js"): a tap opens the OMEMO keys, a long press or a right
     /// click chooses the encryption, turning it off only once confirmed
@@ -662,11 +662,10 @@ private extension ChatScreen {
                 }
             }
             if viewModel.canCall {
-                // one button and its menu, audio or video
-                KitMenuButton(entries: { callEntries }, identifier: "chat.header.call", label: {
-                    KitBarGlyph(systemImage: "phone")
-                })
-                .accessibilityLabel(String(localized: "Chat.call", defaultValue: "Call"))
+                KitBarButton(systemImage: "phone", label: String(localized: "Chat.call", defaultValue: "Call")) {
+                    viewModel.startCall()
+                }
+                .accessibilityIdentifier("chat.header.call")
             }
             if isWideWindow {
                 KitBarButton(systemImage: "sidebar.right", label: String(localized: "Chat.info.toggle", defaultValue: "Info"), isOn: isInfoPanelOpen) {
@@ -679,13 +678,6 @@ private extension ChatScreen {
             })
             .accessibilityLabel(String(localized: "Chat.menu", defaultValue: "More"))
         }
-    }
-
-    var callEntries: [KitMenuEntry] {
-        [
-            .item(KitMenuItem(id: "call.audio", title: String(localized: .contactInfoActionAudioCall), systemImage: "phone") { viewModel.startCall(video: false) }),
-            .item(KitMenuItem(id: "call.video", title: String(localized: .contactInfoActionVideoCall), systemImage: "video") { viewModel.startCall(video: true) })
-        ]
     }
 
     /// The picture, the name and the line under it, as one button to the

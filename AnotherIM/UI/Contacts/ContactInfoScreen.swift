@@ -24,7 +24,6 @@ struct ContactInfoScreen: View {
     @State private var showsStopSeeingAlert = false
     @State private var showsRename = false
     @State private var showsOfflineCall = false
-    @State private var offlineCallVideo = false
     @State private var showsQRCode = false
     @State private var reportRequest: ReportRequest?
     @State private var nameDraft = ""
@@ -89,10 +88,10 @@ struct ContactInfoScreen: View {
             nameDraft: $nameDraft,
             keepsHistory: env.privacySettings.isOn(.preserveHistory)
         ))
-        .alert(CallReach.offlineQuestion(viewModel.displayName), isPresented: $showsOfflineCall, presenting: offlineCallVideo) { video in
+        .alert(CallReach.offlineQuestion(viewModel.displayName), isPresented: $showsOfflineCall) {
             Button(.globalCancel, role: .cancel) {}
             Button(String(localized: "ContactInfo.tile.call")) {
-                startCall(video: video)
+                startCall()
             }
         }
     }
@@ -162,7 +161,7 @@ private extension ContactInfoScreen {
             KitActionButton(systemImage: "message", title: String(localized: "ContactInfo.tile.openChat", defaultValue: "Open chat"), action: openChat)
             if env.calls != nil, !viewModel.isSelf {
                 KitActionButton(systemImage: "phone", title: String(localized: "ContactInfo.tile.call", defaultValue: "Call")) {
-                    call(video: false)
+                    call()
                 }
                 .disabled(viewModel.isBlocked)
                 .opacity(viewModel.callReach == .ready && !viewModel.isBlocked ? 1 : SharedStyle.Dim.muted)
@@ -327,11 +326,6 @@ private extension ContactInfoScreen {
                 showsRename = true
             }))
         }
-        if env.calls != nil, !viewModel.isSelf {
-            entries.append(.item(KitMenuItem(id: "video", title: String(localized: .contactInfoActionVideoCall), systemImage: "video", isEnabled: !viewModel.isBlocked && viewModel.callReach != .unreachable) {
-                call(video: true)
-            }))
-        }
         if let address = URL(string: "xmpp:\(viewModel.peerJID.rawValue)") {
             entries.append(.item(KitMenuItem(id: "share", title: String(localized: "ContactInfo.action.share", defaultValue: "Share contact"), systemImage: "square.and.arrow.up") {
                 sharing = AttachmentFileItem(url: address)
@@ -381,13 +375,12 @@ private extension ContactInfoScreen {
     }
 
     /// rings at once where they can take a call, asks first where they appear offline, says why not otherwise
-    func call(video: Bool) {
+    func call() {
         switch viewModel.callReach {
         case .ready:
-            startCall(video: video)
+            startCall()
 
         case .offline:
-            offlineCallVideo = video
             showsOfflineCall = true
 
         case .unreachable:
@@ -403,7 +396,7 @@ private extension ContactInfoScreen {
         }
     }
 
-    func startCall(video: Bool) {
+    func startCall() {
         let (peer, owner) = (viewModel.peerJID, viewModel.owner)
         Task { await env.calls?.startCall(to: peer, account: owner) }
     }

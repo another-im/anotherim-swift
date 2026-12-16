@@ -56,9 +56,10 @@ final class ChatCallLogRowTests: XCTestCase {
         XCTAssertEqual(log("ended", "in", millis: 3_900_000).span, "65 minutes")
     }
 
-    func testTheTelephoneSaysHowItRingsBack() {
-        XCTAssertEqual(log("declined", "in").callBackLabel, "Audio call")
-        XCTAssertEqual(log("missed", "in", video: true).callBackLabel, "Video call")
+    func testTheTelephoneRingsBackAsAVoiceCallWhateverTheCallWas() {
+        XCTAssertEqual(log("declined", "in").callBackLabel, "Call")
+        XCTAssertEqual(log("missed", "in", video: true).callBackLabel, "Call")
+        XCTAssertEqual(log("missed", "in", video: true).title, "Missed video call", "the row still says what the call was")
     }
 
     /// `is_outgoing` is false on every logged call: the direction picks the side.
@@ -75,24 +76,24 @@ final class ChatCallLogRowTests: XCTestCase {
     }
 
     func testTheTelephoneRingsOnlyWhereTheContactCanTakeACallAndIsReachable() {
-        var rung: [Bool] = []
-        let back = ChatCallBack { rung.append($0) }
+        var rung = 0
+        let back = ChatCallBack { rung += 1 }
         XCTAssertFalse(back.isShown)
-        back.ring(video: false)
-        XCTAssertEqual(rung, [])
+        back.ring()
+        XCTAssertEqual(rung, 0)
 
         // Callable, but offline: there, and greyed.
         back.update(shown: true, ready: false)
         XCTAssertTrue(back.isShown)
         XCTAssertFalse(back.canStart)
-        back.ring(video: true)
-        XCTAssertEqual(rung, [])
+        back.ring()
+        XCTAssertEqual(rung, 0)
 
         back.update(shown: true, ready: true)
         XCTAssertTrue(back.canStart)
-        back.ring(video: true)
-        back.ring(video: false)
-        XCTAssertEqual(rung, [true, false])
+        back.ring()
+        back.ring()
+        XCTAssertEqual(rung, 2)
 
         back.update(shown: false, ready: true)
         XCTAssertFalse(back.isShown)

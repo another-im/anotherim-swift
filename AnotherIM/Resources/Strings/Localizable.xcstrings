@@ -4482,17 +4482,6 @@
         }
       }
     },
-    "Calls.row.audioCall" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Audio call"
-          }
-        }
-      }
-    },
     "Calls.row.cancelled" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4599,17 +4588,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Outgoing video call"
-          }
-        }
-      }
-    },
-    "Calls.row.videoCall" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Video call"
           }
         }
       }
@@ -7740,17 +7718,6 @@
         }
       }
     },
-    "ContactInfo.action.audioCall" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Audio"
-          }
-        }
-      }
-    },
     "ContactInfo.action.clearHistory" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7780,17 +7747,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Share contact"
-          }
-        }
-      }
-    },
-    "ContactInfo.action.videoCall" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Video"
           }
         }
       }

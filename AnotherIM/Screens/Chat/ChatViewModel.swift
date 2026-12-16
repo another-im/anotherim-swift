@@ -91,9 +91,9 @@ final class ChatViewModel: ObservableObject {
     @Published private(set) var isBlocked = false
     @Published private(set) var canSend = false
     @Published private(set) var canCall = false
-    /// The logged calls' telephones (ChatCallLogRow.swift): the header's call, the same media again.
-    private(set) lazy var callBack = ChatCallBack(calls: appEnv.calls) { [weak self] video in
-        self?.startCall(video: video)
+    /// The logged calls' telephones (ChatCallLogRow.swift): the header's call.
+    private(set) lazy var callBack = ChatCallBack(calls: appEnv.calls) { [weak self] in
+        self?.startCall()
     }
     /// `nil` while `omemo is_enabled` has not answered; the padlock is drawn once known.
     @Published private(set) var omemoEnabled: Bool?
@@ -2639,7 +2639,7 @@ final class ChatViewModel: ObservableObject {
     }
 
     /// Ring the peer through the calls model (the calls person's `startCall`).
-    func startCall(video: Bool) {
+    func startCall() {
         guard canCall, let calls = appEnv.calls else { return }
         let peer = peer
         let owner = owner

@@ -205,9 +205,10 @@ enum CallRules {
         return call.route == .receiver
     }
 
+    /// while the peer sends video, paused or held too: picture in picture then shows their picture and why
     static func offersSystemPiP(_ call: CallSnapshot?, stage _: CallStage) -> Bool {
         guard let call else { return false }
-        return call.phase == .live && call.showsPeerVideo
+        return call.phase == .live && call.peerMedia.sendsVideo
     }
 
     static func callKitHasVideo(_ call: CallSnapshot) -> Bool {

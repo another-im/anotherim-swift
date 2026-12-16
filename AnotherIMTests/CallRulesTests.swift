@@ -211,6 +211,24 @@ final class CallRulesTests: XCTestCase {
         XCTAssertFalse(CallRules.offersSystemPiP(peerVideo(.connecting), stage: CallStage()))
     }
 
+    func testTheSystemsPictureInPictureStaysWhileThePeersVideoIsPausedOrHeld() {
+        var paused = peerVideo()
+        paused.peerMedia.videoMuted = true
+        XCTAssertTrue(CallRules.offersSystemPiP(paused, stage: CallStage()))
+        XCTAssertFalse(paused.showsPeerVideo, "their picture and a caption instead")
+        XCTAssertEqual(paused.peerPauseNote, String(localized: "Call.peer.videoPaused"))
+        var held = peerVideo()
+        held.peerMedia.held = true
+        XCTAssertTrue(CallRules.offersSystemPiP(held, stage: CallStage()))
+        XCTAssertEqual(held.peerPauseNote, String(localized: "Call.peer.held"))
+        var notYet = peerVideo()
+        notYet.isPeerVideoRendering = false
+        XCTAssertTrue(CallRules.offersSystemPiP(notYet, stage: CallStage()))
+        var gone = peerVideo()
+        gone.peerMedia.sendsVideo = false
+        XCTAssertFalse(CallRules.offersSystemPiP(gone, stage: CallStage()), "their video ended")
+    }
+
     func testCallKitHearsOfVideoWhileEitherSidesVideoIsInPlay() {
         XCTAssertTrue(CallRules.callKitHasVideo(cameraOn()))
         XCTAssertTrue(CallRules.callKitHasVideo(peerVideo()))

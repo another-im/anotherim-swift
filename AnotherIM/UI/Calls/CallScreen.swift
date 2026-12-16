@@ -116,8 +116,11 @@ private extension CallScreen {
 
     /// a camera fills the screen: the bars go white over it and hide by a tap
     var liveVideo: Bool {
-        guard call.isVideo else { return false }
-        return localFullscreen ? call.isLocalVideoAvailable && call.isVideoEnabled : remoteVideoReady
+        call.isVideo && (selfViewLarge || remoteVideoReady)
+    }
+
+    var selfViewLarge: Bool {
+        CallPresentation.showsSelfViewLarge(call, swapped: localFullscreen)
     }
 
     /// the peer's colour is the ground, not a camera
@@ -280,7 +283,7 @@ private extension CallScreen {
     }
 
     func swapVideos() {
-        withAnimation(SharedStyle.Motion.bar) { localFullscreen.toggle() }
+        withAnimation(SharedStyle.Motion.bar) { localFullscreen = CallPresentation.showsSelfViewLarge(call, swapped: !selfViewLarge) }
     }
 
     /// the corners keep clear of the safe area, and of the bars and the buttons while they show
@@ -297,7 +300,7 @@ private extension CallScreen {
 
     @ViewBuilder
     var fullscreenVideo: some View {
-        if localFullscreen {
+        if selfViewLarge {
             localVideo
         } else if remoteVideoReady {
             WebRTCRenderView(registry: calls.rendererRegistry, kind: .remote, mirrored: false)
@@ -308,7 +311,7 @@ private extension CallScreen {
 
     @ViewBuilder
     var pictureInPicture: some View {
-        if localFullscreen, remoteVideoReady {
+        if selfViewLarge, remoteVideoReady {
             WebRTCRenderView(registry: calls.rendererRegistry, kind: .remote, mirrored: false)
         } else {
             localVideo
@@ -331,7 +334,7 @@ private extension CallScreen {
     }
 
     var hasPictureInPicture: Bool {
-        localFullscreen ? remoteVideoReady : call.isLocalVideoAvailable
+        selfViewLarge ? remoteVideoReady : call.isLocalVideoAvailable
     }
 }
 

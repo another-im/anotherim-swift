@@ -329,6 +329,24 @@ final class CallScreenRulesTests: XCTestCase {
     }
 }
 
+// MARK: - Our camera swapped large
+
+extension CallScreenRulesTests {
+    func testOurCameraIsLargeOnlyWhileItIsOn() {
+        var ours = call(video: true)
+        ours.isRemoteVideoAvailable = true
+        ours.isLocalVideoAvailable = true
+        ours.isVideoEnabled = true
+        XCTAssertTrue(CallPresentation.showsSelfViewLarge(ours, swapped: true))
+        XCTAssertFalse(CallPresentation.showsSelfViewLarge(ours, swapped: false))
+        ours.isVideoEnabled = false
+        XCTAssertFalse(CallPresentation.showsSelfViewLarge(ours, swapped: true), "turned off: the peer's video is large again")
+        ours.isVideoEnabled = true
+        ours.isLocalVideoAvailable = false
+        XCTAssertFalse(CallPresentation.showsSelfViewLarge(ours, swapped: true), "no camera")
+    }
+}
+
 // MARK: - The proximity sensor
 
 extension CallScreenRulesTests {

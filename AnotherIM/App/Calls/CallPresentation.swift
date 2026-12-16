@@ -35,6 +35,12 @@ enum CallPresentation {
         return minimised && call.isLive ? .bar : .none
     }
 
+    /// Our camera takes the large place, swapped there, only while it is on and there: off, the peer's video (or
+    /// their picture) has it back, so the screen is never our black placeholder under the bars.
+    static func showsSelfViewLarge(_ call: ActiveCall, swapped: Bool) -> Bool {
+        swapped && call.isLocalVideoAvailable && call.isVideoEnabled
+    }
+
     /// The call's window takes a touch only on what it draws: all of it under the screen, the bar's frame (and any
     /// other view drawn while minimised) under the bar; elsewhere the touch goes to the app below.
     static func takesTouch(at point: CGPoint, layer: Layer, drawn: some Sequence<CGRect>) -> Bool {

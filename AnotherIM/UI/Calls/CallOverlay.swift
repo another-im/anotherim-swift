@@ -25,15 +25,19 @@ struct CallOverlay: View {
     }
 }
 
-/// A live call put aside: a slim bar over the app with who and how long, a tap brings the call's screen back. The
-/// app gives it its room (a top safe-area inset, `CallWindowHost`), laid out once as it comes and once as it goes;
-/// only the time ticks, once a second.
+/// A live call put aside: a slim bar over the app with who and how long, white on the green, a tap brings the call's
+/// screen back. On a phone and an iPad the button reaches up under the status area, its words below it, and only
+/// they and their padding take room from the app (`CallBarRoom`), the status area making up the touch's height; on
+/// the Mac it stands under the title bar at the touch's height. Laid out once as it comes and once as it goes; only
+/// the time ticks, once a second.
 struct CallMinimisedBar: View {
     @ObservedObject var calls: CallsModel
     let room: CallWindowRoom
+    @State private var statusArea: CGFloat = 0
 
     var body: some View {
         if calls.isMinimised, let call = calls.activeCall, call.isLive {
+            let reachesUp = CallBarRoom.movesWindow
             Button(action: calls.restore) {
                 HStack(spacing: SharedStyle.Space.x6) {
                     Text(call.name)
@@ -42,9 +46,12 @@ struct CallMinimisedBar: View {
                         .monospacedDigit()
                 }
                 .font(SharedStyle.Fonts.footnote.weight(.semibold))
-                .foregroundStyle(SharedStyle.Colors.Shape.white)
+                .foregroundStyle(SharedStyle.Colors.Text.primaryButton)
                 .padding(.horizontal, SharedStyle.Space.x16)
-                .frame(maxWidth: .infinity, minHeight: SharedStyle.Size.hitTarget)
+                .padding(.vertical, reachesUp ? SharedStyle.Space.x4 : 0)
+                .frame(maxWidth: .infinity)
+                .padding(.top, statusArea)
+                .frame(minHeight: SharedStyle.Size.hitTarget, alignment: reachesUp ? .bottom : .center)
                 .background {
                     (call.state == .connected ? SharedStyle.Colors.Status.green : SharedStyle.Colors.Elements.inactive)
                         .ignoresSafeArea(edges: .top)
@@ -56,6 +63,9 @@ struct CallMinimisedBar: View {
             .accessibilityAddTraits(.isButton)
             .accessibilityHint(String(localized: "Rooms.call.open", defaultValue: "Return to the call"))
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { room.place(.bar, $0) }
+            // up out of the safe area by the status area, read where the bar stands below it
+            .padding(.top, -statusArea)
+            .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { statusArea = reachesUp ? $0 : 0 }
             .onDisappear { room.place(.bar, nil) }
         }
     }

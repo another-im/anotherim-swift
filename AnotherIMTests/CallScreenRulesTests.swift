@@ -15,12 +15,12 @@ final class CallScreenRulesTests: XCTestCase {
         ActiveCall(id: "tk-1", account: account, peer: contact, name: "Ann", direction: direction, video: video, state: state)
     }
 
-    func testTheBarsRoomIsItsHeightAndGoesWithIt() {
+    func testTheBarsRoomIsItsFrameAndGoesWithIt() {
         let room = CallWindowRoom()
         room.place(.bar, CGRect(x: 0, y: 47, width: 390, height: 44))
-        XCTAssertEqual(room.barHeight, 44)
+        XCTAssertEqual(room.bar, CGRect(x: 0, y: 47, width: 390, height: 44))
         room.place(.bar, nil)
-        XCTAssertEqual(room.barHeight, 0)
+        XCTAssertNil(room.bar)
         XCTAssertTrue(room.drawn.isEmpty)
     }
 

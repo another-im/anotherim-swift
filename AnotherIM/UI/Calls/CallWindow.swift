@@ -6,21 +6,22 @@ import UIKit
 /// The call's screen and its bar in a window of their own over the scene's, so a sheet or a cover the app shows is
 /// under them too. The window is never key: a field in the app keeps the keyboard while the call is put aside. It
 /// takes a touch only on what it draws (`CallPresentation.takesTouch`), and VoiceOver stays in it while the screen
-/// shows. The app keeps the bar's room as a top inset, laid out as the bar comes and goes; nothing of the call's state
-/// reaches the app's views.
+/// shows. The bar's room is taken from the app as `CallBarRoom` says, laid out as the bar comes and goes; nothing of
+/// the call's state reaches the app's views.
 struct CallWindowHost: ViewModifier {
     let env: AppEnvironment
     let calls: CallsModel?
     @StateObject private var room = CallWindowRoom()
 
     func body(content: Content) -> some View {
+        let inset = CallBarRoom.appInset(bar: room.bar)
         content
             .safeAreaInset(edge: .top, spacing: 0) {
-                if room.barHeight > 0 {
-                    Color.clear.frame(height: room.barHeight)
+                if inset > 0 {
+                    Color.clear.frame(height: inset)
                 }
             }
-            .environment(\.callBarShown, room.barHeight > 0)
+            .environment(\.callBarShown, inset > 0)
             .background {
                 CallWindowAttacher(env: env, calls: calls, room: room)
                     .frame(width: 0, height: 0)
@@ -29,26 +30,50 @@ struct CallWindowHost: ViewModifier {
 }
 
 extension EnvironmentValues {
-    /// the bar of a call put aside is over the window's top, under the Mac's traffic lights too
+    /// the bar of a call put aside is over the window's top, under the Mac's traffic lights
     @Entry var callBarShown = false
 }
 
-/// What the call's window draws while the call is put aside, in the window's coordinates, by view; the bar's height
-/// is the app's inset.
+/// The room a call's bar takes from the app. On a phone and an iPad the app's window moves down by the bar's part
+/// below the status area and is shorter by as much, its bottom where it was, so whatever it presents (a sheet, a
+/// cover, an alert) moves with it. UIKit gives the view controllers in the moved window the same top inset as in one
+/// over the whole scene, so their content starts under the bar and what runs into the status area lies under the
+/// green. On the Mac the window is left where it is and the bar's height is a top inset of the app's content, under
+/// the title bar.
+enum CallBarRoom {
+    #if targetEnvironment(macCatalyst)
+        static let movesWindow = false
+    #else
+        static let movesWindow = true
+    #endif
+
+    /// the app's window in the scene's coordinates, `scene` the frame of a window over the whole scene, `bar` the
+    /// bar's in it and `statusArea` that window's top safe area
+    static func appWindow(scene: CGRect, bar: CGRect?, statusArea: CGFloat, movesWindow: Bool = movesWindow) -> CGRect {
+        guard movesWindow, let bar, !bar.isEmpty else { return scene }
+        let shift = min(max(bar.maxY - statusArea, 0), scene.height)
+        return CGRect(x: scene.minX, y: scene.minY + shift, width: scene.width, height: scene.height - shift)
+    }
+
+    static func appInset(bar: CGRect?, movesWindow: Bool = movesWindow) -> CGFloat {
+        movesWindow ? 0 : bar?.height ?? 0
+    }
+}
+
+/// What the call's window draws while the call is put aside, in the window's coordinates, by view.
 @MainActor
 final class CallWindowRoom: ObservableObject {
     enum Drawn {
         case bar
     }
 
-    @Published private(set) var barHeight: CGFloat = 0
+    @Published private(set) var bar: CGRect?
     private(set) var drawn: [Drawn: CGRect] = [:]
 
     func place(_ view: Drawn, _ frame: CGRect?) {
         drawn[view] = frame
-        let height = drawn[.bar]?.height ?? 0
-        if barHeight != height {
-            barHeight = height
+        if bar != drawn[.bar] {
+            bar = drawn[.bar]
         }
     }
 }
@@ -128,6 +153,8 @@ final class CallWindow: UIWindow {
     private let host: CallLayerHost
     private var shows = CallPresentation.Layer.none
     private var watch: AnyCancellable?
+    private var barWatch: AnyCancellable?
+    private var appMoved = false
     #if !targetEnvironment(macCatalyst)
         private var systemPiP: CallSystemPiP?
     #endif
@@ -146,6 +173,9 @@ final class CallWindow: UIWindow {
             .map { CallPresentation.layer($0, minimised: $1) }
             .removeDuplicates()
             .sink { [weak self] in self?.show($0) }
+        if CallBarRoom.movesWindow {
+            barWatch = room.$bar.sink { [weak self] in self?.placeApp(under: $0) }
+        }
         #if !targetEnvironment(macCatalyst)
             if CallPresentation.usesSystemPiP, AVPictureInPictureController.isPictureInPictureSupported() {
                 systemPiP = CallSystemPiP(window: self, calls: calls, avatars: env.avatars)
@@ -166,6 +196,14 @@ final class CallWindow: UIWindow {
         return super.hitTest(point, with: event)
     }
 
+    /// the scene resized or turned this window, the app's with it: the app's goes back under the bar
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        if CallBarRoom.movesWindow {
+            placeApp(under: room.bar)
+        }
+    }
+
     func close() {
         watch = nil
         #if !targetEnvironment(macCatalyst)
@@ -173,7 +211,19 @@ final class CallWindow: UIWindow {
             systemPiP = nil
         #endif
         show(.none)
+        barWatch = nil
         windowScene = nil
+    }
+
+    /// the app's window below the bar, and over the whole scene again once the bar is gone; touched only while the
+    /// bar is there and once as it goes
+    private func placeApp(under bar: CGRect?) {
+        guard let app = host.below, bar != nil || appMoved else { return }
+        let placed = CallBarRoom.appWindow(scene: frame, bar: bar, statusArea: host.view.safeAreaInsets.top)
+        appMoved = bar != nil
+        if app.frame != placed {
+            app.frame = placed
+        }
     }
 
     private func show(_ layer: CallPresentation.Layer) {
@@ -185,7 +235,7 @@ final class CallWindow: UIWindow {
         }
         isHidden = layer == .none
         accessibilityViewIsModal = modal
-        host.ownsStatusBar = modal
+        host.shows = layer
         host.setNeedsStatusBarAppearanceUpdate()
         if modal != wasModal {
             // the modal flag is not known to hide another window, so the app's is hidden too
@@ -195,17 +245,17 @@ final class CallWindow: UIWindow {
     }
 }
 
-/// Under the bar the status bar is the app's, as if the window were not there; the screen's own over it.
+/// Over the bar the status bar is light on the green, shown or hidden as the app has it; the screen's own over it.
 private final class CallLayerHost: UIHostingController<CallLayer> {
     weak var below: UIWindow?
-    var ownsStatusBar = false
+    var shows = CallPresentation.Layer.none
 
-    override var childForStatusBarStyle: UIViewController? {
-        ownsStatusBar ? nil : front
+    override var preferredStatusBarStyle: UIStatusBarStyle {
+        shows == .bar ? .lightContent : .default
     }
 
     override var childForStatusBarHidden: UIViewController? {
-        ownsStatusBar ? nil : front
+        shows == .screen ? nil : front
     }
 
     /// the app's controller that has the status bar: the root, or the last one shown over it that takes it

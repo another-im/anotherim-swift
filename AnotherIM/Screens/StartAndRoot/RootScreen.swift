@@ -24,7 +24,7 @@ struct RootScreen: View {
         content
             // compact rows by default: the system's 44, not the taller rows ios 26 gives a form
             .environment(\.defaultMinListRowHeight, SharedStyle.Row.minHeight)
-            // the call in its own window over the app's, sheets too; the bars move down under a call put aside
+            // the call in its own window over the app's, sheets too; the app moves down under a call put aside
             .modifier(CallWindowHost(env: env, calls: env.calls))
             // An OMEMO key question waits for the app to be open and
             // for a certificate question to be answered first. It is

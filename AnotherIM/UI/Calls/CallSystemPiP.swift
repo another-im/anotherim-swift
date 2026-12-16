@@ -264,18 +264,14 @@
 
     /// The peer's picture on a dark ground, one short caption under it: the call on hold, their camera off.
     private struct CallSystemPiPPlaceholder: View {
-        @ObservedObject var avatars: AvatarService
+        let avatars: AvatarService
         let call: ActiveCall?
 
         var body: some View {
             GeometryReader { proxy in
                 if let call {
                     VStack(spacing: SharedStyle.Space.x8) {
-                        CallPeerPicture(
-                            call: call,
-                            picture: avatars.image(for: call.peer, account: call.account),
-                            size: (min(proxy.size.width, proxy.size.height) * 0.4).rounded()
-                        )
+                        CallPeerPicture(avatars: avatars, call: call, size: (min(proxy.size.width, proxy.size.height) * 0.4).rounded())
                         if let note = call.peerPauseNote {
                             Text(note)
                                 .font(SharedStyle.Fonts.footnote)

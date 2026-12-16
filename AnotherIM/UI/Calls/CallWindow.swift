@@ -231,7 +231,7 @@ struct CallLayer: View {
     var body: some View {
         ZStack(alignment: .top) {
             CallMinimisedBar(calls: calls, room: room)
-            CallOverlay(calls: calls)
+            CallOverlay(calls: calls, avatars: env.avatars)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .ignoresSafeArea(.keyboard)

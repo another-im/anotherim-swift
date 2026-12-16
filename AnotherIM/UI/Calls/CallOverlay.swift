@@ -5,10 +5,11 @@ import UIKit
 /// iPad an incoming call rings in the system's banner alone (`CallPresentation.showsScreen`).
 struct CallOverlay: View {
     @ObservedObject var calls: CallsModel
+    let avatars: AvatarService
 
     var body: some View {
         if let call = calls.activeCall, CallPresentation.showsScreen(call, minimised: calls.isMinimised) {
-            CallScreen(calls: calls, call: call)
+            CallScreen(calls: calls, call: call, avatars: avatars)
                 .id(call.id)
                 .onAppear {
                     UIApplication.shared.sendAction(

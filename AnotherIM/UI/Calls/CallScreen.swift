@@ -9,9 +9,11 @@ import UIKit
 /// top leading, the button that folds the call into the bar over the app. A notice from the calls slides in at the top.
 struct CallScreen: View {
     @Environment(\.colorScheme) private var colorScheme
-    @EnvironmentObject private var avatars: AvatarService
     @ObservedObject var calls: CallsModel
     let call: ActiveCall
+    let avatars: AvatarService
+    /// the peer's picture alone redraws the screen, not every other one the service loads
+    @ObservedObject private var peerPicture: AvatarSlot
 
     @State private var controlsVisible = true
     @State private var securityExpanded = false
@@ -21,6 +23,13 @@ struct CallScreen: View {
     @State private var topBarHeight: CGFloat = 0
     @State private var controlsHeight: CGFloat = 0
     @State private var identityHeight: CGFloat = 0
+
+    init(calls: CallsModel, call: ActiveCall, avatars: AvatarService) {
+        _calls = ObservedObject(wrappedValue: calls)
+        self.call = call
+        self.avatars = avatars
+        _peerPicture = ObservedObject(wrappedValue: avatars.slot(for: call.peer, account: call.account))
+    }
 
     var body: some View {
         ZStack {
@@ -182,7 +191,7 @@ private extension CallScreen {
 
     func identity(size: CGFloat) -> some View {
         VStack(spacing: SharedStyle.Space.x24) {
-            CallPeerPicture(call: call, picture: picture, size: size)
+            CallPeerPicture(avatars: avatars, call: call, size: size)
             VStack(spacing: SharedStyle.Space.x6) {
                 peerTitle
                     .font(SharedStyle.Fonts.largeTitle.weight(.semibold))
@@ -442,21 +451,33 @@ extension CallScreen {
 /// The peer's picture in a circle, or their letter on their colour; the call's screen and the system's picture in
 /// picture show it.
 struct CallPeerPicture: View {
+    let avatars: AvatarService
     let call: ActiveCall
-    let picture: UIImage?
     let size: CGFloat
+    @ObservedObject private var slot: AvatarSlot
+
+    init(avatars: AvatarService, call: ActiveCall, size: CGFloat) {
+        self.avatars = avatars
+        self.call = call
+        self.size = size
+        _slot = ObservedObject(wrappedValue: avatars.slot(for: call.peer, account: call.account))
+    }
 
     var body: some View {
-        if let picture {
-            Image(uiImage: picture)
-                .resizable()
-                .scaledToFill()
-                .frame(width: size, height: size)
-                .clipShape(Circle())
-                .accessibilityHidden(true)
-        } else {
-            SharedLetterAvatarView(jid: call.peer, size: size, letterSource: call.name)
-                .accessibilityHidden(true)
+        Group {
+            if let picture = avatars.image(for: call.peer, account: call.account) {
+                Image(uiImage: picture)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: size, height: size)
+                    .clipShape(Circle())
+            } else {
+                SharedLetterAvatarView(jid: call.peer, size: size, letterSource: call.name)
+            }
+        }
+        .accessibilityHidden(true)
+        .task(id: call.peer) {
+            await avatars.watch(call.peer, account: call.account)
         }
     }
 }

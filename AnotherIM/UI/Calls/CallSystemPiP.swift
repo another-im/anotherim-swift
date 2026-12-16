@@ -275,7 +275,7 @@
                         if let note = call.peerPauseNote {
                             Text(note)
                                 .font(SharedStyle.Fonts.footnote)
-                                .foregroundStyle(SharedStyle.Colors.Shape.white.opacity(0.72))
+                                .foregroundStyle(SharedStyle.Colors.OverMedia.ink.opacity(0.72))
                                 .multilineTextAlignment(.center)
                                 .lineLimit(2)
                         }
@@ -284,7 +284,7 @@
                     .frame(width: proxy.size.width, height: proxy.size.height)
                 }
             }
-            .background(SharedStyle.Colors.Shape.black)
+            .background(SharedStyle.Colors.OverMedia.shade)
         }
     }
 #endif

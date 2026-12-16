@@ -88,6 +88,17 @@ extension SharedStyle {
     }
 }
 
+extension SharedStyle.Colors {
+    /// Over a picture or a video: the same in both themes, as the picture under it is. The kit's white and black
+    /// (`Shape`, `Text`) turn over in the dark theme and would draw dark words and a light glow on a dark picture.
+    enum OverMedia {
+        /// words and glyphs
+        static let ink = Color.white
+        /// a shade, a shadow
+        static let shade = Color.black
+    }
+}
+
 extension SharedStyle.Bubble {
     /// a picture at the bubble's edge stands this far in (Telegram's 2)
     static let mediaInset: CGFloat = SharedStyle.Space.x2

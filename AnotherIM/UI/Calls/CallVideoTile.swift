@@ -96,20 +96,20 @@ struct CallVideoTile<Content: View>: View {
     }
 
     /// the shadow is a still shape's behind the video, not the video's own: that one would be worked out again
-    /// with every frame
+    /// with every frame. dark in both themes: the kit's black turns light in the dark one and glowed
     private var tile: some View {
         content
             .frame(width: CallMetrics.pictureInPicture.width, height: CallMetrics.pictureInPicture.height)
-            .background(SharedStyle.Colors.Shape.black.opacity(0.65))
+            .background(SharedStyle.Colors.OverMedia.shade.opacity(0.65))
             .clipShape(RoundedRectangle(cornerRadius: SharedStyle.Radius.field, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: SharedStyle.Radius.field, style: .continuous)
-                    .stroke(SharedStyle.Colors.Shape.white.opacity(0.18), lineWidth: SharedStyle.Size.hairline)
+                    .stroke(SharedStyle.Colors.OverMedia.ink.opacity(0.18), lineWidth: SharedStyle.Size.hairline)
             }
             .background {
                 RoundedRectangle(cornerRadius: SharedStyle.Radius.field, style: .continuous)
-                    .fill(SharedStyle.Colors.Shape.black)
-                    .shadow(color: SharedStyle.Colors.Shape.black.opacity(0.4), radius: SharedStyle.Space.x16, y: SharedStyle.Space.x8)
+                    .fill(SharedStyle.Colors.OverMedia.shade)
+                    .shadow(color: SharedStyle.Colors.OverMedia.shade.opacity(0.4), radius: SharedStyle.Space.x16, y: SharedStyle.Space.x8)
             }
             .contentShape(RoundedRectangle(cornerRadius: SharedStyle.Radius.field, style: .continuous))
     }

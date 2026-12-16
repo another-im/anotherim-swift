@@ -80,6 +80,7 @@ enum TackyConfiguration {
             "-media-backend", "host",
             // WebRTCWrapper restarts ICE (restartIce on setLocalDescription).
             "-media-ice-restart", "1",
+            "-media-renegotiate", "1",
             "-transfer", "builtin",
             "-client-name", clientName,
             "-client-form", clientForm

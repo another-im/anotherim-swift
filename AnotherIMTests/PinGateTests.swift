@@ -710,3 +710,60 @@ extension TieredPinGateTests {
         XCTAssertEqual(env.rootState, .locked)
     }
 }
+
+// MARK: - The accounts suspended again after a call
+
+// a tester's log (build 780ad71d): a call that came while the app was away woke the accounts, and once it was over
+// nothing suspended them; ios froze the app with the session up, the server sent the next call into that socket and
+// no push, and the phone did not ring
+extension TieredPinGateTests {
+    /// past the gate, the store open and the app away, as when a push rang it
+    private func openAway() async -> (AppEnvironment, FakeTransport) {
+        let store = TieredStore(status: "locked", split: true)
+        let presence = FakePresence()
+        presence.key = Data(repeating: 0x42, count: 32)
+        let (env, transport) = environment(store, presence)
+        env.afterCallSuspendGrace = .zero
+        await env.bootstrap()
+        _ = await env.unlockWithDevice()
+        XCTAssertTrue(env.pinGatePassed)
+        await env.refreshAppState()
+        transport.clear()
+        return (env, transport)
+    }
+
+    func testACallOverWhileAwaySuspendsTheAccountsOnceAfterSayingWeAreNotOnScreen() async throws {
+        let (env, transport) = await openAway()
+        let calls = try XCTUnwrap(env.calls)
+        await calls.onCallOver?()
+        await calls.onCallOver?()
+        await waitUntil { transport.calls("conn", "suspend").count == 1 }
+        try? await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(transport.calls("conn", "suspend").count, 1)
+        let order = transport.sent.map { "\($0.module) \($0.method)" }
+        let inactive = try XCTUnwrap(order.firstIndex(of: "conn set_active"))
+        XCTAssertLessThan(inactive, try XCTUnwrap(order.firstIndex(of: "conn suspend")))
+        XCTAssertEqual(transport.last("conn", "set_active")?.args["active"], .number(0))
+    }
+
+    func testACallOverWithTheAppInFrontLeavesTheAccountsUp() async throws {
+        let (env, transport) = await openAway()
+        await env.handleScenePhase(.active)
+        transport.clear()
+        await env.calls?.onCallOver?()
+        try? await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(transport.calls("conn", "suspend").count, 0)
+    }
+
+    func testTheAccountsWaitForTheLastCallToBeOver() async throws {
+        let (env, transport) = await openAway()
+        let calls = try XCTUnwrap(env.calls)
+        calls.beginGroupCall()
+        await calls.onCallOver?()
+        try? await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(transport.calls("conn", "suspend").count, 0, "another call is still on")
+        calls.endGroupCall()
+        await calls.onCallOver?()
+        await waitUntil { transport.calls("conn", "suspend").count == 1 }
+    }
+}

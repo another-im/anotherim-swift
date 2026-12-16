@@ -126,6 +126,10 @@ final class AppEnvironment: ObservableObject {
     /// gives the app to make it.
     private var awayCloseTask: Task<Void, Never>?
     private var awayBackgroundTask: UIBackgroundTaskIdentifier = .invalid
+    /// the accounts suspended again once a call that came while the app was away is over (`suspendAfterCall`)
+    private var afterCallSuspend: Task<Void, Never>?
+    /// the time the call's last stanzas are given to go out before the sockets drop; none in the tests
+    var afterCallSuspendGrace: Duration = .seconds(2)
     /// The Mac's sleep, wake and screen lock (`MacPowerEvents`) and its
     /// scene phases, handled one after another in the order they came
     /// (`enqueueMacLifecycle`), and where they stand: a lock and a sleep
@@ -201,7 +205,10 @@ final class AppEnvironment: ObservableObject {
         // A call answered on the lock screen opens the store, and its end
         // locks it again (`unlockToAnswer`).
         calls?.openStoreToAnswer = { [weak self] in await self?.unlockToAnswer() ?? false }
-        calls?.onCallOver = { [weak self] in await self?.relockAfterBackgroundWake() }
+        calls?.onCallOver = { [weak self] in
+            await self?.relockAfterBackgroundWake()
+            self?.suspendAfterCall()
+        }
         // The phone locking (heard while the app runs, in front or in its
         // last seconds in the background) closes the messages at once.
         NotificationCenter.default.addObserver(
@@ -2033,6 +2040,8 @@ extension AppEnvironment {
     /// the window, and the server still hears we are not on screen.
     private func cameBack(onScreen: Bool = true) async {
         isForeground = true
+        afterCallSuspend?.cancel()
+        afterCallSuspend = nil
         calls?.setForeground(true)
         if onScreen {
             await autolockIfAway()
@@ -2057,9 +2066,50 @@ extension AppEnvironment {
         calls?.setForeground(false)
         startAutolockCount()
         scheduleAwayClose()
-        await relockAfterBackgroundWake()
-        await leaveScreen()
-        await suspendAccountsWhileAway()
+        // ios may freeze the app any moment now: a suspend lost to it leaves the session up, and the server sends
+        // the next call into the frozen socket instead of a push
+        await whileLetRun("went-away") {
+            await relockAfterBackgroundWake()
+            await leaveScreen()
+            await suspendAccountsWhileAway()
+        }
+    }
+
+    /// a call that rang or ran while the app was away brought the accounts up (`prepareForIncomingVoIPPush`); once
+    /// no call is live or pending they are suspended again as `wentAway` does, so the server pushes the next call.
+    /// the call's last stanzas are sent first and get `afterCallSuspendGrace` to go out; what the socket had not
+    /// written stays in stream management's queue and goes on the next resume. the Mac keeps its own away (its sleep)
+    private func suspendAfterCall() {
+        #if !targetEnvironment(macCatalyst)
+            guard !isForeground, calls?.hasLiveCall != true, afterCallSuspend == nil else { return }
+            afterCallSuspend = Task { [weak self] in
+                await self?.suspendAfterCallNow()
+            }
+        #endif
+    }
+
+    private func suspendAfterCallNow() async {
+        await whileLetRun("after-call") {
+            try? await Task.sleep(for: afterCallSuspendGrace)
+            defer { afterCallSuspend = nil }
+            guard !Task.isCancelled, !isForeground, calls?.hasLiveCall != true, let runtime,
+                  (try? await runtime.api.storageStatus())?.isReadable == true
+            else { return }
+            await leaveScreen()
+            await suspendAccountsWhileAway()
+        }
+    }
+
+    /// work done inside the time ios gives an app in the background, so it is not frozen halfway
+    private func whileLetRun(_ name: String, _ work: () async -> Void) async {
+        #if targetEnvironment(macCatalyst)
+            await work()
+        #else
+            let task = BackgroundTaskBox()
+            task.id = UIApplication.shared.beginBackgroundTask(withName: name) { MainActor.assumeIsolated { task.end() } }
+            await work()
+            task.end()
+        #endif
     }
 
     /// From the first of the ways away (the background; on the Mac a hidden
@@ -2287,6 +2337,18 @@ extension AppEnvironment {
         guard isForeground || calls?.hasLiveCall == true, isStoreOpen, let runtime else { return }
         logger.log("[network]", .trace, "path changed", ["from": change.previous.description, "to": change.current.description])
         await runtime.networkChanged()
+    }
+}
+
+/// one background task, ended once, by the work's end or by the system's expiry, whichever comes first
+@MainActor
+private final class BackgroundTaskBox {
+    var id = UIBackgroundTaskIdentifier.invalid
+
+    func end() {
+        guard id != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(id)
+        id = .invalid
     }
 }
 

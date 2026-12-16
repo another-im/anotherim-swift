@@ -1437,6 +1437,7 @@ private extension CallsModel {
     func update(_ sid: String, _ mutate: (inout ActiveCall) -> Void) {
         guard var call = activeCall, call.id == sid else { return }
         mutate(&call)
+        guard call != activeCall else { return }
         activeCall = call
     }
 

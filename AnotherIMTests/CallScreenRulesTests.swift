@@ -1,4 +1,5 @@
 import AVFoundation
+import Combine
 import Foundation
 import SwiftUI
 import XCTest
@@ -504,5 +505,24 @@ extension CallScreenRulesTests {
         let hidden = CallScreen.tileInsets(safeArea: safe, topBar: 0, controls: 0)
         XCTAssertEqual(hidden.top, 59 + 12)
         XCTAssertEqual(hidden.bottom, 34 + 12)
+    }
+}
+
+// MARK: - The call published only when it changes
+
+extension CallScreenRulesTests {
+    func testAnEventThatChangesNothingDoesNotPublishTheCallAgain() async throws {
+        let (model, transport) = try await makeModel()
+        await model.startCall(to: contact, account: account, video: true)
+        let state: TackyArgs = ["acc": .string(account.rawValue), "sid": "tk-out", "held": 0, "audio_muted": 0, "video_muted": 1]
+        transport.emit("calls", "PeerState", state)
+        await waitUntil { await MainActor.run { model.activeCall?.peerVideoMuted == true } }
+        let published = Flags()
+        let watch = model.$activeCall.dropFirst().sink { _ in MainActor.assumeIsolated { published.values.append(true) } }
+        defer { watch.cancel() }
+        transport.emit("calls", "PeerState", state)
+        transport.emit("calls", "PeerState", ["acc": .string(account.rawValue), "sid": "tk-out", "held": 0, "audio_muted": 1, "video_muted": 1])
+        await waitUntil { await MainActor.run { model.activeCall?.peerAudioMuted == true } }
+        XCTAssertEqual(published.values.count, 1, "the same state again is not a change")
     }
 }

@@ -7,6 +7,7 @@ struct CallSecurityKey: View {
     let call: ActiveCall
     let tint: Color
     let expand: () -> Void
+    @State private var rowHeight: CGFloat = 0
 
     var body: some View {
         if call.showsSecurity {
@@ -24,7 +25,10 @@ struct CallSecurityKey: View {
                 }
                 .padding(SharedStyle.Label.pill)
                 .background(tint.opacity(0.12), in: Capsule())
-                .contentShape(Capsule())
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { rowHeight = $0 }
+                .padding(.vertical, touchOutset)
+                .contentShape(Rectangle())
+                .padding(.vertical, -touchOutset)
             }
             .buttonStyle(.plain)
             .accessibilityElement(children: .ignore)
@@ -32,6 +36,11 @@ struct CallSecurityKey: View {
             .accessibilityAddTraits(.isButton)
             .accessibilityHint(String(localized: "Call.security.expandHint", defaultValue: "Shows the emoji larger and how to compare them"))
         }
+    }
+
+    /// the touch reaches the standard hit target's height around the row, which keeps its own
+    private var touchOutset: CGFloat {
+        max(0, (SharedStyle.Size.hitTarget - rowHeight) / 2)
     }
 }
 

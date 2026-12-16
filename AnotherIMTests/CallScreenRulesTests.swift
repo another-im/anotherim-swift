@@ -422,3 +422,37 @@ extension CallScreenRulesTests {
         XCTAssertEqual(monitored.values.last, false)
     }
 }
+
+// MARK: - Our camera running while the app is away
+
+extension CallScreenRulesTests {
+    func testTheCameraRunsAwayOnlyInTheSystemsPictureInPictureLetMultitaskAndNotTaken() {
+        var camera = CallPresentation.CameraAway(inFront: false)
+        XCTAssertFalse(camera.runsAway)
+        camera.systemPiPActive = true
+        XCTAssertFalse(camera.runsAway, "not let multitask")
+        camera.multitasking = true
+        XCTAssertTrue(camera.runsAway)
+        camera.interrupted = true
+        XCTAssertFalse(camera.runsAway, "picture in picture put aside or the phone locked")
+        camera.interrupted = false
+        camera.systemPiPActive = false
+        XCTAssertFalse(camera.runsAway)
+    }
+
+    func testOurCameraIsSentAwayWhileItRunsThereAndNeverAgainstTheUsersChoice() {
+        XCTAssertTrue(CallPresentation.sendsVideo(userOn: true, inFront: false, pausesAway: true, cameraRunsAway: true))
+        XCTAssertFalse(CallPresentation.sendsVideo(userOn: false, inFront: false, pausesAway: true, cameraRunsAway: true))
+        XCTAssertFalse(CallPresentation.sendsVideo(userOn: true, inFront: false, pausesAway: true))
+    }
+
+    func testTheCameraLetMultitaskAloneStillGoesOffAway() async throws {
+        let (model, transport) = try await makeModel()
+        model.setForeground(true)
+        await model.startCall(to: contact, account: account, video: true)
+        model.cameraAccessChanged(multitasking: true, interrupted: false)
+        model.setForeground(false)
+        await waitUntil { transport.last("calls", "set_video")?.args["on"] == 0 }
+        XCTAssertEqual(transport.calls("calls", "set_video").count, 1)
+    }
+}

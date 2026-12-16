@@ -18,6 +18,8 @@ final class VideoRendererRegistry {
 
     private weak var local: RTCMTLVideoView?
     private weak var remote: RTCMTLVideoView?
+    /// a second renderer of the peer's video, held only while it is wanted
+    private var extraRemote: (any RTCVideoRenderer)?
     private var localTrack: RTCVideoTrackBox?
     private var remoteTrack: RTCVideoTrackBox?
 
@@ -49,6 +51,19 @@ final class VideoRendererRegistry {
         }
     }
 
+    func attachExtraRemote(_ renderer: any RTCVideoRenderer) {
+        detachExtraRemote()
+        extraRemote = renderer
+        remoteTrack?.value.add(renderer)
+    }
+
+    func detachExtraRemote() {
+        if let extraRemote {
+            remoteTrack?.value.remove(extraRemote)
+        }
+        extraRemote = nil
+    }
+
     func setTrack(_ track: RTCVideoTrackBox?, kind: Kind) {
         switch kind {
         case .local:
@@ -63,6 +78,10 @@ final class VideoRendererRegistry {
                 remoteTrack?.value.remove(remote)
                 track?.value.add(remote)
             }
+            if let extraRemote {
+                remoteTrack?.value.remove(extraRemote)
+                track?.value.add(extraRemote)
+            }
             remoteTrack = track
         }
     }
@@ -74,6 +93,7 @@ final class VideoRendererRegistry {
         if let remote {
             remoteTrack?.value.remove(remote)
         }
+        detachExtraRemote()
         localTrack = nil
         remoteTrack = nil
     }

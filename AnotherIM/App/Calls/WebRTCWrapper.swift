@@ -60,6 +60,8 @@ final actor WebRTCWrapper {
         case camera(pc: String, mirrored: Bool)
         /// The peer's video track is rendering (or went).
         case remoteVideo(pc: String, available: Bool)
+        /// Whether our camera may run while the app is away, and whether the system has it now.
+        case cameraAccess(pc: String, multitasking: Bool, interrupted: Bool)
         /// For the log alone: which ICE pair the connection runs on.
         case diagnostic(pc: String, message: String, fields: [String: String])
     }
@@ -78,6 +80,7 @@ final actor WebRTCWrapper {
         var localAudioTrack: RTCAudioTrack?
         var localVideoTrack: RTCVideoTrack?
         var capturer: RTCCameraVideoCapturer?
+        var camera: CameraMultitasking?
         var cameraOn = false
         var remoteVideoTrack: RTCVideoTrack?
 
@@ -371,6 +374,7 @@ private extension WebRTCWrapper {
         peer.localAudioTrack = nil
         peer.remoteVideoTrack = nil
         peer.capturer = nil
+        peer.camera = nil
         peer.transceivers.removeAll()
         peer.connection.close()
     }
@@ -552,7 +556,13 @@ private extension WebRTCWrapper {
             track = existing
         } else {
             let source = factory.videoSource()
-            peer.capturer = RTCCameraVideoCapturer(delegate: source)
+            let capturer = RTCCameraVideoCapturer(delegate: source)
+            let context = peer.context
+            peer.capturer = capturer
+            peer.camera = CameraMultitasking(session: capturer.captureSession) { [weak self] in
+                Task { await self?.cameraAccessChanged(context) }
+            }
+            cameraAccessChanged(context)
             track = factory.videoTrack(with: source, trackId: "video-\(UUID().uuidString)")
             peer.localVideoTrack = track
         }
@@ -593,45 +603,6 @@ private extension WebRTCWrapper {
     }
 }
 
-// MARK: - Configuration
-extension WebRTCWrapper {
-    /// The peer's configuration: the servers createPeer listed and, under
-    /// the installation's `ice_relay_only` (libtacky 1.2.13, createPeer's
-    /// `relayOnly`), the ICE transport policy relay, so only TURN-relayed
-    /// candidates are gathered and sent and the peer learns no address of
-    /// this device.
-    nonisolated static func makeConfiguration(_ servers: [ICEServerSpec], relayOnly: Bool) -> RTCConfiguration {
-        let configuration = RTCConfiguration()
-        configuration.sdpSemantics = .unifiedPlan
-        configuration.bundlePolicy = .balanced
-        configuration.rtcpMuxPolicy = .negotiate
-        configuration.continualGatheringPolicy = .gatherContinually
-        configuration.iceTransportPolicy = relayOnly ? .relay : .all
-        configuration.iceServers = makeICEServers(servers, relayOnly: relayOnly)
-        return configuration
-    }
-
-    /// The server's list (XEP-0215, as the backend fetched it); public STUN
-    /// only when it advertised none, so a call still leaves the LAN. Not
-    /// under relay only: STUN finds the address that is to stay hidden, and
-    /// the backend then lists TURN services alone.
-    nonisolated static func makeICEServers(_ servers: [ICEServerSpec], relayOnly: Bool) -> [RTCIceServer] {
-        var result: [RTCIceServer] = servers.map { server in
-            if server.username.isEmpty, server.credential.isEmpty {
-                return RTCIceServer(urlStrings: [server.url])
-            }
-            return RTCIceServer(urlStrings: [server.url], username: server.username, credential: server.credential)
-        }
-        if result.isEmpty, !relayOnly {
-            result = [
-                RTCIceServer(urlStrings: ["stun:stun.l.google.com:19302"]),
-                RTCIceServer(urlStrings: ["stun:stun.cloudflare.com:3478"])
-            ]
-        }
-        return result
-    }
-}
-
 // MARK: - Internals
 private extension WebRTCWrapper {
     func peer(for context: WebRTCCallbackContext) -> Peer? {
@@ -663,6 +634,12 @@ private extension WebRTCWrapper {
         if let video = track as? RTCVideoTrack {
             await installRemoteVideo(video, peer: peer)
         }
+    }
+
+    func cameraAccessChanged(_ context: WebRTCCallbackContext) {
+        guard let peer = peer(for: context), let capturer = peer.capturer else { return }
+        let multitasking = peer.camera?.isEnabled ?? false
+        continuation.yield(.cameraAccess(pc: peer.handle, multitasking: multitasking, interrupted: capturer.captureSession.isInterrupted))
     }
 
     func installRemoteVideo(_ track: RTCVideoTrack, peer: Peer) async {

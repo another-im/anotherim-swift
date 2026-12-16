@@ -76,8 +76,9 @@ final class CallsModel: ObservableObject {
     private var pendingVoIPPushes: [String: PendingVoIPPush] = [:]
     private var pendingOutgoing: PendingOutgoing?
     private var acceptsIncomingCalls = true
-    /// The app is not in the background, where the system stops the camera (`CallPresentation.sendsVideo`).
-    private var isAppInFront = UIApplication.shared.applicationState != .background
+    /// The app in front or in the background, where the system stops the camera unless it can run on there
+    /// (`CallPresentation.sendsVideo`).
+    private var camera = CallPresentation.CameraAway(inFront: UIApplication.shared.applicationState != .background)
     /// What the engine was last told of our camera, by sid; a video call starts with it on.
     private var toldVideo: (sid: String, on: Bool)?
     private var isScreenKeptAwake = false
@@ -224,7 +225,7 @@ final class CallsModel: ObservableObject {
 
     func setForeground(_ foreground: Bool) {
         acceptsIncomingCalls = foreground
-        isAppInFront = foreground
+        camera.inFront = foreground
         syncVideoSent()
     }
 
@@ -661,11 +662,18 @@ extension CallsModel {
         setScreenAwake(awake)
     }
 
-    /// The engine hears our camera off while the app is away and on again once it is back, the user's choice left as
-    /// it is: the peer sees the video paused, not its last frame frozen.
+    /// What the capture session says of our camera: let run while multitasking, taken by the system now.
+    func cameraAccessChanged(multitasking: Bool, interrupted: Bool) {
+        camera.multitasking = multitasking
+        camera.interrupted = interrupted
+        syncVideoSent()
+    }
+
+    /// The engine hears our camera off while the app is away, where it cannot run, and on again once it is back or
+    /// can, the user's choice left as it is: the peer sees the video paused, not its last frame frozen.
     private func syncVideoSent() {
         guard let call = activeCall, call.isLive, call.video else { return }
-        let on = CallPresentation.sendsVideo(userOn: call.isVideoEnabled, inFront: isAppInFront)
+        let on = CallPresentation.sendsVideo(userOn: call.isVideoEnabled, inFront: camera.inFront, cameraRunsAway: camera.runsAway)
         let told = toldVideo.flatMap { $0.sid == call.id ? $0.on : nil } ?? true
         guard on != told else { return }
         toldVideo = (call.id, on)
@@ -1403,6 +1411,9 @@ private extension CallsModel {
             if let call = activeCall, call.isLive {
                 update(call.id) { $0.isRemoteVideoAvailable = available }
             }
+
+        case .cameraAccess(_, let multitasking, let interrupted):
+            cameraAccessChanged(multitasking: multitasking, interrupted: interrupted)
 
         case .diagnostic(let pc, let message, let fields):
             logger.log("[calls]", .info, message, fields.merging(["pc": pc]) { current, _ in current })

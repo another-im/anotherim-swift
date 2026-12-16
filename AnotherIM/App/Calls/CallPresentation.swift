@@ -71,8 +71,26 @@ enum CallPresentation {
     }
 
     /// Whether the engine is to send our camera: the user's choice, held off while the app is away where the system
-    /// stops the camera, so the peer sees the video paused instead of a frozen frame.
-    static func sendsVideo(userOn: Bool, inFront: Bool, pausesAway: Bool = pausesVideoAway) -> Bool {
-        userOn && (inFront || !pausesAway)
+    /// stops the camera, so the peer sees the video paused instead of a frozen frame; unless the camera runs on there
+    /// (`CameraAway.runsAway`).
+    static func sendsVideo(userOn: Bool, inFront: Bool, pausesAway: Bool = pausesVideoAway, cameraRunsAway: Bool = false) -> Bool {
+        userOn && (inFront || !pausesAway || cameraRunsAway)
+    }
+
+    /// Where our camera stands besides the user's choice: the app in front or away, and away whether the camera can
+    /// still run.
+    struct CameraAway {
+        var inFront: Bool
+        /// the system's picture in picture shows the call
+        var systemPiPActive = false
+        /// the capture session was let use the camera while multitasking (`CameraMultitasking`)
+        var multitasking = false
+        /// the system has the camera: picture in picture put aside, the phone locked
+        var interrupted = false
+
+        /// away, the camera runs only in the system's picture in picture, let multitask and not taken by the system
+        var runsAway: Bool {
+            systemPiPActive && multitasking && !interrupted
+        }
     }
 }

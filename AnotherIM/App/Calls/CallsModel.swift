@@ -57,6 +57,8 @@ final class CallsModel: ObservableObject {
     /// The corner of the small video on the call's screen (`CallVideoTile`), kept while the tile and the screen come
     /// and go, reset with each call.
     @Published var selfViewCorner = CallTileCorner.topTrailing
+    /// Our video swapped into the large place on the call's screen by a tap on the small one, kept as the corner is.
+    @Published var isSelfViewSwapped = false
     /// A transient line for the screen that asked: a refused `calls start`,
     /// a denied permission. Cleared after a few seconds.
     @Published private(set) var notice: String?
@@ -632,6 +634,9 @@ extension CallsModel {
             }
             if selfViewCorner != .topTrailing {
                 selfViewCorner = .topTrailing
+            }
+            if isSelfViewSwapped {
+                isSelfViewSwapped = false
             }
         }
         keepScreenAwake()

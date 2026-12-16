@@ -16,7 +16,6 @@ struct CallScreen: View {
     let call: ActiveCall
 
     @State private var controlsVisible = true
-    @State private var localFullscreen = false
     @State private var securityExpanded = false
     @State private var photoBackground: SharedStyle.Avatar.PhotoBackground?
     @State private var screenHeight: CGFloat = 0
@@ -120,7 +119,7 @@ private extension CallScreen {
     }
 
     var selfViewLarge: Bool {
-        CallPresentation.showsSelfViewLarge(call, swapped: localFullscreen)
+        CallPresentation.showsSelfViewLarge(call, swapped: calls.isSelfViewSwapped)
     }
 
     /// the peer's colour is the ground, not a camera
@@ -283,7 +282,7 @@ private extension CallScreen {
     }
 
     func swapVideos() {
-        withAnimation(SharedStyle.Motion.bar) { localFullscreen = CallPresentation.showsSelfViewLarge(call, swapped: !selfViewLarge) }
+        withAnimation(SharedStyle.Motion.bar) { calls.isSelfViewSwapped = CallPresentation.showsSelfViewLarge(call, swapped: !selfViewLarge) }
     }
 
     /// the corners keep clear of the safe area, and of the bars and the buttons while they show

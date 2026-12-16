@@ -63,6 +63,7 @@ final class CallsModel: ObservableObject {
     /// a denied permission. Cleared after a few seconds.
     @Published private(set) var notice: String?
     let rendererRegistry: VideoRendererRegistry
+    let screen = CallScreenModel()
     let logger: AppLogger
 
     private let runtime: XMPPRuntime

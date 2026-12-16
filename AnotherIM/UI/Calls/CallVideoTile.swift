@@ -1,21 +1,5 @@
 import SwiftUI
 
-/// A corner the small video stands in.
-enum CallTileCorner: CaseIterable {
-    case topLeading
-    case topTrailing
-    case bottomLeading
-    case bottomTrailing
-
-    var isTop: Bool {
-        self == .topLeading || self == .topTrailing
-    }
-
-    var isLeading: Bool {
-        self == .topLeading || self == .bottomLeading
-    }
-}
-
 /// Where the small video stands in each corner of `area`, kept `insets` off its edges, and which corner a throw ends
 /// in.
 struct CallTileLayout: Equatable {

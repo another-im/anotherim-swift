@@ -337,6 +337,11 @@ private extension ContactInfoViewModel {
     func reload(runtime: XMPPRuntime) async {
         loadGeneration &+= 1
         let generation = loadGeneration
+        // the chat list's row before any read, so the Call tile says what the chat's header says
+        let held = appEnv.heldChatRow?(owner, peerJID.rawValue)
+        if let held {
+            chatRow = held
+        }
         connection = await runtime.state(for: owner)
         isMuted = appEnv.isMuted(account: owner, jid: peerJID.rawValue)
         // A request said before this screen opened (BUG_84).
@@ -347,20 +352,24 @@ private extension ContactInfoViewModel {
             requestLine = line
         }
 
-        await reloadRoster(runtime: runtime, generation: generation)
-        await reloadNick(runtime: runtime, generation: generation)
-        await reloadPresence(runtime: runtime, generation: generation)
-        await reloadBlocking(runtime: runtime, generation: generation)
-        await reloadChatRow(runtime: runtime, generation: generation)
-        await fetchVCardIfNeeded(runtime: runtime, generation: generation)
+        // side by side, so one read left unanswered holds none of the others; the presence after the roster,
+        // whose subscription says whether the last seen is asked
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask {
+                await self.reloadRoster(runtime: runtime, generation: generation)
+                await self.reloadPresence(runtime: runtime, generation: generation)
+            }
+            group.addTask { await self.reloadNick(runtime: runtime, generation: generation) }
+            group.addTask { await self.reloadBlocking(runtime: runtime, generation: generation) }
+            group.addTask { await self.fetchVCardIfNeeded(runtime: runtime, generation: generation) }
+            if held == nil {
+                group.addTask { await self.readChatRow(runtime: runtime, generation: generation) }
+            }
+        }
     }
 
-    /// Their chat's row: the chat list's copy, else read once.
-    func reloadChatRow(runtime: XMPPRuntime, generation: UInt64) async {
-        if let row = appEnv.heldChatRow?(owner, peerJID.rawValue) {
-            chatRow = row
-            return
-        }
+    /// Their chat's row read once, where the chat list holds none.
+    func readChatRow(runtime: XMPPRuntime, generation: UInt64) async {
         guard let rows = try? await runtime.api.chatList(owner.rawValue), generation == loadGeneration else { return }
         chatRow = rows.first { (try? BareJID($0.jid)) == peerJID }
     }

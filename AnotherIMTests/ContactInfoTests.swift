@@ -318,6 +318,38 @@ final class ContactInfoTests: XCTestCase {
         model.stop()
     }
 
+    /// the held chat row is there before any read, and an unanswered roster or presence holds no other read
+    func testTheCallTileAndTheOtherReadsWaitForNoUnansweredOne() async throws {
+        let transport = FakeTransport()
+        let env = AppEnvironment.makeForTesting(transport: transport)
+        let runtime = try env.xmppRuntime()
+        try await runtime.start()
+        transport.answerRequests { frame in
+            switch (frame.module, frame.method) {
+            case ("roster", "get"), ("presence", "get"):
+                return nil
+
+            case ("blocking", "supported"):
+                return true
+
+            default:
+                return .null
+            }
+        }
+        let owner = try BareJID("me@example.org")
+        transport.emit("conn", "State", ["acc": "me@example.org", "state": "connected"])
+        await waitUntil { await runtime.state(for: owner) == .ready }
+        let held = ChatEntry(["jid": "lena@example.org", "source": "roster", "callable": true])
+        env.heldChatRow = { _, jid in jid == "lena@example.org" ? held : nil }
+        let model = ContactInfoViewModel(appEnv: env, owner: owner, peerJID: try BareJID("lena@example.org"))
+        let loading = Task { await model.activate() }
+        await waitUntil { await MainActor.run { model.callReach == .ready } }
+        await waitUntil { !transport.calls("blocking", "list").isEmpty && !transport.calls("vcard", "fetch").isEmpty }
+        XCTAssertFalse(transport.calls("nick", "get").isEmpty)
+        loading.cancel()
+        model.stop()
+    }
+
     func testTheChatRowsPresenceReachesTheLine() async throws {
         let (model, transport) = try await connectedModel(subscription: "both")
         transport.emit("chatlist", "Item", ["acc": "me@example.org", "item": ["jid": "lena@example.org", "presence": "dnd", "status": "🎻 Practising"]])

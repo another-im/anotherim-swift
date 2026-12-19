@@ -16,7 +16,7 @@ final class AttachmentStagingTests: XCTestCase {
         private let lock = NSLock()
         private var held: [JSONValue] = []
         private var failures = 0
-        /// The slot says to encrypt (an OMEMO chat, or file_never_plain).
+        /// The slot says to encrypt (an OMEMO chat).
         var encrypt = false
         /// The type the slot says the PUT states, if any.
         var contentType: String?

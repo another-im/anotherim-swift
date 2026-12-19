@@ -152,14 +152,12 @@ enum ComposerPaste {
     }
 }
 
-/// The composer's text wherever a hardware keyboard is the rule (the Mac,
-/// an iPad): a UITextView, because SwiftUI's vertical TextField is one too
-/// and, on Mac Catalyst, takes Return for a new line before `.onKeyPress`
-/// hears it (experimental/catalyst, 2026-10-10: "Enter should send a
-/// message"), and it gives no hook for a pasted picture ("Ctrl+V for image
-/// paste still does not work"). It grows with the words to `maxLines`, then
-/// scrolls. The iPhone keeps SwiftUI's field (ChatScreenInputBox), whose
-/// on-screen Return breaks the line.
+/// The composer's text on every device: a UITextView, because SwiftUI's
+/// vertical TextField, on Mac Catalyst, takes Return for a new line before
+/// `.onKeyPress` hears it (experimental/catalyst, 2026-10-10: "Enter should
+/// send a message"), and gives no hook for a pasted picture. It grows with
+/// the words to `maxLines`, then scrolls. A hardware Return sends; the
+/// on-screen one breaks the line.
 struct ChatComposerField: UIViewRepresentable {
     @Binding var text: String
     /// Whether it has the keyboard; set here when a click gives or takes it.

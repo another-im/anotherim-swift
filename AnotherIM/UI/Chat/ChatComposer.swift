@@ -53,7 +53,6 @@ struct ChatComposer: View {
     /// a button's column: a finger's square grown with the text
     @ScaledMetric(relativeTo: .body) private var column = SharedStyle.Size.hitTarget
     /// The iPhone's SwiftUI field's focus, kept in step with `isFocused`.
-    @FocusState private var textFieldFocused: Bool
     @StateObject private var recorder = VoiceRecorder()
 
     var body: some View {
@@ -221,48 +220,8 @@ private extension ChatComposer {
         .opacity(isEnabled ? 1 : SharedStyle.Dim.muted)
     }
 
-    /// The words' field: SwiftUI's on the iPhone, where Return on the
-    /// on-screen keyboard breaks the line; elsewhere (the Mac, an iPad)
-    /// ChatComposerField, whose Return sends, Shift- or Option-Return
-    /// breaking the line as in anotherim-js, and whose Cmd-V or Ctrl-V of
-    /// a picture or a file attaches it.
-    @ViewBuilder
+    /// the one field on every device, the prompt over it while empty; a pasted picture or file attaches
     var textField: some View {
-        // the first line alone gives way to the sender's picture, which SwiftUI's field cannot do
-        if Self.usesKeyboardField || sendAsFace != nil {
-            keyboardField
-        } else {
-            TextField(
-                "",
-                text: textBinding,
-                prompt: Text(String(localized: .chatTextfieldPrompt))
-                    .foregroundStyle(SharedStyle.Colors.Text.placeholder),
-                axis: .vertical
-            )
-            .textFieldStyle(.plain)
-            .font(SharedStyle.Fonts.composer)
-            .foregroundStyle(SharedStyle.Colors.Text.main)
-            .tint(SharedStyle.Colors.Shape.black)
-            .focused($textFieldFocused)
-            .lineLimit(1 ... 10)
-            .onAppear { textFieldFocused = isFocused }
-            .onChange(of: isFocused) { _, focused in
-                if textFieldFocused != focused { textFieldFocused = focused }
-            }
-            .onChange(of: textFieldFocused) { _, focused in
-                if isFocused != focused { isFocused = focused }
-            }
-        }
-    }
-
-    /// Everywhere but the iPhone: a Mac, and an iPad, which a keyboard
-    /// case or a Magic Keyboard usually types on.
-    static var usesKeyboardField: Bool {
-        UIDevice.current.userInterfaceIdiom != .phone
-    }
-
-    /// ChatComposerField with the prompt over it while empty.
-    var keyboardField: some View {
         let isEmpty = (editingMessage != nil ? editText : text).isEmpty
         return ChatComposerField(
             text: textBinding,

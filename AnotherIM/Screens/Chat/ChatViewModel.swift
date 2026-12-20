@@ -369,6 +369,12 @@ final class ChatViewModel: ObservableObject {
             marks.set(readers: list)
             objectWillChange.send()
         })
+        // read receipts as the account's privacy says, also when it is read after the chat opened (a cold start)
+        marksChange.append(appEnv.$privacySettings.map { [owner] in $0.isOn(.sendChatMarkers, account: owner) }.removeDuplicates().sink { [weak self] counting in
+            guard let self else { return }
+            marks.set(counting: counting)
+            objectWillChange.send()
+        })
         pins.onError = { [weak self] text in self?.lastError = text }
         hidden?.onError = { [weak self] text in self?.lastError = text }
         if let hidden, let authors = room?.authors {
@@ -574,7 +580,6 @@ final class ChatViewModel: ObservableObject {
         guard !isVisible else { return }
         isVisible = true
         appEnv.chatLooking.opened(account: owner, chat: chatJID)
-        marks.set(counting: appEnv.privacySettings.isOn(.sendChatMarkers, account: owner))
         draftSync.setOpenChat(acc: owner.rawValue, jid: chatJID)
         markReadIfReading()
     }

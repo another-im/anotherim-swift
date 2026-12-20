@@ -302,4 +302,53 @@ final class PrivacyChoicesTests: XCTestCase {
     func testTheAccountPagesContactsAndNetworksAreNetworksPrivacyBlocked() {
         XCTAssertEqual(AccountSettingsScreen.contactsRows, [.networks, .privacy, .blocked])
     }
+
+    // MARK: - A chat opened before its account is read
+
+    /// a chat with one read message of ours, its peer a reader; `privacy_status` answers once `read`
+    nonisolated private static func chatAnswers(read: Bool) -> @Sendable (FakeTransport.SentFrame) -> JSONValue? {
+        let sent: Int64 = 1_780_000_000_000_000
+        return { frame in
+            switch "\(frame.module) \(frame.method)" {
+            case "storage status": "unlocked"
+            case "account list": ["me@example.org"]
+            case "account get": ["jid": frame.args["acc"], "enabled": true]
+            case "setting privacy_status": read ? status(["send_chat_markers"]) : .null
+
+            case "message history":
+                [[
+                    "timestamp": .number(Double(sent)), "id": "r1", "is_outgoing": true, "jid": "ann@example.org", "from_jid": "me@example.org",
+                    "server_status": "sent", "remote_status": "read", "content": ["type": "text", "body": "hi"]
+                ]]
+
+            case "message readers":
+                [["reader": "jid:ann@example.org", "nick": "", "real_jid": "ann@example.org", "timestamp": .number(Double(sent + 1)), "read_at": 0]]
+
+            case "blocking list", "chatlist get", "roster get": []
+            default: .null
+            }
+        }
+    }
+
+    func testAChatOpenedBeforeItsAccountIsReadShowsItsReadersOnceItIs() async throws {
+        let transport = FakeTransport()
+        transport.answerRequests(Self.chatAnswers(read: false))
+        let env = AppEnvironment.makeForTesting(transport: transport)
+        await env.bootstrap()
+        _ = try await env.reloadAccounts()
+        let owner = try BareJID(account)
+        let model = ChatViewModel(appEnv: env, owner: owner, peer: try BareJID("ann@example.org"))
+        addTeardownBlock { await MainActor.run { model.stop() } }
+        let readBy = { model.markedItems.compactMap { item -> ChatReadBy? in
+            if case .message(let container) = item { return container.config.readBy } else { return nil }
+        } }
+        await model.start()
+        await waitUntil { await MainActor.run { model.messages.count == 1 && model.readers.readers?.count == 1 } }
+        XCTAssertEqual(readBy(), [.none], "not read yet: the private value, no readers")
+
+        transport.answerRequests(Self.chatAnswers(read: true))
+        await env.reloadPrivacyChoices(of: [owner])
+        XCTAssertTrue(env.privacySettings.isOn(.sendChatMarkers, account: owner))
+        XCTAssertEqual(readBy().map(\.count), [1], "the account's value, not the one taken at the open")
+    }
 }

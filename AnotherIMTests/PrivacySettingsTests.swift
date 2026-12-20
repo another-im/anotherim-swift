@@ -54,7 +54,7 @@ final class PrivacySettingsTests: XCTestCase {
     func testAWordNeverWrittenKeepsTheDefault() {
         let read = PrivacySwitch.read([:])
         XCTAssertEqual(read[.linkPreviews], true)
-        XCTAssertEqual(read[.legacyFileMetadata], true)
+        XCTAssertEqual(read[.legacyFileMetadata], false, "libtacky sends none unless it is 1")
         XCTAssertEqual(read[.preserveHistory], true)
         XCTAssertEqual(read[.relayOnly], false)
         XCTAssertEqual(read[.profileStyles], true)
@@ -71,6 +71,7 @@ final class PrivacySettingsTests: XCTestCase {
         ])
         XCTAssertEqual(read[.linkPreviews], true)
         XCTAssertEqual(read[.legacyFileMetadata], false)
+        XCTAssertTrue(PrivacySwitch.legacyFileMetadata.isOn(stored: "1"))
         XCTAssertEqual(read[.preserveHistory], true)
         XCTAssertEqual(read[.relayOnly], true)
         XCTAssertFalse(PrivacySwitch.linkPreviews.isOn(stored: "never"))

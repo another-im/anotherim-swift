@@ -130,7 +130,7 @@ enum PrivacySwitch: String, CaseIterable, Sendable {
     /// XEP-0511 (state/preferences.ts `linkPreviewsOn`): on unless `never`;
     /// libtacky's own default `sender` reads as on.
     case linkPreviews = "link_previews"
-    /// XEP-0385 metadata beside OMEMO 0.3 ciphertext: on unless `0`.
+    /// XEP-0385 metadata beside OMEMO 0.3 ciphertext: off unless `1`, as libtacky reads it.
     case legacyFileMetadata = "legacy_file_metadata"
     /// The master switch of kept history: on unless `0`; off purges.
     case preserveHistory = "preserve_history"
@@ -149,10 +149,10 @@ enum PrivacySwitch: String, CaseIterable, Sendable {
     /// What a key never written means.
     var defaultOn: Bool {
         switch self {
-        case .relayOnly:
+        case .relayOnly, .legacyFileMetadata:
             false
 
-        case .linkPreviews, .legacyFileMetadata, .preserveHistory, .profileStyles:
+        case .linkPreviews, .preserveHistory, .profileStyles:
             true
         }
     }
@@ -167,10 +167,10 @@ enum PrivacySwitch: String, CaseIterable, Sendable {
         case .linkPreviews:
             value != "never"
 
-        case .legacyFileMetadata, .preserveHistory, .profileStyles:
+        case .preserveHistory, .profileStyles:
             value != "0"
 
-        case .relayOnly:
+        case .relayOnly, .legacyFileMetadata:
             value == "1"
         }
     }

@@ -20,7 +20,7 @@ A backup you export from the app is first written to the app's own temporary fol
 
 One-to-one chats and groups that allow it are encrypted end to end with OMEMO. Their content can be read only on the devices of the people in the conversation, not by servers along the way and not by us. Messages you choose to send without encryption, and data your server needs to deliver messages (addresses, times, sizes), are visible to the servers involved.
 
-A file sent to a device that has only the older version of OMEMO carries its name, size and type unencrypted beside it by default, so the servers involved can read them. You can turn this off in Settings → Privacy ("Keep metadata for legacy clients"); those devices then receive files unnamed.
+A file sent to a device that has only the older version of OMEMO arrives unnamed by default. You can turn on Settings → Privacy ("Keep metadata for legacy clients") so it carries its name, size and type unencrypted beside it; the servers involved can then read them.
 
 ## What your contacts see
 

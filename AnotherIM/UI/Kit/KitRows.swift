@@ -25,6 +25,8 @@ struct KitRow<Leading: View, Trailing: View>: View {
     var value: String?
     var titleColor: Color = SharedStyle.Colors.Text.main
     var showsChevron = false
+    /// title and value share the width: the shorter of the two whole, the title wrapping
+    var sharesWidth = false
     @ViewBuilder var leading: () -> Leading
     @ViewBuilder var trailing: () -> Trailing
 
@@ -49,6 +51,7 @@ struct KitRow<Leading: View, Trailing: View>: View {
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
                     .lineLimit(1)
                     .truncationMode(.middle)
+                    .layoutPriority(sharesWidth ? 1 : 0)
             }
             trailing()
             if showsChevron {

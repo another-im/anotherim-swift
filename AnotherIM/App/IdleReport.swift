@@ -13,9 +13,10 @@ import Foundation
 /// stamp; the clear goes after they are resumed. libtacky keeps none across
 /// a restart, so a cold start is in use without a word.
 ///
-/// The `send_idle` switch is read when the app leaves: off, nothing is sent
-/// (and a stamp sent before it was turned off is cleared on the return). On
-/// a live call the app is in use though in the background: no stamp.
+/// Each account's `send_idle` is read when the app leaves: off, nothing is
+/// sent for it (and a stamp sent before it was turned off is cleared on the
+/// return). On a live call the app is in use though in the background: no
+/// stamp.
 @MainActor
 final class IdleReport {
     static let shared = IdleReport()
@@ -31,17 +32,15 @@ final class IdleReport {
         guard env.isStoreOpen, let api = try? env.api() else { return }
         await wentAway(
             at: date,
-            accounts: env.accounts.filter(\.enabled).map(\.bareJID.rawValue),
-            sharing: env.privacySettings.isOn(.shareLastActive),
+            accounts: env.accounts.filter { $0.enabled && env.privacySettings.isOn(.shareLastActive, account: $0.bareJID) }.map(\.bareJID.rawValue),
             inCall: env.calls?.hasLiveCall == true,
             api: api
         )
     }
 
-    /// Stamp `accounts` with `date`, unless the switch is off or a call is
-    /// live.
-    func wentAway(at date: Date, accounts: [String], sharing: Bool, inCall: Bool, api: TackyAPI) async {
-        guard sharing, !inCall else { return }
+    /// Stamp `accounts` with `date`, unless a call is live.
+    func wentAway(at date: Date, accounts: [String], inCall: Bool, api: TackyAPI) async {
+        guard !inCall else { return }
         let since = Self.microseconds(date)
         stamped.formUnion(accounts)
         for acc in accounts {

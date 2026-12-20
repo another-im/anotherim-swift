@@ -133,6 +133,8 @@ final class CallsModelScreenTests: XCTestCase {
         model.setScreenAwake = { _ in }
         model.setProximityMonitored = { _ in }
         model.setSpeakerOverride = { _ in true }
+        // the stranger rule is CallRingTests': here anyone rings
+        model.setCallsFromStrangers([account.rawValue: true])
         await model.start()
         addTeardownBlock { await model.stop() }
         return (model, transport)

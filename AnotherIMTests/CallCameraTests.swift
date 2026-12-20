@@ -401,6 +401,8 @@ extension CallCameraTests {
         model.setSpeakerOverride = { _ in true }
         model.audioOutputs = { [.builtInReceiver] }
         model.setForeground(true)
+        // the stranger rule is CallRingTests': here anyone rings
+        model.setCallsFromStrangers([account.rawValue: true])
         await model.start()
         addTeardownBlock { await model.stop() }
         return Rig(model: model, transport: transport, media: media, callKit: callKit)

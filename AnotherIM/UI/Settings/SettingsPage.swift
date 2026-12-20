@@ -115,7 +115,7 @@ enum SettingsIcon {
     case privacy, security, notifications, appearance, storage, debug
     case account, addAccount, status, visibility, power, network, password, storedPassword, linkDevice, backup
     case devices, sessions, history, blocked, capabilities, clearHistory, removeAccount, deleteAccount
-    case receipts, roomReceipts, typing, lastActive, strangerMessages, strangerCalls, contactsFirst
+    case receipts, roomReceipts, typing, lastActive, strangerMessages, strangerCalls, contactsFirst, synced(DeviceKind)
     case linkPreviews, fileMetadata, hideIP, profilePictures, preserveHistory, serverHistory
     case autolock, lockNow, biometry(String), muteAll(Bool), systemSettings
     case theme, accent, textSize, autofocus, styling, menuBar, autodownload, files, wifi, cellular
@@ -154,6 +154,7 @@ enum SettingsIcon {
         case .strangerMessages: "questionmark.bubble"
         case .strangerCalls: "questionmark.video"
         case .contactsFirst: "person.badge.clock"
+        case .synced(let device): device.symbol
         case .linkPreviews: "link"
         case .fileMetadata: "doc.badge.ellipsis"
         case .hideIP: "network.badge.shield.half.filled"
@@ -187,7 +188,7 @@ enum SettingsIcon {
 
     var tint: Color {
         switch self {
-        case .privacy, .visibility, .receipts, .roomReceipts, .typing, .lastActive, .privacyPolicy, .account, .addAccount, .status:
+        case .privacy, .visibility, .receipts, .roomReceipts, .typing, .lastActive, .synced, .privacyPolicy, .account, .addAccount, .status:
             Color(.systemBlue)
 
         case .security, .devices, .password, .storedPassword, .linkDevice, .autolock, .lockNow, .biometry, .sessions, .history, .power:

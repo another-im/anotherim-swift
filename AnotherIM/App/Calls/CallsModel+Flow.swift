@@ -359,7 +359,7 @@ extension CallsModel {
             return false
         }
         log("incoming call", account: account, sid: sid, message: "from=\(peer.rawValue) pushed=\(pending != nil) vouched=\(pending?.isVouched ?? false) foreground=\(inFront)")
-        if !allowsCallsFromUnknown, !(pending?.isVouched ?? false), !(await isKnownContact(peer, account: account)) {
+        if !allowsCallsFromStrangers(account: account.rawValue), !(pending?.isVouched ?? false), !(await isKnownContact(peer, account: account)) {
             log("incoming call from a stranger declined", account: account, sid: sid, message: peer.rawValue)
             await api.callsReject(account.rawValue, sid: sid, reason: "decline")
             dropPendingVoIPPush(pending, reason: .unanswered)

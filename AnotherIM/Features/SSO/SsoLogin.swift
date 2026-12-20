@@ -197,12 +197,12 @@ final class SsoLogin: ObservableObject {
         eventsTask = Task { [weak self] in
             // The broker's setting alone: nothing else wakes the sign-in.
             let events = await runtime.events { event in
-                if case .settingChanged(let key, _) = event.kind { return key == SsoLogin.brokerSettingKey }
+                if case .settingChanged(let key, _, _) = event.kind { return key == SsoLogin.brokerSettingKey }
                 return false
             }
             for await event in events {
                 guard !Task.isCancelled else { return }
-                if case .settingChanged(let key, let value) = event.kind, key == SsoLogin.brokerSettingKey {
+                if case .settingChanged(let key, let value, _) = event.kind, key == SsoLogin.brokerSettingKey {
                     self?.applyBroker(value)
                 }
             }

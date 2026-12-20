@@ -1,10 +1,11 @@
+import SwiftfulRouting
 import SwiftUI
 import XCTest
 @testable import AnotherIM
 
 /// The app's main surfaces drawn into PNGs, for the eye: the chat list's rows, the settings' categories,
-/// Appearance with its accents, and the chat in two accents, light and dark. Only with UI_SHOTS_DIR set
-/// (TEST_RUNNER_UI_SHOTS_DIR for xcodebuild).
+/// Appearance with its accents, Privacy with an account's privacy pages, and the chat in two accents, light and
+/// dark. Only with UI_SHOTS_DIR set (TEST_RUNNER_UI_SHOTS_DIR for xcodebuild).
 @MainActor
 final class UIShotsTests: XCTestCase {
     private var dir: URL!
@@ -53,6 +54,57 @@ final class UIShotsTests: XCTestCase {
                 .environment(\.appAccent, accent)
             try shoot("appearance-\(accent.rawValue)", appearance, style: .light, height: 900)
         }
+    }
+
+    /// Privacy with its Account privacy and Blocked contacts, the accounts list they open, an account's page with its
+    /// Privacy row, and that Privacy synced (me@) and not (work@), two other devices keeping their own on both
+    func testTheAccountPrivacyAndThePrivacyPage() async throws {
+        let transport = FakeTransport()
+        transport.answerRequests { frame in
+            switch "\(frame.module) \(frame.method)" {
+            case "storage status": "unlocked"
+            case "account list": ["me@example.org", "work@another.im"]
+            case "account get": ["jid": frame.args["acc"], "enabled": true]
+            case "omemo device_id": 1
+
+            case "setting privacy_status":
+                [
+                    "joined": true, "local": .bool(frame.args["acc"] == "work@another.im"), "sources": [:],
+                    "devices": [["dev": 1, "local": false], ["dev": 2, "local": true], ["dev": 3, "local": true]],
+                    "values": [
+                        "send_chat_markers": true, "room_markers_public": false, "send_chat_states": true, "send_idle": false,
+                        "messages_from_strangers": false, "calls_from_strangers": false, "contacts_first": true
+                    ]
+                ]
+
+            default: .null
+            }
+        }
+        let env = AppEnvironment.makeForTesting(transport: transport)
+        await env.bootstrap()
+        _ = try await env.reloadAccounts()
+        await env.reloadPrivacySwitches()
+        await env.reloadPrivacyChoices(of: env.accounts.map(\.bareJID))
+        let account = try XCTUnwrap(env.accounts.first)
+        let work = try BareJID("work@another.im")
+        func page(_ content: @escaping () -> some View) -> some View {
+            RouterView { _ in content() }
+                .environmentObject(env)
+                .environmentObject(env.avatars)
+        }
+        func both(_ name: String, _ view: some View, height: CGFloat) throws {
+            try shoot("\(name)-light", view, style: .light, height: height)
+            try shoot("\(name)-dark", view, style: .dark, height: height)
+        }
+        try both("privacy", page { PrivacySettingsScreen(appEnv: env) }, height: 1200)
+        // loaded before drawing: an async test holds the main queue, so the list's own .task runs only after the shot
+        let accounts = SettingsViewModel(appEnv: env)
+        await accounts.activate()
+        XCTAssertEqual(accounts.accounts.count, 2)
+        try both("privacy-accounts", page { PrivacyAccountsScreen(viewModel: accounts, destination: .privacy) }, height: 500)
+        try both("account", page { AccountSettingsScreen(viewModel: AccountSettingsViewModel(appEnv: env, account: account)) }, height: 1900)
+        try both("account-privacy-synced", page { AccountPrivacyScreen(account: account.bareJID) }, height: 1000)
+        try both("account-privacy-own", page { AccountPrivacyScreen(account: work) }, height: 1000)
     }
 
     func testTheChat() throws {

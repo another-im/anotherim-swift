@@ -254,7 +254,7 @@ final class CallRingTests: XCTestCase {
 
     func testAContactRingsWhenTheRosterIsNotServed() async throws {
         let (model, transport) = try await makeModel(mirror: [contact.rawValue])
-        model.setCallsFromUnknownEnabled(false)
+        model.setCallsFromStrangers([account.rawValue: false])
         transport.emit("calls", "Incoming", ["acc": .string(account.rawValue), "sid": "tk-1", "from": .string(contact.rawValue), "video": false])
         await waitUntil(timeout: .seconds(15)) { await MainActor.run { model.call?.id == "tk-1" } || transport.sentMethods.contains("calls reject") }
         XCTAssertFalse(Self.declines(transport), "a contact was declined: \(transport.sentMethods)")
@@ -262,7 +262,7 @@ final class CallRingTests: XCTestCase {
 
     func testAStrangerIsDeclinedWhenTheRosterIsNotServed() async throws {
         let (model, transport) = try await makeModel(mirror: [contact.rawValue])
-        model.setCallsFromUnknownEnabled(false)
+        model.setCallsFromStrangers([account.rawValue: false])
         transport.emit("calls", "Incoming", ["acc": .string(account.rawValue), "sid": "tk-1", "from": .string(stranger.rawValue), "video": false])
         await waitUntil(timeout: .seconds(15)) { Self.declines(transport) }
         XCTAssertNil(model.call)
@@ -273,11 +273,23 @@ final class CallRingTests: XCTestCase {
         let fromStranger = AppCallPush(sender: stranger.rawValue, sessionID: "tk-1", media: [.audio], name: nil, account: account.rawValue)
         let fromContact = AppCallPush(sender: contact.rawValue, sessionID: "tk-2", media: [.audio], name: nil, account: account.rawValue)
         let named = AppCallPush(sender: stranger.rawValue, sessionID: "tk-3", media: [.audio], name: "Eve", account: account.rawValue)
+        XCTAssertTrue(model.isStrangerPush(fromStranger, peer: stranger), "an account not read yet is private")
+        model.setCallsFromStrangers([account.rawValue: true, "other@example.org": false])
         XCTAssertFalse(model.isStrangerPush(fromStranger, peer: stranger), "the rule is off")
-        model.setCallsFromUnknownEnabled(false)
+        let unnamed = AppCallPush(sender: stranger.rawValue, sessionID: "tk-4", media: [.audio], name: nil, account: "")
+        XCTAssertTrue(model.isStrangerPush(unnamed, peer: stranger), "no account named: one refusing refuses")
+        model.setCallsFromStrangers([account.rawValue: false])
         XCTAssertTrue(model.isStrangerPush(fromStranger, peer: stranger))
         XCTAssertFalse(model.isStrangerPush(fromContact, peer: contact))
         XCTAssertFalse(model.isStrangerPush(named, peer: stranger), "the server's roster names the caller")
+    }
+
+    func testTheStrangerRuleIsTheCalledAccounts() async throws {
+        let (model, transport) = try await makeModel(mirror: [contact.rawValue])
+        model.setCallsFromStrangers([account.rawValue: true, "other@example.org": false])
+        transport.emit("calls", "Incoming", ["acc": .string(account.rawValue), "sid": "tk-1", "from": .string(stranger.rawValue), "video": false])
+        await waitUntil(timeout: .seconds(15)) { await MainActor.run { model.call?.id == "tk-1" } || transport.sentMethods.contains("calls reject") }
+        XCTAssertFalse(Self.declines(transport), "the called account lets strangers ring: \(transport.sentMethods)")
     }
 
     // MARK: - One call placed at a time

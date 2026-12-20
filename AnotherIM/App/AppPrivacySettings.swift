@@ -10,60 +10,123 @@ struct AppPrivacySettings: Equatable {
     /// `link_previews` is `always`. libtacky's default `sender` shows what a
     /// sender attached and fetches nothing, though the switch reads on.
     var linkPreviewsSent = false
-    /// Whether `calls_from_strangers` has a word of its own; unset, it
-    /// follows `messages_from_strangers`, as libtacky reads it.
-    var callsFromStrangersWritten = false
-
-    /// The switch as last read or written; its default before either.
-    /// XEP-0184 and XEP-0333 sent (`send_chat_markers`), as the legacy screens read it.
-    var deliveryReceipts: Bool { isOn(.sendChatMarkers) }
-    /// XEP-0085 sent (`send_chat_states`), as the legacy screens read it.
-    var typingStatus: Bool { isOn(.sendChatStates) }
+    /// each account's choices as `setting privacy_status` last said them
+    var accounts: [BareJID: TackyTypes.PrivacyStatus] = [:]
+    /// this device's OMEMO id on each account, to tell it from the account's other devices
+    var ownDevices: [BareJID: Int] = [:]
 
     func isOn(_ setting: PrivacySwitch) -> Bool {
         backend[setting] ?? setting.defaultOn
+    }
+
+    /// an account not read yet takes the private value, as the web does
+    func isOn(_ choice: PrivacyChoice, account: BareJID) -> Bool {
+        (accounts[account]?.values ?? PrivacyChoice.privateValues)[keyPath: choice.value]
+    }
+
+    /// this device keeps its own values for the account (`privacy_local`)
+    func isLocal(_ account: BareJID) -> Bool {
+        accounts[account]?.local ?? false
+    }
+
+    /// how many of the account's other devices keep their own values; none while this device's id is unknown
+    func othersLocal(_ account: BareJID) -> Int {
+        guard let own = ownDevices[account] else { return 0 }
+        return (accounts[account]?.devices ?? []).filter { $0.local && $0.dev != own }.count
+    }
+
+    /// whether a stranger may ring, by account, for the call tier
+    var callsFromStrangers: [String: Bool] {
+        Dictionary(uniqueKeysWithValues: accounts.map { ($0.key.rawValue, $0.value.values.callsFromStrangers) })
     }
 
     /// The switches from a `setting get_many` answer.
     mutating func read(_ values: [String: String]) {
         backend = PrivacySwitch.read(values)
         linkPreviewsSent = values[PrivacySwitch.linkPreviews.key] == PrivacySwitch.linkPreviews.stored(on: true)
-        callsFromStrangersWritten = !(values[PrivacySwitch.callsFromStrangers.key] ?? "").isEmpty
     }
 
     /// A switch as just written (`PrivacySwitch.stored(on:)`).
     mutating func set(_ setting: PrivacySwitch, on: Bool) {
         backend[setting] = on
-        switch setting {
-        case .linkPreviews:
+        if setting == .linkPreviews {
             linkPreviewsSent = on
-
-        case .callsFromStrangers:
-            callsFromStrangersWritten = true
-
-        case .messagesFromStrangers where !callsFromStrangersWritten:
-            backend[.callsFromStrangers] = on
-
-        default:
-            break
         }
+    }
+
+    /// shown at once; one never read stays private until its read back
+    mutating func set(_ choice: PrivacyChoice, on: Bool, account: BareJID) {
+        accounts[account]?.values[keyPath: choice.value] = on
+    }
+
+    mutating func setLocal(_ on: Bool, account: BareJID) {
+        accounts[account]?.local = on
     }
 }
 
-/// The privacy switches anotherim-js keeps in libtacky's `setting` table
-/// (views/preferences.ts, `#privacy`; keys from state/presence-gate.ts,
-/// state/idle.ts and state/preferences.ts), with the same keys and words so
-/// a profile read by either client means the same. Each reads `""` (never
-/// written) as its default, as the web's `settings.get(key, dflt)` does.
-enum PrivacySwitch: String, CaseIterable, Sendable {
-    /// XEP-0184 receipts and XEP-0333 read markers (state/readers.ts): on unless `0`.
+/// The privacy choices that are each account's since libtacky 1.4.0
+/// (libtacky#88), carried to the account's verified devices: read from
+/// `setting privacy_status`, whose values libtacky's gates use, and written
+/// with `-acc`, as anotherim-js state/privacy-choices.ts does.
+enum PrivacyChoice: String, CaseIterable, Sendable {
+    /// XEP-0184 receipts and XEP-0333 read markers.
     case sendChatMarkers = "send_chat_markers"
-    /// XEP-0085 chat states (state/typing.ts): on unless `0`.
+    /// Our XEP-0333 read markers to every room, not private rooms alone;
+    /// `send_chat_markers` off still sends none anywhere.
+    case roomMarkersPublic = "room_markers_public"
+    /// XEP-0085 chat states.
     case sendChatStates = "send_chat_states"
-    /// The chat gate's switch (state/presence-gate.ts): off unless set.
-    case contactsFirst = "contacts_first"
-    /// XEP-0319 idle time in our presence (state/idle.ts): on unless `0`.
+    /// XEP-0319 idle time in our presence (`IdleReport`).
     case shareLastActive = "send_idle"
+    /// A stranger's 1:1 message is kept.
+    case messagesFromStrangers = "messages_from_strangers"
+    /// A stranger's call propose alone; unset follows the messages.
+    case callsFromStrangers = "calls_from_strangers"
+    /// The chat gate's switch (ChatPresenceGate.swift).
+    case contactsFirst = "contacts_first"
+
+    /// the account setting that keeps this device's own values, never synced
+    static let localKey = "privacy_local"
+
+    var key: String {
+        rawValue
+    }
+
+    var value: WritableKeyPath<TackyTypes.PrivacyValues, Bool> {
+        switch self {
+        case .sendChatMarkers: \.sendChatMarkers
+        case .roomMarkersPublic: \.roomMarkersPublic
+        case .sendChatStates: \.sendChatStates
+        case .shareLastActive: \.sendIdle
+        case .messagesFromStrangers: \.messagesFromStrangers
+        case .callsFromStrangers: \.callsFromStrangers
+        case .contactsFirst: \.contactsFirst
+        }
+    }
+
+    /// what the app decides by before an account is read (sync-0.md §7.6)
+    static let privateValues = TackyTypes.PrivacyValues(
+        callsFromStrangers: false,
+        contactsFirst: true,
+        messagesFromStrangers: false,
+        roomMarkersPublic: false,
+        sendChatMarkers: false,
+        sendChatStates: false,
+        sendIdle: false
+    )
+
+    /// a `setting Changed` that may change an account's values
+    static func changes(_ key: String) -> Bool {
+        key == localKey || PrivacyChoice(rawValue: key) != nil
+    }
+}
+
+/// The installation's privacy switches anotherim-js keeps in libtacky's
+/// `setting` table (views/preferences.ts, `#privacy`; keys from
+/// state/preferences.ts), with the same keys and words so a profile read by
+/// either client means the same. Each reads `""` (never written) as its
+/// default, as the web's `settings.get(key, dflt)` does.
+enum PrivacySwitch: String, CaseIterable, Sendable {
     /// XEP-0511 (state/preferences.ts `linkPreviewsOn`): on unless `never`;
     /// libtacky's own default `sender` reads as on.
     case linkPreviews = "link_previews"
@@ -71,19 +134,10 @@ enum PrivacySwitch: String, CaseIterable, Sendable {
     case legacyFileMetadata = "legacy_file_metadata"
     /// The master switch of kept history: on unless `0`; off purges.
     case preserveHistory = "preserve_history"
-    /// A stranger's 1:1 message (state/preferences.ts): dropped unless `1`.
-    case messagesFromStrangers = "messages_from_strangers"
-    /// A stranger's call propose alone (libtacky 1.2.0): unset follows
-    /// `messages_from_strangers` (`read`).
-    case callsFromStrangers = "calls_from_strangers"
     /// Calls and direct files through the server's TURN relay only, so no
     /// peer learns this device's address (state/relay-only.ts, libtacky
     /// 1.2.13): off unless `1`.
     case relayOnly = "ice_relay_only"
-    /// Our XEP-0333 read markers to every room, not private rooms alone
-    /// (libtacky 1.2.22): off unless `1`; `send_chat_markers` `0` still
-    /// sends none anywhere.
-    case roomMarkersPublic = "room_markers_public"
     /// Other people's pictures (libtacky 1.4.0; state/preferences.ts `PROFILE_STYLES`): on unless `0`. off, libtacky
     /// asks for none, keeps none and drops those kept; our own stay.
     case profileStyles = "profile_styles"
@@ -95,10 +149,10 @@ enum PrivacySwitch: String, CaseIterable, Sendable {
     /// What a key never written means.
     var defaultOn: Bool {
         switch self {
-        case .contactsFirst, .messagesFromStrangers, .callsFromStrangers, .relayOnly, .roomMarkersPublic:
+        case .relayOnly:
             false
 
-        case .sendChatMarkers, .sendChatStates, .shareLastActive, .linkPreviews, .legacyFileMetadata, .preserveHistory, .profileStyles:
+        case .linkPreviews, .legacyFileMetadata, .preserveHistory, .profileStyles:
             true
         }
     }
@@ -110,16 +164,13 @@ enum PrivacySwitch: String, CaseIterable, Sendable {
     /// The stored word as the switch reads it.
     func isOn(stored value: String) -> Bool {
         switch self {
-        case .contactsFirst:
-            !value.isEmpty && value != "0"
-
         case .linkPreviews:
             value != "never"
 
-        case .sendChatMarkers, .sendChatStates, .shareLastActive, .legacyFileMetadata, .preserveHistory, .profileStyles:
+        case .legacyFileMetadata, .preserveHistory, .profileStyles:
             value != "0"
 
-        case .messagesFromStrangers, .callsFromStrangers, .relayOnly, .roomMarkersPublic:
+        case .relayOnly:
             value == "1"
         }
     }
@@ -138,14 +189,15 @@ enum PrivacySwitch: String, CaseIterable, Sendable {
     }
 
     /// Every switch read from a `setting get_many` answer; a key missing
-    /// from it keeps its default, `calls_from_strangers` the messages' word.
+    /// from it keeps its default.
     static func read(_ values: [String: String]) -> [PrivacySwitch: Bool] {
-        Dictionary(uniqueKeysWithValues: allCases.map { setting in
-            var stored = values[setting.key] ?? ""
-            if setting == .callsFromStrangers, stored.isEmpty {
-                stored = values[messagesFromStrangers.key] ?? ""
-            }
-            return (setting, setting.isOn(stored: stored))
-        })
+        Dictionary(uniqueKeysWithValues: allCases.map { ($0, $0.isOn(stored: values[$0.key] ?? "")) })
     }
+}
+
+/// one account's `privacy_status` and, when asked, this device's OMEMO id there
+struct PrivacyAnswer: Sendable {
+    let account: BareJID
+    let status: TackyTypes.PrivacyStatus?
+    let device: Int?
 }

@@ -1,0 +1,304 @@
+import Foundation
+import XCTest
+@testable import AnotherIM
+
+/// Each account's privacy choices (libtacky 1.4.0, libtacky#88; anotherim-js
+/// state/privacy-choices.ts): read from `setting privacy_status`, written
+/// with `-acc`, read again on `setting Changed` and at a sign-in, and each
+/// consumer taking its account's value.
+@MainActor
+final class PrivacyChoicesTests: XCTestCase {
+    private let account = "me@example.org"
+    private let other = "other@example.org"
+
+    /// `setting privacy_status`'s answer with `on` keys on and the rest off.
+    nonisolated private static func status(_ on: Set<String>, local: Bool = false, devices: [JSONValue] = []) -> JSONValue {
+        let keys = ["messages_from_strangers", "calls_from_strangers", "contacts_first", "send_chat_markers", "room_markers_public", "send_chat_states", "send_idle"]
+        var values: [String: JSONValue] = [:]
+        var sources: [String: JSONValue] = [:]
+        for key in keys {
+            values[key] = .bool(on.contains(key))
+            sources[key] = "account"
+        }
+        return ["joined": true, "local": .bool(local), "devices": .array(devices), "values": .object(values), "sources": .object(sources)]
+    }
+
+    /// An open store with two accounts whose choices `choices` answers, read as the store opens.
+    private func twoAccounts(_ choices: @escaping @Sendable (String) -> Set<String>) async throws -> (AppEnvironment, FakeTransport) {
+        let transport = FakeTransport()
+        let accounts = [account, other]
+        transport.answerRequests { frame in
+            switch "\(frame.module) \(frame.method)" {
+            case "storage status": "unlocked"
+            case "account list": .array(accounts.map { .string($0) })
+            case "account get": ["jid": frame.args["acc"], "enabled": true]
+            case "setting privacy_status": Self.status(choices(frame.args["acc"].stringValue))
+            default: .null
+            }
+        }
+        let env = AppEnvironment.makeForTesting(transport: transport)
+        await env.bootstrap()
+        _ = try await env.reloadAccounts()
+        await env.reloadPrivacyChoices(of: env.accounts.map(\.bareJID))
+        return (env, transport)
+    }
+
+    func testEachAccountsChoicesAreItsOwn() async throws {
+        let (env, transport) = try await twoAccounts { acc in
+            acc == "me@example.org" ? ["messages_from_strangers", "send_chat_markers"] : ["calls_from_strangers", "send_idle", "contacts_first"]
+        }
+        let me = try BareJID(account)
+        let them = try BareJID(other)
+        XCTAssertEqual(Set(transport.calls("setting", "privacy_status").map { $0.args["acc"].stringValue }), [account, other])
+        XCTAssertTrue(env.privacySettings.isOn(.messagesFromStrangers, account: me))
+        XCTAssertFalse(env.privacySettings.isOn(.messagesFromStrangers, account: them))
+        XCTAssertTrue(env.privacySettings.isOn(.sendChatMarkers, account: me))
+        XCTAssertFalse(env.privacySettings.isOn(.sendChatMarkers, account: them))
+        XCTAssertFalse(env.privacySettings.isOn(.shareLastActive, account: me))
+        XCTAssertTrue(env.privacySettings.isOn(.shareLastActive, account: them))
+        XCTAssertFalse(env.privacySettings.isOn(.contactsFirst, account: me))
+        XCTAssertTrue(env.privacySettings.isOn(.contactsFirst, account: them))
+        XCTAssertEqual(env.privacySettings.callsFromStrangers, [account: false, other: true])
+        // the call tier hears each account's word
+        XCTAssertEqual(env.calls?.callsFromStrangers, [account: false, other: true])
+        // read, never written over at the store's opening
+        XCTAssertTrue(transport.calls("setting", "set").filter { PrivacyChoice(rawValue: $0.args["key"].stringValue) != nil }.isEmpty)
+    }
+
+    func testAnAccountNotReadIsPrivate() throws {
+        let settings = AppPrivacySettings()
+        let me = try BareJID(account)
+        for choice in PrivacyChoice.allCases {
+            XCTAssertEqual(settings.isOn(choice, account: me), choice == .contactsFirst, "\(choice)")
+        }
+    }
+
+    func testAChoiceIsWrittenForItsAccountAndReadBack() async throws {
+        let (env, transport) = try await twoAccounts { _ in [] }
+        let them = try BareJID(other)
+        transport.clear()
+        await env.setPrivacyChoice(.messagesFromStrangers, on: true, account: them)
+        let frame = try XCTUnwrap(transport.last("setting", "set"))
+        XCTAssertNil(frame.token)
+        XCTAssertEqual(frame.args, ["acc": .string(other), "key": "messages_from_strangers", "value": "1"])
+        // the read back is the account's alone
+        XCTAssertEqual(transport.calls("setting", "privacy_status").map { $0.args["acc"].stringValue }, [other])
+        // what the backend said after the write stands: here it still says off
+        XCTAssertFalse(env.privacySettings.isOn(.messagesFromStrangers, account: them))
+
+        for (choice, key) in [(PrivacyChoice.contactsFirst, "contacts_first"), (.shareLastActive, "send_idle"), (.roomMarkersPublic, "room_markers_public")] {
+            await env.setPrivacyChoice(choice, on: false, account: them)
+            XCTAssertEqual(transport.last("setting", "set")?.args, ["acc": .string(other), "key": .string(key), "value": "0"])
+        }
+    }
+
+    func testAChoiceIsShownAtOnce() throws {
+        var settings = AppPrivacySettings()
+        let me = try BareJID(account)
+        settings.set(.sendChatStates, on: false, account: me)
+        XCTAssertNil(settings.accounts[me], "one never read stays private, not half read")
+        settings.accounts[me] = TackyTypes.PrivacyStatus(fromWire: Self.status(["contacts_first"]))
+        settings.set(.sendChatStates, on: true, account: me)
+        XCTAssertTrue(settings.isOn(.sendChatStates, account: me))
+        XCTAssertFalse(settings.isOn(.sendChatMarkers, account: me))
+    }
+
+    func testAnotherDevicesChangeRereadsThatAccountAlone() async throws {
+        let (env, transport) = try await twoAccounts { _ in [] }
+        transport.clear()
+        transport.emit("setting", "Changed", ["acc": .string(other), "key": "send_idle", "value": "1", "synced": true, "dev": 1234])
+        await waitUntil { transport.calls("setting", "privacy_status").count == 1 }
+        XCTAssertEqual(transport.last("setting", "privacy_status")?.args["acc"].stringValue, other)
+
+        // without an account, an installation write that set every account's
+        transport.clear()
+        transport.emit("setting", "Changed", ["key": "contacts_first", "value": "1"])
+        await waitUntil { transport.calls("setting", "privacy_status").count == 2 }
+        XCTAssertEqual(Set(transport.calls("setting", "privacy_status").map { $0.args["acc"].stringValue }), [account, other])
+
+        // privacy_local moves the values too; another key does not
+        transport.clear()
+        transport.emit("setting", "Changed", ["acc": .string(account), "key": "privacy_local", "value": "0"])
+        transport.emit("setting", "Changed", ["acc": .string(account), "key": "retract_hint", "value": "0"])
+        await waitUntil { transport.calls("setting", "privacy_status").count == 1 }
+        await settle()
+        XCTAssertEqual(transport.calls("setting", "privacy_status").count, 1)
+        // the events go to it while it lives
+        _ = env
+    }
+
+    func testASignInRereadsItsAccount() async throws {
+        let (env, transport) = try await twoAccounts { _ in [] }
+        transport.clear()
+        transport.emit("conn", "State", ["acc": .string(account), "state": "connected"])
+        await waitUntil { transport.calls("setting", "privacy_status").count == 1 }
+        XCTAssertEqual(transport.last("setting", "privacy_status")?.args["acc"].stringValue, account)
+        // the events go to it while it lives
+        _ = env
+    }
+
+    // MARK: - Synced on this device, the other devices, the notice, the retry
+
+    func testKeepingItsOwnIsWrittenForItsAccountAndTheStatusSaysWhereTheChoicesAre() async throws {
+        let (env, transport) = try await twoAccounts { acc in acc == "other@example.org" ? ["send_idle"] : [] }
+        let them = try BareJID(other)
+        XCTAssertFalse(env.privacySettings.isLocal(them))
+        transport.clear()
+        await env.setPrivacyLocal(true, account: them)
+        let frame = try XCTUnwrap(transport.last("setting", "set"))
+        XCTAssertEqual(frame.args, ["acc": .string(other), "key": "privacy_local", "value": "1"])
+        XCTAssertEqual(transport.calls("setting", "privacy_status").map { $0.args["acc"].stringValue }, [other])
+        // the read back says what libtacky holds: here still synced
+        XCTAssertFalse(env.privacySettings.isLocal(them))
+        // a status that says local is shown so, and leaves the values as they are
+        var settings = env.privacySettings
+        settings.accounts[them] = TackyTypes.PrivacyStatus(fromWire: Self.status(["send_idle"], local: true))
+        XCTAssertTrue(settings.isLocal(them))
+        XCTAssertTrue(settings.isOn(.shareLastActive, account: them))
+        settings.setLocal(false, account: them)
+        XCTAssertFalse(settings.isLocal(them))
+    }
+
+    func testTheSwitchIsSyncedOnThisDeviceOnWhileNotKeepingItsOwn() async throws {
+        let (env, transport) = try await twoAccounts { _ in [] }
+        let them = try BareJID(other)
+        let synced = AccountPrivacyScreen.synced(env, account: them)
+        XCTAssertTrue(synced.wrappedValue)
+        transport.clear()
+        synced.wrappedValue = false
+        await waitUntil { transport.last("setting", "set")?.args["value"] == "1" }
+        XCTAssertEqual(transport.last("setting", "set")?.args, ["acc": .string(other), "key": "privacy_local", "value": "1"])
+        transport.clear()
+        synced.wrappedValue = true
+        await waitUntil { transport.last("setting", "set")?.args["value"] == "0" }
+        XCTAssertEqual(transport.last("setting", "set")?.args["key"], "privacy_local")
+    }
+
+    func testTheSwitchNamesThisDevice() {
+        XCTAssertEqual(DeviceKind.iPhone.syncedTitle, "Synced on this iPhone")
+        XCTAssertEqual(DeviceKind.iPad.syncedTitle, "Synced on this iPad")
+        XCTAssertEqual(DeviceKind.mac.syncedTitle, "Synced on this Mac")
+        XCTAssertEqual(SettingsIcon.synced(.iPad).symbol, "ipad")
+    }
+
+    func testTheOnlyLineUnderTheSwitchIsTheOtherDevicesKeepingTheirOwn() throws {
+        var settings = AppPrivacySettings()
+        let me = try BareJID(account)
+        settings.accounts[me] = TackyTypes.PrivacyStatus(fromWire: Self.status([], devices: [["dev": 11, "local": true], ["dev": 22, "local": true]]))
+        XCTAssertNil(AccountPrivacyScreen.othersLocal(settings, account: me), "this device's id unknown")
+        settings.ownDevices[me] = 22
+        XCTAssertEqual(AccountPrivacyScreen.othersLocal(settings, account: me), "1 other device keeps its own")
+        settings.ownDevices[me] = 33
+        XCTAssertEqual(AccountPrivacyScreen.othersLocal(settings, account: me), "2 other devices keep their own")
+        settings.accounts[me] = TackyTypes.PrivacyStatus(fromWire: Self.status([], local: true, devices: [["dev": 33, "local": true]]))
+        XCTAssertNil(AccountPrivacyScreen.othersLocal(settings, account: me), "none but this one")
+    }
+
+    func testOnlyTheOtherDevicesThatKeepTheirOwnAreCounted() async throws {
+        let transport = FakeTransport()
+        let me = account
+        let devices: [JSONValue] = [["dev": 11, "local": true], ["dev": 22, "local": true], ["dev": 33, "local": false]]
+        transport.answerRequests { frame in
+            switch "\(frame.module) \(frame.method)" {
+            case "storage status": "unlocked"
+            case "account list": [.string(me)]
+            case "account get": ["jid": frame.args["acc"], "enabled": true]
+            case "setting privacy_status": Self.status([], devices: devices)
+            case "omemo device_id": 11
+            default: .null
+            }
+        }
+        let env = AppEnvironment.makeForTesting(transport: transport)
+        await env.bootstrap()
+        _ = try await env.reloadAccounts()
+        await env.reloadPrivacyChoices(of: [try BareJID(me)])
+        XCTAssertEqual(env.privacySettings.othersLocal(try BareJID(me)), 1)
+        // asked once, not at every read
+        await env.reloadPrivacyChoices(of: [try BareJID(me)])
+        XCTAssertEqual(transport.calls("omemo", "device_id").count, 1)
+    }
+
+    func testAnotherDevicesBurstOfChangesIsSaidOnce() async throws {
+        let (env, transport) = try await twoAccounts { _ in [] }
+        for key in ["send_idle", "send_chat_states", "contacts_first"] {
+            transport.emit("setting", "Changed", ["acc": .string(other), "key": .string(key), "value": "0", "synced": true, "dev": 1234])
+        }
+        await waitUntil { await env.privacySyncedNotices == 1 }
+        try await Task.sleep(for: .milliseconds(700))
+        XCTAssertEqual(env.privacySyncedNotices, 1)
+
+        // our own write, privacy_local and another key say nothing
+        transport.emit("setting", "Changed", ["acc": .string(other), "key": "send_idle", "value": "1"])
+        transport.emit("setting", "Changed", ["acc": .string(other), "key": "privacy_local", "value": "0", "synced": true])
+        transport.emit("setting", "Changed", ["acc": .string(other), "key": "retract_hint", "value": "0", "synced": true])
+        try await Task.sleep(for: .milliseconds(700))
+        XCTAssertEqual(env.privacySyncedNotices, 1)
+
+        // a later one is said again
+        transport.emit("setting", "Changed", ["acc": .string(account), "key": "send_idle", "value": "1", "synced": true])
+        await waitUntil { await env.privacySyncedNotices == 2 }
+    }
+
+    func testAFailedReadIsAskedAgain() async throws {
+        let transport = FakeTransport()
+        let me = account
+        let tries = Counter()
+        transport.onSend = { [weak transport] frame in
+            guard let transport, let token = frame.token else { return }
+            switch "\(frame.module) \(frame.method)" {
+            case "storage status": transport.answer(token, "unlocked")
+            case "account list": transport.answer(token, [.string(me)])
+            case "account get": transport.answer(token, ["jid": frame.args["acc"], "enabled": true])
+
+            case "setting privacy_status":
+                if tries.increment() == 1 {
+                    transport.fail(token, "TACKY TIMEOUT")
+                } else {
+                    transport.answer(token, Self.status(["send_idle"]))
+                }
+
+            default: transport.answer(token, .null)
+            }
+        }
+        let env = AppEnvironment.makeForTesting(transport: transport)
+        await env.bootstrap()
+        _ = try await env.reloadAccounts()
+        let jid = try BareJID(me)
+        await env.reloadPrivacyChoices(of: [jid])
+        XCTAssertNil(env.privacySettings.accounts[jid], "a failed read leaves it private")
+        XCTAssertFalse(env.privacySettings.isOn(.shareLastActive, account: jid))
+        await waitUntil { await env.privacySettings.accounts[jid] != nil }
+        XCTAssertTrue(env.privacySettings.isOn(.shareLastActive, account: jid))
+    }
+
+    // MARK: - Consumers
+
+    func testTheIdleStampGoesOnlyToAccountsThatShareIt() async throws {
+        let (env, transport) = try await twoAccounts { acc in acc == "other@example.org" ? ["send_idle"] : [] }
+        await IdleReport().wentAway(env, at: .now)
+        XCTAssertEqual(transport.calls("presence", "set_idle").map { $0.args["acc"].stringValue }, [other])
+    }
+
+    // MARK: - Routes
+
+    func testPrivacysFirstSectionIsAccountPrivacyAndBlockedContactsWhateverTheAccounts() {
+        XCTAssertEqual(PrivacySettingsScreen.accountRows, [.privacy, .blocked])
+        XCTAssertEqual(PrivacySettingsScreen.accountRows.map(\.title), ["Account privacy", "Blocked contacts"])
+    }
+
+    func testTheAccountsListOpensTheAccountsPrivacyOrItsBlockedList() throws {
+        let jid = try BareJID(account)
+        XCTAssertEqual(PrivacyAccountsScreen.Destination.privacy.page(of: jid), .accountPrivacy(jid))
+        XCTAssertEqual(PrivacyAccountsScreen.Destination.blocked.page(of: jid), .blockedContacts(jid))
+    }
+
+    func testTheBlockedListsAccountsAreTheEnabledOnes() {
+        XCTAssertTrue(PrivacyAccountsScreen.Destination.privacy.lists(enabled: false))
+        XCTAssertTrue(PrivacyAccountsScreen.Destination.blocked.lists(enabled: true))
+        XCTAssertFalse(PrivacyAccountsScreen.Destination.blocked.lists(enabled: false))
+    }
+
+    func testTheAccountPagesContactsAndNetworksAreNetworksPrivacyBlocked() {
+        XCTAssertEqual(AccountSettingsScreen.contactsRows, [.networks, .privacy, .blocked])
+    }
+}

@@ -201,11 +201,12 @@ private extension SettingsScreen {
 
 /// An account's row (sections and account row note, 2026-11-18): its picture, grey while it is off, with the
 /// presence mark (green there, orange on its way, red failed); the name before @, under it "@domain", or what it is
-/// doing while unsettled, red when it failed; its switch. The row opens the account's page.
+/// doing while unsettled, red when it failed; its switch, or without it the chevron. The row opens the account's page.
 struct SettingsAccountRow: View {
     let account: SettingsAccountState
     @Binding var isEnabled: Bool
     let avatars: AvatarService
+    var hasSwitch = true
     let onOpen: () -> Void
 
     var body: some View {
@@ -234,14 +235,22 @@ struct SettingsAccountRow: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    if !hasSwitch {
+                        Image(systemName: "chevron.right")
+                            .font(SharedStyle.Fonts.footnote.weight(.semibold))
+                            .foregroundStyle(Color(.tertiaryLabel))
+                            .accessibilityHidden(true)
+                    }
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isButton)
-            Toggle(String(localized: "Settings.Account.enabled", defaultValue: "Enabled"), isOn: $isEnabled)
-                .labelsHidden()
+            if hasSwitch {
+                Toggle(String(localized: "Settings.Account.enabled", defaultValue: "Enabled"), isOn: $isEnabled)
+                    .labelsHidden()
+            }
         }
         .frame(minHeight: SharedStyle.Size.hitTarget)
     }

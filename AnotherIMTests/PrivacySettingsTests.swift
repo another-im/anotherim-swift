@@ -31,10 +31,6 @@ final class PrivacySettingsTests: XCTestCase {
 
         // Each switch, turned which way, and the key and word written.
         let cases: [Written] = [
-            Written(.contactsFirst, true, ["key": "contacts_first", "value": "1"]),
-            Written(.contactsFirst, false, ["key": "contacts_first", "value": "0"]),
-            Written(.shareLastActive, false, ["key": "send_idle", "value": "0"]),
-            Written(.shareLastActive, true, ["key": "send_idle", "value": "1"]),
             Written(.linkPreviews, true, ["key": "link_previews", "value": "always"]),
             Written(.linkPreviews, false, ["key": "link_previews", "value": "never"]),
             Written(.profileStyles, false, ["key": "profile_styles", "value": "0"]),
@@ -42,12 +38,8 @@ final class PrivacySettingsTests: XCTestCase {
             Written(.legacyFileMetadata, false, ["key": "legacy_file_metadata", "value": "0"]),
             Written(.preserveHistory, false, ["key": "preserve_history", "value": "0"]),
             Written(.preserveHistory, true, ["key": "preserve_history", "value": "1"]),
-            Written(.messagesFromStrangers, true, ["key": "messages_from_strangers", "value": "1"]),
-            Written(.callsFromStrangers, false, ["key": "calls_from_strangers", "value": "0"]),
             Written(.relayOnly, true, ["key": "ice_relay_only", "value": "1"]),
-            Written(.relayOnly, false, ["key": "ice_relay_only", "value": "0"]),
-            Written(.roomMarkersPublic, true, ["key": "room_markers_public", "value": "1"]),
-            Written(.roomMarkersPublic, false, ["key": "room_markers_public", "value": "0"])
+            Written(.relayOnly, false, ["key": "ice_relay_only", "value": "0"])
         ]
         for written in cases {
             await env.setPrivacySwitch(written.setting, on: written.on)
@@ -61,94 +53,39 @@ final class PrivacySettingsTests: XCTestCase {
 
     func testAWordNeverWrittenKeepsTheDefault() {
         let read = PrivacySwitch.read([:])
-        XCTAssertEqual(read[.contactsFirst], false)
-        XCTAssertEqual(read[.shareLastActive], true)
         XCTAssertEqual(read[.linkPreviews], true)
         XCTAssertEqual(read[.legacyFileMetadata], true)
         XCTAssertEqual(read[.preserveHistory], true)
-        // libtacky drops a stranger's message and call unless told.
-        XCTAssertEqual(read[.messagesFromStrangers], false)
-        XCTAssertEqual(read[.callsFromStrangers], false)
         XCTAssertEqual(read[.relayOnly], false)
-        // libtacky 1.2.22: our read markers go to private rooms alone unless told.
-        XCTAssertEqual(read[.roomMarkersPublic], false)
+        XCTAssertEqual(read[.profileStyles], true)
         XCTAssertEqual(read, PrivacySwitch.defaults)
     }
 
     func testStoredWordsReadAsTheWebReadsThem() {
         let read = PrivacySwitch.read([
-            "contacts_first": "yes",
-            "send_idle": "0",
             // libtacky's own default, the old "Show received": on.
             "link_previews": "sender",
             "legacy_file_metadata": "0",
-            "preserve_history": "1"
+            "preserve_history": "1",
+            "ice_relay_only": "1"
         ])
-        XCTAssertEqual(read[.contactsFirst], true)
-        XCTAssertEqual(read[.shareLastActive], false)
         XCTAssertEqual(read[.linkPreviews], true)
         XCTAssertEqual(read[.legacyFileMetadata], false)
         XCTAssertEqual(read[.preserveHistory], true)
+        XCTAssertEqual(read[.relayOnly], true)
         XCTAssertFalse(PrivacySwitch.linkPreviews.isOn(stored: "never"))
-        XCTAssertFalse(PrivacySwitch.contactsFirst.isOn(stored: "0"))
     }
 
     func testTheSwitchesAreReadInOneRequest() async throws {
         let (backend, transport) = try await makeBackend()
         let api = TackyAPI(backend: backend)
-        transport.answerRequests { _ in ["send_idle": "0", "link_previews": ""] }
+        transport.answerRequests { _ in ["profile_styles": "0", "link_previews": ""] }
         let values = try await api.settingGetMany(PrivacySwitch.allCases.map(\.key))
-        XCTAssertEqual(values, ["send_idle": "0", "link_previews": ""])
+        XCTAssertEqual(values, ["profile_styles": "0", "link_previews": ""])
         XCTAssertEqual(
             transport.last("setting", "get_many")?.args,
-            ["keys": [
-                "send_chat_markers", "send_chat_states", "contacts_first", "send_idle", "link_previews", "legacy_file_metadata", "preserve_history",
-                "messages_from_strangers", "calls_from_strangers", "ice_relay_only", "room_markers_public", "profile_styles"
-            ]]
+            ["keys": ["link_previews", "legacy_file_metadata", "preserve_history", "ice_relay_only", "profile_styles"]]
         )
-    }
-
-    // MARK: - Strangers
-
-    /// The strangers' switches are the backend's, as the others: unset, a
-    /// stranger is dropped, and the app shows it so until told otherwise.
-    func testStrangersSwitchesAreReadFromTheBackend() async throws {
-        let transport = FakeTransport()
-        transport.answerRequests { frame in
-            switch "\(frame.module) \(frame.method)" {
-            case "storage status": "unlocked"
-            case "setting get_many": ["messages_from_strangers": "1", "calls_from_strangers": "0"]
-            default: .null
-            }
-        }
-        let env = AppEnvironment.makeForTesting(transport: transport)
-        XCTAssertFalse(env.privacySettings.isOn(.messagesFromStrangers))
-        XCTAssertFalse(env.privacySettings.isOn(.callsFromStrangers))
-        try await env.xmppRuntime().start()
-        // The store's opening reads them.
-        await env.refreshAppState()
-
-        XCTAssertTrue(env.privacySettings.isOn(.messagesFromStrangers))
-        XCTAssertFalse(env.privacySettings.isOn(.callsFromStrangers))
-        // Read, never written over at the store's opening.
-        XCTAssertTrue(transport.calls("setting", "set").filter { $0.args["key"].stringValue.hasSuffix("_strangers") }.isEmpty)
-    }
-
-    func testCallsFromStrangersFollowTheMessagesUntilWritten() {
-        var settings = AppPrivacySettings()
-        settings.read(["messages_from_strangers": "1"])
-        XCTAssertTrue(settings.isOn(.callsFromStrangers))
-        settings.set(.messagesFromStrangers, on: false)
-        XCTAssertFalse(settings.isOn(.callsFromStrangers), "unset, it follows the messages")
-
-        settings.set(.callsFromStrangers, on: true)
-        settings.set(.messagesFromStrangers, on: true)
-        settings.set(.messagesFromStrangers, on: false)
-        XCTAssertTrue(settings.isOn(.callsFromStrangers), "written, it keeps its own word")
-
-        settings.read(["messages_from_strangers": "0", "calls_from_strangers": "1"])
-        XCTAssertTrue(settings.isOn(.callsFromStrangers))
-        XCTAssertFalse(settings.isOn(.messagesFromStrangers))
     }
 
     // MARK: - Turning history preservation off
@@ -268,12 +205,14 @@ final class PrivacySettingsTests: XCTestCase {
 
     // MARK: - Nothing written, nothing shown
 
-    func testASwitchNotWrittenIsNotShownFlipped() async {
+    func testASwitchNotWrittenIsNotShownFlipped() async throws {
         let transport = FakeTransport()
         // The backend never started: nothing can take the word.
         let env = AppEnvironment.makeForTesting(transport: transport)
-        await env.setPrivacySwitch(.contactsFirst, on: true)
-        XCTAssertFalse(env.privacySettings.isOn(.contactsFirst))
+        await env.setPrivacySwitch(.relayOnly, on: true)
+        XCTAssertFalse(env.privacySettings.isOn(.relayOnly))
+        await env.setPrivacyChoice(.messagesFromStrangers, on: true, account: try BareJID(account))
+        XCTAssertFalse(env.privacySettings.isOn(.messagesFromStrangers, account: try BareJID(account)))
         XCTAssertNil(transport.last("setting", "set"))
     }
 
@@ -306,7 +245,7 @@ final class PrivacySettingsTests: XCTestCase {
         let accounts = [account, "other@example.org"]
 
         // Done when it returns: the caller suspends the sockets after it.
-        await report.wentAway(at: away, accounts: accounts, sharing: true, inCall: false, api: api)
+        await report.wentAway(at: away, accounts: accounts, inCall: false, api: api)
         let stamps = transport.calls("presence", "set_idle")
         XCTAssertEqual(stamps.map { $0.args["acc"].stringValue }, accounts)
         XCTAssertEqual(stamps.first?.args["since"].int64Value, IdleReport.microseconds(away))
@@ -321,12 +260,11 @@ final class PrivacySettingsTests: XCTestCase {
         XCTAssertEqual(transport.calls("presence", "set_idle").count, 4)
     }
 
-    func testNoIdleStampOnACallOrWithTheSwitchOff() async throws {
+    func testNoIdleStampOnACall() async throws {
         let (backend, transport) = try await makeBackend()
         let api = TackyAPI(backend: backend)
         let report = IdleReport()
-        await report.wentAway(at: .now, accounts: [account], sharing: true, inCall: true, api: api)
-        await report.wentAway(at: .now, accounts: [account], sharing: false, inCall: false, api: api)
+        await report.wentAway(at: .now, accounts: [account], inCall: true, api: api)
         await report.cameBack(api: api)
         XCTAssertTrue(transport.calls("presence", "set_idle").isEmpty)
     }

@@ -59,13 +59,13 @@ final class ComposerLinkPreviews: ObservableObject {
             guard let runtime = try? appEnv.xmppRuntime() else { return }
             // Subscribed before the read, so a change between the two is not lost.
             let changes = await runtime.events { event in
-                if case .settingChanged(let key, _) = event.kind { return key == TackyLinkPreviewSetting.settingKey }
+                if case .settingChanged(let key, _, _) = event.kind { return key == TackyLinkPreviewSetting.settingKey }
                 return false
             }
             let current = await runtime.api.linkPreviewSetting()
             self?.apply(current)
             for await event in changes {
-                if case .settingChanged(_, let value) = event.kind {
+                if case .settingChanged(_, let value, _) = event.kind {
                     self?.apply(TackyLinkPreviewSetting(setting: value))
                 }
             }

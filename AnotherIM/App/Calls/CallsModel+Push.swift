@@ -143,7 +143,7 @@ extension CallsModel {
     /// With calls from strangers off, a push from someone the server's roster does not name (mod_apush leaves `name`
     /// out) and the mirror does not list. Nothing known of the account's roster lets it ring.
     func isStrangerPush(_ push: AppCallPush, peer: BareJID) -> Bool {
-        guard !allowsCallsFromUnknown, push.name == nil else { return false }
+        guard !allowsCallsFromStrangers(account: push.account), push.name == nil else { return false }
         if !push.account.isEmpty, push.account.lowercased() == peer.rawValue { return false }
         return callers.isKnown(peer.rawValue, account: push.account) == false
     }

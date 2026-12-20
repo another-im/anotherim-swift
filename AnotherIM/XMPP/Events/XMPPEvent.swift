@@ -23,7 +23,8 @@ enum XMPPEventKind: Equatable, Sendable {
     case storageUpgrading(done: Int, total: Int, step: String)
     /// `storage Upgraded {acc, step}`: that work is over
     case storageUpgraded
-    case settingChanged(key: String, value: String)
+    /// `synced`: another device of the account made the change
+    case settingChanged(key: String, value: String, synced: Bool)
 
     // -- accounts and connection --
     case accountAdded
@@ -274,7 +275,7 @@ struct XMPPEvent: Equatable, Sendable {
             return .storageUpgraded
 
         case ("setting", "Changed"):
-            return .settingChanged(key: args["key"].stringValue, value: args["value"].stringValue)
+            return .settingChanged(key: args["key"].stringValue, value: args["value"].stringValue, synced: args["synced"].boolValue)
 
         case ("account", "Added"): return .accountAdded
         case ("account", "Removed"): return .accountRemoved

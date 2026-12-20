@@ -265,6 +265,84 @@
         }
       }
     },
+    "Privacy.othersLocal" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld other device keeps its own"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld other devices keep their own"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Privacy.synced" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Privacy settings changed on another device"
+          }
+        }
+      }
+    },
+    "Privacy.syncedOn.iphone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synced on this iPhone"
+          }
+        }
+      }
+    },
+    "Privacy.syncedOn.ipad" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synced on this iPad"
+          }
+        }
+      }
+    },
+    "Privacy.syncedOn.mac" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synced on this Mac"
+          }
+        }
+      }
+    },
+    "Privacy.accounts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Account privacy"
+          }
+        }
+      }
+    },
     "Privacy.profilePictures" : {
       "extractionState" : "manual",
       "localizations" : {

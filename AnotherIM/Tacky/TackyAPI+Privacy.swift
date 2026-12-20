@@ -15,6 +15,12 @@ extension TackyAPI {
         try await backend.call(TackyWire.Setting.getMany(keys: keys, acc: acc))
     }
 
+    /// The account's privacy choices on this device (libtacky 1.4.0):
+    /// `values` is what its gates use now, never `""` to resolve.
+    func settingPrivacyStatus(_ acc: String) async throws -> TackyTypes.PrivacyStatus {
+        try await backend.call(TackyWire.Setting.privacyStatus(acc: acc))
+    }
+
     /// Our XEP-0319 idle time, in microseconds since the epoch, sent with our
     /// presence from now on; 0 says we are in use. A notify: the next
     /// presence carries it whenever it goes, and nothing waits for it.

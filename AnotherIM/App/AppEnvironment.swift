@@ -32,6 +32,8 @@ final class AppEnvironment: ObservableObject {
     @Published private(set) var accountsRevision: UInt64 = 0
     @Published private(set) var clientScopeRevision: UInt64 = 0
     @Published private(set) var privacySettings: AppPrivacySettings
+    /// bumped once for each burst of privacy choices another device changed, for the toast
+    @Published private(set) var privacySyncedNotices: UInt64 = 0
     @Published private(set) var interfaceSettings: AppInterfaceSettings
     @Published private(set) var attachmentSettings: AppAttachmentSettings
     @Published private(set) var avatars: AvatarService
@@ -96,6 +98,14 @@ final class AppEnvironment: ObservableObject {
     /// the scene is `.active` (ChatLooking's app in front)
     private var sceneActive = false
     private var muteMirror = AppMuteMirror.load()
+    /// each account's newest privacy read or write: an older read's answer is dropped
+    private var privacyAsks: [BareJID: UInt64] = [:]
+    /// failed privacy reads in a row, and the next try, by account
+    private var privacyFailures: [BareJID: Int] = [:]
+    private var privacyRetries: [BareJID: Task<Void, Never>] = [:]
+    /// accounts that took the account's values back ("Synced on this iPhone" on), until that read answers
+    private var privacyRejoining: Set<BareJID> = []
+    private var privacyNotice: Task<Void, Never>?
     /// K2, the key that needs the person (`AppPresenceKey`; a test's fake).
     let presence: PresenceKeys
     /// Whether the person has passed the PIN (or Face ID) since the store
@@ -318,17 +328,6 @@ final class AppEnvironment: ObservableObject {
 
 // MARK: - Privacy settings
 extension AppEnvironment {
-    /// XEP-0184 and XEP-0333: the backend sends receipts and markers while
-    /// `send_chat_markers` is on (unset is on).
-    func setDeliveryReceiptsEnabled(_ enabled: Bool) async {
-        await setPrivacySwitch(.sendChatMarkers, on: enabled)
-    }
-
-    /// XEP-0085: the backend sends chat states while `send_chat_states` is on.
-    func setTypingStatusEnabled(_ enabled: Bool) async {
-        await setPrivacySwitch(.sendChatStates, on: enabled)
-    }
-
     /// One of the switches libtacky's setting table holds (`PrivacySwitch`),
     /// written as anotherim-js's Preferences writes it: the backend keeps
     /// it, so no copy goes to the defaults and nothing writes it again at
@@ -342,10 +341,25 @@ extension AppEnvironment {
         }
         await runtime.api.settingSet(setting.key, value: setting.stored(on: on))
         privacySettings.set(setting, on: on)
-        calls?.setCallsFromUnknownEnabled(privacySettings.isOn(.callsFromStrangers))
         if setting == .profileStyles, on {
             await avatars.markAgain()
         }
+    }
+
+    /// One account's privacy choice (`setting set -acc`), which libtacky
+    /// carries to the account's verified devices. Shown at once, then read
+    /// back, since a choice can move another (calls follow messages while
+    /// unset). With no backend to take it nothing is written.
+    func setPrivacyChoice(_ choice: PrivacyChoice, on: Bool, account: BareJID) async {
+        guard let runtime, await runtime.isBackendRunning else {
+            objectWillChange.send()
+            return
+        }
+        privacyAsks[account, default: 0] &+= 1
+        await runtime.api.settingSet(choice.key, value: on ? "1" : "0", acc: account.rawValue)
+        privacySettings.set(choice, on: on, account: account)
+        calls?.setCallsFromStrangers(privacySettings.callsFromStrangers)
+        await reloadPrivacyChoices(of: [account])
     }
 
     /// "Format text": the bubbles read the word from this device as they draw, so it is kept here as
@@ -376,9 +390,115 @@ extension AppEnvironment {
               let values = try? await runtime.api.settingGetMany(PrivacySwitch.allCases.map(\.key))
         else { return }
         privacySettings.read(values)
-        // The call tier has no roster for the backend to judge a stranger
-        // by: CallsModel checks the propose itself.
-        calls?.setCallsFromUnknownEnabled(privacySettings.isOn(.callsFromStrangers))
+    }
+
+    /// `setting privacy_status` of each account, asked at once, with this
+    /// device's OMEMO id where it is not known yet. A failed read is asked
+    /// again after 1 s, 2 s, 4 s ... at most a minute apart, as the web
+    /// does. An account no longer listed is forgotten.
+    func reloadPrivacyChoices(of accounts: [BareJID]) async {
+        guard isStoreOpen, let runtime else { return }
+        let api = runtime.api
+        var asked: [BareJID: UInt64] = [:]
+        for account in accounts {
+            privacyAsks[account, default: 0] &+= 1
+            asked[account] = privacyAsks[account]
+            privacyRetries.removeValue(forKey: account)?.cancel()
+        }
+        let unknownDevices = Set(accounts.filter { privacySettings.ownDevices[$0] == nil })
+        let answers = await withTaskGroup(of: PrivacyAnswer.self) { group in
+            for account in accounts {
+                group.addTask {
+                    let status = try? await api.settingPrivacyStatus(account.rawValue)
+                    let device = unknownDevices.contains(account) ? try? await api.omemoDeviceID(account.rawValue) : nil
+                    return PrivacyAnswer(account: account, status: status, device: device)
+                }
+            }
+            var read: [PrivacyAnswer] = []
+            for await answer in group {
+                read.append(answer)
+            }
+            return read
+        }
+        let listed = Set(self.accounts.map(\.bareJID))
+        var settings = privacySettings
+        settings.accounts = settings.accounts.filter { listed.contains($0.key) }
+        settings.ownDevices = settings.ownDevices.filter { listed.contains($0.key) }
+        for account in Set(privacyAsks.keys).subtracting(listed) {
+            forgetPrivacyReads(of: account)
+        }
+        for answer in answers where listed.contains(answer.account) {
+            let account = answer.account
+            if let device = answer.device, device != 0 {
+                settings.ownDevices[account] = device
+            }
+            guard privacyAsks[account] == asked[account] else { continue }
+            if let status = answer.status {
+                settings.accounts[account] = status
+                privacyFailures[account] = nil
+                privacyRejoining.remove(account)
+            } else {
+                retryPrivacyRead(of: account)
+            }
+        }
+        if settings != privacySettings {
+            privacySettings = settings
+        }
+        // the call tier has no roster for the backend to judge a stranger
+        // by: CallsModel checks the propose itself
+        calls?.setCallsFromStrangers(privacySettings.callsFromStrangers)
+    }
+
+    /// `privacy_local`, the account's own setting, shown inverted as "Synced on
+    /// this iPhone": on, this device keeps its own values; off, it takes the
+    /// account's, which is the person's own act, so no "changed on another
+    /// device" is said for it.
+    func setPrivacyLocal(_ on: Bool, account: BareJID) async {
+        guard let runtime, await runtime.isBackendRunning else {
+            objectWillChange.send()
+            return
+        }
+        privacyAsks[account, default: 0] &+= 1
+        if !on {
+            privacyRejoining.insert(account)
+        }
+        await runtime.api.settingSet(PrivacyChoice.localKey, value: on ? "1" : "0", acc: account.rawValue)
+        privacySettings.setLocal(on, account: account)
+        await reloadPrivacyChoices(of: [account])
+    }
+
+    /// a change another device made, said once for a burst of them
+    func notePrivacySynced(account: BareJID) {
+        guard !privacyRejoining.contains(account), privacyNotice == nil else { return }
+        privacyNotice = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(400))
+            guard let self, !Task.isCancelled else { return }
+            privacyNotice = nil
+            privacySyncedNotices &+= 1
+        }
+    }
+
+    private func retryPrivacyRead(of account: BareJID) {
+        let failures = (privacyFailures[account] ?? 0) + 1
+        privacyFailures[account] = failures
+        let delay = min(1 << min(failures - 1, 6), 60)
+        let asked = privacyAsks[account]
+        privacyRetries[account] = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard let self, !Task.isCancelled, privacyAsks[account] == asked,
+                  accounts.contains(where: { $0.bareJID == account })
+            else { return }
+            // off the list first: the read cancels a waiting retry, this one included
+            privacyRetries[account] = nil
+            await reloadPrivacyChoices(of: [account])
+        }
+    }
+
+    private func forgetPrivacyReads(of account: BareJID) {
+        privacyAsks[account] = nil
+        privacyFailures[account] = nil
+        privacyRejoining.remove(account)
+        privacyRetries.removeValue(forKey: account)?.cancel()
     }
 }
 
@@ -456,7 +576,7 @@ extension AppEnvironment {
                     throw runtimeCreationError ?? XMPPError.notRunning
                 }
                 await attachments?.start()
-                calls?.setCallsFromUnknownEnabled(privacySettings.isOn(.callsFromStrangers))
+                calls?.setCallsFromStrangers(privacySettings.callsFromStrangers)
                 await calls?.start()
                 try await runtime.start()
                 avatars.start()
@@ -538,6 +658,7 @@ extension AppEnvironment {
         #endif
         // The switches the backend keeps are read, not written.
         await reloadPrivacySwitches()
+        await reloadPrivacyChoices(of: accounts.map(\.bareJID))
         await readMessageStyling()
         // A room's pin also lives in its bookmark, for the account's other clients.
         await RoomPinMirror.shared.attach(runtime)
@@ -1756,8 +1877,11 @@ extension AppEnvironment {
         case .historyChanged, .verifySession, .verifyUndecided:
             return true
 
-        case .settingChanged(let key, _):
-            return key == MessageStyling.settingKey
+        case .settingChanged(let key, _, _):
+            return key == MessageStyling.settingKey || PrivacyChoice.changes(key)
+
+        case .connectionState(.ready):
+            return true
 
         case .room(.destroyed), .room(.gone), .room(.joined):
             return true
@@ -1817,6 +1941,7 @@ extension AppEnvironment {
             if let account = event.account { blockedJIDs[account] = nil }
             _ = try? await reloadAccounts()
             accountsRevision &+= 1
+            await reloadPrivacyChoices(of: accounts.map(\.bareJID))
             let enabled = Set(accounts.filter(\.enabled).map(\.bareJID))
             dropOMEMOPrompts { enabled.contains($0.account) }
             // An account switched on asks about what waited while it was off.
@@ -1840,8 +1965,20 @@ extension AppEnvironment {
                 noteMute(account: account, entry: entry)
             }
 
-        case .settingChanged(let key, let value) where key == MessageStyling.settingKey && event.account == nil:
+        case .settingChanged(let key, let value, _) where key == MessageStyling.settingKey && event.account == nil:
             MessageStyling.keep(value)
+
+        case .settingChanged(let key, _, let synced) where PrivacyChoice.changes(key):
+            // another device's change comes with the account; a write
+            // without one sets every account's value
+            if let account = event.account, synced, key != PrivacyChoice.localKey {
+                notePrivacySynced(account: account)
+            }
+            await reloadPrivacyChoices(of: event.account.map { [$0] } ?? accounts.map(\.bareJID))
+
+        case .connectionState(.ready):
+            // the first read of the synced values comes after a sign-in
+            if let account = event.account { await reloadPrivacyChoices(of: [account]) }
 
         case .notifySettings(let jid, let muted, let mentions, let until):
             if let account = event.account {

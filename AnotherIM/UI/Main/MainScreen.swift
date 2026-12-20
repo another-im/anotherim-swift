@@ -84,6 +84,7 @@ struct MainScreen: View {
                         onReselect: reselect
                     )
                     .xmppLinks(.main)
+                    .privacySyncedToast()
                 }
                 // The tabs drawn as on a phone, their bar at the bottom of
                 // the column, not the iPad's bar over the window's top.

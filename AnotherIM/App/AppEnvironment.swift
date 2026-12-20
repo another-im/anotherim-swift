@@ -82,6 +82,8 @@ final class AppEnvironment: ObservableObject {
     /// The live session's notices (LocalNotices).
     let localNotices = LocalNotices()
     private(set) lazy var composerTrays = ComposerTrays { [weak self] in try? self?.attachmentService() }
+    /// where each chat was left away from its newest row, for the session, by account and chat (ChatViewModel)
+    var chatPlaces: [String: ChatPlace] = [:]
     /// Each account's block list, lowercased, as `blocking Changed` last
     /// said it (libtacky sends it on every connect) or a read noted it: a
     /// chat opened takes its standing from here, not `blocking list` whole.

@@ -14,6 +14,12 @@ struct ChatScrollRequest: Equatable {
     let token: UInt64
 }
 
+/// where a chat was left: the stamp of the row under the top edge and how far its top is under it
+struct ChatPlace: Equatable {
+    let timestamp: Int64
+    let offset: CGFloat
+}
+
 /// The open chat over Tacky: the window of history paged 50 rows at a time
 /// (`message history`, tagged `<chat>/<dir>`, the JS `state/history.ts`
 /// model row for row), the live events keyed by `jid == chat`, the read
@@ -220,6 +226,9 @@ final class ChatViewModel: ObservableObject {
     /// Where the list was left, for the next screen of the same open chat
     /// (the pane's, after the window was narrow): nil at the newest row.
     var readerPlace: ScrollEngineReaderPlace<ChatScreenItem.ID>?
+    /// where the chat was left earlier this session, taken back once the read point says nothing is unread
+    private var keptPlace: ChatPlace?
+    private var keptPlaceDue = false
     private var initialDisplayName: String?
     private var roomChange: AnyCancellable?
     /// The room's `start` was called for this stay and waits for its `stop`.
@@ -561,6 +570,8 @@ final class ChatViewModel: ObservableObject {
             if landingTimestamp > 0 {
                 goto(timestamp: landingTimestamp, newestOnMiss: true)
                 landingTimestamp = 0
+            } else {
+                keptPlace = appEnv.chatPlaces[placeKey]
             }
             await learnCatchup(runtime)
             await refreshEntryIfNeeded()
@@ -651,6 +662,7 @@ final class ChatViewModel: ObservableObject {
     }
 
     private func close() {
+        appEnv.chatPlaces[placeKey] = keptPlace ?? placeLeft
         shownScreens = 0
         audio.stop()
         hide()
@@ -733,6 +745,8 @@ final class ChatViewModel: ObservableObject {
     private func open() {
         cancelAll()
         readerPlace = nil
+        keptPlace = nil
+        keptPlaceDue = false
         highlightTask?.cancel()
         highlightedTimestamp = nil
         seenEdited.removeAll()
@@ -998,6 +1012,7 @@ final class ChatViewModel: ObservableObject {
             olderExhausted = false
             noteDrawn(covered: covered)
             placeNewMessages()
+            putBackPlace()
 
         case .old where messages.first?.timestamp == oldestBefore:
             olderExhausted = true
@@ -1590,9 +1605,16 @@ final class ChatViewModel: ObservableObject {
             let point = try? await api.messageReadPoint(acc, chat: chat)
             guard let self, self.visit == visit else { return }
             guard let point, point.unread > 0, point.timestamp > 0 else {
+                if point?.unread == 0 {
+                    keptPlaceDue = true
+                    putBackPlace()
+                } else {
+                    keptPlace = nil
+                }
                 releaseReading()
                 return
             }
+            keptPlace = nil
             readPoint = point.timestamp
             visitReadPoint = point.timestamp
             placeNewMessages()
@@ -1626,6 +1648,42 @@ final class ChatViewModel: ObservableObject {
     private func landOnNewMessages() {
         scrollToken &+= 1
         scrollRequest = ChatScrollRequest(id: ChatScreenItem.newMessagesID, position: .top, animated: false, token: scrollToken)
+    }
+
+    // MARK: - The place the chat was left at
+
+    private var placeKey: String {
+        "\(owner.rawValue)\n\(chatJID)"
+    }
+
+    /// the row under the top edge as the chat is left; none at the newest row
+    private var placeLeft: ChatPlace? {
+        guard let place = readerPlace, let at = items.firstIndex(where: { $0.id == place.id }),
+              let stamp = items[at...].lazy.compactMap(\.rowTimestamp).first
+        else { return nil }
+        return ChatPlace(timestamp: stamp, offset: place.offset)
+    }
+
+    /// nothing unread and the newest page in: the list back where the chat was left, a row the page lacks read
+    /// around with `message goto` (the nearest row the store has, as web's lock reload takes it); nothing found,
+    /// the chat stays at its newest row
+    private func putBackPlace() {
+        guard keptPlaceDue, let place = keptPlace, inflight[.initial] == nil, !failed.contains(.initial) else { return }
+        keptPlace = nil
+        guard !messages.isEmpty else { return }
+        if ChatScreenLayout.index(of: place.timestamp, in: messages) != nil {
+            land(on: place.timestamp, offset: place.offset)
+            return
+        }
+        jump(to: place.timestamp, newestOnMiss: true) { [weak self] anchor in
+            guard anchor > 0 else { return }
+            self?.land(on: anchor, offset: place.offset)
+        }
+    }
+
+    private func land(on timestamp: Int64, offset: CGFloat) {
+        scrollToken &+= 1
+        scrollRequest = ChatScrollRequest(id: ChatScreenItem.messageID(timestamp), position: .place(offset), animated: false, token: scrollToken)
     }
 
     /// Reading counts once the list has had the time to land.

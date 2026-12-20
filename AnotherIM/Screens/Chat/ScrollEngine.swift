@@ -13,6 +13,8 @@ enum ScrollEngineScrollPosition: Equatable {
     case top
     case center
     case bottom
+    /// the row's top this far under the top edge, as a reader's place keeps it
+    case place(CGFloat)
 }
 
 enum ScrollEngineScrollCommand<ItemID: Hashable>: Equatable {
@@ -657,6 +659,7 @@ private extension ScrollEngineCoordinator {
         case .top: frame.minY - viewport.insetTop
         case .center: frame.midY - viewport.insetTop - viewport.visibleHeight / 2
         case .bottom: frame.maxY - viewport.height + viewport.insetBottom
+        case .place(let offset): frame.minY - offset - viewport.insetTop
         }
         return min(max(wanted, viewport.minOffset), layout.rows.bottomOffset(in: viewport))
     }

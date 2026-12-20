@@ -6,7 +6,8 @@ import UIKit
 /// The files queued over one chat's composer, waiting for Send (anotherim-js
 /// state/drafts.ts, `Draft.tray`, and views/composer.ts's `#tray`): a pick,
 /// a paste or a drop puts them here and starts their upload at once (the
-/// user, 2026-11-12), but no message goes before Send; Send takes them
+/// user, 2026-11-12) where the chat's files go up encrypted, else at Send
+/// (anotherim-js staging.ts), but no message goes before Send; Send takes them
 /// with the field's words as their caption and sends what went up,
 /// waiting for what is still going (`ChatViewModel.sendTray`). Kept per
 /// chat for the session (`ComposerTrays`), so leaving a chat and coming
@@ -60,6 +61,12 @@ final class ComposerTray: ObservableObject {
         uploader.unstage(item) { Self.discard(item) }
     }
 
+    /// Not put up ahead of Send (a chat in the clear): no ring, Send uploads it.
+    func waitForSend(id: String) {
+        guard items.contains(where: { $0.id == id }) else { return }
+        uploads[id] = nil
+    }
+
     /// A failed tile's retry.
     func retry(id: String) {
         guard case .failed = uploads[id], let item = items.first(where: { $0.id == id }) else { return }
@@ -93,9 +100,7 @@ final class ComposerTray: ObservableObject {
     }
 
     private func stage(_ item: PickedAttachment) {
-        guard let uploader else { return }
-        uploads[item.id] = .uploading(fraction: 0)
-        uploader.stage(item, tray: self)
+        uploader?.stage(item, tray: self)
     }
 
     private static func discard(_ item: PickedAttachment) {
@@ -159,7 +164,8 @@ final class ComposerTrays {
 @MainActor
 protocol ComposerTrayUploader: AnyObject {
     /// Start the file's upload, or start it again after a failure; what
-    /// becomes of it is told to `tray.note`.
+    /// becomes of it is told to `tray.note`, or `tray.waitForSend` when it
+    /// is not put up before Send.
     func stage(_ item: PickedAttachment, tray: ComposerTray)
     /// Stop it and forget it; `then` runs once nothing reads the file.
     func unstage(_ item: PickedAttachment, then: @escaping @MainActor () -> Void)
@@ -172,7 +178,10 @@ private final class TrayUploads: ComposerTrayUploader {
     private let account: BareJID
     private let chat: String
     private let service: @MainActor () -> AttachmentService?
-    private var reports: AsyncStream<PendingUpload>.Continuation?
+    /// a report, or nil when the file waits for send
+    private typealias Report = (id: String, upload: PendingUpload?)
+
+    private var reports: AsyncStream<Report>.Continuation?
 
     init(account: BareJID, chat: String, service: @escaping @MainActor () -> AttachmentService?) {
         self.account = account
@@ -185,7 +194,12 @@ private final class TrayUploads: ComposerTrayUploader {
         let report = continuation(for: tray)
         let account = account
         let chat = chat
-        Task { await service.stage(item, account: account, chat: chat) { report.yield($0) } }
+        Task {
+            let ahead = await service.stage(item, account: account, chat: chat) { report.yield((id: $0.id, upload: $0)) }
+            if !ahead {
+                report.yield((id: item.id, upload: nil))
+            }
+        }
     }
 
     func unstage(_ item: PickedAttachment, then: @escaping @MainActor () -> Void) {
@@ -197,13 +211,17 @@ private final class TrayUploads: ComposerTrayUploader {
         }
     }
 
-    private func continuation(for tray: ComposerTray) -> AsyncStream<PendingUpload>.Continuation {
+    private func continuation(for tray: ComposerTray) -> AsyncStream<Report>.Continuation {
         if let reports { return reports }
-        let (stream, continuation) = AsyncStream<PendingUpload>.makeStream(bufferingPolicy: .unbounded)
+        let (stream, continuation) = AsyncStream<Report>.makeStream(bufferingPolicy: .unbounded)
         reports = continuation
         Task { [weak tray] in
-            for await upload in stream {
-                tray?.note(upload)
+            for await (id, upload) in stream {
+                if let upload {
+                    tray?.note(upload)
+                } else {
+                    tray?.waitForSend(id: id)
+                }
             }
         }
         return continuation

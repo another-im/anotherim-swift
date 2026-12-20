@@ -107,13 +107,29 @@ final class ComposerTrayTests: XCTestCase {
         let first = picture("1.png"), second = document()
         tray.add([first, second])
         XCTAssertEqual(uploader.staged, [first.id, second.id], "each goes up as it lands")
-        XCTAssertEqual(tray.uploads[first.id], .uploading(fraction: 0))
+        XCTAssertNil(tray.uploads[first.id], "no ring before the uploader says it goes up")
 
+        tray.note(report(first))
+        tray.note(report(second))
+        XCTAssertEqual(tray.uploads[first.id], .uploading(fraction: 0))
         tray.note(report(first, fraction: 0.4))
         XCTAssertEqual(tray.uploads[first.id], .uploading(fraction: 0.4))
         tray.note(report(first, fraction: 1))
         XCTAssertEqual(tray.uploads[first.id], .uploaded)
         XCTAssertEqual(tray.uploads[second.id], .uploading(fraction: 0))
+    }
+
+    func testAFileThatWaitsForSendHasNoRing() {
+        let (tray, _) = trayUploading()
+        let item = picture()
+        tray.add([item])
+        tray.note(report(item))
+
+        tray.waitForSend(id: item.id)
+        XCTAssertNil(tray.uploads[item.id], "a chat in the clear: it goes up at Send")
+        XCTAssertEqual(tray.items.map(\.id), [item.id], "still in the tray")
+        tray.retry(id: item.id)
+        XCTAssertNil(tray.uploads[item.id], "nothing to retry")
     }
 
     func testTheCrossStopsTheUploadAndDeletesTheCopyAfter() throws {
@@ -140,6 +156,7 @@ final class ComposerTrayTests: XCTestCase {
         let (tray, uploader) = trayUploading()
         let item = picture()
         tray.add([item])
+        tray.note(report(item))
         tray.retry(id: item.id)
         XCTAssertEqual(uploader.staged, [item.id], "no retry while it goes")
 
@@ -147,6 +164,7 @@ final class ComposerTrayTests: XCTestCase {
         XCTAssertEqual(tray.uploads[item.id], .failed("PUT refused"))
         tray.retry(id: item.id)
         XCTAssertEqual(uploader.staged, [item.id, item.id])
+        tray.note(report(item))
         XCTAssertEqual(tray.uploads[item.id], .uploading(fraction: 0))
 
         // Dropped under it (the store locked): failed too, for a retry.

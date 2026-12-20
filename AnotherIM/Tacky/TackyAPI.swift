@@ -803,6 +803,11 @@ extension TackyAPI {
         UploadSlot(try await backend.request(TackyWire.Message.uploadSlot(acc: acc, chat: chat, name: name, size: Int(size), mime: mime)))
     }
 
+    /// Whether a file for the chat goes up encrypted now, as its message would go.
+    func messageUploadEncrypt(_ acc: String, chat: String) async throws -> Bool {
+        try await backend.request(TackyWire.Message.uploadEncrypt(acc: acc, chat: chat)).boolValue
+    }
+
     /// Send a share whose bytes are already on a server; the row arrives as `message New`.
     func messageSendFile(
         _ acc: String,

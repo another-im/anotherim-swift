@@ -578,23 +578,54 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
     }
 
     /// A file put in a composer's tray goes up at once (the user,
-    /// 2026-11-12): the slot, the cipher and the PUT as Send runs them, its
-    /// progress to `report` and no message made; `send` or `sendAlbum`
-    /// takes it over later. Again for a failed one, it runs again.
-    func stage(_ picked: PickedAttachment, account: BareJID, chat: String, report: @escaping @Sendable (PendingUpload) -> Void) async {
+    /// 2026-11-12) while the chat's file goes up encrypted (anotherim-js
+    /// staging.ts, its issue #259): the slot, the cipher and the PUT as Send
+    /// runs them, its progress to `report` and no message made; `send` or
+    /// `sendAlbum` takes it over later. Again for a failed one, it runs
+    /// again. False when it waits for Send instead, nothing put up: a chat
+    /// in the clear, whose file is not on the server until it is sent.
+    @discardableResult
+    func stage(_ picked: PickedAttachment, account: BareJID, chat: String, report: @escaping @Sendable (PendingUpload) -> Void) async -> Bool {
         let key = UploadKey(account: account, id: picked.id)
         if let entry = uploads[key] {
             // Running, done, or Send's already: nothing to start.
-            guard entry.report != nil, entry.task == nil else { return }
-            restartUpload(key)
+            guard entry.report != nil, entry.task == nil else { return true }
         } else {
-            _ = register(picked, caption: nil, key: key, chat: chat, report: report)
+            _ = register(picked, caption: nil, key: key, chat: chat, report: report, publish: false)
         }
-        guard !suspendedAccounts.contains(account) else { return failUpload(key, error: XMPPError.offline) }
+        guard await uploadsEncrypted(account: account, chat: chat) else { return waitForSend(key) }
+        // removed from the tray or taken by send while asked
+        guard uploads[key]?.report != nil, uploads[key]?.task == nil else { return true }
+        restartUpload(key)
+        guard !suspendedAccounts.contains(account) else {
+            failUpload(key, error: XMPPError.offline)
+            return true
+        }
+        do {
+            _ = try await runUpload(key, sealedOnly: true)
+        } catch is ClearBeforeSend {
+            return waitForSend(key)
+        } catch {
+            return true
+        }
         // Up: told as the whole of it, whatever the PUT's last progress said.
-        guard (try? await runUpload(key)) != nil, let pending = uploads[key]?.pending else { return }
+        guard let pending = uploads[key]?.pending else { return true }
         uploads[key]?.pending = PendingUpload(id: pending.id, chat: pending.chat, name: pending.name, fraction: 1, error: nil, finished: false)
         publishUpload(key)
+        return true
+    }
+
+    /// Forgotten without a word while the tray has it: Send uploads it.
+    private func waitForSend(_ key: UploadKey) -> Bool {
+        if uploads[key]?.report != nil {
+            uploads.removeValue(forKey: key)
+        }
+        return false
+    }
+
+    /// `message upload_encrypt`; no answer is a no.
+    private func uploadsEncrypted(account: BareJID, chat: String) async -> Bool {
+        (try? await runtime.api.messageUploadEncrypt(account.rawValue, chat: chat)) ?? false
     }
 
     /// The tray's cross: the staged upload stopped and forgotten, with our
@@ -620,7 +651,7 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
     /// Lists a new upload; false when one with its id is already listed.
     private func register(
         _ picked: PickedAttachment, caption: String?, replyTo: String? = nil, options: ChatSendOptions = ChatSendOptions(), key: UploadKey,
-        chat: String, report: (@Sendable (PendingUpload) -> Void)? = nil
+        chat: String, report: (@Sendable (PendingUpload) -> Void)? = nil, publish: Bool = true
     ) -> Bool {
         guard uploads[key] == nil else { return false }
         uploads[key] = Upload(
@@ -633,7 +664,9 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
             task: nil,
             report: report
         )
-        publishUpload(key)
+        if publish {
+            publishUpload(key)
+        }
         return true
     }
 
@@ -657,9 +690,18 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
 
     /// What went up for the file: a staged upload's, waited for while it
     /// runs (its failure is listed by the `runUpload` staging awaits), else
-    /// a fresh upload (a staged one that failed runs again: Send asks).
+    /// a fresh upload (a staged one that failed runs again: Send asks). A
+    /// staged url goes only while the chat still encrypts as it went up
+    /// (`upload_encrypt`, asked now): else it goes up again, the old url
+    /// never sent.
     private func uploaded(_ key: UploadKey) async throws -> Uploaded {
-        if let task = uploads[key]?.task { return try await task.value }
+        if let task = uploads[key]?.task, let chat = uploads[key]?.pending.chat {
+            do {
+                let file = try await task.value
+                if await uploadsEncrypted(account: key.account, chat: chat) == file.encrypted { return file }
+                await store.remove(key: AttachmentStore.key(for: file.url), account: key.account)
+            } catch is ClearBeforeSend {}
+        }
         guard !suspendedAccounts.contains(key.account) else {
             failUpload(key, error: XMPPError.offline)
             throw XMPPError.offline
@@ -699,14 +741,17 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
         logger.log("[attachment]", .debug, "sent", ["account": account.rawValue, "bytes": String(picked.size), "hashed": file.hash == nil ? "0" : "1"])
     }
 
-    /// Uploads; the caller sends the file, then finishes the upload.
-    private func runUpload(_ key: UploadKey) async throws -> Uploaded {
-        let task = Task { try await self.performUpload(key) }
+    /// Uploads; the caller sends the file, then finishes the upload. `sealedOnly`: into a slot that encrypts, or
+    /// nothing put up (`ClearBeforeSend`).
+    private func runUpload(_ key: UploadKey, sealedOnly: Bool = false) async throws -> Uploaded {
+        let task = Task { try await self.performUpload(key, sealedOnly: sealedOnly) }
         uploads[key]?.task = task
         do {
             return try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
         } catch {
-            failUpload(key, error: error)
+            if !(error is ClearBeforeSend) {
+                failUpload(key, error: error)
+            }
             throw error
         }
     }
@@ -722,7 +767,7 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
         logger.log("[attachment]", .warn, "upload failed", ["account": key.account.rawValue], ("error", error))
     }
 
-    private func performUpload(_ key: UploadKey) async throws -> Uploaded {
+    private func performUpload(_ key: UploadKey, sealedOnly: Bool) async throws -> Uploaded {
         guard let entry = uploads[key] else { throw XMPPError.cancelled }
         let acc = key.account.rawValue
         let chat = entry.pending.chat
@@ -763,6 +808,8 @@ actor AttachmentService { // swiftlint:disable:this type_body_length
         else {
             throw AttachmentHTTPError.invalidResponse
         }
+        // the chat went clear since it was asked: the file waits for send
+        if sealedOnly, !slot.encrypt { throw ClearBeforeSend() }
         try Task.checkCancellation()
 
         var uploadURL = plainURL

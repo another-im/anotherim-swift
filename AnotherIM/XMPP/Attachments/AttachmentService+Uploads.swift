@@ -33,7 +33,14 @@ extension AttachmentService {
         let thumb: AttachmentThumbnail?
         /// The plaintext's SHA-256, base64; nil for an encrypted share.
         let hash: String?
+
+        var encrypted: Bool {
+            url.hasPrefix("aesgcm://")
+        }
     }
+
+    /// A slot in the clear for a file staged ahead of Send: it is not put up, it goes at Send.
+    struct ClearBeforeSend: Error {}
 
     /// A file in an album, by what went up.
     static func albumFile(_ file: Uploaded) -> TackyTypes.AlbumFile {

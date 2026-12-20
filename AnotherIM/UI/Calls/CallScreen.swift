@@ -25,6 +25,7 @@ struct CallScreen: View {
 private struct CallScreenFace: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @Environment(\.horizontalSizeClass) private var sizeClass
     @ObservedObject var model: CallScreenModel
     let call: CallSnapshot
     let avatars: AvatarService
@@ -225,13 +226,24 @@ private extension CallScreenFace {
         .padding(.vertical, SharedStyle.Space.x16)
     }
 
-    /// an address with no name in two lines, the local part over the domain; each shrinks, then gives up its middle
+    /// an address with no name in two lines on a phone, the local part over the domain; each shrinks, then gives up
+    /// its middle. a wide window keeps it on one line while it fits
     @ViewBuilder
     var peerTitle: some View {
         if call.name == call.peer.rawValue, let localpart = call.peer.localpart {
-            VStack(spacing: 0) {
+            let split = VStack(spacing: 0) {
                 titleLine(Text(localpart))
                 titleLine(Text(verbatim: "@\(call.peer.domain)"))
+            }
+            Group {
+                if sizeClass == .regular {
+                    ViewThatFits(in: .horizontal) {
+                        Text(call.name).lineLimit(1)
+                        split
+                    }
+                } else {
+                    split
+                }
             }
             .accessibilityElement(children: .combine)
         } else {

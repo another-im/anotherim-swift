@@ -221,6 +221,62 @@ final class ChatComposerTests: XCTestCase {
         XCTAssertTrue(Self.runLoop(until: { model.isFocused }), "the keys once it may send")
     }
 
+    func testAKeyAfterTheBindingMovedOnKeepsOnlyWhatWasTyped() {
+        XCTAssertEqual(ChatComposerField.words(typed: "Norma 1 soupN", agreed: "Norma 1 soup", bound: ""), "N", "a send emptied it")
+        XCTAssertEqual(ChatComposerField.words(typed: "Norma 1 soupN", agreed: "Norma 1 soup", bound: "Norma 1 soup"), "Norma 1 soupN")
+        XCTAssertEqual(ChatComposerField.words(typed: "hi @b", agreed: "hi @bob", bound: "hi "), "hi ", "a mention taken whole stays taken")
+        XCTAssertEqual(ChatComposerField.words(typed: "", agreed: "", bound: ""), "")
+    }
+
+    /// a send empties the draft, and the next key comes before the screen's pass tells the view: the sent words
+    /// stay out of the field, the key stays in
+    @MainActor
+    func testTheNextKeyAfterASendBringsNoSentWordsBack() throws {
+        let model = ComposerDraftModel()
+        let (window, view) = try Self.hostDraft(model, text: "Norma 1 the kettle confesses")
+        defer { window.isHidden = true }
+
+        model.text = ""
+        view.text += "N"
+        view.delegate?.textViewDidChange?(view)
+        XCTAssertEqual(model.text, "N")
+        XCTAssertEqual(view.text, "N")
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        XCTAssertEqual(view.text, "N")
+    }
+
+    /// keys taken while a send is under way, which the binding refuses, go into the next draft once it is sent
+    @MainActor
+    func testKeysTheBindingRefusedDuringASendGoIntoTheNextDraft() throws {
+        let model = ComposerDraftModel()
+        let (window, view) = try Self.hostDraft(model, text: "Norma 2 soup")
+        defer { window.isHidden = true }
+
+        model.refuses = true
+        view.text += "N"
+        view.delegate?.textViewDidChange?(view)
+        XCTAssertEqual(model.text, "Norma 2 soup")
+        model.refuses = false
+        model.text = ""
+        view.text += "o"
+        view.delegate?.textViewDidChange?(view)
+        XCTAssertEqual(model.text, "No")
+        XCTAssertEqual(view.text, "No")
+    }
+
+    @MainActor
+    private static func hostDraft(_ model: ComposerDraftModel, text: String) throws -> (UIWindow, ComposerTextView) {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 400, height: 200))
+        window.windowScene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        window.rootViewController = UIHostingController(rootView: ComposerDraftHost(model: model))
+        window.makeKeyAndVisible()
+        model.text = text
+        let field = { descendants(of: window).compactMap { $0 as? ComposerTextView }.first }
+        XCTAssertTrue(runLoop(until: { field()?.text == text }))
+        let view = try XCTUnwrap(field())
+        return (window, view)
+    }
+
     /// The main run loop turned until `done` holds or `timeout` passes.
     private static func runLoop(until done: () -> Bool, timeout: TimeInterval = 3) -> Bool {
         let end = Date().addingTimeInterval(timeout)
@@ -278,6 +334,25 @@ private struct LateComposerHost: View {
             isEnabled: model.isEnabled, canAttach: false, allowsFileAttachments: false, autofocusAllowed: true, attachmentLimit: 8,
             tray: ComposerTray(), editingMessage: nil, replyingToMessage: nil, replyAuthorName: { _ in "" },
             onCancelEditing: {}, onCancelReplying: {}, onPickerError: { _ in }, onEdit: { _, _ in true }, onSend: { _, _, _ in true }
+        )
+    }
+}
+
+/// the chat's draft, whose binding refuses words while a send is under way, as the composer's does
+@MainActor
+private final class ComposerDraftModel: ObservableObject {
+    @Published var text = ""
+    @Published var isFocused = false
+    var refuses = false
+}
+
+private struct ComposerDraftHost: View {
+    @ObservedObject var model: ComposerDraftModel
+
+    var body: some View {
+        ChatComposerField(
+            text: Binding(get: { model.text }, set: { if !model.refuses { model.text = $0 } }),
+            isFocused: $model.isFocused, isEnabled: true, onSubmit: {}, onPasteAttachments: nil
         )
     }
 }

@@ -215,6 +215,7 @@ struct ChatComposerField: UIViewRepresentable {
             view.text = text
             view.keepFirstLineClear()
         }
+        context.coordinator.agreed = text
         if view.firstLineIndent != firstLineIndent {
             view.firstLineIndent = firstLineIndent
             view.invalidateIntrinsicContentSize()
@@ -249,6 +250,15 @@ struct ChatComposerField: UIViewRepresentable {
         }
     }
 
+    /// the view's words after a key; when the binding moved on since the two last agreed and the view was not told
+    /// yet (a send emptied it, the next key came before the screen's pass), the binding's and what was typed since.
+    /// the view's whole words went back into the emptied draft, and the sent message went again with the next one
+    static func words(typed: String, agreed: String, bound: String) -> String {
+        guard bound != agreed else { return typed }
+        guard typed.hasPrefix(agreed) else { return bound }
+        return bound + typed.dropFirst(agreed.count)
+    }
+
     func sizeThatFits(_ proposal: ProposedViewSize, uiView view: ComposerTextView, context _: Context) -> CGSize? {
         let width = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? 240
         let lineHeight = (view.font ?? Self.font).lineHeight
@@ -266,14 +276,23 @@ struct ChatComposerField: UIViewRepresentable {
         /// `isFocused` as last carried to the view, or as the view last
         /// reported it: what a change of the binding is measured against.
         var askedFocus = false
+        /// the words the view and the binding last both held
+        var agreed = ""
 
         init(parent: ChatComposerField) {
             self.parent = parent
         }
 
         func textViewDidChange(_ textView: UITextView) {
-            if parent.text != textView.text {
-                parent.text = textView.text
+            let words = ChatComposerField.words(typed: textView.text ?? "", agreed: agreed, bound: parent.text)
+            if textView.text != words {
+                textView.text = words
+            }
+            if parent.text != words {
+                parent.text = words
+            }
+            if parent.text == words {
+                agreed = words
             }
             (textView as? ComposerTextView)?.keepFirstLineClear()
             textView.invalidateIntrinsicContentSize()

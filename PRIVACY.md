@@ -1,6 +1,6 @@
 # another.im for iOS: Privacy Policy
 
-Last updated: 10 November 2026
+Last updated: 20 December 2026
 
 another.im is an XMPP messenger published by Narayana OÜ ("we"). This policy explains what the iOS app does with your data. In short: we run no accounts, no analytics and no ads, and we cannot read your messages.
 
@@ -24,7 +24,7 @@ A file sent to a device that has only the older version of OMEMO arrives unnamed
 
 ## What your contacts see
 
-By default your contacts see when you last used the app: while it is in the background, your presence tells them since when (XEP-0319). You can turn this off in Settings → Privacy ("Share when I was last active").
+By default your contacts see when you last used the app: while it is in the background, your presence tells them since when (XEP-0319). You can turn this off for each account in Settings → Privacy → Account privacy, or on the account's own page under Privacy ("Share when I was last active"). This choice, the others on that page and those about unknown users belong to the account: they are kept on your server, sealed so the server cannot read them, and apply on the account's other devices too, unless you turn off "Synced on this iPhone" there.
 
 ## Push notifications
 

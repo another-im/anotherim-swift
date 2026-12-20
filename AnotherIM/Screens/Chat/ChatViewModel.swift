@@ -125,10 +125,12 @@ final class ChatViewModel: ObservableObject {
     let owner: BareJID
     let peer: BareJID
     /// The `chat` argument of every `message` frame: the peer's bare JID,
-    /// or a room's `room@service?join`.
+    /// a room's `room@service?join`, or a room's private message's `room@service/nick`.
     let chatJID: String
     /// A XEP-0045 room (GROUPCHATS-SPEC.md): `peer` is the room's bare JID.
     let isGroupChat: Bool
+    /// a room's private message (`ChatEntry.isPrivateInRoom`): `peer` is the room, `chatJID` the occupant
+    let isPrivateInRoom: Bool
     /// The room's state and actions; `nil` in a 1:1 chat.
     let room: RoomViewModel?
     /// The account's own pinned messages of this chat (ChatPins.swift).
@@ -296,7 +298,9 @@ final class ChatViewModel: ObservableObject {
         self.peer = peer
         let isGroupChat = isRoom ?? entry?.isRoom ?? false
         self.isGroupChat = isGroupChat
-        chatJID = isGroupChat ? RoomAddress.chat(peer.rawValue) : peer.rawValue
+        let privateChat = isGroupChat ? nil : entry.flatMap { $0.isPrivateInRoom ? $0.jid : nil }
+        isPrivateInRoom = privateChat != nil
+        chatJID = isGroupChat ? RoomAddress.chat(peer.rawValue) : privateChat ?? peer.rawValue
         room = isGroupChat ? RoomViewModel(appEnv: appEnv, owner: owner, room: peer, entry: entry) : nil
         pins = ChatPinsModel(owner: owner, chatJID: chatJID)
         hidden = isGroupChat ? ChatHiddenSenders(owner: owner, room: peer.rawValue) : nil
@@ -421,9 +425,10 @@ final class ChatViewModel: ObservableObject {
         return bounced
     }
 
-    /// The gate's standing: the chat row's, else the roster's.
+    /// The gate's standing: the chat row's, else the roster's; none in a room's private message
     var subscriptionStanding: ChatPresenceGateState.Standing? {
-        entry.map { ChatPresenceGateState.Standing(subscription: $0.subscription, ask: $0.ask) } ?? rosterStanding
+        if isPrivateInRoom { return nil }
+        return entry.map { ChatPresenceGateState.Standing(subscription: $0.subscription, ask: $0.ask) } ?? rosterStanding
     }
 
     var isSelfChat: Bool {
@@ -449,7 +454,7 @@ final class ChatViewModel: ObservableObject {
     /// OMEMO is offered in a 1:1 with a person, not with a domain or oneself;
     /// a room's is the room model's (`RoomViewModel.setEncryption`).
     var supportsOMEMO: Bool {
-        !isGroupChat && peer.localpart != nil && !isSelfChat
+        !isGroupChat && !isPrivateInRoom && peer.localpart != nil && !isSelfChat
     }
 
     var isPinned: Bool {

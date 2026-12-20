@@ -101,11 +101,11 @@ struct MainScreen: View {
                             ChatPaneView(pane: pane)
                                 .frame(maxWidth: .infinity)
                                 .overlay(alignment: .trailing) {
-                                    if !infoFits, pane.isInfoOpen, pane.chat != nil {
+                                    if !infoFits, pane.showsInfo {
                                         InfoDrawer(pane: pane)
                                     }
                                 }
-                            if infoFits, pane.isInfoOpen, pane.chat != nil {
+                            if infoFits, pane.showsInfo {
                                 PaneSeparator()
                                 ChatInfoPaneView(pane: pane)
                                     .frame(width: Self.infoWidth)
@@ -128,7 +128,7 @@ struct MainScreen: View {
             .environment(\.titlebarLift, titlebarRoom)
             .environment(\.chatSearchRequests, searchRequests)
             .environment(\.stepChat, isWide ? stepChat : nil)
-            .onChange(of: isWide && pane.isInfoOpen && pane.chat != nil, initial: true) { _, isOpen in
+            .onChange(of: isWide && pane.showsInfo, initial: true) { _, isOpen in
                 Self.fitMacWindow(toInfo: isOpen)
             }
             // The lock or the welcome in its place: the window's least

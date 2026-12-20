@@ -339,6 +339,20 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
         kind == "muc" || groupchat
     }
 
+    /// a room's private message, `room@service/nick` (anotherim-js `isPm`): the row's flag, else a
+    /// resource on a jid that is no room's, but not a secret chat's, whose jid has one too
+    var isPrivateInRoom: Bool {
+        if kind == "secret" || kind == "mtproto" { return false }
+        return raw["pm"].boolValue || (!groupchat && jid.contains("/") && !jid.hasSuffix("?join"))
+    }
+
+    /// a private message's room, bare; nil on any other row
+    var privateRoom: BareJID? {
+        guard isPrivateInRoom else { return nil }
+        let room = raw["room"].stringValue
+        return try? BareJID(chat: room.isEmpty ? String(jid.prefix { $0 != "/" }) : room)
+    }
+
     /// The bare JID without a room's `?join` suffix.
     var bareJID: String {
         ChatEntry.stripJoin(jid)

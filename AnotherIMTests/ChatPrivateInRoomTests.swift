@@ -1,0 +1,54 @@
+import Foundation
+import XCTest
+@testable import AnotherIM
+
+/// A room's private message, `room@service/nick`: a chat of its own, opened from its row
+@MainActor
+final class ChatPrivateInRoomTests: XCTestCase {
+    private let owner = try! BareJID("me@example.org") // swiftlint:disable:this force_try
+    private let room = try! BareJID("patrol@muc.example.org") // swiftlint:disable:this force_try
+
+    private func row(_ jid: String, _ extra: [String: JSONValue] = [:]) -> ChatEntry {
+        var object: [String: JSONValue] = ["jid": .string(jid), "kind": "chat", "source": "free"]
+        object.merge(extra) { $1 }
+        return ChatEntry(.object(object))
+    }
+
+    private var kettle: ChatEntry {
+        row("patrol@muc.example.org/Kettle", ["pm": true, "room": "patrol@muc.example.org?join", "nick": "Kettle"])
+    }
+
+    func testARowOfAPrivateMessageNamesItsRoom() {
+        XCTAssertEqual(kettle.privateRoom, room)
+        XCTAssertEqual(row("patrol@muc.example.org/Kettle").privateRoom, room, "by the address alone")
+        XCTAssertNil(row("patrol@muc.example.org?join", ["kind": "muc", "groupchat": true]).privateRoom)
+        XCTAssertNil(row("ann@example.org").privateRoom)
+        XCTAssertNil(row("ann@example.org/phone", ["kind": "secret"]).privateRoom)
+    }
+
+    func testItsChatIsTheOccupantNotTheRoom() async throws {
+        let env = AppEnvironment.makeForTesting(transport: FakeTransport())
+        let chat = ChatViewModel(appEnv: env, owner: owner, peer: room, entry: kettle, displayName: "Kettle")
+        XCTAssertTrue(chat.isPrivateInRoom)
+        XCTAssertFalse(chat.isGroupChat)
+        XCTAssertNil(chat.room)
+        XCTAssertEqual(chat.chatJID, "patrol@muc.example.org/Kettle")
+        XCTAssertEqual(chat.title, "Kettle")
+        XCTAssertFalse(chat.supportsOMEMO)
+        XCTAssertNil(chat.subscriptionStanding, "no contact request in its place")
+    }
+
+    func testThePaneTellsItFromItsRoom() {
+        let env = AppEnvironment.makeForTesting(transport: FakeTransport())
+        let pane = ChatPane()
+        let roomChat = ChatViewModel(appEnv: env, owner: owner, peer: room, isRoom: true)
+        pane.show(roomChat)
+        let pmChat = ChatViewModel(appEnv: env, owner: owner, peer: room, entry: kettle)
+        pane.show(pmChat)
+        XCTAssertTrue(pane.chat === pmChat)
+        XCTAssertFalse(pane.isShowing(owner: owner, peer: room), "the room's row opens the room")
+        pane.show(ChatViewModel(appEnv: env, owner: owner, peer: room, entry: kettle))
+        XCTAssertTrue(pane.chat === pmChat, "the same private message kept")
+        pane.close()
+    }
+}

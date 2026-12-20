@@ -21,6 +21,10 @@ extension ChatsListScreen {
     }
 
     private func open(_ item: ChatListItem) {
+        if let room = item.entry.privateRoom {
+            router.showChat(in: chatPane, ChatViewModel(appEnv: env, owner: item.owner, peer: room, entry: item.entry, displayName: item.displayName))
+            return
+        }
         guard let peer = item.peer else { return }
         router.showChat(in: chatPane, owner: item.owner, peer: peer, ChatViewModel(
             appEnv: env,
@@ -33,7 +37,7 @@ extension ChatsListScreen {
 
     /// a found message: its chat, landed on the message
     func open(_ hit: ChatListMessageHit, entry: ChatEntry?, name: String, isRoom: Bool) {
-        guard let peer = try? BareJID(ChatEntry.stripJoin(hit.chatJID)) else { return }
+        guard let peer = entry?.privateRoom ?? (try? BareJID(ChatEntry.stripJoin(hit.chatJID))) else { return }
         let chat = ChatViewModel(appEnv: env, owner: hit.owner, peer: peer, entry: entry, displayName: name, isRoom: isRoom)
         chat.landingTimestamp = hit.message.timestamp
         router.showChat(in: chatPane, chat)

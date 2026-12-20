@@ -437,7 +437,8 @@ private extension ChatScreen {
                     isInputFocused = false
                     viewModel.selection.toggle(message)
                 },
-                canReport: ReportRequest.offers(message, chat: viewModel.peer, account: viewModel.owner, isRoom: viewModel.isGroupChat),
+                canReport: !viewModel.isPrivateInRoom
+                    && ReportRequest.offers(message, chat: viewModel.peer, account: viewModel.owner, isRoom: viewModel.isGroupChat),
                 onReport: {
                     report(message)
                 },
@@ -667,7 +668,7 @@ private extension ChatScreen {
                 }
                 .accessibilityIdentifier("chat.header.call")
             }
-            if isWideWindow {
+            if isWideWindow, !viewModel.isPrivateInRoom {
                 KitBarButton(systemImage: "sidebar.right", label: String(localized: "Chat.info.toggle", defaultValue: "Info"), isOn: isInfoPanelOpen) {
                     showConversationInfo()
                 }
@@ -754,7 +755,7 @@ private extension ChatScreen {
 
     /// The wide window's info panel is open beside this chat: its switch wears the accent.
     var isInfoPanelOpen: Bool {
-        isChatPaneRoot && chatPane?.isInfoOpen == true
+        isChatPaneRoot && chatPane?.showsInfo == true
     }
 
     /// the bar's own menu: a group's or a contact's
@@ -788,7 +789,7 @@ private extension ChatScreen {
     }
 
     var contactMenu: [KitMenuEntry] {
-        var entries: [KitMenuEntry] = [
+        var entries: [KitMenuEntry] = viewModel.isPrivateInRoom ? [searchItem] : [
             .item(KitMenuItem(
                 id: "info",
                 title: viewModel.isSelfChat ? String(localized: "Chat.header.account", defaultValue: "Account") : String(localized: .contactInfoTitle),
@@ -806,7 +807,7 @@ private extension ChatScreen {
         entries += clearHistoryItem
         guard !viewModel.isSelfChat else { return entries }
         // not a domain's chat (a server's notices, a gateway): its block would take everyone on it
-        if ReportTarget.isReportable(viewModel.peer, account: viewModel.owner) {
+        if !viewModel.isPrivateInRoom, ReportTarget.isReportable(viewModel.peer, account: viewModel.owner) {
             entries.append(.separator("report"))
             entries.append(.item(KitMenuItem(id: "report", title: String(localized: "Report.action", defaultValue: "Report…"), systemImage: "exclamationmark.bubble", action: reportChat)))
         }
@@ -1199,6 +1200,8 @@ private extension ChatScreen {
     /// The chat's info: the wide window's panel opened or shut, beside the
     /// chat or over its right side, else the modal over the window.
     func showConversationInfo() {
+        // a private message's info would be the room's address as a contact's
+        guard !viewModel.isPrivateInRoom else { return }
         isInputFocused = false
         if isChatPaneRoot, let chatPane {
             chatPane.toggleInfo()

@@ -138,7 +138,7 @@ final class ChatPane {
     /// message. The pane holds the chat it shows open (`holdInPane`), so a
     /// window made narrow and wide again finds it as it was.
     func show(_ chat: ChatViewModel) {
-        if isShowing(owner: chat.owner, peer: chat.peer), chat.landingTimestamp == 0 {
+        if isShowing(chat), chat.landingTimestamp == 0 {
             return
         }
         guard chat !== self.chat else { return }
@@ -152,6 +152,11 @@ final class ChatPane {
         let going = chat
         chat = nil
         going?.releaseFromPane()
+    }
+
+    /// the panel open over a chat that has info: a room's private message has none
+    var showsInfo: Bool {
+        isInfoOpen && chat.map { !$0.isPrivateInRoom } == true
     }
 
     func toggleInfo() {
@@ -181,7 +186,13 @@ final class ChatPane {
     }
 
     func isShowing(owner: BareJID, peer: BareJID) -> Bool {
-        chat?.owner == owner && chat?.peer == peer
+        chat?.owner == owner && chat?.peer == peer && chat?.isPrivateInRoom == false
+    }
+
+    /// a room's private message is told from its room, whose bare jid is its `peer` too, by its chat
+    private func isShowing(_ other: ChatViewModel) -> Bool {
+        guard let chat, chat.isPrivateInRoom || other.isPrivateInRoom else { return isShowing(owner: other.owner, peer: other.peer) }
+        return chat.owner == other.owner && chat.chatJID == other.chatJID
     }
 
     /// The chat closed when its account is switched off or removed, as the

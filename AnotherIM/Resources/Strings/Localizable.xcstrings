@@ -299,6 +299,17 @@
         }
       }
     },
+    "Privacy.synced.account" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Privacy settings of %@ changed on another device"
+          }
+        }
+      }
+    },
     "Privacy.syncedOn.iphone" : {
       "extractionState" : "manual",
       "localizations" : {

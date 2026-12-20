@@ -183,7 +183,7 @@ extension View {
     }
 }
 
-private struct PrivacySyncedToast: ViewModifier {
+struct PrivacySyncedToast: ViewModifier {
     @EnvironmentObject private var env: AppEnvironment
     @Environment(\.router) private var router
 
@@ -191,8 +191,17 @@ private struct PrivacySyncedToast: ViewModifier {
         content.onChange(of: env.privacySyncedNotices) {
             router.showStatusToast(.normal(
                 iconName: "hand.raised",
-                title: String(localized: "Privacy.synced", defaultValue: "Privacy settings changed on another device")
+                title: Self.title(changed: env.privacySyncedAccounts, accountsHere: env.accounts.count)
             ))
         }
+    }
+
+    /// the accounts named once there is more than one to tell apart
+    static func title(changed: [BareJID], accountsHere: Int) -> String {
+        guard accountsHere > 1, !changed.isEmpty else {
+            return String(localized: "Privacy.synced", defaultValue: "Privacy settings changed on another device")
+        }
+        let names = changed.map(\.rawValue).formatted(.list(type: .and))
+        return String(localized: "Privacy.synced.account", defaultValue: "Privacy settings of \(names) changed on another device")
     }
 }

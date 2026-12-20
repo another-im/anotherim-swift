@@ -240,6 +240,34 @@ final class PrivacyChoicesTests: XCTestCase {
         await waitUntil { await env.privacySyncedNotices == 2 }
     }
 
+    func testTheToastNamesTheAccountsOfABurstWhenThereAreSeveral() async throws {
+        let (env, transport) = try await twoAccounts { _ in [] }
+        for acc in [other, account, other] {
+            transport.emit("setting", "Changed", ["acc": .string(acc), "key": "send_idle", "value": "0", "synced": true])
+        }
+        await waitUntil { await env.privacySyncedNotices == 1 }
+        XCTAssertEqual(env.privacySyncedAccounts.map(\.rawValue), [other, account])
+        XCTAssertEqual(
+            PrivacySyncedToast.title(changed: env.privacySyncedAccounts, accountsHere: 2),
+            "Privacy settings of other@example.org and me@example.org changed on another device"
+        )
+
+        transport.emit("setting", "Changed", ["acc": .string(account), "key": "send_idle", "value": "1", "synced": true])
+        await waitUntil { await env.privacySyncedNotices == 2 }
+        XCTAssertEqual(env.privacySyncedAccounts.map(\.rawValue), [account])
+        XCTAssertEqual(
+            PrivacySyncedToast.title(changed: env.privacySyncedAccounts, accountsHere: 2),
+            "Privacy settings of me@example.org changed on another device"
+        )
+    }
+
+    func testTheToastWithOneAccountNamesNone() throws {
+        XCTAssertEqual(
+            PrivacySyncedToast.title(changed: [try BareJID(account)], accountsHere: 1),
+            "Privacy settings changed on another device"
+        )
+    }
+
     func testAFailedReadIsAskedAgain() async throws {
         let transport = FakeTransport()
         let me = account

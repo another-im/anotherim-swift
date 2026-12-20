@@ -34,6 +34,8 @@ final class AppEnvironment: ObservableObject {
     @Published private(set) var privacySettings: AppPrivacySettings
     /// bumped once for each burst of privacy choices another device changed, for the toast
     @Published private(set) var privacySyncedNotices: UInt64 = 0
+    /// the accounts the last burst changed, in the order they came
+    private(set) var privacySyncedAccounts: [BareJID] = []
     @Published private(set) var interfaceSettings: AppInterfaceSettings
     @Published private(set) var attachmentSettings: AppAttachmentSettings
     @Published private(set) var avatars: AvatarService
@@ -108,6 +110,7 @@ final class AppEnvironment: ObservableObject {
     /// accounts that took the account's values back ("Synced on this iPhone" on), until that read answers
     private var privacyRejoining: Set<BareJID> = []
     private var privacyNotice: Task<Void, Never>?
+    private var privacyNoticeAccounts: [BareJID] = []
     /// K2, the key that needs the person (`AppPresenceKey`; a test's fake).
     let presence: PresenceKeys
     /// Whether the person has passed the PIN (or Face ID) since the store
@@ -481,11 +484,17 @@ extension AppEnvironment {
 
     /// a change another device made, said once for a burst of them
     func notePrivacySynced(account: BareJID) {
-        guard !privacyRejoining.contains(account), privacyNotice == nil else { return }
+        guard !privacyRejoining.contains(account) else { return }
+        if !privacyNoticeAccounts.contains(account) {
+            privacyNoticeAccounts.append(account)
+        }
+        guard privacyNotice == nil else { return }
         privacyNotice = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(400))
             guard let self, !Task.isCancelled else { return }
             privacyNotice = nil
+            privacySyncedAccounts = privacyNoticeAccounts
+            privacyNoticeAccounts = []
             privacySyncedNotices &+= 1
         }
     }

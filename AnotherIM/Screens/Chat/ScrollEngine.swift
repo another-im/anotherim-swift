@@ -638,6 +638,9 @@ private extension ScrollEngineCoordinator {
     func settle(_ wanted: (ScrollEngineLayout) -> CGFloat?) {
         guard let controller else { return }
         let collectionView = controller.collectionView
+        // rows handed over since the last layout are measured where the list stands, else their estimates say
+        // where it goes: the rows under a line taken short put the line under the end, and the list stays there
+        collectionView.layoutIfNeeded()
         for _ in 0 ..< 12 {
             guard let offset = wanted(controller.layout), abs(collectionView.contentOffset.y - offset) > 0.5 else { return }
             collectionView.contentOffset.y = offset

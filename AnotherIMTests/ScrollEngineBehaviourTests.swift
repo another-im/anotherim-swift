@@ -381,3 +381,18 @@ extension ScrollEngineBehaviourTests {
         XCTAssertEqual(host.model.reachedTop, 3, "the third")
     }
 }
+
+extension ScrollEngineBehaviourTests {
+    /// the opening's landing on the new messages line with the rows under it not measured yet: they are measured
+    /// where the list stands before the line's place is taken from them, else their estimates put it at the end
+    func testALandingOverRowsNotMeasuredYetPutsTheLineAtTheTop() {
+        let host = open(count: 40)
+        // the longest body each, so their estimates from the rows measured so far fall short
+        let messages = ScrollEngineFixtures.messages(count: 40) + stride(from: 43, to: 123, by: 10).map { ScrollEngineFixtures.message(index: $0) }
+        host.model.items = ChatScreenLayout.buildItems(messages, firstUnread: messages[40].timestamp)
+        host.model.scroll(.scrollToItem(id: ChatScreenItem.newMessagesID, position: .top, animated: false))
+        host.pump(0.3)
+        XCTAssertFalse(host.isAtBottom, host.geometry)
+        XCTAssertEqual(host.screenY(of: ChatScreenItem.newMessagesID) ?? 0, host.collectionView.adjustedContentInset.top, accuracy: 1, host.geometry)
+    }
+}

@@ -80,7 +80,7 @@ struct PrivacyAccountsScreen: View {
 
         var icon: SettingsIcon {
             switch self {
-            case .privacy: .account
+            case .privacy: .privacy
             case .blocked: .blocked
             }
         }

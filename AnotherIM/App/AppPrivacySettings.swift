@@ -6,10 +6,8 @@ struct AppPrivacySettings: Equatable {
     /// and its backups, and a value never written keeps libtacky's default
     /// unwritten. What each holds until the backend answers is that default.
     var backend: [PrivacySwitch: Bool] = PrivacySwitch.defaults
-    /// Whether a link we send gets a preview, which this device fetches:
-    /// `link_previews` is `always`. libtacky's default `sender` shows what a
-    /// sender attached and fetches nothing, though the switch reads on.
-    var linkPreviewsSent = false
+    /// `link_previews` as libtacky reads it, unset `sender`
+    var linkPreviews = LinkPreviewChoice.sender
     /// each account's choices as `setting privacy_status` last said them
     var accounts: [BareJID: TackyTypes.PrivacyStatus] = [:]
     /// this device's OMEMO id on each account, to tell it from the account's other devices
@@ -17,6 +15,11 @@ struct AppPrivacySettings: Equatable {
 
     func isOn(_ setting: PrivacySwitch) -> Bool {
         backend[setting] ?? setting.defaultOn
+    }
+
+    /// a link we send gets a preview, which this device fetches
+    var linkPreviewsSent: Bool {
+        linkPreviews == .always
     }
 
     /// an account not read yet takes the private value, as the web does
@@ -43,15 +46,21 @@ struct AppPrivacySettings: Equatable {
     /// The switches from a `setting get_many` answer.
     mutating func read(_ values: [String: String]) {
         backend = PrivacySwitch.read(values)
-        linkPreviewsSent = values[PrivacySwitch.linkPreviews.key] == PrivacySwitch.linkPreviews.stored(on: true)
+        linkPreviews = LinkPreviewChoice(stored: values[PrivacySwitch.linkPreviews.key] ?? "")
     }
 
     /// A switch as just written (`PrivacySwitch.stored(on:)`).
     mutating func set(_ setting: PrivacySwitch, on: Bool) {
         backend[setting] = on
         if setting == .linkPreviews {
-            linkPreviewsSent = on
+            linkPreviews = on ? .always : .never
         }
+    }
+
+    /// `link_previews` as just written
+    mutating func set(_ choice: LinkPreviewChoice) {
+        linkPreviews = choice
+        backend[.linkPreviews] = choice != .never
     }
 
     /// shown at once; one never read stays private until its read back
@@ -192,6 +201,30 @@ enum PrivacySwitch: String, CaseIterable, Sendable {
     /// from it keeps its default.
     static func read(_ values: [String: String]) -> [PrivacySwitch: Bool] {
         Dictionary(uniqueKeysWithValues: allCases.map { ($0, $0.isOn(stored: values[$0.key] ?? "")) })
+    }
+}
+
+/// XEP-0511 link previews (libtacky's `link_previews`): none, those others attach shown, or ours made too, which
+/// this device fetches; any other word, and unset, is `sender`, as libtacky reads it
+enum LinkPreviewChoice: String, CaseIterable, Identifiable, Sendable {
+    case never
+    case sender
+    case always
+
+    init(stored value: String) {
+        self = Self(rawValue: value) ?? .sender
+    }
+
+    var id: Self {
+        self
+    }
+
+    var title: String {
+        switch self {
+        case .never: String(localized: "Privacy.linkPreviews.never", defaultValue: "Off")
+        case .sender: String(localized: "Privacy.linkPreviews.sender", defaultValue: "From others")
+        case .always: String(localized: "Privacy.linkPreviews.always", defaultValue: "All")
+        }
     }
 }
 

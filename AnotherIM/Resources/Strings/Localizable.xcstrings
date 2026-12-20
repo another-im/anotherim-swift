@@ -1952,13 +1952,46 @@
         }
       }
     },
+    "Privacy.linkPreviews.always" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All"
+          }
+        }
+      }
+    },
+    "Privacy.linkPreviews.never" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Off"
+          }
+        }
+      }
+    },
+    "Privacy.linkPreviews.sender" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "From others"
+          }
+        }
+      }
+    },
     "Privacy.links.footer" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "With previews on, sites you link to can see your IP address. With metadata on, servers can see file names, sizes and types"
+            "value" : "With link previews for all, sites you link to can see your IP address. With metadata on, servers can see file names, sizes and types"
           }
         }
       }

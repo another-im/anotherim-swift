@@ -43,7 +43,7 @@ Voice and video calls connect directly between devices where possible, using you
 
 ## Optional features that contact other services
 
-- **Link previews:** when previews are on, the app fetches the title and image of a link you send, from the website you linked, and the website sees your IP address. You can turn previews off in Settings → Privacy.
+- **Link previews:** by default the app shows the previews others attach to their messages and fetches nothing. When you choose All in Settings → Privacy → Link previews, it also fetches the title and image of a link you send, from the website you linked, and the website sees your IP address. Off shows none. Nothing is fetched for a link you receive.
 - **Sign-in via SSO:** this is used only if you choose it. The app then opens the sign-in broker (by default sso.gosplan.ee) in a system browser sheet, to create or sign in to an account at a provider.
 - **Files you send:** attachments go to your XMPP server's upload service and are encrypted when the chat is.
 

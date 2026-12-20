@@ -236,6 +236,46 @@ final class PrivacySettingsTests: XCTestCase {
         XCTAssertTrue(settings.linkPreviewsSent)
     }
 
+    func testEachStoredWordShowsItsValueAndAnyOtherFromOthers() {
+        var settings = AppPrivacySettings()
+        XCTAssertEqual(settings.linkPreviews, .sender, "before the backend answers")
+        for (stored, shown) in [("never", LinkPreviewChoice.never), ("sender", .sender), ("always", .always), ("", .sender), ("everyone", .sender)] {
+            settings.read(["link_previews": stored])
+            XCTAssertEqual(settings.linkPreviews, shown, stored)
+            XCTAssertEqual(settings.isOn(.linkPreviews), shown != .never, "previews shown: \(stored)")
+            XCTAssertEqual(settings.linkPreviewsSent, shown == .always, "ours fetched: \(stored)")
+        }
+    }
+
+    func testEachPickWritesItsWord() async throws {
+        let transport = FakeTransport()
+        let env = AppEnvironment.makeForTesting(transport: transport)
+        try await env.xmppRuntime().start()
+        for choice in [LinkPreviewChoice.always, .never, .sender] {
+            await env.setLinkPreviews(choice)
+            XCTAssertEqual(transport.last("setting", "set")?.args, ["key": "link_previews", "value": .string(choice.rawValue)])
+            XCTAssertEqual(env.privacySettings.linkPreviews, choice)
+            XCTAssertEqual(env.privacySettings.isOn(.linkPreviews), choice != .never)
+        }
+    }
+
+    func testLinkPreviewsNeverWrittenShowFromOthersAndStayUnwritten() async throws {
+        let transport = FakeTransport()
+        transport.answerRequests { frame in
+            switch "\(frame.module) \(frame.method)" {
+            case "storage status": "unlocked"
+            case "account list": []
+            case "setting get_many": ["link_previews": ""]
+            default: .null
+            }
+        }
+        let env = AppEnvironment.makeForTesting(transport: transport)
+        await env.bootstrap()
+        await env.reloadPrivacySwitches()
+        XCTAssertEqual(env.privacySettings.linkPreviews, .sender)
+        XCTAssertTrue(transport.calls("setting", "set").filter { $0.args["key"] == "link_previews" }.isEmpty)
+    }
+
     // MARK: - Idle stamp in order
 
     func testTheIdleStampIsSentWhenAwayAndClearedOnReturn() async throws {

@@ -346,6 +346,16 @@ extension AppEnvironment {
         }
     }
 
+    /// `link_previews`, one of libtacky's three words; with no backend to take it nothing is written
+    func setLinkPreviews(_ choice: LinkPreviewChoice) async {
+        guard let runtime, await runtime.isBackendRunning else {
+            objectWillChange.send()
+            return
+        }
+        await runtime.api.settingSet(PrivacySwitch.linkPreviews.key, value: choice.rawValue)
+        privacySettings.set(choice)
+    }
+
     /// One account's privacy choice (`setting set -acc`), which libtacky
     /// carries to the account's verified devices. Shown at once, then read
     /// back, since a choice can move another (calls follow messages while

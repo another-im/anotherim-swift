@@ -123,12 +123,25 @@ private extension PrivacySettingsScreen {
             note: String(
                 localized: "Privacy.links.footer",
                 defaultValue: """
-                With previews on, sites you link to can see your IP address. With metadata on, servers can see file \
-                names, sizes and types
+                With link previews for all, sites you link to can see your IP address. With metadata on, servers can \
+                see file names, sizes and types
                 """
             )
         ) {
-            SettingsToggleRow(icon: .linkPreviews, title: String(localized: "Privacy.linkPreviews", defaultValue: "Link previews"), isOn: switchBinding(.linkPreviews))
+            KitPickerRow(
+                title: String(localized: "Privacy.linkPreviews", defaultValue: "Link previews"),
+                value: env.privacySettings.linkPreviews.title,
+                selection: Binding(
+                    get: { env.privacySettings.linkPreviews },
+                    set: { choice in Task { await env.setLinkPreviews(choice) } }
+                ),
+                leading: { SettingsIcon.linkPreviews.tile },
+                options: {
+                    ForEach(LinkPreviewChoice.allCases) { choice in
+                        Text(choice.title).tag(choice)
+                    }
+                }
+            )
             SettingsToggleRow(
                 icon: .fileMetadata,
                 title: String(localized: "Privacy.legacyFileMetadata", defaultValue: "Keep metadata for legacy clients"),

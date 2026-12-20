@@ -92,9 +92,12 @@ final class UIShotsTests: XCTestCase {
                 .environmentObject(env)
                 .environmentObject(env.avatars)
         }
+        // also at the pane's width beside the rail and the list in the Mac's first window
+        let pane = MainScreen.firstMacWindowSize.width - MainScreen.railWidth - MainScreen.listWidth - 2
         func both(_ name: String, _ view: some View, height: CGFloat) throws {
             try shoot("\(name)-light", view, style: .light, height: height)
             try shoot("\(name)-dark", view, style: .dark, height: height)
+            try shoot("\(name)-wide-light", view, style: .light, height: height, width: pane)
         }
         try both("privacy", page { PrivacySettingsScreen(appEnv: env) }, height: 1200)
         // loaded before drawing: an async test holds the main queue, so the list's own .task runs only after the shot
@@ -130,10 +133,10 @@ final class UIShotsTests: XCTestCase {
         }
     }
 
-    private func shoot(_ name: String, _ view: some View, style: UIUserInterfaceStyle, height: CGFloat) throws {
+    private func shoot(_ name: String, _ view: some View, style: UIUserInterfaceStyle, height: CGFloat, width: CGFloat = 402) throws {
         let host = UIHostingController(rootView: view)
         host.overrideUserInterfaceStyle = style
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: height))
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: width, height: height))
         window.windowScene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
         window.rootViewController = host
         window.makeKeyAndVisible()

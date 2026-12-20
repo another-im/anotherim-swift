@@ -233,8 +233,10 @@ final class CallScreenShotsTests: XCTestCase {
     // MARK: - Drawing
 
     private func shoot(_ name: String, _ view: some View, avatars: AvatarService, style: UIUserInterfaceStyle, device: Device, type: DynamicTypeSize?) throws {
+        // a phone's width compact on any simulator, as a phone has it
         let root = view
             .dynamicTypeSize(type ?? .large)
+            .environment(\.horizontalSizeClass, device.size.width < MainScreen.wideWidth ? .compact : .regular)
             .environmentObject(avatars)
         let host = UIHostingController(rootView: root)
         host.overrideUserInterfaceStyle = style

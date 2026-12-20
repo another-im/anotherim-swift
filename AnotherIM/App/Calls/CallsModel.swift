@@ -52,8 +52,6 @@ final class CallsModel: ObservableObject {
     var away = CallCameraAway()
     var isScreenKeptAwake = false
     var isProximityMonitored = false
-    /// whether a stranger may ring, by account (`calls_from_strangers`); an account not listed may not
-    var callsFromStrangers: [String: Bool] = [:]
     /// The rings no event may be left to stop (`CallRingWatch`), on `now`.
     var ringWatch = CallRingWatch()
     var ringWatchTask: Task<Void, Never>?
@@ -215,14 +213,20 @@ final class CallsModel: ObservableObject {
         syncCamera()
     }
 
+    /// `calls_from_strangers` of the accounts read, kept in the mirror so a push before the next read rings by it;
+    /// an account not listed keeps what it had
     func setCallsFromStrangers(_ byAccount: [String: Bool]) {
-        callsFromStrangers = byAccount
+        var mirror = callers
+        for (account, on) in byAccount {
+            mirror.callsFromStrangers[account.lowercased()] = on
+        }
+        guard mirror != callers else { return }
+        callers = mirror
+        saveCallers()
     }
 
-    /// a push that names no account rings a stranger only where every account lets one
     func allowsCallsFromStrangers(account: String) -> Bool {
-        guard !account.isEmpty else { return !callsFromStrangers.isEmpty && callsFromStrangers.values.allSatisfy(\.self) }
-        return callsFromStrangers[account.lowercased()] ?? false
+        callers.letsStrangersRing(account: account)
     }
 
     /// End whatever is in flight, now: the account is going away or the store is locking. The backend is told,

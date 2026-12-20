@@ -560,6 +560,43 @@ extension CallRingTests {
     }
 }
 
+// MARK: - The stranger rule kept for a cold start
+extension CallRingTests {
+    func testTheStrangerRuleIsKeptForAPushBeforeTheNextRead() async throws {
+        let (model, _) = try await makeModel(mirror: [contact.rawValue])
+        let push = AppCallPush(sender: stranger.rawValue, sessionID: "tk-1", media: [.audio], name: nil, account: account.rawValue)
+        XCTAssertTrue(model.isStrangerPush(push, peer: stranger), "nothing read yet: the private value")
+        model.setCallsFromStrangers(["Me@Example.org": true])
+        model.setCallsFromStrangers([:])
+        XCTAssertFalse(model.isStrangerPush(push, peer: stranger), "an account not in a read keeps its value")
+        let (runtime, _) = try await makeRuntime()
+        let next = CallsModel(runtime: runtime, logger: AppLogger(), callKit: FakeCallKit(), callersURL: model.callersURL)
+        XCTAssertFalse(next.isStrangerPush(push, peer: stranger), "a cold start from a push rings by the last read")
+        next.setCallsFromStrangers([account.rawValue: false])
+        XCTAssertEqual(CallerMirror.load(from: model.callersURL).callsFromStrangers, [account.rawValue: false], "a later read rules")
+    }
+
+    func testTheStrangerRuleGoesWithItsAccount() async throws {
+        let (model, transport) = try await makeModel(mirror: [contact.rawValue])
+        model.setCallsFromStrangers([account.rawValue: true, "other@example.org": true])
+        let removed = account.rawValue
+        transport.emit("account", "Removed", ["acc": .string(removed)])
+        await waitUntil { await MainActor.run { model.callers.callsFromStrangers[removed] == nil } }
+        XCTAssertEqual(CallerMirror.load(from: model.callersURL).callsFromStrangers, ["other@example.org": true])
+        model.forgetCallers()
+        XCTAssertEqual(CallerMirror.load(from: model.callersURL), CallerMirror())
+    }
+
+    func testAMirrorFromBeforeTheStrangerRuleKeepsItsRoster() throws {
+        let data = Data(#"{"accounts":{"me@example.org":{"ann@example.org":"Ann"}}}"#.utf8)
+        let mirror = try JSONDecoder().decode(CallerMirror.self, from: data)
+        XCTAssertEqual(mirror.name(contact.rawValue, account: account.rawValue), "Ann")
+        XCTAssertTrue(mirror.callsFromStrangers.isEmpty)
+        XCTAssertFalse(mirror.letsStrangersRing(account: account.rawValue))
+        XCTAssertFalse(mirror.letsStrangersRing(account: ""), "no account read: none lets one ring")
+    }
+}
+
 extension CallSnapshot {
     /// how the call ended, once it has
     var outcome: CallOutcome? {

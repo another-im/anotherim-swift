@@ -59,8 +59,9 @@ final class PrivacyChoicesTests: XCTestCase {
         XCTAssertFalse(env.privacySettings.isOn(.contactsFirst, account: me))
         XCTAssertTrue(env.privacySettings.isOn(.contactsFirst, account: them))
         XCTAssertEqual(env.privacySettings.callsFromStrangers, [account: false, other: true])
-        // the call tier hears each account's word
-        XCTAssertEqual(env.calls?.callsFromStrangers, [account: false, other: true])
+        // the call tier hears each account's word, and keeps it for a push before the next read
+        XCTAssertEqual(env.calls?.callers.callsFromStrangers[account], false)
+        XCTAssertEqual(env.calls?.callers.callsFromStrangers[other], true)
         // read, never written over at the store's opening
         XCTAssertTrue(transport.calls("setting", "set").filter { PrivacyChoice(rawValue: $0.args["key"].stringValue) != nil }.isEmpty)
     }

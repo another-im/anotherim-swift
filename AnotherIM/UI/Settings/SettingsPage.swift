@@ -148,7 +148,7 @@ enum SettingsIcon {
         case .removeAccount: "person.badge.minus"
         case .deleteAccount: "person.crop.circle.badge.minus"
         case .receipts: "checkmark.bubble"
-        case .roomReceipts: "person.3"
+        case .roomReceipts: "person.2"
         case .typing: "ellipsis.bubble"
         case .lastActive: "clock"
         case .strangerMessages: "questionmark.bubble"

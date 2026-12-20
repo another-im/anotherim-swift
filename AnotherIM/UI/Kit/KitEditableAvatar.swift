@@ -34,14 +34,19 @@ struct KitEditableAvatar: View {
     }
 
     var body: some View {
-        avatarControl
-            .disabled(!isEnabled || isUpdating)
-            .opacity(isEnabled ? 1 : 0.6)
-            .photosPicker(
-                isPresented: $showsPicker,
-                selection: $selection,
-                matching: .images
-            )
+        // the picture alone while it cannot be changed: a disabled button would grey it
+        Group {
+            if isEnabled, !isUpdating {
+                avatarControl
+            } else {
+                avatarLabel
+            }
+        }
+        .photosPicker(
+            isPresented: $showsPicker,
+            selection: $selection,
+            matching: .images
+        )
     }
 }
 
@@ -76,6 +81,7 @@ private extension KitEditableAvatar {
         )
         .overlay(alignment: .bottomTrailing) {
             editBadge
+                .opacity(isEnabled ? 1 : 0.6)
         }
     }
 

@@ -52,7 +52,6 @@ struct ChatComposer: View {
     @State private var fieldScroll: CGFloat = 0
     /// a button's column: a finger's square grown with the text
     @ScaledMetric(relativeTo: .body) private var column = SharedStyle.Size.hitTarget
-    /// The iPhone's SwiftUI field's focus, kept in step with `isFocused`.
     @StateObject private var recorder = VoiceRecorder()
 
     var body: some View {

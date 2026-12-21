@@ -184,7 +184,7 @@ final class LocalNotices {
         let quiet = edited || (event.silent ?? false) || ((event.quiet ?? false) && !mention)
         let thread = AppPushThread.identifier(account: account, chat: jid, isPrivate: inRoom && jid.contains("/"))
         await deliver(LocalNotice(
-            identifier: "local|" + thread,
+            identifier: LocalNotice.identifier(thread: thread),
             thread: thread,
             title: title,
             body: body,
@@ -234,7 +234,7 @@ final class LocalNotices {
             title = nick.isEmpty ? room : "\(nick) · \(room)"
         }
         await deliver(LocalNotice(
-            identifier: "local|" + thread,
+            identifier: LocalNotice.identifier(thread: thread),
             thread: thread,
             title: title,
             body: AppPushTitle.body(count: count),
@@ -306,8 +306,8 @@ struct LocalNotice: Equatable, Sendable {
     var folds = true
 
     /// One per chat, so a newer message replaces the one before.
-    static func identifier(account: String, chat: String) -> String {
-        "local|" + AppPushThread.identifier(account: account, chat: chat)
+    static func identifier(thread: String) -> String {
+        "local|" + thread
     }
 }
 

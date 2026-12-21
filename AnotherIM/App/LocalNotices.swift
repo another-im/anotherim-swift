@@ -103,7 +103,9 @@ final class LocalNotices {
         case .notifySealedRead(let chat):
             guard let account = event.account else { return }
             let jid = ChatEntry.stripJoin(chat)
-            await withdraw(AppPushThread.identifier(account: account.rawValue, chat: jid, isPrivate: isPrivate(jid, account: account.rawValue)))
+            let thread = AppPushThread.identifier(account: account.rawValue, chat: jid, isPrivate: isPrivate(jid, account: account.rawValue))
+            // the call tier names a private message read elsewhere by its room alone: what it told of the room's people goes too
+            for told in [thread] + sealed.keys.filter({ $0.hasPrefix(thread + "/") }) { await withdraw(told) }
 
         case .messageOwnRead(let jid, _):
             // the notices go with the list's withdrawal; the count starts over
@@ -115,7 +117,7 @@ final class LocalNotices {
             if let account = event.account { note(account: account, entry: entry) }
 
         case .chatListRemove(let jid):
-            if let account = event.account { chats[Self.key(account.rawValue), default: [:]][Self.key(ChatEntry.stripJoin(jid))] = nil }
+            if let account = event.account { chats[Self.key(account.rawValue), default: [:]][AppPushThread.chatJID(ChatEntry.stripJoin(jid))] = nil }
 
         case .accountRemoved:
             if let account = event.account { chats[Self.key(account.rawValue)] = nil }
@@ -133,12 +135,12 @@ final class LocalNotices {
     /// A whole chat list, as read (`chatlist get`).
     func note(account: BareJID, entries: [ChatEntry]) {
         var rows: [String: Chat] = [:]
-        for entry in entries { rows[Self.key(entry.bareJID)] = Self.chat(account: account, entry: entry) }
+        for entry in entries { rows[AppPushThread.chatJID(entry.bareJID)] = Self.chat(account: account, entry: entry) }
         chats[Self.key(account.rawValue)] = rows
     }
 
     private func note(account: BareJID, entry: ChatEntry) {
-        chats[Self.key(account.rawValue), default: [:]][Self.key(entry.bareJID)] = Self.chat(account: account, entry: entry)
+        chats[Self.key(account.rawValue), default: [:]][AppPushThread.chatJID(entry.bareJID)] = Self.chat(account: account, entry: entry)
     }
 
     private static func chat(account: BareJID, entry: ChatEntry) -> Chat {
@@ -149,7 +151,7 @@ final class LocalNotices {
     }
 
     private func chat(account: String, jid: String) -> Chat? {
-        chats[Self.key(account)]?[Self.key(jid)]
+        chats[Self.key(account)]?[AppPushThread.chatJID(jid)]
     }
 
     /// whether `jid` is a room's occupant, by the list's room, else the mute mirror's
@@ -228,8 +230,9 @@ final class LocalNotices {
         guard !account.isEmpty, !bare.isEmpty, event.kind != "secret" else { return }
         let nick = (event.nick ?? "").withoutInvisibleControls.trimmingCharacters(in: .whitespacesAndNewlines)
         // a private message's thread is its own, room/nick, as the call tier may name it bare (js `onSealed`)
+        // and by the nick as sent, not as shown
         let thread = event.kind == "pm" && !nick.isEmpty
-            ? AppPushThread.identifier(account: account, chat: "\(bare)/\(nick)", isPrivate: true)
+            ? AppPushThread.identifier(account: account, chat: "\(bare)/\(event.nick ?? "")", isPrivate: true)
             : AppPushThread.identifier(account: account, chat: bare)
         let row = chat(account: account, jid: bare)
         let mirror = mutes()
@@ -277,9 +280,10 @@ final class LocalNotices {
         if mirror.isAllMuted() || mirror.isMuted(account: account, jid: bare) { return }
         let nick = (event.nick ?? "").withoutInvisibleControls.trimmingCharacters(in: .whitespacesAndNewlines)
         let title = chat(account: account, jid: bare)?.name ?? (nick.isEmpty ? Self.localPart(bare) : "\(nick) (\(bare))")
+        let thread = AppPushThread.identifier(account: account, chat: bare)
         await deliver(LocalNotice(
-            identifier: "call|\(event.sid)",
-            thread: AppPushThread.identifier(account: account, chat: bare),
+            identifier: LocalNotice.identifier(missedCall: event.sid, thread: thread),
+            thread: thread,
             title: title,
             body: event.video
                 ? String(localized: "Calls.row.missedVideo", defaultValue: "Missed video call")
@@ -333,6 +337,11 @@ struct LocalNotice: Equatable, Sendable {
     /// One per chat, so a newer message replaces the one before.
     static func identifier(thread: String) -> String {
         "local|" + thread
+    }
+
+    /// one per call: the caller chooses the sid, so it names a call of this account and chat alone
+    static func identifier(missedCall sid: String, thread: String) -> String {
+        "call|\(thread)|\(sid)"
     }
 }
 

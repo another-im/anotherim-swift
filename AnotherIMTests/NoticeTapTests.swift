@@ -29,26 +29,33 @@ final class NoticeTapTests: XCTestCase {
         let bob = row("bob@example.org")
         let room = row("patrol@muc.example.org?join", ["kind": "muc", "groupchat": true])
         let kettle = row("patrol@muc.example.org/Kettle", ["pm": true, "room": "patrol@muc.example.org?join", "nick": "Kettle"])
-        let rows = [bob, room, kettle]
+        let other = row("patrol@muc.example.org/kettle", ["pm": true, "room": "patrol@muc.example.org?join", "nick": "kettle"])
+        let rows = [bob, room, other, kettle]
         func found(_ chat: String, isPrivate: Bool = false) -> String? {
             let thread = AppPushThread.identifier(account: ann.rawValue, chat: chat, isPrivate: isPrivate)
             return NoticeTapRoute.row(thread: thread, account: ann, rows: rows)?.jid
         }
         XCTAssertEqual(found("Bob@example.org/phone"), "bob@example.org")
         XCTAssertEqual(found("patrol@muc.example.org"), "patrol@muc.example.org?join", "a room's row, not its private message's")
-        XCTAssertEqual(found("patrol@muc.example.org/Kettle", isPrivate: true), "patrol@muc.example.org/Kettle", "the nick's case aside")
+        XCTAssertEqual(found("patrol@muc.example.org/Kettle", isPrivate: true), "patrol@muc.example.org/Kettle", "not kettle's")
         XCTAssertNil(found("carol@example.org"))
         XCTAssertNil(NoticeTapRoute.row(thread: "ann@example.org.uk|bob@example.org", account: ann, rows: rows), "another account's thread")
     }
 
     func testTheInboxHoldsTheLastTapUntilTaken() {
         let inbox = NoticeTapInbox()
-        inbox.receive(thread: "  ")
+        inbox.receive(thread: "")
         XCTAssertNil(inbox.thread, "a notice with no thread opens the app only")
         inbox.receive(thread: "ann@example.org|bob@example.org")
         inbox.receive(thread: "ann@example.org|carol@example.org")
         XCTAssertEqual(inbox.take(), "ann@example.org|carol@example.org")
         XCTAssertNil(inbox.take())
+    }
+
+    func testAPrivateChatWithNoRowKeepsTheNicksCase() throws {
+        let thread = AppPushThread.identifier(account: ann.rawValue, chat: "patrol@muc.example.org/Kettle", isPrivate: true)
+        let named = try XCTUnwrap(NoticeTapRoute.chat(thread: thread, accounts: [ann]))
+        XCTAssertEqual(ChatEntry.privateMessage(jid: named.chat)?.privateNick, "Kettle")
     }
 
     func testAChatOnTopIsOnScreenInTheBackgroundToo() {

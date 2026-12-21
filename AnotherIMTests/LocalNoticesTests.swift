@@ -123,7 +123,26 @@ final class LocalNoticesTests: XCTestCase {
         transport.emit("notify", "Sealed", ["acc": "me@example.org", "chat": "den@rooms.example.org", "kind": "pm", "nick": "Bob", "encrypted": false, "silent": false, "timestamp": 2])
         await waitUntil { await MainActor.run { center.posted.count == 2 } }
         XCTAssertEqual(center.posted.map(\.title), ["Bob · Den", "Bob · Den"])
-        XCTAssertEqual(center.posted.map(\.thread), ["me@example.org|den@rooms.example.org/bob", "me@example.org|den@rooms.example.org/bob"])
+        XCTAssertEqual(center.posted.map(\.thread), ["me@example.org|den@rooms.example.org/Bob", "me@example.org|den@rooms.example.org/Bob"])
+    }
+
+    func testTwoNicksThatDifferByCaseHaveANoticeEach() async throws {
+        let (center, transport) = try await start()
+        transport.emit("chatlist", "Item", ["acc": "me@example.org", "item": ["jid": "den@rooms.example.org?join", "kind": "muc", "name": "Den"]])
+        notify(transport, jid: "den@rooms.example.org/Bob", ["nick": "Bob"])
+        notify(transport, jid: "den@rooms.example.org/bob", ["nick": "bob", "id": "m2", "server_id": "a2"])
+        await waitUntil { await MainActor.run { center.posted.count == 2 } }
+        XCTAssertEqual(center.shown.map(\.title), ["Bob · Den", "bob · Den"], "neither takes the other's away")
+    }
+
+    func testAPrivateMessageReadElsewhereWhileLockedTakesItsNoticeAway() async throws {
+        let (center, transport) = try await start()
+        transport.emit("chatlist", "Item", ["acc": "me@example.org", "item": ["jid": "den@rooms.example.org?join", "kind": "muc", "name": "Den"]])
+        transport.emit("notify", "Sealed", ["acc": "me@example.org", "chat": "den@rooms.example.org", "kind": "pm", "nick": "Bob", "encrypted": false, "silent": false, "timestamp": 2])
+        await waitUntil { await MainActor.run { center.shown.count == 1 } }
+        // the call tier names the room alone
+        transport.emit("notify", "SealedRead", ["acc": "me@example.org", "chat": "den@rooms.example.org", "timestamp": 3])
+        await waitUntil { await MainActor.run { center.shown.isEmpty } }
     }
 
     func testSomeoneHiddenInTheRoomIsNotToldOfAMentionNeither() async throws {
@@ -303,15 +322,6 @@ final class LocalNoticesTests: XCTestCase {
         XCTAssertEqual(center.posted.first?.title, "bob · Den")
     }
 
-    func testAMissedCallIsTold() async throws {
-        let (center, transport) = try await start()
-        transport.emit("notify", "MissedCall", ["acc": "me@example.org", "jid": "ann@example.org", "sid": "s1", "reason": "timeout", "timestamp": 1, "video": true])
-        await waitUntil { await MainActor.run { center.posted.count == 1 } }
-        XCTAssertEqual(center.posted.first?.identifier, "call|s1")
-        XCTAssertEqual(center.posted.first?.thread, thread)
-        XCTAssertEqual(center.posted.first?.body, String(localized: "Calls.row.missedVideo", defaultValue: "Missed video call"))
-    }
-
     // MARK: Looking
 
     func testAChatOnScreenIsShownOnlyWithTheAppInFront() async throws {
@@ -354,5 +364,27 @@ extension LocalNoticesTests {
         await waitUntil { await MainActor.run { center.posted.count == 1 } }
         XCTAssertEqual(center.posted.map(\.title), ["Ann (ann@example.org)"])
         XCTAssertEqual(asked, ["den@rooms.example.org/robert o1"])
+    }
+}
+
+// MARK: - Missed calls
+
+extension LocalNoticesTests {
+    func testAMissedCallIsTold() async throws {
+        let (center, transport) = try await start()
+        transport.emit("notify", "MissedCall", ["acc": "me@example.org", "jid": "ann@example.org", "sid": "s1", "reason": "timeout", "timestamp": 1, "video": true])
+        await waitUntil { await MainActor.run { center.posted.count == 1 } }
+        XCTAssertEqual(center.posted.first?.identifier, "call|me@example.org|ann@example.org|s1")
+        XCTAssertEqual(center.posted.first?.thread, thread)
+        XCTAssertEqual(center.posted.first?.body, String(localized: "Calls.row.missedVideo", defaultValue: "Missed video call"))
+    }
+
+    func testACallersSidReplacesNoOtherChatsCallNotice() async throws {
+        let (center, transport) = try await start()
+        for (acc, jid) in [("me@example.org", "ann@example.org"), ("me@example.org", "eve@example.org"), ("two@example.org", "ann@example.org")] {
+            transport.emit("notify", "MissedCall", ["acc": .string(acc), "jid": .string(jid), "sid": "s1", "reason": "timeout", "timestamp": 1, "video": false])
+        }
+        await waitUntil { await MainActor.run { center.posted.count == 3 } }
+        XCTAssertEqual(center.shown.count, 3)
     }
 }

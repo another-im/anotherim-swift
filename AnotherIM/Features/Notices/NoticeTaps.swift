@@ -17,7 +17,6 @@ final class NoticeTapInbox: ObservableObject {
     @Published private(set) var isHeld = false
 
     func receive(thread: String) {
-        let thread = thread.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !thread.isEmpty else { return }
         self.thread = thread
     }

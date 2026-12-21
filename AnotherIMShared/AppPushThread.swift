@@ -3,7 +3,8 @@ import Foundation
 /// The notification thread of a chat: `<account>|<chat>`, both lowercased,
 /// the chat a contact's or a room's bare JID, or a room's private message's
 /// `room@service/nick`, a thread of its own (anotherim-js keys its notices by
-/// that JID). The notification service
+/// that JID): only a caller that knows the address is a room's occupant
+/// keeps the nick, a contact's device's resource is dropped. The notification service
 /// extension sets it as each message notice's `threadIdentifier`, and the
 /// app withdraws a chat's notices by it when the chat's read point moves.
 ///
@@ -12,8 +13,14 @@ import Foundation
 /// per-chat tag anotherim-server's mod_apush sends, opaque to everyone but
 /// the server), and the extension cannot change it.
 enum AppPushThread {
-    static func identifier(account: String, chat: String) -> String {
-        "\(account.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())|\(chat.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())"
+    static func identifier(account: String, chat: String, isPrivate: Bool = false) -> String {
+        let shown = isPrivate ? chat.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() : bareJID(chat)
+        return "\(account.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())|\(shown)"
+    }
+
+    /// whether `chat` names a room's occupant: a resource on an address `isRoom` knows as a room
+    static func isPrivate(_ chat: String, isRoom: (String) -> Bool) -> Bool {
+        chat.contains("/") && isRoom(bareJID(chat))
     }
 
     static func bareJID(_ value: String) -> String {

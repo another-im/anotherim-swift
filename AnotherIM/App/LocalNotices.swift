@@ -88,13 +88,14 @@ final class LocalNotices {
 
         case .notifySealedRead(let chat):
             guard let account = event.account else { return }
-            let thread = AppPushThread.identifier(account: account.rawValue, chat: ChatEntry.stripJoin(chat))
-            await withdraw(thread)
+            let jid = ChatEntry.stripJoin(chat)
+            await withdraw(AppPushThread.identifier(account: account.rawValue, chat: jid, isPrivate: isPrivate(jid, account: account.rawValue)))
 
         case .messageOwnRead(let jid, _):
             // the notices go with the list's withdrawal; the count starts over
             guard let account = event.account else { return }
-            sealed[AppPushThread.identifier(account: account.rawValue, chat: ChatEntry.stripJoin(jid))] = nil
+            let chat = ChatEntry.stripJoin(jid)
+            sealed[AppPushThread.identifier(account: account.rawValue, chat: chat, isPrivate: isPrivate(chat, account: account.rawValue))] = nil
 
         case .chatListItem(let entry):
             if let account = event.account { note(account: account, entry: entry) }
@@ -134,6 +135,11 @@ final class LocalNotices {
 
     private func chat(account: String, jid: String) -> Chat? {
         chats[Self.key(account)]?[Self.key(jid)]
+    }
+
+    /// whether `jid` is a room's occupant, by the list's room, else the mute mirror's
+    private func isPrivate(_ jid: String, account: String) -> Bool {
+        AppPushThread.isPrivate(jid) { chat(account: account, jid: $0)?.isRoom ?? mutes().isRoom($0) }
     }
 
     private static func key(_ jid: String) -> String {
@@ -176,9 +182,10 @@ final class LocalNotices {
         let edited = event.edited ?? false
         let body = edited ? String(localized: "Notice.edited", defaultValue: "Edited: \(words)") : words
         let quiet = edited || (event.silent ?? false) || ((event.quiet ?? false) && !mention)
+        let thread = AppPushThread.identifier(account: account, chat: jid, isPrivate: inRoom && jid.contains("/"))
         await deliver(LocalNotice(
-            identifier: LocalNotice.identifier(account: account, chat: jid),
-            thread: AppPushThread.identifier(account: account, chat: jid),
+            identifier: "local|" + thread,
+            thread: thread,
             title: title,
             body: body,
             sound: !quiet,
@@ -196,7 +203,9 @@ final class LocalNotices {
         guard !account.isEmpty, !bare.isEmpty, event.kind != "secret" else { return }
         let nick = (event.nick ?? "").withoutInvisibleControls.trimmingCharacters(in: .whitespacesAndNewlines)
         // a private message's thread is its own, room/nick, as the call tier may name it bare (js `onSealed`)
-        let thread = AppPushThread.identifier(account: account, chat: event.kind == "pm" && !nick.isEmpty ? "\(bare)/\(nick)" : bare)
+        let thread = event.kind == "pm" && !nick.isEmpty
+            ? AppPushThread.identifier(account: account, chat: "\(bare)/\(nick)", isPrivate: true)
+            : AppPushThread.identifier(account: account, chat: bare)
         let row = chat(account: account, jid: bare)
         let mirror = mutes()
         if event.kind == "groupchat", let row, !row.nick.isEmpty, nick == row.nick {

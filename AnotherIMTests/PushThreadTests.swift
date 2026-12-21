@@ -7,10 +7,15 @@ import XCTest
 final class PushThreadTests: XCTestCase {
     func testThreadIsAccountAndChatLowercased() {
         XCTAssertEqual(AppPushThread.identifier(account: "Ann@Example.org", chat: " Bob@Example.org "), "ann@example.org|bob@example.org")
+        XCTAssertEqual(AppPushThread.identifier(account: "ann@example.org", chat: "Bob@example.org/Phone"), "ann@example.org|bob@example.org", "a device's resource dropped")
         XCTAssertEqual(
-            AppPushThread.identifier(account: "ann@example.org", chat: "Room@conference.example.org/Nick"), "ann@example.org|room@conference.example.org/nick",
+            AppPushThread.identifier(account: "ann@example.org", chat: "Room@conference.example.org/Nick", isPrivate: true), "ann@example.org|room@conference.example.org/nick",
             "a room's private message has a thread of its own"
         )
+        let rooms: (String) -> Bool = { $0 == "room@conference.example.org" }
+        XCTAssertTrue(AppPushThread.isPrivate("Room@conference.example.org/Nick", isRoom: rooms))
+        XCTAssertFalse(AppPushThread.isPrivate("room@conference.example.org", isRoom: rooms))
+        XCTAssertFalse(AppPushThread.isPrivate("bob@example.org/phone", isRoom: rooms))
     }
 
     func testWithdrawalMatchesTheChatsThreadOnly() throws {

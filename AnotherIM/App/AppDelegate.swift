@@ -142,7 +142,7 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
 /// and the icon with them.
 enum AppPushReadWithdrawal {
     static func withdraw(account: String, chat: String) async {
-        let thread = AppPushThread.identifier(account: account, chat: chat)
+        let thread = AppPushThread.identifier(account: account, chat: chat, isPrivate: AppPushThread.isPrivate(chat, isRoom: AppMuteMirror.load().isRoom))
         let center = UNUserNotificationCenter.current()
         var unread = AppUnreadMirror.load()
         if unread.chats[thread] != nil {

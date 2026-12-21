@@ -298,7 +298,7 @@ final class ChatsListViewModel: ObservableObject {
             await api.messageMarkDisplayed(acc, chat: chat, id: last.rowID)
         }
         if item.entry.unreadAgain > 0 { await Self.readAgainRows(api, acc: acc, chat: chat) }
-        ChatNotificationWithdrawal.withdraw(account: item.owner, chat: item.entry.bareJID)
+        ChatNotificationWithdrawal.withdraw(account: item.owner, chat: item.entry.bareJID, isPrivate: item.entry.isPrivateInRoom)
     }
 
     /// `mark_own_read` reads the one row it names, so the oldest unread again is asked for and read until none is
@@ -701,7 +701,9 @@ private extension ChatsListViewModel {
             // `AppPushThread`) when the burst lands. A catch-up says this
             // for every chat it touched; one look at the delivered ones for
             // all of them, not one each.
-            pendingReadThreads.insert(ChatNotificationWithdrawal.thread(account: owner, chat: ChatEntry.stripJoin(jid)))
+            let chat = ChatEntry.stripJoin(jid)
+            let isPrivate = allChats[owner]?[jid]?.entry.isPrivateInRoom ?? false
+            pendingReadThreads.insert(ChatNotificationWithdrawal.thread(account: owner, chat: chat, isPrivate: isPrivate))
             scheduleFlush()
 
         default:
@@ -822,7 +824,7 @@ private extension ChatsListViewModel {
                 menuBarUnread = true
                 let (value, overflow) = total.addingReportingOverflow(UInt64(entry.unread))
                 total = overflow ? UInt64.max : value
-                byThread[ChatNotificationWithdrawal.thread(account: owner, chat: entry.bareJID), default: 0] += entry.unread
+                byThread[ChatNotificationWithdrawal.thread(account: owner, chat: entry.bareJID, isPrivate: entry.isPrivateInRoom), default: 0] += entry.unread
             }
         }
         if totalUnreadCount != total {
@@ -1048,8 +1050,8 @@ private extension ChatsListViewModel {
 /// notification's identifier, which iOS sets (a random id, or the push's
 /// `apns-collapse-id`) and which names no chat.
 enum ChatNotificationWithdrawal {
-    static func thread(account: BareJID, chat: String) -> String {
-        AppPushThread.identifier(account: account.rawValue, chat: chat)
+    static func thread(account: BareJID, chat: String, isPrivate: Bool = false) -> String {
+        AppPushThread.identifier(account: account.rawValue, chat: chat, isPrivate: isPrivate)
     }
 
     /// The identifiers of the delivered notices in `thread`.
@@ -1062,8 +1064,8 @@ enum ChatNotificationWithdrawal {
         delivered.filter { threads.contains($0.thread) }.map(\.identifier)
     }
 
-    static func withdraw(account: BareJID, chat: String) {
-        withdraw(threads: [Self.thread(account: account, chat: chat)])
+    static func withdraw(account: BareJID, chat: String, isPrivate: Bool = false) {
+        withdraw(threads: [Self.thread(account: account, chat: chat, isPrivate: isPrivate)])
     }
 
     /// The delivered notices in any of `threads`, looked up once for them all.

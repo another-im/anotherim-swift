@@ -1915,8 +1915,9 @@ final class ChatViewModel: ObservableObject {
             await api.messageMarkOwnRead(acc, chat: chat, id: newestID)
             await api.messageMarkDisplayed(acc, chat: chat, id: newestID)
         }
-        // Notifications name the chat by its bare JID (a room's without `?join`), as the list withdraws them.
-        ChatNotificationWithdrawal.withdraw(account: owner, chat: peer.rawValue)
+        // Notifications name the chat by its bare JID (a room's without `?join`), as the list withdraws them;
+        // a room's private message by its own, `room@service/nick`.
+        ChatNotificationWithdrawal.withdraw(account: owner, chat: isPrivateInRoom ? chatJID : peer.rawValue, isPrivate: isPrivateInRoom)
     }
 
     // MARK: - Composer

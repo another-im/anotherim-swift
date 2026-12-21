@@ -58,18 +58,19 @@ struct AppLogger: Sendable {
         #endif
     }()
 
-    /// Whether the backend's frames are logged whole (`AnotherIMLogFrames`
-    /// default, or the launch argument `-AnotherIMLogFrames YES`). Off, only
-    /// the module and method of each is: a catch-up is thousands of frames,
-    /// and serializing every one of them on the backend's actor and writing
-    /// it out was a good part of the lag.
-    static let logsFrames: Bool = {
-        #if DEBUG
-            return UserDefaults.standard.bool(forKey: "AnotherIMLogFrames")
-        #else
-            return false
-        #endif
-    }()
+    /// Every address in `text` by its scheme and host only: a path, a query or a TURN server's `user:pass@` is a
+    /// key or a credential as often as not
+    static func withoutAddressDetails(_ text: String) -> String {
+        guard text.contains(":") else { return text }
+        return text
+            .replacingOccurrences(
+                of: #"([A-Za-z][A-Za-z0-9+.-]*://)(?:[^@/?#\s"]*@)?([^/?#\s"'<>()]*)[^\s"'<>()]*"#, with: "$1$2", options: .regularExpression
+            )
+            .replacingOccurrences(
+                of: #"\b((?:turn|stun)s?:)(?!//)(?:[^@\s"]*@)?(\[[0-9A-Fa-f:.]+\]|[^:?\s"'<>()]+)[^\s"'<>()]*"#, with: "$1$2", options: .regularExpression
+            )
+            .replacingOccurrences(of: #"\bxmpp:(?!//)[^\s"'<>()]+"#, with: "xmpp:…", options: .regularExpression)
+    }
 
     func isEnabled(_ level: AppLogLevel) -> Bool {
         #if DEBUG
@@ -159,8 +160,7 @@ struct AppLogger: Sendable {
                 fields.append("\(oneLine(context.0))=\(oneLine(String(describing: context.1)))")
             }
 
-            guard !fields.isEmpty else { return message }
-            return "\(message) \(fields.joined(separator: " "))"
+            return withoutAddressDetails(([message] + fields).joined(separator: " "))
         }
 
         private static func oneLine(_ value: String) -> String {

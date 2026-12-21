@@ -16,12 +16,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     }
 
     func application(_: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken token: Data) {
-        logger.log(
-            "[push]",
-            .trace,
-            "APNs token received",
-            ["token": token.lowerHexString]
-        )
+        logger.log("[push]", .trace, "APNs token received")
         Task {
             await env.registerPushToken(token)
         }
@@ -77,12 +72,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 extension AppDelegate: @preconcurrency PKPushRegistryDelegate {
     func pushRegistry(_: PKPushRegistry, didUpdate pushCredentials: PKPushCredentials, for type: PKPushType) {
         guard type == .voIP else { return }
-        logger.log(
-            "[push]",
-            .trace,
-            "VoIP token received",
-            ["token": pushCredentials.token.lowerHexString]
-        )
+        logger.log("[push]", .trace, "VoIP token received")
         Task {
             await env.registerVoIPPushToken(pushCredentials.token)
         }
@@ -105,12 +95,7 @@ extension AppDelegate: @preconcurrency PKPushRegistryDelegate {
         #if DEBUG
             AppPushDiagnosticsStore.recordVoIPPushReceived()
         #endif
-        logger.log(
-            "[push]",
-            .trace,
-            "VoIP push received",
-            ["payload": String(describing: payload.dictionaryPayload)]
-        )
+        logger.log("[push]", .trace, "VoIP push received")
         await env.handleIncomingVoIPPush(
             payload.dictionaryPayload["apushEncrypted"] as? String
         )

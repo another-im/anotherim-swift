@@ -1523,7 +1523,7 @@ extension AppEnvironment {
         if tokenHex == regularPushTokenHex {
             return
         }
-        logger.log("[push]", .trace, "APNs token changed", ["token": tokenHex])
+        logger.log("[push]", .trace, "APNs token changed")
         #if DEBUG
             AppPushDiagnosticsStore.clearRegistration(.regular)
         #endif
@@ -1536,7 +1536,7 @@ extension AppEnvironment {
         if tokenHex == voIPPushTokenHex {
             return
         }
-        logger.log("[push]", .trace, "VoIP token changed", ["token": tokenHex])
+        logger.log("[push]", .trace, "VoIP token changed")
         #if DEBUG
             AppPushDiagnosticsStore.clearRegistration(.voIP)
         #endif
@@ -1546,7 +1546,7 @@ extension AppEnvironment {
 
     func invalidateVoIPPushToken() async {
         guard let voIPPushTokenHex else { return }
-        logger.log("[push]", .warn, "VoIP token invalidated", ["token": voIPPushTokenHex])
+        logger.log("[push]", .warn, "VoIP token invalidated")
         #if DEBUG
             AppPushDiagnosticsStore.clearRegistration(.voIP)
         #endif
@@ -1555,7 +1555,7 @@ extension AppEnvironment {
     }
 
     func handleIncomingVoIPPush(_ encryptedEnvelope: String?) async {
-        logger.log("[push]", .trace, "VoIP encrypted envelope received", ["envelope": encryptedEnvelope ?? "<nil>"])
+        logger.log("[push]", .trace, "VoIP encrypted envelope received", ["bytes": String(encryptedEnvelope?.utf8.count ?? 0)])
         guard let calls else {
             logger.log("[push]", .error, "VoIP push failed: calls unavailable")
             await reportFailedIncomingVoIPPush()
@@ -1744,7 +1744,7 @@ extension AppEnvironment {
         guard let current else { return }
         let defaults = UserDefaults.standard
         if let previous = defaults.string(forKey: key), previous != current {
-            logger.log("[push]", .trace, "replaced push token removed", ["token": previous])
+            logger.log("[push]", .trace, "replaced push token removed")
             await removePushTarget(previous)
         }
         defaults.set(current, forKey: key)
@@ -1794,8 +1794,7 @@ extension AppEnvironment {
                 [
                     "call_push": registration.isVoIP ? "exclusive" : "<none>",
                     "jid": account.rawValue,
-                    "push_module": AppPushConfiguration.module(voIP: registration.isVoIP),
-                    "token": registration.token
+                    "push_module": AppPushConfiguration.module(voIP: registration.isVoIP)
                 ]
             )
         }

@@ -24,7 +24,7 @@ struct WebRTCRenderView: UIViewRepresentable {
         let view = RTCMTLVideoView(frame: .zero)
         view.clipsToBounds = true
         view.videoContentMode = .scaleAspectFill
-        if let rotation = Self.pinnedRotation(kind, phone: Self.isPhone) {
+        if let rotation = Self.pinnedRotation(kind, phone: DeviceKind.current == .iPhone) {
             view.rotationOverride = NSNumber(value: rotation.rawValue)
         }
         registry.install(view, kind: kind)
@@ -40,10 +40,6 @@ struct WebRTCRenderView: UIViewRepresentable {
     /// camera alike). what is sent keeps its own rotation; the iPad and the Mac turn their interface and keep theirs
     static func pinnedRotation(_ kind: VideoRendererRegistry.Kind, phone: Bool) -> RTCVideoRotation? {
         kind == .local && phone ? ._90 : nil
-    }
-
-    @MainActor static var isPhone: Bool {
-        !ProcessInfo.processInfo.isMacCatalystApp && UIDevice.current.userInterfaceIdiom == .phone
     }
 
     static func dismantleUIView(_ view: RTCMTLVideoView, coordinator: Coordinator) {

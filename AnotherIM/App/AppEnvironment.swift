@@ -371,6 +371,9 @@ extension AppEnvironment {
             return
         }
         privacyAsks[account, default: 0] &+= 1
+        if !privacySettings.isLocal(account), !privacySettings.unsynced.contains(account), await runtime.state(for: account) != .ready {
+            await runtime.api.settingSet(PrivacyChoice.unsyncedKey, value: "1", acc: account.rawValue)
+        }
         await runtime.api.settingSet(choice.key, value: on ? "1" : "0", acc: account.rawValue)
         privacySettings.set(choice, on: on, account: account)
         calls?.setCallsFromStrangers(privacySettings.callsFromStrangers)
@@ -408,7 +411,9 @@ extension AppEnvironment {
     }
 
     /// `setting privacy_status` of each account, asked at once, with this
-    /// device's OMEMO id where it is not known yet. A failed read is asked
+    /// device's OMEMO id where it is not known yet, and whether a choice
+    /// written offline still waits: an account connected now has had it
+    /// sent, and loses the mark. A failed read is asked
     /// again after 1 s, 2 s, 4 s ... at most a minute apart, as the web
     /// does. An account no longer listed is forgotten.
     func reloadPrivacyChoices(of accounts: [BareJID]) async {
@@ -426,7 +431,12 @@ extension AppEnvironment {
                 group.addTask {
                     let status = try? await api.settingPrivacyStatus(account.rawValue)
                     let device = unknownDevices.contains(account) ? try? await api.omemoDeviceID(account.rawValue) : nil
-                    return PrivacyAnswer(account: account, status: status, device: device)
+                    var unsynced = (try? await api.settingGet(PrivacyChoice.unsyncedKey, acc: account.rawValue)) == "1"
+                    if unsynced, await runtime.state(for: account) == .ready {
+                        await api.settingSet(PrivacyChoice.unsyncedKey, value: "", acc: account.rawValue)
+                        unsynced = false
+                    }
+                    return PrivacyAnswer(account: account, status: status, device: device, unsynced: unsynced)
                 }
             }
             var read: [PrivacyAnswer] = []
@@ -439,6 +449,7 @@ extension AppEnvironment {
         var settings = privacySettings
         settings.accounts = settings.accounts.filter { listed.contains($0.key) }
         settings.ownDevices = settings.ownDevices.filter { listed.contains($0.key) }
+        settings.unsynced = settings.unsynced.intersection(listed)
         for account in Set(privacyAsks.keys).subtracting(listed) {
             forgetPrivacyReads(of: account)
         }
@@ -448,6 +459,11 @@ extension AppEnvironment {
                 settings.ownDevices[account] = device
             }
             guard privacyAsks[account] == asked[account] else { continue }
+            if answer.unsynced {
+                settings.unsynced.insert(account)
+            } else {
+                settings.unsynced.remove(account)
+            }
             if let status = answer.status {
                 settings.accounts[account] = status
                 privacyFailures[account] = nil

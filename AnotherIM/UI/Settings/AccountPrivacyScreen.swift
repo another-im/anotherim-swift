@@ -4,7 +4,8 @@ import UIKit
 
 /// An account's privacy (libtacky 1.4.0, libtacky#88), opened from its page, as anotherim-js's account page has it
 /// (views/preferences.ts `#privacySyncCard`, `#strangersCard`, `#seenCard`): first whether this device takes the
-/// account's choices (`privacy_local` off) with how many other devices keep their own, then unknown users and what
+/// account's choices (`privacy_local` off) with "Not synced yet" while a choice waits for the account to connect and
+/// how many other devices keep their own, then unknown users and what
 /// the people you talk to see. Held off until the account's status is read.
 struct AccountPrivacyScreen: View {
     @EnvironmentObject private var env: AppEnvironment
@@ -13,7 +14,7 @@ struct AccountPrivacyScreen: View {
     var body: some View {
         let isRead = env.privacySettings.accounts[account] != nil
         KitForm {
-            KitSection(note: Self.othersLocal(env.privacySettings, account: account)) {
+            KitSection(note: Self.note(env.privacySettings, account: account)) {
                 SettingsToggleRow(icon: .synced(.current), title: DeviceKind.current.syncedTitle, isOn: Self.synced(env, account: account))
             }
             .disabled(!isRead)
@@ -57,7 +58,14 @@ struct AccountPrivacyScreen: View {
         )
     }
 
-    /// the only line under the switch: how many other devices keep their own, when any do
+    /// the facts under the switch: a choice that waits for the account to connect, how many other devices keep their own
+    static func note(_ settings: AppPrivacySettings, account: BareJID) -> String? {
+        let unsynced = settings.isUnsynced(account) ? String(localized: "Privacy.notSynced", defaultValue: "Not synced yet") : nil
+        let lines = [unsynced, othersLocal(settings, account: account)].compactMap(\.self)
+        return lines.isEmpty ? nil : lines.joined(separator: "\n")
+    }
+
+    /// how many other devices keep their own, when any do
     static func othersLocal(_ settings: AppPrivacySettings, account: BareJID) -> String? {
         let count = settings.othersLocal(account)
         guard count > 0 else { return nil }

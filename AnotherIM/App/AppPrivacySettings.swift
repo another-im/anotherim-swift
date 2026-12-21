@@ -12,6 +12,8 @@ struct AppPrivacySettings: Equatable {
     var accounts: [BareJID: TackyTypes.PrivacyStatus] = [:]
     /// this device's OMEMO id on each account, to tell it from the account's other devices
     var ownDevices: [BareJID: Int] = [:]
+    /// accounts with a choice written while they were not connected (`PrivacyChoice.unsyncedKey`)
+    var unsynced: Set<BareJID> = []
 
     func isOn(_ setting: PrivacySwitch) -> Bool {
         backend[setting] ?? setting.defaultOn
@@ -36,6 +38,11 @@ struct AppPrivacySettings: Equatable {
     func othersLocal(_ account: BareJID) -> Int {
         guard let own = ownDevices[account] else { return 0 }
         return (accounts[account]?.devices ?? []).filter { $0.local && $0.dev != own }.count
+    }
+
+    /// a choice written here waits for the account to connect, and this device's choices are the account's
+    func isUnsynced(_ account: BareJID) -> Bool {
+        unsynced.contains(account) && !isLocal(account)
     }
 
     /// whether a stranger may ring, by account, for the call tier
@@ -96,6 +103,10 @@ enum PrivacyChoice: String, CaseIterable, Sendable {
 
     /// the account setting that keeps this device's own values, never synced
     static let localKey = "privacy_local"
+    /// the app's own account setting: "1" from a choice written while the account was not connected until it next
+    /// connects, when libtacky sends what waits (sync.tcl `Flush` at `<Ready>`); libtacky says nothing of the
+    /// sending itself, so this never means "sent"
+    static let unsyncedKey = "privacy_unsynced"
 
     var key: String {
         rawValue
@@ -233,4 +244,5 @@ struct PrivacyAnswer: Sendable {
     let account: BareJID
     let status: TackyTypes.PrivacyStatus?
     let device: Int?
+    var unsynced = false
 }

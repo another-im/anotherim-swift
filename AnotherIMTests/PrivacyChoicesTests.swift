@@ -380,3 +380,100 @@ final class PrivacyChoicesTests: XCTestCase {
         XCTAssertEqual(readBy().map(\.count), [1], "the account's value, not the one taken at the open")
     }
 }
+
+// MARK: - Not synced yet
+/// a choice written while the account is not connected, said until it connects; never while this device keeps its own
+extension PrivacyChoicesTests {
+    /// one account, `local` or not, whose `privacy_unsynced` reads as last written
+    func oneAccount(local: Bool = false) async throws -> (AppEnvironment, FakeTransport) {
+        let transport = FakeTransport()
+        let me = account
+        transport.onSend = { [weak transport] frame in
+            guard let transport, let token = frame.token else { return }
+            switch "\(frame.module) \(frame.method)" {
+            case "storage status": transport.answer(token, "unlocked")
+            case "account list": transport.answer(token, [.string(me)])
+            case "account get": transport.answer(token, ["jid": frame.args["acc"], "enabled": true])
+            case "setting privacy_status": transport.answer(token, Self.status([], local: local))
+
+            case "setting get":
+                let written = transport.calls("setting", "set").last { $0.args["key"] == frame.args["key"] && $0.args["acc"] == frame.args["acc"] }
+                transport.answer(token, .string(written?.args["value"].stringValue ?? ""))
+
+            default: transport.answer(token, .null)
+            }
+        }
+        let env = AppEnvironment.makeForTesting(transport: transport)
+        await env.bootstrap()
+        _ = try await env.reloadAccounts()
+        let jid = try BareJID(me)
+        await env.reloadPrivacyChoices(of: [jid])
+        return (env, transport)
+    }
+
+    func unsyncedWrites(_ transport: FakeTransport) -> [String] {
+        transport.calls("setting", "set").filter { $0.args["key"] == "privacy_unsynced" }.map { $0.args["value"].stringValue }
+    }
+
+    func testAChoiceWrittenWhileNotConnectedIsNotSyncedYetUntilTheAccountConnects() async throws {
+        let (env, transport) = try await oneAccount()
+        let me = try BareJID(account)
+        XCTAssertFalse(env.privacySettings.isUnsynced(me))
+        XCTAssertNil(AccountPrivacyScreen.note(env.privacySettings, account: me))
+        await env.setPrivacyChoice(.sendChatStates, on: true, account: me)
+        XCTAssertEqual(unsyncedWrites(transport), ["1"], "kept with the account, so a relaunch still says it")
+        XCTAssertTrue(env.privacySettings.isUnsynced(me))
+        XCTAssertEqual(AccountPrivacyScreen.note(env.privacySettings, account: me), "Not synced yet")
+        // a second choice marks nothing new
+        await env.setPrivacyChoice(.shareLastActive, on: true, account: me)
+        XCTAssertEqual(unsyncedWrites(transport), ["1"])
+
+        transport.emit("conn", "State", ["acc": .string(account), "state": "connected"])
+        await waitUntil { await !env.privacySettings.isUnsynced(me) }
+        XCTAssertEqual(unsyncedWrites(transport), ["1", ""])
+        XCTAssertNil(AccountPrivacyScreen.note(env.privacySettings, account: me))
+    }
+
+    func testAMarkLeftFromBeforeARelaunchIsReadBack() async throws {
+        let (env, transport) = try await oneAccount()
+        let me = try BareJID(account)
+        await env.setPrivacyChoice(.sendChatStates, on: true, account: me)
+        let again = AppEnvironment.makeForTesting(transport: transport)
+        await again.bootstrap()
+        _ = try await again.reloadAccounts()
+        await again.reloadPrivacyChoices(of: [me])
+        XCTAssertTrue(again.privacySettings.isUnsynced(me))
+        _ = env
+    }
+
+    func testAChoiceWrittenWhileConnectedIsNotMarked() async throws {
+        let (env, transport) = try await oneAccount()
+        let me = try BareJID(account)
+        transport.emit("conn", "State", ["acc": .string(account), "state": "connected"])
+        await waitUntil { transport.calls("setting", "privacy_status").count >= 2 }
+        await settle()
+        await env.setPrivacyChoice(.sendChatStates, on: true, account: me)
+        XCTAssertTrue(unsyncedWrites(transport).isEmpty)
+        XCTAssertFalse(env.privacySettings.isUnsynced(me))
+    }
+
+    func testThisDeviceKeepingItsOwnSendsNothingSoSaysNothing() async throws {
+        let (env, transport) = try await oneAccount(local: true)
+        let me = try BareJID(account)
+        await env.setPrivacyChoice(.sendChatStates, on: true, account: me)
+        XCTAssertTrue(unsyncedWrites(transport).isEmpty)
+        var settings = env.privacySettings
+        settings.unsynced.insert(me)
+        XCTAssertFalse(settings.isUnsynced(me), "a mark from before keeping its own is not said either")
+        XCTAssertNil(AccountPrivacyScreen.note(settings, account: me))
+    }
+
+    func testNotSyncedYetStandsAboveTheOtherDevicesLine() throws {
+        var settings = AppPrivacySettings()
+        let me = try BareJID(account)
+        settings.accounts[me] = TackyTypes.PrivacyStatus(fromWire: Self.status([], devices: [["dev": 11, "local": true]]))
+        settings.ownDevices[me] = 22
+        settings.unsynced = [me]
+        XCTAssertEqual(AccountPrivacyScreen.note(settings, account: me), "Not synced yet\n1 other device keeps its own")
+    }
+}

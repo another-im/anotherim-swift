@@ -21441,6 +21441,17 @@
           }
         }
       }
+    },
+    "Privacy.notSynced" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not synced yet"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

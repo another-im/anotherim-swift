@@ -57,7 +57,8 @@ final class UIShotsTests: XCTestCase {
     }
 
     /// Privacy with its Account privacy and Blocked contacts, the accounts list they open, an account's page with its
-    /// Privacy row, and that Privacy synced (me@) and not (work@), two other devices keeping their own on both
+    /// Privacy row, and that Privacy synced (me@, a choice not synced yet) and not (work@), two other devices keeping
+    /// their own on both
     func testTheAccountPrivacyAndThePrivacyPage() async throws {
         let transport = FakeTransport()
         transport.answerRequests { frame in
@@ -66,6 +67,7 @@ final class UIShotsTests: XCTestCase {
             case "account list": ["me@example.org", "work@another.im"]
             case "account get": ["jid": frame.args["acc"], "enabled": true]
             case "omemo device_id": 1
+            case "setting get": .string(frame.args["key"] == "privacy_unsynced" && frame.args["acc"] == "me@example.org" ? "1" : "")
 
             case "setting privacy_status":
                 [

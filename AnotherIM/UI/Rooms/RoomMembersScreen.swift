@@ -149,8 +149,8 @@ struct RoomMembersScreen: View {
 
     private func select(_ item: RoomPeople.Item, on row: RoomPresentation.MemberRow) {
         switch item {
-        case .message(let jid):
-            if let peer = try? BareJID(jid) { openChat(peer) }
+        case .privateMessage(let nick):
+            router.showPrivateMessage(nick: nick, room: room, env: env, in: modal, pane: chatPane)
 
         case .mention(let nick):
             mention(nick)
@@ -166,13 +166,6 @@ struct RoomMembersScreen: View {
         case .copyAddress(let jid):
             UIPasteboard.general.string = jid
             router.showStatusToast(.normal(iconName: "document.on.document", title: String(localized: "Rooms.people.copied", defaultValue: "Address copied")))
-        }
-    }
-
-    /// a chat on the window: the modal goes first
-    private func openChat(_ jid: BareJID) {
-        router.leaveModal(modal) { [env, room, chatPane] router in
-            router.showChat(in: chatPane, ChatViewModel(appEnv: env, owner: room.owner, peer: jid))
         }
     }
 

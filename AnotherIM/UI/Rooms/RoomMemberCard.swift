@@ -156,8 +156,8 @@ struct RoomMemberCard: View {
 
     private func select(_ item: RoomPeople.Item) {
         switch item {
-        case .message(let jid):
-            if let peer = try? BareJID(jid) { openChat(peer) }
+        case .privateMessage(let nick):
+            router.showPrivateMessage(nick: nick, room: room, env: env, in: modal, pane: chatPane)
 
         case .mention(let nick):
             mention(nick)
@@ -189,12 +189,6 @@ struct RoomMemberCard: View {
         }
     }
 
-    private func openChat(_ jid: BareJID) {
-        router.leaveModal(modal) { [env, room, chatPane] router in
-            router.showChat(in: chatPane, ChatViewModel(appEnv: env, owner: room.owner, peer: jid))
-        }
-    }
-
     private func mention(_ nick: String) {
         router.leaveModal(modal) { [onMention] router in
             onMention?(nick)
@@ -204,6 +198,17 @@ struct RoomMemberCard: View {
 }
 
 extension AnyRouter {
+    /// the private message with `nick` through the room, its row where the list has one, else a new one (js `openPm`);
+    /// the modal goes first
+    @MainActor
+    func showPrivateMessage(nick: String, room: RoomViewModel, env: AppEnvironment, in modal: SharedModal?, pane: ChatPane?) {
+        let entry = env.heldChatRow?(room.owner, "\(room.roomJID)/\(nick)")
+            ?? ChatEntry.privateMessage(room: room.room, nick: nick, roomName: room.title)
+        leaveModal(modal) { router in
+            router.showChat(in: pane, ChatViewModel(appEnv: env, owner: room.owner, peer: room.room, entry: entry, displayName: nick))
+        }
+    }
+
     /// A member's card: the next page of the modal or of the stack the list is in.
     @MainActor
     func showMemberCard(_ row: RoomPresentation.MemberRow, room: RoomViewModel, in modal: SharedModal?, onMention: ((String) -> Void)?) {

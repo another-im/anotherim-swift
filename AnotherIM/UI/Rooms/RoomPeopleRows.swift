@@ -296,7 +296,7 @@ enum RoomMemberMenu {
 extension RoomPeople.Item {
     var label: (title: String, systemImage: String) {
         switch self {
-        case .message: (String(localized: "Rooms.people.message", defaultValue: "Private message"), "bubble.left")
+        case .privateMessage: (String(localized: "Rooms.people.message", defaultValue: "Private message"), "bubble.left")
         case .mention: (String(localized: "Rooms.message.mention", defaultValue: "Mention"), "at")
         case .action(let action): (action.title, action.systemImage)
         case .copyAddress: (String(localized: "Rooms.people.copyAddress", defaultValue: "Copy address"), "document.on.document")
@@ -305,7 +305,7 @@ extension RoomPeople.Item {
 
     var isTalk: Bool {
         switch self {
-        case .message, .mention: true
+        case .privateMessage, .mention: true
         default: false
         }
     }

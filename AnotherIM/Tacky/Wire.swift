@@ -353,6 +353,35 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
         return try? BareJID(chat: room.isEmpty ? String(jid.prefix { $0 != "/" }) : room)
     }
 
+    /// the occupant's nick in a private message: the row's, else the address's resource (js `pmNick`)
+    var privateNick: String {
+        let nick = raw["nick"].stringValue
+        guard nick.isEmpty, let slash = jid.firstIndex(of: "/") else { return nick }
+        return String(jid[jid.index(after: slash)...])
+    }
+
+    /// what a private message's room is called: its name, else its address's local part (js `pmRoomName`)
+    var privateRoomName: String {
+        let name = raw["room_name"].stringValue
+        guard name.isEmpty else { return name }
+        return privateRoom.map { $0.localpart ?? $0.rawValue } ?? ""
+    }
+
+    /// a private message with `nick` in `room` before it has a row (js `pmEntry`)
+    static func privateMessage(room: BareJID, nick: String, roomName: String) -> ChatEntry {
+        ChatEntry(.object([
+            "jid": .string("\(room.rawValue)/\(nick)"),
+            "name": .string(nick),
+            "kind": "chat",
+            "pm": true,
+            "room": .string(RoomAddress.chat(room.rawValue)),
+            "nick": .string(nick),
+            "room_name": .string(roomName),
+            "approved": true,
+            "source": "free"
+        ]))
+    }
+
     /// The bare JID without a room's `?join` suffix.
     var bareJID: String {
         ChatEntry.stripJoin(jid)

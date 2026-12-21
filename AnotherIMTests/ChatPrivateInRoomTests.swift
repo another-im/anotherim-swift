@@ -51,4 +51,18 @@ final class ChatPrivateInRoomTests: XCTestCase {
         XCTAssertTrue(pane.chat === pmChat, "the same private message kept")
         pane.close()
     }
+
+    // MARK: Started from the room
+
+    func testOneStartedFromTheRoomIsAPrivateChatBeforeItHasARow() {
+        let entry = ChatEntry.privateMessage(room: room, nick: "Kettle", roomName: "Etc patrol")
+        XCTAssertEqual(entry.jid, "patrol@muc.example.org/Kettle")
+        XCTAssertTrue(entry.isPrivateInRoom)
+        XCTAssertFalse(entry.isRoom)
+        XCTAssertEqual(entry.privateRoom, room)
+        XCTAssertEqual(entry.privateNick, "Kettle")
+        XCTAssertEqual(entry.privateRoomName, "Etc patrol")
+        XCTAssertEqual(row("patrol@muc.example.org/Kettle").privateNick, "Kettle", "the nick from the address")
+        XCTAssertEqual(row("patrol@muc.example.org/Kettle").privateRoomName, "patrol", "the room's local part with no name")
+    }
 }

@@ -96,7 +96,7 @@ final class RoomPeopleTests: XCTestCase {
         let state = room([occupant("lena", affiliation: "member", jid: "Lena@x/pc", caps: all)])
         let items = RoomPeople.menu(for: try row(state, nick: "lena"), in: state, canMention: true)
         XCTAssertEqual(items, [
-            .message("lena@x"), .mention("lena"),
+            .privateMessage("lena"), .mention("lena"),
             .action(.revokeVoice), .action(.makeModerator), .action(.makeAdmin), .action(.makeOwner),
             .action(.revokeMembership), .action(.kick), .action(.ban),
             .copyAddress("lena@x")
@@ -110,15 +110,15 @@ final class RoomPeopleTests: XCTestCase {
 
     func testAParticipantMayOnlyWriteAndMention() throws {
         let state = room(role: "participant", affiliation: "member", [occupant("boss", role: "moderator", affiliation: "owner", jid: "boss@x/1")])
-        XCTAssertEqual(RoomPeople.menu(for: try row(state, nick: "boss"), in: state, canMention: true), [.message("boss@x"), .mention("boss"), .copyAddress("boss@x")])
-        XCTAssertEqual(RoomPeople.menu(for: try row(state, nick: "boss"), in: state, canMention: false), [.message("boss@x"), .copyAddress("boss@x")], "no mention away from the chat")
+        XCTAssertEqual(RoomPeople.menu(for: try row(state, nick: "boss"), in: state, canMention: true), [.privateMessage("boss"), .mention("boss"), .copyAddress("boss@x")])
+        XCTAssertEqual(RoomPeople.menu(for: try row(state, nick: "boss"), in: state, canMention: false), [.privateMessage("boss"), .copyAddress("boss@x")], "no mention away from the chat")
     }
 
     func testAHiddenJIDLeavesOnlyWhatGoesByNick() throws {
         let state = room([occupant("anon", caps: all)])
         XCTAssertEqual(RoomPeople.menu(for: try row(state, nick: "anon"), in: state, canMention: true), [
-            .mention("anon"), .action(.revokeVoice), .action(.makeModerator), .action(.kick)
-        ], "no private message, ban, membership or address without the real JID")
+            .privateMessage("anon"), .mention("anon"), .action(.revokeVoice), .action(.makeModerator), .action(.kick)
+        ], "a private message through the room; no ban, membership or address without the real JID")
     }
 
     func testAnAdminOnTheOwnerHasNoModeration() throws {
@@ -136,8 +136,8 @@ final class RoomPeopleTests: XCTestCase {
         state.members = [TackyTypes.MucMember(affiliation: "member", jid: "mira@x", nick: "Mira")]
         let mira = try XCTUnwrap(RoomPresentation.memberSections(state, query: "").flatMap(\.rows).first { $0.jid == "mira@x" })
         XCTAssertEqual(RoomPeople.menu(for: mira, in: state, canMention: true), [
-            .message("mira@x"), .action(.makeAdmin), .action(.makeOwner), .action(.revokeMembership), .action(.ban), .copyAddress("mira@x")
-        ], "no mention of someone who is not in")
+            .action(.makeAdmin), .action(.makeOwner), .action(.revokeMembership), .action(.ban), .copyAddress("mira@x")
+        ], "no private message or mention of someone who is not in")
         state.me = RoomSelf(nick: "me", role: "participant", affiliation: "member")
         XCTAssertEqual(RoomPeople.actions(for: mira, in: state), [])
     }

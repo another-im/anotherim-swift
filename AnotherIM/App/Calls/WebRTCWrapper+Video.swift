@@ -81,8 +81,8 @@ extension WebRTCWrapper {
         let capturer = RTCCameraVideoCapturer(delegate: source)
         let context = peer.context
         peer.capturer = capturer
-        peer.camera = CameraMultitasking(session: capturer.captureSession) { [weak self] in
-            Task { await self?.cameraAccessChanged(context) }
+        peer.camera = CameraMultitasking(session: capturer.captureSession) { [weak self] takenByAnotherApp in
+            Task { await self?.cameraAccessChanged(context, takenByAnotherApp: takenByAnotherApp) }
         }
         cameraAccessChanged(context)
         let track = factory.videoTrack(with: source, trackId: "video-\(UUID().uuidString)")
@@ -92,9 +92,10 @@ extension WebRTCWrapper {
         return track
     }
 
-    /// the capture started or stopped as `capturing` says, the track enabled with it
-    func applyCapture(_ peer: Peer) async {
-        guard let capturer = peer.capturer else { return }
+    /// the capture started or stopped as `capturing` says, the track enabled with it; false when it would not start
+    @discardableResult
+    func applyCapture(_ peer: Peer) async -> Bool {
+        guard let capturer = peer.capturer else { return true }
         let on = capturing(peer)
         peer.localVideoTrack?.isEnabled = on
         let session = capturer.captureSession
@@ -102,7 +103,7 @@ extension WebRTCWrapper {
             if session.isRunning {
                 continuation.yield(.localVideo(pc: peer.handle, available: true))
             } else {
-                await startCapture(peer)
+                return await startCapture(peer)
             }
         } else {
             // a camera the system holds stays asked for, so it runs again by itself once given back
@@ -111,48 +112,77 @@ extension WebRTCWrapper {
             }
             continuation.yield(.localVideo(pc: peer.handle, available: false))
         }
+        return true
     }
 
-    func cameraAccessChanged(_ context: WebRTCCallbackContext) {
+    func cameraAccessChanged(_ context: WebRTCCallbackContext, takenByAnotherApp: Bool = false) {
         guard let peer = peer(for: context), let capturer = peer.capturer else { return }
         let multitasking = peer.camera?.isEnabled ?? false
         continuation.yield(.cameraAccess(pc: peer.handle, multitasking: multitasking, interrupted: capturer.captureSession.isInterrupted))
+        if takenByAnotherApp, !peer.isGroupLeg, capturing(peer) {
+            continuation.yield(.cameraFailed(pc: peer.handle, refusal: .inUse))
+        }
     }
 
-    func startCapture(_ peer: Peer) async {
-        guard let capturer = peer.capturer, capturing(peer) else { return }
+    /// false when the camera would not start: a group call's leg tells the engine (`attachVideoSender`, fatal 0, that
+    /// leg goes without video), a one-to-one call's the model, which turns the camera off and tells the engine so
+    @discardableResult
+    func startCapture(_ peer: Peer) async -> Bool {
+        guard let capturer = peer.capturer, capturing(peer) else { return true }
         let position = cameraState.position
         guard let device = RTCCameraVideoCapturer.captureDevices().first(where: { $0.position == position })
             ?? RTCCameraVideoCapturer.captureDevices().first
         else {
-            emitError(peer.handle, op: "attachVideoSender", reason: "no camera available", fatal: false)
-            return
+            captureFailed(peer, .unavailable, reason: "no camera available")
+            return false
         }
         guard let format = preferredFormat(for: device) else {
-            emitError(peer.handle, op: "attachVideoSender", reason: "camera has no supported format", fatal: false)
-            return
+            captureFailed(peer, .unavailable, reason: "camera has no supported format")
+            return false
         }
         let maxFPS = format.videoSupportedFrameRateRanges.map(\.maxFrameRate).max() ?? 30
         let fps = max(15, min(30, Int(maxFPS.rounded(.down))))
         let handle = peer.handle
 
-        let started: Bool = await withCheckedContinuation { continuation in
+        let failure: Error? = await withCheckedContinuation { continuation in
             capturer.startCapture(with: device, format: format, fps: fps) { error in
-                continuation.resume(returning: error == nil)
+                continuation.resume(returning: error)
             }
         }
-        guard peers[handle] === peer else { return }
-        guard started else {
-            emitError(handle, op: "attachVideoSender", reason: "camera capture failed", fatal: false)
-            return
+        guard peers[handle] === peer else { return true }
+        if let failure {
+            captureFailed(peer, Self.captureRefusal(failure), reason: "camera capture failed: \(failure.localizedDescription)")
+            return false
         }
         // turned off while it started
         guard capturing(peer) else {
             await stopCapture(peer)
-            return
+            return true
         }
         continuation.yield(.camera(pc: handle, mirrored: WebRTCCameraState.mirrors(device.position)))
         continuation.yield(.localVideo(pc: handle, available: true))
+        return true
+    }
+
+    func captureFailed(_ peer: Peer, _ refusal: CallCameraRefusal, reason: String) {
+        if peer.isGroupLeg {
+            emitError(peer.handle, op: "attachVideoSender", reason: reason, fatal: false)
+        } else {
+            continuation.yield(.diagnostic(pc: peer.handle, message: "camera did not start", fields: ["reason": reason]))
+            continuation.yield(.cameraFailed(pc: peer.handle, refusal: refusal))
+        }
+    }
+
+    /// a capture the system would not start, in the camera's terms
+    nonisolated static func captureRefusal(_ error: Error) -> CallCameraRefusal {
+        let error = error as NSError
+        guard error.domain == AVFoundationErrorDomain else { return .engine }
+        switch AVError.Code(rawValue: error.code) {
+        case .deviceAlreadyUsedByAnotherSession: return .inUse
+        case .deviceNotConnected, .deviceWasDisconnected: return .unavailable
+        case .applicationIsNotAuthorizedToUseDevice: return .permission
+        default: return .engine
+        }
     }
 
     func stopCapture(_ peer: Peer) async {

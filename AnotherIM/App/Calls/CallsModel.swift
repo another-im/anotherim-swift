@@ -78,7 +78,8 @@ final class CallsModel: ObservableObject {
     var setSpeakerOverride: (Bool) async -> Bool
     /// The microphone and the camera asked for; the tests' answers in place of the system's.
     var microphonePermission: () async -> Bool = { await CallPermissions.microphone() }
-    var cameraPermission: () async -> Bool = { await CallPermissions.camera() }
+    /// nil once the camera may be used, else why not
+    var cameraPermission: () async -> CallCameraRefusal? = { await CallPermissions.camera() }
     /// How long the camera waits for the peer's word on its video before it gives up: past the engine's own 30 s.
     var cameraPendingLimit: Duration = .seconds(40)
 

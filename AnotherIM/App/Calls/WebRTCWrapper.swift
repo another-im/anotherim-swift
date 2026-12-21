@@ -62,6 +62,8 @@ final actor WebRTCWrapper {
         case remoteVideo(pc: String, available: Bool)
         /// Whether our camera may run while the app is away, and whether the system has it now.
         case cameraAccess(pc: String, multitasking: Bool, interrupted: Bool)
+        /// A one-to-one call's camera would not capture, or another app took it.
+        case cameraFailed(pc: String, refusal: CallCameraRefusal)
         /// For the log alone: which ICE pair the connection runs on.
         case diagnostic(pc: String, message: String, fields: [String: String])
     }

@@ -18,9 +18,51 @@ struct CallEnd: Equatable, Sendable {
 
 enum CallCameraRefusal: Equatable, Sendable {
     case permission
+    /// Screen Time or a device profile
+    case restricted
+    /// no camera, or none it can open
+    case unavailable
+    case inUse
+    /// their client takes no video, refused it or never answered
     case peer
+    /// a call through a gateway keeps the contents it started with
+    case gateway(ChatNetwork)
     case engine
     case busy
+
+    /// one short line, where the call's notices show
+    @MainActor
+    func notice(name: String, device: DeviceKind = .current) -> String {
+        switch self {
+        case .permission:
+            String(localized: "Call.notice.cameraPermission", defaultValue: "Allow camera access in Settings")
+
+        case .restricted:
+            switch device {
+            case .iPhone: String(localized: "Call.notice.cameraRestricted.iphone", defaultValue: "Camera is restricted on this iPhone")
+            case .iPad: String(localized: "Call.notice.cameraRestricted.ipad", defaultValue: "Camera is restricted on this iPad")
+            case .mac: String(localized: "Call.notice.cameraRestricted.mac", defaultValue: "Camera is restricted on this Mac")
+            }
+
+        case .unavailable:
+            String(localized: "Call.notice.cameraUnavailable", defaultValue: "Camera is not available")
+
+        case .inUse:
+            String(localized: "Call.notice.cameraInUse", defaultValue: "Camera is in use by another app")
+
+        case .peer:
+            String(localized: "Call.notice.peerNoVideo", defaultValue: "\(name) can't receive video")
+
+        case .gateway(.bridge):
+            String(localized: "Call.notice.noVideoGateway", defaultValue: "No video in calls through a gateway")
+
+        case .gateway(let network):
+            String(localized: "Call.notice.noVideoThrough", defaultValue: "No video in calls through \(network.name)")
+
+        case .engine, .busy:
+            String(localized: "Call.notice.cameraRefused", defaultValue: "Camera didn't turn on. Try again")
+        }
+    }
 }
 
 enum CallCamera: Equatable, Sendable {

@@ -15,32 +15,35 @@ extension WebRTCWrapper {
         return true
     }
 
-    /// a video line of ours with the camera on it, and the offer for it as the engine's `localDescription`; false
-    /// when no offer could be made now (another under way, no connection)
-    func addVideo(pc: String) async -> Bool {
-        guard let peer = peers[pc], !peer.isGroupLeg, peer.ownVideo == nil, peer.connection.signalingState == .stable else { return false }
+    /// a video line of ours with the camera on it, and the offer for it as the engine's `localDescription`; nothing
+    /// offered when no offer can be made now (another under way, no connection) or the camera would not start
+    func addVideo(pc: String) async -> CallVideoOffer {
+        guard let peer = peers[pc], !peer.isGroupLeg, peer.ownVideo == nil, peer.connection.signalingState == .stable else { return .notNow }
         // a line of its own: a line the peer's video came on is answered for receiving alone, and the engine has no
         // way to turn it around
         let track = await cameraTrack(peer)
         let lineInit = RTCRtpTransceiverInit()
         lineInit.direction = .sendRecv
         lineInit.streamIds = ["stream"]
-        guard let line = peer.connection.addTransceiver(with: track, init: lineInit) else { return false }
+        guard let line = peer.connection.addTransceiver(with: track, init: lineInit) else { return .notNow }
         peer.ownVideo = line.sender
-        await applyCapture(peer)
+        guard await applyCapture(peer) else {
+            stopOwnVideo(peer)
+            return .cameraFailed
+        }
         do {
             let offer = try await createOffer(peer.connection, constraints: RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil))
             try await applyLocalDescription(peer.connection, type: offer.type, sdp: offer.sdp)
         } catch {
             stopOwnVideo(peer)
             continuation.yield(.diagnostic(pc: pc, message: "video offer not made", fields: ["error": String(describing: error)]))
-            return false
+            return .notNow
         }
         // the peer's offer came meanwhile and rolled ours back
-        guard peers[pc] === peer, peer.ownVideo != nil, peer.connection.signalingState == .haveLocalOffer else { return false }
+        guard peers[pc] === peer, peer.ownVideo != nil, peer.connection.signalingState == .haveLocalOffer else { return .notNow }
         let sdp = peer.connection.localDescription?.sdp ?? ""
         emitHost(pc, "localDescription", ["sdp": .string(sdp), "sdpType": "offer"])
-        return true
+        return .sent
     }
 
     /// the peer's offer came while ours waits: ours is rolled back, which the engine already counts refused

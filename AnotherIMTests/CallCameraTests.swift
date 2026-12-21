@@ -117,12 +117,24 @@ final class CallCameraTests: XCTestCase {
         let rig = try await liveCall()
         let model = rig.model
         let media = rig.media
-        model.cameraPermission = { false }
+        model.cameraPermission = { .permission }
         model.toggleCamera()
         await waitUntil { await MainActor.run { model.call?.camera == .refused(.permission) } }
-        XCTAssertEqual(model.call?.notice, String(localized: "Call.notice.cameraPermission"))
+        XCTAssertEqual(model.call?.notice, "Allow camera access in Settings")
         let offered = await media.offered
         XCTAssertTrue(offered.isEmpty)
+    }
+
+    func testACameraRestrictedOnTheDeviceSaysSoNotSettings() async throws {
+        let rig = try await liveCall()
+        let model = rig.model
+        model.cameraPermission = { .restricted }
+        model.toggleCamera()
+        await waitUntil { await MainActor.run { model.call?.camera == .refused(.restricted) } }
+        XCTAssertEqual(model.call?.notice, CallCameraRefusal.restricted.notice(name: "", device: .current))
+        XCTAssertEqual(CallCameraRefusal.restricted.notice(name: "", device: .iPhone), "Camera is restricted on this iPhone")
+        XCTAssertEqual(CallCameraRefusal.restricted.notice(name: "", device: .iPad), "Camera is restricted on this iPad")
+        XCTAssertEqual(CallCameraRefusal.restricted.notice(name: "", device: .mac), "Camera is restricted on this Mac")
     }
 
     // MARK: - A line the call has
@@ -309,6 +321,116 @@ final class CallCameraTests: XCTestCase {
     }
 }
 
+// MARK: - Refusals
+/// the camera that would not capture, each refusal's words
+extension CallCameraTests {
+    // MARK: - The camera that would not capture
+
+    func testACameraThatWouldNotStartOnALineIsOffWithWhyAndNoEngineWords() async throws {
+        let rig = try await liveCall()
+        let model = rig.model
+        let transport = rig.transport
+        let media = rig.media
+        await media.setSlot(true)
+        model.toggleCamera()
+        await waitUntil { await media.slotsAsked.count == 1 }
+        await model.handleMedia(.cameraFailed(pc: pc, refusal: .unavailable))
+        XCTAssertEqual(model.call?.camera, .refused(.unavailable))
+        XCTAssertEqual(model.call?.notice, "Camera is not available")
+        XCTAssertEqual(model.call?.warning, "", "nothing of the engine's under the name")
+        XCTAssertFalse(model.call.map(CallRules.showsFlipButton) ?? true)
+        await waitUntil { await media.wanted.last == false }
+        await waitUntil { transport.last("calls", "set_video")?.args["on"] == 0 }
+    }
+
+    func testACameraThatWouldNotStartForAnOfferOffersNothing() async throws {
+        let rig = try await liveCall()
+        let model = rig.model
+        let media = rig.media
+        await media.setOffer(.cameraFailed)
+        model.toggleCamera()
+        await waitUntil { await media.offered.count == 1 }
+        await model.handleMedia(.cameraFailed(pc: pc, refusal: .engine))
+        XCTAssertEqual(model.call?.camera, .refused(.engine))
+        XCTAssertEqual(model.call?.notice, "Camera didn't turn on. Try again")
+        XCTAssertFalse(model.ledger.offerOut)
+        XCTAssertEqual(model.call?.phase, .live)
+    }
+
+    func testAnotherAppTakingTheCameraTurnsItOffAndSaysSo() async throws {
+        let rig = try await liveCall()
+        let model = rig.model
+        let media = rig.media
+        await media.setSlot(true)
+        model.toggleCamera()
+        await waitUntil { await media.slotsAsked.count == 1 }
+        await model.handleMedia(.localVideo(pc: pc, available: true))
+        XCTAssertEqual(model.call?.camera, .on)
+        await model.handleMedia(.cameraFailed(pc: pc, refusal: .inUse))
+        XCTAssertEqual(model.call?.camera, .refused(.inUse))
+        XCTAssertEqual(model.call?.notice, "Camera is in use by another app")
+        await waitUntil { await media.wanted.last == false }
+    }
+
+    func testAFailureOfACameraNotAskedForIsIgnored() async throws {
+        let rig = try await liveCall()
+        let model = rig.model
+        await model.handleMedia(.cameraFailed(pc: pc, refusal: .unavailable))
+        XCTAssertEqual(model.call?.camera, .off)
+        XCTAssertNil(model.call?.notice)
+    }
+
+    func testTheSystemsCaptureErrorsInTheCamerasTerms() {
+        func error(_ code: AVError.Code) -> NSError {
+            NSError(domain: AVFoundationErrorDomain, code: code.rawValue)
+        }
+        XCTAssertEqual(WebRTCWrapper.captureRefusal(error(.deviceAlreadyUsedByAnotherSession)), .inUse)
+        XCTAssertEqual(WebRTCWrapper.captureRefusal(error(.deviceWasDisconnected)), .unavailable)
+        XCTAssertEqual(WebRTCWrapper.captureRefusal(error(.applicationIsNotAuthorizedToUseDevice)), .permission)
+        XCTAssertEqual(WebRTCWrapper.captureRefusal(error(.unknown)), .engine)
+        XCTAssertEqual(WebRTCWrapper.captureRefusal(NSError(domain: "other", code: 1)), .engine)
+    }
+
+    func testAnInterruptionByAnotherAppIsToldFromTheOthers() {
+        let session = AVCaptureSession()
+        func note(_ name: Notification.Name, _ reason: AVCaptureSession.InterruptionReason?) -> Notification {
+            Notification(name: name, object: session, userInfo: reason.map { [AVCaptureSessionInterruptionReasonKey: $0.rawValue] })
+        }
+        XCTAssertTrue(CameraMultitasking.takenByAnotherApp(note(AVCaptureSession.wasInterruptedNotification, .videoDeviceInUseByAnotherClient)))
+        XCTAssertFalse(CameraMultitasking.takenByAnotherApp(note(AVCaptureSession.wasInterruptedNotification, .videoDeviceNotAvailableInBackground)))
+        XCTAssertFalse(CameraMultitasking.takenByAnotherApp(note(AVCaptureSession.interruptionEndedNotification, nil)))
+    }
+
+    // MARK: - The words
+
+    func testEachRefusalHasItsLine() {
+        XCTAssertEqual(CallCameraRefusal.peer.notice(name: "Ann"), "Ann can't receive video")
+        XCTAssertEqual(CallCameraRefusal.gateway(.telegram).notice(name: "Ann"), "No video in calls through Telegram")
+        XCTAssertEqual(CallCameraRefusal.gateway(.bridge).notice(name: "Ann"), "No video in calls through a gateway")
+        XCTAssertEqual(CallCameraRefusal.busy.notice(name: "Ann"), "Camera didn't turn on. Try again")
+        XCTAssertEqual(CallsModel.cameraRefusal("the peer refused the content-add (not-acceptable)"), .peer)
+        XCTAssertEqual(CallsModel.cameraRefusal("no answer to the content-add"), .peer)
+        XCTAssertEqual(CallsModel.cameraRefusal("a call through a gateway keeps the contents it started with"), .gateway(.bridge))
+        XCTAssertEqual(CallsModel.cameraRefusal("a Matrix call does not renegotiate"), .gateway(.matrix))
+        XCTAssertEqual(CallsModel.cameraRefusal("an ICE restart is under way"), .engine)
+        XCTAssertEqual(CallsModel.cameraRefusal("a renegotiation is under way"), .busy)
+    }
+
+    func testThePeersRefusalNamesThem() async throws {
+        let rig = try await liveCall()
+        let model = rig.model
+        let transport = rig.transport
+        let media = rig.media
+        model.toggleCamera()
+        await waitUntil { await media.offered.count == 1 }
+        renegotiated(transport, local: 0, remote: 0, rejected: "the peer refused the content-add (not-acceptable)")
+        await waitUntil { await MainActor.run { model.call?.camera == .refused(.peer) } }
+        let name = try XCTUnwrap(model.call?.name)
+        XCTAssertEqual(model.call?.notice, "\(name) can't receive video")
+        XCTAssertEqual(model.call?.phase, .live, "the voice call goes on")
+    }
+}
+
 // MARK: - Helpers
 extension CallCameraTests {
     /// the camera's media layer for the tests: what it was asked, and a line for the camera or none
@@ -317,9 +439,14 @@ extension CallCameraTests {
         private(set) var slotsAsked: [String] = []
         private(set) var offered: [String] = []
         private(set) var wanted: [Bool] = []
+        private(set) var offer = CallVideoOffer.sent
 
         func setSlot(_ has: Bool) {
             slot = has
+        }
+
+        func setOffer(_ answer: CallVideoOffer) {
+            offer = answer
         }
 
         func useCameraSlot(pc: String) -> Bool {
@@ -327,9 +454,9 @@ extension CallCameraTests {
             return slot
         }
 
-        func addVideo(pc: String) -> Bool {
+        func addVideo(pc: String) -> CallVideoOffer {
             offered.append(pc)
-            return true
+            return offer
         }
 
         func setCameraWanted(_ wanted: Bool) {
@@ -395,7 +522,7 @@ extension CallCameraTests {
         let model = CallsModel(runtime: runtime, logger: AppLogger(), callKit: callKit, callersURL: url)
         model.cameraMedia = media
         model.microphonePermission = { true }
-        model.cameraPermission = { true }
+        model.cameraPermission = { nil }
         model.setScreenAwake = { _ in }
         model.setProximityMonitored = { _ in }
         model.setSpeakerOverride = { _ in true }

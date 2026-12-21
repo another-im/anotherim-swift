@@ -112,14 +112,20 @@ final class CallScreenShotsTests: XCTestCase {
             muted.isMuted = true
             muted.route = .speaker
             try shoot("peer-muted", muted, picture: .white)
-            var refused = call()
-            refused.camera = .refused(.permission)
-            refused.notice = "Allow camera access in Settings to turn the camera on"
-            try shoot("refused-permission", refused)
+            for refusal in [CallCameraRefusal.permission, .unavailable, .peer] {
+                var refused = call()
+                refused.camera = .refused(refusal)
+                refused.notice = refusal.notice(name: refused.name, device: .iPhone)
+                try shoot("refused-\(refusal)", refused)
+            }
             var refusedOverVideo = peers(call())
             refusedOverVideo.camera = .refused(.busy)
-            refusedOverVideo.notice = "Camera could not be turned on"
+            refusedOverVideo.notice = CallCameraRefusal.busy.notice(name: refusedOverVideo.name)
             try shoot("refused-busy-video", refusedOverVideo, picture: .white)
+            var peerRefused = call()
+            peerRefused.camera = .refused(.peer)
+            peerRefused.notice = CallCameraRefusal.peer.notice(name: peerRefused.name)
+            try shoot("refused-peer", peerRefused, device: mac)
             var notice = peers(call())
             notice.notice = "Ann's connection is weak"
             notice.route = .headset

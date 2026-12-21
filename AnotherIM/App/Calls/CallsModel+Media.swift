@@ -5,14 +5,21 @@ import Foundation
 protocol CallCameraMedia: Sendable {
     /// the camera bound to a video line the call already sends on; false when there is none
     func useCameraSlot(pc: String) async -> Bool
-    /// a video line of ours and the offer for it; false when no offer could be made now
-    func addVideo(pc: String) async -> Bool
+    /// a video line of ours and the offer for it, unless no offer could be made now or the camera would not start
+    func addVideo(pc: String) async -> CallVideoOffer
     /// whether the one-to-one call's camera may capture
     func setCameraWanted(_ wanted: Bool) async
     func switchCamera() async
 }
 
 extension WebRTCWrapper: CallCameraMedia {}
+
+enum CallVideoOffer: Equatable, Sendable {
+    case sent
+    case notNow
+    /// nothing offered: the media layer's `cameraFailed` says why
+    case cameraFailed
+}
 
 /// where our camera stands besides the user's choice while the app is away
 struct CallCameraAway: Equatable {
@@ -54,10 +61,10 @@ extension CallsModel {
     }
 
     func askForCamera(_ sid: String) async {
-        let granted = await cameraPermission()
+        let refusal = await cameraPermission()
         guard let call, call.id == sid, call.camera == .pending else { return }
-        guard granted else {
-            refuseCamera(sid, .permission)
+        if let refusal {
+            refuseCamera(sid, refusal)
             return
         }
         await putCameraOn(sid)
@@ -92,10 +99,16 @@ extension CallsModel {
         }
         guard self.call?.id == sid, self.call?.camera == .pending else { return }
         ledger.offerOut = true
-        guard await cameraMedia.addVideo(pc: pc) else {
+        switch await cameraMedia.addVideo(pc: pc) {
+        case .sent:
+            break
+
+        case .notNow:
             ledger.offerOut = false
             refuseCamera(sid, .busy)
-            return
+
+        case .cameraFailed:
+            ledger.offerOut = false
         }
     }
 
@@ -112,9 +125,15 @@ extension CallsModel {
         ledger.offerOut = false
         ledger.retryAfterPeers = false
         update(sid) { $0.camera = .refused(refusal) }
-        showNotice(refusal == .permission
-            ? String(localized: "Call.notice.cameraPermission", defaultValue: "Allow camera access in Settings to turn the camera on")
-            : String(localized: "Call.notice.cameraRefused", defaultValue: "Camera could not be turned on"))
+        guard let call, call.id == sid else { return }
+        showNotice(refusal.notice(name: call.name))
+    }
+
+    /// the camera would not capture: refused as such while it is asked for or on
+    func cameraFailed(_ refusal: CallCameraRefusal) {
+        guard let call, call.isLive, call.camera == .pending || call.camera == .on else { return }
+        log("camera: failed", sid: call.id, message: "\(refusal)")
+        refuseCamera(call.id, refusal)
     }
 
     /// the camera is on: the earpiece gives way to the loudspeaker, a headset stays
@@ -175,6 +194,8 @@ extension CallsModel {
     /// the engine's reason for our offer refused, in the camera's terms
     nonisolated static func cameraRefusal(_ reason: String) -> CallCameraRefusal {
         if reason.contains("renegotiation is under way") { return .busy }
+        if reason.contains("a Matrix call") { return .gateway(.matrix) }
+        if reason.contains("through a gateway") { return .gateway(.bridge) }
         if reason.contains("the peer") || reason.contains("no answer") { return .peer }
         return .engine
     }
@@ -302,6 +323,10 @@ extension CallsModel {
         case .cameraAccess(let pc, let multitasking, let interrupted):
             guard pc == ledger.pc else { return }
             cameraAccessChanged(multitasking: multitasking, interrupted: interrupted)
+
+        case .cameraFailed(let pc, let refusal):
+            guard pc == ledger.pc else { return }
+            cameraFailed(refusal)
 
         case .diagnostic(let pc, let message, let fields):
             logger.log("[calls]", .info, message, fields.merging(["pc": pc]) { current, _ in current })

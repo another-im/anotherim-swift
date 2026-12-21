@@ -161,7 +161,7 @@ final class CallScreenLayoutTests: XCTestCase {
         var refused = liveVideo()
         refused.isPeerVideoRendering = true
         refused.camera = .refused(.busy)
-        refused.notice = "Camera could not be turned on"
+        refused.notice = "Camera didn't turn on. Try again"
         XCTAssertFalse(CallScreenLayout.autoHidesChrome(refused, voiceOver: false, cardOpen: false), "a refusal's notice")
         refused.notice = nil
         XCTAssertTrue(CallScreenLayout.autoHidesChrome(refused, voiceOver: false, cardOpen: false), "the refusal said and gone")

@@ -16,16 +16,20 @@ enum CallPermissions {
         }
     }
 
-    static func camera() async -> Bool {
+    /// nil when it may be used
+    static func camera() async -> CallCameraRefusal? {
         switch AVCaptureDevice.authorizationStatus(for: .video) {
         case .authorized:
-            true
+            nil
 
         case .notDetermined:
-            await AVCaptureDevice.requestAccess(for: .video)
+            await AVCaptureDevice.requestAccess(for: .video) ? nil : .permission
+
+        case .restricted:
+            .restricted
 
         default:
-            false
+            .permission
         }
     }
 }

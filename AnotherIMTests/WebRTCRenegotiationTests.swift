@@ -18,7 +18,7 @@ final class WebRTCRenegotiationTests: XCTestCase {
         let wantsSlot = await rig.wrapper.useCameraSlot(pc: pc)
         XCTAssertFalse(wantsSlot, "a line only received takes no camera")
         let added = await rig.wrapper.addVideo(pc: pc)
-        XCTAssertTrue(added)
+        XCTAssertEqual(added, .sent)
         let ours = try await rig.events.next(localDescription: "offer")
         XCTAssertEqual(Self.videoLines(ours).map(\.direction), ["recvonly", "sendrecv"])
         try await rig.answer(ours)
@@ -29,13 +29,13 @@ final class WebRTCRenegotiationTests: XCTestCase {
     func testOurOfferCrossedByThePeersIsRolledBackAndLeavesNoLineBehind() async throws {
         let rig = try await upCall()
         let added = await rig.wrapper.addVideo(pc: pc)
-        XCTAssertTrue(added)
+        XCTAssertEqual(added, .sent)
         _ = try await rig.events.next(localDescription: "offer")
         let theirs = try await rig.peerAddsVideo()
         XCTAssertEqual(Self.videoLines(theirs).map(\.direction), ["recvonly"])
 
         let again = await rig.wrapper.addVideo(pc: pc)
-        XCTAssertTrue(again)
+        XCTAssertEqual(again, .sent)
         let ours = try await rig.events.next(localDescription: "offer")
         XCTAssertEqual(Self.videoLines(ours).map(\.direction), ["recvonly", "sendrecv"])
     }

@@ -20326,7 +20326,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Allow camera access in Settings to turn the camera on"
+            "value" : "Allow camera access in Settings"
           }
         }
       }
@@ -20337,7 +20337,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Camera could not be turned on"
+            "value" : "Camera didn't turn on. Try again"
           }
         }
       }
@@ -21350,6 +21350,94 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No video in group calls yet"
+          }
+        }
+      }
+    },
+    "Call.notice.cameraRestricted.iphone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Camera is restricted on this iPhone"
+          }
+        }
+      }
+    },
+    "Call.notice.cameraRestricted.ipad" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Camera is restricted on this iPad"
+          }
+        }
+      }
+    },
+    "Call.notice.cameraRestricted.mac" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Camera is restricted on this Mac"
+          }
+        }
+      }
+    },
+    "Call.notice.cameraUnavailable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Camera is not available"
+          }
+        }
+      }
+    },
+    "Call.notice.cameraInUse" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Camera is in use by another app"
+          }
+        }
+      }
+    },
+    "Call.notice.peerNoVideo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ can't receive video"
+          }
+        }
+      }
+    },
+    "Call.notice.noVideoGateway" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No video in calls through a gateway"
+          }
+        }
+      }
+    },
+    "Call.notice.noVideoThrough" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No video in calls through %@"
           }
         }
       }

@@ -8,11 +8,21 @@ final class CameraMultitasking {
     let isEnabled: Bool
     private var observers: [any NSObjectProtocol] = []
 
-    init(session: AVCaptureSession, changed: @escaping @Sendable () -> Void) {
+    /// `changed` hears whether another app took the camera
+    init(session: AVCaptureSession, changed: @escaping @Sendable (_ takenByAnotherApp: Bool) -> Void) {
         isEnabled = Self.enable(session)
         observers = [AVCaptureSession.wasInterruptedNotification, AVCaptureSession.interruptionEndedNotification].map {
-            NotificationCenter.default.addObserver(forName: $0, object: session, queue: nil) { _ in changed() }
+            NotificationCenter.default.addObserver(forName: $0, object: session, queue: nil) { note in
+                changed(Self.takenByAnotherApp(note))
+            }
         }
+    }
+
+    static func takenByAnotherApp(_ note: Notification) -> Bool {
+        guard note.name == AVCaptureSession.wasInterruptedNotification,
+              let raw = note.userInfo?[AVCaptureSessionInterruptionReasonKey] as? Int
+        else { return false }
+        return AVCaptureSession.InterruptionReason(rawValue: raw) == .videoDeviceInUseByAnotherClient
     }
 
     deinit {

@@ -252,6 +252,34 @@ final class ChatListFoldersTests: XCTestCase {
         XCTAssertTrue(model.messageHits.isEmpty)
     }
 
+    func testABlockedContactStaysInTheListAndTheSearchAndARoomsPrivateChatGoes() async throws {
+        let server = FolderServer()
+        let privateChat = "den@rooms.example.org/Bob"
+        server.rows = [row("ann@example.org", activity: 300, unread: 2), row(privateChat, activity: 200, unread: 3, fields: ["pm": true, "nick": "Bob"])]
+        server.search = [
+            "messages": [
+                ["timestamp": 100, "chat_jid": "ann@example.org", "content": ["body": "hello"]],
+                ["timestamp": 90, "chat_jid": .string(privateChat), "content": ["body": "hello"]],
+                ["timestamp": 80, "chat_jid": "den@rooms.example.org/Old", "occupant_id": "o2", "content": ["body": "hello"]]
+            ]
+        ]
+        let (model, transport) = try await model(server)
+        XCTAssertEqual(model.totalUnreadCount, 5)
+
+        transport.emit("blocking", "Changed", ["acc": .string(account), "list": ["ann@example.org", .string(privateChat)]])
+        transport.emit("sync", "Changed", [
+            "acc": .string(account), "ns": "shared", "key": "hide/den@rooms.example.org/occ:o2",
+            "value": .string(ChatHiddenSenders.value(nick: "Old")), "ts": 10, "remote": true
+        ])
+        await eventually { self.jids(model) == ["ann@example.org"] }
+        XCTAssertTrue(try model.isBlocked(XCTUnwrap(model.chats.values.first?.first)), "the row's mark")
+        XCTAssertEqual(model.totalUnreadCount, 2, "a blocked contact's unread is counted, as anotherim-js counts it")
+
+        model.searchString = "hello"
+        await eventually { !model.messageHits.isEmpty }
+        XCTAssertEqual(model.messageHits.map(\.chatJID), ["ann@example.org"], "one with no row is known by its message's occupant id")
+    }
+
     func testTheQueryIsBoldInTheFoundLine() {
         let text = ChatListMessageHitRow.highlighted("Hello, hello world", query: "HELLO")
         let bold = text.runs.filter { $0.inlinePresentationIntent == .stronglyEmphasized }.map { String(text[$0.range].characters) }

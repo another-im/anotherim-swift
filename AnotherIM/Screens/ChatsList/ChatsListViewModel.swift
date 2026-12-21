@@ -115,7 +115,8 @@ final class ChatsListViewModel: ObservableObject {
     /// Every row the backend gave, per account, unsorted and unfiltered:
     /// a row the list does not draw (`isListed`) is kept all the same.
     private var allChats: [BareJID: [String: ChatListItem]] = [:]
-    private var blockedJIDs: [BareJID: Set<String>] = [:]
+    /// published: a contact's row stays when blocked, only its mark changes
+    @Published private var blockedJIDs: [BareJID: Set<String>] = [:]
     private var enabledOwners: Set<BareJID> = []
     private var readyOwners: Set<BareJID> = []
     private var synchronizingOwners: Set<BareJID> = []
@@ -176,7 +177,7 @@ final class ChatsListViewModel: ObservableObject {
 
     var hasAnyChats: Bool {
         allChats.values.contains { rows in
-            rows.values.contains { ChatsListViewModel.isListed($0.entry) && !isBlocked($0) }
+            rows.values.contains { ChatsListViewModel.isListed($0.entry) && !isClosedByBlock($0) }
         }
     }
 
@@ -201,7 +202,7 @@ final class ChatsListViewModel: ObservableObject {
     func isBlocked(_ item: ChatListItem) -> Bool {
         let blocked = blockedJIDs[item.owner, default: []]
         guard let room = item.entry.privateRoom, let api = try? appEnv.api() else {
-            return item.blockKey != item.owner.rawValue && blocked.contains(item.blockKey)
+            return !item.entry.isRoom && item.blockKey != item.owner.rawValue && blocked.contains(item.blockKey)
         }
         // a room's private chat: who holds the nick now is not known here, who wrote last is
         return PrivateChatBlock.isBlocked(
@@ -210,6 +211,12 @@ final class ChatsListViewModel: ObservableObject {
             blocked: blocked,
             hidden: api.sync.entries(item.owner.rawValue, prefix: ChatHiddenSenders.prefix(room.rawValue))
         )
+    }
+
+    /// A room's private chat goes from the list, the search and the count while blocked: its server refuses nothing. A
+    /// contact's stays with its mark (anotherim-js views/chat-list.ts).
+    private func isClosedByBlock(_ item: ChatListItem) -> Bool {
+        item.entry.isPrivateInRoom && isBlocked(item)
     }
 
     /// A screen that opens a chat with only a JID: the row, when the list has it.
@@ -305,7 +312,7 @@ final class ChatsListViewModel: ObservableObject {
         // A message's stamp only (as web): `mark_displayed` finds no row at
         // a bare activity stamp and would send nothing. A mark goes with the
         // read (libtacky takes it away on `mark_own_read`).
-        guard item.entry.unread > 0, !isBlocked(item), let last = item.entry.lastMessage, last.timestamp > 0, !last.rowID.isEmpty,
+        guard item.entry.unread > 0, let last = item.entry.lastMessage, last.timestamp > 0, !last.rowID.isEmpty,
               let api = try? appEnv.api() else { return }
         let acc = item.owner.rawValue
         let chat = item.entry.jid
@@ -824,7 +831,7 @@ private extension ChatsListViewModel {
     }
 
     /// The tab's badge (anotherim-js's unread.ts): the unread messages of
-    /// the listed, unblocked chats, leaving out a chat while it is muted (the
+    /// the listed chats, leaving out a chat while it is muted (the
     /// expiry applied) -- mentions in it included, since a muted chat is
     /// quiet whatever it holds. The folder chips count differently on
     /// purpose (`alertsUnread`: chats, a muted one for a mention).
@@ -840,7 +847,7 @@ private extension ChatsListViewModel {
                     soonest = end
                 }
             }
-            for item in rows.values where item.entry.unread > 0 && ChatsListViewModel.isListed(item.entry) && !isBlocked(item) {
+            for item in rows.values where item.entry.unread > 0 && ChatsListViewModel.isListed(item.entry) && !isClosedByBlock(item) {
                 let entry = item.entry
                 if entry.isMuted(at: now) {
                     menuBarUnread = menuBarUnread || entry.unreadMentions > 0
@@ -900,7 +907,7 @@ private extension ChatsListViewModel {
         items.sorted { precedes($0.entry, $1.entry) }
     }
 
-    /// The rows drawn: listed, not blocked, matching the search; published
+    /// The rows drawn: listed, matching the search; published
     /// only when they changed.
     func applyFilter() {
         neighborChats.removeAll()
@@ -916,7 +923,7 @@ private extension ChatsListViewModel {
         var result: [BareJID: [ChatListItem]] = [:]
         for (owner, rows) in allChats {
             let items = rows.values
-                .filter { ChatsListViewModel.isShown($0.entry, searching: !query.isEmpty) && !isBlocked($0) }
+                .filter { ChatsListViewModel.isShown($0.entry, searching: !query.isEmpty) && !isClosedByBlock($0) }
             for item in items where ChatsListViewModel.alertsUnread(item.entry, at: now) {
                 for candidate in folders where ChatsListViewModel.folder(candidate.id, shows: item, filter: folderFilters[candidate.id], at: now) {
                     counts[candidate.id, default: 0] += 1
@@ -948,8 +955,16 @@ private extension ChatsListViewModel {
         return ContinuousClock.now - landed.at < ChatsListViewModel.reseedFreshness
     }
 
-    func isBlocked(_ jid: String, owner: BareJID) -> Bool {
-        jid.lowercased() != owner.rawValue && blockedJIDs[owner, default: []].contains(jid.lowercased())
+    /// Whether a found message sits in a room's private chat closed by a block; one with no row by who sent it.
+    func isClosedByBlock(_ message: TackyMessage, chat jid: String, owner: BareJID) -> Bool {
+        if let item = allChats[owner]?[jid] { return isClosedByBlock(item) }
+        guard let entry = ChatEntry.privateMessage(jid: jid), let room = entry.privateRoom, let api = try? appEnv.api() else { return false }
+        return PrivateChatBlock.isBlocked(
+            chat: jid,
+            person: PrivateChatBlock.person(nick: entry.privateNick, occupant: nil, lastID: message.isOutgoing ? "" : message.occupantID),
+            blocked: blockedJIDs[owner, default: []],
+            hidden: api.sync.entries(owner.rawValue, prefix: ChatHiddenSenders.prefix(room.rawValue))
+        )
     }
 }
 
@@ -966,7 +981,7 @@ extension ChatsListViewModel {
         var result: [BareJID: [ChatListItem]] = [:]
         for (owner, rows) in allChats {
             let shown = rows.values.filter { item in
-                ChatsListViewModel.isShown(item.entry, searching: false) && !isBlocked(item)
+                ChatsListViewModel.isShown(item.entry, searching: false) && !isClosedByBlock(item)
                     && ChatsListViewModel.folder(folder, shows: item, filter: filter, at: now)
             }
             if !shown.isEmpty {
@@ -1054,7 +1069,7 @@ private extension ChatsListViewModel {
             ) else { continue }
             guard !Task.isCancelled else { return }
             for (message, jid) in zip(page.messages, page.chatJIDs)
-            where !jid.isEmpty && !isBlocked(ChatEntry.stripJoin(jid), owner: owner) {
+            where !jid.isEmpty && !isClosedByBlock(message, chat: jid, owner: owner) {
                 hits.append(ChatListMessageHit(owner: owner, chatJID: jid, message: message))
             }
         }

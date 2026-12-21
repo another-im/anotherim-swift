@@ -1901,7 +1901,7 @@ final class ChatViewModel: ObservableObject {
     /// A row unread again is on screen: it is read (`mark_own_read` naming it; the read point stays, no marker goes
     /// back), once a correction, and stays washed until the chat is left.
     func sawEdited(_ message: TackyMessage) {
-        guard message.unreadAgain, isVisible, isAppActive, !isBlocked else { return }
+        guard message.unreadAgain, isVisible, isAppActive, !isClosedByBlock else { return }
         guard shownRows.contains(ChatScreenItem.messageID(message.timestamp)) else { return }
         let id = message.rowID
         guard !id.isEmpty, seenEdited[id] != message.editedTimestamp, let api = try? appEnv.api() else { return }
@@ -1926,7 +1926,7 @@ final class ChatViewModel: ObservableObject {
     /// notifications are withdrawn by the list model on `message OwnRead`.
     func markReadIfReading() {
         sawShownEdited()
-        guard isVisible, isAppActive, isAtBottom, atTail, !isBlocked, !holdsReading else { return }
+        guard isVisible, isAppActive, isAtBottom, atTail, !isClosedByBlock, !holdsReading else { return }
         let timestamp = newestTimestamp
         let newestID = messages.last?.rowID ?? ""
         guard timestamp > 0, timestamp > markedRead, !newestID.isEmpty, let api = try? appEnv.api() else { return }
@@ -2692,6 +2692,11 @@ final class ChatViewModel: ObservableObject {
             blocked: blocked,
             hidden: api.sync.entries(owner.rawValue, prefix: ChatHiddenSenders.prefix(peer.rawValue))
         )
+    }
+
+    /// a room's private chat while blocked is out of the list, and nothing in it is read; a contact's stays and is
+    private var isClosedByBlock: Bool {
+        isBlocked && isPrivateInRoom
     }
 
     private func reapplyBlocked() {

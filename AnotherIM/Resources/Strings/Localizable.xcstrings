@@ -1798,6 +1798,72 @@
         }
       }
     },
+    "Links.ask.chat" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open a chat with %@?"
+          }
+        }
+      }
+    },
+    "Links.ask.chat.message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ will see your address"
+          }
+        }
+      }
+    },
+    "Links.ask.contact" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add %@ as a contact?"
+          }
+        }
+      }
+    },
+    "Links.ask.contact.message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "They get your address and, once accepted, see when you are online. Continue only if you know them"
+          }
+        }
+      }
+    },
+    "Links.ask.join" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Join %@?"
+          }
+        }
+      }
+    },
+    "Links.ask.join.message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Joining shows your address to the room and everyone in it. Join only if you know who runs it"
+          }
+        }
+      }
+    },
     "Links.login.message" : {
       "extractionState" : "manual",
       "localizations" : {

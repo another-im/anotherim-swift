@@ -84,6 +84,7 @@ struct RootScreen: View {
                 WelcomeScreen(availability: availability)
                     .xmppLinks(.welcome)
             }
+            .xmppLinkAlerts(env.links)
 
         case .main:
             MainScreen(appEnv: env)

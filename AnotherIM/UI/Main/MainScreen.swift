@@ -129,6 +129,7 @@ struct MainScreen: View {
             .environment(\.titlebarLift, titlebarRoom)
             .environment(\.chatSearchRequests, searchRequests)
             .environment(\.stepChat, isWide ? stepChat : nil)
+            .xmppLinkAlerts(appEnv.links)
             .onChange(of: isWide && pane.showsInfo, initial: true) { _, isOpen in
                 Self.fitMacWindow(toInfo: isOpen)
             }

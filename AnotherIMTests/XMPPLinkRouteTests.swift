@@ -33,7 +33,7 @@ final class XMPPLinkRouteTests: XCTestCase {
 
     func testARosterLinkWithATokenIsAnInvitationAndWithoutOneAContactToAdd() {
         let uri = "xmpp:juliet@example.org?roster;preauth=abc"
-        XCTAssertEqual(XMPPLinkRoute.make(link("roster", preauth: "abc"), uri: uri), .invitation(uri: uri))
+        XCTAssertEqual(XMPPLinkRoute.make(link("roster", preauth: "abc"), uri: uri), .invitation(uri: uri, jid: "juliet@example.org"))
         XCTAssertEqual(
             XMPPLinkRoute.make(link("roster", name: "Juliet"), uri: "xmpp:juliet@example.org?roster;name=Juliet"),
             .contact(jid: "juliet@example.org", name: "Juliet")
@@ -81,7 +81,7 @@ final class XMPPLinkRouteTests: XCTestCase {
         XCTAssertEqual(register, .register(domain: "example.org", username: "", uri: "xmpp:example.org?register;preauth=tok", invitation: true))
         XCTAssertTrue(register.actsWithoutAccount)
 
-        XCTAssertFalse(XMPPLinkRoute.invitation(uri: "x").actsWithoutAccount)
+        XCTAssertFalse(XMPPLinkRoute.invitation(uri: "x", jid: "a@b").actsWithoutAccount)
         XCTAssertFalse(XMPPLinkRoute.chat(jid: "a@b", body: nil).actsWithoutAccount)
         XCTAssertEqual(XMPPLinkRoute.make(link("vcard"), uri: "xmpp:juliet@example.org?vcard"), .unsupported(action: "vcard"))
     }
@@ -173,6 +173,95 @@ final class XMPPLinkRouteTests: XCTestCase {
             "of two that know them, the connected one"
         )
         XCTAssertNil(XMPPLinkOwner.pick([], authority: alice))
+    }
+
+    // MARK: - The question
+
+    private let me = "me@example.org"
+
+    /// the account's chats and contacts, and what a link to `jid` finds in them
+    private func find(_ jid: String, chats: [String] = [], contacts: [String] = []) async throws -> (XMPPLinkOwner.Found?, FakeTransport) {
+        let (runtime, transport) = try await makeRuntime()
+        transport.answerRequests { frame in
+            switch (frame.module, frame.method) {
+            case ("chatlist", "get"): .array(chats.map { ["jid": .string($0), "kind": "chat"] })
+            case ("roster", "get"): .array(contacts.map { ["jid": .string($0), "subscription": "both"] })
+            default: nil
+            }
+        }
+        let found = await XMPPLinkOwner.find(try BareJID(jid), among: [try BareJID(me)], authority: nil, runtime: runtime)
+        return (found, transport)
+    }
+
+    private func sentOut(_ transport: FakeTransport) -> Set<String> {
+        Set(transport.sent.map { "\($0.module) \($0.method)" }).subtracting(["chatlist get", "roster get"])
+    }
+
+    func testAChatOrAContactTheAccountHasIsOpenedWithoutAQuestion() async throws {
+        let route = XMPPLinkRoute.chat(jid: "juliet@example.net", body: nil)
+        let (chat, _) = try await find("juliet@example.net", chats: ["juliet@example.net"])
+        XCTAssertEqual(chat?.knows, true)
+        XCTAssertEqual(chat?.entry?.jid, "juliet@example.net")
+        XCTAssertNil(XMPPLinkQuestion(route, known: chat?.knows ?? false))
+
+        let (contact, _) = try await find("juliet@example.net", contacts: ["juliet@example.net"])
+        XCTAssertEqual(contact?.knows, true)
+        XCTAssertNil(contact?.entry)
+        XCTAssertNil(XMPPLinkQuestion(route, known: contact?.knows ?? false))
+
+        let (room, _) = try await find("club@conference.example.net", chats: ["club@conference.example.net?join"])
+        XCTAssertEqual(room?.knows, true, "a room by its chat")
+    }
+
+    func testAnAddressTheAccountDoesNotHaveIsAskedAboutWithNothingSent() async throws {
+        let (found, transport) = try await find("t123@evil.example", chats: ["juliet@example.net"], contacts: ["romeo@example.net"])
+        XCTAssertEqual(found?.account.rawValue, me)
+        XCTAssertEqual(found?.knows, false)
+        let question = try XCTUnwrap(XMPPLinkQuestion(.chat(jid: "t123@evil.example", body: "hi"), known: found?.knows ?? true))
+        XCTAssertEqual(question.title, "Open a chat with t123@evil.example?")
+        XCTAssertEqual(question.message, "evil.example will see your address")
+        XCTAssertEqual(question.confirm, "Open chat")
+        // a cancel ends here: nothing was sent about the address and nothing was kept
+        await settle()
+        XCTAssertEqual(sentOut(transport), [])
+        XCTAssertFalse(transport.sent.contains { "\($0.args)".contains("evil.example") })
+    }
+
+    func testARoomAContactAndAnInvitationAreAskedAboutInTheirOwnWords() {
+        let room = XMPPLinkQuestion(.join(room: "club@conference.example.net", password: "pw", uri: "x"), known: false)
+        XCTAssertEqual(room?.title, "Join club@conference.example.net?")
+        XCTAssertEqual(
+            room?.message,
+            "club@conference.example.net\nJoining shows your address to the room and everyone in it. Join only if you know who runs it"
+        )
+        XCTAssertEqual(room?.confirm, "Join room")
+
+        let contact = XMPPLinkQuestion(.contact(jid: "juliet@example.net", name: "Juliet"), known: false)
+        XCTAssertEqual(contact?.title, "Add juliet@example.net as a contact?")
+        XCTAssertEqual(contact?.confirm, "Add contact")
+        XCTAssertEqual(XMPPLinkQuestion(.invitation(uri: "x", jid: "juliet@example.net"), known: false), contact)
+
+        XCTAssertNil(XMPPLinkQuestion(.login(uri: "x", jid: "me@example.org"), known: false), "asked in its own words")
+    }
+
+    func testARoomAskedAboutByTheScreenThatHandsItInIsMarked() throws {
+        let inbox = XMPPLinkInbox()
+        inbox.receive(text: "xmpp:club@conference.example.net?join")
+        XCTAssertEqual(inbox.pending?.asked, false)
+        inbox.receive(text: "xmpp:club@conference.example.net?join", asked: true)
+        XCTAssertEqual(inbox.pending?.asked, true)
+        inbox.take(try XCTUnwrap(inbox.pending?.id))
+        XCTAssertNil(inbox.pending, "a link is asked about once")
+    }
+
+    func testAQuestionIsNotReplacedByTheNextLinkWhileItIsUp() {
+        let inbox = XMPPLinkInbox()
+        inbox.show(XMPPLinkAlert(title: "first"))
+        inbox.show(XMPPLinkAlert(title: "second"))
+        XCTAssertEqual(inbox.alert?.title, "first", "a yes meant for one address is never another's")
+        inbox.alert = nil
+        inbox.show(XMPPLinkAlert(title: "second"))
+        XCTAssertEqual(inbox.alert?.title, "second")
     }
 
     // MARK: - The inbox

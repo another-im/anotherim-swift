@@ -1563,9 +1563,7 @@ private extension ChatScreen {
             }
 
         case .contact(let jid):
-            router.showScreen(.push) { _ in
-                ContactInfoScreen(viewModel: .init(appEnv: env, owner: viewModel.owner, peerJID: jid))
-            }
+            openMentioned(jid)
 
         case .xmpp(let link):
             env.links.receive(text: link)
@@ -1580,6 +1578,23 @@ private extension ChatScreen {
             break
         }
         return .handled
+    }
+
+    /// The page of someone the account has; it asks their server for their card, so any other address goes the
+    /// links' way, which asks first.
+    private func openMentioned(_ jid: BareJID) {
+        guard let runtime = try? env.xmppRuntime() else { return }
+        Task { @MainActor in
+            let found = await XMPPLinkOwner.find(jid, among: [viewModel.owner], authority: nil, runtime: runtime)
+            guard found?.knows == true else {
+                let address = jid.rawValue.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? jid.rawValue
+                env.links.receive(text: "xmpp://\(viewModel.owner.rawValue)/\(address)")
+                return
+            }
+            router.showScreen(.push) { _ in
+                ContactInfoScreen(viewModel: .init(appEnv: env, owner: viewModel.owner, peerJID: jid))
+            }
+        }
     }
 
     /// A hidden link says where it goes before it opens (libtacky spans-0 §5).

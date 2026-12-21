@@ -70,7 +70,7 @@ final class PrivateChatBlockTests: XCTestCase {
             PrivateChatBlock.isBlocked(chat: self.chat, person: bob, blocked: list, hidden: self.hidden(api))
         }
         XCTAssertFalse(blocked([]))
-        XCTAssertTrue(blocked(["den@rooms.example.org/bob"]))
+        XCTAssertTrue(blocked(["den@rooms.example.org/Bob"]))
         XCTAssertTrue(blocked(["bob@example.org"]))
         api.sync.take(acc, "hide/den@rooms.example.org/occ:o1", TackySyncCache.Value(value: ChatHiddenSenders.value(nick: "Bob"), ts: 1))
         XCTAssertTrue(blocked([]))

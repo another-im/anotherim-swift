@@ -238,8 +238,8 @@ struct OwnStatusSheet: View {
     }
 }
 
-/// One account's blocked addresses (XEP-0191): each with Unblock, Unblock all in red, Refresh; the line for a server
-/// without it. Kept live on `blocking Changed` by `BlockingStore`.
+/// Everyone one account blocks (XEP-0191) and has hidden in a room: each with Unblock, Unblock all in red, Refresh;
+/// the line for a server without blocking. Kept live by `BlockingStore`.
 struct BlockedContactsScreen: View {
     @StateObject private var blocking: BlockingStore
     private let account: BareJID
@@ -250,11 +250,12 @@ struct BlockedContactsScreen: View {
     }
 
     var body: some View {
+        let entries = blocking.entries(account: account)
         KitForm {
             Section {
                 if blocking.isLoaded(account: account) {
-                    if blocking.supported(account: account) {
-                        blockedRows(blocking.blocked(account: account))
+                    if blocking.supported(account: account) || !entries.isEmpty {
+                        blockedRows(entries)
                     } else {
                         SettingsQuietRow(text: String(localized: .settingsAccountBlockingUnsupported))
                     }
@@ -268,7 +269,7 @@ struct BlockedContactsScreen: View {
                 KitActionRow(title: String(localized: .settingsAccountBlockingRefresh), isWorking: blocking.isLoading(account: account)) {
                     Task { await blocking.load(account: account) }
                 }
-                if blocking.supported(account: account), !blocking.blocked(account: account).isEmpty {
+                if !entries.isEmpty {
                     KitActionRow(title: String(localized: .settingsAccountBlockingUnblockAll), role: .destructive) {
                         Task { await blocking.unblockAll(account: account) }
                     }
@@ -288,19 +289,19 @@ struct BlockedContactsScreen: View {
     }
 
     @ViewBuilder
-    private func blockedRows(_ jids: [BareJID]) -> some View {
-        if jids.isEmpty {
+    private func blockedRows(_ entries: [BlockedEntry]) -> some View {
+        if entries.isEmpty {
             SettingsQuietRow(text: String(localized: .settingsAccountBlockingEmpty))
         } else {
-            ForEach(jids) { jid in
+            ForEach(entries) { entry in
                 HStack(spacing: SharedStyle.Space.x12) {
-                    Text(jid.rawValue)
+                    Text(entry.title)
                         .font(SharedStyle.Fonts.body)
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Button(String(localized: .settingsAccountBlockingUnblock)) {
-                        Task { await blocking.unblock(jid: jid, account: account) }
+                        Task { await blocking.unblock(entry, account: account) }
                     }
                     .buttonStyle(.borderless)
                     .tint(SharedStyle.Colors.Elements.active)

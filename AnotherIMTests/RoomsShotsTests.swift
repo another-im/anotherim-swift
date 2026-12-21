@@ -27,7 +27,7 @@ final class RoomsShotsTests: XCTestCase {
 
     func testMembers() async throws {
         let (env, room) = try await makeRoom()
-        try await shootAll("members", env: env) { NavigationStack { RoomMembersScreen(room: room, env: env, onMention: { _ in }) } }
+        try await shootAll("members", env: env) { NavigationStack { RoomMembersScreen(room: room, onMention: { _ in }) } }
         try await shootAll("banned", env: env, large: false) { NavigationStack { RoomBanListScreen(room: room) } }
         try await shootAll("subscribers", env: env, large: false) { NavigationStack { RoomSubscribersScreen(room: room) } }
     }

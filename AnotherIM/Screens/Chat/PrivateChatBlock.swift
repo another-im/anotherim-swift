@@ -20,7 +20,7 @@ enum PrivateChatBlock {
         blocked: Set<String>,
         hidden: [(key: String, value: TackySyncCache.Value)]
     ) -> Bool {
-        if blocked.contains(chat.lowercased()) { return true }
+        if blocked.contains(BlockedEntry.folded(chat)) { return true }
         if !person.jid.isEmpty, blocked.contains(person.jid.lowercased()) { return true }
         return !named(hidden, chat: chat, person: person).isEmpty
     }
@@ -72,9 +72,9 @@ enum PrivateChatBlock {
         for key in keys {
             try await api.syncDelete(acc, key: key.key)
         }
-        let blocked = Set(((try? await api.blockingList(acc)) ?? []).map { $0.lowercased() })
+        let blocked = Set(((try? await api.blockingList(acc)) ?? []).map(BlockedEntry.folded))
         let named = [chat, person.jid] + keys.map { "\(room)/\(ChatHiddenSenders.nick(ofValue: $0.value.value))" }
-        let jids = Array(Set(named.filter { !$0.isEmpty && blocked.contains($0.lowercased()) }))
+        let jids = Array(Set(named.filter { !$0.isEmpty && blocked.contains(BlockedEntry.folded($0)) }))
         if !jids.isEmpty { try await api.unblock(acc, jids: jids) }
     }
 

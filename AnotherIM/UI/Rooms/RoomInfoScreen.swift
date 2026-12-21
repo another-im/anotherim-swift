@@ -306,7 +306,7 @@ private extension RoomInfoScreen {
         } header: {
             KitSectionHeader(
                 title: String(localized: "Rooms.members.title", defaultValue: "Members"),
-                count: max(room.state.members?.count ?? 0, room.state.occupants.count)
+                count: room.peopleCount
             )
         }
     }
@@ -469,12 +469,12 @@ private extension RoomInfoScreen {
     func showMembers() {
         if modal == nil {
             router.showScreen(.push) { [room, env, onMention] _ in
-                RoomMembersScreen(room: room, env: env, onMention: onMention)
+                RoomMembersScreen(room: room, onMention: onMention)
             }
             return
         }
         router.showModal(in: modal, size: .list) { [room, env, onMention] in
-            RoomMembersScreen(room: room, env: env, onMention: onMention)
+            RoomMembersScreen(room: room, onMention: onMention)
         }
     }
 

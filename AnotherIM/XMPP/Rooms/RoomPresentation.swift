@@ -24,7 +24,7 @@ enum RoomPresentation {
     }
 
     /// The line under the room's name: typing, then the join state, then the head count.
-    static func subtitle(_ state: RoomState, now: Date, isOnline: Bool) -> String {
+    static func subtitle(_ state: RoomState, now: Date, isOnline: Bool, ignored: RoomIgnored = RoomIgnored()) -> String {
         if let typing = typingLine(state.typingNicks(now: now)) {
             return typing
         }
@@ -54,15 +54,34 @@ enum RoomPresentation {
         if state.exit != nil {
             return String(localized: "Rooms.status.notJoined", defaultValue: "You are not in this group")
         }
-        let online = state.occupants.count
+        // the ignored are not counted, as the members page sets them apart (room-headcount.ts)
+        let online = ignored.isEmpty ? state.occupants.count : state.occupants.values.count { !isIgnored($0, in: state, ignored) }
         let total = max(state.members?.count ?? state.info?.occupants ?? 0, 0)
-        if let members = state.members, state.info?.membersOnly == true, members.count >= online {
-            return String(localized: "Rooms.status.members", defaultValue: "\(members.count) members, \(online) online")
+        if let members = state.members, state.info?.membersOnly == true, members.count >= state.occupants.count {
+            let count = ignored.isEmpty ? members.count : members.count { !isIgnored($0, in: state, ignored) }
+            return String(localized: "Rooms.status.members", defaultValue: "\(count) members, \(online) online")
         }
-        if online == 0, total > 0 {
+        if state.occupants.isEmpty, total > 0 {
             return String(localized: "Rooms.status.people", defaultValue: "\(total) people")
         }
         return String(localized: "Rooms.status.online", defaultValue: "\(online) online")
+    }
+
+    private static func isIgnored(_ occupant: TackyTypes.Occupant, in state: RoomState, _ ignored: RoomIgnored) -> Bool {
+        occupant.nick != state.me.nick
+            && ignored.contains(jid: bareJID(of: occupant), nick: occupant.nick, occupantID: occupant.occupantId ?? "")
+    }
+
+    /// a member by who they are in the room now, if they are
+    private static func isIgnored(_ member: TackyTypes.MucMember, in state: RoomState, _ ignored: RoomIgnored) -> Bool {
+        let jid = member.jid.lowercased()
+        guard jid != state.account else { return false }
+        if let occupant = state.occupants.values.first(where: { bareJID(of: $0) == jid }) { return isIgnored(occupant, in: state, ignored) }
+        return ignored.contains(jid: jid, nick: member.nick ?? "", occupantID: "")
+    }
+
+    private static func bareJID(of occupant: TackyTypes.Occupant) -> String {
+        (occupant.jid ?? "").split(separator: "/", maxSplits: 1).first.map { String($0).lowercased() } ?? ""
     }
 
     // MARK: Banners
@@ -245,7 +264,7 @@ enum RoomPresentation {
         case participants
         case visitors
         case offline
-        /// The people this account blocks, whatever their rank, dimmed at the
+        /// The people this account blocks or has hidden here, whatever their rank, dimmed at the
         /// bottom (anotherim-js state/muc-room.ts `memberSections`).
         case ignored
     }
@@ -270,10 +289,9 @@ enum RoomPresentation {
     /// One section of the member list and its rows.
     typealias MemberGroup = (section: MemberSection, rows: [MemberRow])
 
-    /// `blocked`: the bare JIDs this account blocks (XEP-0191), whose rows go under `.ignored`.
-    static func memberSections(_ state: RoomState, query: String, blocked: Set<String> = []) -> [MemberGroup] {
+    static func memberSections(_ state: RoomState, query: String, ignored: RoomIgnored = RoomIgnored()) -> [MemberGroup] {
         var rows: [MemberRow] = state.occupants.values.map { occupant in
-            let jid = (occupant.jid ?? "").split(separator: "/", maxSplits: 1).first.map { String($0).lowercased() } ?? ""
+            let jid = bareJID(of: occupant)
             return MemberRow(
                 nick: occupant.nick, jid: jid,
                 rank: RoomRank(affiliation: occupant.affiliation ?? "", role: occupant.role ?? ""),
@@ -296,8 +314,8 @@ enum RoomPresentation {
         }
         var grouped: [MemberSection: [MemberRow]] = [:]
         for row in rows {
-            let ignored = !row.isSelf && !row.jid.isEmpty && blocked.contains(row.jid)
-            grouped[ignored ? .ignored : section(of: row), default: []].append(row)
+            let isIgnored = !row.isSelf && ignored.contains(jid: row.jid, nick: row.nick, occupantID: row.occupant?.occupantId ?? "")
+            grouped[isIgnored ? .ignored : section(of: row), default: []].append(row)
         }
         return MemberSection.allCases.compactMap { section in
             guard let list = grouped[section], !list.isEmpty else { return nil }

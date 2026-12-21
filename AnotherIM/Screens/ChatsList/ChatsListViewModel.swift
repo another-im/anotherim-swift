@@ -573,7 +573,7 @@ private extension ChatsListViewModel {
     func loadBlocking(for owner: BareJID, runtime: XMPPRuntime) async -> Bool {
         guard let list = try? await runtime.api.blockingList(owner.rawValue) else { return false }
         guard enabledOwners.contains(owner) else { return false }
-        let blocked = Set(list.map { $0.lowercased() })
+        let blocked = Set(list.map(BlockedEntry.folded))
         guard blockedJIDs[owner] != blocked else { return false }
         blockedJIDs[owner] = blocked
         return true
@@ -684,7 +684,7 @@ private extension ChatsListViewModel {
 
         case .blockingChanged(let list):
             appEnv.noteBlocked(account: owner, list: list)
-            blockedJIDs[owner] = Set(list.map { $0.lowercased() })
+            blockedJIDs[owner] = Set(list.map(BlockedEntry.folded))
             updateUnreadCount()
             applyFilter()
 

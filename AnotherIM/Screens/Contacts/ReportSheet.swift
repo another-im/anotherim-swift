@@ -7,7 +7,7 @@ import SwiftUI
 /// and the server ids of the messages it is about, and blocked in the same
 /// request (libtacky `blocking report`, XEP-0377). The block comes back as
 /// `blocking Changed`, so the chat, the contact page and every
-/// `BlockingStore` read it blocked from there.
+/// `Blocked contacts` read it blocked from there.
 ///
 /// Offered from a message's menu and a group member's card, whether the server
 /// reads reports or not (App Store 1.2); elsewhere it is Block…'s tick

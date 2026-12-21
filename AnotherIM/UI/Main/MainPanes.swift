@@ -97,7 +97,7 @@ struct ChatInfoPaneView: View {
         case .members:
             guard let room = chat.room else { return }
             router.showScreen(.push) { [env] _ in
-                RoomMembersScreen(room: room, env: env, onMention: { chat.mention($0) })
+                RoomMembersScreen(room: room, onMention: { chat.mention($0) })
             }
         }
     }

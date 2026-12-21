@@ -10,7 +10,17 @@ extension RoomViewModel {
     }
 
     var subtitle: String {
-        RoomPresentation.subtitle(state, now: now, isOnline: isOnline)
+        RoomPresentation.subtitle(state, now: now, isOnline: isOnline, ignored: ignored)
+    }
+
+    /// Every row of the member list, in its order.
+    var memberRows: [RoomPresentation.MemberRow] {
+        memberSections().flatMap(\.rows)
+    }
+
+    /// Everyone here and every member who is out, without the ignored: Members' count.
+    var peopleCount: Int {
+        memberSections().reduce(0) { $0 + ($1.section == .ignored ? 0 : $1.rows.count) }
     }
 
     var banner: RoomPresentation.Banner? {

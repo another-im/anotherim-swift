@@ -17,24 +17,20 @@ struct RoomMembersScreen: View {
     /// "@nick" into the chat's field; nil where the page was not opened from the chat
     var onMention: ((String) -> Void)?
 
-    @StateObject private var blocking: BlockingStore
     @State private var query = ""
     @State private var pending: PendingOccupantAction?
     @State private var showsInvite = false
     @State private var inviteFailures: [String: String] = [:]
 
-    init(room: RoomViewModel, env: AppEnvironment, onMention: ((String) -> Void)? = nil) {
+    init(room: RoomViewModel, onMention: ((String) -> Void)? = nil) {
         self.room = room
         _authors = ObservedObject(wrappedValue: room.authors)
         self.onMention = onMention
-        _blocking = StateObject(wrappedValue: BlockingStore(appEnv: env))
     }
 
     var body: some View {
-        let blocked = Set(blocking.blocked(account: room.owner).map { $0.rawValue.lowercased() })
-        let sections = room.memberSections(query: query, blocked: blocked)
-        let everyone = room.memberSections(blocked: blocked)
-        let total = everyone.reduce(0) { $0 + ($1.section == .ignored ? 0 : $1.rows.count) }
+        let sections = room.memberSections(query: query)
+        let total = room.peopleCount
         let shown = sections.reduce(0) { $0 + $1.rows.count }
         KitList {
             if room.abilities.canInvite, query.isEmpty {
@@ -80,9 +76,6 @@ struct RoomMembersScreen: View {
         .task {
             await room.start()
             await room.loadMembers()
-        }
-        .task {
-            await blocking.load(account: room.owner)
         }
         .onDisappear { room.stop() }
         .sharedSheet(isPresented: $showsInvite) {

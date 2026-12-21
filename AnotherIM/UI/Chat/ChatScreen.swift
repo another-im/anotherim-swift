@@ -358,9 +358,7 @@ private extension ChatScreen {
                 onRetry: {
                     viewModel.retry(message)
                 },
-                onUnblock: {
-                    Task { await viewModel.unblock() }
-                },
+                onUnblock: { Task { await viewModel.unblock() } },
                 onReply: {
                     editingMessage = nil
                     replyingToMessage = message
@@ -1281,7 +1279,7 @@ private extension ChatScreen {
             return
         }
         router.showModal(size: .list) { [env] in
-            RoomMembersScreen(room: room, env: env, onMention: mention)
+            RoomMembersScreen(room: room, onMention: mention)
         }
     }
 

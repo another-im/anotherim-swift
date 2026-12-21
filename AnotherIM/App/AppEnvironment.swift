@@ -2114,7 +2114,7 @@ extension AppEnvironment {
 
     /// An account's block list as read or heard (`blockedJIDs`).
     func noteBlocked(account: BareJID, list: [String], isHeard: Bool = true) {
-        blockedJIDs[account] = Set(list.map { $0.lowercased() })
+        blockedJIDs[account] = Set(list.map(BlockedEntry.folded))
         if isHeard { blockingAccounts.insert(account) }
     }
 

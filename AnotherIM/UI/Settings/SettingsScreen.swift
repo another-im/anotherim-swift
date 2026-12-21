@@ -143,12 +143,28 @@ private extension SettingsScreen {
     /// every debugging tool in one place, behind a switch that is off by default and kept
     var debugSection: some View {
         KitSection(title: String(localized: "Settings.debug.header", defaultValue: "Debug")) {
-            SettingsToggleRow(icon: .debug, title: String(localized: "Settings.debug.toggle", defaultValue: "Debug tools"), isOn: $showsDebugTools)
+            SettingsToggleRow(icon: .debug, title: String(localized: "Settings.debug.toggle", defaultValue: "Debug tools"), isOn: Binding(
+                get: { showsDebugTools },
+                set: { on in
+                    showsDebugTools = on
+                    if !on { Task { await stopLogs() } }
+                }
+            ))
             if showsDebugTools {
                 category(.debug, icon: .capabilities) {
                     DebugSettingsScreen(accounts: viewModel.accounts.map(\.record))
                 }
             }
+        }
+    }
+
+    /// Collect logs goes off with the tools, its files erased; its page left in the pane would turn it on again
+    func stopLogs() async {
+        if isOpen(.debug) { settingsPane?.close() }
+        do {
+            try await env.logStore.setOn(false)
+        } catch {
+            router.showStatusToast(.warning(title: XMPPError.from(error).message))
         }
     }
 

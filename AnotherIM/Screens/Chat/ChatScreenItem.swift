@@ -107,6 +107,8 @@ struct ChatMessageContainerItem: Equatable, Sendable {
         var searchMatches: [Range<Int>] = []
         /// Its sender is hidden in the room: drawn folded (`ChatHiddenSenders`).
         var isHidden = false
+        /// Refused because we blocked them, and they still are: Unblock in Retry's place (`ChatRowMarks`).
+        var isRefusedByBlock = false
     }
 
     let message: TackyMessage

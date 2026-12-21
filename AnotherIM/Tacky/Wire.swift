@@ -716,6 +716,11 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
         serverStatus == "failed"
     }
 
+    /// our server refused it: we block them (XEP-0191 3.5)
+    var isRefusedByBlock: Bool {
+        isFailed && failReason == "blocked"
+    }
+
     var isEncrypted: Bool {
         encryption == "omemo"
     }

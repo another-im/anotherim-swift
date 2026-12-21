@@ -21507,6 +21507,17 @@
           }
         }
       }
+    },
+    "Chat.message.failed.blocked" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not sent: you blocked this contact"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

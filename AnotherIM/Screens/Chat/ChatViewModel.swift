@@ -2706,6 +2706,7 @@ final class ChatViewModel: ObservableObject {
     }
 
     private func applyBlocked(_ blocked: Bool) {
+        marks.set(isBlocked: blocked)
         isBlocked = blocked
         updateCanSend()
     }

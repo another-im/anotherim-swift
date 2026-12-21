@@ -374,6 +374,9 @@ private extension ChatScreen {
                 onRetry: {
                     viewModel.retry(message)
                 },
+                onUnblock: {
+                    Task { await viewModel.unblock() }
+                },
                 onReply: {
                     editingMessage = nil
                     replyingToMessage = message

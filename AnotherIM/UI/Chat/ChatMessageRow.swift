@@ -32,6 +32,7 @@ struct ChatMessageRow: View {
     /// the reply quote's author line ("You" for our own)
     let replyAuthor: String
     let onRetry: () -> Void
+    var onUnblock: () -> Void = {}
     let onReply: () -> Void
     let onOpenReply: () -> Void
     let onReact: (String) -> Void
@@ -162,7 +163,7 @@ private extension ChatMessageRow {
                         .modifier(ChatBubbleHold(isEnabled: !isSelecting, trailing: isOwn, entries: { menuEntries }, lifted: { bubble }))
                 }
                 if isOwn && message.isFailed && !message.retracted {
-                    ChatFailedLine(message: message, canRetry: canRetry, onRetry: onRetry)
+                    ChatFailedLine(message: message, isBlocked: config.isRefusedByBlock, canRetry: canRetry, onRetry: onRetry, onUnblock: onUnblock)
                 }
             }
         }

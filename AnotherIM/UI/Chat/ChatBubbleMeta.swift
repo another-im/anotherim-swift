@@ -177,36 +177,48 @@ struct ChatReactions: View {
 /// A send that did not get out, under the bubble: why, in libtacky's words or the reason's, and Retry beside it.
 struct ChatFailedLine: View {
     let message: TackyMessage
+    /// refused because we blocked them, and they still are
+    var isBlocked = false
     let canRetry: Bool
     let onRetry: () -> Void
+    var onUnblock: () -> Void = {}
 
     var body: some View {
         HStack(spacing: SharedStyle.Space.x6) {
-            Text(Self.reason(message))
+            Text(isBlocked ? Self.blocked : Self.reason(message))
                 .font(SharedStyle.Fonts.caption)
                 .foregroundStyle(SharedStyle.Colors.Status.red)
                 .multilineTextAlignment(.trailing)
-            if canRetry {
-                Button(action: onRetry) {
-                    Text(String(localized: .chatMessageActionsRetry))
-                        .font(SharedStyle.Fonts.caption.weight(.semibold))
-                        .foregroundStyle(SharedStyle.Colors.Text.white)
-                        .padding(SharedStyle.Label.pill)
-                        .background(SharedStyle.Colors.Status.red, in: Capsule())
-                        .frame(minHeight: SharedStyle.Size.hitTarget)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("chat.message.retry")
+            if isBlocked {
+                pill(BlockQuestion.unblock, action: onUnblock)
+                    .accessibilityIdentifier("chat.message.unblock")
+            } else if canRetry {
+                pill(String(localized: .chatMessageActionsRetry), action: onRetry)
+                    .accessibilityIdentifier("chat.message.retry")
             }
         }
         .padding(.horizontal, SharedStyle.Space.x6)
     }
 
+    private func pill(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(SharedStyle.Fonts.caption.weight(.semibold))
+                .foregroundStyle(SharedStyle.Colors.Text.white)
+                .padding(SharedStyle.Label.pill)
+                .background(SharedStyle.Colors.Status.red, in: Capsule())
+                .frame(minHeight: SharedStyle.Size.hitTarget)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    static var blocked: String { String(localized: "Chat.message.failed.blocked", defaultValue: "Not sent: you blocked this contact") }
+
     /// why it failed, in words (message-row.ts `failReasonText`)
     static func reason(_ message: TackyMessage) -> String {
         // a room's private message from outside the room: our words, not the room's refusal
-        if !message.error.isEmpty, message.failReason != "not-in-room" { return message.error }
+        if !message.error.isEmpty, message.failReason != "not-in-room", !message.isRefusedByBlock { return message.error }
         switch message.failReason {
         case "upload": return String(localized: "Chat.message.failed.upload", defaultValue: "Upload failed")
         case "encrypt": return String(localized: "Chat.message.failed.encrypt", defaultValue: "Could not encrypt")

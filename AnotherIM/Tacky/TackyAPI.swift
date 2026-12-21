@@ -585,7 +585,12 @@ extension TackyAPI {
     /// Whether the server blocks and reads spam reports: XEP-0377 stands on XEP-0191, whose request carries them.
     func canReport(_ acc: String) async -> Bool {
         guard (try? await blockingSupported(acc)) == true else { return false }
-        return (try? await capsServerFeatures(acc))?.contains(Self.reportingFeature) == true
+        return await readsReports(acc)
+    }
+
+    /// The XEP-0377 half alone, for one who knows that the server blocks.
+    func readsReports(_ acc: String) async -> Bool {
+        (try? await capsServerFeatures(acc))?.contains(Self.reportingFeature) == true
     }
 
     static let reportingFeature = "urn:xmpp:reporting:1"

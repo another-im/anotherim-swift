@@ -202,7 +202,7 @@ final class ReportModel: ObservableObject {
         let acc = target.account.rawValue
         isOnline = await runtime.state(for: target.account).permitsOnlineActions
         serverBlocks = try? await runtime.api.blockingSupported(acc)
-        serverReadsReports = await runtime.api.canReport(acc)
+        serverReadsReports = serverBlocks == true ? await runtime.api.readsReports(acc) : false
     }
 
     /// The comment as sent: trimmed, and none when nothing is left.

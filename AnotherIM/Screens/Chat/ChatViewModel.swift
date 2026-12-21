@@ -1967,8 +1967,11 @@ final class ChatViewModel: ObservableObject {
     /// XEP-0085: `composing` on the first keystroke and not again while the
     /// words keep coming (§5.6; libtacky sends a stanza per call), `paused`
     /// after 3 s quiet (a keystroke after it composes again), `active` on an
-    /// emptied field; the backend gates by `send_chat_states`.
+    /// emptied field. Nothing starts while the account's `send_chat_states` is
+    /// off or not read yet (js typing.ts `#sending`; the backend gates too);
+    /// a state already said is still ended, by its pause or by leaving.
     private func updateTypingState(_ text: String) {
+        guard appEnv.privacySettings.isOn(.sendChatStates, account: owner) else { return }
         typingTask?.cancel()
         typingTask = nil
         guard canSend, !isSelfChat, let api = try? appEnv.api() else { return }

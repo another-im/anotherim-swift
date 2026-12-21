@@ -190,6 +190,44 @@ final class PrivacyChoicesTests: XCTestCase {
         XCTAssertTrue(env.privacySettings.isOn(.sendChatMarkers, account: owner))
         XCTAssertEqual(readBy().map(\.count), [1], "the account's value, not the one taken at the open")
     }
+
+    func testNoTypingIsSaidUntilTheAccountIsReadAndWhatWasSaidIsStillEnded() async throws {
+        let transport = FakeTransport()
+        let answers = Self.chatAnswers(read: false)
+        transport.answerRequests(answers)
+        let env = AppEnvironment.makeForTesting(transport: transport)
+        await env.bootstrap()
+        _ = try await env.reloadAccounts()
+        let owner = try BareJID(account)
+        let model = ChatViewModel(appEnv: env, owner: owner, peer: try BareJID("ann@example.org"))
+        addTeardownBlock { await MainActor.run { model.stop() } }
+        await model.start()
+        await waitUntil { await MainActor.run { model.canSend } }
+        let states: @Sendable () -> [String] = { transport.calls("message", "chat_state").map { $0.args["state"].stringValue } }
+
+        model.setDraftText("h")
+        model.setDraftText("")
+        await settle()
+        XCTAssertEqual(states(), [], "the read failed: nothing said, nothing to end")
+
+        transport.answerRequests { $0.method == "privacy_status" ? PrivacyFixture.status(["send_chat_states"]) : answers($0) }
+        await env.reloadPrivacyChoices(of: [owner])
+        model.setDraftText("he")
+        await waitUntil { states() == ["composing"] }
+        model.setDraftText("")
+        await waitUntil { states() == ["composing", "active"] }
+
+        // switched off in the middle of a word: no more is started, what was said is ended
+        model.setDraftText("hel")
+        await waitUntil { states().count == 3 }
+        transport.answerRequests { $0.method == "privacy_status" ? PrivacyFixture.status([]) : answers($0) }
+        await env.reloadPrivacyChoices(of: [owner])
+        model.setDraftText("hell")
+        await settle()
+        XCTAssertEqual(states(), ["composing", "active", "composing"])
+        model.cover()
+        await waitUntil { states() == ["composing", "active", "composing", "inactive"] }
+    }
 }
 
 // MARK: - Not synced yet

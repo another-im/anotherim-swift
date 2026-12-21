@@ -115,6 +115,18 @@ final class PrivacySyncTests: XCTestCase {
         await waitUntil { await env.privacySyncedNotices == 2 }
     }
 
+    func testAChangeNotYetSaidWhenTheStoreLocksIsNeverSaid() async throws {
+        let (env, transport) = try await twoAccounts { _ in [] }
+        transport.emit("setting", "Changed", ["acc": .string(other), "key": "send_idle", "value": "0", "synced": true])
+        transport.emit("storage", "Locked", ["reason": "manual"])
+        try await Task.sleep(for: .milliseconds(700))
+        XCTAssertEqual(env.privacySyncedNotices, 0)
+
+        transport.emit("setting", "Changed", ["acc": .string(account), "key": "send_idle", "value": "1", "synced": true])
+        await waitUntil { await env.privacySyncedNotices == 1 }
+        XCTAssertEqual(env.privacySyncedAccounts.map(\.rawValue), [account], "the locked burst's account is not named")
+    }
+
     func testTheToastNamesTheAccountsOfABurstWhenThereAreSeveral() async throws {
         let (env, transport) = try await twoAccounts { _ in [] }
         for acc in [other, account, other] {

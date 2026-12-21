@@ -515,6 +515,13 @@ extension AppEnvironment {
         }
     }
 
+    /// a notice not yet shown when the store locks is never shown
+    private func dropPrivacyNotice() {
+        privacyNotice?.cancel()
+        privacyNotice = nil
+        privacyNoticeAccounts = []
+    }
+
     private func retryPrivacyRead(of account: BareJID) {
         let failures = (privacyFailures[account] ?? 0) + 1
         privacyFailures[account] = failures
@@ -1951,6 +1958,7 @@ extension AppEnvironment {
             avatars.removeAll()
             blockedJIDs.removeAll()
             forgetChatPlaces()
+            dropPrivacyNotice()
             // Asked again by the pull after the next unlock.
             dropOMEMOPrompts()
             await refreshAppState()

@@ -3,7 +3,7 @@ import XCTest
 @testable import AnotherIM
 
 /// Whether an account's privacy choices are synced on this device, what its other devices keep, the toast a change
-/// on another device brings, and a failed read asked again (split from PrivacyChoicesTests by topic)
+/// on another device brings, and a failed read asked again
 @MainActor
 final class PrivacySyncTests: XCTestCase {
     private let account = "me@example.org"

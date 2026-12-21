@@ -253,6 +253,10 @@ struct SettingsAccountRow: View {
             }
         }
         .frame(minHeight: SharedStyle.Size.hitTarget)
+        // the words sit inside the button, where the list does not look for them
+        .alignmentGuide(.listRowSeparatorLeading) { _ in
+            SharedStyle.Fonts.element(SharedListRowIconSize.small.size) + SharedStyle.Space.x12
+        }
     }
 
     private var line: Text {

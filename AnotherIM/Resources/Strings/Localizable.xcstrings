@@ -1853,6 +1853,17 @@
         }
       }
     },
+    "Links.checking" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checking…"
+          }
+        }
+      }
+    },
     "Links.login.message" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1893,6 +1904,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "That is not a link this app can open"
+          }
+        }
+      }
+    },
+    "Links.openAnyway" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open anyway"
           }
         }
       }

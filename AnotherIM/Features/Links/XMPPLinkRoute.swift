@@ -254,11 +254,41 @@ final class XMPPLinkInbox: ObservableObject {
     @Published private(set) var pending: Pending?
     /// what is asked or said about a link now (`xmppLinkAlerts`)
     @Published var alert: XMPPLinkAlert?
+    /// an address is being asked about, for longer than `noticeAfter`: a quick answer shows nothing
+    @Published private(set) var isChecking = false
+    private var checking: Task<Void, Never>?
+
+    /// anotherim-js `toastWhile`
+    static let noticeAfter: Duration = .milliseconds(300)
 
     /// One at a time: another while one is up is dropped, never put under the words of the first
     func show(_ alert: XMPPLinkAlert) {
         guard self.alert == nil else { return }
         self.alert = alert
+    }
+
+    /// `then` with what `identify` answers, nil when it could not be asked; the newest link's only
+    func check(
+        _ identify: @escaping @Sendable () async throws -> TackyTypes.AddressIdentity,
+        then: @escaping @MainActor (TackyTypes.AddressIdentity?) -> Void
+    ) {
+        stopChecking()
+        checking = Task {
+            let notice = Task {
+                try? await Task.sleep(for: Self.noticeAfter)
+                if !Task.isCancelled { isChecking = true }
+            }
+            let id = try? await identify()
+            notice.cancel()
+            guard !Task.isCancelled else { return }
+            isChecking = false
+            then(id)
+        }
+    }
+
+    func stopChecking() {
+        checking?.cancel()
+        isChecking = false
     }
 
     /// A URL the system opened the app with; anything but `xmpp:` is not ours.

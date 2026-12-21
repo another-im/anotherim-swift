@@ -283,9 +283,66 @@ final class XMPPLinkRouteTests: XCTestCase {
     }
 }
 
-// MARK: - The join sheet
+// MARK: - What the address is, and the join sheet
 
 extension XMPPLinkRouteTests {
+    private func identity(_ kind: String) throws -> TackyTypes.AddressIdentity {
+        TackyTypes.AddressIdentity(fromWire: ["kind": .string(kind), "jid": "club@conference.example.net"])
+    }
+
+    func testTheWaitForAnAnswerIsShownAndEndsWithIt() async throws {
+        let inbox = XMPPLinkInbox()
+        let room = try identity("room")
+        let (answers, answer) = AsyncStream<Void>.makeStream()
+        var heard: [String?] = []
+        inbox.check {
+            for await _ in answers { break }
+            return room
+        } then: { heard.append($0?.kind) }
+        XCTAssertFalse(inbox.isChecking, "a quick answer shows nothing")
+        await waitUntil { await inbox.isChecking }
+        answer.yield()
+        await waitUntil { await !inbox.isChecking }
+        XCTAssertEqual(heard, ["room"])
+    }
+
+    func testAnAddressThatCouldNotBeAskedAboutIsNothingKnown() async throws {
+        let inbox = XMPPLinkInbox()
+        let done = expectation(description: "answered")
+        inbox.check { throw TackyError.notRunning } then: { id in
+            XCTAssertNil(id)
+            done.fulfill()
+        }
+        await fulfillment(of: [done], timeout: 5)
+        XCTAssertFalse(inbox.isChecking)
+    }
+
+    func testTheLockOrANewerLinkEndsTheWaitWithNothingOpened() async throws {
+        let inbox = XMPPLinkInbox()
+        let user = try identity("user")
+        var heard: [String] = []
+        inbox.check {
+            try? await Task.sleep(for: .seconds(30))
+            return user
+        } then: { _ in heard.append("first") }
+        await waitUntil { await inbox.isChecking }
+        inbox.check { user } then: { _ in heard.append("second") }
+        XCTAssertFalse(inbox.isChecking)
+        await settle()
+        XCTAssertEqual(heard, ["second"])
+
+        inbox.check {
+            try? await Task.sleep(for: .seconds(30))
+            return user
+        } then: { _ in heard.append("third") }
+        inbox.stopChecking()
+        await settle()
+        XCTAssertEqual(heard, ["second"])
+        XCTAssertFalse(inbox.isChecking)
+    }
+
+    // MARK: - The join sheet
+
     /// what is asked about a room while its sheet is up, past the pause before the description's request
     private func askedByJoinSheet(isUnknownLink: Bool) async throws -> [String] {
         let transport = FakeTransport()

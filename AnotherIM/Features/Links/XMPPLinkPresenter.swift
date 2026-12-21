@@ -40,8 +40,29 @@ private struct XMPPLinkAlerts: ViewModifier {
         } message: { alert in
             if let message = alert.message { Text(message) }
         }
+        .overlay(alignment: .top) {
+            if links.isChecking { checking }
+        }
+        .animation(.default, value: links.isChecking)
         // the lock took the screens the answer would open on
-        .onDisappear { links.alert = nil }
+        .onDisappear {
+            links.alert = nil
+            links.stopChecking()
+        }
+    }
+
+    private var checking: some View {
+        HStack(spacing: SharedStyle.Space.x12) {
+            ProgressView()
+            Text(String(localized: "Links.checking", defaultValue: "Checking…"))
+                .font(SharedStyle.Fonts.callout)
+                .foregroundStyle(SharedStyle.Colors.Text.main)
+        }
+        .padding(SharedStyle.Space.x16)
+        .materialBackground()
+        .padding(SharedStyle.Space.x16)
+        .transition(.move(edge: .top).combined(with: .opacity))
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -55,7 +76,8 @@ private struct XMPPLinkAlerts: ViewModifier {
 /// - a room opens Join a group with the room (and its password) filled in,
 ///   which warns about one the account does not have in place of the question;
 /// - a chat opens -- a room's as a room when the chat list has it -- its
-///   `body` put in the field when the field is empty;
+///   `body` put in the field when the field is empty; what an address the
+///   account does not have is, is found out first (`openUnknown`);
 /// - a contact to add opens Add contact with the address, the name the link
 ///   suggests offered rather than filled in (web's state/contact-name.ts);
 /// - a sign-in code is asked about, then signed in with as the sign-in's QR
@@ -193,7 +215,13 @@ struct XMPPLinkPresenter: ViewModifier {
             }
 
         case .chat(let jid, let body):
-            await follow(route, to: jid, on: pending) { openChat(jid, body: body, found: $0) }
+            await follow(route, to: jid, on: pending) { found in
+                if found.knows {
+                    openChat(jid, body: body, found: found)
+                } else {
+                    openUnknown(jid, body: body, found: found)
+                }
+            }
 
         case .contact(let jid, let name):
             await follow(route, to: jid, on: pending) { addContact(jid, name: name, owner: $0.account) }
@@ -285,6 +313,32 @@ struct XMPPLinkPresenter: ViewModifier {
             model.setDraftText(body)
         }
         router.showChat(in: chatPane, model)
+    }
+
+    /// A chat link's address the account does not have, once agreed to: its server is asked what it is
+    /// (anotherim-js `identifyShown`, `goOnWith`), as a link may leave out `?join`. A room goes to its join sheet,
+    /// which warns in its own words; offline nothing is known against it and the chat opens
+    private func openUnknown(_ jidText: String, body: String?, found: XMPPLinkOwner.Found) {
+        guard let jid = try? BareJID(jidText), let api = try? env.api() else { return }
+        env.links.check {
+            try await api.rosterIdentify(found.account.rawValue, address: jid.rawValue)
+        } then: { id in
+            switch id.map({ AddressVerdict($0, typed: jid) }) ?? .add(jid) {
+            case .add:
+                openChat(jidText, body: body, found: found)
+
+            case .room(let room):
+                sheet = .join(room: room.rawValue, password: nil, owner: found.account, unknown: true)
+
+            case .refuse(let why):
+                env.links.show(XMPPLinkAlert(title: why))
+
+            case .askAnyway(let why):
+                env.links.show(XMPPLinkAlert(title: why, confirm: String(localized: "Links.openAnyway", defaultValue: "Open anyway")) {
+                    openChat(jidText, body: body, found: found)
+                })
+            }
+        }
     }
 
     private func addContact(_ jidText: String, name: String?, owner: BareJID) {

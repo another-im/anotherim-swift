@@ -158,6 +158,7 @@ extension CallsModel {
             route: currentRoute()
         )
         setCall(call)
+        learnGateway(sid, account: account, peer: peer)
         callKit.requestStart(call)
     }
 }
@@ -311,6 +312,7 @@ extension CallsModel {
         setCall(call)
         ledger.offeredVideo = offeredVideo
         ledger.toldCallKitVideo = offeredVideo
+        learnGateway(sid, account: account, peer: peer)
 
         if let pending {
             callKit.updateIncoming(call, hasVideo: offeredVideo)

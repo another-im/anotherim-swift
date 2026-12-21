@@ -140,6 +140,9 @@ struct CallSnapshot: Equatable, Identifiable, Sendable {
     var warning = ""
     var notice: String?
     var isKnownToCallKit = false
+    /// the gateway the peer is behind, on a call that started without video: it never takes any (libtacky
+    /// `RenegBlocked`)
+    var noVideoThrough: ChatNetwork?
 
     var isLive: Bool {
         if case .ended = phase { return false }
@@ -231,6 +234,11 @@ enum CallRules {
 
     static func showsCameraButton(_ call: CallSnapshot) -> Bool {
         call.isLive && !call.isRingingIn
+    }
+
+    /// a call through a gateway that started without video: a tap says why, nothing is asked
+    static func cameraBlocked(_ call: CallSnapshot) -> Bool {
+        call.noVideoThrough != nil && call.camera != .on
     }
 
     static func showsFlipButton(_ call: CallSnapshot) -> Bool {

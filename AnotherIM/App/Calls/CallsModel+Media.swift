@@ -43,6 +43,10 @@ struct CallCameraAway: Equatable {
 extension CallsModel {
     func toggleCamera() {
         guard let call, CallRules.showsCameraButton(call) else { return }
+        if CallRules.cameraBlocked(call), let network = call.noVideoThrough {
+            showNotice(CallCameraRefusal.gateway(network).notice(name: call.name))
+            return
+        }
         switch call.camera {
         case .on, .pending:
             cameraOff(call.id)
@@ -68,6 +72,15 @@ extension CallsModel {
             return
         }
         await putCameraOn(sid)
+    }
+
+    /// a call through a gateway that started without video never takes any: the Camera button says so before a tap
+    func learnGateway(_ sid: String, account: BareJID, peer: BareJID) {
+        Task { [weak self, api, gatewayNetwork] in
+            guard let network = await gatewayNetwork(peer, account, api), let self else { return }
+            guard !ledger.offeredVideo, !ledger.hasVideoLine else { return }
+            update(sid) { $0.noVideoThrough = network }
+        }
     }
 
     /// the call is live: a camera asked for before it was is put on now
@@ -124,7 +137,10 @@ extension CallsModel {
         cameraTimeout = nil
         ledger.offerOut = false
         ledger.retryAfterPeers = false
-        update(sid) { $0.camera = .refused(refusal) }
+        update(sid) {
+            $0.camera = .refused(refusal)
+            if case .gateway(let network) = refusal { $0.noVideoThrough = network }
+        }
         guard let call, call.id == sid else { return }
         showNotice(refusal.notice(name: call.name))
     }
@@ -162,7 +178,10 @@ extension CallsModel {
                 syncCamera()
                 return
             }
-            let refusal = Self.cameraRefusal(event.reason ?? "")
+            var refusal = Self.cameraRefusal(event.reason ?? "")
+            if refusal == .gateway(.bridge), let network = self.call?.noVideoThrough {
+                refusal = .gateway(network)
+            }
             if refusal == .busy {
                 // crossed by the peer's offer, which rolled ours back: asked again once it is over
                 ledger.retryAfterPeers = true

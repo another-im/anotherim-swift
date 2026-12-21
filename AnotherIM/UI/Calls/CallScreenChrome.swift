@@ -311,7 +311,8 @@ struct CallScreenButtons: View {
         }
     }
 
-    /// on while it sends; waiting for the camera a spinner on the button, which still takes a tap
+    /// on while it sends; waiting for the camera a spinner on the button, which still takes a tap; dimmed on a call
+    /// that never takes video
     @ViewBuilder
     private var camera: some View {
         if call.camera == .pending {
@@ -332,6 +333,11 @@ struct CallScreenButtons: View {
             .buttonStyle(.plain)
             .accessibilityLabel(String(localized: .callActionCamera))
             .accessibilityValue(String(localized: "Call.camera.pending", defaultValue: "Turning on"))
+        } else if CallRules.cameraBlocked(call) {
+            // drawn unusable, the tap says why (anotherim-js call-view.ts)
+            toggle("video.slash.fill", .callActionCamera, isOn: false, action: actions.toggleCamera)
+                .opacity(0.4)
+                .accessibilityValue(call.noVideoThrough.map { CallCameraRefusal.gateway($0).notice(name: call.name) } ?? "")
         } else {
             toggle(call.camera == .on ? "video.fill" : "video.slash.fill", .callActionCamera, isOn: call.camera == .on, action: actions.toggleCamera)
         }

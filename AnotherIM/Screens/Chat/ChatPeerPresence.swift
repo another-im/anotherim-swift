@@ -378,6 +378,15 @@ final class GatewayDomains {
         return Self.network(type)
     }
 
+    /// The network of the gateway a contact is behind, `.bridge` for one that names none; nil for no gateway and
+    /// while not known.
+    func gateway(of jid: String, acc: String, api: TackyAPI) async -> ChatNetwork? {
+        guard let place = Self.place(of: jid, acc: acc), place.hasLocalpart,
+              let answer = await type(of: place, acc: acc, api: api), let gatewayType = answer
+        else { return nil }
+        return ChatNetwork(gatewayType: gatewayType)
+    }
+
     /// The same from what is known already, nothing asked.
     func knownNetwork(of jid: String, acc: String) -> ChatNetwork? {
         guard let place = Self.place(of: jid, acc: acc), place.hasLocalpart, let type = known[place.key] else { return nil }

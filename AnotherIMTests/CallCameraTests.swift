@@ -322,7 +322,7 @@ final class CallCameraTests: XCTestCase {
 }
 
 // MARK: - Refusals
-/// the camera that would not capture, each refusal's words
+/// the camera that would not capture, each refusal's words, a call through a gateway
 extension CallCameraTests {
     // MARK: - The camera that would not capture
 
@@ -429,6 +429,53 @@ extension CallCameraTests {
         XCTAssertEqual(model.call?.notice, "\(name) can't receive video")
         XCTAssertEqual(model.call?.phase, .live, "the voice call goes on")
     }
+
+    // MARK: - A call through a gateway
+
+    func testACallThroughAGatewayDrawsTheCameraUnusableAndATapSaysWhy() async throws {
+        let rig = try await liveCall { $0.gatewayNetwork = { _, _, _ in .telegram } }
+        let model = rig.model
+        let media = rig.media
+        await waitUntil { await MainActor.run { model.call?.noVideoThrough == .telegram } }
+        let call = try XCTUnwrap(model.call)
+        XCTAssertTrue(CallRules.cameraBlocked(call))
+        XCTAssertTrue(CallRules.showsCameraButton(call), "shown, not hidden")
+        model.toggleCamera()
+        XCTAssertEqual(model.call?.camera, .off)
+        XCTAssertEqual(model.call?.notice, "No video in calls through Telegram")
+        try await Task.sleep(for: .milliseconds(50))
+        let asked = await media.offered
+        XCTAssertTrue(asked.isEmpty, "nothing is asked of a call that cannot take it")
+    }
+
+    func testAGatewayCallThatStartedWithVideoKeepsItsCamera() async throws {
+        let rig = try await makeModel()
+        let model = rig.model
+        let transport = rig.transport
+        let asked = Recorded()
+        model.gatewayNetwork = { _, _, _ in
+            _ = await asked.add(true)
+            return .telegram
+        }
+        transport.emit("calls", "Incoming", ["acc": .string(account.rawValue), "sid": "tk-in", "from": .string(contact.rawValue), "video": true])
+        await waitUntil { await asked.values.count == 1 }
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertNil(model.call?.noVideoThrough)
+    }
+
+    func testTheEnginesGatewayRefusalDrawsTheCameraUnusableFromThen() async throws {
+        let rig = try await liveCall()
+        let model = rig.model
+        let transport = rig.transport
+        let media = rig.media
+        model.toggleCamera()
+        await waitUntil { await media.offered.count == 1 }
+        renegotiated(transport, local: 0, remote: 0, rejected: "a call through a gateway keeps the contents it started with")
+        await waitUntil { await MainActor.run { model.call?.camera == .refused(.gateway(.bridge)) } }
+        XCTAssertEqual(model.call?.notice, "No video in calls through a gateway")
+        XCTAssertEqual(model.call?.noVideoThrough, .bridge)
+        XCTAssertEqual(model.call?.phase, .live)
+    }
 }
 
 // MARK: - Helpers
@@ -523,6 +570,7 @@ extension CallCameraTests {
         model.cameraMedia = media
         model.microphonePermission = { true }
         model.cameraPermission = { nil }
+        model.gatewayNetwork = { _, _, _ in nil }
         model.setScreenAwake = { _ in }
         model.setProximityMonitored = { _ in }
         model.setSpeakerOverride = { _ in true }

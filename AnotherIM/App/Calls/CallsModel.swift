@@ -78,6 +78,10 @@ final class CallsModel: ObservableObject {
     var setSpeakerOverride: (Bool) async -> Bool
     /// The microphone and the camera asked for; the tests' answers in place of the system's.
     var microphonePermission: () async -> Bool = { await CallPermissions.microphone() }
+    /// the network of the gateway a peer is behind (`GatewayDomains`), nil for none
+    var gatewayNetwork: (_ peer: BareJID, _ account: BareJID, _ api: TackyAPI) async -> ChatNetwork? = { peer, account, api in
+        await GatewayDomains.shared.gateway(of: peer.rawValue, acc: account.rawValue, api: api)
+    }
     /// nil once the camera may be used, else why not
     var cameraPermission: () async -> CallCameraRefusal? = { await CallPermissions.camera() }
     /// How long the camera waits for the peer's word on its video before it gives up: past the engine's own 30 s.

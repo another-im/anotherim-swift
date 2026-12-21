@@ -122,6 +122,11 @@ final class CallScreenShotsTests: XCTestCase {
             refusedOverVideo.camera = .refused(.busy)
             refusedOverVideo.notice = CallCameraRefusal.busy.notice(name: refusedOverVideo.name)
             try shoot("refused-busy-video", refusedOverVideo, picture: .white)
+            var gateway = call()
+            gateway.noVideoThrough = .telegram
+            gateway.notice = CallCameraRefusal.gateway(.telegram).notice(name: gateway.name)
+            try shoot("refused-gateway", gateway)
+            try shoot("refused-gateway", gateway, device: mac)
             var peerRefused = call()
             peerRefused.camera = .refused(.peer)
             peerRefused.notice = CallCameraRefusal.peer.notice(name: peerRefused.name)

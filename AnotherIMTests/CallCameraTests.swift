@@ -322,7 +322,7 @@ final class CallCameraTests: XCTestCase {
 }
 
 // MARK: - Refusals
-/// the camera that would not capture, each refusal's words, a call through a gateway
+/// the camera that would not capture, each refusal's words, a call through a gateway, the self view on the phone
 extension CallCameraTests {
     // MARK: - The camera that would not capture
 
@@ -475,6 +475,14 @@ extension CallCameraTests {
         XCTAssertEqual(model.call?.notice, "No video in calls through a gateway")
         XCTAssertEqual(model.call?.noVideoThrough, .bridge)
         XCTAssertEqual(model.call?.phase, .live)
+    }
+
+    // MARK: - The self view
+
+    func testOnlyThePhonesSelfViewIsPinnedUpright() {
+        XCTAssertEqual(WebRTCRenderView.pinnedRotation(.local, phone: true), ._90)
+        XCTAssertNil(WebRTCRenderView.pinnedRotation(.remote, phone: true), "the peer's picture turns as sent")
+        XCTAssertNil(WebRTCRenderView.pinnedRotation(.local, phone: false), "the iPad and the Mac turn their interface")
     }
 }
 
